@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -72,34 +72,10 @@ type row struct {
 func (t *table) add(label string, cells ...string) { t.rows = append(t.rows, row{label, cells}) }
 func (t *table) heading(label string)              { t.rows = append(t.rows, row{label: label}) }
 
-// width is s's display width: emoji and East Asian wide characters take two columns.
-func width(s string) int {
-	n := 0
-	for _, r := range s {
-		n += runeWidth(r)
-	}
-	return n
-}
+// width is s's display width (textfmt.Width).
+func width(s string) int { return textfmt.Width(s) }
 
-func runeWidth(r rune) int {
-	switch {
-	case unicode.Is(unicode.Mn, r), unicode.Is(unicode.Me, r), r == 0x200D, r >= 0xFE00 && r <= 0xFE0F:
-		return 0 // combining marks, the zero-width joiner and variation selectors take no column
-	case r == 0x2705, r == 0x274C, r == 0x274E, r >= 0x2753 && r <= 0x2755, r == 0x2757,
-		r >= 0x1F300 && r <= 0x1F64F, r >= 0x1F680 && r <= 0x1F6FF, r >= 0x1F900 && r <= 0x1FAFF,
-		r >= 0x1100 && r <= 0x115F, r >= 0x2E80 && r <= 0xA4CF, r >= 0xAC00 && r <= 0xD7A3,
-		r >= 0xF900 && r <= 0xFAFF, r >= 0xFF00 && r <= 0xFF60, r >= 0xFFE0 && r <= 0xFFE6:
-		return 2
-	}
-	return 1
-}
-
-func pad(s string, n int) string {
-	if w := width(s); w < n {
-		return s + strings.Repeat(" ", n-w)
-	}
-	return s
-}
+func pad(s string, n int) string { return textfmt.Pad(s, n) }
 
 // cellWidths clips the head's and rows' cells to maxCellWidth and returns each column's width.
 func (t *table) cellWidths(g glyphs) []int {
@@ -788,29 +764,13 @@ func revsLine(b []groupReport) string {
 }
 
 // lineWidth is where the checklist's prose lines (headings, notes) wrap.
-const lineWidth = 100
+const lineWidth = textfmt.LineWidth
 
 // nbsp joins two words say keeps on one line.
-const nbsp = "\x00"
+const nbsp = textfmt.NoBreak
 
 // say prints s wrapped at lineWidth, continuation lines indented two spaces.
-func say(w io.Writer, s string) {
-	line := ""
-	for _, word := range strings.Fields(s) {
-		word = strings.ReplaceAll(word, nbsp, " ")
-		if line != "" && width(line)+1+width(word) > lineWidth {
-			fmt.Fprintln(w, line)
-			line = "  " + word
-			continue
-		}
-		if line == "" {
-			line = word
-		} else {
-			line += " " + word
-		}
-	}
-	fmt.Fprintln(w, line)
-}
+func say(w io.Writer, s string) { textfmt.Say(w, s) }
 
 // unknownSpendSuffix is a cost line's note on spend that isn't known and counts as $0, one wording
 // for every report: agent runs whose spend is unknown, and runs whose judging (or classifying:

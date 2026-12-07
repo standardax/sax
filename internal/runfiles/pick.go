@@ -2,6 +2,7 @@ package runfiles
 
 import (
 	"encoding/json"
+	"time"
 )
 
 // PickJudgment is the classifier's JSON answer (Classification.Judge).
@@ -56,6 +57,11 @@ type Classification struct {
 	Model         string `json:"model,omitempty"`   // its model
 	Mode          string `json:"mode"`              // "plain", "research" or "memory"
 	Run           int    `json:"run"`               // the run's index in its cell
+	// Started is when the run started; absent in runs from before it was recorded.
+	Started time.Time `json:"started,omitzero"`
+	// SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8
+	// characters, or "devel". Empty in runs from before it was recorded.
+	SaxRev string `json:"sax_rev,omitempty"`
 	// WebSearch is the harness's own web search in an agent run: "off" (plain mode, or a harness
 	// without one), or "on" (research mode, or a harness that can't turn it off). "" in runs from
 	// before it was recorded: Codex's plain runs then searched.

@@ -16,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/results"
 )
 
@@ -77,6 +78,9 @@ type Report struct {
 	Stages   []Stage       `json:"stages"`
 	Peers    []PeerSummary `json:"peers,omitempty"`
 	Spend    Spend         `json:"spend"`
+	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
+	// reports from before it.
+	SaxRev string `json:"sax_rev,omitempty"`
 }
 
 // RunCount is how many runs of a task (or the pick study) each harness made.
@@ -171,7 +175,7 @@ type builder struct {
 }
 
 func newBuilder(c *Config, mode string) *builder {
-	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode}, keyless: mode == modeKeyless, source: checkcatalog.SourceAgents,
+	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode, SaxRev: saxrev.Rev()}, keyless: mode == modeKeyless, source: checkcatalog.SourceAgents,
 		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}}
 }
 

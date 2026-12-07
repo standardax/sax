@@ -35,6 +35,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/standin"
 	"github.com/standardax/sax/internal/verdict"
@@ -401,6 +402,7 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 		Wording: spec.WordingID,
 	}
 	r.rec.SuiteRev = spec.SuiteRev
+	r.rec.SaxRev = saxrev.Rev()
 	r.rec.Candidates = spec.Candidates
 	if err := r.keylessStart(); err != nil {
 		return nil, err
