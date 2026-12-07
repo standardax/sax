@@ -99,10 +99,31 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    release's. A new package is made public once, by a person, in the organization's settings.
 3. Fixes go to the latest release only ([SECURITY.md](SECURITY.md)).
 
-## Pull requests
+## Issues and pull requests
+
+Everything in this repository—issues, pull request descriptions, comments and commit messages—is written for a public
+open-source audience. Automated tests (`TestNoPrivateNames`, `TestNoProcessNotes`, `TestNoRealIDs`) check tracked
+files only, so apply the same boundary when writing on GitHub:
+
+- **Stand alone for an outside reader.** State the problem and the change in plain words. Do not link to or name
+  private repositories, internal issues, internal research notes, or private mirrors or exports.
+- **No internal environments or setups.** Do not name internal machines, worktrees, hosting accounts, private helper
+  scripts, or private CI or test configuration not tracked here. Report verification using this repository's own
+  commands (`gofmt`, `go vet`, `go test`).
+- **No internal process labels or review tool names.** Do not include plan numbers, phase numbers, internal note or
+  finding codes, review rounds, or internal review tool and persona names. Write design trade-offs and rejected
+  review suggestions by their technical substance (what was raised and why it was kept or changed), not which tool or
+  review pass raised them.
+- **No unpublished third-party results.** Do not include unpublished measurements, pick rates, or vendor-specific
+  findings from private runs. Use the made-up example vendors under `examples/` or describe behavior generically
+  (documenting a public API's standard protocol or error format is fine).
+- **No secrets, real run IDs, or local paths.** Never paste keys, tokens, real session or run UUIDs, or local
+  home-directory paths. Report vulnerabilities as [SECURITY.md](SECURITY.md) says, never in a public issue or pull
+  request.
 
 Keep each pull request to one change. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`fix(proxy): …`, `feat: …`, `docs: …`). In the description, say what changed, how it's tested, and any change to
-the public API (`go doc -all .`) or `Main`'s flags. CI also checks that the public API is the one recorded
+(`fix(proxy): …`, `feat: …`, `docs: …`). In the description, explain why the change is needed, what changed, how it's
+tested, any change to the public API (`go doc -all .`) or `Main`'s flags, and whether it touches security-sensitive
+paths (the proxy, credentials, redaction, or sandbox egress). CI also checks that the public API is the one recorded
 (`testdata/cli-golden/api.txt`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
 -update` rewrites it once a change is intended).
