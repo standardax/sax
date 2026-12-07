@@ -60,7 +60,8 @@ func (t *T) Holds(a Assertion) bool { return t.st.rec.Holds(a) }
 // Metric records a value for reports and comparisons: a number, a bool, a string, a Val or an
 // Assertion (1 when it holds). sax report summarizes numbers (mean, median, min, max), bools as a
 // rate and strings as categories (t.Metric("shipping level", "GROUND_HD"): counts and shares).
-// Metrics never affect the verdict.
+// Metrics never affect the verdict. Record each name once per run: the report counts a name's first
+// value, and a second gets the run a note.
 func (t *T) Metric(name string, v any) { t.metric(name, v) }
 
 // Note adds free text to the report. Analysis never reads notes.

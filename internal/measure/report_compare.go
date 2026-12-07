@@ -2,8 +2,9 @@ package measure
 
 // What changed between two sets of runs of the same cases: fix's baseline and candidate arms
 // ("What changed", first in fix's report and in fix.json's changes), and report -compare's two
-// run folders. Each row is a pass rate in both and the difference, with its Newcombe-Wilson 95%
-// interval; the direction is the difference's sign, and "settled" says the interval leaves out 0.
+// run folders. Each row is the passes in both and the difference, with its Newcombe-Wilson 95%
+// interval (in the JSON); the direction is the difference's sign, and "settled" says the interval
+// leaves out 0.
 
 import (
 	"context"
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/store"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // deltas are the rows of what changed between base and cand: Passed first, then every assertion
@@ -81,10 +83,11 @@ func delta(d AssertionDelta, b, c rate) AssertionDelta {
 	return d
 }
 
-// printChanges prints the rows that changed (Passed always), and how many didn't. With verdicts
-// (report -compare: independent runs) each says up or down when its interval leaves out 0, else no
-// clear change; fix's rows give the numbers only (its verdict is its paired e-value, below them).
-func printChanges(w io.Writer, rows []AssertionDelta, g glyphs, verdicts bool) {
+// printChanges prints the rows that changed (Passed always), and how many didn't: each row's
+// passes in both, k/n → k/n. With verdicts (report -compare: independent runs) each says up or
+// down when the difference's Newcombe-Wilson 95% interval leaves out 0, else no clear change;
+// fix's rows give the counts only (its verdict is its paired e-value, below them).
+func printChanges(w io.Writer, rows []AssertionDelta, g textfmt.Glyphs, verdicts bool) {
 	same := 0
 	for i, d := range rows {
 		if i > 0 && d.Direction == "same" {
@@ -93,30 +96,29 @@ func printChanges(w io.Writer, rows []AssertionDelta, g glyphs, verdicts bool) {
 		}
 		label := "Passed"
 		if d.Kind != "passed" {
-			label = shortLabel(d, g.ell)
+			label = shortLabel(d, g.Ellipsis)
 		}
 		var line string
 		switch {
 		case d.Base.N == 0 && d.Cand.N == 0: // only Passed, which is always printed: other such rows are "same"
-			line = fmt.Sprintf("  %s: no runs %s no runs", label, g.arrow)
+			line = fmt.Sprintf("  %s: no runs %s no runs", label, g.Arrow)
 		case d.Direction == "new":
-			line = fmt.Sprintf("  %s: %s %s %s (candidate only)", label, g.none, g.arrow, rateShort(d.Cand))
+			line = fmt.Sprintf("  %s: %s %s %s (candidate only)", label, g.None, g.Arrow, rateShort(d.Cand))
 		case d.Direction == "gone":
-			line = fmt.Sprintf("  %s: %s %s %s (base only)", label, rateShort(d.Base), g.arrow, g.none)
+			line = fmt.Sprintf("  %s: %s %s %s (base only)", label, rateShort(d.Base), g.Arrow, g.None)
 		default:
-			// A direction is said only when the interval leaves out 0; otherwise the numbers are
-			// noise as far as these runs can tell.
-			say := "no clear change"
-			switch {
-			case d.Direction == "same":
-				say = "no change"
-			case d.Settled:
-				say = d.Direction
-			}
-			line = fmt.Sprintf("  %s: %s %s %s, %+.0f points [%+.0f, %+.0f]", label, rateShort(d.Base), g.arrow, rateShort(d.Cand),
-				100*d.Delta.Estimate, 100*d.Delta.Lo, 100*d.Delta.Hi)
+			line = fmt.Sprintf("  %s: %s %s %s", label, rateShort(d.Base), g.Arrow, rateShort(d.Cand))
 			if verdicts {
-				line += " " + say
+				// A direction is said only when the interval leaves out 0; otherwise the counts are
+				// noise as far as these runs can tell.
+				say := "no clear change"
+				switch {
+				case d.Direction == "same":
+					say = "no change"
+				case d.Settled:
+					say = d.Direction
+				}
+				line += ", " + say
 			}
 		}
 		fmt.Fprintln(w, line)
@@ -173,6 +175,11 @@ type comparedGroup struct {
 const compareNote = "The intervals are Newcombe-Wilson 95% intervals for the difference of independent runs; " +
 	"for a candidate's effect measured on paired runs with a stopping rule, use fix."
 
+// compareTextNote is the text's note under the rows (compareNote is the JSON's, which carries the
+// intervals).
+const compareTextNote = "Up or down: the difference's Newcombe-Wilson 95% interval, for independent runs, leaves out 0. " +
+	"For a candidate's effect measured on paired runs with a stopping rule, use fix."
+
 // RunCompare is report -compare: the runs in base and in cand (a folder each), grouped as report
 // groups them, and what changed in each case and harness both ran.
 func RunCompare(ctx context.Context, w io.Writer, s Suite, st store.Store, base, cand string, o ReportOptions) error {
@@ -224,8 +231,8 @@ func RunCompare(ctx context.Context, w io.Writer, s Suite, st store.Store, base,
 		_, err = fmt.Fprintln(w, string(bs))
 		return err
 	}
-	g := glyphsFor(o.ASCII)
-	say(w, fmt.Sprintf("Compared: %s (base) %s %s (candidate)", base, g.arrow, cand))
+	g := textfmt.For(o.ASCII)
+	say(w, fmt.Sprintf("Compared: %s (base) %s %s (candidate)", base, g.Arrow, cand))
 	if len(out.Groups) == 0 {
 		fmt.Fprintln(w, "no case and harness ran in both")
 	}
@@ -245,6 +252,6 @@ func RunCompare(ctx context.Context, w io.Writer, s Suite, st store.Store, base,
 		}
 	}
 	fmt.Fprintln(w)
-	say(w, compareNote)
+	say(w, compareTextNote)
 	return nil
 }

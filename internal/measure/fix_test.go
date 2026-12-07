@@ -131,7 +131,7 @@ func TestFixAlternatesAndStopsEarly(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil || len(saved.Pairs) != 8 || saved.Pairs[0].Outcome != "win" || len(saved.Manifest.Shims) != 1 {
 		t.Errorf("fix.json %v %+v", err, saved)
 	}
-	for _, s := range []string{"Fix stopped early", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "client errors           0.5 "} {
+	for _, s := range []string{"fix stopped early on these runs", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "client errors           0.5 "} {
 		if !strings.Contains(w.String(), s) {
 			t.Errorf("output lacks %q:\n%s", s, w.String())
 		}

@@ -358,7 +358,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	if err := writeJSON(filepath.Join(cfg.Dir, "fix.json"), out); err != nil {
 		return out, Failed(err)
 	}
-	printFixReport(w, out, glyphsFor(PlainTerminal()))
+	printFixReport(w, out, PlainTerminal())
 	printVendorSpend(w, vsuite, ledger)
 	return out, fixFailure(out, src)
 }

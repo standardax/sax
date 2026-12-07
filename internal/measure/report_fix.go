@@ -3,12 +3,16 @@ package measure
 import (
 	"fmt"
 	"io"
+	"strings"
+
+	"github.com/standardax/sax/internal/textfmt"
 )
 
-// printFixReport prints fix's result as a checklist: baseline and candidate side by side (Passed,
-// each assertion, each metric), then the comparison's numbers, the misses, the cost and the
-// sample.
-func printFixReport(w io.Writer, out FixOutput, g glyphs) {
+// printFixReport prints fix's result as a checklist: what changed, baseline and candidate side by
+// side (Passed, each assertion, each metric), then the difference in passes and fix's verdict (the
+// e-value), the misses, the cost and the sample.
+func printFixReport(w io.Writer, out FixOutput, plain bool) {
+	g := textfmt.For(plain)
 	fmt.Fprintln(w)
 	head := "fix " + out.Case + " on " + harnessName(out.Harness)
 	if out.Model != "" {
@@ -25,30 +29,30 @@ func printFixReport(w io.Writer, out FixOutput, g glyphs) {
 	line := fmt.Sprintf("%s: %d tied, %d candidate only, %d baseline only", plural(len(out.Pairs), "pair"),
 		outcomes["tie"], outcomes["win"], outcomes["loss"])
 	if n := outcomes["dropped"] + outcomes["unpaired"]; n > 0 {
-		line += fmt.Sprintf(" %s not counted: %d dropped, %d unpaired", g.dot, outcomes["dropped"], outcomes["unpaired"])
+		line += fmt.Sprintf(" %s not counted: %d dropped, %d unpaired", g.Sep, outcomes["dropped"], outcomes["unpaired"])
 	}
-	say(w, line+" "+g.dot+" stopped: "+out.Stopped)
+	say(w, line+" "+g.Sep+" stopped: "+out.Stopped)
 	fmt.Fprintln(w)
 	changes := out.Changes
 	if changes == nil {
 		changes = fixChanges(out) // a fix.json from before changes were kept
 	}
-	say(w, "What changed (baseline "+g.arrow+" candidate):")
+	say(w, "What changed (baseline "+g.Arrow+" candidate):")
 	printChanges(w, changes, g, false)
 	fmt.Fprintln(w)
-	t := table{head: [][]string{{"Baseline", "Candidate"}}}
+	t := table{head: [][]string{{"Baseline", "Candidate"}}, maxCell: cellCap(2)}
 	cols := []column{
 		{pass: out.Baseline.Pass, deciding: assertionReports(out.Baseline.Deciding), advising: assertionReports(out.Baseline.Advising), metrics: out.Baseline.Metrics},
 		{pass: out.Cand.Pass, deciding: assertionReports(out.Cand.Deciding), advising: assertionReports(out.Cand.Advising), metrics: out.Cand.Metrics},
 	}
-	hidden := checkRows(&t, g, cols)
-	t.print(w, g)
+	hidden := checkRows(&t, g, cols, false)
+	t.print(w, g.Ellipsis)
 	if l := hiddenLine(hidden); l != "" {
 		say(w, l)
 	}
 	fmt.Fprintln(w)
-	d := out.Difference
-	fmt.Fprintf(w, "Difference: %+.0f points, 95%% interval [%+.0f, %+.0f] (Newcombe-Wilson)\n", 100*d.Estimate, 100*d.Lo, 100*d.Hi)
+	b, c := out.Baseline.Pass, out.Cand.Pass
+	fmt.Fprintf(w, "Difference: Passed %s %s %s\n", rateShort(b), g.Arrow, rateShort(c))
 	fmt.Fprintf(w, "E-value %.2f, p = %.3g (anytime-valid; fix stops early once it reaches %d)\n", out.EValue, out.P, FixStop)
 	if out.Record != nil {
 		fmt.Fprintf(w, "Recording run: %s fetched live into the cassette, %d served from it\n", plural(out.Record.Replay["miss"], "page"), out.Record.Replay["hit"])
@@ -59,15 +63,23 @@ func printFixReport(w io.Writer, out FixOutput, g glyphs) {
 			fmt.Fprintln(w, "  "+m)
 		}
 	}
+	fmt.Fprintln(w)
 	agent := agentSpend(out.AgentUSD, out.JudgeUSD, out.CostUSD) // a fix.json from before the split: the agents' alone
-	cl := fmt.Sprintf("Cost: $%.2f (agent $%.2f, judge $%.2f)", out.CostUSD, agent, out.JudgeUSD)
-	cl += unknownSpendSuffix(out.Unpriced, out.JudgeUnpriced, "judging")
-	say(w, cl)
-	note := sampleNote(min(out.Baseline.Pass.N, out.Cand.Pass.N), max(out.Baseline.Pass.N, out.Cand.Pass.N), "arm")
-	note += observedNote(cols)
-	if out.Early {
-		note += " Fix stopped early on these runs, so the intervals describe them and aren't confidence intervals."
+	cost := strings.Join([]string{textfmt.Money(out.CostUSD) + " total", textfmt.Money(agent) + " (agent)",
+		textfmt.Money(out.JudgeUSD) + " (judge)"}, " "+g.Sep+" ")
+	cost += unknownSpendSuffix(out.Unpriced, out.JudgeUnpriced, "judging")
+	fewest, most := min(out.Baseline.Runs, out.Cand.Runs), max(out.Baseline.Runs, out.Cand.Runs)
+	sample := fmt.Sprintf("%d runs per arm", most)
+	switch {
+	case fewest != most:
+		sample = fmt.Sprintf("%d to %d runs per arm", fewest, most)
+	case most == 1:
+		sample = "1 run per arm"
 	}
-	say(w, note)
-	fmt.Fprintln(w, Legend)
+	sample += fmt.Sprintf(" (%d complete)", b.N+c.N)
+	if out.Early {
+		sample += " " + g.Sep + " fix stopped early on these runs"
+	}
+	sample += " " + g.Sep + " detail: report -runs"
+	textfmt.Footer(w, "Cost", cost, "Sample", sample)
 }

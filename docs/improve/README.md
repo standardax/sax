@@ -60,10 +60,10 @@ a success), that sets a header the proxy computes (`Content-Length`, `Content-En
 4. A run a case limit stopped (`timeout`, `turn limit`, `usd limit`) counts as a failure; a pair with another
    incomplete side (stopped by `suite budget` or `vendor budget`, or one sax couldn't observe) is dropped from both
    arms.
-5. It prints **What changed** first (Passed and each assertion whose rate moved, baseline → candidate, with the
-   difference and its 95% interval, no direction word: fix's verdict is its paired e-value; `changes` in
-   `fix.json`), then a checklist with `Baseline` and
-   `Candidate` columns, the difference with its 95% interval, the e-value and `p`, the cost, and writes `fix.json`.
+5. It prints **What changed** first (Passed and each assertion whose rate moved, baseline → candidate as `k/n →
+   k/n`, no direction word: fix's verdict is its paired e-value; `changes` in `fix.json`, with the difference and its
+   95% interval), then a checklist with `Baseline` and `Candidate` columns, the difference in passes, the e-value
+   and `p`, the cost, and writes `fix.json`.
 
 Before anything runs, fix prints the estimate: the per-run cost from `-history`, the most it can spend
 (`1 + 2n` runs), and the expected cost. When the most is over `-max-usd` (default: the suite's `Budget`), or unknown

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"github.com/standardax/sax/internal/textfmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,9 +74,9 @@ func TestChecklistUsesNamesAndHidesUnapplied(t *testing.T) {
 	}}
 	r := newReportRun("", nil, &v, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, Wording: "plain"}, nil)
 	var b strings.Builder
-	printChecklist(&b, buildReport([]reportRun{r}, nil, "case"), nil, glyphsFor(false))
+	printChecklist(&b, buildReport([]reportRun{r}, nil, "case"), nil, checklistOpts{plain: false})
 	out := b.String()
-	for _, want := range []string{"Requirements\n  The reply names the price AI ", "  POST to x.test/a, body n present ", "  POST to x.test/a, body m present ", "  session uses the run's price ",
+	for _, want := range []string{"Requirements (decide pass/fail)\n  The reply names the price (AI) ", "  POST to x.test/a, body n present ", "  POST to x.test/a, body m present ", "  session uses the run's price ",
 		"2 requirements didn't apply (other wording); report -v lists them.\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
@@ -84,11 +85,14 @@ func TestChecklistUsesNamesAndHidesUnapplied(t *testing.T) {
 	if strings.Contains(out, "x.test/c") || strings.Contains(out, "As asked") || !strings.Contains(out, "  Made\n    POST") {
 		t.Errorf("a check that applied to no run, or its empty group, is shown:\n%s", out)
 	}
-	// -v lists them, with the suite's names beside the descriptions.
+	// -v lists them, never applied (–), with the suite's names over the descriptions.
 	b.Reset()
-	printReport(&b, buildReport([]reportRun{r}, nil, "case"))
-	if !strings.Contains(b.String(), "never applied") || !strings.Contains(b.String(), `"session uses the run's price": a POST to x.test/b`) {
-		t.Errorf("-v:\n%s", b.String())
+	printChecklist(&b, buildReport([]reportRun{r}, nil, "case"), nil, checklistOpts{verbose: true})
+	for _, want := range []string{"  session uses the run's price [require · code] ", "      a POST to x.test/b, with body k",
+		"\n    POST to x.test/c [require · code]  ", "–\n      a POST to x.test/c happened\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("-v lacks %q:\n%s", want, b.String())
+		}
 	}
 }
 
@@ -114,10 +118,10 @@ func TestHiddenLineReasons(t *testing.T) {
 	}
 }
 
-// A number metric's cell is its average per run, a bare number; a bool is k/n. The sample line
-// says so once, when there's a number.
+// A number metric's cell is its average per run, a bare number; a bool is k/n; a category its
+// values with their counts.
 func TestMetricCells(t *testing.T) {
-	g := glyphsFor(false)
+	g := textfmt.For(false)
 	num := func(xs ...float64) *metricReport {
 		acc := &metricAcc{nums: xs}
 		m := acc.report()
@@ -132,21 +136,18 @@ func TestMetricCells(t *testing.T) {
 		{num(2, 2, 2, 2, 2, 2), 6, "2"},
 		{num(1, 2, 3, 4, 5, 6, 7), 7, "4"},
 		{num(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), 20, "0.1"},
-		{num(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), 30, "0.03"},
+		{num(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1), 30, "0.033"},
 		{num(1250.25), 1, "1250.2"},
 		{num(1), 3, "1 (1 run)"},
+		{num(0.004, 0.004, 0.004), 3, "0.004"}, // two significant digits below 0.05, never 0
+		{num(0.04, 0.04), 2, "0.04"},
+		{num(0.00004), 1, "0.00004"}, // never scientific notation
+		{&metricReport{Type: "category", Runs: 3, Categories: []category{{Value: "none", N: 2}, {Value: "GROUND_HD", N: 1}}}, 3, "none (2/3), GROUND_HD (1/3)"},
 		{&metricReport{Type: "bool", Runs: 3, Bool: &rate{K: 1, N: 3}}, 3, "1/3"},
 	} {
-		if got := metricCell(g, tc.m, tc.complete); got != tc.want {
+		if got := metricCell(g, tc.m, tc.complete, wideCellWidth); got != tc.want {
 			t.Errorf("got %q, want %q", got, tc.want)
 		}
-	}
-	note := "Each run's values: report -runs."
-	if got := observedNote([]column{{metrics: []metricReport{*num(1)}}}); !strings.Contains(strings.ReplaceAll(got, nbsp, " "), note) {
-		t.Errorf("note: %q", got)
-	}
-	if got := observedNote([]column{{metrics: []metricReport{{Type: "bool"}}}}); got != "" {
-		t.Errorf("a note without numbers: %q", got)
 	}
 }
 
@@ -169,13 +170,13 @@ func TestChecklistSuiteRevision(t *testing.T) {
 		{[]reportRun{run("claude-code", a), run("codex", nil), run("codex", &rec.SuiteRev{Commit: "e5f6a7b"})}, " · mixed suite revisions (3)\n"},
 	} {
 		var b strings.Builder
-		printChecklist(&b, buildReport(tc.runs, nil, "case"), nil, glyphsFor(false))
+		printChecklist(&b, buildReport(tc.runs, nil, "case"), nil, checklistOpts{plain: false})
 		if !strings.Contains(b.String(), tc.want) {
 			t.Errorf("lacks %q:\n%s", tc.want, b.String())
 		}
 	}
 	var b strings.Builder
-	printChecklist(&b, buildReport([]reportRun{run("claude-code", nil)}, nil, "case"), nil, glyphsFor(false))
+	printChecklist(&b, buildReport([]reportRun{run("claude-code", nil)}, nil, "case"), nil, checklistOpts{plain: false})
 	if strings.Contains(b.String(), "suite rev") {
 		t.Errorf("runs without a revision show one:\n%s", b.String())
 	}

@@ -112,7 +112,7 @@ func printFixFolder(w io.Writer, f *fixFolderReport, o ReportOptions) error {
 		return err
 	}
 	var b bytes.Buffer
-	printFixReport(&b, f.out, glyphsFor(o.ASCII))
+	printFixReport(&b, f.out, o.ASCII)
 	_, err := w.Write(bytes.TrimPrefix(b.Bytes(), []byte("\n"))) // fix's blank line after its runs' lines
 	return err
 }

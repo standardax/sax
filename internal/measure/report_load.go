@@ -29,6 +29,7 @@ type reportRun struct {
 	Model      string
 	Wording    string
 	SuiteRev   *rec.SuiteRev
+	SaxRev     string // the revision of sax the run was made with: "" before sax recorded it
 	Started    time.Time
 	Labels     map[string]string
 	Error      string // the run couldn't be made (the run's error)
@@ -61,7 +62,7 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 	if r != nil {
 		out.Case, out.Harness, out.Model, out.Wording = r.Case, r.Harness.Name, r.Harness.Model, r.Wording
 		out.Incomplete, out.Stopped, out.Started = r.Incomplete, r.Stopped, r.Started
-		out.SuiteRev, out.Candidates = r.SuiteRev, r.Candidates
+		out.SuiteRev, out.Candidates, out.SaxRev = r.SuiteRev, r.Candidates, r.SaxRev
 		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = splitCost(r)
 		out.CostUSD = out.AgentUSD + out.JudgeUSD
 		out.Unpriced = r.AgentUnpriced != "" // the record's own word, whatever the notes say

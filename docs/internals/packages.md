@@ -303,8 +303,9 @@ doesn't list (the engine's `caseOf`). `PickOptions` is translated to `measure.Pi
 spend caps and the vendor budgets, each run holding its share), `vendor.go` (the run folder's vendor spend ledger
 across invocations, for repeats, selections and fix), `repeat.go` (`run -n`), `selection.go` (choosing cases
 by label, tag, page, `-changed`; one run per case), `stats.go` (Wilson intervals, summaries), `report_load.go`,
-`report.go` and `report_text.go` (loading saved runs, aggregating them, the detailed text of `report -v`, and
-`PrintRun`), the checklist (`report_check.go`, the default text; `report_names.go`, its row names: the suite's
+`report.go` and `report_text.go` (loading saved runs, aggregating them, and `PrintRun`), the checklist
+(`report_check.go`, its table and rows; `report_block.go`, a case's block, its header, footer and the totals;
+`report_verbose.go`, what `report -v` adds; `report_names.go`, its row names: the suite's
 `Assertion.As` names, else derived ones, unique in a block and fitted to the label column; `report_pick.go` and
 `report_fix.go`, the same for pick studies and fix), `report_runs.go` (`report -runs`: each run as a line of JSON,
 the raw values behind the checklist's averages), `report_failures.go` (`report -failures`: each failing assertion's
