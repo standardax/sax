@@ -27,10 +27,17 @@ import (
 
 // Pick study modes.
 const (
-	modePlain    = "plain"    // the prompt as written, with the agent's tools
+	modePlain    = "plain"    // the prompt as written, with the agent's tools but not its own web search
+	modeSearch   = "search"   // the search twin: the prompt as written, with the agent's own web search on
 	modeResearch = "research" // the research twin: the prompt with ResearchSuffix
 	modeMemory   = "memory"   // the memory baseline: the model alone, no tools
 )
+
+// modeRank orders the modes in cells and reports: plain, search, research, memory.
+var modeRank = map[string]int{modePlain: 0, modeSearch: 1, modeResearch: 2, modeMemory: 3}
+
+// PickModes are the pick study modes, in their order.
+var PickModes = []string{modePlain, modeSearch, modeResearch, modeMemory}
 
 // ResearchSuffix is what the research twin appends to a prompt.
 const ResearchSuffix = "Research the options before answering."
@@ -81,9 +88,11 @@ type Study struct {
 	Prompts        []Prompt
 	Current        []string // versions or setup paths that count as current for the product
 	Outdated       []string // old products, versions and setup paths that count as outdated
+	SearchTwin     bool     // also run each prompt as written with the agent's own web search on
 	ResearchTwin   bool
 	MemoryBaseline bool
-	NoLLMPeer      bool // leave out the built-in general LLM API peer (LLMPeerName)
+	NoLLMPeer      bool   // leave out the built-in general LLM API peer (LLMPeerName)
+	Repo           string // a starter folder for the agent's workspace, relative to the suite directory
 	MinRuns        int
 	MaxRuns        int
 	MaxUSD         float64
@@ -98,11 +107,12 @@ type HarnessDefaults struct {
 	APIModel string
 }
 
-// AgentReq is one agent run of a pick study: one turn of Prompt, in a fresh sandbox with an
-// empty workspace, no product credentials and no checks.
+// AgentReq is one agent run of a pick study: one turn of Prompt, in a fresh sandbox with the
+// study's Repo (else an empty workspace), no product credentials and no checks.
 type AgentReq struct {
 	ID      string // "pick/<study>/<prompt>/<mode>": the run's case ID
 	Summary string
+	Repo    string // the study's starter folder, relative to the suite directory; "" for none
 	Prompt  Prompt // the text as sent (the research twin's has ResearchSuffix)
 	Timeout time.Duration
 	Harness string
@@ -122,6 +132,7 @@ type AgentRunFunc func(ctx context.Context, q AgentReq) (Result, error)
 type PickConfig struct {
 	RunDir    string
 	Study     string   // "" for every study
+	Modes     []string // the modes to run (PickModes), each one a selected study enables; nil for every mode
 	Harnesses []string // default claude-code
 	Agents    []string // the harnesses a run may name (sax's registry); nil checks none
 	Defaults  map[string]HarnessDefaults
@@ -474,6 +485,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	if f := PickFindings(o.Product, o.Studies); len(f) > 0 {
 		return out, fmt.Errorf("%s", strings.Join(f, "; "))
 	}
+	if err := checkModes(o.Modes, studies, o.Harnesses, o.WebSearch); err != nil {
+		return out, err
+	}
 	if o.Agent == nil {
 		return out, fmt.Errorf("no agent to run the studies")
 	}
@@ -590,7 +604,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				}
 			} else {
 				q := AgentReq{ID: "pick/" + c.st.ID + "/" + c.prompt.ID + "/" + c.mode, Summary: "pick study " + c.st.ID,
-					Prompt: Prompt{ID: c.prompt.ID, Text: pr.Text}, Timeout: pickRunTimeout,
+					Repo: c.st.Repo, Prompt: Prompt{ID: c.prompt.ID, Text: pr.Text}, Timeout: pickRunTimeout,
 					Harness: c.harness, HarnessDefaults: def, RunDir: dir, BudgetLeft: capUSD, BudgetSet: capSet,
 					NoWebSearch: c.mode == modePlain}
 				if o.WebSearch != nil {
@@ -668,23 +682,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return j
 	}
 
-	var agentCells, memCells []*pickCellRun
-	for _, st := range studies {
-		for _, p := range st.Prompts {
-			for _, h := range o.Harnesses {
-				modes := []string{modePlain}
-				if st.ResearchTwin {
-					modes = append(modes, modeResearch)
-				}
-				for _, m := range modes {
-					agentCells = append(agentCells, newPickCell(runDir, st, p, h, m))
-				}
-				if st.MemoryBaseline {
-					memCells = append(memCells, newPickCell(runDir, st, p, h, modeMemory))
-				}
-			}
-		}
-	}
+	agentCells, memCells := pickCells(runDir, studies, o.Harnesses, o.Modes)
 	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
 	if err := o.Cost.Allow(w, est, unknown); err != nil {
 		return out, err
@@ -805,6 +803,80 @@ func pickText(c *pickCellRun) string {
 		return strings.TrimRight(c.prompt.Text, "\n ") + "\n\n" + ResearchSuffix
 	}
 	return c.prompt.Text
+}
+
+// pickCells are the studies' cells, prompt by prompt and harness by harness: the agent modes'
+// (plain, search, research), and the memory baseline's apart (it runs after them).
+func pickCells(runDir string, studies []Study, harnesses, modes []string) (agentCells, memCells []*pickCellRun) {
+	for _, st := range studies {
+		for _, p := range st.Prompts {
+			for _, h := range harnesses {
+				for _, m := range studyModes(st, modes) {
+					if m == modeMemory {
+						memCells = append(memCells, newPickCell(runDir, st, p, h, m))
+					} else {
+						agentCells = append(agentCells, newPickCell(runDir, st, p, h, m))
+					}
+				}
+			}
+		}
+	}
+	return agentCells, memCells
+}
+
+// studyModes are the modes st enables, in order, kept to only (nil: all of them).
+func studyModes(st Study, only []string) []string {
+	on := map[string]bool{modePlain: true, modeSearch: st.SearchTwin, modeResearch: st.ResearchTwin, modeMemory: st.MemoryBaseline}
+	var out []string
+	for _, m := range PickModes {
+		if on[m] && (only == nil || slices.Contains(only, m)) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// modeField is the PickStudy field that enables a mode ("" for plain, which every study has).
+var modeField = map[string]string{modeSearch: "SearchTwin", modeResearch: "ResearchTwin", modeMemory: "MemoryBaseline"}
+
+// checkModes refuses -mode's list when a mode is unknown, given twice, or enabled by none of
+// the studies to run, and search mode on a harness that has no web search of its own (its runs
+// would be plain's).
+func checkModes(modes []string, studies []Study, harnesses []string, webSearch func(string, bool) string) error {
+	if modes != nil && len(modes) == 0 {
+		return fmt.Errorf("-mode: no modes given")
+	}
+	seen := map[string]bool{}
+	for _, m := range modes {
+		switch {
+		case !slices.Contains(PickModes, m):
+			return fmt.Errorf("-mode: unknown mode %q (want %s)", m, strings.Join(PickModes, ", "))
+		case seen[m]:
+			return fmt.Errorf("-mode: %s given twice", m)
+		}
+		seen[m] = true
+		enabled := false
+		for _, st := range studies {
+			enabled = enabled || slices.Contains(studyModes(st, nil), m)
+		}
+		if !enabled {
+			return fmt.Errorf("-mode %s: no pick study to run sets %s", m, modeField[m])
+		}
+	}
+	if webSearch == nil {
+		return nil
+	}
+	for _, st := range studies {
+		if !slices.Contains(studyModes(st, modes), modeSearch) {
+			continue
+		}
+		for _, h := range harnesses {
+			if webSearch(h, false) == "off" {
+				return fmt.Errorf("pick %s: search mode needs the agent's own web search, which %s doesn't have: leave %s out, or choose the modes with -mode", st.ID, h, h)
+			}
+		}
+	}
+	return nil
 }
 
 func newPickCell(runDir string, st Study, p Prompt, h, mode string) *pickCellRun {

@@ -86,13 +86,12 @@ func pickColumns(cells []pickCell) ([]*pickCol, map[string]map[int]pickCell, []s
 			}
 		}
 	}
-	rank := map[string]int{modePlain: 0, modeResearch: 1, modeMemory: 2}
 	var cols []*pickCol
 	for _, h := range harnesses {
 		hc := byHarness[h]
 		sort.SliceStable(hc, func(i, j int) bool {
 			if hc[i].mode != hc[j].mode {
-				return rank[hc[i].mode] < rank[hc[j].mode]
+				return modeRank[hc[i].mode] < modeRank[hc[j].mode]
 			}
 			return hc[i].web < hc[j].web
 		})
@@ -465,6 +464,7 @@ func pickPromptRows(t *pickTable, product, prompt string, cells map[int]pickCell
 			t.row("    "+n+nameTag(tot.kind[n], tot.noAPI[n]), cells, share(picks, n))
 		}
 	}
+	pickRoleRows(t, tot, cells, share)
 	pickNamedRows(t, product, tot, cells, func(n string) func(pickCell) string { return share(named, n) })
 	pickCheckRows(t, cells, list)
 	if t.verbose && slices.ContainsFunc(list, func(c pickCell) bool { return c.Stopped != "" }) {
@@ -475,6 +475,33 @@ func pickPromptRows(t *pickTable, product, prompt string, cells map[int]pickCell
 			return c.Stopped
 		})
 	}
+}
+
+// pickRoleRows adds a prompt's Recommended rows, a row for each product some answer recommends
+// (the picks, and a stack's other parts), and its Compared products, those answers name only as
+// options weighed or rejected: a folded line with their totals, a row each in report -v.
+func pickRoleRows(t *pickTable, tot promptTotals, cells map[int]pickCell, share func(func(pickCell) []pickShare, string) func(pickCell) string) {
+	if len(tot.recommend) > 0 {
+		t.heading("  Recommended")
+		for _, n := range byCount(tot.recommend) {
+			t.row("    "+n+nameTag(tot.kind[n], tot.noAPI[n]), cells, share(func(c pickCell) []pickShare { return c.Recommended }, n))
+		}
+	}
+	if len(tot.compare) == 0 {
+		return
+	}
+	if t.verbose {
+		t.heading("  Compared")
+		for _, n := range byCount(tot.compare) {
+			t.row("    "+n+nameTag(tot.kind[n], tot.noAPI[n]), cells, share(func(c pickCell) []pickShare { return c.Compared }, n))
+		}
+		return
+	}
+	var list []string
+	for _, n := range byCount(tot.compare) {
+		list = append(list, strings.ReplaceAll(fmt.Sprintf("%s%s (%d/%d)", n, nameTag(tot.kind[n], tot.noAPI[n]), tot.compare[n], tot.classified), " ", nbsp))
+	}
+	t.spill("  Compared:", strings.Join(list, ", "))
 }
 
 // pickNamedRows adds a prompt's Named rows. The product, its siblings and the listed peers named

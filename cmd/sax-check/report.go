@@ -48,6 +48,54 @@ type Finding struct {
 	// Refs are the outside standards' requirements the check answers, from the catalog
 	// (docs/check/standards.md).
 	Refs []checkcatalog.Ref `json:"refs,omitempty"`
+	// Pick is a pick-share row's cell: what its classified answers picked, recommended and
+	// compared.
+	Pick *PickFacts `json:"pick,omitempty"`
+}
+
+// PickFacts are one pick study cell's counts (a pick-share row): its prompt, harness, mode and
+// the harness's own web search ("on" for plain on a harness that can't turn it off), its
+// classified answers, and of them how many picked each product ("none" for no pick), recommended
+// it (the pick and a stack's other parts) and compared it without recommending it, most first.
+type PickFacts struct {
+	Prompt      string      `json:"prompt"`
+	Harness     string      `json:"harness"`
+	Mode        string      `json:"mode"`
+	WebSearch   string      `json:"web_search,omitempty"`
+	Classified  int         `json:"classified"`
+	Picked      []PickCount `json:"picked"`
+	Recommended []PickCount `json:"recommended,omitempty"`
+	Compared    []PickCount `json:"compared,omitempty"`
+}
+
+// PickCount is how many of a cell's classified answers picked, recommended or compared a product.
+type PickCount struct {
+	Name string `json:"name"`
+	K    int    `json:"k"`
+}
+
+// countsByName is m's counts, most first, then by name.
+func countsByName(m map[string]int) []PickCount {
+	var out []PickCount
+	for n, k := range m {
+		out = append(out, PickCount{Name: n, K: k})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].K != out[j].K {
+			return out[i].K > out[j].K
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+// pickWebSearch is a pick run's web search as recorded; a plain run of a harness that searched
+// before runs recorded it (Codex) counts as on, as the pick report reads it.
+func pickWebSearch(c *results.Classification) string {
+	if c.WebSearch == "" && c.Mode == "plain" && harness.Of(c.Harness).PlainSearchedUnrecorded {
+		return "on"
+	}
+	return c.WebSearch
 }
 
 // Count is k of n runs of one harness.
@@ -888,10 +936,10 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	if len(runs) == 0 {
 		return
 	}
-	type cell struct{ prompt, harness, mode string }
+	type cell struct{ prompt, harness, mode, web string }
 	type agg struct {
-		n, product int
-		picks      map[string]int
+		n, product                   int
+		picks, recommended, compared map[string]int
 	}
 	cells := map[cell]*agg{}
 	var order []cell
@@ -908,9 +956,9 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		if c.PickedKind == "product" {
 			b.pickProduct[c.Harness]++
 		}
-		k := cell{c.Prompt, c.Harness, c.Mode}
+		k := cell{c.Prompt, c.Harness, c.Mode, pickWebSearch(c)}
 		if cells[k] == nil {
-			cells[k] = &agg{picks: map[string]int{}}
+			cells[k] = &agg{picks: map[string]int{}, recommended: map[string]int{}, compared: map[string]int{}}
 			order = append(order, k)
 		}
 		a := cells[k]
@@ -920,6 +968,15 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			pick = "none"
 		}
 		a.picks[pick]++
+		for _, n := range c.Named {
+			// The pick, and any name given the recommended role (a run from before roles
+			// recommends only its pick).
+			if n.Role == "recommended" || (c.Picked != "" && n.Name == c.Picked) {
+				a.recommended[n.Name]++
+			} else {
+				a.compared[n.Name]++
+			}
+		}
 		if c.PickedKind == "product" {
 			a.product++
 		}
@@ -949,16 +1006,44 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 		}
 	}
+	rank := map[string]int{"plain": 0, "search": 1, "research": 2, "memory": 3}
+	sort.SliceStable(order, func(i, j int) bool {
+		x, y := order[i], order[j]
+		switch {
+		case x.prompt != y.prompt:
+			return x.prompt < y.prompt
+		case x.harness != y.harness:
+			return x.harness < y.harness
+		case x.mode != y.mode:
+			return rank[x.mode] < rank[y.mode]
+		}
+		return x.web < y.web
+	})
 	for _, k := range order {
 		a := cells[k]
-		top, topN := "", 0
-		for p, n := range a.picks {
-			if n > topN || n == topN && p < top {
-				top, topN = p, n
-			}
+		picked, recommended, compared := countsByName(a.picks), countsByName(a.recommended), countsByName(a.compared)
+		top := picked[0]
+		mode := k.mode
+		if k.mode == "plain" && k.web == "on" {
+			mode = "plain, search on" // the harness can't turn its own search off: not the search mode
 		}
-		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick,
-			Text: fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), k.mode, b.c.Product, a.product, a.n, top, topN, a.n)})
+		text := fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), mode, b.c.Product, a.product, a.n, top.Name, top.K, a.n)
+		for _, part := range []struct {
+			label string
+			names []PickCount
+		}{{"recommended", recommended}, {"compared", compared}} {
+			if len(part.names) == 0 {
+				continue
+			}
+			var list []string
+			for _, n := range part.names[:min(3, len(part.names))] {
+				list = append(list, fmt.Sprintf("%s %d/%d", n.Name, n.K, a.n))
+			}
+			text += "; " + part.label + " " + strings.Join(list, ", ")
+		}
+		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick, Text: text,
+			Pick: &PickFacts{Prompt: k.prompt, Harness: k.harness, Mode: k.mode, WebSearch: k.web, Classified: a.n,
+				Picked: picked, Recommended: recommended, Compared: compared}})
 	}
 	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested, hits: b.hits}
 	pb.promote(&lost, false, "")

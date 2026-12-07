@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -132,7 +133,7 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 		p.Docs = c.Docs[0]
 	}
 	if mode == modePick {
-		return sax.NewSuite(p, append([]sax.Option{sax.PickStudies(c.pickStudy())}, opts...)...)
+		return sax.NewSuite(p, append([]sax.Option{sax.PickStudies(c.pickStudy(dir, suiteDir))}, opts...)...)
 	}
 	var cases []sax.Case
 	for _, t := range c.Tasks {
@@ -143,10 +144,15 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 	return sax.NewSuite(p, append([]sax.Option{sax.Cases(cases...)}, opts...)...)
 }
 
-// pickStudy is vendor.json's pick study.
-func (c *Config) pickStudy() sax.PickStudy {
+// pickStudy is vendor.json's pick study. dir is vendor.json's folder (pick.repo is relative to
+// it); suiteDir the folder sax runs the suite from (the study's Repo is relative to it).
+func (c *Config) pickStudy(dir, suiteDir string) sax.PickStudy {
+	modes := c.Pick.pickModes()
 	ps := sax.PickStudy{ID: "pick/" + slug(c.Product), Segment: c.Pick.Segment, Current: c.Pick.Current, Outdated: c.Pick.Outdated,
-		ResearchTwin: c.Pick.Research, MinRuns: max(c.Pick.Runs, 5)}
+		SearchTwin: slices.Contains(modes, "search"), ResearchTwin: slices.Contains(modes, "research"), MinRuns: max(c.Pick.Runs, 5)}
+	if c.Pick.Repo != "" {
+		ps.Repo = relToSuite(filepath.Join(dir, c.Pick.Repo), suiteDir)
+	}
 	for _, pr := range c.Pick.Prompts {
 		ps.Prompts = append(ps.Prompts, sax.Wording{ID: pr.ID, Text: pr.Text})
 	}
@@ -173,12 +179,7 @@ func slug(s string) string {
 func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
 	w := sax.World{Guards: c.guards()}
 	if t.Repo != "" {
-		w.Repo = filepath.Join(dir, t.Repo)
-		from, err1 := filepath.Abs(suiteDir)
-		to, err2 := filepath.Abs(w.Repo)
-		if rel, err := filepath.Rel(from, to); err1 == nil && err2 == nil && err == nil {
-			w.Repo = rel
-		}
+		w.Repo = relToSuite(filepath.Join(dir, t.Repo), suiteDir)
 	}
 	var cred sax.Credential
 	if !t.Accountless {
@@ -282,4 +283,15 @@ func (c *Config) versionRule() ruleList {
 		return ruleList{}
 	}
 	return ruleList{rules: []checks.Rule{{Header: c.CurrentVersion.Header, Value: c.CurrentVersion.Value, Why: "the current API version"}}, index: []int{0}}
+}
+
+// relToSuite is path relative to suiteDir, where sax reads a suite's folders from; path as it is
+// when it can't be made relative.
+func relToSuite(path, suiteDir string) string {
+	from, err1 := filepath.Abs(suiteDir)
+	to, err2 := filepath.Abs(path)
+	if rel, err := filepath.Rel(from, to); err1 == nil && err2 == nil && err == nil {
+		return rel
+	}
+	return path
 }

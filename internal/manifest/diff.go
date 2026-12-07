@@ -672,6 +672,9 @@ func diffPick(d *Diff, o, p Pick) {
 	diffWordings(d, id+" prompt", o.Prompts, p.Prompts)
 	listDiff(d, "mode", id+": ", o.Modes, p.Modes)
 	listDiff(d, "current name", id+": ", o.Current, p.Current)
+	if o.Repo != p.Repo {
+		d.add("~", "%s starting workspace: %s %s %s", id, orNoneText(o.Repo), arrowText, orNoneText(p.Repo))
+	}
 	if o.Runs != p.Runs {
 		d.add("~", "%s runs: %s %s %s", id, o.Runs, arrowText, p.Runs)
 	}
@@ -811,4 +814,12 @@ func wordDiffText(a, b string, g textfmt.Glyphs) string {
 		}
 	}
 	return strings.Join(parts, "; ")
+}
+
+// orNoneText is s, or "none" when it's empty.
+func orNoneText(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
 }

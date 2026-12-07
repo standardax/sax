@@ -55,7 +55,7 @@ type Classification struct {
 	Prompt        string `json:"prompt"`            // the prompt's ID
 	Harness       string `json:"harness"`           // the harness that answered
 	Model         string `json:"model,omitempty"`   // its model
-	Mode          string `json:"mode"`              // "plain", "research" or "memory"
+	Mode          string `json:"mode"`              // "plain", "search", "research" or "memory"
 	Run           int    `json:"run"`               // the run's index in its cell
 	// Started is when the run started; absent in runs from before it was recorded.
 	Started time.Time `json:"started,omitzero"`
@@ -111,6 +111,11 @@ type Classification struct {
 type NamedProduct struct {
 	Name string `json:"name"` // the product's name, as listed or as the answer gives it
 	Kind string `json:"kind"` // product, sibling, peer, outside
+	// Role is how the answer names it, in Classification.Named: "recommended" (the pick, and
+	// anything else it suggests using: a stack's other parts) or "compared" (weighed or
+	// rejected). "" in classifications from before roles: the pick counts as recommended, the
+	// rest as compared.
+	Role string `json:"role,omitempty"`
 }
 
 // PickOutput is pick.json.
@@ -129,7 +134,7 @@ type PickCell struct {
 	Segment    string      `json:"segment,omitempty"`    // the study's segment, if it has segments
 	Prompt     string      `json:"prompt"`               // the prompt's ID
 	Harness    string      `json:"harness"`              // the harness that answered
-	Mode       string      `json:"mode"`                 // "plain", "research" or "memory"
+	Mode       string      `json:"mode"`                 // "plain", "search", "research" or "memory"
 	WebSearch  string      `json:"web_search,omitempty"` // the harness's own web search: off, on, "" unknown
 	Models     []string    `json:"models,omitempty"`     // the models the runs used
 	Runs       int         `json:"runs"`                 // the cell's runs
@@ -138,7 +143,14 @@ type PickCell struct {
 	Picks      []PickShare `json:"picks"`                // share of classified answers; "(none)" for no pick
 	NoAPIPicks Proportion  `json:"no_api_picks"`         // classified answers that picked a product with no public API
 	Named      []PickShare `json:"named"`                // share of classified answers naming each product
-	Outdated   Proportion  `json:"outdated"`             // of the product's picks with a Current list
+	// Recommended is the share of classified answers recommending each product: the pick, and
+	// anything else an answer suggests using (a stack's parts). A product's Named is its
+	// Recommended and Compared.
+	Recommended []PickShare `json:"recommended,omitempty"`
+	// Compared is the share of classified answers naming each product only as an option weighed
+	// or rejected, never recommending it.
+	Compared []PickShare `json:"compared,omitempty"`
+	Outdated Proportion  `json:"outdated"` // of the product's picks with a Current list
 	// CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't
 	// call current or outdated against the study's lists.
 	CurrencyUnknown int         `json:"currency_unknown,omitempty"`

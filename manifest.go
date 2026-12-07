@@ -378,7 +378,7 @@ func gradeScript(cmd []string, c Case, gradeAt string) string {
 }
 
 func buildPickManifest(st PickStudy, budget float64) manifest.Pick {
-	m := manifest.Pick{ID: st.ID, Segment: st.Segment, Prompts: manifestWordings(st.Prompts), Current: st.Current}
+	m := manifest.Pick{ID: st.ID, Segment: st.Segment, Prompts: manifestWordings(st.Prompts), Current: st.Current, Repo: st.Repo}
 	for _, p := range st.Peers {
 		var notes []string
 		if len(p.Domains) > 0 {
@@ -400,6 +400,9 @@ func buildPickManifest(st PickStudy, budget float64) manifest.Pick {
 		m.Peers = append(m.Peers, measure.LLMPeerName+" (built in: a general-purpose LLM called directly, any model)")
 	}
 	m.Modes = []string{"plain: the prompt as written, with the agent's tools but not its own web search (agy's stays on)"}
+	if st.SearchTwin {
+		m.Modes = append(m.Modes, "search: the prompt as written, with the agent's own web search on")
+	}
 	if st.ResearchTwin {
 		m.Modes = append(m.Modes, fmt.Sprintf("research: the prompt plus %q", measure.ResearchSuffix))
 	}

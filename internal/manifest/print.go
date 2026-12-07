@@ -201,6 +201,9 @@ func printPickManifest(w io.Writer, p Pick) {
 	if len(p.Current) > 0 {
 		fmt.Fprintf(w, "  current versions and setup paths (a recommendation naming another is flagged as outdated): %s\n", strings.Join(p.Current, ", "))
 	}
+	if p.Repo != "" {
+		fmt.Fprintf(w, "  starting workspace: %s\n", p.Repo)
+	}
 	fmt.Fprintf(w, "  runs: %s\n", p.Runs)
 	fmt.Fprintf(w, "  spend cap: %s\n", p.Cap)
 }

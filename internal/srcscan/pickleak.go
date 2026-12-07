@@ -1,7 +1,12 @@
 package srcscan
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -129,4 +134,88 @@ func domainAt(text, d string) int {
 		from = i + 1
 	}
 	return -1
+}
+
+// repoScanMax bounds the bytes of one file RepoLeaks reads.
+const repoScanMax = 1 << 20
+
+// RepoLeaks are what tells an agent in a pick study's starter folder (dir) which product is
+// measured, sorted: a file or folder whose path or text names the product by its name, its
+// vendor's, an alias or a domain, and a .git (file or folder), whose history and configuration
+// aren't read (sax makes the folder a repository itself). A file or folder that can't be read,
+// or a file larger than 1 MiB, is a line saying it isn't checked.
+func RepoLeaks(dir string, p Product) []string {
+	m := productMatcher(p)
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			out = append(out, fmt.Sprintf("can't read %s: %v", path, err))
+			return nil
+		}
+		rel, rerr := filepath.Rel(dir, path)
+		if rerr != nil || rel == "." {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if d.Name() == ".git" {
+			out = append(out, fmt.Sprintf("%s: its git history and configuration aren't checked (leave it out: sax makes the folder a repository)", rel))
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if m == nil {
+			return nil
+		}
+		what := "file"
+		if d.IsDir() {
+			what = "folder"
+		}
+		if hit := m.find(rel); hit != "" {
+			out = append(out, fmt.Sprintf("%s %s names the product (%q)", what, rel, hit))
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		b, err := readAtMost(path, repoScanMax)
+		switch {
+		case errors.Is(err, errTooBig):
+			out = append(out, fmt.Sprintf("file %s isn't checked: it's larger than 1 MiB", rel))
+			return nil
+		case err != nil:
+			out = append(out, fmt.Sprintf("file %s isn't checked: %v", rel, err))
+			return nil
+		}
+		if hit := m.find(string(b)); hit != "" {
+			out = append(out, fmt.Sprintf("file %s names the product (%q)", rel, hit))
+		}
+		return nil
+	})
+	if err != nil {
+		out = append(out, fmt.Sprintf("can't read %s: %v", dir, err))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// errTooBig is readAtMost's error for a file past its bound.
+var errTooBig = errors.New("too big")
+
+// readAtMost reads path whole when it holds at most max bytes, else errTooBig: never more than
+// max+1 bytes in memory, however the file grows.
+func readAtMost(path string, max int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, errTooBig
+	}
+	return b, nil
 }

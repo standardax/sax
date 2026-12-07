@@ -62,7 +62,7 @@ Set up Standard AX (github.com/standardax/sax) for our product at <URL>.
 5. Check `docker version` (23+) and `make`; if missing, tell me how to install and stop. Else run:
    make -C images proxy-base claude-code codex
 6. Estimate max spend: tasks × 3 × 2 × limits.usd (default $1.50/run), plus
-   prompts × 2 × max(pick.runs, 5) × modes × $0.10 if pick is set (2 modes when pick.research is true). Tell me the
+   prompts × 2 × max(pick.runs, 5) × modes × $0.10 if pick is set (modes: pick.modes, or 2 when pick.research is true). Tell me the
    estimate and needed keys (ANTHROPIC_API_KEY, CODEX_API_KEY). Never print, echo or write a key, and never ask me to
    paste one in chat.
 7. Give me `./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <amount>` to run where I exported keys,

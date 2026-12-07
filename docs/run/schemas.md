@@ -584,7 +584,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `prompt` | string | the prompt's ID |
 | `harness` | string | the harness that answered |
 | `model`, omitempty | string | its model |
-| `mode` | string | "plain", "research" or "memory" |
+| `mode` | string | "plain", "search", "research" or "memory" |
 | `run` | number | the run's index in its cell |
 | `started`, omitempty | RFC 3339 string | Started is when the run started; absent in runs from before it was recorded. |
 | `sax_rev`, omitempty | string | SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8 characters, or "devel". Empty in runs from before it was recorded. |
@@ -635,6 +635,7 @@ NamedProduct is a product the answer named (Classification.Named, NotProducts).
 | --- | --- | --- |
 | `name` | string | the product's name, as listed or as the answer gives it |
 | `kind` | string | product, sibling, peer, outside |
+| `role`, omitempty | string | Role is how the answer names it, in Classification.Named: "recommended" (the pick, and anything else it suggests using: a stack's other parts) or "compared" (weighed or rejected). "" in classifications from before roles: the pick counts as recommended, the rest as compared. |
 
 ### `results.PickJudgment`
 
@@ -744,7 +745,7 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `segment`, omitempty | string | the study's segment, if it has segments |
 | `prompt` | string | the prompt's ID |
 | `harness` | string | the harness that answered |
-| `mode` | string | "plain", "research" or "memory" |
+| `mode` | string | "plain", "search", "research" or "memory" |
 | `web_search`, omitempty | string | the harness's own web search: off, on, "" unknown |
 | `models`, omitempty | array of string | the models the runs used |
 | `runs` | number | the cell's runs |
@@ -753,6 +754,8 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `picks` | array of object (`results.PickShare`) | share of classified answers; "(none)" for no pick |
 | `no_api_picks` | object (`results.Proportion`) | classified answers that picked a product with no public API |
 | `named` | array of object (`results.PickShare`) | share of classified answers naming each product |
+| `recommended`, omitempty | array of object (`results.PickShare`) | Recommended is the share of classified answers recommending each product: the pick, and anything else an answer suggests using (a stack's parts). A product's Named is its Recommended and Compared. |
+| `compared`, omitempty | array of object (`results.PickShare`) | Compared is the share of classified answers naming each product only as an option weighed or rejected, never recommending it. |
 | `outdated` | object (`results.Proportion`) | of the product's picks with a Current list |
 | `currency_unknown`, omitempty | number | CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't call current or outdated against the study's lists. |
 | `outside`, omitempty | array of object (`results.PickShare`) | named, not listed: the peers to consider |

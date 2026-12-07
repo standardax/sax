@@ -111,13 +111,9 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 		}
 	}
 	if pick {
-		pickModes := []string{"plain"}
-		if c.Pick.Research {
-			pickModes = append(pickModes, "research")
-		}
 		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
 		for _, hn := range harnesses {
-			for _, pm := range pickModes {
+			for _, pm := range c.Pick.pickModes() {
 				e.pickRuns += k
 				if xs := h.pick[hn+"|"+pm]; len(xs) > 0 {
 					e.pickHistory += float64(k) * mean(xs)

@@ -95,12 +95,21 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 ## The pick study and peers
 
 ```json
-"pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "outdated": ["Acme Extract v1"], "research": false, "runs": 5},
+"pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
 "peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false}]
 ```
 
 - A prompt names the job, never your product: a prompt that names it is refused.
-- `runs` is per prompt, harness and mode, at least 5. `research` adds each prompt's "research the options first" twin.
+- `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `plain` (the agent's own web
+  search off where it can be), `search` (the prompt as written, its search on: what a coding agent does) and
+  `research` (the prompt plus "research the options first"). Without `modes`, plain runs, and `research: true` adds
+  the research twin. `search` with a harness that has no web search of its own is refused before anything runs.
+- `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent
+  works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
+  refused: the working folder must not tell the agent which company is measured.
+- Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
+  pick, then the products recommended (a stack's parts too) and those only compared; `report.json` carries the
+  cell's counts in the row's `pick`.
 - `outdated` are old names and setups. A recommendation counts as outdated advice only when the classifier calls it
   outdated **and** the answer names one of these.
 - `peers` are named in the pick study. With `-with-peers`, the probe also reads their `home` and `docs`. A peer whose

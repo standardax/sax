@@ -683,8 +683,8 @@ func validCaseID(id string) bool {
 }
 
 // toolChecks are validate's checks beyond the proofs: the determinism analyzer over the suite's
-// source, sax.lock, cases without caps (limitsWarnings), and pick studies whose prompts or
-// starting Repo name the product (pickLeakWarnings). Findings fail validate; warnings don't.
+// source, sax.lock, cases without caps (limitsWarnings), pick studies' Repo (pickRepoFindings),
+// and pick studies whose prompts or starting Repo name the product (pickLeakWarnings). Findings fail validate; warnings don't.
 func toolChecks(s *Suite, suiteDir, backend string) (findings, warnings []string) {
 	if suiteDir == "" {
 		suiteDir = "."
@@ -720,7 +720,8 @@ func toolChecks(s *Suite, suiteDir, backend string) (findings, warnings []string
 	if why := saxlock.ThresholdProblem(s.judge.Threshold); why != "" && s.judge.Fast != "" {
 		findings = append(findings, "EscalateJudge: "+why) // it would let every fast answer stand, or none
 	}
-	return append(findings, lf...), append(warnings, pickLeakWarnings(s)...)
+	findings = append(findings, pickRepoFindings(s, suiteDir)...)
+	return append(findings, lf...), append(warnings, pickLeakWarnings(s, suiteDir)...)
 }
 
 // srcIDs are src's case literal IDs (srcscan.Pkg.LiteralIDs); none for no source.
@@ -752,22 +753,61 @@ func sourceFindings(s *Suite, suiteDir string) []string {
 	return out
 }
 
-// pickLeakWarnings are validate's warnings for pick studies whose prompts name the product
-// (srcscan.PickLeaks).
-func pickLeakWarnings(s *Suite) []string {
+// pickLeakWarnings are validate's warnings for pick studies whose prompts or starter Repo name
+// the product (srcscan.PickLeaks, srcscan.RepoLeaks).
+func pickLeakWarnings(s *Suite, suiteDir string) []string {
 	if s == nil {
 		return nil
 	}
 	p := s.product
+	sp := srcscan.Product{Name: p.Name, Vendor: p.Vendor, Aliases: p.Aliases, Domains: p.Domains, Ambiguous: p.Ambiguous}
 	var studies []srcscan.Study
+	var repos []string
 	for _, st := range s.picks {
 		ss := srcscan.Study{ID: st.ID}
 		for _, w := range st.Prompts {
 			ss.Prompts = append(ss.Prompts, srcscan.Prompt{ID: w.ID, Text: w.Text})
 		}
 		studies = append(studies, ss)
+		if dir := pickRepoDir(st, suiteDir); dir != "" {
+			for _, l := range srcscan.RepoLeaks(dir, sp) {
+				repos = append(repos, fmt.Sprintf("pick %s: the starting Repo's %s", st.ID, l))
+			}
+		}
 	}
-	return srcscan.PickLeaks(srcscan.Product{Name: p.Name, Vendor: p.Vendor, Aliases: p.Aliases, Domains: p.Domains, Ambiguous: p.Ambiguous}, studies)
+	return append(srcscan.PickLeaks(sp, studies), repos...)
+}
+
+// pickRepoDir is a pick study's Repo as a folder to read, "" when it has none or it isn't a
+// folder (pickRepoFindings says so).
+func pickRepoDir(st PickStudy, suiteDir string) string {
+	if st.Repo == "" || filepath.IsAbs(st.Repo) {
+		return ""
+	}
+	dir := filepath.Join(suiteDir, st.Repo)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return dir
+}
+
+// pickRepoFindings are validate's findings for pick studies' Repo: relative to the suite's
+// package directory, and a folder there.
+func pickRepoFindings(s *Suite, suiteDir string) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	for _, st := range s.picks {
+		switch {
+		case st.Repo == "":
+		case filepath.IsAbs(st.Repo):
+			out = append(out, fmt.Sprintf("pick %s: Repo %q must be relative to the suite's package directory", st.ID, st.Repo))
+		case pickRepoDir(st, suiteDir) == "":
+			out = append(out, fmt.Sprintf("pick %s: Repo %q isn't a folder in %s", st.ID, st.Repo, suiteDir))
+		}
+	}
+	return out
 }
 
 // keyPatternsErr says which of the product's KeyPatterns doesn't compile: a run refuses it, since

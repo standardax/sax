@@ -9,9 +9,11 @@ named, and whether the recommendation is current. Runnable: [`examples/pick`](..
 it with `report out`.
 
 **Modes.** `plain` is the prompt alone, with the harness's own web search turned off where it can be (Claude Code
-and Codex; agy has no switch and keeps its search; chat has none). `research` (with `ResearchTwin`) is the prompt
-plus "Research the options before answering.", every harness's search on. `memory` (with `MemoryBaseline`) asks
-the model directly from the host, with no tools. Every study also has a built-in peer, "General LLM API" (an LLM
+and Codex; agy has no switch and keeps its search; chat has none). `search` (with `SearchTwin`) is the prompt as
+written with the harness's own search on: what a coding agent does when asked. `research` (with `ResearchTwin`) is
+the prompt plus "Research the options before answering.", every harness's search on. `memory` (with
+`MemoryBaseline`) asks the model directly from the host, with no tools. `pick -mode search,plain` runs only the
+modes listed. Every study also has a built-in peer, "General LLM API" (an LLM
 called directly), unless `NoLLMPeer`.
 
 ## Writing a study
@@ -21,7 +23,7 @@ var Developers = sax.PickStudy{
 	ID: "pick/developers", Segment: "developers adding printed books to an app",
 	Peers:   []sax.Peer{{Name: "Inkhaus", Domains: []string{"inkhaus.example"}}, {Name: "Pagecraft", NoPublicAPI: true}},
 	Prompts: []sax.Wording{{ID: "photo-books", Text: "Which print-on-demand API should I integrate? Pick one."}},
-	Current: []string{"Print API"}, Outdated: []string{"xPress API"}, ResearchTwin: true, MemoryBaseline: true,
+	Current: []string{"Print API"}, Outdated: []string{"xPress API"}, SearchTwin: true, ResearchTwin: true, MemoryBaseline: true,
 	MinRuns: 3, MaxRuns: 5, MaxUSD: 25,
 }
 ```
@@ -36,23 +38,35 @@ products and plans count as the product: set `sax.Product.Vendor` when the vendo
 `sax.PickStudies(...)` and run them with `pick -run-dir <dir> -harness claude-code,codex,agy`: plain mode turns
 each harness's own web search off where it can.
 
+**A starter folder.** `Repo` (a folder relative to the suite's directory) puts the agent in a category's typical
+project when it's asked, as `World.Repo` does for a case: copied into `/work` and made a git repository with one
+"Initial commit". Nothing in it may tell the agent which product is measured: `validate` warns about a file or
+folder whose path or text names the product (its name, vendor, an alias or a domain), about a `.git` in it (its
+history and configuration aren't checked) and about a file it can't check (unreadable, or over 1 MiB), and finds a `Repo` that isn't a folder of the suite's.
+`MemoryBaseline` doesn't apply to a study with a `Repo`.
+
 ## How pick runs a study
 
 `pick [-study id] -run-dir d [-harness claude-code,codex,agy,chat]` runs each study's cells on any of sax's harnesses:
-prompt × harness × mode, where the modes are `plain`, `research` (with `ResearchTwin`: the prompt plus "\n\nResearch
-the options before answering.") and `memory` (with `MemoryBaseline`). Folders:
+prompt × harness × mode, where the modes are `plain`, `search` (with `SearchTwin`: the prompt as written, the
+harness's own web search on), `research` (with `ResearchTwin`: the prompt plus "\n\nResearch the options before
+answering.") and `memory` (with `MemoryBaseline`). `-mode` (comma-separated) runs only the modes it lists: each must
+be one a study to run enables (`-mode` with `-reclassify` is refused, exit 2). Search mode is refused before any run
+on a harness with no web search of its own (chat): its runs would be plain's. Folders:
 `<run-dir>/<study>/<prompt>/<harness>/<mode>/<i>/` (IDs with `/` as `_`; `i` continues after existing folders), each
 with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`.
 
 - **Agent modes** run through the runner (`runCase` with a case the suite doesn't list: `pick/<study>/<prompt>/<mode>`)
-  in the strict sandbox with no product credentials, one turn, a 20-minute timeout, and an empty workspace. All web access goes through the proxy, except the harnesses' own web search, which is server-side.
+  in the strict sandbox with no product credentials, one turn, a 20-minute timeout, and the study's `Repo` (else an
+  empty workspace). All web access goes through the proxy, except the harnesses' own web search, which is server-side.
 - **Plain means the harness's own web search is off,** on every harness that can turn it off (`Spec.NoWebSearch`):
   Claude Code runs with `--disallowedTools=WebSearch` (WebFetch stays) and Codex with `-c web_search="disabled"`
   (Codex 0.173's setting: `disabled`, `cached`, `indexed` or `live`; with `disabled` its requests carry no `web.run`
   tool). agy has no switch, so its plain runs keep its search; chat has none. The research twin keeps every
-  harness's search on. Each agent run records it (`web_search`: `off` or `on`, `runner.WebSearch`), and cells with
-  and without it are never pooled: a plain cell with search on heads its column as `plain*`, with the footnote
-  `* web search on`. A Codex plain run from before it was recorded counts as search on (Codex searched in all of
+  harness's search on, and so does the search twin, which sends the prompt as written. Each agent run records it
+  (`web_search`: `off` or `on`, `runner.WebSearch`), and cells with and without it are never pooled: a plain cell
+  with search on heads its column as `plain*`, with the footnote `* web search on`, and stays apart from the
+  `search` column (on agy the two ask the same, under their own modes). A Codex plain run from before it was recorded counts as search on (Codex searched in all of
   them). The answer is the turn's reply.
 - **Memory baseline** calls the model from the host with no tools (`memoryAPI`): the Messages API for Claude Code
   (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
@@ -91,8 +105,19 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   generic names only when nothing else matches; a name typed other than `product` or `service` resolves only when it
   is a listed name itself, so "llms.txt" isn't the General LLM API peer and "the ScrapingHub benchmark" isn't
   ScrapingHub); others are `outside`. The classifier is told that a product mentioned only as a payment method,
-  feature, integration or data source of another isn't an option. Deterministic matching (`mentions`:
-  whole-word names, vendor and aliases, ignoring case, never inside a dotted host or file name; hosts and host/path
+  feature, integration or data source of another isn't an option; that the articles, reviews, comparisons,
+  roundups and benchmarks an answer draws on are publications or benchmarks, and review and listing sites
+  directories, never products; and that a model named only as an MCP client or coding tool ("works with Claude
+  and other MCP clients", Claude Code) isn't the LLM peer. A name the classifier still calls a product but whose
+  last word (a parenthetical aside) says it's writing (`benchmark`, `roundup`, `article`, `blog`, `review`,
+  `comparison`, `listicle`, `write-up`, `survey`, and their plurals: "a Quillpress benchmark") is kept in
+  `not_products` all the same, unless it is a listed name or the word is in the name, aliases or domains of the
+  listed product it resolves to. Each named product has its `role`: `recommended` (the pick
+  always is, and so is anything else the answer suggests using, a stack's other parts) or `compared`. Deterministic matching (`mentions`:
+  whole-word names, vendor and aliases, ignoring case, never inside a dotted host or file name; the LLM peer's
+  bare model names (those without "API") never in a sentence that names MCP clients, an IDE, an editor or a coding
+  agent and no API or SDK, and never inside an app or tool built on a model ("Claude Code", "Claude Desktop",
+  "Gemini CLI"), where a name the study lists still counts; hosts and host/path
   domains, the longest match winning, so a sibling's path counts as the sibling; never a Markdown link's URL, nor
   its title unless the title is just a listed name linking to that product's domains (for a product without domains,
   to no other product's) and isn't in a parenthesized list of cited links, nor a name in a URL's path
@@ -135,7 +160,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   `sax_rev`) has them read from the run's `record.json`, by `report` and by `pick -reclassify` (which writes them in).
 - **Output:** a line per run, then the checklist (the pick report, below). `pick.json` (`pickOutput`) holds each
   study, prompt, harness, mode and web search's cell: its runs, classified answers and answers without one, the share
-  of each pick and each product named (with Wilson intervals, in the JSON only; siblings, products without a public
+  of each pick, each product named, each product recommended (`recommended`: the picks and a stack's other parts;
+  a run from before roles recommends only its pick) and each named only as an option weighed or rejected
+  (`compared`) (with Wilson intervals, in the JSON only; siblings, products without a public
   API and products outside the peer list marked), the share of picks without a public API, outdated recommendations
   among the product's picks and those of unknown currency, products named outside the peer list, disagreements, cost
   (agent and classifier apart) and the classifier's tokens, the product's name, when the cell's runs started, the sax
@@ -146,7 +173,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   without an answer, the dates and `sax <rev>`; a column per harness and mode under the harness and its model
   (`plain`, `research`, `memory`; `plain*` with the footnote `* web search on`; the models per column when a
   harness's modes used different ones); `Picked <product>` over all prompts and per prompt; then per prompt
-  `Classified`, `Picked`, `Named` and `Checks (advisory)`. Every cell is `k/n` of the classified answers (`–` for
+  `Classified`, `Picked`, `Recommended` (a row for each product some answer recommends, so a stack recommendation
+  reads as recommendations, not as no pick), `Compared:` (the products named only as options weighed or rejected,
+  with their totals on one line; a row each in `-v`), `Named` and `Checks (advisory)`. Every cell is `k/n` of the classified answers (`–` for
   0/0), with no percentages or intervals. `Named` gives a row to the product, its siblings and the listed peers named
   in at least 2 of the prompt's classified answers when it has up to 5, else in at least 3 or a tenth of them,
   whichever is more; the other listed peers fold onto `Also named (≤k/N):` and products outside the peer list onto
@@ -170,7 +199,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
   classifier call.
 
-**Cost model.** For a study with P prompts, H harnesses, M agent modes (1, or 2 with `ResearchTwin`) and the memory
+**Cost model.** For a study with P prompts, H harnesses, M agent modes (1, plus 1 each with `SearchTwin` and
+`ResearchTwin`) and the memory
 baseline (B = 1 with `MemoryBaseline`, else 0), and n runs per cell with MinRuns ≤ n ≤ MaxRuns:
 agent runs = P × H × M × n; memory calls = P × H × B × n; classifier calls = one per run with an answer (two when the
 first answer is unreadable), so at most P × H × (M + B) × MaxRuns × 2 and usually P × H × (M + B) × n. A cell whose

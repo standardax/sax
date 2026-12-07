@@ -98,7 +98,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 |---|---|---|---|
 | `pricing_text` | probe: the pricing page's text without JavaScript, read up to 4 MiB | never: a Fact (the prices found, or none). A page cut off at the 4 MiB read cap before any price is Not settled. | `AR-READ-11` |
 | `stale-pages` | probe: the pages read, changelogs and migration guides aside | never: a Fact (pages naming a deprecated rule's `phrase`) | |
-| `pick-share` | pick | never: a Fact per prompt, harness and mode (picked k/n, the top pick) | |
+| `pick-share` | pick | never: a Fact per prompt, harness and mode (picked k/n, the top pick, the products recommended and compared) | |
 | `read-but-lost` | pick: runs whose record fetched a vendor page (2xx; Codex's with no status too, as `checks.DocsRead` counts it) and whose pick was another product | promoted like run checks | |
 | `outdated-advice` | pick | the classifier called the recommendation outdated **and** the answer names one of `pick.outdated`; promoted like run checks. The classifier's other "outdated" judgments (a paraphrase, a version plainly older) are a Fact row with the entry it rested on | |
 

@@ -612,7 +612,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 	}
 	if pick {
-		child(modePick, modePick, pickStepArgs(o, harnesses)...)
+		child(modePick, modePick, pickStepArgs(o, harnesses, c.Pick.pickModes())...)
 	}
 	if ctx.Err() != nil && !stopped {
 		b.failed = true
@@ -664,8 +664,8 @@ func runStepArgs(o options, m, h string) []string {
 
 // pickStepArgs are the pick step's arguments: every harness, their keys' variables and models as
 // harness=value lists, and the classifier's.
-func pickStepArgs(o options, harnesses []string) []string {
-	args := []string{"pick", "-harness", o.harness, "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
+func pickStepArgs(o options, harnesses, modes []string) []string {
+	args := []string{"pick", "-harness", o.harness, "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1)), "-mode", strings.Join(modes, ",")}
 	var hk, hm []string
 	for _, h := range harnesses {
 		if v := o.harnessKeys[h]; v != "" {
@@ -801,6 +801,14 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if p := c.promptProblems(mode); len(p) > 0 {
 		fmt.Fprintln(stderr, strings.Join(p, "\n"))
 		return 2
+	}
+	if !o.noPick && c.Pick != nil && slices.Contains(c.Pick.pickModes(), "search") {
+		for _, h := range splitHarnesses(o.harness) {
+			if harness.WebSearch(h, false) == "off" {
+				fmt.Fprintf(stderr, "pick.modes has search, which needs the agent's own web search: %s has none (leave it out of -harness, or search out of pick.modes)\n", h)
+				return 2
+			}
+		}
 	}
 	return 0
 }
