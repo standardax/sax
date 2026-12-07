@@ -660,11 +660,12 @@ func (b *builder) likelyCause() string {
 		e, ok := byN[n]
 		switch {
 		case !ok:
-		case e.Check != checkcatalog.DefaultClientUA:
+		case e.Check == checkcatalog.AuthErrorClarity:
+			// The probe's own unauthenticated answer: what default-client-ua compares against.
 			if base == nil {
 				base = &e
 			}
-		default:
+		case e.Check == checkcatalog.DefaultClientUA:
 			refused = append(refused, e)
 		}
 	}
