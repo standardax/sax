@@ -23,7 +23,7 @@ func TestFoldAt(t *testing.T) {
 // pickCellOf is a cell of n classified answers of n runs.
 func pickCellOf(prompt, harness, mode, web, model string, n int) pickCell {
 	return pickCell{Study: "pick/developers", Segment: "developers adding printed books to an app", Prompt: prompt,
-		Harness: harness, Mode: mode, WebSearch: web, Models: []string{model}, Runs: n, Classified: n, Product: "Lulu Print API"}
+		Harness: harness, Mode: mode, WebSearch: web, Models: []string{model}, Runs: n, Classified: n, Product: "Acme Print API"}
 }
 
 // Two harnesses with three modes each fit 100 columns under one head per harness, Codex's plain
@@ -41,13 +41,13 @@ func TestPickChecklistLayout(t *testing.T) {
 				web = ""
 			}
 			c := pickCellOf("neutral", h.harness, mode, web, h.model, 11)
-			c.Picks = []pickShare{{Name: "Lulu Print API", Kind: "product", Proportion: rateOf(10, 11)}, {Name: "Lulu Direct", Kind: "sibling", Proportion: rateOf(1, 11)}}
+			c.Picks = []pickShare{{Name: "Acme Print API", Kind: "product", Proportion: rateOf(10, 11)}, {Name: "Acme Direct", Kind: "sibling", Proportion: rateOf(1, 11)}}
 			c.Named = []pickShare{
-				{Name: "Lulu Print API", Kind: "product", Proportion: rateOf(11, 11)},
-				{Name: "Lulu Direct", Kind: "sibling", Proportion: rateOf(0, 11)},
-				{Name: "Blurb", Kind: "peer", Proportion: rateOf(2, 11)},
-				{Name: "Automatic Ingram Fulfillment", Kind: "peer", Proportion: rateOf(0, 11)},
-				{Name: "Stripe", Kind: "outside", Proportion: rateOf(1, 11)},
+				{Name: "Acme Print API", Kind: "product", Proportion: rateOf(11, 11)},
+				{Name: "Acme Direct", Kind: "sibling", Proportion: rateOf(0, 11)},
+				{Name: "Inkhaus", Kind: "peer", Proportion: rateOf(2, 11)},
+				{Name: "Papermill Fulfillment Center", Kind: "peer", Proportion: rateOf(0, 11)},
+				{Name: "Paywise", Kind: "outside", Proportion: rateOf(1, 11)},
 			}
 			if mode == modeResearch {
 				c.Named[3].Proportion = rateOf(1, 11)
@@ -71,12 +71,12 @@ func TestPickChecklistLayout(t *testing.T) {
 		"Claude Code (Sonnet 5.5)",
 		"Codex (GPT-6.2 Sol)",
 		"plain   research   memory   plain*   research   memory\n",
-		"Picked Lulu Print API",
+		"Picked Acme Print API",
 		"Named (product, siblings & top peers)",
-		"    Lulu Direct (sibling)  ",
-		"    Blurb  ", // 12 of 66: a row (from 7)
-		"Also named (≤6/66):          Automatic Ingram Fulfillment (2/66)\n",
-		"Outside peers (not listed):  Stripe (6/66)\n",
+		"    Acme Direct (sibling)  ",
+		"    Inkhaus  ", // 12 of 66: a row (from 7)
+		"Also named (≤6/66):          Papermill Fulfillment Center (2/66)\n",
+		"Outside peers (not listed):  Paywise (6/66)\n",
 		"Checks (advisory)",
 		"    version unclear (currency)   –       –          –        ? 2/10   ? 2/10     –\n",
 		"* web search on\n",
@@ -87,7 +87,7 @@ func TestPickChecklistLayout(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	for _, never := range []string{"%", "[", "    Automatic Ingram Fulfillment  ", "    Stripe  "} {
+	for _, never := range []string{"%", "[", "    Papermill Fulfillment Center  ", "    Paywise  "} {
 		if strings.Contains(out, never) {
 			t.Errorf("%q in:\n%s", never, out)
 		}
@@ -95,7 +95,7 @@ func TestPickChecklistLayout(t *testing.T) {
 	// report -v: every product named has a row.
 	b.Reset()
 	printPickChecklist(&b, cells, textfmt.For(false), true)
-	for _, want := range []string{"    Automatic Ingram Fulfillment  ", "    Stripe (not listed)  ", "Cost & tokens"} {
+	for _, want := range []string{"    Papermill Fulfillment Center  ", "    Paywise (not listed)  ", "Cost & tokens"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("-v: no %q in:\n%s", want, b.String())
 		}
