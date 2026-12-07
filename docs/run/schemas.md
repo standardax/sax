@@ -757,7 +757,7 @@ PickShare is the share of a cell's classified answers that picked (or named) a p
 | `name` | string | the product's listed name; "(none)" for no pick |
 | `kind` | string | product, sibling, peer, outside, none |
 | `no_public_api`, omitempty | boolean | the study lists the product as having no public API |
-| `variants`, omitempty | array of string | Variants are the names an outside product's share pools, as the answers gave them ("Northwind", "Northwind AI Ops"): unlisted names one of which starts with the other's words count as one vendor. Left out for one name. |
+| `variants`, omitempty | array of string | Variants are the names an outside product's share pools, as the answers gave them ("Northwind", "Northwind AI Ops"): unlisted names one of which starts with the other's words count as one vendor. In picks and named only; left out when the share pools only its own name. |
 | `k` | number | the count |
 | `n` | number | out of |
 | `rate` | number | k/n; 0 when n is 0 |
@@ -814,7 +814,7 @@ PickEvidence is what a cell's classified runs show of the product, from what the
 | `in_search` | object (`results.Proportion`) | InSearch is the runs whose web search results showed the product (a result URL on its domains, or a result title naming it), of the runs that searched. |
 | `site_fetched`, omitempty | object (`results.Proportion`) or null | SiteFetched is the runs that opened a page on the product's domains with the harness's fetch tool, of the runs with a record; nil when the product's domains aren't known. |
 | `top_domains`, omitempty | array of object (`runfiles.DomainShare`) | TopDomains are the sites the runs fetched or their answers linked to, most first: for each, the runs that did, of the classified runs. At most five. |
-| `rejections`, omitempty | array of object (`runfiles.RejectionQuote`) | Rejections are up to two sentences, from two runs, in which an answer that names the product but picks another says what it lacks: the answer's own words, found by matching, redacted. |
+| `rejections`, omitempty | array of object (`runfiles.RejectionQuote`) | Rejections are up to two sentences, from two runs, in which an answer that names the product but doesn't pick it says what it lacks: the answer's own words, found by matching, redacted. |
 
 ### `runfiles.DomainShare`
 

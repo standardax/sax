@@ -76,7 +76,7 @@ type PickFacts struct {
 	// TopDomains are the sites the runs fetched or linked to most (at most five): for each, the
 	// runs that did.
 	TopDomains []PickCount `json:"top_domains,omitempty"`
-	// Rejections are up to two sentences from answers that name the product and pick another,
+	// Rejections are up to two sentences from answers that name the product and don't pick it,
 	// saying what it lacks: the answers' own words, redacted.
 	Rejections []Rejection `json:"rejections,omitempty"`
 }
@@ -977,7 +977,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	for _, r := range runs {
 		all = append(all, *r.c)
 	}
-	groups := measure.OutsideGroups(all) // an unlisted vendor's names counted as one
+	groups := measure.GroupOutside(all) // an unlisted vendor's names counted as one
 	for _, r := range runs {
 		c := r.c
 		if c.Incomplete != "" || !c.Classified {
@@ -1077,13 +1077,13 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 // countPick counts a classified pick run's pick, and the products it recommends and only compares:
 // the pick, and any name given the recommended role (a run from before roles recommends only its
 // pick); an unlisted vendor's names (groups) count once, recommended if any of them is.
-func countPick(picks, recommended, compared map[string]int, c *results.Classification, groups map[string]map[string]string) {
+func countPick(picks, recommended, compared map[string]int, c *results.Classification, groups measure.OutsideGroups) {
 	pick := c.Picked
 	switch {
 	case pick == "":
 		pick = "none"
 	case c.PickedKind == "outside":
-		pick = measure.OutsideName(groups, c.Study, pick)
+		pick = groups.Name(c.Study, pick)
 	}
 	picks[pick]++
 	rec := map[string]bool{}
@@ -1091,12 +1091,13 @@ func countPick(picks, recommended, compared map[string]int, c *results.Classific
 	for _, n := range c.Named {
 		name := n.Name
 		if n.Kind == "outside" {
-			name = measure.OutsideName(groups, c.Study, name)
+			name = groups.Name(c.Study, name)
 		}
 		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
-		rec[name] = rec[name] || n.Role == "recommended" || (c.Picked != "" && n.Name == c.Picked)
+		rec[name] = rec[name] || n.Role == "recommended" || (c.Picked != "" && n.Name == c.Picked) ||
+			n.Kind == "outside" && c.PickedKind == "outside" && name == pick
 	}
 	for _, name := range names {
 		if rec[name] {

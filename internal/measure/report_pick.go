@@ -561,7 +561,7 @@ func pickNamedRows(t *pickTable, product string, tot promptTotals, cells map[int
 	t.heading("  Named (" + head + ")")
 	for _, n := range rows {
 		t.row("    "+n+nameTag(tot.kind[n], tot.noAPI[n]), cells, share(n))
-		if v := tot.variants[n]; t.verbose && len(v) > 1 {
+		if v := tot.variants[n]; t.verbose && (len(v) > 1 || len(v) == 1 && v[0] != n) {
 			sort.Strings(v)
 			t.prose("      as: " + strings.Join(v, ", ")) // an outside vendor's names, counted as one
 		}

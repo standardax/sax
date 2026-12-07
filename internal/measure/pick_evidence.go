@@ -2,7 +2,7 @@ package measure
 
 // A pick cell's evidence for the product (runfiles.PickEvidence): whether its runs' web searches
 // showed it, whether they opened its site, which sites they read or linked to, and what answers
-// that named it but picked another said of it. Everything comes from the runs' saved
+// that named it but didn't pick it said of it. Everything comes from the runs' saved
 // record.json and classification.json: no run and no model call.
 
 import (

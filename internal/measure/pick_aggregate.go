@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/runfiles"
@@ -34,7 +35,7 @@ func aggregatePicksWith(runs []pickRun, ev pickEvidenceIn) []pickCell {
 	byKey := map[string]*cellAcc{}
 	products := map[string]string{} // each study's product, as its runs name it
 	var order []string
-	outside := OutsideGroups(runs)
+	outside := GroupOutside(runs)
 	for _, r := range runs {
 		// Runs with the harness's own web search and runs without it are different cells.
 		ws := webSearchOf(r)
@@ -82,18 +83,19 @@ type cellAcc struct {
 	revs, models                        map[string]bool
 	picks, named, recommended, compared map[string]*pickShare
 	skills                              map[string]int
-	variants                            map[string][]string // each outside group's names as given
+	// variants and pickVariants are each outside group's names as given: named, and picked.
+	variants, pickVariants map[string][]string
 }
 
 func newCellAcc(pc pickCell) *cellAcc {
 	return &cellAcc{pc: pc, revs: map[string]bool{}, models: map[string]bool{}, picks: map[string]*pickShare{},
 		named: map[string]*pickShare{}, recommended: map[string]*pickShare{}, compared: map[string]*pickShare{},
-		skills: map[string]int{}, variants: map[string][]string{}}
+		skills: map[string]int{}, variants: map[string][]string{}, pickVariants: map[string][]string{}}
 }
 
 // add counts run r, its outside names grouped by outside; it returns the name it gives the
 // study's product ("" when it names none).
-func (a *cellAcc) add(r pickRun, outside map[string]map[string]string) (product string) {
+func (a *cellAcc) add(r pickRun, outside OutsideGroups) (product string) {
 	pc := &a.pc
 	pc.Runs++
 	a.runs = append(a.runs, r)
@@ -135,7 +137,7 @@ func (a *cellAcc) add(r pickRun, outside map[string]map[string]string) (product 
 		name, kind = "(none)", "none"
 	}
 	if kind == "outside" {
-		name = groupOf(outside, r.Study, name, a.variants)
+		name = groupOf(outside, r.Study, name, a.pickVariants)
 	}
 	ps := a.picks[name]
 	if ps == nil {
@@ -160,7 +162,7 @@ func (a *cellAcc) add(r pickRun, outside map[string]map[string]string) (product 
 	if kind == "product" {
 		product = name
 	}
-	a.addNamed(r, outside)
+	a.addNamed(r, outside, name, kind)
 	for _, n := range r.Named {
 		if n.Kind == "product" && product == "" {
 			product = n.Name
@@ -170,12 +172,15 @@ func (a *cellAcc) add(r pickRun, outside map[string]map[string]string) (product 
 }
 
 // addNamed counts the products r names, recommended or only compared: an outside group once,
-// recommended when any of its names is.
-func (a *cellAcc) addNamed(r pickRun, outside map[string]map[string]string) {
+// recommended when any of its names is or it's the pick (picked, of kind kind, grouped).
+func (a *cellAcc) addNamed(r pickRun, outside OutsideGroups, picked, kind string) {
 	groupRec := map[string]bool{}
+	if kind == "outside" {
+		groupRec[picked] = true
+	}
 	for _, n := range r.Named {
 		if n.Kind == "outside" && recommendedIn(r, n) {
-			groupRec[groupOf(outside, r.Study, n.Name, nil)] = true
+			groupRec[outside.Name(r.Study, n.Name)] = true
 		}
 	}
 	counted := map[string]bool{}
@@ -209,15 +214,16 @@ func (a *cellAcc) finish() pickCell {
 	}
 	pc.NoAPIPicks = rateOf(pc.NoAPIPicks.K, pc.Classified)
 	pc.Outdated = rateOf(pc.Outdated.K, pc.Outdated.N)
-	withVariants := func(ss []pickShare) []pickShare {
+	// An outside share lists the names it pools when they aren't just its own.
+	withVariants := func(ss []pickShare, vs map[string][]string) []pickShare {
 		for i := range ss {
-			if v := a.variants[ss[i].Name]; len(v) > 1 && ss[i].Kind == "outside" {
+			if v := vs[ss[i].Name]; ss[i].Kind == "outside" && (len(v) > 1 || len(v) == 1 && v[0] != ss[i].Name) {
 				ss[i].Variants = slices.Sorted(slices.Values(v))
 			}
 		}
 		return ss
 	}
-	pc.Picks = withVariants(shares(a.picks, pc.Classified))
+	pc.Picks = withVariants(shares(a.picks, pc.Classified), a.pickVariants)
 	for name, n := range a.skills {
 		pc.Skills = append(pc.Skills, skillShare{Name: name, Proportion: rateOf(n, pc.Runs)})
 	}
@@ -227,9 +233,9 @@ func (a *cellAcc) finish() pickCell {
 		}
 		return pc.Skills[i].Name < pc.Skills[j].Name
 	})
-	pc.Recommended = withVariants(shares(a.recommended, pc.Classified))
-	pc.Compared = withVariants(shares(a.compared, pc.Classified))
-	for _, ns := range withVariants(shares(a.named, pc.Classified)) {
+	pc.Recommended = shares(a.recommended, pc.Classified)
+	pc.Compared = shares(a.compared, pc.Classified)
+	for _, ns := range withVariants(shares(a.named, pc.Classified), a.variants) {
 		pc.Named = append(pc.Named, ns)
 		if ns.Kind == "outside" {
 			pc.Outside = append(pc.Outside, ns)
@@ -238,28 +244,36 @@ func (a *cellAcc) finish() pickCell {
 	return pc
 }
 
-// OutsideGroups maps each study's unlisted product names (kind outside: picked or named) to the
-// name of the vendor they count as, by study: names that start with another unlisted name's
-// words ("Northwind AI Ops" after "Northwind"; any case) count as the shortest such name, as the
-// answers first wrote it. Listed products and siblings are never grouped, and names that only
-// share a first word ("Northwind Logs", "Northwind AI Ops") stay apart.
-func OutsideGroups(runs []Classification) map[string]map[string]string {
-	names := map[string][]string{} // each study's outside names, first spelling of each
-	seen := map[string]map[string]bool{}
+// OutsideGroups is how a study's unlisted products (kind outside, picked or named in a classified
+// answer) count: a name whose words start with another unlisted name's words ("Northwind AI
+// Ops", "Northwind's AI Ops" after "Northwind"; any case, trailing punctuation and possessives
+// aside) counts as the shortest such name, spelled as the answers most often spell it. A one-word
+// name under 3 characters absorbs nothing, and names that only share a first word ("Northwind
+// Logs", "Northwind AI Ops") stay apart. Listed products and siblings are never grouped.
+type OutsideGroups struct {
+	byStudy map[string]map[string]string // each study's names, by their words, to their group's name
+}
+
+// GroupOutside groups the outside names of runs' classified answers (OutsideGroups).
+func GroupOutside(runs []Classification) OutsideGroups {
+	spellings := map[string]map[string]map[string]int{} // study, words, spelling: answers
 	add := func(study, n string) {
-		key := strings.ToLower(strings.Join(strings.Fields(n), " "))
+		key := outsideKey(n)
 		if key == "" {
 			return
 		}
-		if seen[study] == nil {
-			seen[study] = map[string]bool{}
+		if spellings[study] == nil {
+			spellings[study] = map[string]map[string]int{}
 		}
-		if !seen[study][key] {
-			seen[study][key] = true
-			names[study] = append(names[study], n)
+		if spellings[study][key] == nil {
+			spellings[study][key] = map[string]int{}
 		}
+		spellings[study][key][strings.Join(strings.Fields(n), " ")]++
 	}
 	for _, r := range runs {
+		if !r.Classified || r.Incomplete != "" {
+			continue
+		}
 		if r.PickedKind == "outside" {
 			add(r.Study, r.Picked)
 		}
@@ -269,41 +283,65 @@ func OutsideGroups(runs []Classification) map[string]map[string]string {
 			}
 		}
 	}
-	out := map[string]map[string]string{}
-	for study, ns := range names {
-		m := map[string]string{}
-		for _, n := range ns {
-			words := strings.Fields(strings.ToLower(n))
-			best, bestLen := n, len(words)
-			for _, o := range ns {
-				ow := strings.Fields(strings.ToLower(o))
-				if len(ow) < bestLen && slices.Equal(words[:len(ow)], ow) {
-					best, bestLen = o, len(ow)
+	g := OutsideGroups{byStudy: map[string]map[string]string{}}
+	for study, keys := range spellings {
+		spelled := map[string]string{} // each key's most frequent spelling, the least by < on a tie
+		words := map[string][]string{}
+		for key, sp := range keys {
+			best := ""
+			for s, n := range sp {
+				if best == "" || n > sp[best] || n == sp[best] && s < best {
+					best = s
 				}
 			}
-			m[strings.ToLower(strings.Join(words, " "))] = best
+			spelled[key], words[key] = best, strings.Fields(key)
 		}
-		out[study] = m
-	}
-	return out
-}
-
-// OutsideName is the name outside name n counts as in study's groups (OutsideGroups).
-func OutsideName(groups map[string]map[string]string, study, n string) string {
-	return groupOf(groups, study, n, nil)
-}
-
-// groupOf is the name outside name n counts as in study's groups, recording n among the group's
-// variants (when variants isn't nil).
-func groupOf(groups map[string]map[string]string, study, n string, variants map[string][]string) string {
-	g := groups[study][strings.ToLower(strings.Join(strings.Fields(n), " "))]
-	if g == "" {
-		g = n
-	}
-	if variants != nil && !slices.Contains(variants[g], n) {
-		variants[g] = append(variants[g], n)
+		m := map[string]string{}
+		for key, w := range words {
+			group, size := key, len(w)
+			for other, ow := range words {
+				if len(ow) == 1 && utf8.RuneCountInString(ow[0]) < 3 {
+					continue // "AI", "Go": too short to stand for a vendor
+				}
+				if len(ow) < size && slices.Equal(w[:len(ow)], ow) || len(ow) == size && other < group && slices.Equal(w, ow) {
+					group, size = other, len(ow)
+				}
+			}
+			m[key] = spelled[group]
+		}
+		g.byStudy[study] = m
 	}
 	return g
+}
+
+// outsideKey is a name's words, lowercased, without trailing punctuation or a possessive.
+func outsideKey(n string) string {
+	var out []string
+	for _, w := range strings.Fields(strings.ToLower(straightQuotes.Replace(n))) {
+		w = strings.TrimRight(w, ",:;.!?")
+		w = strings.TrimSuffix(w, "'s")
+		if w != "" {
+			out = append(out, w)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// Name is the name outside name n counts as in study.
+func (g OutsideGroups) Name(study, n string) string {
+	if name := g.byStudy[study][outsideKey(n)]; name != "" {
+		return name
+	}
+	return n
+}
+
+// groupOf is g.Name, recording n among the group's names as given in variants.
+func groupOf(g OutsideGroups, study, n string, variants map[string][]string) string {
+	name := g.Name(study, n)
+	if !slices.Contains(variants[name], n) {
+		variants[name] = append(variants[name], n)
+	}
+	return name
 }
 
 // countName adds one answer naming n to its share in m.
@@ -371,7 +409,11 @@ func totalsOf(cells []pickCell) promptTotals {
 			t.noAPI[p.Name] = t.noAPI[p.Name] || p.NoPublicAPI
 		}
 		for _, n := range c.Named {
-			for _, v := range n.Variants {
+			vs := n.Variants
+			if len(vs) == 0 && n.Kind == "outside" {
+				vs = []string{n.Name}
+			}
+			for _, v := range vs {
 				if !slices.Contains(t.variants[n.Name], v) {
 					t.variants[n.Name] = append(t.variants[n.Name], v)
 				}

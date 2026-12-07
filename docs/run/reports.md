@@ -227,7 +227,7 @@ classified, the picks, the products recommended (the picks and a stack's other p
 `Outside peers` lines; an unlisted vendor's names count as one), `Evidence for <product>` (the runs whose web search
 results showed it and that opened its site, `k/n`, and each column's most fetched or linked sites) and `Checks (advisory)`; then `Cost:` and `Sample:`. Cells are `k/n` of the classified
 answers, `–` for 0/0. `-v` gives every product named a row (an unlisted vendor's names under it), adds each column's top 5 sites and up to
-two quotes from answers that name the product and pick another, with their runs, and adds the cost and tokens per column (with the follow-up turns' part of
+two quotes from answers that name the product and don't pick it, with their runs, and adds the cost and tokens per column (with the follow-up turns' part of
 the agents' spend, when a study asks one). `pick` prints
 the checklist at its end, and `run` with a selection or repeats the case checklist (both in ASCII with `NO_COLOR` or
 `TERM=dumb`).

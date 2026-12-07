@@ -181,9 +181,11 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   (agent and classifier apart) and the classifier's tokens, the product's name, when the cell's runs started, the sax
   revisions they were made with, why the cell stopped, and its `evidence` (below). `report` reads pick runs back from
   their folders (without the stop reasons). Unlisted products whose names start with another unlisted name's words
-  ("Northwind AI Ops" and "Northwind") count as one, under the shorter name, once a run (recommended when any of its
-  names is), with the names as given in `variants`; names that share only a first word stay apart, and listed
-  products and siblings are never grouped. The classifier gives no domain for a name, so grouping is by name alone.
+  ("Northwind AI Ops", "Northwind's AI Ops" and "Northwind"; any case, trailing punctuation aside) count as one, under
+  the shorter name as the answers most often spell it, once a run (recommended when any of its names is, or it's the
+  pick), with the names as given in `variants` (on `named` and `picks`); names that share only a first word stay
+  apart, a one-word name under 3 characters absorbs nothing, and listed products and siblings are never grouped. The
+  classifier gives no domain for a name, so grouping is by name alone.
 - **Evidence for the product** (`evidence` per cell; `pick`, `pick -reclassify` and `report`, the last with the
   suite's product and peers for runs of the same product): from saved files only, no run or model call, $0. Counted
   over the cell's classified runs, from each run's first turn (the follow-up's searches and fetches don't count):
@@ -195,7 +197,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   those with a `record.json` (none without the product's domains). `top_domains`, at most five sites the runs fetched
   (any status) or linked to in their answer, each the runs that did: a site is the host without `www.` cut to its
   last two labels (three under `co.uk` and the like; no public-suffix list, so `user.github.io` is `github.io`).
-  `rejections`, up to two sentences from two runs that name the product and pick another, in run order: the first
+  `rejections`, up to two sentences from two runs that name the product and don't pick it (another product or none), in run order: the first
   sentence of the answer (else of the follow-up reply) that names the product beside a word of contrast or shortfall
   ("but", "lacks", "only", "no"…). Matched, never asked for: sax asks no model why. Redacted (key-shaped strings, the
   suite's `KeyPatterns`), one line, at most 200 characters. A run without a `record.json` (the memory baseline, older

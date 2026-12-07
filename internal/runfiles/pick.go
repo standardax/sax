@@ -205,7 +205,7 @@ type PickEvidence struct {
 	// the runs that did, of the classified runs. At most five.
 	TopDomains []DomainShare `json:"top_domains,omitempty"`
 	// Rejections are up to two sentences, from two runs, in which an answer that names the product
-	// but picks another says what it lacks: the answer's own words, found by matching, redacted.
+	// but doesn't pick it says what it lacks: the answer's own words, found by matching, redacted.
 	Rejections []RejectionQuote `json:"rejections,omitempty"`
 }
 
@@ -237,7 +237,8 @@ type PickShare struct {
 	NoPublicAPI bool   `json:"no_public_api,omitempty"` // the study lists the product as having no public API
 	// Variants are the names an outside product's share pools, as the answers gave them
 	// ("Northwind", "Northwind AI Ops"): unlisted names one of which starts with the other's
-	// words count as one vendor. Left out for one name.
+	// words count as one vendor. In picks and named only; left out when the share pools only its
+	// own name.
 	Variants []string `json:"variants,omitempty"`
 	Proportion
 }

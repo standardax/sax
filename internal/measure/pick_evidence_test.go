@@ -308,3 +308,43 @@ func TestOutsideGroups(t *testing.T) {
 		t.Errorf("-v:\n%s", b.String())
 	}
 }
+
+// Grouping's edges: possessives and punctuation, a short word absorbing nothing, the most
+// frequent spelling, unclassified runs left out, and -v listing names pooled across cells.
+func TestOutsideGroupsEdges(t *testing.T) {
+	cl := func(study string, names ...string) Classification {
+		c := Classification{Study: study, Classified: true}
+		for _, n := range names {
+			c.Named = append(c.Named, namedProduct{Name: n, Kind: "outside"})
+		}
+		return c
+	}
+	unclassified := cl("s", "Zephyr")
+	unclassified.Classified = false
+	g := GroupOutside([]Classification{cl("s", "northwind", "Northwind's AI Ops", "Northwind: Logs", "AI", "AI SRE", "Zephyr Ops"),
+		cl("s", "Northwind"), cl("s", "Northwind"), unclassified, cl("t", "Northwind AI Ops")})
+	for in, want := range map[string]string{"Northwind's AI Ops": "Northwind", "Northwind: Logs": "Northwind", "northwind": "Northwind",
+		"AI SRE": "AI SRE", "Zephyr Ops": "Zephyr Ops"} {
+		if got := g.Name("s", in); got != want {
+			t.Errorf("Name(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := g.Name("t", "Northwind AI Ops"); got != "Northwind AI Ops" {
+		t.Errorf("another study: %q", got)
+	}
+	// Two cells each with one of the names: -v lists both under the prompt's row.
+	out := func(n string) namedProduct { return namedProduct{Name: n, Kind: "outside", Role: "compared"} }
+	a := evRun("a", 0, modePlain, "Inkhaus", "peer", out("Northwind"))
+	b := evRun("b", 0, modeResearch, "Inkhaus", "peer", out("Northwind AI Ops"))
+	var buf bytes.Buffer
+	printPickChecklist(&buf, aggregatePicks([]pickRun{a, b}, "Acme Print"), textfmt.For(true), true)
+	if !strings.Contains(buf.String(), "as: Northwind, Northwind AI Ops") {
+		t.Errorf("-v:\n%s", buf.String())
+	}
+	// A pick of an outside group that names it only by another name is recommended.
+	c := evRun("c", 0, modePlain, "Northwind AI Ops", "outside", out("Northwind"))
+	cells := aggregatePicks([]pickRun{c}, "Acme Print")
+	if r := cells[0].Recommended; len(r) != 1 || r[0].Name != "Northwind" || len(cells[0].Compared) != 0 {
+		t.Errorf("recommended %+v compared %+v", r, cells[0].Compared)
+	}
+}
