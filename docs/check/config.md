@@ -131,5 +131,5 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 - With `-with-peers`, the probe also reads each peer's `home` (default: its first domain) and `docs`; a peer with
   neither, and no domains, is skipped. A peer whose terms forbid benchmarking sets `"terms_bar_benchmarking": true`:
   `-with-peers` skips it unless `-allow-barred-peers`. Pick studies name it either way.
-- A peer whose name is a common word ("Unstructured") sets `"ambiguous": true`: the pick study counts it only beside
-  one of its `aliases` ("Unstructured.io") or a link to its `domains`, so it needs one of them.
+- A peer whose name is a common word ("Tidy") sets `"ambiguous": true`: the pick study counts it only beside
+  one of its `aliases` ("Tidy Docs") or a link to its `domains`, so it needs one of them.

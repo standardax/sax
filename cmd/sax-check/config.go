@@ -240,7 +240,7 @@ type PeerConf struct {
 	// a peer known only by name.
 	Domains []string `json:"domains,omitempty"`
 	Aliases []string `json:"aliases,omitempty"`
-	// Ambiguous marks a name that is also a common word ("Unstructured"): the pick study counts
+	// Ambiguous marks a name that is also a common word ("Tidy"): the pick study counts
 	// it only beside one of its aliases or a link to its domains (sax.Peer.Ambiguous).
 	Ambiguous bool     `json:"ambiguous,omitempty"`
 	Home      string   `json:"home,omitempty"`

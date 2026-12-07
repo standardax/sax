@@ -937,7 +937,7 @@ func TestPeerDomains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("host/path and name-only peers: %v", err)
 	}
-	ps := c.pickStudy()
+	ps := c.pickStudy(".", ".")
 	if n := len(ps.Peers); n < 2 || !slices.Equal(ps.Peers[0].Domains, []string{"shop.example/tax", "rival.example/"}) || ps.Peers[n-1].Name != "Name Only" || len(ps.Peers[n-1].Domains) != 0 {
 		t.Errorf("pick peers: %+v", ps.Peers)
 	}
@@ -1086,7 +1086,7 @@ func TestVendorPagesOpenedCodex(t *testing.T) {
 func TestPeerAmbiguousCarried(t *testing.T) {
 	c := crawlkit(t)
 	c.Pick = &Pick{Segment: "s", Prompts: []PromptID{{ID: "p", Text: "x"}}}
-	c.Peers = []PeerConf{{Name: "Unstructured", Domains: []string{"unstructured.io"}, Ambiguous: true}}
+	c.Peers = []PeerConf{{Name: "Tidy", Domains: []string{"tidy.example"}, Ambiguous: true}}
 	if ps := c.pickStudy(".", "."); len(ps.Peers) != 1 || !ps.Peers[0].Ambiguous {
 		t.Errorf("%+v", ps.Peers)
 	}
