@@ -525,12 +525,14 @@ func verifiedText(by string) string {
 // ---- Cases ----
 
 // item is one of a case's assertions as the summary lists it: its name with its tags, the t.Run
-// groups and Branch conditions it's under, and the key it's shared by.
+// groups and Branch conditions it's under, the key it's shared by, and whether every case has it
+// (an assertion a case repeats is shared as many times as every case has it).
 type item struct {
-	a     Assertion
-	name  string
-	heads []string
-	key   string
+	a      Assertion
+	name   string
+	heads  []string
+	key    string
+	shared bool
 }
 
 // judgedTag is the tag after a judged item's name: "(AI)".
@@ -597,22 +599,47 @@ func inAll(lists [][]string) []string {
 // roles are the summary's two kinds of assertion, under the headings the report uses.
 var roles = []struct{ head, role string }{{measure.HeadingRequirements, "decides"}, {measure.HeadingChecks, "advises"}}
 
+// markShared marks the items every case has, as many times as each has them.
+func markShared(per [][]item) (any bool) {
+	if len(per) < 2 {
+		return false
+	}
+	least := map[string]int{}
+	for i, its := range per {
+		n := map[string]int{}
+		for _, it := range its {
+			n[it.key]++
+		}
+		if i == 0 {
+			least = n
+			continue
+		}
+		for k, c := range least {
+			least[k] = min(c, n[k])
+		}
+	}
+	for _, its := range per {
+		used := map[string]int{}
+		for j := range its {
+			used[its[j].key]++
+			its[j].shared = used[its[j].key] <= least[its[j].key]
+			any = any || its[j].shared
+		}
+	}
+	return any
+}
+
 func printCases(w io.Writer, cs []Case, g textfmt.Glyphs, idCol int) {
 	per := make([][]item, len(cs))
-	var keys, metrics [][]string
+	var metrics [][]string
 	for i, c := range cs {
 		per[i] = caseItems(c, g)
-		var ks []string
-		for _, it := range per[i] {
-			ks = append(ks, it.key)
-		}
-		keys = append(keys, ks)
 		metrics = append(metrics, c.Metrics)
 	}
-	sharedKeys, sharedMetrics := inAll(keys), inAll(metrics)
+	anyShared, sharedMetrics := markShared(per), inAll(metrics)
 	printCaseTable(w, cs, per, g, idCol)
 
-	if len(sharedKeys) > 0 || len(sharedMetrics) > 0 {
+	if anyShared || len(sharedMetrics) > 0 {
 		fmt.Fprintln(w)
 		if len(cs) == 2 {
 			fmt.Fprintln(w, "  Shared by both cases")
@@ -622,8 +649,7 @@ func printCases(w io.Writer, cs []Case, g textfmt.Glyphs, idCol int) {
 		for _, r := range roles {
 			var its []item
 			for _, it := range per[0] {
-				if it.a.Role == r.role && slices.Contains(sharedKeys, it.key) &&
-					!slices.ContainsFunc(its, func(x item) bool { return x.key == it.key }) {
+				if it.a.Role == r.role && it.shared {
 					its = append(its, it)
 				}
 			}
@@ -649,7 +675,7 @@ func printCases(w io.Writer, cs []Case, g textfmt.Glyphs, idCol int) {
 	}
 	for i, c := range cs {
 		fmt.Fprintln(w)
-		printCaseSummary(w, c, per[i], sharedKeys, sharedMetrics, g)
+		printCaseSummary(w, c, per[i], sharedMetrics, g)
 	}
 }
 
@@ -732,7 +758,7 @@ func printCaseTable(w io.Writer, cs []Case, per [][]item, g textfmt.Glyphs, idCo
 	table(w, g, idCol, "Cases", []string{"Wordings", "Reqs", "Checks", "Custom code"}, ids, cells, 0)
 }
 
-func printCaseSummary(w io.Writer, c Case, its []item, sharedKeys, sharedMetrics []string, g textfmt.Glyphs) {
+func printCaseSummary(w io.Writer, c Case, its []item, sharedMetrics []string, g textfmt.Glyphs) {
 	if c.Summary == "" {
 		fmt.Fprintln(w, "  "+c.ID)
 	} else {
@@ -748,7 +774,7 @@ func printCaseSummary(w io.Writer, c Case, its []item, sharedKeys, sharedMetrics
 		para(w, 4, "Workspace", labelWidth, "git "+c.World.RepoGit)
 	}
 	printWordings(w, c.Wordings)
-	printChecks(w, its, sharedKeys, g)
+	printChecks(w, its, g)
 	var own []string
 	for _, mt := range c.Metrics {
 		if !slices.Contains(sharedMetrics, mt) {
@@ -816,7 +842,7 @@ func printWordings(w io.Writer, ws []Wording) {
 // printChecks prints a case's own assertions under Requirements (deciding) and Checks
 // (advising), each under its t.Run groups and Branch conditions, saying how many more it shares
 // with every other case.
-func printChecks(w io.Writer, its []item, sharedKeys []string, g textfmt.Glyphs) {
+func printChecks(w io.Writer, its []item, g textfmt.Glyphs) {
 	if len(its) == 0 {
 		fmt.Fprintln(w, "    "+measure.HeadingRequirements)
 		fmt.Fprintln(w, "      (none)")
@@ -828,7 +854,7 @@ func printChecks(w io.Writer, its []item, sharedKeys []string, g textfmt.Glyphs)
 		for _, it := range its {
 			switch {
 			case it.a.Role != r.role:
-			case slices.Contains(sharedKeys, it.key):
+			case it.shared:
 				nShared++
 			default:
 				own = append(own, it)

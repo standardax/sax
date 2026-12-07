@@ -97,3 +97,28 @@ func TestSummaryPicksShared(t *testing.T) {
 		}
 	}
 }
+
+// An assertion one case repeats is never hidden: the report names the repeats apart, so they
+// aren't shared, and each case lists its own.
+func TestSummarySharedRepeats(t *testing.T) {
+	a := Assertion{Kind: "require", Text: "a call happened", Name: "called", Source: "code", Role: "decides"}
+	c := func(id string, as ...Assertion) Case {
+		return Case{ID: id, Wordings: []Wording{{ID: "w", Text: "Do it."}}, Assertions: as}
+	}
+	var b strings.Builder
+	PrintSummary(&b, Manifest{Suite: "P", Cases: []Case{c("use/a", a, a), c("use/b", a)}}, false)
+	got := b.String()
+	for _, want := range []string{
+		"    Requirements\n      ☐ called (1)\n      ☐ called (2)\n",
+		"  use/b\n    Wordings      w: Do it.\n    Requirements\n      ☐ called\n",
+	} {
+		if !strings.Contains(got, want) || strings.Contains(got, "Shared by") {
+			t.Errorf("the summary lacks %q or shares:\n%s", want, got)
+		}
+	}
+	// Items with the same key are shared as many times as every case has them.
+	its := [][]item{{{key: "k"}, {key: "k"}}, {{key: "k"}}}
+	if !markShared(its) || !its[0][0].shared || its[0][1].shared || !its[1][0].shared {
+		t.Errorf("shared %+v", its)
+	}
+}
