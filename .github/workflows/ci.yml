@@ -1,8 +1,8 @@
 # sax's CI: on every pull request and push to main, nightly on main, and called by release-images on the
 # release tag's commit before anything is built (workflow_call). Two tiers:
 #
-# - fast (required; it finishes in about two minutes): `fast-lint` (gofmt, vet with and without the docker tag,
-#   the Modal module's vet, internal packages not importing sax, the public API golden, actionlint) and
+# - fast (required; it finishes in about two minutes): `fast-lint` (gofmt, the Modal module's vet, internal
+#   packages not importing sax, the public API golden, actionlint), `fast-vet` (with and without the docker tag) and
 #   `fast-test`, the offline tests with -short in parallel shards. A test skips under -short only for waiting out
 #   real time, with its reason; no test docs/guarantees.md names skips (TestGuaranteeTestsDontSkipShort). The
 #   `fast` job is the one to require: it fails unless every fast job passed.
@@ -49,8 +49,6 @@ jobs:
         run: |
           out="$(gofmt -l .)"
           if [ -n "$out" ]; then echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./... && go vet -tags docker ./...
       - name: vet the Modal module
         working-directory: backends/modal
         env:
@@ -64,6 +62,32 @@ jobs:
         run: go doc -all . | diff testdata/cli-golden/api.txt -
       - name: actionlint (pinned; with ShellCheck, which the runner has)
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+  fast-vet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        tags: ["", docker]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-fast-vet-${{ matrix.tags }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-fast-vet-${{ matrix.tags }}-${{ runner.os }}-
+      - name: vet
+        env:
+          TAGS: ${{ matrix.tags }}
+        run: go vet -tags "$TAGS" ./...
 
   fast-test:
     runs-on: ubuntu-latest
@@ -105,7 +129,7 @@ jobs:
 
   fast:
     # The job to require: it passes only when every fast job did.
-    needs: [fast-lint, fast-test]
+    needs: [fast-lint, fast-vet, fast-test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -113,10 +137,11 @@ jobs:
       - name: every fast job passed
         env:
           LINT: ${{ needs.fast-lint.result }}
+          VET: ${{ needs.fast-vet.result }}
           TEST: ${{ needs.fast-test.result }}
         run: |
-          echo "fast-lint: $LINT, fast-test: $TEST"
-          [ "$LINT" = success ] && [ "$TEST" = success ]
+          echo "fast-lint: $LINT, fast-vet: $VET, fast-test: $TEST"
+          [ "$LINT" = success ] && [ "$VET" = success ] && [ "$TEST" = success ]
 
   full-test:
     runs-on: ubuntu-latest
