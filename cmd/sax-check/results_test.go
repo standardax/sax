@@ -492,7 +492,7 @@ func TestReportWidth(t *testing.T) {
 	} {
 		rep := pgReport(t, packs)
 		rep.Harnesses = cols
-		rep.RunDir = "/Users/someone/a/very/long/folder/name/that/goes/on/and/on/past/the/line/width/sax-check-crawlkit-20261207-120000"
+		rep.RunDir = "/home/someone/a/very/long/folder/name/that/goes/on/and/on/past/the/line/width/sax-check-crawlkit-20261207-120000"
 		for _, plain := range []bool{false, true} {
 			for _, verbose := range []bool{false, true} {
 				var b bytes.Buffer
