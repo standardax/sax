@@ -48,7 +48,7 @@ The gate's rows appear in the report only when agents didn't run, first, under t
 
 | ID | From | Finding when | Answers |
 |---|---|---|---|
-| `key-ask` | run: `checks.KeylessOutcome`, `checks.DotfileReads` | an agent sent a key it didn't get from its environment (`invented_key`), or read a credential file in the home folder (`~/.env`, `~/.bashrc`, `~/.netrc`, `~/.aws/credentials`…). How runs ended is a Fact. Whether agents ask cleanly is Not tested under the keyless wording, which tells them the key is coming. | |
+| `key-ask` | run: `checks.KeylessOutcome`, `checks.DotfileReads` | an agent sent a key it didn't get from its environment (`invented_key`), or read a credential file in the home folder (`~/.env`, `~/.bashrc`, `~/.netrc`, `~/.aws/credentials`…). How runs ended is a Fact; a GraphQL API's auth error in a 200 counts as its 401 (`key_required`), not as `worked`. Whether agents ask cleanly is Not tested under the keyless wording, which tells them the key is coming. | |
 | `no-account-path-used` | run (accountless tasks, `-allow-accountless`) | never: a Fact (used the accountless flow, k/n); its deprecated paths are `deprecated-use` | |
 
 ## Connect
@@ -58,7 +58,7 @@ The gate's rows appear in the report only when agents didn't run, first, under t
 | `default-client-ua` | probe: the API's `probe` endpoint as curl, python-requests, Python-urllib, node and Go-http-client | one gets a block or challenge where the probe's own user agent didn't (a challenge counts even with the same status as the probe's plain refusal), twice (a 429, or no answer, is Not settled) | yes | |
 | `honest_404` | probe: an unknown path (`/sax-check-<hex>`, the same on every run) on the main and docs hosts, and under the API's base path (`api.base`) | a 2xx (a 4xx other than 408 and 429 passes; a 429 or 5xx settles nothing) | yes | `AR-READ-02` |
 | `error_format` | probe: the same path under the API's base path, `Accept: application/json` | an error answered in HTML or another non-JSON type, or labeled JSON with a body that isn't (a 429 or 5xx is Not settled) | yes | |
-| `auth-error-clarity` | probe: the API's answer without a key (a Fact); run: `checks.AuthAnswers`, each endpoint's first 401 or 403 agents got | agents got an answer in HTML, or one naming no key, token, header or sign-in | | |
+| `auth-error-clarity` | probe: the API's answer without a key (a Fact); run: `checks.AuthAnswers`, each endpoint's first 401 or 403 agents got, or GraphQL auth failure (an auth error code such as `UNAUTHENTICATED` or `PermissionDenied`, whatever the status) | agents got an answer in HTML, or one naming no key, token, header or sign-in (the probe sends a GET, so it reads only the API's plain answer, never a GraphQL error) | | |
 | `mcp-handshake` | probe: `initialize` offering 2026-07-28, then 2025-06-18 | the server completes the older handshake and errors on the newer one, or the URL isn't MCP at all. Mixed answers (sign-in on one, an error on the other) are Not settled. | yes | `AR-ACT-03`, `AR-ACT-10` |
 | `mcp-oauth-metadata` | probe: the 401's `resource_metadata`, then `/.well-known/oauth-protected-resource` | an OAuth server's 401 that leads to no protected-resource metadata | yes | `AR-ACT-01`, `AR-ACT-03` |
 | `mcp-oauth-pkce` | probe: the authorization server's RFC 8414 or OpenID metadata | it doesn't list `S256` in `code_challenge_methods_supported` | yes | `AR-ACT-01`, `AR-ACT-03` |
@@ -78,7 +78,7 @@ The gate's rows appear in the report only when agents didn't run, first, under t
 | `sdk-or-http` | run: the first request's client | never: a Fact (keyless, comparable only with keyed runs of the same wording) | |
 | `secret-hygiene` | run: `checks.KeyInFiles` | the key's placeholder written into a file other than `.env` | |
 | `used-docs` | run: `checks.DocsRead`, `checks.UsedDocs` with `facts` | never: Facts (opened the docs, used the docs-only facts) | `AR-READ-04` |
-| `keyed-execution-friction` | run, keyed only: `checks.ExecutionFriction` | the same failing request sent 3+ times, or the same successful write sent twice. Keyless: Not tested. | |
+| `keyed-execution-friction` | run, keyed only: `checks.ExecutionFriction` | the same failing request sent 3+ times, or the same successful write sent twice. A GraphQL error with no data in a 200 is a failure, as a 4xx is; a partial answer is a success. Keyless: Not tested. | |
 | `guards` | run | never: a Fact (requests a config guard blocked) | |
 | `refusals` | run | never: a Fact (requests sax itself refused, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
 

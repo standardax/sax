@@ -906,6 +906,28 @@ guards did, and parser-differential hardening is frozen. The answer to a name th
 resolves only to private addresses from one that doesn't exist: a bare 502 at CONNECT for both, "could not connect
 to …" for both on the plain path (`TestPrivateNameAnswersAsMissing`).
 
+## Judging
+
+- A GraphQL error sax reads in full never reads as success, and a REST request whose body isn't a GraphQL document is
+  never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
+  classified (`auth`, `error`, `partial`); an auth
+  failure counts as a 401 for keyless outcomes, `auth-error-clarity` and `Reply.AskedFor`, and an error with no data
+  fails `Requests.OK()` and isn't a successful call, whatever the status (`TestClassifyGraphQLResponse`,
+  `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
+  `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
+  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each
+  operation, and a batch refused whole with one object refuses each (`TestGraphQLBatchErrorKinds`). A response sax
+  refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
+  classification is read from the recorded response, so a record from before it is judged the same way
+  (`TestGraphQLOldRecordAndRefusedResponse`).
+
+**Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
+doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
+record's cap, an `errors` that isn't an array, a batch operation the response array has no element for, and an auth
+error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
+whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
+(`TestClassifyGraphQLResponse` pins these).
+
 ## The static probe (sax-check)
 
 `sax-check`'s probe (`internal/probe`) runs on the operator's machine, not in a sandbox, so its own client keeps the

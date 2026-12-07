@@ -191,24 +191,35 @@ func convRequest(q rec.Request, def Source) ([]Request, []*reqX) {
 	case len(evs) == 1 && evs[0].GraphQL != nil:
 		e := base
 		op := *opOf(evs[0].GraphQL)
-		op.Errors = gqlErrors(q.RespBody)
+		resp := []byte(q.RespBody)
+		// A batch of one operation is answered with an array of one response.
+		var resps []json.RawMessage
+		if jsonArray(q.Body) && json.Unmarshal(q.RespBody, &resps) == nil && len(resps) == 1 {
+			resp = resps[0]
+		}
+		op.withResponse(resp)
 		e.GraphQL = &op
 		e.Body = evs[0].Body
 		return []Request{e}, []*reqX{x(evs[0].ContentType, rct)}
 	case len(evs) > 1 && evs[0].GraphQL != nil:
 		var resps []json.RawMessage
-		_ = json.Unmarshal(q.RespBody, &resps)
+		// A batch refused whole (auth middleware) is answered with one object, not an array: it is
+		// every operation's answer.
+		whole := json.Unmarshal(q.RespBody, &resps) != nil && jsonObjectBody(q.RespBody)
 		out := make([]Request, len(evs))
 		xs := make([]*reqX, len(evs))
 		for i, o := range evs {
 			e := base
 			e.Body = o.Body
 			e.RespBody = nil
-			if i < len(resps) {
+			switch {
+			case whole:
+				e.RespBody = q.RespBody
+			case i < len(resps):
 				e.RespBody = Body(resps[i])
 			}
 			op := *opOf(o.GraphQL)
-			op.Errors = gqlErrors(e.RespBody)
+			op.withResponse(e.RespBody)
 			e.GraphQL = &op
 			out[i] = e
 			xs[i] = x(o.ContentType, "application/json")

@@ -76,9 +76,27 @@ func gqlErrors(resp []byte) Body {
 	return nil
 }
 
+// withResponse sets op's errors and their classification from its response.
+func (op *GraphQLOp) withResponse(resp []byte) {
+	op.Errors = gqlErrors(resp)
+	op.ErrorKind, op.ErrorCode = query.ClassifyGraphQLResponse(resp)
+}
+
 // jsonRPCBatch splits a JSON-RPC batch into its requests and their responses (matched by id,
 // else by position). nil when the body isn't a batch.
 func jsonRPCBatch(body, resp []byte) [][2][]byte { return query.JSONRPCBatch(body, resp) }
 
 // parseFile parses a file by its name (conffmt.ParseFile: JSON with comments, YAML, TOML, .env).
 func parseFile(name string, b []byte) (any, bool) { return conffmt.ParseFile(name, b) }
+
+// jsonArray reports whether b is one JSON array (or null, which no caller tells apart).
+func jsonArray(b []byte) bool {
+	var a []json.RawMessage
+	return json.Unmarshal(b, &a) == nil
+}
+
+// jsonObjectBody reports whether b is one JSON object (or null, which no caller tells apart).
+func jsonObjectBody(b []byte) bool {
+	var m map[string]json.RawMessage
+	return json.Unmarshal(b, &m) == nil
+}
