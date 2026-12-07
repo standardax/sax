@@ -35,6 +35,7 @@ import (
 	// the integrations those references need.
 	_ "github.com/standardax/sax/integrations/gcp"
 	_ "github.com/standardax/sax/integrations/onepassword"
+	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/results"
@@ -281,7 +282,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	} else {
-		b.add(Finding{Stage: "Run", Check: "agent runs", Status: stUntested, Text: "-static-only: no agent ran"})
+		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: "-static-only: no agent ran"})
 	}
 	rep := b.finish()
 	if err := writeJSON(filepath.Join(o.runDir, "report.json"), rep); err != nil {
@@ -456,7 +457,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return 0
 	}
 	if gateFailed(gate) {
-		b.add(Finding{Stage: "Run", Check: "env-precheck", Status: stUntested, Text: "env-precheck failed: no agent ran (see env-precheck above)"})
+		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.EnvPrecheck, Status: stUntested, Source: checkcatalog.SourceGate, Text: "env-precheck failed: no agent ran (see env-precheck above)"})
 		return 0
 	}
 	if o.maxUSD == 0 {
@@ -464,7 +465,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		msg := "-max-usd 0: nothing paid may run, so no agent ran"
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
-		b.add(Finding{Stage: "Run", Check: "agent runs", Status: stUntested, Text: msg})
+		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: msg})
 		b.refused = true
 		return 0
 	}
@@ -491,7 +492,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, err)
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
-		b.add(Finding{Stage: "Run", Check: "agent runs", Status: stUntested, Text: msg})
+		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: msg})
 		return 0
 	}
 	spent := 0.0

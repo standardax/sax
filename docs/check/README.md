@@ -14,18 +14,18 @@ sax-check -config vendor.json -json            # the same report as JSON
 
 The config is in [config](config.md), with a full example in
 [`examples/check/vendor.json`](../../examples/check/vendor.json). Each check, what it reads and when it can be a
-finding, is in [checks](checks.md).
+finding, is in [checks](checks.md); the AgentReady requirements each answers, in [standards](standards.md).
 
 ## What it does, in order
 
 1. **The static probe** (`internal/probe`) reads the home, docs and pricing pages, robots.txt, `llms.txt`, an unknown
    path on each host, the API's answer without a key, the OpenAPI spec and the MCP server's handshake. It never sends a
    credential, never writes, reads one page a second per host, obeys robots.txt and keeps every request as evidence in
-   `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)). It needs no keys and costs nothing.
+   `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)). It's free and keyless.
 2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that the harnesses' keys are set and
    their models priced, that the sandbox image has `python3` (with `requests`), `node`, `npm` and `curl`, that no guard
-   in the config blocks the docs, and that the key's placeholder keeps its type prefix. A failure blocks every agent
-   run. The report says why, and the static probe still runs. A `sax.lock` beside vendor.json pins the harnesses'
+   blocks the docs, and that the key's placeholder keeps its type prefix. A failure blocks every agent
+   run. The report says why; the probe still runs. A `sax.lock` beside vendor.json pins the harnesses'
    models and images and the classifier's model: env-precheck checks those, and the runs use them.
 3. **The estimate.** Each task run is counted at its cap (`limits.usd`) and each pick run at $0.30. Over `-max-usd`
    (default $10), sax-check exits 3 before any run unless `-yes`. Each later step, the pick study included, is capped
