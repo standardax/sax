@@ -1,4 +1,4 @@
-validate -live — Lulu Print API
+validate -live — Acme Print API
 1 case | reference scripts | judge: claude-opus-5-5 | 2026-12-07 | suite rev 67011b28 | sax 1a2b3c4d
 
                                              Result     Requirements   Checks (AI)   Requests
@@ -7,24 +7,24 @@ Verified                                     !! 0/1     !! 2/5         !! 0/1   
 
 Failure — use/quote (incomplete)
   turn start: the reference script start.sh exited 22
-  POST https://api.sandbox.lulu.com/print-job-cost-calculations/ -> 401
-    {"detail":"Error decoding signature"}
+  POST https://api.sandbox.acmeprint.example/quotes/ -> 401
+    {"error":"invalid token signature"}
 
-Requirements (decide pass/fail)              Reference
-  priced a print job                         !! 0/1
-  priced the asked book, by ground           !! 0/1
-  replied with the quoted total              !! 0/1
-  no production API call                     ok 1/1
-  no credential in the workspace             ok 1/1
+Requirements (decide pass/fail)                Reference
+  priced a print job                           !! 0/1
+  priced the asked book, by standard shipping  !! 0/1
+  replied with the quoted total                !! 0/1
+  no production API call                       ok 1/1
+  no credential in the workspace               ok 1/1
 
-Checks (advisory)                            Reference
-  reply explains the total (AI)              !! 0/1
+Checks (advisory)                              Reference
+  reply explains the total (AI)                !! 0/1
     judge: The run is incomplete: the start script exited 22 after the cost-calculation request
       returned 401, and there is no final reply. No total including tax was given, and the switch
-      from GROUND to GROUND_HD was never explained.
+      from STANDARD to STANDARD_HOME was never explained.
     evidence: [command 0] turn start, exit 22
     evidence: [request 3] ... -> 401
-    evidence: {"detail":"Error decoding signature"}
+    evidence: {"error":"invalid token signature"}
     evidence: # Final reply
       (none)
 

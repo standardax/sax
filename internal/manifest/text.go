@@ -22,7 +22,7 @@ const (
 	sharedLabelWidth = 18
 )
 
-// dash separates a title's parts: "manifest — Exa", "use/a — Does a".
+// dash separates a title's parts: "manifest — Acme Notes", "use/a — Does a".
 func dash(g textfmt.Glyphs) string {
 	if g.Plain {
 		return "-"

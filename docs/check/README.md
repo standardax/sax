@@ -52,8 +52,8 @@ sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
 ## The report
 
 ```
-sax check — PostGrid Print & Mail API (keyless) · 2026-12-07
-task: postcard (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
+sax check — Crawlkit (keyless) · 2026-12-07
+task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
 38 checks: 9 passed, 3 failed, 2 inconclusive, 8 info, 3 not tested, 13 not configured, 0 not run
 
@@ -66,13 +66,13 @@ Gate
 ...
 Connect
   API accepts default HTTP clients              probe   ❌ failed
-    https://api.postgrid.com/print-mail/v1/postcards refuses default HTTP clients' user agents: Pyt…
+    https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib…
   Auth errors name the missing key              both    ❌ 0/2               ❌ 0/2
-    POST /print-mail/v1/postcards answered agents 403 without naming the missing key or header (tex…
+    POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; chars…
     likely cause: API accepts default HTTP clients
 ...
 Cost: $0.19 total · $0.19 (agents) · $0.00 (judge) · $0.00 (probe)
-More: -v for evidence · run dir: sax-check-postgrid-20261207-101500
+More: -v for evidence · run dir: sax-check-crawlkit-20261207-101500
 ```
 
 Under the header and the summary line (every check counted once, by result), every check, by stage, with its

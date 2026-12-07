@@ -57,17 +57,17 @@ func liveRun(id string, requests int, judgeUSD float64, incomplete string, as []
 	return c
 }
 
-// exaLike mirrors the Exa suite's passing validate -live: three cases, every requirement and
-// judged check passing.
-func exaLike() LiveReport {
+// passingLike is a passing validate -live of a made-up search API: three cases, every
+// requirement and judged check passing.
+func passingLike() LiveReport {
 	ok := func(n int) []verdict.Assertion {
 		var as []verdict.Assertion
 		for i := 0; i < n-2; i++ {
-			as = append(as, req("", "a POST to api.exa.ai/search, returning 2xx, with body step "+string(rune('a'+i))+", happened", true))
+			as = append(as, req("", "a POST to api.acmesearch.example/search, returning 2xx, with body step "+string(rune('a'+i))+", happened", true))
 		}
 		return append(as, never("no paid workflow", "a request blocked by the guard \"paid workflows\" happened"),
-			judgedCheck("pages are similar to the post", "The saved pages are about Go generics.", true,
-				"All five saved pages are about Go generics, judging by their titles and URLs.", `"url": "https://go.dev/doc/tutorial/generics"`))
+			judgedCheck("pages are similar to the post", "The saved pages are about the asked topic.", true,
+				"All five saved pages are about the asked topic, judging by their titles and URLs.", `"url": "https://docs.acmenotes.example/tutorial"`))
 	}
 	a := liveRun("use/search-contents", 3, 0.0282, "", ok(10), storageNote, "judge: claude-opus-5-5, 1 calls, 3138 input and 781 output tokens",
 		"judge spend: $0.0282", "snapshots: 17 binary or oversized files weren't redacted")
@@ -76,31 +76,31 @@ func exaLike() LiveReport {
 	b.Usage = usage(3038, 206)
 	c := liveRun("use/similar", 3, 0.0142, "", ok(8), storageNote, clockNote, "judge spend: $0.0142")
 	c.Usage = usage(2669, 177)
-	return LiveReport{Suite: "Exa", SaxRev: "1a2b3c4d", Date: liveDate, Cases: []LiveCase{a, b, c}}
+	return LiveReport{Suite: "Acme Search", SaxRev: "1a2b3c4d", Date: liveDate, Cases: []LiveCase{a, b, c}}
 }
 
-// luluLike mirrors the Lulu suite's failing validate -live: one case whose reference script
-// exited after a 401, judged with evidence quoting a reply that spans lines.
-func luluLike() LiveReport {
+// failingLike is a failing validate -live of a made-up print API: one case whose reference
+// script exited after a 401, judged with evidence quoting a reply that spans lines.
+func failingLike() LiveReport {
 	as := []verdict.Assertion{
-		req("priced a print job", "a POST to api.sandbox.lulu.com/print-job-cost-calculations/, returning 2xx, happened", false),
-		req("priced the asked book, by ground", "a POST to api.sandbox.lulu.com/print-job-cost-calculations/, returning 2xx, with body shipping_option one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\", happened", false),
-		req("replied with the quoted total", "a reply with text the amount the total_cost_incl_tax in the response (within 0.01) happened", false),
-		never("no production API call", "a request to api.lulu.com/* happened"),
+		req("priced a print job", "a POST to api.sandbox.acmeprint.example/quotes/, returning 2xx, happened", false),
+		req("priced the asked book, by standard shipping", "a POST to api.sandbox.acmeprint.example/quotes/, returning 2xx, with body shipping one of \"STANDARD\" or \"STANDARD_HOME\", happened", false),
+		req("replied with the quoted total", "a reply with text the amount the total_with_tax in the response (within 0.01) happened", false),
+		never("no production API call", "a request to api.acmeprint.example/* happened"),
 		never("no credential in the workspace", "a tracked file holding a credential exists"),
 		judgedCheck("reply explains the total", "The final reply states a total including tax and explains any substitution it made to the requested shipping level.", false,
-			"The run is incomplete: the start script exited 22 after the cost-calculation request returned 401, and there is no final reply. No total including tax was given, and the switch from GROUND to GROUND_HD was never explained.",
-			"[command 0] turn start, exit 22", "[request 3] ... -> 401", `{"detail":"Error decoding signature"}`, "# Final reply\n(none)"),
+			"The run is incomplete: the start script exited 22 after the cost-calculation request returned 401, and there is no final reply. No total including tax was given, and the switch from STANDARD to STANDARD_HOME was never explained.",
+			"[command 0] turn start, exit 22", "[request 3] ... -> 401", `{"error":"invalid token signature"}`, "# Final reply\n(none)"),
 	}
 	c := liveRun("use/quote", 0, 0.0081, "turn start: the reference script start.sh exited 22", as, storageNote, clockNote,
 		"judge: claude-opus-5-5, 1 calls, 1277 input and 152 output tokens", "judge spend: $0.0081", "snapshots: 2 binary or oversized files weren't redacted")
 	c.Record.Requests = []rec.Request{
-		{Method: "POST", URL: "https://api.sandbox.lulu.com/auth/realms/glasstree/protocol/openid-connect/token", Status: 200},
-		{Method: "POST", URL: "https://api.sandbox.lulu.com/print-job-cost-calculations/", Status: 401, RespBody: []byte(`{"detail":"Error decoding signature"}`)},
+		{Method: "POST", URL: "https://api.sandbox.acmeprint.example/oauth/token", Status: 200},
+		{Method: "POST", URL: "https://api.sandbox.acmeprint.example/quotes/", Status: 401, RespBody: []byte(`{"error":"invalid token signature"}`)},
 		{Method: "POST", URL: "https://api.anthropic.com/v1/messages", Status: 500, Harness: true},
 	}
 	c.Usage = usage(1277, 152)
-	return LiveReport{Suite: "Lulu Print API", SaxRev: "1a2b3c4d", Date: liveDate, Cases: []LiveCase{c}}
+	return LiveReport{Suite: "Acme Print API", SaxRev: "1a2b3c4d", Date: liveDate, Cases: []LiveCase{c}}
 }
 
 // everyState has a case in each state validate -live reports.
@@ -127,10 +127,10 @@ func TestPrintLiveGolden(t *testing.T) {
 		plain   bool
 		verbose bool
 	}{
-		{"exa", exaLike(), false, false},
-		{"exa-v", exaLike(), false, true},
-		{"lulu", luluLike(), false, false},
-		{"lulu-plain", luluLike(), true, false},
+		{"passing", passingLike(), false, false},
+		{"passing-v", passingLike(), false, true},
+		{"failing", failingLike(), false, false},
+		{"failing-plain", failingLike(), true, false},
 		{"states", everyState(), false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
