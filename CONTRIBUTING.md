@@ -25,9 +25,13 @@ go vet ./...
 go test ./...         # offline: no Docker, no keys, no network
 ```
 
-`.github/workflows/ci.yml` runs these on every pull request and nightly, with `go vet -tags docker`, the race
-detector (`go test -race ./...`), govulncheck for both modules, the Modal backend's module's tests and actionlint over the workflows; its `docker`
-job builds every image and runs the Docker tests, and fails if one skips for a missing image.
+`.github/workflows/ci.yml` runs on every pull request, on main and nightly, in two tiers. The **fast** jobs (the
+`fast` check is the one a merge waits for; about two minutes) run gofmt, `go vet` with and without the docker tag,
+the API golden, actionlint, and `go test -short ./...` in parallel shards. A test may skip under `-short` only for
+waiting out real time, saying so in its skip; a test `docs/guarantees.md` names never does
+(`TestGuaranteeTestsDontSkipShort`). The **full** jobs run every test under the race detector, govulncheck for
+both modules and the Modal backend's module's tests, and build every image to run the Docker tests (failing if
+one skips for a missing image). They aren't required to merge, but a failure there is a bug to fix.
 
 The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each
 starts containers:

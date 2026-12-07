@@ -313,6 +313,51 @@ func TestGuaranteesNameRealTests(t *testing.T) {
 	}
 }
 
+// A promise's test runs in the required fast CI job (go test -short): no test docs/guarantees.md
+// names skips under testing.Short().
+func TestGuaranteeTestsDontSkipShort(t *testing.T) {
+	b, err := os.ReadFile("docs/guarantees.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile("`(Test[A-Za-z0-9_]+)`").FindAllStringSubmatch(string(b), -1) {
+		named[m[1]] = true
+	}
+	fn := regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+	n := 0
+	err = filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		s := string(src)
+		locs := fn.FindAllStringSubmatchIndex(s, -1)
+		for _, l := range locs {
+			end := len(s)
+			if i := strings.Index(s[l[0]:], "\n}\n"); i >= 0 {
+				end = l[0] + i // the function's closing brace
+			}
+			if name := s[l[2]:l[3]]; strings.Contains(s[l[0]:end], "if testing.Short() {") {
+				n++
+				if named[name] {
+					t.Errorf("%s: %s skips under -short, but docs/guarantees.md names it: it must run in the fast job", p, name)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Error("no test asks testing.Short(): is the pattern right?")
+	}
+}
+
 // listItems are a Markdown text's top-level list items ("- " at a line's start), each running to
 // the next item or a blank line.
 func listItems(text string) []string {
