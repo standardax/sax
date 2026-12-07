@@ -14,6 +14,14 @@ The same setup works on macOS, where Docker always runs in a VM but the usual on
    (`qemu-base` on Arch, `qemu-system-x86 qemu-utils` on Debian and Ubuntu) and check that `/dev/kvm` exists and
    you can open it. On macOS, `brew install lima`; it uses Apple's Virtualization framework.
 
+   On Arch, Lima isn't in the official repositories: install it with [mise](https://mise.jdx.dev/)
+   (`mise use -g lima` installs it and puts `limactl` on the `PATH` of shells where mise is active;
+   `mise install lima` alone only downloads it), or from the AUR (`lima` or `lima-bin`).
+
+   Lima keeps its VMs (disks, sockets, logs) in `LIMA_HOME`, by default `~/.lima`. To keep them elsewhere, set it
+   before the first `limactl` command, and in every shell that runs `limactl` after that: one without it looks in
+   `~/.lima` and doesn't find the VM.
+
 2. **Start a VM with rootful Docker and no host folders.** `--mount-none` matters: Lima's default mounts your home
    folder read-only into the VM.
 
@@ -42,7 +50,10 @@ The same setup works on macOS, where Docker always runs in a VM but the usual on
    ```
 
    `docker info` should show the VM's name and CPUs. Lima makes the socket readable by your user only. A Docker
-   context (`docker context create lima-sax --docker "host=$DOCKER_HOST"`) works too.
+   context (`docker context create lima-sax --docker "host=$DOCKER_HOST"`) works too: it's what
+   `template:docker-rootful` suggests when the VM starts (`docker context create lima-sax …`, then
+   `docker context use lima-sax`). `docker context use` points the docker CLI at the VM in every shell, not just
+   this one; a `DOCKER_HOST` that is set wins over the context.
 
 4. **Build the images in the VM:** `make -C images proxy-base claude-code` (add the harnesses you run), as for any
    daemon ([remote Docker](remote-docker.md#set-up-once)).

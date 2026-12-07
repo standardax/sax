@@ -447,9 +447,11 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, w
 			out = append(out, ps)
 			continue
 		}
-		home := p.Home
-		if home == "" {
-			home = "https://" + p.Domains[0] + "/"
+		home := p.probeHome()
+		if home == "" && len(p.Docs) == 0 {
+			ps.Skipped = "no home, docs or domains to read"
+			out = append(out, ps)
+			continue
 		}
 		fmt.Fprintf(stderr, "sax-check: reading peer %s's public pages…\n", p.Name)
 		rep := probe.Run(ctx, pc, probe.Target{Main: home, Docs: p.Docs, FindChooseOnly: true})

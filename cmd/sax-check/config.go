@@ -233,8 +233,11 @@ type PromptID struct {
 
 // PeerConf is a competitor: named in pick studies, and read by the static probe with -with-peers.
 type PeerConf struct {
-	Name    string   `json:"name"`
-	Domains []string `json:"domains"`
+	Name string `json:"name"`
+	// Domains are its hosts, or a host and a path prefix ("shop.example/tax"), matched as
+	// sax.Peer.Domains: a host with its subdomains, then the path on segment boundaries. Empty for
+	// a peer known only by name.
+	Domains []string `json:"domains,omitempty"`
 	Aliases []string `json:"aliases,omitempty"`
 	// Ambiguous marks a name that is also a common word ("Unstructured"): the pick study counts
 	// it only beside one of its aliases or a link to its domains (sax.Peer.Ambiguous).
@@ -535,10 +538,17 @@ func (c *Config) Validate() error {
 	c.validateEndpoints(bad)
 	c.validatePick(bad)
 	for i, p := range c.Peers {
-		if p.Name == "" || len(p.Domains) == 0 {
-			bad("peers[%d]: name and domains required", i)
+		if strings.TrimSpace(p.Name) == "" {
+			bad("peers[%d]: name required", i)
 		}
-		hostName(fmt.Sprintf("peers[%d].domains", i), p.Domains)
+		for _, d := range p.Domains {
+			if err := checkPeerDomain(d); err != nil {
+				bad("peers[%d].domains: %v", i, err)
+			}
+		}
+		if p.Ambiguous && len(p.Domains) == 0 && !slices.ContainsFunc(p.Aliases, func(a string) bool { return strings.TrimSpace(a) != "" }) {
+			bad("peers[%d] (%s): ambiguous needs an alias or a domain, or the pick study can never count it", i, p.Name)
+		}
 		checkURL(fmt.Sprintf("peers[%d].home", i), p.Home, false)
 		for j, d := range p.Docs {
 			checkURL(fmt.Sprintf("peers[%d].docs[%d]", i, j), d, true)
@@ -664,6 +674,33 @@ func splitEndpointURL(e string) (method, hostPath string, err error) {
 func namesProduct(text, product string) bool {
 	re, err := regexp.Compile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(strings.TrimSpace(product)) + `($|[^\pL\pN])`)
 	return err == nil && re.MatchString(text)
+}
+
+// checkPeerDomain checks a peer's domain: a host name, or a host and a path prefix
+// ("shop.example/tax", one trailing "/" allowed), without a scheme, port, query or empty path
+// segment.
+func checkPeerDomain(d string) error {
+	h, path, _ := strings.Cut(d, "/")
+	if h == "" || strings.ContainsAny(d, ":@?# \t") {
+		return fmt.Errorf("%q is not a host name, or a host and a path (shop.example/tax)", d)
+	}
+	if path != "" && slices.Contains(strings.Split(strings.TrimSuffix(path, "/"), "/"), "") {
+		return fmt.Errorf("%q has an empty path segment", d)
+	}
+	return nil
+}
+
+// probeHome is the page -with-peers starts a peer from: its home, else its first domain's
+// ("https://shop.example/", "https://shop.example/tax"), else "" (a peer known only by name).
+func (p PeerConf) probeHome() string {
+	if p.Home != "" || len(p.Domains) == 0 {
+		return p.Home
+	}
+	d := strings.TrimSuffix(p.Domains[0], "/")
+	if strings.Contains(d, "/") {
+		return "https://" + d
+	}
+	return "https://" + d + "/"
 }
 
 // checkHostPath checks a host/path pattern as the proxy reads it (patterns.CheckHost and

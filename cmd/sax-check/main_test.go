@@ -894,6 +894,77 @@ func TestPeersShareTheProbeCap(t *testing.T) {
 	}
 }
 
+// A peer known only by name is skipped by -with-peers, with its reason and no request; a peer
+// with docs but no home or domains is still read.
+func TestPeersWithoutPagesSkipped(t *testing.T) {
+	pc := probe.New(probe.Options{MaxRequests: 1, PerHost: time.Millisecond})
+	c := &Config{Peers: []PeerConf{{Name: "Name Only"}, {Name: "Docs Only", Docs: []string{"https://docs.rival.invalid/"}}}}
+	out, reports, warns := probePeers(context.Background(), pc, c, false, nil, io.Discard)
+	if len(out) != 2 || out[0].Skipped != "no home, docs or domains to read" || out[1].Skipped != "" {
+		t.Errorf("summaries: %+v", out)
+	}
+	if len(reports) != 1 || reports[0].Name != "Docs Only" || len(warns) != 0 {
+		t.Errorf("reports %+v, warnings %q", reports, warns)
+	}
+}
+
+// A peer's default probe page is its home, else its first domain's, a path kept as written.
+func TestPeerProbeHome(t *testing.T) {
+	for _, c := range []struct {
+		p    PeerConf
+		want string
+	}{
+		{PeerConf{Home: "https://www.rival.example/", Domains: []string{"rival.example"}}, "https://www.rival.example/"},
+		{PeerConf{Domains: []string{"rival.example"}}, "https://rival.example/"},
+		{PeerConf{Domains: []string{"shop.example/tax/"}}, "https://shop.example/tax"},
+		{PeerConf{}, ""},
+	} {
+		if got := c.p.probeHome(); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.p, got, c.want)
+		}
+	}
+}
+
+// A peer's domain may be a host and a path prefix, carried to the pick study as written, and a
+// peer may have no domains at all; malformed paths, and an ambiguous peer nothing can match, are
+// refused.
+func TestPeerDomains(t *testing.T) {
+	peer := func(m map[string]any) map[string]any { return m["peers"].([]any)[0].(map[string]any) }
+	c, err := LoadConfig(writeConfig(t, func(m map[string]any) {
+		peer(m)["domains"] = []string{"shop.example/tax", "rival.example/"}
+		m["peers"] = append(m["peers"].([]any), map[string]any{"name": "Name Only"})
+	}))
+	if err != nil {
+		t.Fatalf("host/path and name-only peers: %v", err)
+	}
+	ps := c.pickStudy()
+	if n := len(ps.Peers); n < 2 || !slices.Equal(ps.Peers[0].Domains, []string{"shop.example/tax", "rival.example/"}) || ps.Peers[n-1].Name != "Name Only" || len(ps.Peers[n-1].Domains) != 0 {
+		t.Errorf("pick peers: %+v", ps.Peers)
+	}
+	for _, c := range []struct{ domain, want string }{
+		{"https://shop.example/tax", "not a host name"},
+		{"shop.example:8443/tax", "not a host name"},
+		{"shop.example/tax?x=1", "not a host name"},
+		{"/tax", "not a host name"},
+		{"shop.example//tax", "empty path segment"},
+		{"shop.example/tax//", "empty path segment"},
+		{"shop.example///", "empty path segment"},
+	} {
+		_, err := LoadConfig(writeConfig(t, func(m map[string]any) { peer(m)["domains"] = []string{c.domain} }))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: err %v, want %q", c.domain, err, c.want)
+		}
+	}
+	_, err = LoadConfig(writeConfig(t, func(m map[string]any) {
+		delete(peer(m), "domains")
+		peer(m)["ambiguous"] = true
+		peer(m)["aliases"] = []string{" "}
+	}))
+	if err == nil || !strings.Contains(err.Error(), "ambiguous needs an alias or a domain") {
+		t.Errorf("ambiguous peer with nothing to match: %v", err)
+	}
+}
+
 // Keyless and accountless runs in one report are counted apart: k/n per harness and mode.
 func TestCountsPerMode(t *testing.T) {
 	c := crawlkit(t)
