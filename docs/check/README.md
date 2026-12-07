@@ -12,9 +12,8 @@ sax-check -config vendor.json -static-only     # the probe only: no agent, no mo
 sax-check -config vendor.json -json            # the same report as JSON
 ```
 
-The config is in [config](config.md), with a full example in
-[`examples/check/vendor.json`](../../examples/check/vendor.json). Each check, what it reads and when it can be a
-finding, is in [checks](checks.md).
+The config is in [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Each check's
+rule is in [checks](checks.md); the method and dispute path are in [Method v0.1](../method.md).
 
 ## What it does, in order
 
@@ -53,7 +52,7 @@ sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
 | Status | Means |
 |---|---|
 | **Agents hit this** | Agents' runs show it in at least 2 runs of one harness, or in at least 2 cells (task × harness). Each row gives k/n per harness: "Claude Code 3/3, Codex 0/3"; a report holding runs of several modes (keyless and accountless) counts each mode apart: "Codex (keyless) 2/2, Codex (accountless) 0/3". |
-| **Our checks found** | A probe found a hard blocker, one no agent gets past: robots.txt blocking user-action or search agents, a firewall refusing agents a browser gets through, docs with no text without JavaScript, docs redirecting to another host, an API refusing a default HTTP client's user agent, a soft 404, HTML errors from the API, or a broken MCP handshake or OAuth discovery. |
+| **Our checks found** | A probe found a blocker that stops agents directly: robots.txt blocking user-action or search agents, a firewall refusing agents a browser gets through, docs with no text without JavaScript, docs redirecting to another host, an API refusing a default HTTP client's user agent, a soft 404, HTML errors from the API, or a broken MCP handshake or OAuth discovery. |
 | **Fact** | Context, never a defect: discovery, prices as text, which client agents used, how many read the docs. Any static finding that isn't a hard blocker is a Fact. |
 | **Not settled** | Seen once ("Observed once"), or evidence that can't settle it, such as an API's 404 in a keyless run. |
 | **Not tested** | It couldn't run: robots.txt kept the probe out, the check needs a key (`-keyed`), or an opt-in wasn't given. |
