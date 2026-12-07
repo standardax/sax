@@ -260,12 +260,14 @@ func TestEstimateFromHistory(t *testing.T) {
 	}
 	h := historyOf(rs)
 	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02)
-	pickRuns := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
+	// claude-code's plain pick runs from history; its research runs (if any) and codex's at the default.
+	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
+	modes := 1
 	if c.Pick.Research {
-		pickRuns *= 2
+		modes = 2
 	}
-	want := 0.06 + c.limits().USD + float64(pickRuns)*0.054 + float64(pickRuns)*(pickAgentUSD+0.02)
-	if math.Abs(e.total()-want) > 1e-9 || e.fromHistory != 1+pickRuns {
+	want := 0.06 + c.limits().USD + float64(k)*0.054 + float64(2*modes-1)*float64(k)*(pickAgentUSD+0.02)
+	if math.Abs(e.total()-want) > 1e-9 || e.fromHistory != 1+k {
 		t.Errorf("estimate %+v (%.4f), want %.4f", e, e.total(), want)
 	}
 	if !strings.Contains(e.parts(), "priced from what the runs already in -run-dir spent") {

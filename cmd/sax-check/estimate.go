@@ -46,10 +46,10 @@ func (e estimate) parts() string {
 }
 
 // history is what the runs already in -run-dir spent a run: task runs by mode and harness, pick
-// runs (agent and classifier) by harness.
+// runs (agent and classifier) by harness and mode (plain, research).
 type history struct {
 	task map[string][]float64 // mode + "|" + harness
-	pick map[string][]float64 // harness
+	pick map[string][]float64 // harness + "|" + mode
 }
 
 // historyOf reads runs' spend a run. Runs with unknown spend, or that spent nothing (refused
@@ -63,7 +63,7 @@ func historyOf(runs []results.Run) history {
 			if c.Mode == "memory" || c.Unpriced || c.JudgeUnpriced != "" || c.CostUSD <= 0 {
 				continue
 			}
-			h.pick[c.Harness] = append(h.pick[c.Harness], c.CostUSD)
+			h.pick[c.Harness+"|"+c.Mode] = append(h.pick[c.Harness+"|"+c.Mode], c.CostUSD)
 		case r.Record != nil:
 			rc := r.Record
 			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 {
@@ -87,8 +87,8 @@ func mean(xs []float64) float64 {
 // estimate is what the agent runs are expected to spend. A task run is priced at the mean of
 // what earlier runs of its mode and harness in -run-dir spent, never more than its cap
 // (limits.usd), else at its cap. A pick run is priced at the mean of what its harness's earlier
-// pick runs spent (agent and classifier), else at pickAgentUSD plus classifyUSD (a typical
-// classification at the classifier's price).
+// pick runs of its mode spent (agent and classifier), else at pickAgentUSD plus classifyUSD (a
+// typical classification at the classifier's price).
 func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, h history, classifyUSD float64) estimate {
 	var e estimate
 	limit := c.limits().USD
@@ -111,21 +111,22 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 		}
 	}
 	if pick {
-		runs := max(c.Pick.Runs, 5)
-		twins := 1
+		pickModes := []string{"plain"}
 		if c.Pick.Research {
-			twins = 2
+			pickModes = append(pickModes, "research")
 		}
+		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
 		for _, hn := range harnesses {
-			k := len(c.Pick.Prompts) * runs * twins
-			e.pickRuns += k
-			if xs := h.pick[hn]; len(xs) > 0 {
-				e.pickHistory += float64(k) * mean(xs)
-				e.fromHistory += k
-				continue
+			for _, pm := range pickModes {
+				e.pickRuns += k
+				if xs := h.pick[hn+"|"+pm]; len(xs) > 0 {
+					e.pickHistory += float64(k) * mean(xs)
+					e.fromHistory += k
+					continue
+				}
+				e.pickAgents += float64(k) * pickAgentUSD
+				e.pickClassifier += float64(k) * classifyUSD
 			}
-			e.pickAgents += float64(k) * pickAgentUSD
-			e.pickClassifier += float64(k) * classifyUSD
 		}
 	}
 	return e

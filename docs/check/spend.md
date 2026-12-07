@@ -10,7 +10,7 @@ pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the
 
 - **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run by
-  harness, its classifier included. Runs whose spend is unknown, or that spent nothing, aren't history.
+  harness and mode (plain, research), its classifier included. Runs whose spend is unknown, or that spent nothing, aren't history.
 - **Without:** a task run counts at its cap. A pick run counts at $0.07 for the agent plus a typical classification
   (one call on a 6 KB answer) at the classifier's price, about $0.03 on Opus 5.5, so about $0.10 in all. The $0.07
   comes from measured pick runs: Claude Code on Sonnet 5.5 spent about $0.04 an agent run and $0.054 with its Opus 5.5
