@@ -538,17 +538,7 @@ func (c *Config) Validate() error {
 	c.validateEndpoints(bad)
 	c.validatePick(bad)
 	for i, p := range c.Peers {
-		if strings.TrimSpace(p.Name) == "" {
-			bad("peers[%d]: name required", i)
-		}
-		for _, d := range p.Domains {
-			if err := checkPeerDomain(d); err != nil {
-				bad("peers[%d].domains: %v", i, err)
-			}
-		}
-		if p.Ambiguous && len(p.Domains) == 0 && !slices.ContainsFunc(p.Aliases, func(a string) bool { return strings.TrimSpace(a) != "" }) {
-			bad("peers[%d] (%s): ambiguous needs an alias or a domain, or the pick study can never count it", i, p.Name)
-		}
+		p.validate(i, bad)
 		checkURL(fmt.Sprintf("peers[%d].home", i), p.Home, false)
 		for j, d := range p.Docs {
 			checkURL(fmt.Sprintf("peers[%d].docs[%d]", i, j), d, true)
@@ -674,6 +664,21 @@ func splitEndpointURL(e string) (method, hostPath string, err error) {
 func namesProduct(text, product string) bool {
 	re, err := regexp.Compile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(strings.TrimSpace(product)) + `($|[^\pL\pN])`)
 	return err == nil && re.MatchString(text)
+}
+
+// validate checks peers[i]'s name, domains and ambiguity (Validate checks its URLs).
+func (p PeerConf) validate(i int, bad func(string, ...any)) {
+	if strings.TrimSpace(p.Name) == "" {
+		bad("peers[%d]: name required", i)
+	}
+	for _, d := range p.Domains {
+		if err := checkPeerDomain(d); err != nil {
+			bad("peers[%d].domains: %v", i, err)
+		}
+	}
+	if p.Ambiguous && len(p.Domains) == 0 && !slices.ContainsFunc(p.Aliases, func(a string) bool { return strings.TrimSpace(a) != "" }) {
+		bad("peers[%d] (%s): ambiguous needs an alias or a domain, or the pick study can never count it", i, p.Name)
+	}
 }
 
 // checkPeerDomain checks a peer's domain: a host name, or a host and a path prefix
