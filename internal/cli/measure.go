@@ -109,6 +109,7 @@ func CaseRuns(s *suite.Suite, o RunOptions, run runFunc) measure.RunFunc {
 type PickOptions struct {
 	RunDir, SuiteDir string
 	Study            string   // "" for every study
+	Modes            []string // -mode: the modes to run (measure.PickModes); nil for every mode the studies enable
 	Harnesses        []string // default claude-code
 	// Per harness: the model, image and harness key variable (defaults as for run).
 	Models, Images, KeyEnvs map[string]string
@@ -167,7 +168,7 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 		return measure.PickResult{}, fmt.Errorf("the pick classifier writes text, which the %s provider doesn't: choose -judge-provider %s", jc.Provider, strings.Join(TextProviders(), ", "))
 	}
 	return measure.RunPicks(ctx, w, measure.PickConfig{
-		RunDir: o.RunDir, Study: o.Study, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults,
+		RunDir: o.RunDir, Study: o.Study, Modes: o.Modes, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults,
 		JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
 		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
 		Product: s.Product, Studies: s.Picks, Budget: s.Budget,

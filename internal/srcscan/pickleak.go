@@ -2,6 +2,9 @@ package srcscan
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -129,4 +132,66 @@ func domainAt(text, d string) int {
 		from = i + 1
 	}
 	return -1
+}
+
+// repoScanMax bounds the bytes of one file RepoLeaks reads.
+const repoScanMax = 1 << 20
+
+// RepoLeaks are what tells an agent in a pick study's starter folder (dir) which product is
+// measured, sorted: a file or folder whose path or text names the product by its name, its
+// vendor's, an alias or a domain, and a .git (file or folder), whose history and configuration
+// aren't read (sax makes the folder a repository itself). A folder that can't be read is one
+// line saying so.
+func RepoLeaks(dir string, p Product) []string {
+	m := productMatcher(p)
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			out = append(out, fmt.Sprintf("can't read %s: %v", path, err))
+			return nil
+		}
+		rel, rerr := filepath.Rel(dir, path)
+		if rerr != nil || rel == "." {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if d.Name() == ".git" {
+			out = append(out, fmt.Sprintf("%s: its git history and configuration aren't checked (leave it out: sax makes the folder a repository)", rel))
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if m == nil {
+			return nil
+		}
+		what := "file"
+		if d.IsDir() {
+			what = "folder"
+		}
+		if hit := m.find(rel); hit != "" {
+			out = append(out, fmt.Sprintf("%s %s names the product (%q)", what, rel, hit))
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || info.Size() > repoScanMax {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		if hit := m.find(string(b)); hit != "" {
+			out = append(out, fmt.Sprintf("file %s names the product (%q)", rel, hit))
+		}
+		return nil
+	})
+	if err != nil {
+		out = append(out, fmt.Sprintf("can't read %s: %v", dir, err))
+	}
+	sort.Strings(out)
+	return out
 }

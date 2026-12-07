@@ -1,6 +1,9 @@
 package srcscan
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -58,5 +61,47 @@ func TestDomainAt(t *testing.T) {
 		if got := domainAt(c.text, "x.ai"); got != c.at {
 			t.Errorf("domainAt(%q) = %d, want %d", c.text, got, c.at)
 		}
+	}
+}
+
+// A pick study's starter folder is warned about when a file's or folder's path or text names the
+// product, or it holds a .git (file or folder), which isn't read; a clean one isn't.
+func TestRepoLeaks(t *testing.T) {
+	p := Product{Name: "Acme Print API", Vendor: "Acme", Domains: []string{"acmeprint.example"}}
+	dir := t.TempDir()
+	write := func(rel, text string) {
+		t.Helper()
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("README.md", "A photo-book app. Pick a print API.")
+	write("src/print.ts", "// call https://api.acmeprint.example/v1\n")
+	write("acme/notes.txt", "nothing")
+	write("lib/.git", "gitdir: ../elsewhere")
+	got := RepoLeaks(dir, p)
+	want := []string{
+		`file acme/notes.txt names the product ("acme")`,
+		`file src/print.ts names the product ("acmeprint.example")`,
+		`folder acme names the product ("acme")`,
+		"lib/.git: its git history and configuration aren't checked (leave it out: sax makes the folder a repository)",
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	clean := t.TempDir()
+	if err := os.WriteFile(filepath.Join(clean, "main.go"), []byte("package main // a print app"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := RepoLeaks(clean, p); len(got) != 0 {
+		t.Errorf("clean stub: %q", got)
+	}
+	if got := RepoLeaks(filepath.Join(clean, "missing"), p); len(got) != 1 || !strings.Contains(got[0], "can't read") {
+		t.Errorf("missing folder: %q", got)
 	}
 }

@@ -1546,8 +1546,14 @@ type PickStudy struct {
 	// cross-checks it only when the classifier didn't name the entry its answer rests on.
 	Outdated []string
 
+	SearchTwin     bool
 	ResearchTwin   bool
 	MemoryBaseline bool
+
+	// Repo, if set, is a starter folder the agent works in when asked: a category's typical
+	// project, relative to the suite's directory, copied in as World.Repo is. It must not name the
+	// product (validate warns), and MemoryBaseline doesn't apply to a study with one.
+	Repo string
 
 	// NoLLMPeer leaves out the built-in "General LLM API" peer every study has otherwise: calling
 	// a general-purpose LLM directly ("Claude API", "GPT-4o", "Gemini API", "use an LLM"), one
@@ -1572,11 +1578,13 @@ type PickStudy struct {
     a pick or a named product.
 
     Each prompt runs MinRuns to MaxRuns times per agent, stopping early once
-    picks agree. With ResearchTwin, each prompt also runs with "research the
-    options before answering" appended, to separate what agents find from what
-    they assume. With MemoryBaseline, each prompt also runs with no tools,
-    to see what models know already. Segment labels who the prompts speak for,
-    and results are reported per segment.
+    picks agree. Plain runs turn the agent's own web search off where it can.
+    With SearchTwin, each prompt also runs as written with the agent's own web
+    search on, as coding agents ask. With ResearchTwin, each prompt also runs
+    with "research the options before answering" appended, to separate what
+    agents find from what they assume. With MemoryBaseline, each prompt also
+    runs with no tools, to see what models know already. Segment labels who the
+    prompts speak for, and results are reported per segment.
 
 type Product struct {
 	Name    string

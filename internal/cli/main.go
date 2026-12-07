@@ -356,6 +356,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs := flag.NewFlagSet("pick", flag.ContinueOnError)
 	var o PickOptions
 	fs.StringVar(&o.Study, "study", "", "only this pick study")
+	modes := fs.String("mode", "", "only these modes, comma-separated: "+strings.Join(measure.PickModes, ", ")+" (default: every mode each study enables)")
 	fs.StringVar(&o.RunDir, "run-dir", "", "folder for the runs and pick.json")
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory")
 	harnesses := fs.String("harness", harness.Default, "the agents, comma-separated: "+harness.AgentList())
@@ -379,7 +380,17 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	o.History = history
 	o.Cost = cost.Check(s.Budget)
+	if *modes != "" {
+		o.Modes = strings.Split(*modes, ",")
+		for i := range o.Modes {
+			o.Modes[i] = strings.TrimSpace(o.Modes[i])
+		}
+	}
 	if *reclassify {
+		if *modes != "" {
+			fmt.Fprintln(os.Stderr, "sax: pick -reclassify classifies every saved answer: it takes no -mode")
+			return 2
+		}
 		if o.RunDir == "" {
 			fmt.Fprintln(os.Stderr, "sax: pick -reclassify needs -run-dir: the pick run folder to classify again")
 			return 2

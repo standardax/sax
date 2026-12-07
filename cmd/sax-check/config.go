@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/standardax/sax/checks"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/srcscan"
 )
 
 // Config is vendor.json: everything sax-check knows about the product (docs/check/config.md).
@@ -200,7 +202,24 @@ type Pick struct {
 	Current  []string   `json:"current,omitempty"`
 	Outdated []string   `json:"outdated,omitempty"`
 	Research bool       `json:"research,omitempty"` // add the "research first" twin of each prompt
-	Runs     int        `json:"runs,omitempty"`     // per prompt, harness and mode; default 5
+	// Modes are the modes to run: plain, search (the prompt as written, the agent's own web
+	// search on) and research. Default: plain, and research with Research.
+	Modes []string `json:"modes,omitempty"`
+	// Repo is a starter folder the agent works in, relative to vendor.json's folder: a category's
+	// typical project. Nothing in it may name the product.
+	Repo string `json:"repo,omitempty"`
+	Runs int    `json:"runs,omitempty"` // per prompt, harness and mode; default 5
+}
+
+// pickModes are the pick study's modes: Modes, else plain and research with Research.
+func (p *Pick) pickModes() []string {
+	if p.Modes != nil {
+		return p.Modes
+	}
+	if p.Research {
+		return []string{"plain", "research"}
+	}
+	return []string{"plain"}
 }
 
 // PromptID is one buyer's question.
@@ -241,7 +260,73 @@ func LoadConfig(path string) (*Config, error) {
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	if err := c.validatePickRepo(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	return &c, nil
+}
+
+// validatePick is Validate's checks of the pick study, each problem through bad.
+func (c *Config) validatePick(bad func(string, ...any)) {
+	p := c.Pick
+	if p == nil {
+		return
+	}
+	if len(p.Prompts) == 0 {
+		bad("pick.prompts: at least one")
+	}
+	if len(c.Peers) == 0 {
+		bad("pick: needs peers")
+	}
+	for i, pr := range p.Prompts {
+		if !idRE.MatchString(pr.ID) || pr.Text == "" {
+			bad("pick.prompts[%d]: id (lower case) and text required", i)
+		}
+		if namesProduct(pr.Text, c.Product) {
+			bad("pick.prompts[%d] (%s): names the product; a pick prompt names the job, not the answer", i, pr.ID)
+		}
+	}
+	if p.Modes != nil && len(p.Modes) == 0 {
+		bad("pick.modes: at least one, or leave it out")
+	}
+	seen := map[string]bool{}
+	for _, m := range p.Modes {
+		switch {
+		case m == "memory":
+			bad("pick.modes: memory isn't run by sax-check (a suite's pick study runs it)")
+		case m != "plain" && m != "search" && m != "research":
+			bad("pick.modes: %q: want plain, search or research", m)
+		case seen[m]:
+			bad("pick.modes: %s twice", m)
+		}
+		seen[m] = true
+	}
+	if p.Modes != nil && p.Research && !seen["research"] {
+		bad("pick.research is true but pick.modes leaves research out: drop research, or list it in modes")
+	}
+	if p.Repo != "" && !filepath.IsLocal(p.Repo) {
+		bad("pick.repo: relative to vendor.json's folder, without ..")
+	}
+	if p.Runs != 0 && p.Runs < 5 {
+		bad("pick.runs: at least 5 per cell (fewer can't settle a pick share)")
+	}
+}
+
+// validatePickRepo refuses a pick.repo that isn't a folder in dir (vendor.json's), or that tells
+// the agent which product is measured: a file or folder naming it, or a .git (srcscan.RepoLeaks).
+func (c *Config) validatePickRepo(dir string) error {
+	if c.Pick == nil || c.Pick.Repo == "" {
+		return nil
+	}
+	path := filepath.Join(dir, c.Pick.Repo)
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		return fmt.Errorf("pick.repo: %s isn't a folder", c.Pick.Repo)
+	}
+	leaks := srcscan.RepoLeaks(path, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains})
+	if len(leaks) > 0 {
+		return fmt.Errorf("pick.repo: the starter folder would tell the agent what's measured: %s", strings.Join(leaks, "; "))
+	}
+	return nil
 }
 
 var (
@@ -445,25 +530,7 @@ func (c *Config) Validate() error {
 		}
 	}
 	c.validateEndpoints(bad)
-	if p := c.Pick; p != nil {
-		if len(p.Prompts) == 0 {
-			bad("pick.prompts: at least one")
-		}
-		if len(c.Peers) == 0 {
-			bad("pick: needs peers")
-		}
-		for i, pr := range p.Prompts {
-			if !idRE.MatchString(pr.ID) || pr.Text == "" {
-				bad("pick.prompts[%d]: id (lower case) and text required", i)
-			}
-			if namesProduct(pr.Text, c.Product) {
-				bad("pick.prompts[%d] (%s): names the product; a pick prompt names the job, not the answer", i, pr.ID)
-			}
-		}
-		if p.Runs != 0 && p.Runs < 5 {
-			bad("pick.runs: at least 5 per cell (fewer can't settle a pick share)")
-		}
-	}
+	c.validatePick(bad)
 	for i, p := range c.Peers {
 		if p.Name == "" || len(p.Domains) == 0 {
 			bad("peers[%d]: name and domains required", i)

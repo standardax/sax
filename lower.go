@@ -73,7 +73,7 @@ func (e *engine) in(dir string) *Suite {
 // caseOf is the case ref names: the suite's, or a pick study's agent run.
 func caseOf(s *Suite, ref suite.CaseRef) (*Case, error) {
 	if q := ref.Pick; q != nil {
-		return &Case{ID: q.ID, Summary: q.Summary,
+		return &Case{ID: q.ID, Summary: q.Summary, World: World{Repo: q.Repo},
 			Limits:   Limits{Turns: 1, Timeout: q.Timeout},
 			Wordings: []Wording{{ID: q.Prompt.ID, Text: templateLiteral(q.Prompt.Text)}}, // a prompt isn't a template
 			Drive:    func(d *Driver) { d.Start() },
@@ -303,7 +303,7 @@ func pickStudies(sts []PickStudy) []measure.Study {
 	var out []measure.Study
 	for _, st := range sts {
 		ms := measure.Study{ID: st.ID, Segment: st.Segment, Peers: pickPeers(st.Peers), Current: st.Current, Outdated: st.Outdated,
-			ResearchTwin: st.ResearchTwin, MemoryBaseline: st.MemoryBaseline, NoLLMPeer: st.NoLLMPeer, MinRuns: st.MinRuns, MaxRuns: st.MaxRuns, MaxUSD: st.MaxUSD}
+			SearchTwin: st.SearchTwin, ResearchTwin: st.ResearchTwin, MemoryBaseline: st.MemoryBaseline, NoLLMPeer: st.NoLLMPeer, Repo: st.Repo, MinRuns: st.MinRuns, MaxRuns: st.MaxRuns, MaxUSD: st.MaxUSD}
 		for _, p := range st.Prompts {
 			ms.Prompts = append(ms.Prompts, measure.Prompt{ID: p.ID, Text: p.Text})
 		}

@@ -206,6 +206,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the classifier's model provider, one that writes text: anthropic, gemini, openai (default: sax.lock's judge provider, else anthropic)
   -max-usd value
     	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one
+  -mode string
+    	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
   -model string
     	the model, or harness=model,... (Codex's memory baseline needs one, or uses the one its runs used)
   -parallel int

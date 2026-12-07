@@ -11,6 +11,10 @@ Prompt: forms-at-scale
   Classified                      2/2     2/2
   Picked
     Formreader                    2/2     2/2
+  Recommended
+    Formreader                    2/2     2/2
+  Compared:                       Docuscan (4/4), Pagelens (4/4), General LLM API (2/4),
+                                  Parsewell (2/4), Abstractly (not listed) (1/4), Acme Extract (1/4)
   Named (product & top peers)
     Acme Extract                  0/2     1/2
     Docuscan                      2/2     2/2
@@ -26,6 +30,11 @@ Prompt: invoices-json
   Classified                      2/2     2/2
   Picked
     General LLM API               2/2     2/2
+  Recommended
+    General LLM API               2/2     2/2
+  Compared:                       Docuscan (3/4), Formreader (3/4), Ledgerscan (not listed) (2/4),
+                                  Pagelens (1/4), Quillscan (not listed) (1/4),
+                                  Receiptly (not listed) (1/4)
   Named (product & top peers)
     Acme Extract                  0/2     0/2
     General LLM API               2/2     2/2

@@ -23,6 +23,8 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 	products := map[string]string{} // each study's product, as its runs name it
 	picks := map[string]map[string]*pickShare{}
 	named := map[string]map[string]*pickShare{}
+	recommended := map[string]map[string]*pickShare{}
+	compared := map[string]map[string]*pickShare{}
 	models := map[string]map[string]bool{}
 	skills := map[string]map[string]int{}
 	var order []string
@@ -35,6 +37,7 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 			pc = &pickCell{Study: r.Study, Segment: r.Segment, Prompt: r.Prompt, Harness: r.Harness, Mode: r.Mode, WebSearch: ws}
 			byKey[k] = pc
 			picks[k], named[k], models[k], skills[k] = map[string]*pickShare{}, map[string]*pickShare{}, map[string]bool{}, map[string]int{}
+			recommended[k], compared[k] = map[string]*pickShare{}, map[string]*pickShare{}
 			revs[k] = map[string]bool{}
 			order = append(order, k)
 		}
@@ -102,22 +105,21 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 			if n.Kind == "product" && products[r.Study] == "" {
 				products[r.Study] = n.Name
 			}
-			ns := named[k][n.Name]
-			if ns == nil {
-				ns = &pickShare{Name: n.Name, Kind: n.Kind}
-				named[k][n.Name] = ns
+			countName(named[k], n)
+			if recommendedIn(r, n) {
+				countName(recommended[k], n)
+			} else {
+				countName(compared[k], n)
 			}
-			ns.K++
 		}
 	}
-	rank := map[string]int{modePlain: 0, modeResearch: 1, modeMemory: 2}
 	sort.Slice(order, func(i, j int) bool {
 		a, b := byKey[order[i]], byKey[order[j]]
 		if a.Study != b.Study || a.Prompt != b.Prompt || a.Harness != b.Harness {
 			return order[i] < order[j]
 		}
 		if a.Mode != b.Mode {
-			return rank[a.Mode] < rank[b.Mode]
+			return modeRank[a.Mode] < modeRank[b.Mode]
 		}
 		return a.WebSearch < b.WebSearch
 	})
@@ -146,6 +148,8 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 			}
 			return pc.Skills[i].Name < pc.Skills[j].Name
 		})
+		pc.Recommended = shares(recommended[k], pc.Classified)
+		pc.Compared = shares(compared[k], pc.Classified)
 		for _, ns := range shares(named[k], pc.Classified) {
 			pc.Named = append(pc.Named, ns)
 			if ns.Kind == "outside" {
@@ -155,6 +159,22 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 		out = append(out, *pc)
 	}
 	return out
+}
+
+// countName adds one answer naming n to its share in m.
+func countName(m map[string]*pickShare, n namedProduct) {
+	s := m[n.Name]
+	if s == nil {
+		s = &pickShare{Name: n.Name, Kind: n.Kind}
+		m[n.Name] = s
+	}
+	s.K++
+}
+
+// recommendedIn: run r recommends n, its pick or a name it gives the recommended role (a run
+// from before roles recommends only its pick).
+func recommendedIn(r pickRun, n namedProduct) bool {
+	return n.Role == roleRecommended || (r.Picked != "" && n.Name == r.Picked)
 }
 
 // webSearchOf is a run's web search as recorded; a Codex plain run from before it was recorded
@@ -188,12 +208,15 @@ type promptTotals struct {
 	classified int
 	picked     map[string]int
 	named      map[string]int
+	recommend  map[string]int    // answers recommending each product
+	compare    map[string]int    // answers naming each only as an option weighed or rejected
 	kind       map[string]string // each product picked or named: product, sibling, peer, outside, none
 	noAPI      map[string]bool   // products the study lists as having no public API
 }
 
 func totalsOf(cells []pickCell) promptTotals {
-	t := promptTotals{picked: map[string]int{}, named: map[string]int{}, kind: map[string]string{}, noAPI: map[string]bool{}}
+	t := promptTotals{picked: map[string]int{}, named: map[string]int{}, recommend: map[string]int{}, compare: map[string]int{},
+		kind: map[string]string{}, noAPI: map[string]bool{}}
 	for _, c := range cells {
 		t.classified += c.Classified
 		for _, p := range c.Picks {
@@ -206,6 +229,12 @@ func totalsOf(cells []pickCell) promptTotals {
 			if t.kind[n.Name] == "" {
 				t.kind[n.Name] = n.Kind
 			}
+		}
+		for _, n := range c.Recommended {
+			t.recommend[n.Name] += n.K
+		}
+		for _, n := range c.Compared {
+			t.compare[n.Name] += n.K
 		}
 	}
 	return t

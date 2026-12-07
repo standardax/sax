@@ -31,8 +31,8 @@ starts from what it was and why it went.
 - **`World.Toolchain`**, superseded by Prepare with `skills/sax-author/sax-runtime.sh`:
   `internal/runner/toolchain.go`, `toolchain_test.go`, `mcp.go`'s `toolchainFindings`.
 - **`T.Keep`** (`check.go`, `validate.go`), **`Session.WaitFor`** (`handles.go`; `Session.Now` reads the record so
-  far), **`Case.Without`** (`ax.go`, `assert.go`), the pick study's **`Repo`** (`ax.go`, `pickleak.go`'s
-  `repoLeaks`, `internal/measure/pick_run.go`).
+  far), **`Case.Without`** (`ax.go`, `assert.go`). The pick study's `Repo`, removed with them, came back as an
+  optional starter folder (`PickStudy.Repo`, `srcscan.RepoLeaks`).
 - **Refused as unbuilt:** the `PreAuthorized` flow (a refresh token in a variable, exchanged by the proxy; built
   again, differently, as `MCPOAuth`: the token comes from `mcp-auth`, its token URL pinned, rotations stored back), the `CleanHome` sandbox, `World.Files` and `World.Inbound` (with
   `Inbound`, the `FileURL` and `InboundURL` methods, `{{file}}` and `{{inbound}}`) (`world.go`, `supported.go`,

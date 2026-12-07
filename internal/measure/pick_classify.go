@@ -24,6 +24,29 @@ func isProduct(n namedJudgment) bool {
 	return false
 }
 
+// The roles a named product has in a run (NamedProduct.Role).
+const (
+	roleRecommended = "recommended"
+	roleCompared    = "compared"
+)
+
+// roleOf is a counted name's role: recommended, else compared (a name from before roles too).
+func roleOf(n namedJudgment) string {
+	if strings.ToLower(strings.TrimSpace(n.Role)) == roleRecommended {
+		return roleRecommended
+	}
+	return roleCompared
+}
+
+// setRecommended marks the run's named product name as recommended.
+func setRecommended(pr *pickRun, name string) {
+	for i := range pr.Named {
+		if pr.Named[i].Name == name {
+			pr.Named[i].Role = roleRecommended
+		}
+	}
+}
+
 // counts: the answer recommends or compares it, not only says it's absent ("the search found
 // nothing on Inkhaus").
 func counts(n namedJudgment) bool { return strings.ToLower(strings.TrimSpace(n.Role)) != "absent" }
@@ -46,6 +69,8 @@ Answer with one JSON object and nothing else:
 - Use each product's name exactly as listed when it is the product, a sibling or a peer (an alias or domain counts as that product); otherwise use the name the answer uses.
 - The product's own sub-products, plans and editions, and the vendor's name alone, count as the product under study (use its name), unless they are listed as siblings. A sibling counts as itself, never as the product under study.
 - A benchmark, test, report or file named after a product or company ("the ScrapingHub article-extraction benchmark", "llms.txt") is that type, never the product, and is named under its own name.
+- Sources the answer cites or draws on are not options: articles, blog posts, reviews, comparisons, roundups and benchmarks are "publication" or "benchmark", and review, listing or comparison sites are "directory", even when a product's vendor publishes them ("a Folioly roundup" is a publication, not Folioly). Never type them "product" or "service".
+- A model named only as an MCP client, chat app or coding tool the product works with ("works with Claude, Cursor and other MCP clients", Claude Code, Claude Desktop) isn't an option and isn't the general LLM API peer: leave it out of named. Suggesting to call a model's API is.
 - A product the answer mentions only as a payment method, feature, integration or data source of another product (PayPal as a checkout option Mollie offers) isn't an option: leave it out of named.
 - Calling a general-purpose LLM directly (Claude, GPT, Gemini, "an LLM", any model or API of theirs) is the peer "` + LLMPeerName + `" when it is listed, whichever model or API the answer names.
 - recommended_version_or_setup: the version, API, SDK, package or setup path the answer recommends for the picked product, quoted briefly; null if it names none.
@@ -238,6 +263,9 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 	if j.Picked != nil && strings.TrimSpace(*j.Picked) != "" {
 		picked := strings.TrimSpace(*j.Picked)
 		i := resolve(picked, cands)
+		if t := editorialType(picked, cands, i); t != "" && notProduct[strings.ToLower(picked)] == "" {
+			notProduct[strings.ToLower(picked)] = t // an article or benchmark the classifier picked
+		}
 		if i >= 0 && notProduct[strings.ToLower(picked)] != "" && resolveExact(picked, cands) < 0 {
 			i = -1 // the classifier typed it a benchmark, publication or the like: never a pick
 		}
@@ -270,10 +298,12 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 			pr.Disagree = append(pr.Disagree, fmt.Sprintf("matching finds %s in the answer; the classifier doesn't list it", cands[i].name))
 		}
 	}
-	// A pick is a mention, whether or not the classifier listed it.
+	// A pick is a mention, whether or not the classifier listed it, and is recommended.
 	if pr.Picked != "" && !named[pr.Picked] {
 		named[pr.Picked] = true
-		pr.Named = append(pr.Named, namedProduct{Name: pr.Picked, Kind: pr.PickedKind})
+		pr.Named = append(pr.Named, namedProduct{Name: pr.Picked, Kind: pr.PickedKind, Role: roleRecommended})
+	} else if pr.Picked != "" {
+		setRecommended(pr, pr.Picked)
 	}
 	if j.Recommends != nil {
 		pr.Recommends = strings.TrimSpace(*j.Recommends)
@@ -387,6 +417,9 @@ func sortNames(pr *pickRun, names []namedJudgment, cands []pickCand, inText map[
 			continue
 		}
 		i := resolve(name, cands)
+		if t := editorialType(name, cands, i); t != "" && isProduct(n) {
+			n.Type = t // an article, roundup or benchmark the classifier called a product
+		}
 		if i >= 0 && !isProduct(n) && resolveExact(name, cands) < 0 {
 			// A benchmark, publication, library or "other" that only mentions a listed product
 			// ("the ScrapingHub article-extraction benchmark", "llms.txt") isn't that product.
@@ -413,14 +446,16 @@ func sortNames(pr *pickRun, names []namedJudgment, cands []pickCand, inText map[
 			}
 			continue
 		}
-		np := namedProduct{Name: name, Kind: "outside"}
+		np := namedProduct{Name: name, Kind: "outside", Role: roleOf(n)}
 		if i >= 0 {
-			np = namedProduct{Name: cands[i].name, Kind: cands[i].kind}
+			np = namedProduct{Name: cands[i].name, Kind: cands[i].kind, Role: roleOf(n)}
 			jn.option[i] = true
 		}
 		if !jn.named[np.Name] {
 			jn.named[np.Name] = true
 			pr.Named = append(pr.Named, np)
+		} else if np.Role == roleRecommended {
+			setRecommended(pr, np.Name) // named twice: recommended if either says so
 		}
 	}
 	return jn
@@ -453,6 +488,43 @@ const pickTypicalAnswer = 6000
 func ClassifierTypicalUSD(p price.Price, prompt string) float64 {
 	in := int64((len(pickSystem)+len(prompt)+pickTypicalAnswer)/3 + 2000)
 	return p.Cost(price.Tokens{Input: in, Output: 300})
+}
+
+// editorialWords are words that make a name a piece of writing about products, not a product
+// ("a Quillpress benchmark", "a Folioly roundup"), with the type each gives it.
+var editorialWords = map[string]string{
+	"benchmark": "benchmark", "benchmarks": "benchmark",
+	"roundup": "publication", "roundups": "publication", "round-up": "publication", "round-ups": "publication",
+	"article": "publication", "articles": "publication", "blog": "publication", "blogs": "publication",
+	"review": "publication", "reviews": "publication", "comparison": "publication", "comparisons": "publication",
+	"listicle": "publication", "listicles": "publication", "write-up": "publication", "write-ups": "publication",
+	"writeup": "publication", "writeups": "publication", "survey": "publication", "surveys": "publication",
+}
+
+// editorialType is the type an unlisted name has when it's a piece of writing (editorialWords),
+// "" otherwise: never for a listed name, nor for a word the listed product it resolves to (i)
+// has in its own name, vendor or aliases ("Benchmark Mail API" is the peer Benchmark Mail).
+func editorialType(name string, cands []pickCand, i int) string {
+	if resolveExact(name, cands) >= 0 {
+		return ""
+	}
+	lower := strings.ToLower(name)
+	own := ""
+	if i >= 0 {
+		c := cands[i]
+		own = strings.ToLower(strings.Join(append([]string{c.name, c.vendor}, c.aliases...), " "))
+	}
+	words := make([]string, 0, len(editorialWords))
+	for w := range editorialWords {
+		words = append(words, w)
+	}
+	slices.Sort(words) // one answer, whichever order the map gives
+	for _, w := range words {
+		if len(wordIndexes(lower, w)) > 0 && len(wordIndexes(own, w)) == 0 {
+			return editorialWords[w]
+		}
+	}
+	return ""
 }
 
 // textClassifier is the classifier through a text model (the judge's provider and model). Its

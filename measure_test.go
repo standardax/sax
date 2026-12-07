@@ -183,3 +183,34 @@ func TestReclassifyThroughSax(t *testing.T) {
 		t.Errorf("%d runs, cells %+v", runs, out.Cells)
 	}
 }
+
+// A pick study's Repo is the agent run's starting workspace; validate finds one that isn't a
+// folder of the suite's and warns about one that names the product.
+func TestPickRepoThroughSax(t *testing.T) {
+	c, err := caseOf(nil, suite.CaseRef{Pick: &measure.AgentReq{ID: "pick/s/p/plain", Repo: "stubs/app", Prompt: measure.Prompt{ID: "p", Text: "Which?"}}})
+	if err != nil || c.World.Repo != "stubs/app" {
+		t.Fatalf("case %+v %v", c, err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "stubs", "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stubs", "app", "README.md"), []byte("Prints with inkwell.example"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := func(id, repo string) PickStudy {
+		return PickStudy{ID: id, Peers: []Peer{{Name: "Pressline"}}, Repo: repo, Prompts: []Wording{{ID: "p", Text: "Which print API?"}}}
+	}
+	s := NewSuite(Product{Name: "Inkwell Print API", Domains: []string{"inkwell.example"}},
+		PickStudies(st("ok", "stubs/app"), st("missing", "stubs/none"), st("abs", "/tmp/x")))
+	f, w := toolChecks(s, dir, "")
+	fs, ws := strings.Join(f, "\n"), strings.Join(w, "\n")
+	for _, want := range []string{`pick missing: Repo "stubs/none" isn't a folder`, `pick abs: Repo "/tmp/x" must be relative`} {
+		if !strings.Contains(fs, want) {
+			t.Errorf("findings lack %q:\n%s", want, fs)
+		}
+	}
+	if !strings.Contains(ws, `pick ok: the starting Repo's file README.md names the product ("inkwell.example")`) || strings.Contains(fs, "pick ok") {
+		t.Errorf("warnings %s\nfindings %s", ws, fs)
+	}
+}

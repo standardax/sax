@@ -1010,7 +1010,7 @@ func TestPeerAmbiguousCarried(t *testing.T) {
 	c := crawlkit(t)
 	c.Pick = &Pick{Segment: "s", Prompts: []PromptID{{ID: "p", Text: "x"}}}
 	c.Peers = []PeerConf{{Name: "Unstructured", Domains: []string{"unstructured.io"}, Ambiguous: true}}
-	if ps := c.pickStudy(); len(ps.Peers) != 1 || !ps.Peers[0].Ambiguous {
+	if ps := c.pickStudy(".", "."); len(ps.Peers) != 1 || !ps.Peers[0].Ambiguous {
 		t.Errorf("%+v", ps.Peers)
 	}
 }

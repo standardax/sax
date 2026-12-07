@@ -34,6 +34,9 @@ Prompt: booklets
   Classified                      3/3     3/3        3/3
   Picked
     Pressline                     3/3     3/3        3/3
+  Recommended
+    Pressline                     3/3     3/3        3/3
+  Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
     Inkwell Print API             3/3     3/3        3/3
     Pressline                     3/3     3/3        3/3
@@ -44,6 +47,9 @@ Prompt: photo-books
   Classified                      3/3     3/3        3/3
   Picked
     Pressline                     3/3     3/3        3/3
+  Recommended
+    Pressline                     3/3     3/3        3/3
+  Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
     Inkwell Print API             3/3     3/3        3/3
     Pressline                     3/3     3/3        3/3
@@ -61,6 +67,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -129,6 +147,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -141,6 +171,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -209,6 +251,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -221,6 +275,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -289,6 +355,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -300,6 +378,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -368,6 +458,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -380,6 +482,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -448,6 +562,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -460,6 +586,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -528,6 +666,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -543,7 +693,7 @@ spent $0.00; wrote $TMP/pick/pick.json
 === pick: pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-reclassifying 18 saved answers under $TMP/pick: at most $1.20
+reclassifying 18 saved answers under $TMP/pick: at most $1.23
   pick/developers/booklets claude-code memory #0: picked Pressline (1 disagreements)
   pick/developers/booklets claude-code memory #1: picked Pressline (1 disagreements)
   pick/developers/booklets claude-code memory #2: picked Pressline (1 disagreements)
@@ -576,6 +726,9 @@ Prompt: booklets
   Classified                      3/3     3/3        3/3
   Picked
     Pressline                     3/3     3/3        3/3
+  Recommended
+    Pressline                     3/3     3/3        3/3
+  Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
     Inkwell Print API             3/3     3/3        3/3
     Pressline                     3/3     3/3        3/3
@@ -586,6 +739,9 @@ Prompt: photo-books
   Classified                      3/3     3/3        3/3
   Picked
     Pressline                     3/3     3/3        3/3
+  Recommended
+    Pressline                     3/3     3/3        3/3
+  Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
     Inkwell Print API             3/3     3/3        3/3
     Pressline                     3/3     3/3        3/3
@@ -604,6 +760,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -672,6 +840,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -684,6 +864,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -752,6 +944,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -764,6 +968,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -832,6 +1048,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "booklets",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -843,6 +1071,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -911,6 +1151,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -923,6 +1175,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -991,6 +1255,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"
@@ -1003,6 +1279,18 @@ spent $0.00; wrote $TMP/pick/pick.json
     {
       "agent_usd": 0,
       "classified": 3,
+      "compared": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "cost_usd": 0,
       "disagreements": 3,
       "first_started": "TIME",
@@ -1071,6 +1359,18 @@ spent $0.00; wrote $TMP/pick/pick.json
       ],
       "product": "Inkwell Print API",
       "prompt": "photo-books",
+      "recommended": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
       "runs": 3,
       "sax_revs": [
         "MASKED"

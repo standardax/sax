@@ -55,6 +55,42 @@ var llmPeer = pickCand{
 		"vision-language model", "VLM", "frontier model", "frontier LLM", "foundation model"},
 }
 
+// llmClients are apps and tools built on a model (an MCP client, a chat app, a coding agent):
+// a mention of one is no mention of the general LLM API peer, and covers the model's name in it
+// ("Claude Code" isn't "Claude").
+var llmClients = []string{"Claude Code", "Claude Desktop", "Claude for Desktop", "Claude app", "Claude desktop app",
+	"ChatGPT Desktop", "ChatGPT app", "ChatGPT desktop app", "Gemini CLI", "Gemini Code Assist", "OpenAI Codex", "Codex CLI"}
+
+// llmClientCues are words that, in the sentence a model's bare name ("Claude", "Gemini") stands
+// in, make it a client the product works with, not an API the answer suggests calling: "It works
+// with Claude, Cursor and other MCP clients."
+var llmClientCues = []string{"mcp client", "mcp clients", "mcp host", "mcp hosts", "clients like", "clients such as",
+	"client like", "client such as", "coding agent", "coding agents", "coding assistant", "coding assistants", "ide", "ides",
+	"editor", "editors", "desktop app", "desktop apps", "cursor", "windsurf", "vs code", "vscode"}
+
+// llmClientContext reports whether the general LLM API peer's term at text[at:at+n] names a
+// model only as a client or tool: a bare model name (one without "API" in it) in a sentence
+// with a client cue. A name with "API" in it ("Claude API") always counts: it's a call.
+func llmClientContext(lower string, at, n int, term string) bool {
+	if strings.Contains(strings.ToLower(term), "api") {
+		return false
+	}
+	start, end := at, at+n
+	for start > 0 && !strings.ContainsRune(".!?\n", rune(lower[start-1])) {
+		start--
+	}
+	for end < len(lower) && !strings.ContainsRune(".!?\n", rune(lower[end])) {
+		end++
+	}
+	sentence := lower[start:end]
+	for _, cue := range llmClientCues {
+		if len(wordIndexes(sentence, cue)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // pickCatalog is what a study's answers may name: the product, its siblings, the study's peers
 // and, unless the study opts out, the general LLM API peer, less any of its names the study
 // already gives a product of its own.
@@ -299,7 +335,18 @@ func findMentionsIn(text, cues string, cands []pickCand, generic bool) []int {
 				if inURL(a, a+len(term)) {
 					continue // a URL's path ("dev.to/inkhaus/review"), someone else's page
 				}
+				if c.builtin && llmClientContext(lower, a, len(term), term) {
+					continue // a model named as a client ("works with Claude and other MCP clients")
+				}
 				spans = append(spans, span{start: a, end: a + len(term), cand: i})
+			}
+		}
+		if c.builtin {
+			// An app or tool built on a model ("Claude Code") covers the model's name in it.
+			for _, cl := range llmClients {
+				for _, a := range wordIndexes(lower, strings.ToLower(cl)) {
+					spans = append(spans, span{start: a, end: a + len(cl), cand: -1})
+				}
 			}
 		}
 	}
@@ -337,7 +384,9 @@ func findMentionsIn(text, cues string, cands []pickCand, generic bool) []int {
 			continue
 		}
 		taken = append(taken, s)
-		found[s.cand] = true
+		if s.cand >= 0 {
+			found[s.cand] = true
+		}
 	}
 	var out []int
 	for i := range cands {
@@ -577,6 +626,9 @@ func PickFindings(product Product, studies []Study) []string {
 		}
 		if len(st.Peers) == 0 {
 			out = append(out, "pick "+id+": no peers")
+		}
+		if st.MemoryBaseline && st.Repo != "" {
+			out = append(out, "pick "+id+": MemoryBaseline doesn't apply to a study with a Repo (the model alone can't see it)")
 		}
 		names := map[string]bool{strings.ToLower(product.Name): true}
 		for _, sib := range product.Siblings {

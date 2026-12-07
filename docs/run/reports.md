@@ -220,9 +220,10 @@ it goes up when a field changes meaning. Every dollar sax writes is rounded to t
 
 Pick runs print as one checklist per study ([pick studies](../author/pick-studies.md), "The pick report"): the
 header `pick/<id> — <segment>` and its classified answers, runs per cell, dates and sax revision; a column per
-harness and mode under the harness and its model (`plain*`: plain with the harness's own web search on); the
-product's picks over all prompts and per prompt; then per prompt the answers classified, the picks, the products
-named (the product, its siblings and the listed peers named often get rows, the rest fold onto `Also named` and
+harness and mode under the harness and its model (`plain*`: plain with the harness's own web search on, apart
+from the `search` mode); the product's picks over all prompts and per prompt; then per prompt the answers
+classified, the picks, the products recommended (the picks and a stack's other parts), the products only compared
+(one line with their totals; rows in `-v`), the products named (the product, its siblings and the listed peers named often get rows, the rest fold onto `Also named` and
 `Outside peers` lines) and `Checks (advisory)`; then `Cost:` and `Sample:`. Cells are `k/n` of the classified
 answers, `–` for 0/0. `-v` gives every product named a row and adds the cost and tokens per column. `pick` prints
 the checklist at its end, and `run` with a selection or repeats the case checklist (both in ASCII with `NO_COLOR` or
