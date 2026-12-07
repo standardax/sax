@@ -81,10 +81,22 @@ func TestLinkedHostRobotsObeyed(t *testing.T) {
 	s := &site{robots: "User-agent: *\nAllow: /\n", altRobots: "User-agent: *\nDisallow: /\n",
 		docsLLMS: "# Vendor docs\n- [Quickstart](http://docs.vendor-alt.test/quickstart)\n"}
 	rs, _ := probeSite(t, s, false)
-	want(t, rs, "docs-redirects", Pass)
+	if r := want(t, rs, "docs-redirects", Pass); !strings.Contains(strings.Join(r.Details, "\n"), "not read: http://docs.vendor-alt.test/quickstart") {
+		t.Errorf("details: %q", r.Details)
+	}
 	for _, q := range s.requests {
 		if strings.HasPrefix(q.Host, "docs.vendor-alt.test") && q.URL.Path != "/robots.txt" {
 			t.Errorf("requested %s on a host whose robots.txt disallows it", q.URL.Path)
 		}
+	}
+}
+
+// An http link is read as https, as an agent's fetch tool upgrades it, so the envelope (HTTPS
+// only) still reads it.
+func TestHTTPLinksReadAsHTTPS(t *testing.T) {
+	r := &run{c: New(Options{}), t: Target{Main: "https://vendor.test/"}}
+	vendor, other := r.pickLinks([]string{"http://docs.vendor-alt.test/a"}, map[string]bool{}, 10)
+	if len(vendor) != 0 || len(other) != 1 || other[0] != "https://docs.vendor-alt.test/a" {
+		t.Errorf("%v %v", vendor, other)
 	}
 }

@@ -961,7 +961,9 @@ envelope ([sax-check](check/README.md)):
   `TestRobotsMatching`, `TestRobotsNormalizing`).
 - It reads links an `llms.txt` lists on any host, with one GET each and the same envelope (robots.txt of each
   origin, pacing, HTTPS and public addresses only), at most 5 from each `llms.txt` and 10 off the vendor's hosts in
-  a run (`TestDocsLLMSLinksToSiblingHost`, `TestLLMSLinksCappedPerFile`, `TestLinkedHostRobotsObeyed`).
+  each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,
+  `TestLLMSLinksCappedPerFile`, `TestLinkedHostRobotsObeyed`). An `http` link is read as `https`
+  (`TestHTTPLinksReadAsHTTPS`).
 - It sends at most one request a second to any host, and at most 300 in all, the peers' included
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and

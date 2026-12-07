@@ -454,7 +454,7 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, w
 			continue
 		}
 		fmt.Fprintf(stderr, "sax-check: reading peer %s's public pages…\n", p.Name)
-		rep := probe.Run(ctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: p.Domains, FindChooseOnly: true})
+		rep := probe.Run(ctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: p.hostDomains(), FindChooseOnly: true})
 		reports = append(reports, PeerProbe{Name: p.Name, Report: rep})
 		for _, r := range rep.Results {
 			if r.Stage == "Find" || r.Stage == "Choose" {

@@ -238,14 +238,17 @@ func (p packer) apiRequest(raw string, hosts []string) bool {
 	if err != nil || !slices.ContainsFunc(hosts, func(h string) bool { return strings.EqualFold(h, u.Hostname()) }) {
 		return false
 	}
-	path := strings.ToLower(u.EscapedPath())
-	for _, seg := range strings.Split(path, "/") {
-		if strings.Contains(seg, "doc") {
+	for _, seg := range strings.Split(strings.ToLower(u.EscapedPath()), "/") {
+		if docsSegments[seg] {
 			return false
 		}
 	}
 	return p.apiBase == "/" || strings.HasPrefix(cmp.Or(u.EscapedPath(), "/")+"/", p.apiBase)
 }
+
+// docsSegments are path segments that name docs on an API's host (/v1/documents is the API's).
+var docsSegments = map[string]bool{"doc": true, "docs": true, "documentation": true, "api-docs": true, "apidocs": true,
+	"reference": true, "api-reference": true}
 
 func onAny(host string, hosts []string) bool {
 	host = strings.ToLower(host)

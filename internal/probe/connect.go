@@ -129,6 +129,9 @@ var (
 	pageSuffixRE = regexp.MustCompile(`(?i)\.(html?|php|aspx?|jsp)$`)
 )
 
+// ToSignIn is toSignIn, for sax-check's reading of agents' redirects.
+func ToSignIn(probed, final string) bool { return toSignIn(probed, final) }
+
 // toSignIn reports whether a request to probed was redirected to a sign-in page: final is another
 // URL, and its path has a sign-in segment probed's didn't, or its host is another, sign-in, host.
 func toSignIn(probed, final string) bool {
@@ -172,7 +175,8 @@ var authWordsRE = regexp.MustCompile(`(?i)(api[ _-]?key|token|auth|credential|un
 // first: the status's own words say nothing the status didn't).
 var (
 	payWordsRE      = regexp.MustCompile(`(?i)\b(pay|paid|paying|payments?|x402|l402|credits?|billing|balance|top[ -]?up|subscribe|subscriptions?|plans?|upgrade|purchase|wallet|funds|invoices?|quota)\b`)
-	paymentPhraseRE = regexp.MustCompile(`(?i)payment[ _-]?required`)
+	paymentPhraseRE = regexp.MustCompile(`(?i)payment required`)
+	camelRE         = regexp.MustCompile(`([a-z])([A-Z])`)
 	// x402AcceptsRE is an x402 answer's payment options: an "accepts" list with one in it. A
 	// structural match, so a body cut short by a read cap still shows it.
 	x402AcceptsRE = regexp.MustCompile(`"accepts"\s*:\s*\[\s*\{`)
@@ -207,8 +211,16 @@ func RefusalClear(a Refusal) bool {
 	if !pay {
 		return false
 	}
-	rest := paymentPhraseRE.ReplaceAllString(b, "")
-	return x402AcceptsRE.MatchString(b) || payWordsRE.MatchString(rest) || payWordsRE.MatchString(paymentPhraseRE.ReplaceAllString(a.WWWAuthenticate, ""))
+	return x402AcceptsRE.MatchString(b) || payWordsRE.MatchString(payWords(b)) || payWordsRE.MatchString(payWords(a.WWWAuthenticate))
+}
+
+// payWords is s with codes spelled as words ("INSUFFICIENT_BALANCE", "insufficientFunds",
+// "credits-exhausted" read as theirs) and the status's own words ("Payment Required",
+// "PAYMENT_REQUIRED") removed.
+func payWords(s string) string {
+	s = camelRE.ReplaceAllString(s, "$1 $2")
+	s = strings.NewReplacer("_", " ", "-", " ").Replace(s)
+	return paymentPhraseRE.ReplaceAllString(s, "")
 }
 
 // authError: the API's unauthenticated answer says what's missing (a Fact: agents' runs decide

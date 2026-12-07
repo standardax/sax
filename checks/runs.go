@@ -473,7 +473,8 @@ func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 	var out []AuthAnswer
 	seen := map[string]bool{}
 	for _, q := range credRequests(r, c) {
-		if stopped(q) || q.URL == nil || !authRefused(q) && q.Status != 402 {
+		// A 402 counts only as the API sent it: never one sax answered for itself.
+		if stopped(q) || q.URL == nil || !authRefused(q) && (q.Status != 402 || q.Refused != "") {
 			continue
 		}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())

@@ -381,11 +381,6 @@
           "harness": "claude-code",
           "passed": 2,
           "of": 2
-        },
-        {
-          "harness": "codex",
-          "passed": 2,
-          "of": 2
         }
       ]
     },

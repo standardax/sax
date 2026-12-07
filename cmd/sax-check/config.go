@@ -700,6 +700,18 @@ func checkPeerDomain(d string) error {
 	return nil
 }
 
+// hostDomains are the peer's domains that are whole hosts: a host and a path (shop.example/tax)
+// names a part of a host the peer shares, so its host isn't the peer's.
+func (p PeerConf) hostDomains() []string {
+	var out []string
+	for _, d := range p.Domains {
+		if d = strings.TrimSuffix(d, "/"); d != "" && !strings.Contains(d, "/") {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // probeHome is the page -with-peers starts a peer from: its home, else its first domain's
 // ("https://shop.example/", "https://shop.example/tax"), else "" (a peer known only by name).
 func (p PeerConf) probeHome() string {

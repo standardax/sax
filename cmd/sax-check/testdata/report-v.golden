@@ -36,7 +36,7 @@ Find
     id: openapi-findable
   URLs agents tried exist                       agents  ✅ 2/2               ✅ 2/2
     id: agent-404s
-  Agents' docs fetches stay on one host         agents  ✅ 2/2               ✅ 2/2
+  Agents' docs fetches stay on one host         agents  ✅ 2/2               –
     id: agent-redirects
 
 Choose

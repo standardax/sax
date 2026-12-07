@@ -127,17 +127,24 @@ func (r *run) noJSText() {
 // redirects to the docs), and a third party's own redirect is listed, never failed.
 func (r *run) docsRedirects() {
 	res := Result{ID: checkcatalog.DocsRedirects, Stage: "Find", Hard: true}
-	var cross, others []string
-	checked := 0
+	var cross, others, unread []string
+	checked, linked := 0, 0
 	for _, group := range []struct {
 		pages  []*Response
 		linked bool
 	}{{r.pages, false}, {r.linked, true}} {
 		for _, p := range group.pages {
 			if !p.OK() && len(p.Hops) == 0 {
+				if group.linked {
+					unread = append(unread, fmt.Sprintf("not read: %s (%s)", p.URL, cmp.Or(p.Refused, p.Error, "no answer")))
+				}
 				continue // no answer and no redirect seen: nothing to judge
 			}
-			checked++
+			if group.linked {
+				linked++
+			} else {
+				checked++
+			}
 			var hops []string
 			vendor := !group.linked
 			for _, h := range p.Hops {
@@ -165,20 +172,30 @@ func (r *run) docsRedirects() {
 		}
 	}
 	switch {
-	case checked == 0:
+	case checked+linked == 0:
 		res.Status, res.Summary = NotChecked, "no docs page answered"
 	case len(cross) > 0:
 		res.Status, res.Summary = Fail, "docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: "+strings.Join(cross, "; ")
 	case len(others) > 0:
 		res.Status = Pass
-		res.Summary = fmt.Sprintf("%d docs URLs read (up to %d links from each llms.txt, on any host); no vendor docs URL redirects to another host", checked, LinksPerLLMS)
+		res.Summary = fmt.Sprintf("%s; no vendor docs URL redirects to another host", read(checked, linked))
 		for _, o := range others {
 			res.Details = append(res.Details, "not the vendor's, not counted: "+o)
 		}
 	default:
-		res.Status, res.Summary = Pass, fmt.Sprintf("%d docs URLs read (up to %d links from each llms.txt, on any host); none redirects to another host", checked, LinksPerLLMS)
+		res.Status, res.Summary = Pass, fmt.Sprintf("%s; none redirects to another host", read(checked, linked))
 	}
+	res.Details = append(res.Details, unread...)
 	r.add(res)
+}
+
+// read says how many docs URLs docs-redirects read: the vendor's, and links on other hosts.
+func read(vendor, linked int) string {
+	s := fmt.Sprintf("%d docs URLs read", vendor)
+	if linked > 0 {
+		s += fmt.Sprintf(", and %d links llms.txt lists on other hosts", linked)
+	}
+	return s
 }
 
 // guessedURLs: the paths agents guess, as a Fact.

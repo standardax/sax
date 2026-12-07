@@ -79,3 +79,23 @@ func TestAgents402(t *testing.T) {
 		t.Errorf("clear: %s %q", c.Result, c.Detail)
 	}
 }
+
+// Only the fetch tool's redirects count (a process's HTTP client follows one), never one to a
+// sign-in page; and a report of harnesses whose fetches sax doesn't see has nothing to measure.
+func TestAgentRedirectsFetchOnly(t *testing.T) {
+	shell := sibling("a")
+	shell.How = "shell"
+	login := checks.Redirect{URL: "https://crawlkit.example/dashboard", Location: "https://auth.crawlkit-sso.example/login", Status: 302, How: "fetch"}
+	rep := keyedReport(t, Pack{Redirects: []checks.Redirect{shell, login}}, Pack{Redirects: []checks.Redirect{shell, login}})
+	if fs := findings(rep, checkcatalog.AgentRedirects); len(fs) != 0 {
+		t.Errorf("rows: %+v", fs)
+	}
+	b := newBuilder(crawlkit(t), modeKeyed)
+	r := run3("a", "codex", "t", Pack{Mode: modeKeyed})
+	b.runs = append(b.runs, r)
+	b.nByH[r.harness]++
+	b.addRuns(nil, false)
+	if c := checkOf(t, b.finish(), checkcatalog.AgentRedirects); c.Result != resNotTested {
+		t.Errorf("codex only: %s %q", c.Result, c.Reason)
+	}
+}

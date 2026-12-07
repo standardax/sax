@@ -255,7 +255,16 @@ func (r *run) pickLinks(links []string, seen map[string]bool, offLeft int) (vend
 	var cands []link
 	for _, l := range links {
 		u, err := url.Parse(l)
-		if err != nil || u.Host == "" || seen[l] || (u.Scheme != "https" && u.Scheme != "http") {
+		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			continue
+		}
+		if u.Scheme == "http" && !r.c.o.AllowLoopback {
+			// An agent's fetch tool upgrades http to https (WebFetch does); the envelope is
+			// HTTPS only, so the link is read as the agent would read it.
+			u.Scheme = "https"
+			l = u.String()
+		}
+		if seen[l] {
 			continue
 		}
 		cands = append(cands, link{l, strings.ToLower(u.Hostname()), r.vendorHost(u.Host)})

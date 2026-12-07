@@ -23,7 +23,7 @@ Find
   Paths agents guess answer                     probe   –  not tested (no result in probe.json)
   OpenAPI spec findable                         probe   –  not tested (no result in probe.json)
   URLs agents tried exist                       agents  ✅ 2/2               ✅ 2/2
-  Agents' docs fetches stay on one host         agents  ✅ 2/2               ✅ 2/2
+  Agents' docs fetches stay on one host         agents  ✅ 2/2               –
 
 Choose
   Pricing readable as text                      probe   ·  info
