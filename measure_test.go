@@ -53,7 +53,7 @@ func TestRepeatWithRunCase(t *testing.T) {
 	if err := measure.RunReport(&b, measured(s.lower()), []string{root}, measure.ReportOptions{Verbose: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "pass   6/6  100%") || !strings.Contains(b.String(), "wording one") {
+	if !strings.Contains(b.String(), "Passed                          ✅ 6/6\n") || !strings.Contains(b.String(), "  wording: one ") {
 		t.Fatalf("report:\n%s", b.String())
 	}
 }
