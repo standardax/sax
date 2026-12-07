@@ -3,7 +3,9 @@
 # do: a person adds to its pull request the bump of IMAGE_REV (or CHAT_TAG, PROXY_BASE_TAG,
 # BROWSER_TAG or FAKE_OAUTH_TAG for those images) in images/Makefile, with the runner's defaults, and
 # reruns `go test ./images -run TestImageInputsMoveTheTag -update`. Until then that test fails
-# the pull request.
+# the pull request. Each base image's update is one pull request across the images that share it
+# (groups). Node's majors are ignored: the images stay on Node 22 and get its digest updates; a new
+# major moves by hand, every image together, after a re-pin and a live check.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -17,9 +19,18 @@ updates:
       - /images/chat
       - /images/claude-code
       - /images/codex
+      - /images/cursor
       - /images/fake-oauth
       - /images/opencode
       - /images/pi
       - /images/proxy
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      node:
+        patterns: [node]
+      debian:
+        patterns: [debian]

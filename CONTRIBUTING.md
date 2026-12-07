@@ -26,7 +26,7 @@ go test ./...         # offline: no Docker, no keys, no network
 ```
 
 `.github/workflows/ci.yml` runs these on every pull request and nightly, with `go vet -tags docker`, the race
-detector (`go test -race ./...`), govulncheck for both modules and the Modal backend's module's tests; its `docker`
+detector (`go test -race ./...`), govulncheck for both modules, the Modal backend's module's tests and actionlint over the workflows; its `docker`
 job builds every image and runs the Docker tests, and fails if one skips for a missing image.
 
 The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each

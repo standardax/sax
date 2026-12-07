@@ -2,7 +2,8 @@
 # release tag's commit before anything is built (workflow_call). Two jobs, both required:
 #
 # - test: format, vet (with and without the docker tag), the offline tests (no keys, no Docker, no network
-#   calls), the race detector, govulncheck for both modules, and the Modal backend's module (its own go.mod).
+#   calls), the race detector, govulncheck for both modules, the Modal backend's module (its own go.mod), and
+#   actionlint over the workflows (they parse, their expressions and shell steps check).
 # - docker: builds every image (make -C images) and runs the Docker-tagged tests one package at a time. A test
 #   that skips because an image or Docker is missing fails the job: the isolation promises are held by these
 #   tests, so a skipped one isn't a pass.
@@ -58,6 +59,8 @@ jobs:
         run: go vet ./... && go vet -tags modal,blindprobe ./... && go test -count=1 ./...
       - name: release tool
         run: go test -count=1 ./tools/release
+      - name: actionlint (pinned; with ShellCheck, which the runner has)
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
   docker:
     runs-on: ubuntu-latest
