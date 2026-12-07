@@ -126,9 +126,12 @@ func pickPrompt(cands []pickCand, st Study, question, answer, followup string) s
 	for _, c := range st.Outdated {
 		b.WriteString("- " + c + "\n")
 	}
-	b.WriteString("</outdated>\n<question>\n" + question + "\n</question>\n" + llm.Enclose("answer", answer))
-	if followup != "" {
-		b.WriteString("\n" + llm.Enclose("followup", followup))
+	if followup == "" {
+		b.WriteString("</outdated>\n<question>\n" + question + "\n</question>\n" + llm.Enclose("answer", answer))
+	} else {
+		// Each block escapes both closing tags, so neither text can end the other's block.
+		b.WriteString("</outdated>\n<question>\n" + question + "\n</question>\n" + llm.Enclose("answer", llm.EscapeClose(answer, "followup")) +
+			"\n" + llm.Enclose("followup", llm.EscapeClose(followup, "answer")))
 	}
 	b.WriteString("\n\nClassify the answer. Answer with the JSON object only.")
 	return b.String()
@@ -258,6 +261,7 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 		inAnswer[i], inText[i] = true, true
 	}
 	all := matched // what matching finds in the answer and the follow-up
+	inFollowup := map[int]bool{}
 	if pr.Followup != "" {
 		for _, c := range citedPages(pr.Followup) {
 			if !slices.Contains(pr.Cited, c) {
@@ -269,14 +273,14 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 				all = append(all, i)
 				pr.Matched = append(pr.Matched, cands[i].name)
 			}
-			inText[i] = true
+			inText[i], inFollowup[i] = true, true
 		}
 		for _, i := range findMentions(pr.Followup, cands, true) {
-			inText[i] = true
+			inText[i], inFollowup[i] = true, true
 		}
 	}
 	jn := sortNames(pr, j.Named, cands, inText)
-	followupOnly(pr, cands, inAnswer)
+	followupOnly(pr, cands, inAnswer, inFollowup)
 	named, judgeSaw, judgeNamed, notProduct := jn.named, jn.saw, jn.option, jn.notProduct
 	// What matching finds that the classifier says the answer names as an option: mentions of
 	// absent products don't count.
@@ -310,6 +314,9 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 			pr.NotProductPick = picked
 		default:
 			pr.Picked, pr.PickedKind = picked, "outside"
+			if onlyInFollowup(pr, picked) {
+				pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked %s, which only the follow-up names", picked))
+			}
 		}
 	} else if len(options) == 1 {
 		pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked nothing; the answer names only %s", cands[options[0]].name))
@@ -322,7 +329,11 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 	// "their Print API") is a judgment the classifier makes and string matching can't.
 	for _, i := range all {
 		if !judgeSaw[i] {
-			pr.Disagree = append(pr.Disagree, fmt.Sprintf("matching finds %s in the answer; the classifier doesn't list it", cands[i].name))
+			where := "the answer"
+			if !inAnswer[i] {
+				where = "the follow-up"
+			}
+			pr.Disagree = append(pr.Disagree, fmt.Sprintf("matching finds %s in %s; the classifier doesn't list it", cands[i].name, where))
 		}
 	}
 	// A pick is a mention, whether or not the classifier listed it, and is recommended.
@@ -373,26 +384,30 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 
 // followupOnly lowers to compared a recommended name the answer doesn't hold and only the
 // follow-up does: the follow-up compares, and the recommendation is the answer's. A listed product
-// is looked for by matching (inAnswer), any other name as a whole word.
-func followupOnly(pr *pickRun, cands []pickCand, inAnswer map[int]bool) {
+// is looked for by matching (inAnswer, inFollowup), any other name as a whole word; a name
+// matching finds in neither (a paraphrase) keeps its role.
+func followupOnly(pr *pickRun, cands []pickCand, inAnswer, inFollowup map[int]bool) {
 	if pr.Followup == "" {
 		return
 	}
-	answer, followup := strings.ToLower(pr.Answer), strings.ToLower(pr.Followup)
 	for k, n := range pr.Named {
 		if n.Role != roleRecommended {
 			continue
 		}
-		in := len(wordIndexes(answer, strings.ToLower(n.Name))) > 0
+		only := onlyInFollowup(pr, n.Name)
 		if i := slices.IndexFunc(cands, func(c pickCand) bool { return c.name == n.Name }); i >= 0 {
-			in = inAnswer[i]
-		} else if !in && len(wordIndexes(followup, strings.ToLower(n.Name))) == 0 {
-			in = true // in neither as written: the classifier's own wording; leave it
+			only = !inAnswer[i] && inFollowup[i]
 		}
-		if !in {
+		if only {
 			pr.Named[k].Role = roleCompared
 		}
 	}
+}
+
+// onlyInFollowup: the run's follow-up holds name as a whole word and its answer doesn't.
+func onlyInFollowup(pr *pickRun, name string) bool {
+	n := strings.ToLower(name)
+	return pr.Followup != "" && len(wordIndexes(strings.ToLower(pr.Answer), n)) == 0 && len(wordIndexes(strings.ToLower(pr.Followup), n)) > 0
 }
 
 // judgedCurrency is the classifier's currency; without one (a classification from before

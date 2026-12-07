@@ -105,9 +105,9 @@ type Classification struct {
 	// Outdated: "current", "outdated" or "unknown".
 	Currency string        `json:"currency,omitempty"`
 	Judge    *PickJudgment `json:"judge,omitempty"`   // the classifier's answer as given
-	Matched  []string      `json:"matched,omitempty"` // listed products name, alias and domain matching found
-	// Cited are the pages the answer links to (Markdown links and autolinks): matching leaves
-	// their titles and URLs out.
+	Matched  []string      `json:"matched,omitempty"` // listed products name, alias and domain matching found (in the answer, then the follow-up)
+	// Cited are the pages the answer links to, then the follow-up's (Markdown links and
+	// autolinks): matching leaves their titles and URLs out.
 	Cited      []string `json:"cited,omitempty"`
 	Disagree   []string `json:"disagreements,omitempty"` // where the classifier and matching disagree, or why it wasn't classified
 	JudgeUsage Usage    `json:"judge_usage"`             // the classifier's tokens

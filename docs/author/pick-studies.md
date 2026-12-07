@@ -51,7 +51,8 @@ better at, and what is each one worse at?" (`FollowupPrompt`). It asks for a com
 or for its reasoning: asking a model for its own reasoning makes some models refuse. The reply is the run's
 `followup` in `classification.json` (and the turn named `followup` in `record.json`), with that turn's spend as
 `followup_usd`, part of `agent_usd`. The pick stays the answer's: the classifier reads the follow-up for the
-products it names, as compared unless the answer recommends them. The memory baseline asks once.
+products it names, as compared unless the answer recommends them. Skills loaded only in the follow-up aren't the run's `skills`. The
+memory baseline asks once.
 
 ## How pick runs a study
 

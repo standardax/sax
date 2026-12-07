@@ -585,8 +585,8 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `outdated`, omitempty | boolean | the classifier found the recommendation outdated |
 | `currency`, omitempty | string | Currency is the recommendation's, for a pick of the product in a study with Current or Outdated: "current", "outdated" or "unknown". |
 | `judge`, omitempty | object (`results.PickJudgment`) or null | the classifier's answer as given |
-| `matched`, omitempty | array of string | listed products name, alias and domain matching found |
-| `cited`, omitempty | array of string | Cited are the pages the answer links to (Markdown links and autolinks): matching leaves their titles and URLs out. |
+| `matched`, omitempty | array of string | listed products name, alias and domain matching found (in the answer, then the follow-up) |
+| `cited`, omitempty | array of string | Cited are the pages the answer links to, then the follow-up's (Markdown links and autolinks): matching leaves their titles and URLs out. |
 | `disagreements`, omitempty | array of string | where the classifier and matching disagree, or why it wasn't classified |
 | `judge_usage` | object (`results.JudgeUsage`) | the classifier's tokens |
 

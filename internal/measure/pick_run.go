@@ -197,11 +197,12 @@ type (
 	namedJudgment = NamedJudgment
 )
 
-// skillNames are the names of the skills a run loaded, each once, in the order first loaded.
+// skillNames are the names of the skills a run loaded before it answered, each once, in the
+// order first loaded: a skill loaded only in the follow-up turn didn't steer the pick.
 func skillNames(sks []rec.Skill) []string {
 	var out []string
 	for _, sk := range sks {
-		if sk.Name != "" && !slices.Contains(out, sk.Name) {
+		if sk.Name != "" && sk.Turn != followupTurn && !slices.Contains(out, sk.Name) {
 			out = append(out, sk.Name)
 		}
 	}
