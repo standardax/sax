@@ -345,6 +345,10 @@ anonymous `me: null`) has nothing to classify. A REST body whose `query` happens
 `t.Metric(name, "GROUND_HD")` records a string; a Val holding a string does too. `report` treats string metrics as
 categories.
 
+A run records a metric once per name (and `t.Run` group): a second `t.Metric` with the same name is kept in
+verdict.json (`-runs` numbers it, `calls (2)`) but the report counts the first value, and the run gets a note,
+`metric "calls" recorded twice in this run; the first value counts`.
+
 `sax.In(vals Vals)` matches a value equal (`Eq`'s comparison) to one of the values read from the record; a value
 read from a multi-valued path is a list, and each element counts. It describes itself as "one of <where vals came
 from>"; `Example` is the first value; synthesis makes the record give a fresh token where the Vals are read
