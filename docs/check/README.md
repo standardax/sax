@@ -24,24 +24,23 @@ live in [checks](checks.md) and AgentReady coverage in [standards](standards.md)
    every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
    fails or refuses paid runs. It's free and keyless.
 2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that the harnesses' keys are set and
-   their models priced, that the sandbox image has `python3` (with `requests`), `node`, `npm` and `curl`, that no guard
-   blocks the docs, and that the key's placeholder keeps its type prefix. A failure blocks every agent run and the
-   report says why. A `sax.lock` beside `vendor.json` supplies default harness images, models and the classifier's
-   model, which env-precheck and the runs use.
-3. **The estimate.** Each task run is counted at its cap (`limits.usd`) and each pick run at $0.30. Over `-max-usd`
-   (default $10), sax-check exits 3 before any run unless `-yes`. Each later step, the pick study included, is capped
-   at what's left: it runs with that as its suite's Budget, so its runs stop once it's spent (each run's own spend is
-   checked after each turn, so the last run can pass it by up to one turn). `-max-usd 0` runs nothing paid. What's
-   left counts this invocation's runs only: runs already in a reused `-run-dir` don't count against it. A run whose
-   agent, judge or classifier model has no price spent an unknown amount, so no later step starts after it; nor after
-   a step that ended abnormally (killed or crashed), whose runs in flight saved nothing. A step skipped because
-   `-max-usd` is spent is a warning, and sax-check exits 3.
-4. **The tasks** run keyless, through sax's own `run` (`-keyless`): the agent holds a placeholder shaped like your key,
+   their models priced, that the sandbox image has `python3` (with `requests`), `node`, `npm` and `curl`, that sax's
+   proxy builds (a broken `go` on `PATH` fails here, with go's message), that no guard blocks the docs, and that the
+   key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
+   says why. The models are `-model` and `-judge-model`'s, else those of a `sax.lock` beside `vendor.json` (which
+   also supplies default harness images), else the defaults: env-precheck checks those, and the runs use them.
+3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each task run at its cap
+   and each pick run at about $0.10, its classifier included. Over `-max-usd` (default $10), sax-check exits 3
+   before any run unless `-yes` ([spend and exit codes](spend.md#the-estimate)).
+4. **The cap.** `-max-usd` is the ceiling, whatever the estimate: each step runs with what's left as its Budget, and
+   a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs
+   nothing paid.
+5. **The tasks** run keyless, through sax's own `run` (`-keyless`): the agent holds a placeholder shaped like your key,
    and your API answers it with its own 401. `-n 3` per harness, Claude Code and Codex by default. Accountless tasks
    run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed` runs keyed tasks with the real
    key instead.
-5. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
-6. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
+6. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
+7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
    the runs' own folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. Its layout is below. On stdout,
    `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
    files keep them).
@@ -111,20 +110,18 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
 | `-with-peers`, `-allow-barred-peers` | probe the peers too |
 | `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex`), runs per task and agent (3), runs at once |
+| `-model`, `-judge-model` | the agents' model: one (with one `-harness`), or `harness=model,...`; and the pick classifier's. Each overrides `sax.lock`'s and the default |
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |
 | `-max-usd`, `-yes` | the cap on what the agent runs spend (default $10; 0 runs nothing paid) and starting over the estimate; `-yes` reaches each step too |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID, every finding's text and its evidence (written to `report-v.txt` either way) |
 | `-report`, `-rejudge` | write the report again from `-run-dir` with no request, run or spend; `-rejudge` first judges the saved task runs again with this version's check pack (code only, free). A rule hit keeps the rule it matched as the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check kept the rule with the hit report it without its reason until `-rejudge` |
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
 
-Exit codes (the same contract as `sax.Main`'s, [exit codes](../run/README.md#exit-codes)): 0 when the report is written
-(findings are results, not failures), and for `-h`, which prints the flags to stdout; 2 for a bad config or flag; 3 when the
-estimate is over `-max-usd` (nothing runs and no report is written), or a step was refused for cost (the report is
-still written); 1 for anything else,
-including a step that failed or was interrupted (the report is still written, with the step in its warnings). When
-what the runs spent can't be read (an unreadable run folder, or a model with no price), no later step starts, since
-what's left of `-max-usd` is unknown. A run folder the report can't read is a warning and exit 1, the runs it could
-read reported.
+Exit codes: 0 when the report is written (findings are results, not failures); 2 for a bad config or flag; 3 for
+the estimate over `-max-usd`, or a step refused for cost; 1 for anything else (env-precheck failed, a step failed,
+every run of a step ended incomplete, the probe couldn't reach the network), the report still written with the reason
+in its warnings ([exit codes](spend.md#exit-codes)). When robots.txt on the API's host keeps the probe off the API's
+paths, a warning at the top of the report (and in report.json's `warnings`) names the checks it left Not tested.
 
 Ctrl-C (or SIGTERM) stops sax-check after the step in flight: that step's runs get SIGTERM and up to three minutes to
 tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax-check at

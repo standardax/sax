@@ -484,6 +484,13 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	if err != nil {
 		return out, err
 	}
+	// The classifier's most for one answer is reserved under a cap before each run starts, so the
+	// run's agent leaves room for it (an unpriced model reserves nothing: its spend closes the caps).
+	judgeModel := o.JudgeModel
+	if o.Classify == nil && judgeModel == "" {
+		judgeModel = llm.DefaultModel(o.JudgeProvider)
+	}
+	judgePrice, judgePriced := prices[judgeModel]
 	gate := newSpendGate()
 	gate.caps["budget"] = o.Budget
 	for _, st := range studies {
@@ -504,6 +511,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		// saved; failed: its agent or memory call failed, so it wasn't made.
 		var skip, failed, refused bool
 		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
+		if judgePriced {
+			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickText(c), PickAnswerReserve)
+		}
 		j.after = func() {
 			if skip {
 				return
@@ -522,9 +532,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				return 0, ""
 			}
 			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
-			pr.Text = c.prompt.Text
-			if c.mode == modeResearch {
-				pr.Text = strings.TrimRight(pr.Text, "\n ") + "\n\n" + ResearchSuffix
+			pr.Text = pickText(c)
+			if capSet {
+				capUSD -= j.reserve // what the agent may spend: the classifier's most stays held
 			}
 			unpriced := ""
 			def := o.Defaults[c.harness]
@@ -553,6 +563,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				} else if capSet && most > capUSD {
 					// Reserve the call's most it could cost before making it, so a cap holds.
 					pr.Incomplete = fmt.Sprintf("memory baseline: its maximum cost ($%.4f) is more than what's left under the cap ($%.4f)", most, capUSD)
+					if j.reserve > 0 {
+						pr.Incomplete += fmt.Sprintf(" once its classifier's most ($%.4f) is held", j.reserve)
+					}
 				} else {
 					refused = false
 					callModel := model
@@ -760,6 +773,14 @@ func judgedRecord(dir string, judgeUSD float64, unpriced string) (func() error, 
 	r.SchemaVersion = verdict.SchemaVersion
 	r.CostUSD = agent + judgeUSD
 	return func() error { return replaceJSON(path, &r) }, nil
+}
+
+// pickText is the prompt a cell's runs send: the research twin's with ResearchSuffix.
+func pickText(c *pickCellRun) string {
+	if c.mode == modeResearch {
+		return strings.TrimRight(c.prompt.Text, "\n ") + "\n\n" + ResearchSuffix
+	}
+	return c.prompt.Text
 }
 
 func newPickCell(runDir string, st Study, p Prompt, h, mode string) *pickCellRun {

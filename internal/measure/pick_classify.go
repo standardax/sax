@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/price"
 )
 
 // isProduct: n is a product or a service (or a name from before types), never a library, benchmark,
@@ -425,11 +426,40 @@ func sortNames(pr *pickRun, names []namedJudgment, cands []pickCand, inText map[
 	return jn
 }
 
+// classifierMaxTokens is the most a classifier call may write (before a provider's thinking room).
+const classifierMaxTokens = 1024
+
+// PickAnswerReserve is the answer length, in bytes, a pick run's classifier reserve assumes before
+// the agent has answered (about 8,000 tokens; a longer answer can cost its classifier more).
+const PickAnswerReserve = 24000
+
+// ClassifierMostUSD is the most classifying one answer can cost at p: two calls (one retry), each
+// the classifier's instructions, prompt and an answer of answerBytes in (a token per three bytes,
+// and 2,000 for the product list) and classifierMaxTokens out, with the room provider adds for
+// thinking.
+func ClassifierMostUSD(p price.Price, provider, prompt string, answerBytes int) float64 {
+	in := int64((len(pickSystem)+len(prompt)+answerBytes)/3 + 2000)
+	out := int64(llm.MaxOutputTokens(provider, classifierMaxTokens))
+	return 2 * p.Cost(price.Tokens{Input: in, Output: out})
+}
+
+// pickTypicalAnswer is the answer length, in bytes, of a typical pick answer (a few hundred words
+// and a short comparison), for estimates rather than reserves.
+const pickTypicalAnswer = 6000
+
+// ClassifierTypicalUSD is what classifying a typical answer costs at p: one call, the classifier's
+// instructions, prompt and a pickTypicalAnswer-byte answer in, 300 tokens out. An estimate, not a
+// bound: ClassifierMostUSD is the bound.
+func ClassifierTypicalUSD(p price.Price, prompt string) float64 {
+	in := int64((len(pickSystem)+len(prompt)+pickTypicalAnswer)/3 + 2000)
+	return p.Cost(price.Tokens{Input: in, Output: 300})
+}
+
 // textClassifier is the classifier through a text model (the judge's provider and model). Its
 // usage is by model, so the run's judge_usd prices it.
 func textClassifier(ctx context.Context, tm llm.TextModel) Classifier {
 	return func(system, user string) (string, llm.Usage, error) {
-		text, tok, err := tm.Complete(ctx, system, user, 1024)
+		text, tok, err := tm.Complete(ctx, system, user, classifierMaxTokens)
 		if err != nil {
 			return "", llm.Usage{}, fmt.Errorf("the classifier couldn't be reached: %v", err)
 		}

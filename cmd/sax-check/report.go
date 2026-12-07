@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -76,17 +78,21 @@ func (s Stage) MarshalJSON() ([]byte, error) {
 
 // Report is sax-check's output.
 type Report struct {
-	Product  string        `json:"product"`
-	Mode     string        `json:"mode"` // keyless, keyed or static
-	Date     string        `json:"date"`
-	RunDir   string        `json:"run_dir"`
-	Warnings []string      `json:"warnings,omitempty"`
-	Gate     []Gate        `json:"env_precheck,omitempty"`
-	Runs     []RunCount    `json:"runs,omitempty"`
-	Probe    int           `json:"probe_requests"`
-	Stages   []Stage       `json:"stages"`
-	Peers    []PeerSummary `json:"peers,omitempty"`
-	Spend    Spend         `json:"spend"`
+	Product  string     `json:"product"`
+	Mode     string     `json:"mode"` // keyless, keyed or static
+	Date     string     `json:"date"`
+	RunDir   string     `json:"run_dir"`
+	Warnings []string   `json:"warnings,omitempty"`
+	Gate     []Gate     `json:"env_precheck,omitempty"`
+	Runs     []RunCount `json:"runs,omitempty"`
+	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
+	// with no answer to classify: apart from Runs, which are task runs.
+	PickRuns       int           `json:"pick_runs,omitempty"`
+	PickIncomplete int           `json:"pick_incomplete,omitempty"`
+	Probe          int           `json:"probe_requests"`
+	Stages         []Stage       `json:"stages"`
+	Peers          []PeerSummary `json:"peers,omitempty"`
+	Spend          Spend         `json:"spend"`
 	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
 	// the rows as before, for readers of older reports.
 	Checks []CheckResult `json:"checks,omitempty"`
@@ -137,6 +143,10 @@ type Spend struct {
 	Agents float64 `json:"agent_usd"`
 	Judge  float64 `json:"judge_usd"`
 	Vendor float64 `json:"vendor_usd"`
+	// Tasks and Pick split Cost between the task runs and the pick study's runs (each its agents'
+	// and judge's or classifier's).
+	Tasks float64 `json:"tasks_usd,omitempty"`
+	Pick  float64 `json:"pick_usd,omitempty"`
 }
 
 // taskRun is one task run as the report reads it.
@@ -294,6 +304,101 @@ func (b *builder) addProbe(rep *probe.Report, file string) {
 		}
 		b.add(f)
 	}
+	b.probeWarnings(rep)
+}
+
+// warnOnce adds a warning the report doesn't already carry (-report reads the earlier report's
+// warnings first), first among them when first.
+func (b *builder) warnOnce(msg string, first bool) {
+	if slices.Contains(b.rep.Warnings, msg) {
+		return
+	}
+	if first {
+		b.rep.Warnings = append([]string{msg}, b.rep.Warnings...)
+		return
+	}
+	b.rep.Warnings = append(b.rep.Warnings, msg)
+}
+
+// probeWarnings warns, at the top of the report, when the probe's results aren't findings: every
+// request it sent got no answer (exit 1: the probe couldn't reach the network), or robots.txt
+// kept it off the API's paths (the checks it left untested, named).
+func (b *builder) probeWarnings(rep *probe.Report) {
+	sent, unanswered := 0, 0
+	firstErr := ""
+	for _, e := range rep.Exchanges {
+		if e.Refused != "" {
+			continue
+		}
+		sent++
+		// No status and no redirect followed: nothing answered. An interrupted probe is said
+		// apart (exit 1 too); a request's own timeout is the network's.
+		if e.Error != "" && e.Status == 0 && len(e.Hops) == 0 && !strings.Contains(e.Error, "context canceled") {
+			unanswered++
+			if firstErr == "" {
+				firstErr = e.Error
+			}
+		}
+	}
+	if sent > 0 && unanswered == sent {
+		b.warnOnce(fmt.Sprintf("the probe couldn't reach the network: all %s it sent got no answer (first: %s); its results are Not tested, not findings about %s",
+			plural(sent, "request"), oneLine(firstErr), b.c.Product), true)
+		b.failed = true
+	}
+	if b.c.API == nil {
+		return
+	}
+	hosts := map[string]bool{}
+	for _, h := range b.c.apiHosts() {
+		hosts[strings.ToLower(h)] = true
+	}
+	if h := hostOf(b.c.API.Probe); h != "" {
+		hosts[strings.ToLower(h)] = true
+	}
+	basePath := "/"
+	if u, err := url.Parse(b.c.API.Base); err == nil {
+		basePath = strings.TrimRight(u.EscapedPath(), "/") + "/"
+	}
+	blocked := map[int]bool{}
+	senders := map[string]bool{}
+	var on []string
+	for _, e := range rep.Exchanges {
+		u, err := url.Parse(e.URL)
+		if err != nil || !probe.RobotsBlocked(e) || !hosts[strings.ToLower(u.Hostname())] {
+			continue
+		}
+		if e.URL != b.c.API.Probe && !strings.HasPrefix(cmp.Or(u.EscapedPath(), "/")+"/", basePath) {
+			continue // a page on a host the API shares, not the API
+		}
+		blocked[e.N] = true
+		senders[e.Check] = true
+		if !slices.Contains(on, u.Host) {
+			on = append(on, u.Host)
+		}
+	}
+	if len(blocked) == 0 {
+		return
+	}
+	var ids []string
+	for _, r := range rep.Results {
+		if r.Status != probe.NotChecked && r.Status != probe.NotSettled {
+			continue
+		}
+		hit := senders[r.ID]
+		for _, n := range r.Evidence {
+			hit = hit || blocked[n]
+		}
+		if hit && !slices.Contains(ids, r.ID) {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	sort.Strings(ids)
+	sort.Strings(on)
+	b.warnOnce(fmt.Sprintf("robots.txt on %s keeps the probe (%s) off the API's paths, so the probe left these checks Not tested: %s",
+		strings.Join(on, ", "), probe.RobotsToken, strings.Join(ids, ", ")), false)
 }
 
 // loadRuns reads a mode's task runs: those Walk read when it fails too, with its error.
@@ -317,6 +422,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		b.rep.Spend.Agents += r.Record.AgentUSD
 		b.rep.Spend.Judge += r.Record.JudgeUSD
 		b.rep.Spend.Vendor += r.Record.VendorUSD
+		b.rep.Spend.Tasks += r.Record.AgentUSD + r.Record.JudgeUSD
 		var pk *Pack
 		if r.Verdict != nil {
 			for _, m := range r.Verdict.Metrics {
@@ -772,6 +878,11 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
 			b.rep.Spend.Agents += r.Classification.AgentUSD
 			b.rep.Spend.Judge += r.Classification.JudgeUSD
+			b.rep.Spend.Pick += r.Classification.AgentUSD + r.Classification.JudgeUSD
+			b.rep.PickRuns++
+			if r.Classification.Incomplete != "" {
+				b.rep.PickIncomplete++
+			}
 		}
 	}
 	if len(runs) == 0 {
@@ -876,7 +987,7 @@ func vendorPagesOpened(r *results.Record, domains []string) []string {
 // finish orders the stages and writes each one's line.
 func (b *builder) finish() *Report {
 	s := &b.rep.Spend
-	s.Agents, s.Judge, s.Vendor = usd(s.Agents), usd(s.Judge), usd(s.Vendor)
+	s.Agents, s.Judge, s.Vendor, s.Tasks, s.Pick = usd(s.Agents), usd(s.Judge), usd(s.Vendor), usd(s.Tasks), usd(s.Pick)
 	s.Cost = usd(s.Agents + s.Judge)
 	var modes []string
 	for _, r := range b.runs {

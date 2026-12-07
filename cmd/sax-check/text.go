@@ -189,14 +189,25 @@ func sampleLine(r *Report) string {
 	default:
 		out = "no task runs"
 	}
+	classified := -1
 	for _, c := range r.Checks {
 		if c.Check == checkcatalog.PickShare && len(c.Counts) > 0 {
-			n := 0
+			classified = 0
 			for _, k := range c.Counts {
-				n += k.Of
+				classified += k.Of
 			}
-			out += ", pick: " + plural(n, "classified run")
 		}
+	}
+	switch {
+	case r.PickRuns > 0:
+		// The pick study's runs are agent runs too: counted apart from the task runs.
+		p := ", pick: " + plural(r.PickRuns, "run") + " (" + strconv.Itoa(max(classified, 0)) + " classified"
+		if r.PickIncomplete > 0 {
+			p += fmt.Sprintf(", %d incomplete", r.PickIncomplete)
+		}
+		out += p + ")"
+	case classified >= 0: // a report.json from before pick runs were counted
+		out += ", pick: " + plural(classified, "classified run")
 	}
 	return out
 }
@@ -217,6 +228,9 @@ func summaryLine(cs []CheckResult) string {
 // costLine is the footer's spend: the total first, then each part.
 func costLine(s Spend, g textfmt.Glyphs) string {
 	parts := []string{textfmt.Money(s.Cost) + " total", textfmt.Money(s.Agents) + " (agents)", textfmt.Money(s.Judge) + " (judge)"}
+	if s.Pick != 0 {
+		parts = append(parts, textfmt.Money(s.Tasks)+" (task runs)", textfmt.Money(s.Pick)+" (pick runs)")
+	}
 	if s.Vendor != 0 {
 		parts = append(parts, textfmt.Money(s.Vendor)+" (vendor)")
 	}

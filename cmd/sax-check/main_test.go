@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -565,10 +566,12 @@ func TestEstimateRefusal(t *testing.T) {
 	if !strings.Contains(errb.String(), "refused") {
 		t.Errorf("message: %s", errb.String())
 	}
-	if est := c.estimate([]string{"claude-code", "codex"}, 3, []string{modeKeyless}, true); est != 6+5*2*pickRunUSD {
-		t.Errorf("estimate %.2f", est)
+	// No history: each task run at its cap, each pick run at pickAgentUSD and the classifier's.
+	if est := c.estimate([]string{"claude-code", "codex"}, 3, []string{modeKeyless}, true, history{}, 0.02); math.Abs(est.total()-(6+5*2*(pickAgentUSD+0.02))) > 1e-9 {
+		t.Errorf("estimate %+v", est)
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+	// Only the proxy's build module (made for the gate's build) is there: no run.
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != ".build" {
 		t.Errorf("something ran: %v", entries)
 	}
 }
