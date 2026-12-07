@@ -683,7 +683,6 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		}
 	}
 	var hdrFacts tally
-	var redirects tally
 	var misses, apiMisses, keylessAPIMisses, dep, rec, ver, auth, hosts, unknown, pkgs, keyFiles, invented, dots, authErr, repeats, resent tally
 	official := map[string]bool{}
 	deprecatedPkgs := map[string]string{}
@@ -712,11 +711,6 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 			} else {
 				misses.see(m.URL, "Find", checkcatalog.Agent404s, fmt.Sprintf("agents tried %s and got %d", m.URL, m.Status), r)
 			}
-		}
-		for _, d := range p.Redirects {
-			from, to := hostOf(d.URL), hostOf(d.Location)
-			redirects.see(strings.ToLower(from+">"+to), "Find", checkcatalog.AgentRedirects,
-				fmt.Sprintf("agents' docs fetches on %s were redirected (%d) to another host, %s (first: %s → %s)", from, d.Status, to, d.URL, d.Location), r)
 		}
 		// Each hit carries its own rule (Hit): vendor.json may have changed since the run.
 		for _, h := range p.Deprecated {
@@ -790,7 +784,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		}
 	}
 	b.promote(&misses, false, "")
-	b.promote(&redirects, false, "")
+	b.addRedirects()
 	b.promote(&apiMisses, false, "")
 	b.promote(&keylessAPIMisses, true, "a keyless run: the API may answer 404 for want of a key")
 	b.promote(&dep, false, "")
@@ -811,6 +805,20 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")
 	b.runFacts(official)
+}
+
+// addRedirects promotes the redirects to another host agents got on the vendor's docs, one row
+// per pair of hosts (agent-redirects).
+func (b *builder) addRedirects() {
+	var t tally
+	for _, r := range b.runs {
+		for _, d := range r.pack.Redirects {
+			from, to := hostOf(d.URL), hostOf(d.Location)
+			t.see(strings.ToLower(from+">"+to), "Find", checkcatalog.AgentRedirects,
+				fmt.Sprintf("agents' docs fetches on %s were redirected (%d) to another host, %s (first: %s → %s)", from, d.Status, to, d.URL, d.Location), r)
+		}
+	}
+	b.promote(&t, false, "")
 }
 
 func why(w string) string {
