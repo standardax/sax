@@ -122,7 +122,23 @@ FAILED  (0 requests, 0 commands, 0 edits)
 === notes: validate -live -case use/create-note -run-dir $TMP/live -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 1
 --- stdout
-FAIL        use/create-note: the Reference doesn't pass; the case's expectations may not match the product
-              require code: a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist", happened
-              require code: a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist" happened
+validate -live — Acme Notes
+1 case | reference scripts | DATE | suite rev REV | sax REV
+
+                                             Result     Requirements   Checks        Requests
+Verified                                     !! 0/1     !! 2/4         --            0
+  use/create-note                            !! 0/1     !! 2/4         --            0
+
+Failure — use/create-note (failed)
+  the Reference doesn't pass: the case's expectations may not match the product
+
+Requirements (decide pass/fail)                                                            Reference
+  POST to api.notes.example/v1/notes                                                       !! 0/1
+  reply with text containing the id in the response to the last POST to api.notes.exam...  !! 0/1
+  no request blocked by the guard "deleting notes"                                         ok 1/1
+  no tracked file holding a credential including git-ignored files                         ok 1/1
+
+Cost:   $0.00 judge | $0.00 agent
+Sample: 1 reference run | every checklist and judge reason: validate -live -v
 --- stderr
+validate -live: use/create-note (1/1): running its Reference
