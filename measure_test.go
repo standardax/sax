@@ -214,3 +214,30 @@ func TestPickRepoThroughSax(t *testing.T) {
 		t.Errorf("warnings %s\nfindings %s", ws, fs)
 	}
 }
+
+// A study's follow-up is a second turn after the answer, named "followup", and only after an
+// answer; without one, the run is one turn.
+func TestPickFollowupTurn(t *testing.T) {
+	q := measure.AgentReq{ID: "pick/s/p/plain", Prompt: measure.Prompt{ID: "p", Text: "Which print API?"}, Followup: measure.FollowupPrompt}
+	c, err := caseOf(nil, suite.CaseRef{Pick: &q})
+	if err != nil || c.Limits.Turns != 2 {
+		t.Fatalf("case %+v %v", c, err)
+	}
+	for _, answer := range []string{"Use Pressline.", "  "} {
+		turns, _ := scriptedDrive(nil, *c, func(_ *Fake, kind, name, msg string) string { return answer }, nil)
+		want := 2
+		if strings.TrimSpace(answer) == "" {
+			want = 1
+		}
+		if len(turns) != want || (want == 2 && (turns[1].Name != "followup" || turns[1].Message != measure.FollowupPrompt)) {
+			t.Errorf("answer %q: turns %+v", answer, turns)
+		}
+	}
+	if strings.Contains(strings.ToLower(measure.FollowupPrompt), "why") || strings.Contains(strings.ToLower(measure.FollowupPrompt), "reason") {
+		t.Errorf("the follow-up asks for the agent's reasons: %q", measure.FollowupPrompt)
+	}
+	q.Followup = ""
+	if c, _ := caseOf(nil, suite.CaseRef{Pick: &q}); c.Limits.Turns != 1 {
+		t.Errorf("no follow-up: %d turns", c.Limits.Turns)
+	}
+}

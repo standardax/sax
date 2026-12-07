@@ -74,7 +74,9 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	}
 	// At most two calls a run (one retry), each its prompt and the answer in (ClassifierMostUSD).
 	p, priced := prices[model]
-	per := func(r pickRun) float64 { return ClassifierMostUSD(p, o.JudgeProvider, r.Text, len(r.Answer)) }
+	per := func(r pickRun) float64 {
+		return ClassifierMostUSD(p, o.JudgeProvider, r.Text, len(r.Answer)+len(r.Followup))
+	}
 	est := 0.0
 	for _, i := range todo {
 		est += per(runs[i])
@@ -161,7 +163,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 // which classifying adds to without changing old's).
 func reclassified(old pickRun) pickRun {
 	return pickRun{Dir: old.Dir, Study: old.Study, Segment: old.Segment, Prompt: old.Prompt, Harness: old.Harness,
-		Model: old.Model, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer,
+		Model: old.Model, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer, Followup: old.Followup, FollowupUSD: old.FollowupUSD,
 		Skills: old.Skills, AgentUSD: agentSpend(old.AgentUSD, old.JudgeUSD, old.CostUSD), Unpriced: old.Unpriced,
 		Tokens: old.Tokens, JudgeUsage: old.JudgeUsage.Clone()}
 }

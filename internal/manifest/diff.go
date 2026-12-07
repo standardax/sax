@@ -675,6 +675,9 @@ func diffPick(d *Diff, o, p Pick) {
 	if o.Repo != p.Repo {
 		d.add("~", "%s starting workspace: %s %s %s", id, orNoneText(o.Repo), arrowText, orNoneText(p.Repo))
 	}
+	if o.Followup != p.Followup {
+		d.add("~", "%s follow-up turn: %s %s %s", id, orNoneText(o.Followup), arrowText, orNoneText(p.Followup))
+	}
 	if o.Runs != p.Runs {
 		d.add("~", "%s runs: %s %s %s", id, o.Runs, arrowText, p.Runs)
 	}

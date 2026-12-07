@@ -406,6 +406,9 @@ func buildPickManifest(st PickStudy, budget float64) manifest.Pick {
 	if st.ResearchTwin {
 		m.Modes = append(m.Modes, fmt.Sprintf("research: the prompt plus %q", measure.ResearchSuffix))
 	}
+	if st.Followup {
+		m.Followup = measure.FollowupPrompt
+	}
 	if st.MemoryBaseline {
 		m.Modes = append(m.Modes, "memory: the model alone, no tools")
 	}

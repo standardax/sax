@@ -42,6 +42,14 @@ var PickModes = []string{modePlain, modeSearch, modeResearch, modeMemory}
 // ResearchSuffix is what the research twin appends to a prompt.
 const ResearchSuffix = "Research the options before answering."
 
+// FollowupPrompt is the follow-up turn a study with Followup sends after the answer. It asks for
+// a comparison, never for the agent's reasons: asking a model for its own reasoning makes some
+// models refuse.
+const FollowupPrompt = "Compare the option you recommended with the main alternatives for this use: for my situation, what is each one better at, and what is each one worse at?"
+
+// followupTurn is the follow-up turn's name in the record.
+const followupTurn = "followup"
+
 // pickAgreement is the top pick's share at which a cell stops early, once MinRuns are done.
 const pickAgreement = 0.9
 
@@ -93,6 +101,7 @@ type Study struct {
 	MemoryBaseline bool
 	NoLLMPeer      bool   // leave out the built-in general LLM API peer (LLMPeerName)
 	Repo           string // a starter folder for the agent's workspace, relative to the suite directory
+	Followup       bool   // after the answer, ask the agent to compare its pick with the alternatives (FollowupPrompt)
 	MinRuns        int
 	MaxRuns        int
 	MaxUSD         float64
@@ -114,8 +123,11 @@ type AgentReq struct {
 	Summary string
 	Repo    string // the study's starter folder, relative to the suite directory; "" for none
 	Prompt  Prompt // the text as sent (the research twin's has ResearchSuffix)
-	Timeout time.Duration
-	Harness string
+	// Followup is a second turn sent after the answer, named "followup" (FollowupPrompt); "" for
+	// none.
+	Followup string
+	Timeout  time.Duration
+	Harness  string
 	HarnessDefaults
 	RunDir string
 	// BudgetLeft, when BudgetSet, is what the run may spend.
@@ -185,11 +197,12 @@ type (
 	namedJudgment = NamedJudgment
 )
 
-// skillNames are the names of the skills a run loaded, each once, in the order first loaded.
+// skillNames are the names of the skills a run loaded before it answered, each once, in the
+// order first loaded: a skill loaded only in the follow-up turn didn't steer the pick.
 func skillNames(sks []rec.Skill) []string {
 	var out []string
 	for _, sk := range sks {
-		if sk.Name != "" && !slices.Contains(out, sk.Name) {
+		if sk.Name != "" && sk.Turn != followupTurn && !slices.Contains(out, sk.Name) {
 			out = append(out, sk.Name)
 		}
 	}
@@ -524,8 +537,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
 		if judgePriced {
 			// The classifier's prompt as it will be sent, the study's whole catalog included, with
-			// room for an answer of PickAnswerReserve bytes.
-			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), ""), PickAnswerReserve)
+			// room for an answer of PickAnswerReserve bytes (and as much again for a follow-up's reply).
+			reserve, followup := PickAnswerReserve, ""
+			if c.st.Followup && c.mode != modeMemory {
+				reserve, followup = 2*reserve, " " // the follow-up's block, its text in the reserve
+			}
+			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), "", followup), reserve)
 		}
 		j.after = func() {
 			if skip {
@@ -604,7 +621,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				}
 			} else {
 				q := AgentReq{ID: "pick/" + c.st.ID + "/" + c.prompt.ID + "/" + c.mode, Summary: "pick study " + c.st.ID,
-					Repo: c.st.Repo, Prompt: Prompt{ID: c.prompt.ID, Text: pr.Text}, Timeout: pickRunTimeout,
+					Repo: c.st.Repo, Prompt: Prompt{ID: c.prompt.ID, Text: pr.Text}, Followup: followupOf(c.st), Timeout: pickRunTimeout,
 					Harness: c.harness, HarnessDefaults: def, RunDir: dir, BudgetLeft: capUSD, BudgetSet: capSet,
 					NoWebSearch: c.mode == modePlain}
 				if o.WebSearch != nil {
@@ -625,9 +642,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 					pr.Model = r.Harness.Model
 					pr.AgentUSD, _, _ = splitCost(r) // a pick run isn't judged: its spend is its agent's
 					pr.Skills = skillNames(r.Skills)
-					if len(r.Turns) > 0 {
-						pr.Answer = r.Turns[len(r.Turns)-1].Reply
-					}
+					answerAndFollowup(&pr, r)
 					if pr.Incomplete == "" && r.Incomplete != "" && strings.TrimSpace(pr.Answer) == "" {
 						pr.Incomplete = r.Incomplete
 					}
@@ -822,6 +837,28 @@ func pickCells(runDir string, studies []Study, harnesses, modes []string) (agent
 		}
 	}
 	return agentCells, memCells
+}
+
+// followupOf is the follow-up turn a study's agent runs send: FollowupPrompt with Followup.
+func followupOf(st Study) string {
+	if st.Followup {
+		return FollowupPrompt
+	}
+	return ""
+}
+
+// answerAndFollowup sets an agent run's answer from its record, the first turn's reply, and its
+// follow-up, the reply to the turn named followupTurn, with that turn's spend (part of the run's
+// AgentUSD).
+func answerAndFollowup(pr *pickRun, r *rec.Record) {
+	if len(r.Turns) > 0 {
+		pr.Answer = r.Turns[0].Reply
+	}
+	for _, t := range r.Turns[min(1, len(r.Turns)):] {
+		if t.Name == followupTurn {
+			pr.Followup, pr.FollowupUSD = t.Reply, t.CostUSD
+		}
+	}
 }
 
 // studyModes are the modes st enables, in order, kept to only (nil: all of them).

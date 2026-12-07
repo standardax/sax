@@ -208,7 +208,10 @@ type Pick struct {
 	// Repo is a starter folder the agent works in, relative to vendor.json's folder: a category's
 	// typical project. Nothing in it may name the product.
 	Repo string `json:"repo,omitempty"`
-	Runs int    `json:"runs,omitempty"` // per prompt, harness and mode; default 5
+	// Followup asks each agent run, after its answer, to compare its pick with the alternatives
+	// for this use (sax.PickStudy.Followup).
+	Followup bool `json:"followup,omitempty"`
+	Runs     int  `json:"runs,omitempty"` // per prompt, harness and mode; default 5
 }
 
 // pickModes are the pick study's modes: Modes, else plain and research with Research.

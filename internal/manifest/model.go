@@ -143,8 +143,10 @@ type Pick struct {
 	Current []string  `json:"current,omitempty"`
 	// Repo is the starter folder the agent works in, relative to the suite directory; "" for none.
 	Repo string `json:"repo,omitempty"`
-	Runs string `json:"runs"`
-	Cap  string `json:"cap"`
+	// Followup is the follow-up turn the agent runs send after the answer; "" for none.
+	Followup string `json:"followup,omitempty"`
+	Runs     string `json:"runs"`
+	Cap      string `json:"cap"`
 	// The runs and the cap as numbers, for the summary and -diff.
 	MinRuns int     `json:"min_runs,omitempty"`
 	MaxRuns int     `json:"max_runs,omitempty"`

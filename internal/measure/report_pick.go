@@ -637,6 +637,7 @@ func pickCostRows(t *pickTable) {
 		for _, c := range col.cells {
 			a.AgentUSD += c.AgentUSD
 			a.JudgeUSD += c.JudgeUSD
+			a.FollowupUSD += c.FollowupUSD
 			a.Unpriced += c.Unpriced
 			a.Judge.Add(c.Judge)
 		}
@@ -649,6 +650,11 @@ func pickCostRows(t *pickTable) {
 		}
 		return textfmt.Money(c.AgentUSD)
 	})
+	if slices.ContainsFunc(t.cols, func(col *pickCol) bool {
+		return slices.ContainsFunc(col.cells, func(c pickCell) bool { return c.FollowupUSD > 0 })
+	}) {
+		t.row("    of it, follow-up", sums, func(c pickCell) string { return textfmt.Money(c.FollowupUSD) })
+	}
 	t.row("  classifier", sums, func(c pickCell) string { return textfmt.Money(c.JudgeUSD) })
 	t.row("  classifier calls", sums, func(c pickCell) string { return fmt.Sprint(c.Judge.Calls) })
 	t.row("  classifier tokens in", sums, func(c pickCell) string { return fmt.Sprint(c.Judge.InputTokens) })

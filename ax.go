@@ -483,6 +483,12 @@ type PickStudy struct {
 	// product (validate warns), and MemoryBaseline doesn't apply to a study with one.
 	Repo string
 
+	// Followup, if set, asks each agent run one more turn after its answer: to compare the option
+	// it recommended with the alternatives for this use, what each is better and worse at (never
+	// why it picked: asking a model for its own reasoning makes some refuse). The reply is kept
+	// with its own cost; the pick stays the answer's. The memory baseline asks once.
+	Followup bool
+
 	// NoLLMPeer leaves out the built-in "General LLM API" peer every study has otherwise: calling
 	// a general-purpose LLM directly ("Claude API", "GPT-4o", "Gemini API", "use an LLM"), one
 	// pick whichever model. Set it when the study's own peers are LLM APIs.

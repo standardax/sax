@@ -55,6 +55,7 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 		pc.CostUSD += agent + judge
 		pc.AgentUSD += agent
 		pc.JudgeUSD += judge
+		pc.FollowupUSD += r.FollowupUSD
 		if r.Unpriced {
 			pc.Unpriced++
 		}
