@@ -316,5 +316,6 @@ products, siblings, peers and the built-in general LLM API peer; and name, alias
 `pick_classify.go` (the model classifier, which decides what an answer picks and names, each name's type and role, so
 libraries, benchmarks and the like and absent mentions never count; matching only flags where it disagrees),
 `pick_run.go` (plain mode with the harness's own web search off where it can be, research and memory modes, the
-memory baseline's clients by harness or model, the findings) and `pick_aggregate.go` (cells split by web search).
+memory baseline's clients by harness or model, the findings) and `pick_aggregate.go` (cells split by web search,
+a prompt's totals and the Named rows' folding threshold).
 `pick_regress_test.go` (build tag `pickregress`) classifies saved answers again, live, to compare rule changes.

@@ -218,13 +218,15 @@ The JSON `report` prints (`-json`, `-failures -json`, `-compare -json`) carries 
 (`measure.OutputVersion`, now 2), apart from the run folder's files' (`results.SchemaVersion`, [results](results.md)):
 it goes up when a field changes meaning. Every dollar sax writes is rounded to the micro-dollar (6 decimals).
 
-Pick runs print as one checklist per study: a column per harness and mode (`plain`, `plain (search on)`,
-`research`, `memory`), rows by prompt: answers classified, each pick and each product named as `k/n` of the
-classified answers (from 5, with the share and its interval), tagged `(sibling)`, `(not a listed peer)` or `(no
-public API)`, picks without a public API, outdated picks of the product (`?` with those of unknown currency) and
-the classifier's disagreements with matching; then the cost and the sample. `-v` prints the cells in detail. `pick`
-prints the checklist at its end, and `run` with a selection or repeats the case checklist (both in ASCII with
-`NO_COLOR` or `TERM=dumb`).
+Pick runs print as one checklist per study ([pick studies](../author/pick-studies.md), "The pick report"): the
+header `pick/<id> — <segment>` and its classified answers, runs per cell, dates and sax revision; a column per
+harness and mode under the harness and its model (`plain*`: plain with the harness's own web search on); the
+product's picks over all prompts and per prompt; then per prompt the answers classified, the picks, the products
+named (the product, its siblings and the listed peers named often get rows, the rest fold onto `Also named` and
+`Outside peers` lines) and `Checks (advisory)`; then `Cost:` and `Sample:`. Cells are `k/n` of the classified
+answers, `–` for 0/0. `-v` gives every product named a row and adds the cost and tokens per column. `pick` prints
+the checklist at its end, and `run` with a selection or repeats the case checklist (both in ASCII with `NO_COLOR` or
+`TERM=dumb`).
 
 ## `manifest` (`manifest.go`)
 

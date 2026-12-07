@@ -51,8 +51,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   (Codex 0.173's setting: `disabled`, `cached`, `indexed` or `live`; with `disabled` its requests carry no `web.run`
   tool). agy has no switch, so its plain runs keep its search; chat has none. The research twin keeps every
   harness's search on. Each agent run records it (`web_search`: `off` or `on`, `runner.WebSearch`), and cells with
-  and without it are never pooled: a plain cell with search on prints as `plain (search on)`. A Codex plain run from
-  before it was recorded counts as search on (Codex searched in all of them). The answer is the turn's reply.
+  and without it are never pooled: a plain cell with search on heads its column as `plain*`, with the footnote
+  `* web search on`. A Codex plain run from before it was recorded counts as search on (Codex searched in all of
+  them). The answer is the turn's reply.
 - **Memory baseline** calls the model from the host with no tools (`memoryAPI`): the Messages API for Claude Code
   (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
   `max_output_tokens` 4096, Bearer key) for Codex (model: `-model codex=…`, else the model most of the study's Codex
@@ -126,15 +127,32 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   `judge_unpriced` and `cost_usd`, as a judged case run's does.
 - **Skills:** the agent skills a run loaded (Claude Code's Skill tool; its bundled `claude-api` skill steers picks
   toward calling an LLM) are its `classification.json`'s `skills`, and a cell's `skills` count the runs that loaded
-  each, of all its runs: the checklist's "Skills loaded" rows and `report -v`'s `skill` lines. A
-  `classification.json` from before runs listed their skills has them read from the run's `record.json`, by `report`
-  and by `pick -reclassify` (which writes them in).
-- **Output:** a line per run, then per study, prompt, harness, mode and web search: runs, classified answers, answers without
-  one, the pick share of each product (Wilson intervals; siblings, products without a public API and products
-  outside the peer list marked), the share of picks without a public API, the named share of each, outdated
-  recommendations among the product's picks, products named outside the peer list, disagreements, cost (agent and
-  classifier apart) and the classifier's tokens, and why the cell stopped. `pick.json` (`pickOutput`) holds the same; `report` reads pick runs
-  back from their folders (without the stop reasons). `go test -tags pickregress -run TestPickRegress
+  each, of all its runs: the checklist's `skill loaded:` rows under `Checks (advisory)`. A `classification.json` from
+  before runs listed their skills (or recorded when they started and the sax they were made with: `started`,
+  `sax_rev`) has them read from the run's `record.json`, by `report` and by `pick -reclassify` (which writes them in).
+- **Output:** a line per run, then the checklist (the pick report, below). `pick.json` (`pickOutput`) holds each
+  study, prompt, harness, mode and web search's cell: its runs, classified answers and answers without one, the share
+  of each pick and each product named (with Wilson intervals, in the JSON only; siblings, products without a public
+  API and products outside the peer list marked), the share of picks without a public API, outdated recommendations
+  among the product's picks and those of unknown currency, products named outside the peer list, disagreements, cost
+  (agent and classifier apart) and the classifier's tokens, the product's name, when the cell's runs started, the sax
+  revisions they were made with, and why the cell stopped. `report` reads pick runs back from their folders (without
+  the stop reasons).
+- **The pick report** (`report` of a pick run folder, `report -v`, and `pick`'s end; ASCII marks with `NO_COLOR` or
+  `TERM=dumb`): per study, the header `pick/<id> — <segment>`, then its classified answers, runs per cell, runs
+  without an answer, the dates and `sax <rev>`; a column per harness and mode under the harness and its model
+  (`plain`, `research`, `memory`; `plain*` with the footnote `* web search on`; the models per column when a
+  harness's modes used different ones); `Picked <product>` over all prompts and per prompt; then per prompt
+  `Classified`, `Picked`, `Named` and `Checks (advisory)`. Every cell is `k/n` of the classified answers (`–` for
+  0/0), with no percentages or intervals. `Named` gives a row to the product, its siblings and the listed peers named
+  in at least 2 of the prompt's classified answers when it has up to 5, else in at least 3 or a tenth of them,
+  whichever is more; the other listed peers fold onto `Also named (≤k/N):` and products outside the peer list onto
+  `Outside peers (not listed):`, each with its total. `report -v` gives every product named a row and adds the cost
+  and the classifier's tokens per column. `Checks (advisory)`: `outdated picks of product`, `version unclear
+  (currency)` (`? k/n`, shown only when some currency is unknown), `classifier/matcher disagreed`, `picks without a
+  public API` and `skill loaded: <name>`, each shown when it has something. The footer: `Cost:` (the total, each
+  harness by mode, the classifier and its calls) and `Sample:`.
+- **Classifying again, live, to compare rule changes:** `go test -tags pickregress -run TestPickRegress
   ./internal/measure -args -regress-config … -regress-out …` classifies saved answers again with the current rules
   (a live classifier, capped by `-regress-cap`, default $3) and writes the new classifications and a comparison of
   old and new picks per cell under `-regress-out` only.

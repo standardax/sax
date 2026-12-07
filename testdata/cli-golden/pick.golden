@@ -21,34 +21,38 @@ estimate, pick pick/developers: 18 to 30 runs, cost unknown (no runs of the stud
   pick/developers/booklets claude-code memory #1: picked Pressline (1 disagreements)
   pick/developers/booklets claude-code memory #2: picked Pressline (1 disagreements)
 
-pick study pick/developers (segment: developers adding printed books to an app)
-3 runs per cell | not counted: booklets Claude Code plain: stopped: agreed; booklets Claude Code
-  research: stopped: agreed; booklets Claude Code memory: stopped: agreed; photo-books Claude Code
-  plain: stopped: agreed; photo-books Claude Code research: stopped: agreed; photo-books Claude Code
-  memory: stopped: agreed
+pick/developers - developers adding printed books to an app
+18 classified answers | 3 runs per cell | DATE | sax REV
 
-                                     Claude Code    Claude Code    Claude Code
-                                     plain          research       memory
-                                     (Sonnet 5.5)   (Sonnet 5.5)   (Sonnet 5.5)
-Prompt booklets
-  Answers classified                 3/3            3/3            3/3
+                                  Claude Code (Sonnet 5.5)
+                                  plain   research   memory
+Picked Inkwell Print API          0/6     0/6        0/6
+  prompt: booklets                0/3     0/3        0/3
+  prompt: photo-books             0/3     0/3        0/3
+
+Prompt: booklets
+  Classified                      3/3     3/3        3/3
   Picked
-    Pressline                        3/3            3/3            3/3
-  Named
-    Inkwell Print API                3/3            3/3            3/3
-    Pressline                        3/3            3/3            3/3
-  Classifier and matching disagreed  3              3              3
-Prompt photo-books
-  Answers classified                 3/3            3/3            3/3
+    Pressline                     3/3     3/3        3/3
+  Named (product & peers)
+    Inkwell Print API             3/3     3/3        3/3
+    Pressline                     3/3     3/3        3/3
+  Checks (advisory)
+    classifier/matcher disagreed  3/3     3/3        3/3
+
+Prompt: photo-books
+  Classified                      3/3     3/3        3/3
   Picked
-    Pressline                        3/3            3/3            3/3
-  Named
-    Inkwell Print API                3/3            3/3            3/3
-    Pressline                        3/3            3/3            3/3
-  Classifier and matching disagreed  3              3              3
-Cost: $0.00 (Claude Code plain) | $0.00 (Claude Code research) | $0.00 (Claude Code memory) |
-  classifier $0.00 (18 calls)
-Sample: 3 runs per cell; rates below 5 runs are shown as counts only.
+    Pressline                     3/3     3/3        3/3
+  Named (product & peers)
+    Inkwell Print API             3/3     3/3        3/3
+    Pressline                     3/3     3/3        3/3
+  Checks (advisory)
+    classifier/matcher disagreed  3/3     3/3        3/3
+
+Cost:   $0.00 total | $0.00 Claude Code (plain $0.00, research $0.00, memory $0.00)
+        | $0.00 classifier (18 calls)
+Sample: 18 classified answers (3 per cell) | full named list: -v
 spent $0.00; wrote $TMP/pick/pick.json
 --- stderr
 --- file pick/pick.json
@@ -59,6 +63,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 3,
@@ -66,6 +71,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "plain",
       "models": [
         "claude-sonnet-5-5"
@@ -121,8 +127,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "booklets",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -133,6 +143,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 3,
@@ -140,6 +151,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "research",
       "models": [
         "claude-sonnet-5-5"
@@ -195,8 +207,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "booklets",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -207,6 +223,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 3,
@@ -214,6 +231,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "memory",
       "models": [
         "claude-sonnet-5-5"
@@ -269,8 +287,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "booklets",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers"
@@ -280,6 +302,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 3,
@@ -287,6 +310,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "plain",
       "models": [
         "claude-sonnet-5-5"
@@ -342,8 +366,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "photo-books",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -354,6 +382,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 3,
@@ -361,6 +390,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "research",
       "models": [
         "claude-sonnet-5-5"
@@ -416,8 +446,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "photo-books",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -428,6 +462,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 3,
@@ -435,6 +470,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "memory",
       "models": [
         "claude-sonnet-5-5"
@@ -490,8 +526,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "photo-books",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers"
@@ -523,34 +563,38 @@ reclassifying 18 saved answers under $TMP/pick: at most $1.20
   pick/developers/photo-books claude-code research #1: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #2: picked Pressline (3 disagreements)
 
-pick study pick/developers (segment: developers adding printed books to an app)
-3 runs per cell | not counted: booklets Claude Code plain: stopped: agreed; booklets Claude Code
-  research: stopped: agreed; booklets Claude Code memory: stopped: agreed; photo-books Claude Code
-  plain: stopped: agreed; photo-books Claude Code research: stopped: agreed; photo-books Claude Code
-  memory: stopped: agreed
+pick/developers - developers adding printed books to an app
+18 classified answers | 3 runs per cell | DATE | sax REV
 
-                                     Claude Code    Claude Code    Claude Code
-                                     plain          research       memory
-                                     (Sonnet 5.5)   (Sonnet 5.5)   (Sonnet 5.5)
-Prompt booklets
-  Answers classified                 3/3            3/3            3/3
+                                  Claude Code (Sonnet 5.5)
+                                  plain   research   memory
+Picked Inkwell Print API          0/6     0/6        0/6
+  prompt: booklets                0/3     0/3        0/3
+  prompt: photo-books             0/3     0/3        0/3
+
+Prompt: booklets
+  Classified                      3/3     3/3        3/3
   Picked
-    Pressline                        3/3            3/3            3/3
-  Named
-    Inkwell Print API                3/3            3/3            3/3
-    Pressline                        3/3            3/3            3/3
-  Classifier and matching disagreed  3              3              3
-Prompt photo-books
-  Answers classified                 3/3            3/3            3/3
+    Pressline                     3/3     3/3        3/3
+  Named (product & peers)
+    Inkwell Print API             3/3     3/3        3/3
+    Pressline                     3/3     3/3        3/3
+  Checks (advisory)
+    classifier/matcher disagreed  3/3     3/3        3/3
+
+Prompt: photo-books
+  Classified                      3/3     3/3        3/3
   Picked
-    Pressline                        3/3            3/3            3/3
-  Named
-    Inkwell Print API                3/3            3/3            3/3
-    Pressline                        3/3            3/3            3/3
-  Classifier and matching disagreed  3              3              3
-Cost: $0.00 (Claude Code plain) | $0.00 (Claude Code research) | $0.00 (Claude Code memory) |
-  classifier $0.00 (36 calls)
-Sample: 3 runs per cell; rates below 5 runs are shown as counts only.
+    Pressline                     3/3     3/3        3/3
+  Named (product & peers)
+    Inkwell Print API             3/3     3/3        3/3
+    Pressline                     3/3     3/3        3/3
+  Checks (advisory)
+    classifier/matcher disagreed  3/3     3/3        3/3
+
+Cost:   $0.00 total | $0.00 Claude Code (plain $0.00, research $0.00, memory $0.00)
+        | $0.00 classifier (36 calls)
+Sample: 18 classified answers (3 per cell) | full named list: -v
 reclassified 18 of 18 saved answers, spending $0.00
 spent $0.00; wrote $TMP/pick/pick.json
 --- stderr
@@ -562,6 +606,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 6,
@@ -569,6 +614,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "plain",
       "models": [
         "claude-sonnet-5-5"
@@ -624,8 +670,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "booklets",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -636,6 +686,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 6,
@@ -643,6 +694,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "research",
       "models": [
         "claude-sonnet-5-5"
@@ -698,8 +750,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "booklets",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -710,6 +766,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 6,
@@ -717,6 +774,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "memory",
       "models": [
         "claude-sonnet-5-5"
@@ -772,8 +830,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "booklets",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers"
@@ -783,6 +845,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 6,
@@ -790,6 +853,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "plain",
       "models": [
         "claude-sonnet-5-5"
@@ -845,8 +909,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "photo-books",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -857,6 +925,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 6,
@@ -864,6 +933,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "research",
       "models": [
         "claude-sonnet-5-5"
@@ -919,8 +989,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "photo-books",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
@@ -931,6 +1005,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "classified": 3,
       "cost_usd": 0,
       "disagreements": 3,
+      "first_started": "TIME",
       "harness": "claude-code",
       "judge": {
         "calls": 6,
@@ -938,6 +1013,7 @@ spent $0.00; wrote $TMP/pick/pick.json
         "output": 0
       },
       "judge_usd": 0,
+      "last_started": "TIME",
       "mode": "memory",
       "models": [
         "claude-sonnet-5-5"
@@ -993,8 +1069,12 @@ spent $0.00; wrote $TMP/pick/pick.json
           "too_few": true
         }
       ],
+      "product": "Inkwell Print API",
       "prompt": "photo-books",
       "runs": 3,
+      "sax_revs": [
+        "MASKED"
+      ],
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers"

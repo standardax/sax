@@ -1,10 +1,7 @@
 package measure
 
 import (
-	"fmt"
-	"io"
 	"sort"
-	"strings"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/runfiles"
@@ -17,8 +14,13 @@ type (
 	pickShare  = runfiles.PickShare
 )
 
-func aggregatePicks(runs []pickRun) []pickCell {
+// aggregatePicks pools runs into cells: one per study, prompt, harness, mode and web search.
+// product is the study's product by its listed name; "" takes the name the runs' classifications
+// give it.
+func aggregatePicks(runs []pickRun, product string) []pickCell {
 	byKey := map[string]*pickCell{}
+	revs := map[string]map[string]bool{}
+	products := map[string]string{} // each study's product, as its runs name it
 	picks := map[string]map[string]*pickShare{}
 	named := map[string]map[string]*pickShare{}
 	models := map[string]map[string]bool{}
@@ -33,9 +35,19 @@ func aggregatePicks(runs []pickRun) []pickCell {
 			pc = &pickCell{Study: r.Study, Segment: r.Segment, Prompt: r.Prompt, Harness: r.Harness, Mode: r.Mode, WebSearch: ws}
 			byKey[k] = pc
 			picks[k], named[k], models[k], skills[k] = map[string]*pickShare{}, map[string]*pickShare{}, map[string]bool{}, map[string]int{}
+			revs[k] = map[string]bool{}
 			order = append(order, k)
 		}
 		pc.Runs++
+		revs[k][r.SaxRev] = true
+		if !r.Started.IsZero() {
+			if pc.FirstStarted.IsZero() || r.Started.Before(pc.FirstStarted) {
+				pc.FirstStarted = r.Started
+			}
+			if r.Started.After(pc.LastStarted) {
+				pc.LastStarted = r.Started
+			}
+		}
 		agent, judge := agentSpend(r.AgentUSD, r.JudgeUSD, r.CostUSD), r.JudgeUSD // before the split: its agent's alone
 		pc.CostUSD += agent + judge
 		pc.AgentUSD += agent
@@ -83,7 +95,13 @@ func aggregatePicks(runs []pickRun) []pickCell {
 				pc.CurrencyUnknown++
 			}
 		}
+		if kind == "product" && products[r.Study] == "" {
+			products[r.Study] = name
+		}
 		for _, n := range r.Named {
+			if n.Kind == "product" && products[r.Study] == "" {
+				products[r.Study] = n.Name
+			}
 			ns := named[k][n.Name]
 			if ns == nil {
 				ns = &pickShare{Name: n.Name, Kind: n.Kind}
@@ -106,6 +124,16 @@ func aggregatePicks(runs []pickRun) []pickCell {
 	var out []pickCell
 	for _, k := range order {
 		pc := byKey[k]
+		pc.Product = product
+		if pc.Product == "" {
+			pc.Product = products[pc.Study]
+		}
+		if len(revs[k]) > 1 || !revs[k][""] {
+			for r := range revs[k] {
+				pc.SaxRevs = append(pc.SaxRevs, r)
+			}
+			sort.Strings(pc.SaxRevs)
+		}
 		pc.NoAPIPicks = rateOf(pc.NoAPIPicks.K, pc.Classified)
 		pc.Outdated = rateOf(pc.Outdated.K, pc.Outdated.N)
 		pc.Picks = shares(picks[k], pc.Classified)
@@ -138,15 +166,6 @@ func webSearchOf(r pickRun) string {
 	return r.WebSearch
 }
 
-// modeLabel is a cell's mode as printed: plain mode where the harness's own web search stayed on
-// is "plain (search on)", not comparable with other harnesses' plain cells.
-func modeLabel(c pickCell) string {
-	if c.Mode == modePlain && c.WebSearch == "on" {
-		return c.Mode + " (search on)"
-	}
-	return c.Mode
-}
-
 func shares(m map[string]*pickShare, n int) []pickShare {
 	var out []pickShare
 	for _, s := range m {
@@ -162,83 +181,56 @@ func shares(m map[string]*pickShare, n int) []pickShare {
 	return out
 }
 
-// PrintPicks prints pick studies' cells as a checklist (ASCII marks on a plain terminal).
-func PrintPicks(w io.Writer, cells []pickCell) {
-	printPickChecklist(w, cells, glyphsFor(PlainTerminal()))
+// promptTotals are one prompt's counts over all its cells: the classified answers, and how many
+// of them picked and named each product (a product's kind beside it), for the pick checklist's
+// headline and its folding of the Named rows.
+type promptTotals struct {
+	classified int
+	picked     map[string]int
+	named      map[string]int
+	kind       map[string]string // each product picked or named: product, sibling, peer, outside, none
+	noAPI      map[string]bool   // products the study lists as having no public API
 }
 
-// printPicksDetail prints pick studies' cells in detail, for report -v.
-func printPicksDetail(w io.Writer, cells []pickCell) {
-	study := ""
+func totalsOf(cells []pickCell) promptTotals {
+	t := promptTotals{picked: map[string]int{}, named: map[string]int{}, kind: map[string]string{}, noAPI: map[string]bool{}}
 	for _, c := range cells {
-		if c.Study != study {
-			if study != "" {
-				fmt.Fprintln(w)
-			}
-			study = c.Study
-			head := "pick study " + c.Study
-			if c.Segment != "" {
-				head += " (segment: " + c.Segment + ")"
-			}
-			fmt.Fprintln(w, head)
-		}
-		head := fmt.Sprintf("  prompt %s  %s  %s", c.Prompt, c.Harness, modeLabel(c))
-		if len(c.Models) > 0 {
-			head += " (" + strings.Join(c.Models, ", ") + ")"
-		}
-		head += fmt.Sprintf("  runs %d, %d classified", c.Runs, c.Classified)
-		if c.NoAnswer > 0 {
-			head += fmt.Sprintf(", %d without an answer", c.NoAnswer)
-		}
-		if c.Stopped != "" {
-			head += "  (stopped: " + c.Stopped + ")"
-		}
-		fmt.Fprintln(w, head)
-		if c.Classified < tooFewRuns {
-			fmt.Fprintln(w, "    shares below 5 classified answers are shown as counts, with no interval (too few to say)")
-		}
+		t.classified += c.Classified
 		for _, p := range c.Picks {
-			tag := ""
-			if p.Kind == "sibling" {
-				tag = " (sibling)"
+			t.picked[p.Name] += p.K
+			t.kind[p.Name] = p.Kind
+			t.noAPI[p.Name] = t.noAPI[p.Name] || p.NoPublicAPI
+		}
+		for _, n := range c.Named {
+			t.named[n.Name] += n.K
+			if t.kind[n.Name] == "" {
+				t.kind[n.Name] = n.Kind
 			}
-			if p.NoPublicAPI {
-				tag += " (no public API)"
-			}
-			if p.Kind == "outside" {
-				tag += " (not a listed peer)"
-			}
-			fmt.Fprintf(w, "    pick   %-28s %s\n", p.Name+tag, rateText(p.Proportion))
 		}
-		if c.NoAPIPicks.K > 0 {
-			fmt.Fprintf(w, "    picks of products without a public API: %s\n", rateText(c.NoAPIPicks))
-		}
-		for _, p := range c.Named {
-			fmt.Fprintf(w, "    named  %-28s %s\n", p.Name, rateText(p.Proportion))
-		}
-		if c.Outdated.N > 0 {
-			unknown := ""
-			if c.CurrencyUnknown > 0 {
-				unknown = fmt.Sprintf(" (%d unknown)", c.CurrencyUnknown)
-			}
-			fmt.Fprintf(w, "    outdated recommendations: %d of %d picks of the product%s\n", c.Outdated.K, c.Outdated.N, unknown)
-		}
-		if len(c.Outside) > 0 {
-			var ns []string
-			for _, o := range c.Outside {
-				ns = append(ns, fmt.Sprintf("%s %d", o.Name, o.K))
-			}
-			fmt.Fprintf(w, "    named outside the peer list: %s\n", strings.Join(ns, ", "))
-		}
-		for _, sk := range c.Skills {
-			fmt.Fprintf(w, "    skill  %-28s %d/%d runs loaded it\n", sk.Name, sk.K, sk.N)
-		}
-		if c.Disagreements > 0 {
-			fmt.Fprintf(w, "    the classifier and matching disagreed on %d runs (see each run's classification.json)\n", c.Disagreements)
-		}
-		cl := fmt.Sprintf("    cost $%.2f (agent $%.2f, classifier $%.2f)", c.CostUSD, c.AgentUSD, c.JudgeUSD)
-		cl += unknownSpendSuffix(c.Unpriced, 0, "")
-		cl += fmt.Sprintf("; classifier %d calls, %d input and %d output tokens", c.Judge.Calls, c.Judge.InputTokens, c.Judge.OutputTokens)
-		fmt.Fprintln(w, cl)
 	}
+	return t
+}
+
+// foldAt is the fewest of a prompt's n classified answers a listed peer must be named in to get
+// its own Named row: 2 up to 5 answers, then 3 or a tenth of them, whichever is more.
+func foldAt(n int) int {
+	if n <= 5 {
+		return 2
+	}
+	return max(3, (n+9)/10)
+}
+
+// byCount orders names by their count, most first, then by name.
+func byCount(m map[string]int) []string {
+	names := make([]string, 0, len(m))
+	for n := range m {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if m[names[i]] != m[names[j]] {
+			return m[names[i]] > m[names[j]]
+		}
+		return names[i] < names[j]
+	})
+	return names
 }

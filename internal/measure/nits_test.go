@@ -37,11 +37,11 @@ func TestWidthCombining(t *testing.T) {
 // A study with no Current or Outdated lists counts no outdated picks.
 func TestOutdatedNeedsLists(t *testing.T) {
 	j := &pickJudgment{}
-	cells := aggregatePicks([]pickRun{{Study: "s", Prompt: "p", Harness: "codex", Mode: "agent", Classified: true, Picked: "Acme", PickedKind: "product", Judge: j}})
+	cells := aggregatePicks([]pickRun{{Study: "s", Prompt: "p", Harness: "codex", Mode: "agent", Classified: true, Picked: "Acme", PickedKind: "product", Judge: j}}, "")
 	if len(cells) != 1 || cells[0].Outdated.N != 0 {
 		t.Errorf("%+v", cells)
 	}
-	cells = aggregatePicks([]pickRun{{Study: "s", Prompt: "p", Harness: "codex", Mode: "agent", Classified: true, Picked: "Acme", PickedKind: "product", Judge: j, Currency: "current"}})
+	cells = aggregatePicks([]pickRun{{Study: "s", Prompt: "p", Harness: "codex", Mode: "agent", Classified: true, Picked: "Acme", PickedKind: "product", Judge: j, Currency: "current"}}, "")
 	if cells[0].Outdated.N != 1 {
 		t.Errorf("with lists: %+v", cells[0].Outdated)
 	}

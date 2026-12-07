@@ -322,7 +322,7 @@ func maskJSON(data []byte) string {
 }
 
 // maskedKeys are JSON keys whose values change run to run.
-var maskedKeys = regexp.MustCompile(`^(run_id|started|ended|start|end|at|duration|duration_ns|elapsed|date|time|commit|took|wall|seconds|ms|created|updated|written|line|dirty|sax_rev)$`)
+var maskedKeys = regexp.MustCompile(`^(run_id|started|ended|start|end|at|duration|duration_ns|elapsed|date|time|commit|took|wall|seconds|ms|created|updated|written|line|dirty|sax_rev|sax_revs)$`)
 
 func maskValue(key string, v any) any {
 	switch x := v.(type) {
