@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ type site struct {
 	jsDocs         bool   // the docs root is an empty client-rendered shell
 	crossRedirect  bool   // the docs root redirects to another host
 	soft404        bool   // unknown paths answer 200
+	soft404Home    bool   // unknown paths redirect to the home page, which answers 200
 	htmlAPIErrors  bool   // the API answers unknown paths with HTML
 	apiRootHTML    bool   // the API answers HTML outside its base path (/v1), JSON under it
 	apiErrStatus   int    // the API's status for an unknown path (default 404)
@@ -197,7 +199,11 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *site) notFound(w http.ResponseWriter, r *http.Request) {
-	if s.soft404 {
+	if s.soft404Home && r.URL.Path != "/" {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+	if s.soft404 || s.soft404Home {
 		fmt.Fprint(w, page("Welcome! "+strings.Repeat("Home. ", 40)))
 		return
 	}
@@ -438,6 +444,21 @@ func TestProbeAPIUnknownPath(t *testing.T) {
 	rs, _ = probeSite(t, &site{apiErrStatus: 500, mcp: "ok"}, true)
 	if r := want(t, rs, "honest_404", Pass); !strings.Contains(r.Summary, "not settled") {
 		t.Errorf("honest_404: %s", r.Summary)
+	}
+}
+
+// honest_404 names the URL it probed, and where a redirect took it: the host alone doesn't say
+// which path answered 200.
+func TestHonest404NamesProbedURL(t *testing.T) {
+	rs, _ := probeSite(t, &site{soft404: true, mcp: "ok"}, true)
+	r := want(t, rs, "honest_404", Fail)
+	if !regexp.MustCompile(`^http://vendor\.test/sax-check-[0-9a-f]{10} answers 200, for a path`).MatchString(r.Summary) || strings.Contains(r.Summary, "→") {
+		t.Errorf("a soft 404: %s", r.Summary)
+	}
+	rs, _ = probeSite(t, &site{soft404Home: true, mcp: "ok"}, true)
+	r = want(t, rs, "honest_404", Fail)
+	if !regexp.MustCompile(`^http://vendor\.test/sax-check-[0-9a-f]{10} answers 200 → http://vendor\.test/, for a path`).MatchString(r.Summary) {
+		t.Errorf("a soft 404 by redirect: %s", r.Summary)
 	}
 }
 

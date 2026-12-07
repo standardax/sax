@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -125,6 +126,23 @@ func TestConfigRefuses(t *testing.T) {
 	// A key sent in the path or userinfo is an auth form checks reports, so api.auth may say it.
 	if _, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["api"].(map[string]any)["auth"] = []string{"path", "userinfo+basic"} })); err != nil {
 		t.Errorf("api.auth path and userinfo: %v", err)
+	}
+	// Header names are case-insensitive: api.auth's is read in lower case (as checks names it),
+	// and credential.placement's is taken as written. The scheme stays as written: "Bearer" is
+	// refused above.
+	c, err := LoadConfig(writeConfig(t, func(m map[string]any) {
+		m["api"].(map[string]any)["auth"] = []string{"header:Api-Token", "bearer+header:X-Acme-Key"}
+		m["credential"].(map[string]any)["placement"] = []string{"header:Api-Token"}
+	}))
+	if err != nil {
+		t.Fatalf("mixed-case header names: %v", err)
+	}
+	if want := []string{"header:api-token", "bearer+header:x-acme-key"}; !slices.Equal(c.API.Auth, want) {
+		t.Errorf("api.auth %v, want %v", c.API.Auth, want)
+	}
+	if _, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["api"].(map[string]any)["auth"] = []string{"Bearer"} })); err == nil ||
+		strings.Contains(err.Error(), "lowercase") {
+		t.Errorf("Bearer: %v", err)
 	}
 }
 
@@ -449,7 +467,8 @@ func TestProbeStatuses(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	writeText(&buf, rep)
-	if !strings.Contains(buf.String(), "❌ robots_purpose") || !strings.Contains(buf.String(), "✅ no_js_text") {
+	if !regexp.MustCompile(`robots\.txt lets search and user agents in +probe +❌ failed`).MatchString(buf.String()) ||
+		!regexp.MustCompile(`Docs readable without JavaScript +probe +✅ passed`).MatchString(buf.String()) {
 		t.Errorf("text:\n%s", buf.String())
 	}
 }
@@ -686,7 +705,7 @@ func TestReportOnly(t *testing.T) {
 		t.Errorf("spend %+v, probe %d", rep.Spend, rep.Probe)
 	}
 	// The reports are owner-only.
-	for _, f := range []string{"report.json", "report.txt"} {
+	for _, f := range []string{"report.json", "report.txt", "report-v.txt"} {
 		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s: %v %v", f, fi.Mode(), err)
 		}
@@ -732,10 +751,17 @@ func TestRejudgeNeedsReportFirst(t *testing.T) {
 // can't forge another row.
 func TestWriteTextOneLine(t *testing.T) {
 	r := &Report{Product: "Acme", Warnings: []string{"w\nforged: x"}, Stages: []Stage{{Name: "Run", Findings: []Finding{
-		{Check: "c", Status: stFact, Text: "POST /v1/x\n  ✅ forged row\r", Evidence: []string{"a\nb"}}}}}}
+		{Check: "guards", Status: stFact, Text: "POST /v1/x\n  ✅ forged row\r", Evidence: []string{"a\nb"}}}}},
+		Checks: []CheckResult{{Check: "guards", Name: "Requests a guard blocked", Stage: "Run", Source: "agents", Result: resInfo,
+			Detail: "POST /v1/x\n  ✅ forged row\r", Findings: []int{0}}}}
 	var b bytes.Buffer
-	if err := writeText(&b, r); err != nil {
-		t.Fatal(err)
+	for _, verbose := range []bool{false, true} {
+		if err := writeReport(&b, r, false, verbose); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(b.String(), `POST /v1/x\n`) {
+		t.Errorf("the row's text isn't printed:\n%s", b.String())
 	}
 	for _, line := range strings.Split(b.String(), "\n") {
 		if strings.Contains(line, "forged") && !strings.Contains(line, `\n`) {
@@ -1029,22 +1055,29 @@ func TestHelpAndUsage(t *testing.T) {
 	}
 }
 
-// Plain text (NO_COLOR, TERM=dumb) has ASCII marks; an all-passing env-precheck is one line, a
-// failing check listed with its detail.
+// Plain text (NO_COLOR, TERM=dumb) has ASCII marks; env-precheck is one row, its items counted
+// in its detail, a failing one named with its detail, and every item in -v.
 func TestTextPlainAndPrecheck(t *testing.T) {
-	r := &Report{Product: "P", Mode: "keyless", Gate: []Gate{{Name: "a", Status: "pass"}, {Name: "b", Status: "pass"}}}
-	var b bytes.Buffer
-	if err := writeTextPlain(&b, r, true); err != nil {
+	b := newBuilder(crawlkit(t), modeKeyless)
+	b.rep.Gate = []Gate{{Name: "a", Status: "pass"}, {Name: "b", Status: "pass"}}
+	r := b.finish()
+	var buf bytes.Buffer
+	if err := writeTextPlain(&buf, r, true); err != nil {
 		t.Fatal(err)
 	}
-	out := b.String()
-	if !strings.Contains(out, "env-precheck: 2 of 2 passed\n") || strings.ContainsFunc(out, func(r rune) bool { return r > unicode.MaxASCII }) {
+	out := buf.String()
+	if !regexp.MustCompile(`Environment ready for agent runs +gate +ok passed\n    2 of 2 passed\n`).MatchString(out) ||
+		strings.ContainsFunc(out, func(r rune) bool { return r > unicode.MaxASCII }) {
 		t.Errorf("plain, all passing:\n%s", out)
 	}
-	r.Gate[1] = Gate{Name: "b", Status: "fail", Detail: "no key"}
-	b.Reset()
-	writeTextPlain(&b, r, false)
-	if out := b.String(); !strings.Contains(out, "env-precheck: 1 of 2 passed\n  ❌ b") || !strings.Contains(out, "no key") || strings.Contains(out, "✅ a") {
+	b = newBuilder(crawlkit(t), modeKeyless)
+	b.rep.Gate = []Gate{{Name: "a", Status: "pass"}, {Name: "b", Status: "fail", Detail: "no key"}}
+	b.skip("env-precheck failed")
+	r = b.finish()
+	buf.Reset()
+	writeReport(&buf, r, false, true)
+	if out := buf.String(); !regexp.MustCompile(`Environment ready for agent runs +gate +❌ failed\n    id: env-precheck\n    ✅ a:\n    ❌ b: no key\n`).MatchString(out) ||
+		!strings.Contains(out, "Agent runs took place                         gate    –  not run (env-precheck failed)") {
 		t.Errorf("a failing check:\n%s", out)
 	}
 }

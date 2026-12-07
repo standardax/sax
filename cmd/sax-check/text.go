@@ -1,125 +1,118 @@
 package main
 
-// The text report (report.txt, and stdout without -json).
+// The text report (report.txt, report-v.txt, and stdout without -json): every catalog check in
+// the catalog's order, by stage, each with its result per harness, from the report's Checks.
 
 import (
 	"bytes"
 	"fmt"
 	"io"
-	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
-// textGlyphs are the text report's marks and separators: emoji and typographic ones, or ASCII
-// (plainTerminal), as report's checklist chooses.
-type textGlyphs struct {
-	pass, fail, untested, dot, dash string
-	plain                           bool // ASCII: marks are padded to three columns, [x]'s width
+// resultWords are the results as the text names them, in the summary line's order.
+var resultWords = []struct{ result, word string }{
+	{resPass, "passed"}, {resFail, "failed"}, {resInconclusive, "inconclusive"}, {resInfo, "info"},
+	{resNotTested, "not tested"}, {resNotConfigured, "not configured"}, {resNotRun, "not run"},
 }
 
-func glyphsFor(plain bool) textGlyphs {
-	if plain {
-		return textGlyphs{pass: "[x]", fail: "[ ]", untested: "-", dot: "|", dash: "-", plain: true}
+func resultWord(r string) string {
+	for _, w := range resultWords {
+		if w.result == r {
+			return w.word
+		}
 	}
-	return textGlyphs{pass: "✅", fail: "❌", untested: "– ", dot: "·", dash: "—"}
+	return r
 }
 
-// plainTerminal is whether the environment asks for plain text: NO_COLOR set, or TERM=dumb (as
-// sax's report reads it: measure.PlainTerminal).
-func plainTerminal() bool { return os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" }
-
-// mark is a status's mark in the text report, every mark the same width.
-func mark(status string, g textGlyphs) string {
-	m := g.dot
-	switch status {
-	case stPass:
-		m = g.pass
-	case stAgents, stOurs:
-		m = g.fail
-	case stUnsettled:
-		m = "?"
-	case stUntested:
-		m = strings.TrimSpace(g.untested)
+// resultMark is a result's mark: one meaning each in every sax report.
+func resultMark(r string, g textfmt.Glyphs) string {
+	switch r {
+	case resPass:
+		return g.Pass
+	case resFail:
+		return g.Fail
+	case resInconclusive:
+		return g.Unsure
+	case resInfo:
+		return g.Info
 	}
-	return g.pad(m)
+	return g.None
 }
 
-// pad widens a mark to its column: two (an emoji is two wide), three in ASCII.
-func (g textGlyphs) pad(m string) string {
-	if m == g.pass || m == g.fail {
-		return m
+// The table's fixed columns: the source's width, and the narrowest a name wraps to.
+const (
+	srcWidth     = 6 // "agents"
+	minNameWidth = 20
+)
+
+// srcLabel is a check's source as its column names it: both for the probe and agents.
+func srcLabel(s string) string {
+	if strings.Contains(s, "+") {
+		return "both"
 	}
-	if g.plain {
-		return fmt.Sprintf("%-3s", m)
-	}
-	return fmt.Sprintf("%-2s", m)
+	return s
 }
 
-// writeText renders the report for a person (report.txt): writeTextPlain with its emoji.
-func writeText(out io.Writer, r *Report) error { return writeTextPlain(out, r, false) }
+// writeText renders the report for report.txt: Unicode marks, the default view.
+func writeText(out io.Writer, r *Report) error { return writeReport(out, r, false, false) }
 
-// writeTextPlain renders the report for a person: facts first, each row with its status, counts
-// per harness and evidence; ASCII marks when plain. Every text it prints is one line (oneLine): a
-// run's request path or an agent's file name can't forge a row. It returns the write's error.
+// writeTextPlain renders the default view, with ASCII marks when plain.
 func writeTextPlain(out io.Writer, r *Report, plain bool) error {
-	g := glyphsFor(plain)
+	return writeReport(out, r, plain, false)
+}
+
+// writeReport renders the report for a person: a two-line header, the summary line counting
+// every check once, the checks by stage with each harness's result, and the footer. verbose adds
+// each check's ID, every row's text and its evidence. Every text from a run or the probe is one
+// line (oneLine): a request path or a file name can't forge a row. It returns the write's error.
+func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
+	g := textfmt.For(plain)
 	w := &bytes.Buffer{}
-	fmt.Fprintf(w, "sax check %s %s (%s) %s %s\n", g.dash, oneLine(r.Product), r.Mode, g.dot, r.Date)
-	var runs []string
-	for _, rc := range r.Runs {
-		s := fmt.Sprintf("%s: %s %d", oneLine(rc.Task), oneLine(harnessName(rc.Harness)), rc.Runs)
-		if rc.Incomplete > 0 {
-			s += fmt.Sprintf(" (+%d incomplete)", rc.Incomplete)
-		}
-		runs = append(runs, s)
+	dash := "—"
+	if plain {
+		dash = "-"
 	}
-	if len(runs) == 0 {
-		runs = []string{"no agent runs"}
-	}
-	fmt.Fprintf(w, "Runs: %s %s probe: %d requests %s spend: $%.2f (agents $%.2f, judge $%.2f) %s folder %s\n",
-		strings.Join(runs, "; "), g.dot, r.Probe, g.dot, r.Spend.Agents+r.Spend.Judge, r.Spend.Agents, r.Spend.Judge, g.dot, oneLine(r.RunDir))
+	textfmt.Header(w, g, fmt.Sprintf("sax check %s %s (%s) %s %s", dash, oneLine(r.Product), r.Mode, g.Sep, r.Date),
+		sampleLine(r), fmt.Sprintf("probe: %d requests", r.Probe), revLine(r.SaxRev))
 	for _, wn := range r.Warnings {
-		fmt.Fprintf(w, "warning: %s\n", oneLine(wn))
+		textfmt.Say(w, "warning: "+oneLine(wn))
 	}
-	if len(r.Gate) > 0 {
-		// Passing checks are counted in one line; a failure or warning is listed with its detail.
-		passed := 0
-		for _, c := range r.Gate {
-			if c.Status == "pass" {
-				passed++
-			}
-		}
-		fmt.Fprintf(w, "\nenv-precheck: %d of %d passed\n", passed, len(r.Gate))
-		for _, c := range r.Gate {
-			if c.Status == "pass" {
+	fmt.Fprintln(w)
+	textfmt.Say(w, summaryLine(r.Checks))
+
+	t := newTable(r, g)
+	fmt.Fprintln(w)
+	t.head(w)
+	var flat []Finding
+	for _, s := range r.Stages {
+		flat = append(flat, s.Findings...)
+	}
+	for _, st := range checkcatalog.Stages {
+		fmt.Fprintf(w, "\n%s\n", st)
+		for _, c := range r.Checks {
+			if c.Stage != st {
 				continue
 			}
-			m := g.pad("?") // a status this text doesn't know
-			switch c.Status {
-			case "fail":
-				m = g.fail
-			case "warn":
-				m = g.pad("!")
+			inline := t.row(w, c)
+			if verbose {
+				verboseLines(w, c, r, flat, g, inline)
+				continue
 			}
-			fmt.Fprintf(w, "  %s %-28s %s\n", m, oneLine(c.Name), oneLine(c.Detail))
-		}
-	}
-	for _, s := range r.Stages {
-		fmt.Fprintf(w, "\n%s %s %s\n", s.Name, g.dash, oneLine(s.Summary))
-		for _, f := range s.Findings {
-			line := fmt.Sprintf("  %s %-26s %s: %s", mark(f.Status, g), oneLine(f.Check), f.Status, oneLine(f.Text))
-			if len(f.Counts) > 0 {
-				var cs []string
-				for _, c := range f.Counts {
-					cs = append(cs, fmt.Sprintf("%s %d/%d", countName(c), c.K, c.N))
-				}
-				line += " [" + strings.Join(cs, ", ") + "]"
+			if !inline && c.Reason != "" {
+				detailLine(w, c.Reason, g)
 			}
-			fmt.Fprintln(w, line)
-			if len(f.Evidence) > 0 {
-				fmt.Fprintf(w, "      evidence: %s\n", oneLine(strings.Join(firstN(f.Evidence, 6), ", ")))
+			if c.Detail != "" {
+				detailLine(w, c.Detail, g)
+			}
+			if c.Cause != "" {
+				detailLine(w, "likely cause: "+checkName(c.Cause), g)
 			}
 		}
 	}
@@ -127,17 +120,358 @@ func writeTextPlain(out io.Writer, r *Report, plain bool) error {
 		fmt.Fprintln(w, "\nPeers (static probe, facts for comparison only)")
 		for _, p := range r.Peers {
 			if p.Skipped != "" {
-				fmt.Fprintf(w, "  %s: skipped: %s\n", oneLine(p.Name), oneLine(p.Skipped))
+				fmt.Fprintln(w, textfmt.Clip(fmt.Sprintf("  %s: skipped: %s", oneLine(p.Name), oneLine(p.Skipped)), textfmt.LineWidth, g.Ellipsis))
 				continue
 			}
 			for _, x := range p.Results {
-				fmt.Fprintf(w, "  %s %s %-22s %s: %s\n", oneLine(p.Name), g.dot, oneLine(x.Check), x.Status, oneLine(x.Summary))
+				fmt.Fprintln(w, textfmt.Clip(fmt.Sprintf("  %s %s %s: %s: %s", oneLine(p.Name), g.Sep, oneLine(x.Check), x.Status, oneLine(x.Summary)), textfmt.LineWidth, g.Ellipsis))
 			}
 		}
 	}
-	fmt.Fprintln(w, "\nStatuses: Agents hit this = 2+ runs of one harness or 2+ task-and-harness cells; Our checks found = a probe's hard blocker; Not settled = seen once or ambiguous; Fact = context, never a defect.")
-	_, err := out.Write(w.Bytes())
+	fmt.Fprintln(w)
+	more := "-v for evidence"
+	if verbose {
+		more = "-json for every field"
+	}
+	textfmt.Footer(w, "Cost", costLine(r.Spend, g), "More", more+" "+g.Sep+" run dir: "+oneLine(r.RunDir))
+	text := w.Bytes()
+	if plain {
+		// The probe's texts name a redirect's end with an arrow: ASCII too.
+		text = bytes.ReplaceAll(text, []byte("→"), []byte(g.Arrow))
+	}
+	_, err := out.Write(text)
 	return err
+}
+
+// sampleLine is the header's runs: each task with its runs per harness, and the pick study's.
+func sampleLine(r *Report) string {
+	var tasks []string
+	byTask := map[string][]RunCount{}
+	for _, rc := range r.Runs {
+		if byTask[rc.Task] == nil {
+			tasks = append(tasks, rc.Task)
+		}
+		byTask[rc.Task] = append(byTask[rc.Task], rc)
+	}
+	var parts []string
+	for _, name := range tasks {
+		rcs := byTask[name]
+		var runs []int
+		incomplete := 0
+		for _, rc := range rcs {
+			runs = append(runs, rc.Runs)
+			incomplete += rc.Incomplete
+		}
+		s := oneLine(name) + " ("
+		if slices.Min(runs) == slices.Max(runs) {
+			s += plural(runs[0], "run") + "/harness"
+		} else {
+			var hs []string
+			for _, rc := range rcs {
+				hs = append(hs, oneLine(harnessName(rc.Harness))+" "+strconv.Itoa(rc.Runs))
+			}
+			s += strings.Join(hs, ", ")
+		}
+		if incomplete > 0 {
+			s += fmt.Sprintf(", %d incomplete", incomplete)
+		}
+		parts = append(parts, s+")")
+	}
+	var out string
+	switch {
+	case len(parts) == 1:
+		out = "task: " + parts[0]
+	case len(parts) > 1:
+		out = "tasks: " + strings.Join(parts, ", ")
+	case r.Mode == "static":
+		out = "task: none (-static-only)"
+	default:
+		out = "no task runs"
+	}
+	for _, c := range r.Checks {
+		if c.Check == checkcatalog.PickShare && len(c.Counts) > 0 {
+			n := 0
+			for _, k := range c.Counts {
+				n += k.Of
+			}
+			out += ", pick: " + plural(n, "classified run")
+		}
+	}
+	return out
+}
+
+func revLine(rev string) string {
+	if rev == "" {
+		return ""
+	}
+	return "sax " + rev
+}
+
+// summaryLine counts every check once, by its result.
+func summaryLine(cs []CheckResult) string {
+	n := map[string]int{}
+	for _, c := range cs {
+		n[c.Result]++
+	}
+	var parts []string
+	for _, rw := range resultWords {
+		parts = append(parts, fmt.Sprintf("%d %s", n[rw.result], rw.word))
+	}
+	return fmt.Sprintf("%d checks: %s", len(cs), strings.Join(parts, ", "))
+}
+
+// costLine is the footer's spend: the total first, then each part.
+func costLine(s Spend, g textfmt.Glyphs) string {
+	parts := []string{textfmt.Money(s.Cost) + " total", textfmt.Money(s.Agents) + " (agents)", textfmt.Money(s.Judge) + " (judge)"}
+	if s.Vendor != 0 {
+		parts = append(parts, textfmt.Money(s.Vendor)+" (vendor)")
+	}
+	parts = append(parts, textfmt.Money(0)+" (probe)")
+	return strings.Join(parts, " "+g.Sep+" ")
+}
+
+// table lays out the checks: name, source, one column per harness (and mode).
+type table struct {
+	g       textfmt.Glyphs
+	cols    []HarnessInfo
+	byMode  bool
+	nameW   int
+	widths  []int
+	heads   [][]string // each column's head lines
+	headTop int        // head lines above the "Check" line
+}
+
+func newTable(r *Report, g textfmt.Glyphs) *table {
+	t := &table{g: g, cols: r.Harnesses}
+	modes := map[string]bool{}
+	for _, h := range t.cols {
+		modes[h.Mode] = true
+	}
+	t.byMode = len(modes) > 1
+	for _, c := range checkcatalog.All {
+		t.nameW = max(t.nameW, textfmt.Width(c.Name))
+	}
+	t.layout(r, false)
+	if t.total() > textfmt.LineWidth {
+		t.layout(r, true) // the models' short names
+	}
+	if over := t.total() - textfmt.LineWidth; over > 0 {
+		t.nameW = max(minNameWidth, t.nameW-over) // names wrap
+	}
+	return t
+}
+
+// layout sets each column's head and width, the models named in full or short.
+func (t *table) layout(r *Report, short bool) {
+	t.heads, t.widths = nil, nil
+	lines := 0
+	for i, h := range t.cols {
+		head := []string{oneLine(harnessName(h.Harness))}
+		if t.byMode {
+			head = append(head, oneLine(h.Mode))
+		}
+		if h.Model != "" {
+			m := h.Model
+			if short {
+				var ms []string
+				for _, x := range strings.Split(m, ", ") {
+					ms = append(ms, textfmt.ModelName(x))
+				}
+				m = strings.Join(ms, ", ")
+			}
+			head = append(head, "("+oneLine(m)+")")
+		}
+		lines = max(lines, len(head))
+		wd := 0
+		for _, l := range head {
+			wd = max(wd, textfmt.Width(l))
+		}
+		for _, c := range r.Checks {
+			if cell, ok := t.cells(c)[i]; ok {
+				wd = max(wd, textfmt.Width(cell))
+			}
+		}
+		t.heads, t.widths = append(t.heads, head), append(t.widths, wd)
+	}
+	t.headTop = max(lines-1, 0)
+}
+
+// total is a row's width with every column.
+func (t *table) total() int {
+	n := 2 + t.nameW + 2 + srcWidth
+	for _, w := range t.widths {
+		n += 2 + w
+	}
+	return n
+}
+
+// cells are a check's per-column cells when it has counts (column index to cell); nil when its
+// result spans the row. A pick check's count goes under its harness's first column.
+func (t *table) cells(c CheckResult) map[int]string {
+	if len(c.Counts) == 0 {
+		return nil
+	}
+	out := map[int]string{}
+	for _, k := range c.Counts {
+		i := slices.IndexFunc(t.cols, func(h HarnessInfo) bool {
+			return h.Harness == k.Harness && (!t.byMode || k.Mode == "" || h.Mode == k.Mode)
+		})
+		if i < 0 {
+			continue // a harness with pick runs and no task runs: its count is in the JSON
+		}
+		if _, taken := out[i]; taken {
+			continue
+		}
+		out[i] = countCell(c.Result, k, t.g)
+	}
+	return out
+}
+
+// countCell is one column's count: k/n with the result's mark (k passed of n), or the info mark
+// with the runs that showed the fact.
+func countCell(result string, k PassCount, g textfmt.Glyphs) string {
+	switch {
+	case k.Of == 0:
+		return g.None
+	case k.Seen != nil:
+		return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Info), *k.Seen, k.Of)
+	case k.Passed == nil:
+		return g.None
+	case *k.Passed == k.Of:
+		return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Pass), *k.Passed, k.Of)
+	case result == resInconclusive:
+		return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Unsure), *k.Passed, k.Of)
+	}
+	return fmt.Sprintf("%s %d/%d", textfmt.Mark(g.Fail), *k.Passed, k.Of)
+}
+
+// head prints the column heads, bottom-aligned: harness, mode with several, model; "Check" and
+// "Src" on the last line.
+func (t *table) head(w io.Writer) {
+	left := 2 + t.nameW + 2 + srcWidth
+	for line := 0; line <= t.headTop; line++ {
+		var b strings.Builder
+		if line == t.headTop {
+			b.WriteString(textfmt.Pad("Check", 2+t.nameW+2) + textfmt.Pad("Src", srcWidth))
+			if len(t.cols) == 0 {
+				b.WriteString("  Result")
+			}
+		} else {
+			b.WriteString(strings.Repeat(" ", left))
+		}
+		for i, h := range t.heads {
+			s := ""
+			if j := line - (t.headTop + 1 - len(h)); j >= 0 {
+				s = h[j]
+			}
+			b.WriteString("  " + textfmt.Pad(s, t.widths[i]))
+		}
+		fmt.Fprintln(w, strings.TrimRight(b.String(), " "))
+	}
+}
+
+// row prints a check's row: its name (wrapped when the columns leave it too little room), its
+// source and its cells, or one cell spanning the columns with its result, and its reason when it
+// fits. It returns whether the reason was printed.
+func (t *table) row(w io.Writer, c CheckResult) (reasonInline bool) {
+	names := textfmt.Wrap(c.Name, t.nameW, "  ")
+	var b strings.Builder
+	b.WriteString("  " + textfmt.Pad(names[0], t.nameW) + "  " + textfmt.Pad(srcLabel(c.Source), srcWidth))
+	if cells := t.cells(c); cells != nil {
+		for i := range t.cols {
+			cell, ok := cells[i]
+			if !ok {
+				cell = t.g.None
+			}
+			b.WriteString("  " + textfmt.Pad(cell, t.widths[i]))
+		}
+	} else {
+		room := textfmt.LineWidth - textfmt.Width(b.String()) - 2
+		cell := textfmt.Mark(resultMark(c.Result, t.g)) + " " + resultWord(c.Result)
+		if c.Reason != "" {
+			if with := cell + " (" + oneLine(c.Reason) + ")"; textfmt.Width(with) <= room {
+				cell, reasonInline = with, true
+			}
+		}
+		b.WriteString("  " + textfmt.Clip(cell, room, t.g.Ellipsis))
+	}
+	fmt.Fprintln(w, strings.TrimRight(b.String(), " "))
+	for _, n := range names[1:] {
+		fmt.Fprintln(w, "  "+n)
+	}
+	return reasonInline
+}
+
+// detailLine is a row's one line of detail, under it, cut to the line's width.
+func detailLine(w io.Writer, s string, g textfmt.Glyphs) {
+	fmt.Fprintln(w, textfmt.Clip("    "+oneLine(s), textfmt.LineWidth, g.Ellipsis))
+}
+
+// verboseLines are -v's lines under a row: its ID, why it wasn't tested, configured or run, its
+// rows' every text with its evidence, and the gate's items.
+func verboseLines(w io.Writer, c CheckResult, r *Report, flat []Finding, g textfmt.Glyphs, reasonInline bool) {
+	// say prints s wrapped at the line's width, under the row at depth (4 or 6 columns), its
+	// continuation lines two further in.
+	say := func(depth int, s string) {
+		in := strings.Repeat(" ", depth)
+		for _, l := range textfmt.Wrap(oneLine(s), textfmt.LineWidth-depth, "  ") {
+			fmt.Fprintln(w, in+l)
+		}
+	}
+	say(4, "id: "+c.Check)
+	if c.Reason != "" && !reasonInline && len(c.Findings) == 0 {
+		say(4, c.Reason)
+	}
+	if c.Check == checkcatalog.EnvPrecheck {
+		for _, gt := range r.Gate {
+			m := g.Pass
+			switch gt.Status {
+			case "pass":
+			case "fail":
+				m = g.Fail
+			default:
+				m = g.Unsure
+			}
+			say(4, textfmt.Mark(m)+" "+gt.Name+": "+gt.Detail)
+		}
+	} else if len(c.Findings) == 0 && c.Detail != "" {
+		say(4, c.Detail)
+	}
+	for _, i := range c.Findings {
+		if i < 0 || i >= len(flat) {
+			continue
+		}
+		f := flat[i]
+		say(4, f.Status+": "+f.Text)
+		if len(f.Counts) > 0 {
+			var cs []string
+			for _, k := range f.Counts {
+				cs = append(cs, fmt.Sprintf("%s %d/%d", countName(k), k.K, k.N))
+			}
+			say(6, "runs that showed it: "+strings.Join(cs, ", "))
+		}
+		if len(f.Evidence) > 0 {
+			say(6, "evidence: "+strings.Join(f.Evidence, ", "))
+		}
+	}
+	if c.Cause != "" {
+		say(4, "likely cause: "+checkName(c.Cause)+" ("+c.Cause+")")
+	}
+}
+
+// checkName is a check's name in the catalog, its ID when the catalog doesn't know it.
+func checkName(id string) string {
+	if c, ok := checkcatalog.Lookup(id); ok {
+		return c.Name
+	}
+	return id
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
 }
 
 // oneLine is s with every control character (a newline, a carriage return, an escape) shown

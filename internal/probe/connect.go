@@ -47,7 +47,8 @@ func (r *run) honest404() {
 		if h == apiBase {
 			accept = "application/json"
 		}
-		resp := r.c.Do(r.ctx, Request{URL: h + r.nonsensePath(), Check: checkcatalog.Honest404, Accept: accept})
+		probed := h + r.nonsensePath()
+		resp := r.c.Do(r.ctx, Request{URL: probed, Check: checkcatalog.Honest404, Accept: accept})
 		res.Evidence = appendN(res.Evidence, resp.N)
 		if !resp.OK() {
 			if h == apiBase {
@@ -59,7 +60,7 @@ func (r *run) honest404() {
 		settled := resp.Status >= 400 && resp.Status < 500 && resp.Status != 408 && resp.Status != 429
 		switch {
 		case resp.Status >= 200 && resp.Status < 300:
-			soft = append(soft, fmt.Sprintf("%s answers %d for a path that doesn't exist (%s)", h, resp.Status, resp.FinalURL))
+			soft = append(soft, fmt.Sprintf("%s answers %d%s, for a path that doesn't exist", probed, resp.Status, redirectedTo(probed, resp.FinalURL)))
 		case settled:
 			honest = append(honest, fmt.Sprintf("%s answers %d", h, resp.Status))
 		case resp.Status == 408 || resp.Status == 429 || resp.Status >= 500:
@@ -108,6 +109,14 @@ func (r *run) honest404() {
 	}
 	r.add(res)
 	r.add(ef)
+}
+
+// redirectedTo is " → <final>" when a request to probed ended at another URL, "" when it didn't.
+func redirectedTo(probed, final string) string {
+	if final == "" || final == probed {
+		return ""
+	}
+	return " → " + final
 }
 
 var authWordsRE = regexp.MustCompile(`(?i)(api[ _-]?key|token|auth|credential|unauthori[sz]ed|forbidden|bearer|header|sign ?in|log ?in)`)
