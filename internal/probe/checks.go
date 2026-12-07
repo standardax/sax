@@ -3,6 +3,7 @@ package probe
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -65,6 +66,18 @@ type Report struct {
 	SpecConfigured bool `json:"spec_configured,omitempty"`
 }
 
+// MarshalJSON writes no results or exchanges as [], never null (decoding takes either).
+func (r Report) MarshalJSON() ([]byte, error) {
+	type plain Report
+	if r.Results == nil {
+		r.Results = []Result{}
+	}
+	if r.Exchanges == nil {
+		r.Exchanges = []Exchange{}
+	}
+	return json.Marshal(plain(r))
+}
+
 // The user agents the checks test.
 const (
 	BrowserUA     = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -103,6 +116,8 @@ type run struct {
 	t    Target
 	rep  *Report
 	main *url.URL
+	// home is the home page's response (nil without one).
+	home *Response
 	// docs are the docs roots' responses; pages every docs page read (roots included).
 	docs, pages []*Response
 	pricing     *Response
@@ -137,6 +152,18 @@ func Run(ctx context.Context, c *Client, t Target) *Report {
 
 func (r *run) add(res Result) { r.rep.Results = append(r.rep.Results, res) }
 
+// PageMaxBody is the read cap for the docs roots and the pricing page, whose text no_js_text and
+// pricing_text judge (other pages keep Options.MaxBody, 512 KiB by default).
+const PageMaxBody = 4 << 20
+
+// capText is a read cap in words, for summaries: "4 MiB".
+func capText(n int) string {
+	if n >= 1<<20 && n%(1<<20) == 0 {
+		return fmt.Sprintf("%d MiB", n>>20)
+	}
+	return fmt.Sprintf("%d KiB", n>>10)
+}
+
 func (r *run) get(check, raw string) *Response {
 	return r.c.Do(r.ctx, Request{URL: raw, Check: check})
 }
@@ -145,6 +172,7 @@ func (r *run) get(check, raw string) *Response {
 func (r *run) discover() {
 	if r.t.Main != "" {
 		home := r.get("discover", r.t.Main)
+		r.home = home
 		r.main, _ = url.Parse(r.t.Main)
 		if home.OK() && home.Status == 200 {
 			r.main, _ = url.Parse(home.FinalURL)
@@ -152,7 +180,9 @@ func (r *run) discover() {
 	}
 	seen := map[string]bool{}
 	for _, d := range r.t.Docs {
-		resp := r.get("discover", d)
+		// A docs root is read up to PageMaxBody: server-rendered docs can carry a megabyte of
+		// inline script and style before their text.
+		resp := r.c.Do(r.ctx, Request{URL: d, Check: "discover", MaxBody: PageMaxBody})
 		r.docs = append(r.docs, resp)
 		r.pages = append(r.pages, resp)
 		seen[d] = true

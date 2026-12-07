@@ -956,7 +956,9 @@ envelope ([sax-check](check/README.md)):
 - It sends at most one request a second to any host, and at most 300 in all, the peers' included
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
-  `default-client-ua` send another user agent, the ones they test (`TestProbeCleanSitePasses`).
+  `default-client-ua` send another user agent, the ones they test (`TestProbeCleanSitePasses`). `blocking_layer`'s browser stand-in sends a browser's user agent over Go's TLS, which some firewalls
+  (Cloudflare) refuse whatever the user agent: a page that refuses it too is Not settled, never a finding
+  (`TestBlockingLayerNeedsTheBrowserToGetIn`).
 - Every request, refused ones included, is kept as evidence in `probe.json` (a peer's in `peers.json`), and every finding names the requests
   it rests on (`TestProbeFindsEachDefect`, `TestProbeStatuses`).
 - Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
