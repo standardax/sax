@@ -28,6 +28,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: The root's tag is here
-        run: git rev-parse -q --verify "refs/tags/${GITHUB_REF_NAME#backends/modal/}" >/dev/null || { echo "no tag ${GITHUB_REF_NAME#backends/modal/}: the root module's tag comes first" >&2; exit 1; }
+        run: |
+          git rev-parse -q --verify "refs/tags/${GITHUB_REF_NAME#backends/modal/}" >/dev/null || { echo "no tag ${GITHUB_REF_NAME#backends/modal/}: the root module's tag comes first" >&2; exit 1; }
       - name: go run ./tools/release check
         run: go run ./tools/release check "${GITHUB_REF_NAME#backends/modal/}"
