@@ -13,6 +13,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -156,8 +157,8 @@ func (r LiveReport) meta(g textfmt.Glyphs) []string {
 		out = append(out, date.Format("2006-01-02"))
 	}
 	out = append(out, r.suiteRev())
-	if r.SaxRev != "" {
-		out = append(out, "sax "+r.SaxRev)
+	if l := saxrev.Label(r.SaxRev); l != "" {
+		out = append(out, l)
 	}
 	for i, m := range out { // an item wraps whole: "sax" never ends a line apart from its revision
 		out[i] = strings.ReplaceAll(m, " ", textfmt.NoBreak)

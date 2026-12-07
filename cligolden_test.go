@@ -357,7 +357,7 @@ var goldenMasks = []struct {
 	{regexp.MustCompile(`suite rev [0-9a-f]{7,}(-dirty)?`), "suite rev REV"},
 	{regexp.MustCompile(`"suite_rev": "[0-9a-f]{7,}(-dirty)?"`), `"suite_rev": "REV"`},
 	{regexp.MustCompile(`"sax_rev": "[^"]*"`), `"sax_rev": "REV"`},
-	{regexp.MustCompile(`\bsax (devel|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`), "sax REV"},
+	{regexp.MustCompile(`\bsax (\(unknown revision\)|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`), "sax REV"},
 	{regexp.MustCompile(`\b\d+(\.\d+)?(ns|µs|ms|s)\b`), "DUR"},
 	{regexp.MustCompile(`\b[0-9a-f]{12}\b`), "RUNID"},
 	{regexp.MustCompile(`cligolden_test\.go:\d+`), "cligolden_test.go:LINE"},

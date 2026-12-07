@@ -1,6 +1,7 @@
 package saxrev
 
 import (
+	"regexp"
 	"runtime/debug"
 	"testing"
 
@@ -45,8 +46,27 @@ func TestFromBuildInfo(t *testing.T) {
 }
 
 func TestRev(t *testing.T) {
-	// Under go test the test binary's main module is sax, built from this checkout.
-	if got := Rev(); got == "" {
-		t.Fatal("Rev() is empty under go test")
+	// Under go test the build info has no revision: Rev reads this checkout's commit instead.
+	got := Rev()
+	if got == "" || got == Devel {
+		t.Fatalf("Rev() = %q", got)
+	}
+	if got != Unknown && !regexp.MustCompile(`^[0-9a-f]{8}(\+dirty)?$`).MatchString(got) {
+		t.Fatalf("Rev() = %q, want a short commit", got)
+	}
+}
+
+func TestLabel(t *testing.T) {
+	for in, want := range map[string]string{"": "", "1a2b3c4d": "sax 1a2b3c4d", "v0.4.1": "sax v0.4.1",
+		Unknown: "sax (unknown revision)", Devel: "sax (unknown revision)", "1a2b3c4d+dirty": "sax 1a2b3c4d+dirty"} {
+		if got := Label(in); got != want {
+			t.Errorf("Label(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestGitRevOutsideACheckout(t *testing.T) {
+	if got := gitRev(t.TempDir()); got != "" {
+		t.Fatalf("gitRev outside a checkout = %q", got)
 	}
 }
