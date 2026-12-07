@@ -1,0 +1,40 @@
+pick/document-extraction - developers turning PDFs (invoices, forms) into structured JSON from code
+8 classified answers | 2 runs per cell | 2026-12-05 to 2026-12-06 | sax 1a2b3c4d
+
+                                  Claude Code (Sonnet 5.5)
+                                  plain   research
+Picked Acme Extract               0/4     0/4
+  prompt: forms-at-scale          0/2     0/2
+  prompt: invoices-json           0/2     0/2
+
+Prompt: forms-at-scale
+  Classified                      2/2     2/2
+  Picked
+    Formreader                    2/2     2/2
+  Named (product & top peers)
+    Acme Extract                  0/2     1/2
+    Docuscan                      2/2     2/2
+    Formreader                    2/2     2/2
+    Pagelens                      2/2     2/2
+    General LLM API               2/2     0/2
+    Parsewell                     0/2     2/2
+    Outside peers (not listed):   Abstractly (1/4)
+  Checks (advisory)
+    classifier/matcher disagreed  0/2     1/2
+
+Prompt: invoices-json
+  Classified                      2/2     2/2
+  Picked
+    General LLM API               2/2     2/2
+  Named (product & top peers)
+    Acme Extract                  0/2     0/2
+    General LLM API               2/2     2/2
+    Docuscan                      1/2     2/2
+    Formreader                    1/2     2/2
+    Also named (<=1/4):           Pagelens (1/4)
+    Outside peers (not listed):   Ledgerscan (2/4), Quillscan (1/4), Receiptly (1/4)
+  Checks (advisory)
+    classifier/matcher disagreed  0/2     1/2
+
+Cost:   $0.00 total | $0.00 Claude Code (plain $0.00, research $0.00) | $0.00 classifier (8 calls)
+Sample: 8 classified answers (2 per cell) | full named list: -v

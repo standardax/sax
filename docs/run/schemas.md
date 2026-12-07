@@ -764,6 +764,10 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `unpriced`, omitempty | number | runs whose agent cost is unknown (counted as $0) |
 | `judge` | object (`results.JudgeUsage`) | the classifier's calls and tokens |
 | `stopped`, omitempty | string | why the cell stopped (pick's output only) |
+| `product`, omitempty | string | Product is the study's product by its listed name: the suite's in pick's output; in report's, the name the runs' classifications give it ("" when no answer named it). |
+| `first_started`, omitempty | RFC 3339 string | FirstStarted is when the cell's first run started (classification.json's started, or record.json's in runs from before it recorded it); zero when no run recorded it. |
+| `last_started`, omitempty | RFC 3339 string | LastStarted is when the cell's last run started; zero when no run recorded it. |
+| `sax_revs`, omitempty | array of string | SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for runs from before sax recorded it. Left out when no run recorded one. |
 
 ### `results.PickShare`
 

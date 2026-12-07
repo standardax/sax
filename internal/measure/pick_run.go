@@ -185,11 +185,12 @@ func skillNames(sks []rec.Skill) []string {
 	return out
 }
 
-// backfillSkills fills an agent run's Skills from its record.json (read) when its
-// classification.json has none: one written before pick runs listed them. A record that's
-// missing or doesn't read leaves them empty.
-func backfillSkills(pr *pickRun, read func() ([]byte, error)) {
-	if len(pr.Skills) > 0 || pr.Mode == modeMemory {
+// backfillFromRecord fills what an agent run's classification.json lacks from its record.json
+// (read): its Skills when it lists none (one written before pick runs listed them), and when it
+// started and the sax it was made with (one written before it recorded them). A record that's
+// missing or doesn't read leaves them empty; a memory-baseline run has none.
+func backfillFromRecord(pr *pickRun, read func() ([]byte, error)) {
+	if pr.Mode == modeMemory || (len(pr.Skills) > 0 && !pr.Started.IsZero() && pr.SaxRev != "") {
 		return
 	}
 	b, err := read()
@@ -197,10 +198,21 @@ func backfillSkills(pr *pickRun, read func() ([]byte, error)) {
 		return
 	}
 	var r struct {
-		Skills []rec.Skill `json:"skills"`
+		Skills  []rec.Skill `json:"skills"`
+		Started time.Time   `json:"started"`
+		SaxRev  string      `json:"sax_rev"`
 	}
-	if json.Unmarshal(b, &r) == nil {
+	if json.Unmarshal(b, &r) != nil {
+		return
+	}
+	if len(pr.Skills) == 0 {
 		pr.Skills = skillNames(r.Skills)
+	}
+	if pr.Started.IsZero() {
+		pr.Started = r.Started
+	}
+	if pr.SaxRev == "" {
+		pr.SaxRev = r.SaxRev
 	}
 }
 
@@ -689,7 +701,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		all = append(all, c.runs...)
 		stopped[cellKey(c.st.ID, c.prompt.ID, c.harness, c.mode)] = c.stopped
 	}
-	out.Cells = aggregatePicks(all)
+	out.Cells = aggregatePicks(all, o.Product.Name)
 	for i := range out.Cells {
 		pc := &out.Cells[i]
 		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.Mode)]

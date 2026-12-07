@@ -153,6 +153,17 @@ type PickCell struct {
 	Unpriced int          `json:"unpriced,omitempty"` // runs whose agent cost is unknown (counted as $0)
 	Judge    Usage        `json:"judge"`              // the classifier's calls and tokens
 	Stopped  string       `json:"stopped,omitempty"`  // why the cell stopped (pick's output only)
+	// Product is the study's product by its listed name: the suite's in pick's output; in
+	// report's, the name the runs' classifications give it ("" when no answer named it).
+	Product string `json:"product,omitempty"`
+	// FirstStarted is when the cell's first run started (classification.json's started, or
+	// record.json's in runs from before it recorded it); zero when no run recorded it.
+	FirstStarted time.Time `json:"first_started,omitzero"`
+	// LastStarted is when the cell's last run started; zero when no run recorded it.
+	LastStarted time.Time `json:"last_started,omitzero"`
+	// SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for
+	// runs from before sax recorded it. Left out when no run recorded one.
+	SaxRevs []string `json:"sax_revs,omitempty"`
 }
 
 // SkillShare is the runs of a cell that loaded a skill.

@@ -54,6 +54,8 @@ func TestReportChecklistGolden(t *testing.T) {
 		{"mixed-verbose", "mixed", ReportOptions{Verbose: true}},
 		{"incomplete", "incomplete", ReportOptions{}},
 		{"pick", "pick", ReportOptions{}},
+		{"pick-ascii", "pick", ReportOptions{ASCII: true}},
+		{"pick-verbose", "pick", ReportOptions{Verbose: true}},
 		{"two-cases", "", ReportOptions{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,7 +103,7 @@ func TestChecklistTotalsWithPicks(t *testing.T) {
 	if err := RunReport(&b, Suite{}, dirs, ReportOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "Total of the case runs (pick runs aside): 2 cases") || !strings.Contains(b.String(), "pick study pick/document-extraction") {
+	if !strings.Contains(b.String(), "Total of the case runs (pick runs aside): 2 cases") || !strings.Contains(b.String(), "\npick/document-extraction — developers") {
 		t.Errorf("report:\n%s", b.String())
 	}
 }

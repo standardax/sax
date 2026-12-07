@@ -285,7 +285,7 @@ func TestPickEarlyStoppingAndModes(t *testing.T) {
 	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{Verbose: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"pick study indie (segment: indie authors)", "prompt split  codex  plain", "pick   Inkhaus", "Amazon KDP (no public API)", "picks of products without a public API: 3/3"} {
+	for _, want := range []string{"indie — indie authors", "Picked Acme Print API", "Prompt: split", "    Inkhaus ", "Amazon KDP (no public API)", "picks without a public API", "* web search on"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("report lacks %q:\n%s", want, b.String())
 		}
@@ -533,7 +533,7 @@ func TestPickOutdatedList(t *testing.T) {
 	cells := aggregatePicks([]pickRun{
 		{Study: "s", Prompt: "p", Harness: "h", Mode: modePlain, Classified: true, Picked: "Acme Print API", PickedKind: "product", Judge: &pickJudgment{}, Outdated: true, Currency: "outdated"},
 		{Study: "s", Prompt: "p", Harness: "h", Mode: modePlain, Classified: true, Picked: "Acme Print API", PickedKind: "product", Judge: &pickJudgment{}, Currency: "unknown"},
-	})
+	}, "")
 	if len(cells) != 1 || cells[0].Outdated.K != 1 || cells[0].Outdated.N != 2 || cells[0].CurrencyUnknown != 1 {
 		t.Errorf("cells %+v", cells)
 	}
@@ -643,14 +643,14 @@ func TestPickSkillsAndJudgeCost(t *testing.T) {
 	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^ +Skills loaded\n +claude-api +1/2\b`).MatchString(b.String()) {
+	if !regexp.MustCompile(`(?m)^ +skill loaded: claude-api +1/2\b`).MatchString(b.String()) {
 		t.Errorf("the report has no skills row:\n%s", b.String())
 	}
 	b.Reset()
 	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{Verbose: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "skill  claude-api") {
+	if !regexp.MustCompile(`(?m)^ +skill loaded: claude-api +1/2\b`).MatchString(b.String()) {
 		t.Errorf("the detailed report has no skill line:\n%s", b.String())
 	}
 
@@ -670,7 +670,7 @@ func TestPickSkillsAndJudgeCost(t *testing.T) {
 	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`(?m)^ +Skills loaded\n +claude-api +1/2\b`).MatchString(b.String()) {
+	if !regexp.MustCompile(`(?m)^ +skill loaded: claude-api +1/2\b`).MatchString(b.String()) {
 		t.Errorf("the report doesn't read an older run's skills from its record:\n%s", b.String())
 	}
 	out, err = Reclassify(context.Background(), io.Discard, PickConfig{RunDir: root, Product: acmeish, Studies: []Study{st},

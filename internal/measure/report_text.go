@@ -153,19 +153,6 @@ func printSelection(w io.Writer, sr selectionReport) {
 	}
 }
 
-func pct(x float64) string { return fmt.Sprintf("%.0f%%", 100*x) }
-
-// rateText is "7/10  70% [40%, 89%]", or "2/3" below 5 runs: a pick study's share in report -v.
-func rateText(r rate) string {
-	if r.N == 0 {
-		return "no runs"
-	}
-	if r.TooFew {
-		return fmt.Sprintf("%d/%d", r.K, r.N)
-	}
-	return fmt.Sprintf("%d/%d  %s [%s, %s]", r.K, r.N, pct(r.Rate), pct(r.Lo), pct(r.Hi))
-}
-
 // costText is a run's spend: the total, and the agent's and the judge's when it judged.
 func costText(r *rec.Record) string {
 	agent, judge, unpriced := splitCost(r)

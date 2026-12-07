@@ -338,7 +338,7 @@ func RowNames(rows []NameRow, widths []int, ascii bool) []string {
 	for i, r := range rows {
 		as[i] = assertionReport{Kind: r.Kind, Description: r.Description, Name: r.Name, Source: r.Source}
 	}
-	return blockNames(as, widths, glyphsFor(ascii).ell)
+	return blockNames(as, widths, textfmt.For(ascii).Ellipsis)
 }
 
 // Width is s's display width in a terminal (emoji and wide characters take two columns).

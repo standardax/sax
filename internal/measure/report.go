@@ -199,7 +199,7 @@ func buildReport(runs []reportRun, picks []pickRun, groupBy string) report {
 	for _, k := range order {
 		rep.Groups = append(rep.Groups, byKey[k].finish())
 	}
-	rep.Picks = aggregatePicks(picks)
+	rep.Picks = aggregatePicks(picks, "")
 	return rep
 }
 

@@ -53,11 +53,7 @@ func printChecklist(w io.Writer, rep report, summaries map[string]string, o chec
 		if len(blocks) > 0 {
 			fmt.Fprintln(w)
 		}
-		if o.verbose {
-			printPicksDetail(w, rep.Picks)
-		} else {
-			printPickChecklist(w, rep.Picks, glyphsFor(o.plain))
-		}
+		printPickChecklist(w, rep.Picks, g, o.verbose)
 	}
 	if len(rep.Groups) == 0 && len(rep.Picks) == 0 {
 		fmt.Fprintln(w, "no runs found")
@@ -321,9 +317,7 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 	return strings.Join(parts, " "+g.Sep+" ")
 }
 
-// saxRevsLine is the revision of sax the block's runs were made with, "sax 1a2b3c4d", when every
-// run recorded the same one; "mixed sax revisions (k)" when they differ (runs that recorded none
-// count as one); "" when no run recorded one (runs made before sax recorded it).
+// saxRevsLine is the revision of sax the block's runs were made with (saxRevsText).
 func saxRevsLine(b []groupReport) string {
 	revs := map[string]bool{}
 	for _, gr := range b {
@@ -331,6 +325,14 @@ func saxRevsLine(b []groupReport) string {
 			revs[r] = true
 		}
 	}
+	return saxRevsText(revs)
+}
+
+// saxRevsText names the revisions of sax runs were made with ("" for runs that recorded none):
+// "sax 1a2b3c4d" when every run recorded the same one; "mixed sax revisions (k)" when they differ
+// (runs that recorded none count as one); "" when no run recorded one (runs made before sax
+// recorded it).
+func saxRevsText(revs map[string]bool) string {
 	switch {
 	case len(revs) > 1:
 		return fmt.Sprintf("mixed sax revisions (%d)", len(revs))
