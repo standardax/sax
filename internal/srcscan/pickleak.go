@@ -1,7 +1,9 @@
 package srcscan
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -176,13 +178,12 @@ func RepoLeaks(dir string, p Product) []string {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		info, err := d.Info()
-		if err == nil && info.Size() > repoScanMax {
+		b, err := readAtMost(path, repoScanMax)
+		switch {
+		case errors.Is(err, errTooBig):
 			out = append(out, fmt.Sprintf("file %s isn't checked: it's larger than 1 MiB", rel))
 			return nil
-		}
-		b, err := os.ReadFile(path)
-		if err != nil {
+		case err != nil:
 			out = append(out, fmt.Sprintf("file %s isn't checked: %v", rel, err))
 			return nil
 		}
@@ -196,4 +197,25 @@ func RepoLeaks(dir string, p Product) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// errTooBig is readAtMost's error for a file past its bound.
+var errTooBig = errors.New("too big")
+
+// readAtMost reads path whole when it holds at most max bytes, else errTooBig: never more than
+// max+1 bytes in memory, however the file grows.
+func readAtMost(path string, max int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, errTooBig
+	}
+	return b, nil
 }
