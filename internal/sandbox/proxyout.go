@@ -53,6 +53,7 @@ func cpOut(ctx context.Context, container, src string, read func(io.Reader) erro
 	cctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	cmd := exec.CommandContext(cctx, "docker", "cp", container+":"+src, "-")
+	ownGroup(cmd)
 	var se bytes.Buffer
 	cmd.Stderr = &se
 	stdout, err := cmd.StdoutPipe()

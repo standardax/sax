@@ -4,25 +4,89 @@
 package saxrev
 
 import (
+	"context"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
+	"time"
 )
 
 // module is sax's module path (saxmod.Module; a test keeps them equal).
 const module = "github.com/standardax/sax"
 
-// Devel is the revision of a sax built from a local copy: `go test`, `go run`, or a dependency
-// under a replace directive.
+// Devel is what the build info says of a sax built from a local copy (`go test`, `go run`, a
+// dependency under a replace directive): no revision. Rev resolves it further.
 const Devel = "devel"
 
-// Rev is this binary's sax revision; "" when it has no build info.
+// Unknown is Rev's answer when no revision could be found at all.
+const Unknown = "unknown"
+
+// Stamp, when set at link time (-ldflags "-X github.com/standardax/sax/internal/saxrev.Stamp=<rev>"),
+// is the revision, whatever the build info says.
+var Stamp string
+
+var (
+	once sync.Once
+	rev  string
+)
+
+// Rev is this binary's sax revision: Stamp when set; else the build info's (FromBuildInfo); and
+// when that has none (a local copy), the commit of the git checkout this package's source was
+// compiled from, cut to 8 characters, "+dirty" with uncommitted changes to tracked files. Unknown
+// when none of these works. Worked out once per process.
 func Rev() string {
-	bi, ok := debug.ReadBuildInfo()
-	if !ok {
+	once.Do(func() { rev = resolve() })
+	return rev
+}
+
+func resolve() string {
+	if Stamp != "" {
+		return Stamp
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		if r := FromBuildInfo(bi); r != "" && r != Devel {
+			return r
+		}
+	}
+	if _, file, _, ok := runtime.Caller(0); ok && filepath.IsAbs(file) {
+		if r := gitRev(filepath.Dir(file)); r != "" {
+			return r
+		}
+	}
+	return Unknown
+}
+
+// gitRev is the commit of the checkout holding dir, cut to 8 characters, with "+dirty" when
+// tracked files changed; "" when dir isn't in a checkout or git isn't there.
+func gitRev(dir string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "HEAD").Output()
+	r := strings.TrimSpace(string(out))
+	if err != nil || len(r) < 8 {
 		return ""
 	}
-	return FromBuildInfo(bi)
+	r = short(r)
+	if st, err := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "--untracked-files=no").Output(); err == nil && len(strings.TrimSpace(string(st))) > 0 {
+		r += "+dirty"
+	}
+	return r
+}
+
+// Label is a revision as a report's header shows it: "sax 1a2b3c4d", "sax (unknown revision)"
+// for Unknown or Devel, and "" for no revision at all (runs from before sax recorded one).
+func Label(rev string) string {
+	switch rev {
+	case "":
+		return ""
+	case Unknown, Devel:
+		return "sax (unknown revision)"
+	}
+	return "sax " + rev
 }
 
 // FromBuildInfo is the sax revision bi describes. When sax is the main module: its VCS revision

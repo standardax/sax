@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 )
 
@@ -52,11 +53,7 @@ func printChecklist(w io.Writer, rep report, summaries map[string]string, o chec
 		if len(blocks) > 0 {
 			fmt.Fprintln(w)
 		}
-		if o.verbose {
-			printPicksDetail(w, rep.Picks)
-		} else {
-			printPickChecklist(w, rep.Picks, glyphsFor(o.plain))
-		}
+		printPickChecklist(w, rep.Picks, g, o.verbose)
 	}
 	if len(rep.Groups) == 0 && len(rep.Picks) == 0 {
 		fmt.Fprintln(w, "no runs found")
@@ -134,29 +131,13 @@ func printCaseBlock(w io.Writer, b []groupReport, summary string, g textfmt.Glyp
 		say(w, l)
 	}
 	fmt.Fprintln(w)
-	t := table{head: [][]string{make([]string, len(b)), make([]string, len(b))}, maxCell: cellCap(len(b)), wrap: o.verbose}
+	t := table{head: harnessHeads(b, o.verbose), maxCell: cellCap(len(b)), wrap: o.verbose}
 	cols := make([]column, len(b))
-	names := modelLabels(b)
 	for i, gr := range b {
-		t.head[0][i] = harnessName(gr.Harness)
-		if len(gr.Models) > 0 {
-			var ms []string
-			for _, m := range gr.Models {
-				if o.verbose {
-					ms = append(ms, m) // the model's ID in full
-				} else {
-					ms = append(ms, names[m])
-				}
-			}
-			t.head[1][i] = "(" + strings.Join(ms, ", ") + ")"
-		}
 		cols[i] = column{head: []string{harnessName(gr.Harness)}, pass: gr.Pass, deciding: gr.Deciding, advising: gr.Advising, metrics: gr.Metrics, twice: gr.twice}
 		if len(gr.Wordings) > 1 {
 			cols[i].wordings = gr.Wordings
 		}
-	}
-	if strings.Join(t.head[1], "") == "" {
-		t.head = t.head[:1]
 	}
 	hidden := checkRows(&t, g, cols, o.verbose)
 	if o.verbose {
@@ -168,6 +149,31 @@ func printCaseBlock(w io.Writer, b []groupReport, summary string, g textfmt.Glyp
 	}
 	fmt.Fprintln(w)
 	textfmt.Footer(w, "Cost", costLine(b, g), "Sample", sampleLine(b, sel, g, o.verbose))
+}
+
+// harnessHeads are a block's column heads: each harness's name, and under it its models in
+// parentheses (their IDs in full in report -v), a line left out when no run recorded a model.
+func harnessHeads(b []groupReport, verbose bool) [][]string {
+	head := [][]string{make([]string, len(b)), make([]string, len(b))}
+	names := modelLabels(b)
+	for i, gr := range b {
+		head[0][i] = harnessName(gr.Harness)
+		if len(gr.Models) > 0 {
+			var ms []string
+			for _, m := range gr.Models {
+				if verbose {
+					ms = append(ms, m) // the model's ID in full
+				} else {
+					ms = append(ms, names[m])
+				}
+			}
+			head[1][i] = "(" + strings.Join(ms, ", ") + ")"
+		}
+	}
+	if strings.Join(head[1], "") == "" {
+		head = head[:1]
+	}
+	return head
 }
 
 // costLine is a block's spend: the total first, then each harness's agent and the judge, and the
@@ -295,6 +301,13 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 	if len(apart) > 0 {
 		parts = append(parts, "not counted: "+strings.Join(apart, "; "))
 	}
+	return strings.Join(append(parts, datesAndRevs(b)...), " "+g.Sep+" ")
+}
+
+// datesAndRevs are the end of a block's second line: the dates its runs started, and the suite's
+// and sax's revisions; each left out when no run recorded it.
+func datesAndRevs(b []groupReport) []string {
+	var parts []string
 	first, last := "", ""
 	for _, gr := range b {
 		if gr.first != "" && (first == "" || gr.first < first) {
@@ -317,12 +330,10 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 	if r := saxRevsLine(b); r != "" {
 		parts = append(parts, r)
 	}
-	return strings.Join(parts, " "+g.Sep+" ")
+	return parts
 }
 
-// saxRevsLine is the revision of sax the block's runs were made with, "sax 1a2b3c4d", when every
-// run recorded the same one; "mixed sax revisions (k)" when they differ (runs that recorded none
-// count as one); "" when no run recorded one (runs made before sax recorded it).
+// saxRevsLine is the revision of sax the block's runs were made with (saxRevsText).
 func saxRevsLine(b []groupReport) string {
 	revs := map[string]bool{}
 	for _, gr := range b {
@@ -330,13 +341,21 @@ func saxRevsLine(b []groupReport) string {
 			revs[r] = true
 		}
 	}
+	return saxRevsText(revs)
+}
+
+// saxRevsText names the revisions of sax runs were made with ("" for runs that recorded none):
+// "sax 1a2b3c4d" when every run recorded the same one; "mixed sax revisions (k)" when they differ
+// (runs that recorded none count as one); "" when no run recorded one (runs made before sax
+// recorded it).
+func saxRevsText(revs map[string]bool) string {
 	switch {
 	case len(revs) > 1:
 		return fmt.Sprintf("mixed sax revisions (%d)", len(revs))
 	case len(revs) == 1:
 		for r := range revs {
 			if r != "" {
-				return "sax " + r
+				return saxrev.Label(r)
 			}
 		}
 	}

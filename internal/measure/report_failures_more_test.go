@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -38,7 +37,7 @@ func writeFailRun(t *testing.T, d string, r rec.Record, v *verdict.Run) {
 func failuresText(t *testing.T, st store.Store, dirs []string, asJSON bool) string {
 	t.Helper()
 	var b bytes.Buffer
-	if err := RunFailures(context.Background(), &b, st, dirs, asJSON, nil); err != nil {
+	if err := RunFailures(context.Background(), &b, Suite{}, st, dirs, ReportOptions{JSON: asJSON}); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()
@@ -143,7 +142,7 @@ func TestFailuresTurnFileThroughStore(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "turns", "1-start.jsonl"), []byte("{}\n"), 0o644)
 	st := relocated{id: "remote/runs", dir: dir}
 	out := failuresText(t, st, []string{"remote/runs"}, false)
-	if !strings.Contains(out, path.Join("remote/runs/r", "turns", "1-start.jsonl")) {
+	if !strings.Contains(out, "Base:   remote/runs/\n") || !strings.Contains(out, "Files: r/{record.json, verdict.json, turns/1-start.jsonl}") {
 		t.Errorf("no turn file:\n%s", out)
 	}
 }

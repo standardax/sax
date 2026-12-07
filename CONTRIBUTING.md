@@ -1,7 +1,7 @@
 # Contributing to sax
 
-Thanks for helping. Read [ARCHITECTURE.md](ARCHITECTURE.md) first, then the part of
-[docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](SECURITY.md)
+Thanks for helping. Read [docs/architecture.md](docs/architecture.md) first, then the part of
+[docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](.github/SECURITY.md)
 says, never in a public issue.
 
 ## Set up
@@ -25,9 +25,13 @@ go vet ./...
 go test ./...         # offline: no Docker, no keys, no network
 ```
 
-`.github/workflows/ci.yml` runs these on every pull request and nightly, with `go vet -tags docker`, the race
-detector (`go test -race ./...`), govulncheck for both modules, the Modal backend's module's tests and actionlint over the workflows; its `docker`
-job builds every image and runs the Docker tests, and fails if one skips for a missing image.
+`.github/workflows/ci.yml` runs on every pull request, on main and nightly, in two tiers. The **fast** jobs (the
+`fast` check is the one a merge waits for; about two minutes) run gofmt, `go vet` with and without the docker tag,
+the API golden, actionlint, and `go test -short ./...` in parallel shards. A test may skip under `-short` only for
+waiting out real time, saying so in its skip; a test `docs/guarantees.md` names never does
+(`TestGuaranteeTestsDontSkipShort`). The **full** jobs run every test under the race detector, govulncheck for
+both modules and the Modal backend's module's tests, and build every image to run the Docker tests (failing if
+one skips for a missing image). They aren't required to merge, but a failure there is a bug to fix.
 
 The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each
 starts containers:
@@ -50,7 +54,7 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
 
 - **The internal packages never import `sax`.** `go list -deps ./internal/...` must not list
   `github.com/standardax/sax`. The I/O half writes `record.json`; the judging half reads it
-  ([ARCHITECTURE.md](ARCHITECTURE.md)).
+  ([docs/architecture.md](docs/architecture.md)).
 - **Every exported identifier has a doc comment** (`TestExportedIdentifiersDocumented`). A symbol's contract lives in
   its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
   place.
@@ -62,11 +66,11 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
   proxy, credentials, redaction or the sandbox's egress are security-sensitive: say so in the pull request.
 - **The docs are a router.** `TestDocs` checks every relative link and anchor, every API name they use, the commands
   they run, and the word budgets (1,300 for this repository's `README.md`, 1,500 for each section's `README.md`).
-  Update the docs and [ARCHITECTURE.md](ARCHITECTURE.md) in the same pull request as the behavior they describe.
+  Update the docs and [docs/architecture.md](docs/architecture.md) in the same pull request as the behavior they describe.
 - **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
   copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
   test at it with `SAX_PRIVATE_NAMES=<file>` in its CI; without the variable the test checks home folders only and
-  skips. The list's format is in `publishable_test.go`.
+  skips. The list's format is in `internal/repocheck/publishable_test.go`.
 - **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
   reported by `validate`, never silently skipped.
 
@@ -93,12 +97,33 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    (`images/secretscan`) and pushes every image in `PUSH_IMAGES` for linux/amd64 and linux/arm64 to
    `ghcr.io/standardax`. The images' tags are the Makefile's, which moved with their inputs (above), never the
    release's. A new package is made public once, by a person, in the organization's settings.
-3. Fixes go to the latest release only ([SECURITY.md](SECURITY.md)).
+3. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
 
-## Pull requests
+## Issues and pull requests
+
+Everything in this repository—issues, pull request descriptions, comments and commit messages—is written for a public
+open-source audience. Automated tests (`TestNoPrivateNames`, `TestNoProcessNotes`, `TestNoRealIDs`) check tracked
+files only, so apply the same boundary when writing on GitHub:
+
+- **Stand alone for an outside reader.** State the problem and the change in plain words. Do not link to or name
+  private repositories, internal issues, internal research notes, or private mirrors or exports.
+- **No internal environments or setups.** Do not name internal machines, worktrees, hosting accounts, private helper
+  scripts, or private CI or test configuration not tracked here. Report verification using this repository's own
+  commands (`gofmt`, `go vet`, `go test`).
+- **No internal process labels or review tool names.** Do not include plan numbers, phase numbers, internal note or
+  finding codes, review rounds, or internal review tool and persona names. Write design trade-offs and rejected
+  review suggestions by their technical substance (what was raised and why it was kept or changed), not which tool or
+  review pass raised them.
+- **No unpublished third-party results.** Do not include unpublished measurements, pick rates, or vendor-specific
+  findings from private runs. Use the made-up example vendors under `examples/` or describe behavior generically
+  (documenting a public API's standard protocol or error format is fine).
+- **No secrets, real run IDs, or local paths.** Never paste keys, tokens, real session or run UUIDs, or local
+  home-directory paths. Report vulnerabilities as [SECURITY.md](.github/SECURITY.md) says, never in a public issue or pull
+  request.
 
 Keep each pull request to one change. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`fix(proxy): …`, `feat: …`, `docs: …`). In the description, say what changed, how it's tested, and any change to
-the public API (`go doc -all .`) or `Main`'s flags. CI also checks that the public API is the one recorded
+(`fix(proxy): …`, `feat: …`, `docs: …`). In the description, explain why the change is needed, what changed, how it's
+tested, any change to the public API (`go doc -all .`) or `Main`'s flags, and whether it touches security-sensitive
+paths (the proxy, credentials, redaction, or sandbox egress). CI also checks that the public API is the one recorded
 (`testdata/cli-golden/api.txt`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
 -update` rewrites it once a change is intended).

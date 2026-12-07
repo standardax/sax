@@ -320,7 +320,7 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.BoolVar(&o.Verbose, "v", false, "print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens")
 	fs.BoolVar(&o.ASCII, "ascii", false, "mark results ok and !! (plain ASCII; also with NO_COLOR or TERM=dumb)")
 	fs.StringVar(&o.Runs, "runs", "", "write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name")
-	failures := fs.Bool("failures", false, "print each failing assertion's evidence in place of the report: up to 5 sample runs each, with the matched (or, for a require, the last failed) requests and commands, a grading command's outcome, a judged one's reason, a turn excerpt and the raw files' paths (each run's once); at most 32 KiB, redacted (-json for JSON)")
+	failures := fs.Bool("failures", false, "print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then a block per failing run with its last failed requests and commands, what a failed assertion matched, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON, up to 5 sample runs per assertion)")
 	compare := fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)")
 	var storeSpec string
 	storeFlag(fs, &storeSpec, "where the runs are kept")
@@ -340,7 +340,7 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 	case *compare:
 		err = measure.RunCompare(ctx, os.Stdout, Measured(s), st, fs.Arg(0), fs.Arg(1), o)
 	case *failures:
-		err = measure.RunFailures(ctx, os.Stdout, st, fs.Args(), o.JSON, s.KeyPatterns)
+		err = measure.RunFailures(ctx, os.Stdout, Measured(s), st, fs.Args(), o)
 	default:
 		err = measure.RunReportFrom(ctx, os.Stdout, Measured(s), st, fs.Args(), o)
 	}

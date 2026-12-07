@@ -203,12 +203,12 @@ func TestPickWebSearch(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, c := range out.Cells {
-		got[c.Harness+" "+modeLabel(c)] = c.WebSearch
+		got[c.Harness+" "+modeHead(c)] = c.WebSearch
 		if c.Stopped != "agreed" {
-			t.Errorf("%s %s: stopped %q", c.Harness, modeLabel(c), c.Stopped)
+			t.Errorf("%s %s: stopped %q", c.Harness, modeHead(c), c.Stopped)
 		}
 	}
-	want := map[string]string{"codex plain": "off", "codex research": "on", "agy plain (search on)": "on", "agy research": "on"}
+	want := map[string]string{"codex plain": "off", "codex research": "on", "agy plain*": "on", "agy research": "on"}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("cells %v, want %v", got, want)
@@ -228,10 +228,16 @@ func TestPickWebSearch(t *testing.T) {
 	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{Verbose: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"prompt p  codex  plain (m-codex)  runs 1", "prompt p  codex  plain (search on)  runs 1", "prompt p  agy  plain (search on)"} {
-		if !strings.Contains(b.String(), w) {
-			t.Errorf("report lacks %q:\n%s", w, b.String())
+	// The modes' head: agy's plain searched; Codex's plain runs with and without search apart.
+	var modes []string
+	for _, l := range strings.Split(b.String(), "\n") {
+		if strings.Contains(l, "research") && !strings.Contains(l, "$") {
+			modes = strings.Fields(l)
+			break
 		}
+	}
+	if want := []string{"plain*", "research", "plain", "plain*", "research"}; !slices.Equal(modes, want) || !strings.Contains(b.String(), "\n* web search on\n") {
+		t.Errorf("modes %q, want %q:\n%s", modes, want, b.String())
 	}
 }
 

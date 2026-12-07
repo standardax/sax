@@ -28,9 +28,6 @@ func TestWilson(t *testing.T) {
 	if r := rateOf(3, 5); r.TooFew {
 		t.Errorf("5 runs are enough to say: %+v", r)
 	}
-	if got := rateText(rateOf(2, 3)); got != "2/3" { // the group's header says too few, once
-		t.Errorf("rateText: %q", got)
-	}
 }
 
 func TestSummarize(t *testing.T) {

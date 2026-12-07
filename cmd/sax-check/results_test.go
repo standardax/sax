@@ -59,7 +59,7 @@ func counts(c CheckResult) []string {
 	return out
 }
 
-// pgProbe is a probe report shaped like PostGrid's: the API refuses Python-urllib's default
+// pgProbe is a probe report shaped like a real vendor's we saw: the API refuses Python-urllib's default
 // user agent with a 403 where the probe's own gets a 401.
 func pgProbe() *probe.Report {
 	const api = "https://api.crawlkit.example/v2/scrape"
@@ -392,7 +392,7 @@ func pickRunOf(i int, kind string) results.Run {
 // host and path, a client whose default user agent the probe saw refused, and the same status.
 func TestLikelyCause(t *testing.T) {
 	if c := checkOf(t, pgReport(t, pgPacks()), checkcatalog.AuthErrorClarity); c.Cause != checkcatalog.DefaultClientUA {
-		t.Errorf("the PostGrid shape: no link: %+v", c)
+		t.Errorf("the blocked-client shape: no link: %+v", c)
 	}
 	for name, change := range map[string]func(p *Pack){
 		"another client":  func(p *Pack) { p.First[0].Client = "node" },
@@ -492,7 +492,7 @@ func TestReportWidth(t *testing.T) {
 	} {
 		rep := pgReport(t, packs)
 		rep.Harnesses = cols
-		rep.RunDir = "/Users/someone/a/very/long/folder/name/that/goes/on/and/on/past/the/line/width/sax-check-crawlkit-20261207-120000"
+		rep.RunDir = "/home/someone/a/very/long/folder/name/that/goes/on/and/on/past/the/line/width/sax-check-crawlkit-20261207-120000"
 		for _, plain := range []bool{false, true} {
 			for _, verbose := range []bool{false, true} {
 				var b bytes.Buffer

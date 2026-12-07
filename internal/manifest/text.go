@@ -22,7 +22,7 @@ const (
 	sharedLabelWidth = 18
 )
 
-// dash separates a title's parts: "manifest — Exa", "use/a — Does a".
+// dash separates a title's parts: "manifest — Acme Notes", "use/a — Does a".
 func dash(g textfmt.Glyphs) string {
 	if g.Plain {
 		return "-"
@@ -175,8 +175,8 @@ func headMeta(m Manifest) []string {
 	} else {
 		meta = append(meta, "not accepted")
 	}
-	if rev := saxrev.Rev(); rev != "" {
-		meta = append(meta, "sax "+rev)
+	if l := saxrev.Label(saxrev.Rev()); l != "" {
+		meta = append(meta, l)
 	}
 	return meta
 }

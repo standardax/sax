@@ -44,18 +44,6 @@ func JudgedTag() string { return "(" + TagJudged + ")" }
 // passed, ❌ one any failed. report -v prints the same blocks with each row's description, every
 // metric's spread and the cost and tokens.
 
-// glyphs are the pick checklist's marks: Unicode, or ASCII for a plain terminal.
-type glyphs struct {
-	yes, no, none, dot, dash, ell, arrow string
-}
-
-func glyphsFor(ascii bool) glyphs {
-	if ascii {
-		return glyphs{yes: "[x]", no: "[ ]", none: "-", dot: "|", dash: "-", ell: "...", arrow: "->"}
-	}
-	return glyphs{yes: "✅", no: "❌", none: "—", dot: "·", dash: "–", ell: "…", arrow: "→"}
-}
-
 // PlainTerminal is whether the environment asks for plain text: NO_COLOR set, or TERM=dumb.
 func PlainTerminal() bool { return textfmt.Plain() }
 
@@ -658,26 +646,6 @@ func metricRows(t *table, g textfmt.Glyphs, cols []column, verbose bool) {
 			r.after = append(r.after, indented("recorded twice in "+strings.Join(twice, ", ")+"; the first value counts", "    ")...)
 		}
 	}
-}
-
-// sampleNote is a pick study's note on its sample: fewest is the fewest classified answers in a
-// cell, most the most.
-func sampleNote(fewest, most int, per string) string {
-	runs := fmt.Sprintf("%d runs per %s", fewest, per)
-	if fewest != most {
-		runs = fmt.Sprintf("%d to %d complete runs per %s", fewest, most, per)
-	} else if fewest == 1 {
-		runs = "1 run per " + per
-	}
-	few := "rates below 5 runs are shown as counts only"
-	interval := "Passed shows the pass rate and its 95% interval (Wilson)"
-	switch {
-	case most < tooFewRuns:
-		return "Sample: " + runs + "; " + few + "."
-	case fewest < tooFewRuns:
-		return "Sample: " + runs + "; " + few + "; from 5, " + interval + "."
-	}
-	return "Sample: " + runs + "; " + interval + "."
 }
 
 // lineWidth is where the checklist's prose lines (headings, notes) wrap.

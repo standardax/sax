@@ -137,7 +137,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			}
 		}
 	}
-	out.Cells = aggregatePicks(runs)
+	out.Cells = aggregatePicks(runs, o.Product.Name)
 	keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
 	if unpriced != "" {
@@ -164,7 +164,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 // which classifying adds to without changing old's).
 func reclassified(old pickRun) pickRun {
 	return pickRun{Dir: old.Dir, Study: old.Study, Segment: old.Segment, Prompt: old.Prompt, Harness: old.Harness,
-		Model: old.Model, Mode: old.Mode, Run: old.Run, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer,
+		Model: old.Model, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer,
 		Skills: old.Skills, AgentUSD: agentSpend(old.AgentUSD, old.JudgeUSD, old.CostUSD), Unpriced: old.Unpriced,
 		Tokens: old.Tokens, JudgeUsage: old.JudgeUsage.Clone()}
 }
@@ -225,7 +225,7 @@ func readPickRuns(dir string) ([]pickRun, error) {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 		r.Dir = filepath.Dir(p)
-		backfillSkills(&r, func() ([]byte, error) { return os.ReadFile(filepath.Join(r.Dir, "record.json")) })
+		backfillFromRecord(&r, func() ([]byte, error) { return os.ReadFile(filepath.Join(r.Dir, "record.json")) })
 		out = append(out, r)
 	}
 	return out, nil

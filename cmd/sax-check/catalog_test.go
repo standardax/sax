@@ -286,3 +286,26 @@ func TestCheckIDsAreCatalogConstants(t *testing.T) {
 		}
 	}
 }
+
+// A stage with no rows writes "findings": [], and a report with no stages "stages": [], never
+// null; an older report.json's null still reads.
+func TestEmptyListsMarshalAsArrays(t *testing.T) {
+	raw, err := json.Marshal(Report{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"stages":[]`) {
+		t.Errorf("an empty report: %s", raw)
+	}
+	raw, err = json.Marshal(&Report{Stages: []Stage{{Name: "Run"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"findings":[]`) {
+		t.Errorf("an empty stage: %s", raw)
+	}
+	var old Report
+	if err := json.Unmarshal([]byte(`{"stages":[{"name":"Run","summary":"Not tested","findings":null}]}`), &old); err != nil || len(old.Stages) != 1 || old.Stages[0].Findings != nil {
+		t.Errorf("an old report.json: %v %+v", err, old)
+	}
+}

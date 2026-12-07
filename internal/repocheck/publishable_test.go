@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"bufio"
@@ -126,6 +126,7 @@ func maskName(s string) string {
 // private names come from the file SAX_PRIVATE_NAMES names; without it only home folders are
 // checked, and the test skips.
 func TestNoPrivateNames(t *testing.T) {
+	chdirRoot(t)
 	files := trackedFiles(t)
 	if len(files) < 100 {
 		t.Fatalf("only %d files found", len(files))
@@ -145,7 +146,7 @@ func TestNoPrivateNames(t *testing.T) {
 			t.Fatalf("%s names a file with no names in it", privateNamesEnv)
 		}
 	}
-	for _, f := range privateNameFindings(files, names, os.ReadFile, "publishable_test.go") {
+	for _, f := range privateNameFindings(files, names, os.ReadFile, "internal/repocheck/publishable_test.go") {
 		t.Error(f)
 	}
 	if len(names) == 0 {
@@ -261,7 +262,8 @@ func processNoteFindings(files []string, read func(string) ([]byte, error), self
 // No tracked file holds a review code, a pull request reference or a numbered plan, and none is
 // named after a review round.
 func TestNoProcessNotes(t *testing.T) {
-	for _, f := range processNoteFindings(trackedFiles(t), os.ReadFile, "publishable_test.go") {
+	chdirRoot(t)
+	for _, f := range processNoteFindings(trackedFiles(t), os.ReadFile, "internal/repocheck/publishable_test.go") {
 		t.Error(f)
 	}
 }
@@ -341,7 +343,8 @@ func realIDFindings(files []string, read func(string) ([]byte, error), self stri
 
 // No tracked file holds an ID that looks like it came from a real run.
 func TestNoRealIDs(t *testing.T) {
-	for _, f := range realIDFindings(trackedFiles(t), os.ReadFile, "publishable_test.go") {
+	chdirRoot(t)
+	for _, f := range realIDFindings(trackedFiles(t), os.ReadFile, "internal/repocheck/publishable_test.go") {
 		t.Error(f)
 	}
 }

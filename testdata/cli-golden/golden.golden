@@ -1150,14 +1150,27 @@ Total: 2 groups | 8 runs | 4/8 passed | $0.00
 === golden: report -failures $TMP/runs/fail
 --- exit 0
 --- stdout
-1 runs read, 1 failed
+golden/fail - Failures
+1 run read | 1 run failed requirements | DATE | suite rev case 5aa41d8e | sax REV
 
-golden/fail · POST to api.golden.example/widgets · requirement · failed in 1 of 1 runs
-  asserts: a POST to api.golden.example/widgets, returning 2xx, happened
-  run $TMP/runs/fail (claude-code, wording plain)
-    files: $TMP/runs/fail/record.json, $TMP/runs/fail/verdict.json
-    turn start, reply: done start
-    turn start, transcript: $TMP/runs/fail/turns/1-start.jsonl
+                                      Claude Code
+                                      (Sonnet 5.5)
+Passed                                !! 0/1
+
+Failed requirements (decide pass/fail)
+  POST to api.golden.example/widgets  !! 0/1
+
+Evidence by run
+
+  fail | claude-code | claude-sonnet-5-5 | wording: plain | !! failed 1 requirement
+    Failed reqs:  POST to api.golden.example/widgets
+    Reply (turn start):
+      done start
+    Files: fail/{record.json, verdict.json, turns/1-start.jsonl}
+
+Base:   $TMP/runs/
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
+Sample: 1 run (1 complete, 0 errors) | rules: -v | raw JSON: -json
 --- stderr
 === golden: report -compare $TMP/sel $TMP/rep
 --- exit 0

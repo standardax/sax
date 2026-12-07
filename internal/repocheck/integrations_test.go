@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"os/exec"
@@ -14,6 +14,7 @@ func TestCoreLinksNoIntegration(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs go list")
 	}
+	chdirRoot(t)
 	out, err := exec.Command("go", "list", "-deps", ".", "./results", "./checks", "./saxtest", "./internal/runner").CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v\n%s", err, out)

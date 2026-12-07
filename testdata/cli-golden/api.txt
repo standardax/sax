@@ -2396,7 +2396,8 @@ func (t *T) Metric(name string, v any)
     a string, a Val or an Assertion (1 when it holds). sax report summarizes
     numbers (mean, median, min, max), bools as a rate and strings as categories
     (t.Metric("shipping level", "GROUND_HD"): counts and shares). Metrics never
-    affect the verdict.
+    affect the verdict. Record each name once per run: the report counts a
+    name's first value, and a second gets the run a note.
 
 func (t *T) Never(a Assertion)
     Never records a constraint: the run fails if a holds. Validation proves it

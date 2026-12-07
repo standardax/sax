@@ -309,6 +309,9 @@ func TestProxyOutCutShortIsNoFile(t *testing.T) {
 // slow remote daemon, killed) fails, leaves no requests.jsonl, and ReadProxyFile afterwards says
 // the file wasn't saved rather than that the proxy never wrote it.
 func TestStopStalledCopyIsAnError(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: waits out the copy's idle limit; the full job runs it")
+	}
 	dir := t.TempDir()
 	part := filepath.Join(dir, "part.tar")
 	full := bigOutTar(t, 1_000_000)
@@ -390,6 +393,9 @@ func TestBuildsStayOutOfRunFolders(t *testing.T) {
 // An offline command that finishes just inside its timeout still has its writable mounts copied
 // back: the copy has its own time.
 func TestOfflineCopyBackOutsideTheTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: waits out a real timeout; the full job runs it")
+	}
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out.tar")
 	writeTar(t, out, "out/", "")

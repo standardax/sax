@@ -180,7 +180,7 @@ func loadRunsFrom(ctx context.Context, st store.Store, dirs []string, labels map
 				}
 				pr.Dir = shown
 				if has[d]["record.json"] {
-					backfillSkills(&pr, func() ([]byte, error) { return st.ReadFile(ctx, d, "record.json") })
+					backfillFromRecord(&pr, func() ([]byte, error) { return st.ReadFile(ctx, d, "record.json") })
 				}
 				picks = append(picks, pr)
 				continue

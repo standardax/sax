@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"os/exec"
@@ -12,6 +12,7 @@ import (
 // results, which reads a run folder, links only the run folder's types (rec, verdict and
 // runfiles, leaves that link nothing else of sax) whatever sax's implementation needs.
 func TestPublicPackagesImportNoInternals(t *testing.T) {
+	chdirRoot(t)
 	const module = "github.com/standardax/sax"
 	list := func(args ...string) []string {
 		t.Helper()

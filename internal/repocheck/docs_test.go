@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"go/ast"
@@ -21,7 +21,8 @@ import (
 // tests keep them true to the code: links resolve, the API names they use exist, every guarantee
 // names a test that exists, and every example is a validated suite.
 
-// docFiles are the Markdown files the docs checks read, slash-separated from the module's root.
+// docFiles are the Markdown files the docs checks read, slash-separated from the module's root:
+// the root's, docs/, skills/ and examples/, and .github/SECURITY.md, which GitHub shows from there.
 func docFiles(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -45,7 +46,7 @@ func docFiles(t *testing.T) []string {
 			t.Fatal(err)
 		}
 	}
-	return out
+	return append(out, ".github/SECURITY.md")
 }
 
 // exportedNames are a package directory's exported top-level names, and every exported method
@@ -160,6 +161,7 @@ func stdPackages(t *testing.T) []string {
 // every "go run ./cmd/<suite> <command>" is one of Main's commands, and the routers keep to their
 // word budgets.
 func TestDocs(t *testing.T) {
+	chdirRoot(t)
 	saxTop, saxMembers := exportedNames(t, ".")
 	pkgTop := map[string]map[string]bool{"sax": saxTop}
 	for _, p := range []string{"saxtest", "checks", "results"} {
@@ -252,7 +254,7 @@ func TestDocs(t *testing.T) {
 			budget = 1500
 		}
 		if n := len(wordRE.FindAllString(text, -1)); budget > 0 && n > budget {
-			t.Errorf("%s has %d words, over its budget of %d (docs_test.go): move detail into a topic file", name, n, budget)
+			t.Errorf("%s has %d words, over its budget of %d (internal/repocheck/docs_test.go): move detail into a topic file", name, n, budget)
 		}
 	}
 }
@@ -289,6 +291,7 @@ func testNames(t *testing.T) map[string]bool {
 // TestGuaranteesNameRealTests: every promise in docs/guarantees.md (a list item) names at least
 // one test, and every test it names exists.
 func TestGuaranteesNameRealTests(t *testing.T) {
+	chdirRoot(t)
 	b, err := os.ReadFile("docs/guarantees.md")
 	if err != nil {
 		t.Fatal(err)
@@ -310,6 +313,52 @@ func TestGuaranteesNameRealTests(t *testing.T) {
 		if !tests[m[1]] {
 			t.Errorf("guarantees.md names %s, which no test file declares", m[1])
 		}
+	}
+}
+
+// A promise's test runs in the required fast CI job (go test -short): no test docs/guarantees.md
+// names skips under testing.Short().
+func TestGuaranteeTestsDontSkipShort(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("docs/guarantees.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile("`(Test[A-Za-z0-9_]+)`").FindAllStringSubmatch(string(b), -1) {
+		named[m[1]] = true
+	}
+	fn := regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+	n := 0
+	err = filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		s := string(src)
+		locs := fn.FindAllStringSubmatchIndex(s, -1)
+		for _, l := range locs {
+			end := len(s)
+			if i := strings.Index(s[l[0]:], "\n}\n"); i >= 0 {
+				end = l[0] + i // the function's closing brace
+			}
+			if name := s[l[2]:l[3]]; strings.Contains(s[l[0]:end], "if testing.Short() {") {
+				n++
+				if named[name] {
+					t.Errorf("%s: %s skips under -short, but docs/guarantees.md names it: it must run in the fast job", p, name)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Error("no test asks testing.Short(): is the pattern right?")
 	}
 }
 
@@ -345,6 +394,7 @@ func TestListItems(t *testing.T) {
 // TestExamplesValidate: every example is a suite whose own tests validate it offline
 // (saxtest.Validate) and pin its manifest, so go test ./... compiles and validates each.
 func TestExamplesValidate(t *testing.T) {
+	chdirRoot(t)
 	dirs, err := os.ReadDir("examples")
 	if err != nil {
 		t.Fatal(err)

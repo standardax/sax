@@ -65,6 +65,15 @@ type Stage struct {
 	Findings []Finding `json:"findings"`
 }
 
+// MarshalJSON writes no findings as [], never null (decoding takes either).
+func (s Stage) MarshalJSON() ([]byte, error) {
+	type plain Stage
+	if s.Findings == nil {
+		s.Findings = []Finding{}
+	}
+	return json.Marshal(plain(s))
+}
+
 // Report is sax-check's output.
 type Report struct {
 	Product  string        `json:"product"`
@@ -87,6 +96,15 @@ type Report struct {
 	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
 	// reports from before it.
 	SaxRev string `json:"sax_rev,omitempty"`
+}
+
+// MarshalJSON writes no stages as [], never null (decoding takes either).
+func (r Report) MarshalJSON() ([]byte, error) {
+	type plain Report
+	if r.Stages == nil {
+		r.Stages = []Stage{}
+	}
+	return json.Marshal(plain(r))
 }
 
 // RunCount is how many runs of a task (or the pick study) each harness made.

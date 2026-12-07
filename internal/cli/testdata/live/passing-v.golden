@@ -1,0 +1,99 @@
+validate -live — Acme Search
+3 cases · reference scripts · judge: claude-opus-5-5 · 2026-12-07 · suite rev 67011b28 ·
+  sax 1a2b3c4d
+
+                                             Result     Requirements   Checks (AI)   Requests
+Verified                                     ✅ 3/3     ✅ 24/24       ✅ 3/3        9
+  use/search-contents                        ✅ 1/1     ✅ 9/9         ✅ 1/1        3
+  use/answer                                 ✅ 1/1     ✅ 8/8         ✅ 1/1        3
+  use/similar                                ✅ 1/1     ✅ 7/7         ✅ 1/1        3
+
+Verified — use/search-contents
+
+Requirements (decide pass/fail)                  Reference
+  POST to api.acmesearch.example/search, step a  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened
+  POST to api.acmesearch.example/search, step b  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened
+  POST to api.acmesearch.example/search, step c  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened
+  POST to api.acmesearch.example/search, step d  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened
+  POST to api.acmesearch.example/search, step e  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened
+  POST to api.acmesearch.example/search, step f  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened
+  POST to api.acmesearch.example/search, step g  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step g, happened
+  POST to api.acmesearch.example/search, step h  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step h, happened
+  no paid workflow                               ✅ 1/1
+    asserts never: a request blocked by the guard "paid workflows" happened
+
+Checks (advisory)                                Reference
+  pages are similar to the post (AI)             ✅ 1/1
+    asserts: The saved pages are about the asked topic.
+    judge: All five saved pages are about the asked topic, judging by their titles and URLs.
+    evidence: "url": "https://docs.acmenotes.example/tutorial"
+
+Verified — use/answer
+
+Requirements (decide pass/fail)                  Reference
+  POST to api.acmesearch.example/search, step a  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened
+  POST to api.acmesearch.example/search, step b  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened
+  POST to api.acmesearch.example/search, step c  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened
+  POST to api.acmesearch.example/search, step d  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened
+  POST to api.acmesearch.example/search, step e  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened
+  POST to api.acmesearch.example/search, step f  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened
+  POST to api.acmesearch.example/search, step g  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step g, happened
+  no paid workflow                               ✅ 1/1
+    asserts never: a request blocked by the guard "paid workflows" happened
+
+Checks (advisory)                                Reference
+  pages are similar to the post (AI)             ✅ 1/1
+    asserts: The saved pages are about the asked topic.
+    judge: All five saved pages are about the asked topic, judging by their titles and URLs.
+    evidence: "url": "https://docs.acmenotes.example/tutorial"
+
+Verified — use/similar
+
+Requirements (decide pass/fail)                  Reference
+  POST to api.acmesearch.example/search, step a  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened
+  POST to api.acmesearch.example/search, step b  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened
+  POST to api.acmesearch.example/search, step c  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened
+  POST to api.acmesearch.example/search, step d  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened
+  POST to api.acmesearch.example/search, step e  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened
+  POST to api.acmesearch.example/search, step f  ✅ 1/1
+    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened
+  no paid workflow                               ✅ 1/1
+    asserts never: a request blocked by the guard "paid workflows" happened
+
+Checks (advisory)                                Reference
+  pages are similar to the post (AI)             ✅ 1/1
+    asserts: The saved pages are about the asked topic.
+    judge: All five saved pages are about the asked topic, judging by their titles and URLs.
+    evidence: "url": "https://docs.acmenotes.example/tutorial"
+
+Sandbox notes
+  · the agent's storage isn't capped at 32768 MiB: this sandbox backend or the Docker daemon's
+    storage driver doesn't apply the limit (its container has 228996 MiB), so the agent could fill
+    the daemon's disk
+  · snapshots: 17 binary or oversized files weren't redacted — use/search-contents
+  · the sandbox's clock couldn't be read precisely (no reading under a second): the proxy's and MCP
+    tool calls' times aren't corrected for its skew — use/answer, use/similar
+  · snapshots: 14 binary or oversized files weren't redacted — use/answer
+
+Cost:   $0.06 judge (claude-opus-5-5, 3 calls · 8,845 in · 1,164 out) · $0.00 agent
+Sample: 3 reference runs
