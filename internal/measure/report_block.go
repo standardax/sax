@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 )
 
@@ -336,7 +337,7 @@ func saxRevsLine(b []groupReport) string {
 	case len(revs) == 1:
 		for r := range revs {
 			if r != "" {
-				return "sax " + r
+				return saxrev.Label(r)
 			}
 		}
 	}

@@ -20,7 +20,7 @@ import (
 // saxRevRE, sax's own revision there.
 var (
 	revRE    = regexp.MustCompile(`suite rev [0-9a-f]+(-dirty)?`)
-	saxRevRE = regexp.MustCompile(`\bsax (devel|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`)
+	saxRevRE = regexp.MustCompile(`\bsax (\(unknown revision\)|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`)
 )
 
 func summaryOf(t *testing.T, s *Suite, o ManifestOptions) string {

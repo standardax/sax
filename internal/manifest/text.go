@@ -175,8 +175,8 @@ func headMeta(m Manifest) []string {
 	} else {
 		meta = append(meta, "not accepted")
 	}
-	if rev := saxrev.Rev(); rev != "" {
-		meta = append(meta, "sax "+rev)
+	if l := saxrev.Label(saxrev.Rev()); l != "" {
+		meta = append(meta, l)
 	}
 	return meta
 }
