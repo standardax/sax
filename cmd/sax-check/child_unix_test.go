@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/signal"
@@ -314,5 +315,107 @@ func TestInterruptedGate(t *testing.T) {
 	cancel2()
 	if code := run(ctx2, []string{"-config", examplePath, "-run-dir", t.TempDir(), "-static-only"}, io.Discard, io.Discard); code != 1 {
 		t.Errorf("-static-only interrupted: exit %d", code)
+	}
+}
+
+// -model reaches each run step for its own harness and the pick step as harness=model, and
+// -judge-model the pick step only.
+func TestModelFlagsReachTheSteps(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChild(t, scratch, 0)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true,
+		models: map[string]string{"claude-code": "claude-opus-5-5"}, judgeModel: "claude-sonnet-5-5"}
+	agentRuns(context.Background(), c, o, modeKeyless, newBuilder(c, modeKeyless), io.Discard)
+	got := stepArgs(t, scratch)
+	if len(got) != 3 {
+		t.Fatalf("%d steps: %v", len(got), got)
+	}
+	if !strings.Contains(got[0], "-harness claude-code") || !strings.Contains(got[0], "-model claude-opus-5-5") || strings.Contains(got[0], "-judge-model") {
+		t.Errorf("claude-code's run step: %s", got[0])
+	}
+	if strings.Contains(got[1], "-model") {
+		t.Errorf("codex's run step has a -model: %s", got[1])
+	}
+	if !strings.Contains(got[2], " pick ") || !strings.Contains(got[2], "-model claude-code=claude-opus-5-5") || !strings.Contains(got[2], "-judge-model claude-sonnet-5-5") {
+		t.Errorf("the pick step: %s", got[2])
+	}
+}
+
+// A failed env-precheck (here the proxy doesn't build) runs no step and is exit 1.
+func TestFailedGateExits1(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChild(t, scratch, 0)
+	old := gateProxy
+	gateProxy = func(context.Context, string) error {
+		return errors.New("exit status 1: No version is set for shim: go")
+	}
+	t.Cleanup(func() { gateProxy = old })
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if _, err := os.Stat(filepath.Join(scratch, "args")); err == nil {
+		t.Error("a step ran after the gate failed")
+	}
+	if !b.failed {
+		t.Error("not marked failed (exit 1)")
+	}
+	found := false
+	for _, g := range b.rep.Gate {
+		found = found || g.Name == "proxy build" && g.Status == "fail" && strings.Contains(g.Detail, "No version is set")
+	}
+	if !found {
+		t.Errorf("gate %+v", b.rep.Gate)
+	}
+}
+
+// A step whose every run ended incomplete is exit 1, with a warning saying why; per harness in
+// the pick step. One complete run among them is a result.
+func TestEveryRunIncompleteFails(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const why = "building sax-proxy for linux/arm64: exit status 1: No version is set for shim: go"
+	incomplete := `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"incomplete":"` + why + `"}`
+	complete := `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.1}`
+	pickRun := func(runDir, name, body string) string {
+		d := filepath.Join(runDir, modePick, "s", "p", "claude-code", "plain", name)
+		return `case "$*" in *" pick "*) mkdir -p '` + d + `' && printf '%s' '` + body + `' > '` + d + `/classification.json';; esac`
+	}
+	pickIncomplete := `{"schema_version":3,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","incomplete":"` + why + `"}`
+	for _, tc := range []struct {
+		name, do, want string
+	}{
+		{"task runs", writeRun("RUN", "r1", incomplete) + "\n" + writeRun("RUN", "r2", incomplete), "every keyless claude-code run (2 of 2) ended incomplete"},
+		{"one complete", writeRun("RUN", "r1", incomplete) + "\n" + writeRun("RUN", "r2", complete), ""},
+		{"pick runs", pickRun("RUN", "0", pickIncomplete), "every pick claude-code run (1 of 1) ended incomplete"},
+		{"pick runs unclassified", pickRun("RUN", "0", `{"schema_version":3,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","answer":"x","disagreements":["not classified: `+why+`"]}`),
+			"every pick claude-code run (1 of 1) ended incomplete"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scratch, runDir := t.TempDir(), t.TempDir()
+			fakeChildDoing(t, scratch, strings.ReplaceAll(tc.do, "RUN", runDir), 0)
+			o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
+			b := newBuilder(c, modeKeyless)
+			agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+			w := strings.Join(b.rep.Warnings, "\n")
+			if tc.want == "" {
+				if b.failed || strings.Contains(w, "incomplete") {
+					t.Errorf("failed %v, warnings %q", b.failed, w)
+				}
+				return
+			}
+			if !b.failed || !strings.Contains(w, tc.want) || !strings.Contains(w, "No version is set") {
+				t.Errorf("failed %v, warnings %q", b.failed, w)
+			}
+		})
 	}
 }

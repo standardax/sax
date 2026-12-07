@@ -37,7 +37,14 @@ type gateOptions struct {
 	accountless bool
 	keys        map[string]string // harness -> its key's variable, overriding the default
 	judgeKey    string
+	models      map[string]string // harness -> -model's, overriding sax.lock's and the default
+	judgeModel  string            // -judge-model, overriding sax.lock's and the default
+	// proxy builds the proxy the runs need, as a run builds it (nil: not checked).
+	proxy func(ctx context.Context) error
 }
+
+// proxyTimeout bounds the gate's build of the proxy (a hung go or module fetch fails the gate).
+const proxyTimeout = 5 * time.Minute
 
 // toolScript prints "missing:<tool>" for each tool the sandbox lacks.
 const toolScript = `for t in python3 node npm curl; do command -v "$t" >/dev/null 2>&1 || echo "missing:$t"; done; ` +
@@ -57,7 +64,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			continue
 		}
 		known[h] = true
-		model := lock.Harnesses[h].Model
+		model := cmp.Or(o.models[h], lock.Harnesses[h].Model)
 		keyEnv := harness.KeyEnv(h, model)
 		if v := o.keys[h]; v != "" {
 			keyEnv = v
@@ -78,16 +85,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		}
 	}
 	if o.pick {
-		// The classifier as the pick step resolves it: sax.lock's judge provider and model, else
-		// the provider's default model (Anthropic's: sax's default judge), and its key variable.
-		provider := cmp.Or(lock.Judge.Provider, llm.Anthropic)
-		cm := lock.Judge.Model
-		if cm == "" {
-			cm = llm.DefaultModel(provider)
-			if provider == llm.Anthropic {
-				cm = llm.DefaultJudgeModel
-			}
-		}
+		provider, cm := classifier(lock, o.judgeModel)
 		if _, ok := price.Default()[cm]; !ok {
 			add("pricing classifier", "fail", fmt.Sprintf("no price for the pick classifier's model %s: its spend couldn't be counted against the cap", cm))
 		}
@@ -177,8 +175,46 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			add("sandbox "+img, "pass", "python3 (with requests), node, npm and curl are there")
 		}
 	}
+	// The proxy, built as each run builds it: a broken go (a version manager's shim with no
+	// version set) fails here, not in every run.
+	if o.proxy != nil {
+		ctx, cancel := context.WithTimeout(ctx, proxyTimeout)
+		err := o.proxy(ctx)
+		cancel()
+		if err != nil {
+			add("proxy build", "fail", "couldn't build sax's proxy, which every run needs: "+firstLines(err.Error(), 3))
+		} else {
+			add("proxy build", "pass", "sax's proxy builds")
+		}
+	}
 	add("package registries", "pass", "checked by sax before each run's first turn (an unanswering registry makes the run incomplete, never the agent's fault)")
 	return gs
+}
+
+// classifier is the pick classifier's provider and model as the pick step resolves them:
+// sax.lock's judge provider (else Anthropic), and -judge-model, else sax.lock's judge model, else
+// the provider's default (Anthropic's: sax's default judge).
+func classifier(lock lockFile, judgeModel string) (provider, model string) {
+	provider = cmp.Or(lock.Judge.Provider, llm.Anthropic)
+	model = cmp.Or(judgeModel, lock.Judge.Model)
+	if model == "" {
+		model = llm.DefaultModel(provider)
+		if provider == llm.Anthropic {
+			model = llm.DefaultJudgeModel
+		}
+	}
+	return provider, model
+}
+
+// firstLines is s's first n non-empty lines, joined by " / ".
+func firstLines(s string, n int) string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" && len(out) < n {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, " / ")
 }
 
 // gateFailed reports whether any gate item failed.

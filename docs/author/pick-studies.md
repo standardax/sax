@@ -119,7 +119,10 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   pick counts as a choice) has at least 90% of the classified answers, with at least MinRuns of them classified
   ("agreed"), or at MaxRuns (default MinRuns).
 - **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
-  repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Each
+  repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
+  a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, at
+  the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
+  is what's left less it. With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
   classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
   sum, which counts toward the caps; a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from

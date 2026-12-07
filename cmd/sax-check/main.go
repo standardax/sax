@@ -4,15 +4,17 @@
 // study through sax's own run and pick machinery, and a report by stage (Find, Choose, Sign up,
 // Connect, Run) whose every row has a status and its evidence (docs/check/README.md).
 //
-//	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-json] [-v] [-run-dir dir]
+//	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-model m] [-json] [-v] [-run-dir dir]
 //
 // Exit codes: 0 done (findings are results, not failures); 2 a bad config or flag; 3 refused
-// because the estimate is over -max-usd (pass -yes or raise it); 1 anything else, a step that
-// failed or was interrupted included.
+// because the estimate is over -max-usd (pass -yes or raise it), or a step refused for cost; 1
+// anything else: env-precheck failed, a step failed or was interrupted, every run of a step ended
+// incomplete, or the probe couldn't reach the network.
 package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +26,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +40,10 @@ import (
 	_ "github.com/standardax/sax/integrations/onepassword"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
@@ -110,6 +116,8 @@ type options struct {
 	maxUSD                           float64
 	harnessKeys                      map[string]string // harness -> its key's variable
 	judgeKeyEnv, saxDir              string
+	models                           map[string]string // harness -> -model's
+	judgeModel                       string
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -134,6 +142,8 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (code
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var o options
+	var c *Config
+	var err error
 	fs := flag.NewFlagSet("sax-check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
@@ -156,6 +166,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
 	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY)")
 	fs.StringVar(&o.judgeKeyEnv, "judge-key-env", "", "the pick classifier's key variable (default ANTHROPIC_API_KEY)")
+	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
+	fs.StringVar(&o.judgeModel, "judge-model", "", "the pick classifier's model (default: sax.lock's judge model, else "+llm.DefaultJudgeModel+")")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
@@ -183,6 +195,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "-judge-key-env must be a variable name")
 		return 2
 	}
+	if o.models, err = checkModels(*model, o.harness, o.judgeModel); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
 	if o.rejudge && !o.reportOnly {
 		fmt.Fprintln(stderr, "-rejudge goes with -report")
 		return 2
@@ -198,7 +214,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if abs, err := filepath.Abs(o.config); err == nil {
 		o.config = abs
 	}
-	c, err := LoadConfig(o.config)
+	c, err = LoadConfig(o.config)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -238,7 +254,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		// 1. The static probe.
 		fmt.Fprintf(stderr, "sax-check: reading %s's public surfaces (1 request a second per host)…\n", c.Product)
 		// One client for the vendor and its peers: one request cap (300) over the whole probe.
-		pc := probe.New(probe.Options{})
+		pc := probe.New(probeOptions)
 		prep = probe.Run(ctx, pc, c.target())
 		if err := writeJSON(filepath.Join(o.runDir, "probe.json"), prep); err != nil {
 			fmt.Fprintln(stderr, err)
@@ -467,8 +483,19 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 	}
 	pick := !o.noPick && c.Pick != nil
+	// The module the runs build their proxy from, then the gate builds the proxy itself.
+	bctx, bcancel := context.WithTimeout(ctx, proxyTimeout)
+	buildDir, buildErr := buildModule(bctx, o.runDir, o.saxDir, cfgDir)
+	bcancel()
+	proxy := func(ctx context.Context) error {
+		if buildErr != nil {
+			return buildErr
+		}
+		return gateProxy(ctx, buildDir)
+	}
 	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
-		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, judgeKey: o.judgeKeyEnv})
+		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, judgeKey: o.judgeKeyEnv,
+		models: o.models, judgeModel: o.judgeModel, proxy: proxy})
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
 		// Interrupted during the gate (a canceled docker call fails it): not the environment's fault.
@@ -476,6 +503,8 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return 0
 	}
 	if gateFailed(gate) {
+		// No agent ran, though agent runs were asked for: exit 1 once the report is written.
+		b.failed = true
 		b.noAgents(checkcatalog.EnvPrecheck, "env-precheck failed", "env-precheck failed: no agent ran (see env-precheck above)")
 		return 0
 	}
@@ -488,10 +517,22 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		b.refused = true
 		return 0
 	}
-	est := c.estimate(harnesses, o.n, modes, pick)
-	fmt.Fprintf(stderr, "sax-check: estimate at most $%.2f (cap $%.2f)\n", est, o.maxUSD)
-	if est > o.maxUSD && !o.yes {
-		fmt.Fprintf(stderr, "refused: the estimate's most ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est, o.maxUSD)
+	// What runs already in -run-dir spent (a folder used before) isn't this invocation's, but what
+	// they cost a run is the estimate's history.
+	prior, walkErr := walkRuns(o.runDir)
+	before, err := spentOf(prior)
+	if walkErr != nil || err != nil {
+		b.failed = true
+		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, cmp.Or(walkErr, err))
+		fmt.Fprintln(stderr, "sax-check: "+msg)
+		b.rep.Warnings = append(b.rep.Warnings, msg)
+		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
+		return 0
+	}
+	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, readLock(cfgDir), o.judgeModel))
+	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; cap $%.2f)\n", est.total(), est.parts(), o.maxUSD)
+	if est.total() > o.maxUSD && !o.yes {
+		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.total(), o.maxUSD)
 		return 3
 	}
 	exe, err := childExe()
@@ -499,20 +540,9 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	buildDir, err := buildModule(ctx, o.runDir, o.saxDir, filepath.Dir(o.config))
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	// What runs already in -run-dir spent (a folder used before) isn't this invocation's.
-	before, err := spentIn(o.runDir)
-	if err != nil {
-		b.failed = true
-		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, err)
-		fmt.Fprintln(stderr, "sax-check: "+msg)
-		b.rep.Warnings = append(b.rep.Warnings, msg)
-		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
-		return 0
+	seen := map[string]bool{}
+	for _, r := range prior {
+		seen[r.Dir] = true
 	}
 	spent := 0.0
 	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
@@ -520,19 +550,20 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
 	}
-	child := func(m string, args ...string) {
+	// child runs one step; label names it in warnings ("keyless claude-code", "pick").
+	child := func(m, label string, args ...string) {
 		if ctx.Err() != nil && !stopped {
 			stopped, b.failed = true, true
 			warn("interrupted: no later step ran; the report covers what ran")
 		}
 		if stopped {
-			fmt.Fprintf(stderr, "sax-check: %s not run\n", m)
+			fmt.Fprintf(stderr, "sax-check: %s not run\n", label)
 			return
 		}
 		left := o.maxUSD - spent
 		left = math.Floor(left*100) / 100 // whole cents, never rounded up past -max-usd
 		if left <= 0 {
-			warn(fmt.Sprintf("-max-usd reached ($%.2f spent): %s not run", spent, m))
+			warn(fmt.Sprintf("-max-usd reached ($%.2f spent): %s not run", spent, label))
 			b.refused = true
 			return
 		}
@@ -545,73 +576,180 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		cmd.Stdout, cmd.Stderr = stderr, stderr
 		cmd.Env = childEnv(c)
 		err := cmd.Run()
-		if s, werr := spentIn(o.runDir); werr != nil {
+		rs, werr := walkRuns(o.runDir)
+		s, serr := spentOf(rs)
+		if werr == nil {
+			werr = serr
+		}
+		if werr != nil {
 			// What's spent is unknown: running on could spend past -max-usd.
 			stopped, b.failed = true, true
 			warn(fmt.Sprintf("can't read what the runs spent (%v): no later step ran", werr))
 		} else {
 			spent = s - before
 		}
-		var ee *exec.ExitError
-		switch {
-		case err == nil:
-		case ctx.Err() != nil:
-			// The next step reports the interruption.
-		case errors.As(err, &ee) && ee.ExitCode() == 2:
-			// Refused before any run started (sax said why above): nothing was spent.
-			warn(fmt.Sprintf("%s runs refused before running (see above); the report covers what ran", m))
-			b.refused = true
-		case errors.As(err, &ee) && ee.ExitCode() == 3:
-			warn(fmt.Sprintf("%s runs refused: their estimate was over what was left of -max-usd ($%.2f); the report covers what ran", m, left))
-			b.refused = true
-		case errors.As(err, &ee) && ee.ExitCode() == 1:
-			// A run not made, or a cap that stopped runs (failed runs exit 0): each folder is saved.
-			warn(fmt.Sprintf("%s runs failed (%v); the report covers what ran", m, err))
-			b.failed = true
-		default:
-			// Killed, crashed or never started: runs in flight saved nothing, so what they spent
-			// is unknown and running on could spend past -max-usd.
-			stopped, b.failed = true, true
-			warn(fmt.Sprintf("%s runs ended abnormally (%v): what runs in flight spent is unknown, so no later step ran; the report covers what ran", m, err))
+		if ctx.Err() == nil {
+			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
+			for _, msg := range allIncomplete(rs, seen, label, m == modePick) {
+				warn(msg)
+				b.failed = true
+			}
+		}
+		for _, r := range rs {
+			seen[r.Dir] = true
+		}
+		if ctx.Err() == nil {
+			msg, refused, failed, stop := stepExit(err, label, left)
+			if msg != "" {
+				warn(msg)
+			}
+			b.refused, b.failed, stopped = b.refused || refused, b.failed || failed, stopped || stop
 		}
 	}
 	for _, m := range modes {
 		for _, h := range harnesses {
-			args := []string{"run", "-label", "sax-check=" + m, "-n", strconv.Itoa(o.n), "-harness", h, "-run-dir", filepath.Join(o.runDir, m),
-				"-parallel", strconv.Itoa(max(o.parallel, 1))}
-			if v := o.harnessKeys[h]; v != "" {
-				args = append(args, "-harness-key-env", v)
-			}
-			if m == modeKeyless {
-				args = append(args, "-keyless")
-			}
-			if m == modeKeyed && o.live {
-				args = append(args, "-allow-live")
-			}
-			child(m, args...)
+			child(m, m+" "+h, runStepArgs(o, m, h)...)
 		}
 	}
 	if pick {
-		args := []string{"pick", "-harness", o.harness, "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
-		var hk []string
-		for _, h := range harnesses {
-			if v := o.harnessKeys[h]; v != "" {
-				hk = append(hk, h+"="+v)
-			}
-		}
-		if len(hk) > 0 {
-			args = append(args, "-harness-key-env", strings.Join(hk, ","))
-		}
-		if o.judgeKeyEnv != "" {
-			args = append(args, "-judge-key-env", o.judgeKeyEnv)
-		}
-		child(modePick, args...)
+		child(modePick, modePick, pickStepArgs(o, harnesses)...)
 	}
 	if ctx.Err() != nil && !stopped {
 		b.failed = true
 		warn("interrupted: the report covers what ran")
 	}
 	return 0
+}
+
+// stepExit reads a step's exit (its context not ended: the next step reports an interruption):
+// the warning, and whether the step was refused (exit 3 once the report is written), failed (exit
+// 1), or stops the steps after it.
+func stepExit(err error, label string, left float64) (msg string, refused, failed, stop bool) {
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return "", false, false, false
+	case errors.As(err, &ee) && ee.ExitCode() == 2:
+		// Refused before any run started (sax said why above): nothing was spent.
+		return fmt.Sprintf("%s runs refused before running (see above); the report covers what ran", label), true, false, false
+	case errors.As(err, &ee) && ee.ExitCode() == 3:
+		return fmt.Sprintf("%s runs refused: their estimate was over what was left of -max-usd ($%.2f); the report covers what ran", label, left), true, false, false
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		// A run not made, or a cap that stopped runs (failed runs exit 0): each folder is saved.
+		return fmt.Sprintf("%s runs failed (%v); the report covers what ran", label, err), false, true, false
+	}
+	// Killed, crashed or never started: runs in flight saved nothing, so what they spent is
+	// unknown and running on could spend past -max-usd.
+	return fmt.Sprintf("%s runs ended abnormally (%v): what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), false, true, true
+}
+
+// runStepArgs are a run step's arguments: mode m's tasks on harness h.
+func runStepArgs(o options, m, h string) []string {
+	args := []string{"run", "-label", "sax-check=" + m, "-n", strconv.Itoa(o.n), "-harness", h, "-run-dir", filepath.Join(o.runDir, m),
+		"-parallel", strconv.Itoa(max(o.parallel, 1))}
+	if v := o.harnessKeys[h]; v != "" {
+		args = append(args, "-harness-key-env", v)
+	}
+	if v := o.models[h]; v != "" {
+		args = append(args, "-model", v)
+	}
+	if m == modeKeyless {
+		args = append(args, "-keyless")
+	}
+	if m == modeKeyed && o.live {
+		args = append(args, "-allow-live")
+	}
+	return args
+}
+
+// pickStepArgs are the pick step's arguments: every harness, their keys' variables and models as
+// harness=value lists, and the classifier's.
+func pickStepArgs(o options, harnesses []string) []string {
+	args := []string{"pick", "-harness", o.harness, "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
+	var hk, hm []string
+	for _, h := range harnesses {
+		if v := o.harnessKeys[h]; v != "" {
+			hk = append(hk, h+"="+v)
+		}
+		if v := o.models[h]; v != "" {
+			hm = append(hm, h+"="+v)
+		}
+	}
+	if len(hk) > 0 {
+		args = append(args, "-harness-key-env", strings.Join(hk, ","))
+	}
+	if len(hm) > 0 {
+		args = append(args, "-model", strings.Join(hm, ","))
+	}
+	if o.judgeKeyEnv != "" {
+		args = append(args, "-judge-key-env", o.judgeKeyEnv)
+	}
+	if o.judgeModel != "" {
+		args = append(args, "-judge-model", o.judgeModel)
+	}
+	return args
+}
+
+// allIncomplete says, for a step's runs (those under runs not in seen), each harness whose every
+// run ended incomplete (or, a pick run, wasn't classified): none of them has a result. A task step is one harness; the pick step's
+// runs are grouped by harness.
+func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick bool) []string {
+	type tally struct {
+		n, incomplete int
+		why           string
+	}
+	var order []string
+	by := map[string]*tally{}
+	for _, r := range runs {
+		if seen[r.Dir] {
+			continue
+		}
+		h, why := "", ""
+		switch {
+		case pick && r.Classification != nil:
+			h, why = r.Classification.Harness, r.Classification.Incomplete
+			if why == "" && !r.Classification.Classified {
+				why = "the classifier gave no reading of the answer"
+				if len(r.Classification.Disagree) > 0 {
+					why += " (" + r.Classification.Disagree[0] + ")"
+				}
+			}
+		case !pick && r.Record != nil && r.Classification == nil:
+			why = r.Record.Incomplete
+		default:
+			continue
+		}
+		t := by[h]
+		if t == nil {
+			t = &tally{}
+			by[h] = t
+			order = append(order, h)
+		}
+		t.n++
+		if why != "" {
+			t.incomplete++
+			if t.why == "" {
+				t.why = why
+			}
+		}
+	}
+	var out []string
+	for _, h := range order {
+		t := by[h]
+		if t.incomplete < t.n {
+			continue
+		}
+		name := label
+		if h != "" {
+			name += " " + h
+		}
+		why := []rune(firstLines(t.why, 1))
+		if len(why) > 200 {
+			why = append(why[:200], '…')
+		}
+		out = append(out, fmt.Sprintf("every %s run (%d of %d) ended incomplete, so none has a result: %s", name, t.incomplete, t.n, string(why)))
+	}
+	return out
 }
 
 // checkFlags refuses flags that don't fit (exit 2): an empty or unknown -harness name, -report
@@ -642,6 +780,19 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	}
 	if o.maxUSD == 0 {
 		fmt.Fprintln(stderr, "sax-check: -max-usd 0: no agent will run; the static probe (free) runs")
+	}
+	if err := checkSaxDir(o.saxDir); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	if o.judgeModel != "" && c.Pick != nil && !o.noPick {
+		// sax.lock's judge provider (else Anthropic) is the classifier's: -judge-model can't name
+		// another provider's model.
+		provider, _ := classifier(readLock(filepath.Dir(o.config)), "")
+		if p, _ := llm.ProviderOf(o.judgeModel); p != "" && p != provider {
+			fmt.Fprintf(stderr, "-judge-model %s is a %s model, but the pick classifier's provider is %s (sax.lock's judge.provider, else anthropic)\n", o.judgeModel, p, provider)
+			return 2
+		}
 	}
 	mode := modeKeyless
 	if o.keyed {
@@ -677,6 +828,9 @@ func checkHarnesses(v string) error {
 	return nil
 }
 
+// probeOptions are the static probe's: the envelope's defaults (tests shorten its pacing).
+var probeOptions = probe.Options{}
+
 // childExe is the program each step runs: this sax-check, as a child under sax.Main (tests
 // replace it).
 var childExe = os.Executable
@@ -684,44 +838,19 @@ var childExe = os.Executable
 // gateDocker runs env-precheck's toolchain script (tests replace it).
 var gateDocker = dockerRun
 
-// estimate is the most the agent runs may spend: each run at its cap, and each pick run at
-// pickRunUSD.
-func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool) float64 {
-	tasks := 0
-	for _, t := range c.Tasks {
-		for _, m := range modes {
-			if runnable(t, m) {
-				tasks++
-			}
-		}
-	}
-	est := float64(tasks*len(harnesses)*n) * c.limits().USD
-	if pick {
-		runs := max(c.Pick.Runs, 5)
-		twins := 1
-		if c.Pick.Research {
-			twins = 2
-		}
-		est += float64(len(c.Pick.Prompts)*len(harnesses)*runs*twins) * pickRunUSD
-	}
-	return est
-}
-
-// pickRunUSD bounds one pick run (an answer and its classification): measured runs spent $0.05
-// to $0.15.
-const pickRunUSD = 0.30
-
-// spentIn is what the runs under dir spent, agents and judges. An unreadable run is an error:
-// what it spent is unknown; so is a run whose agent, judge or classifier had no price, or whose
-// agent had a turn that didn't report its spend (its spend is left at $0 in its files).
-func spentIn(dir string) (float64, error) {
+// walkRuns reads every run under dir (none when there's no dir).
+func walkRuns(dir string) ([]results.Run, error) {
 	rs, err := results.Walk(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
+		return nil, nil
 	}
-	if err != nil {
-		return 0, err
-	}
+	return rs, err
+}
+
+// spentOf is what runs spent, agents and judges. A run whose agent, judge or classifier had no
+// price, or whose agent had a turn that didn't report its spend, is an error: what it spent is
+// unknown (its spend is left at $0 in its files).
+func spentOf(rs []results.Run) (float64, error) {
 	total := 0.0
 	for _, r := range rs {
 		switch {
@@ -739,6 +868,37 @@ func spentIn(dir string) (float64, error) {
 		}
 	}
 	return total, nil
+}
+
+// modelRE is a model name -model and -judge-model take: no space, comma, "=" or ":" (a provider
+// prefix the price table wouldn't find), and no leading "-" (a flag to the step it's passed to).
+var modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]*$`)
+
+// checkModels reads -model for harnesses (-harness, checked) and checks it and -judge-model: a
+// flag error (exit 2) for a bad name or one the harness can't use.
+func checkModels(v, harnesses, judgeModel string) (map[string]string, error) {
+	models, err := measure.PerHarness("model", v, splitHarnesses(harnesses))
+	if err != nil {
+		return nil, fmt.Errorf("-model: %w (sax-check runs claude-code,codex unless -harness says otherwise)", err)
+	}
+	for h, m := range models {
+		if !modelRE.MatchString(m) {
+			return nil, fmt.Errorf("-model: %q isn't a model name", m)
+		}
+		if err := harness.CheckModel(h, m); err != nil {
+			return nil, fmt.Errorf("-model: %w", err)
+		}
+	}
+	if judgeModel != "" && (!modelRE.MatchString(judgeModel) || strings.Contains(judgeModel, "/")) {
+		return nil, fmt.Errorf("-judge-model: %q isn't a model name", judgeModel)
+	}
+	return models, nil
+}
+
+// gateProxy builds the proxy in dir as a run builds it (tests replace it).
+var gateProxy = func(ctx context.Context, dir string) error {
+	_, err := sandbox.BuildLinux(ctx, dir, "sax-proxy")
+	return err
 }
 
 // writeTextFile writes report.txt (or with verbose, report-v.txt), owner-only, saying when it

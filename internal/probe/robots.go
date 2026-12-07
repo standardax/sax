@@ -81,6 +81,17 @@ func (c *Client) robotsRefuse(ctx context.Context, u *url.URL, also string) stri
 	return ""
 }
 
+// RobotsBlocked reports whether the envelope refused e because the host's robots.txt, which
+// answered, keeps the probe off its path: a Disallow, or a 429 or 5xx (RFC 9309: disallow
+// everything). A robots.txt that got no answer is the network's failure, not the site's choice.
+func RobotsBlocked(e Exchange) bool {
+	r := e.Refused
+	if !strings.HasPrefix(r, "robots.txt on ") {
+		return false
+	}
+	return strings.Contains(r, " disallows ") && !strings.Contains(r, " answered 0")
+}
+
 func errSuffix(e string) string {
 	if e == "" {
 		return ""

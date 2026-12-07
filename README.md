@@ -62,7 +62,7 @@ Set up Standard AX (github.com/standardax/sax) for our product at <URL>.
 5. Check `docker version` (23+) and `make`; if missing, tell me how to install and stop. Else run:
    make -C images proxy-base claude-code codex
 6. Estimate max spend: tasks × 3 × 2 × limits.usd (default $1.50/run), plus
-   prompts × 2 × max(pick.runs, 5) × modes × $0.30 if pick is set (2 modes when pick.research is true). Tell me the
+   prompts × 2 × max(pick.runs, 5) × modes × $0.10 if pick is set (2 modes when pick.research is true). Tell me the
    estimate and needed keys (ANTHROPIC_API_KEY, CODEX_API_KEY). Never print, echo or write a key, and never ask me to
    paste one in chat.
 7. Give me `./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <amount>` to run where I exported keys,
@@ -142,9 +142,10 @@ Runs are keyless by default. To go further:
 - **Pick studies:** add `pick` (and optionally `peers`, see [config](docs/check/config.md)).
 
 Output lands in `-run-dir` (default `sax-check-<product>-<time>/`): `report.txt`, `report.json`, `probe.json` and run
-folders ([docs/check](docs/check/README.md)). Exit codes: `0` report written (a failed precheck can exit 0 with zero
-runs, so check `env_precheck` and `runs` in `report.json`), `1` step failed or interrupted, `2` bad config, flag or
-missing `-sax-dir`, `3` over `-max-usd`.
+folders ([docs/check](docs/check/README.md)). Exit codes: `0` report written, `1` precheck or a step failed, every
+run of a step ended without a result, the probe couldn't reach the network, or interrupted (the report's `warnings`
+say which), `2` bad config, flag or missing `-sax-dir`, `3` over `-max-usd`
+([spend and exit codes](docs/check/spend.md)).
 
 ## For coding agents
 

@@ -264,12 +264,14 @@ func layer(resp *Response) string {
 func (r *run) defaultClientUA(base *Response) {
 	res := Result{ID: checkcatalog.DefaultClientUA, Stage: "Connect", Hard: true}
 	target := cmp.Or(r.t.APIProbe, r.t.API)
+	if base != nil {
+		res.Evidence = appendN(res.Evidence, base.N) // the answer compared against, or why there's none
+	}
 	if base == nil || !base.OK() {
 		res.Status, res.Summary = NotChecked, "the API's unauthenticated answer wasn't read"
 		r.add(res)
 		return
 	}
-	res.Evidence = appendN(res.Evidence, base.N)
 	bk := kind(base)
 	var refused, rate, unanswered, same []string
 	for _, cu := range clientUAs {

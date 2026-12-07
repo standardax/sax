@@ -39,19 +39,9 @@ func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, e
 			return "", fmt.Errorf("building sax-check's proxy from sax %s: %w (or pass -sax-dir <a checkout of sax %s>)", version, err, version)
 		}
 	default:
-		if saxDir == "" {
-			wd, _ := os.Getwd()
-			saxDir = findModule(wd)
-		}
-		if saxDir == "" {
-			return "", errors.New("this sax-check was built from a checkout: pass -sax-dir <the checkout's module folder> so its proxy can be built")
-		}
-		abs, err := filepath.Abs(saxDir)
+		abs, err := checkoutDir(saxDir)
 		if err != nil {
 			return "", err
-		}
-		if !isSaxModule(filepath.Join(abs, "go.mod")) {
-			return "", fmt.Errorf("-sax-dir %s holds no go.mod for %s", abs, saxModule)
 		}
 		// Quoted: a folder name may hold a space. A replaced module needs no go.sum line; one an
 		// earlier released build left is removed.
@@ -66,6 +56,37 @@ func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, e
 	// The build imports sax's command, which go build needs a package of the module to find.
 	src := "package build\n\nimport _ \"" + saxModule + "\"\n"
 	return dir, os.WriteFile(filepath.Join(dir, "build.go"), []byte(src), 0o600)
+}
+
+// checkoutDir is the sax checkout a build from a checkout (or with -sax-dir) builds its proxy
+// from: saxDir, or the nearest sax module at or above the working directory. An error is a flag
+// error, said before the probe (checkSaxDir).
+func checkoutDir(saxDir string) (string, error) {
+	if saxDir == "" {
+		wd, _ := os.Getwd()
+		saxDir = findModule(wd)
+	}
+	if saxDir == "" {
+		return "", errors.New("this sax-check was built from a checkout: pass -sax-dir <the checkout's module folder> so its proxy can be built")
+	}
+	abs, err := filepath.Abs(saxDir)
+	if err != nil {
+		return "", err
+	}
+	if !isSaxModule(filepath.Join(abs, "go.mod")) {
+		return "", fmt.Errorf("-sax-dir %s holds no go.mod for %s", abs, saxModule)
+	}
+	return abs, nil
+}
+
+// checkSaxDir refuses, before the probe, a -sax-dir that isn't a sax checkout, or a build from a
+// checkout with none to find: the proxy couldn't be built.
+func checkSaxDir(saxDir string) error {
+	if version, _ := releasedSax(); version != "" && saxDir == "" {
+		return nil
+	}
+	_, err := checkoutDir(saxDir)
+	return err
 }
 
 // releasedSax is this binary's sax version and its zip's sum when it was built from a released

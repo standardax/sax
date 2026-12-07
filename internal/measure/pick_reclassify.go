@@ -72,12 +72,9 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	if o.Classify == nil && model == "" {
 		model = llm.DefaultModel(o.JudgeProvider)
 	}
-	// At most two calls a run (one retry), each its prompt and the answer in, 1024 tokens out.
+	// At most two calls a run (one retry), each its prompt and the answer in (ClassifierMostUSD).
 	p, priced := prices[model]
-	per := func(r pickRun) float64 {
-		in := int64((len(pickSystem)+len(r.Text)+len(r.Answer))/3 + 2000)
-		return 2 * p.Cost(price.Tokens{Input: in, Output: 1024})
-	}
+	per := func(r pickRun) float64 { return ClassifierMostUSD(p, o.JudgeProvider, r.Text, len(r.Answer)) }
 	est := 0.0
 	for _, i := range todo {
 		est += per(runs[i])

@@ -13,10 +13,13 @@ import (
 // A cap is shared by the runs in flight: a run starting gets, as its own cap, the smaller of its
 // per-run limit (Limits.USD) and an equal share of what's left of every cap it counts toward (what
 // isn't spent or held by a run in flight, divided by the free slots), and holds that much until
-// it ends. So runs in flight are never allotted more than a cap together; each run's spend is
-// checked against its share after each turn, so a run can pass its share by its last turn, and
-// its judging, after the run, can pass it too. With one slot a run gets all that's left, as a
-// single run always did.
+// it ends. A job with a reserve (a pick run: its classifier's most) starts only when what's left
+// is more than the reserve, and gets a share of at least twice it where it can (dividing by fewer
+// slots); its
+// run's own cap is the share less the reserve. So runs in flight are never allotted more than a
+// cap together; each run's spend is checked against its share after each turn, so a run can pass
+// its share by its last turn, and its judging, after the run, can pass it too. With one slot a
+// run gets all that's left, as a single run always did.
 //
 // Once the invocation's context ends (Ctrl-C, SIGTERM), no job is offered: the source hears
 // stop(scopeInterrupt, "interrupted") once, and the runs in flight end and settle. A context that
@@ -27,7 +30,11 @@ import (
 type job struct {
 	scopes []string // the caps it counts toward ("" never: use gate scopes such as "budget")
 	perRun float64  // its own limit (Limits.USD), 0 for none
-	run    func(capUSD float64, capSet bool) (cost float64, unpriced string)
+	// reserve is what the job spends after its run's own cap is checked (a pick run's classifier):
+	// it starts only when its share of what's left of every cap is more than reserve, and its
+	// run's own cap is that share less reserve (run is given the whole share).
+	reserve float64
+	run     func(capUSD float64, capSet bool) (cost float64, unpriced string)
 	// after, if set, runs once run has returned, holding the scheduler's lock, before the source
 	// hears the job finished: where a run's result updates what next reads.
 	after func()
@@ -120,10 +127,23 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 			}
 			return gateStop, 0, false, sc, fmt.Sprintf("the %s is spent ($%.2f of $%.2f)", scopeName(sc), g.spent[sc], c)
 		}
-		if free < 1 {
-			free = 1
+		if left <= j.reserve {
+			// What's left can't cover the spend after the run (its classifier) on top of any run.
+			if inflight > 0 {
+				return gateWait, 0, false, "", ""
+			}
+			return gateStop, 0, false, sc, fmt.Sprintf("the %s has $%.2f left, not more than the $%.2f a run's classifier may cost ($%.2f spent of $%.2f)",
+				scopeName(sc), left, j.reserve, g.spent[sc], c)
 		}
-		if share := left / float64(free); capUSD <= 0 || share < capUSD {
+		// An equal share for each free slot, over fewer slots when an equal share wouldn't leave
+		// the run at least its reserve again (a pick run's agent as much as its classifier's
+		// most): the last runs run fewer at once, each with room to answer, rather than stop with
+		// money left or start with next to nothing.
+		slots := max(free, 1)
+		for slots > 1 && left/float64(slots) < 2*j.reserve {
+			slots--
+		}
+		if share := left / float64(slots); capUSD <= 0 || share < capUSD {
 			capUSD = share
 		}
 		capSet = true
