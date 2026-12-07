@@ -23,7 +23,8 @@ import (
 
 // Measured is what measurement knows of the suite.
 func Measured(s *suite.Suite) measure.Suite {
-	ms := measure.Suite{Budget: s.Budget, VendorBudget: s.VendorBudget, Docs: s.Docs, PageSources: s.PageSources}
+	ms := measure.Suite{Budget: s.Budget, VendorBudget: s.VendorBudget, Docs: s.Docs, PageSources: s.PageSources,
+		KeyPatterns: s.KeyPatterns}
 	for _, c := range s.Cases {
 		ms.Cases = append(ms.Cases, c.CaseMeta)
 	}

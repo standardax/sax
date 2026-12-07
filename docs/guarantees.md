@@ -423,7 +423,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`, `TestCostCheck`).
 - `report -failures` prints at most 32 KiB, every text it takes from a record (excerpts, commands, paths, tool
   names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
-  cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`).
+  cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
+  `TestFailuresTextDropsWholeRuns`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the

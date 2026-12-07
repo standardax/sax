@@ -131,6 +131,9 @@ type evidenceItem struct {
 	Index int    `json:"index"`
 	Turn  string `json:"turn,omitempty"`
 	Text  string `json:"text"`
+	// The text report's parts of Text: the event's line (a request's without its scheme), and a
+	// request's bodies (compact JSON when they're JSON) or a command's output, each cleaned and cut.
+	line, sent, got, output string
 }
 
 type notCountedRun struct {
@@ -146,10 +149,10 @@ var failurePaths = map[string]string{
 	"turn_file": "the turn's raw transcript as the harness streamed it (JSON Lines)",
 }
 
-// RunFailures is report -failures over a store's run folders: text, or JSON with asJSON.
-// keyPatterns are the suite's Product.KeyPatterns: what they match in the record's text is
+// RunFailures is report -failures over a store's run folders: text (o.ASCII for plain marks,
+// o.Verbose for each row's description), or JSON with o.JSON. The suite's KeyPatterns are
 // redacted too (a key the agent obtained that the run didn't learn).
-func RunFailures(ctx context.Context, w io.Writer, st store.Store, dirs []string, asJSON bool, keyPatterns []string) error {
+func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs []string, o ReportOptions) error {
 	if len(dirs) == 0 {
 		return fmt.Errorf("give one or more run folders")
 	}
@@ -157,19 +160,22 @@ func RunFailures(ctx context.Context, w io.Writer, st store.Store, dirs []string
 	if err != nil {
 		return err
 	}
-	rep, err := buildFailures(ctx, st, runs, keyPatterns)
+	samples := failureSamples
+	if !o.JSON {
+		samples = 0 // the text shows every failing run, whole runs left out past the cap
+	}
+	rep, err := buildFailures(ctx, st, runs, s.KeyPatterns, samples)
 	if err != nil {
+		return err
+	}
+	if !o.JSON {
+		_, err = w.Write(textFailures(rep, runs, st.Name() == "local", o))
 		return err
 	}
 	render := func(r failuresReport) []byte {
 		r.RunContext = referencedContext(r)
-		if asJSON {
-			b, _ := json.MarshalIndent(r, "", "  ")
-			return append(b, '\n')
-		}
-		var b bytes.Buffer
-		printFailures(&b, r)
-		return b.Bytes()
+		b, _ := json.MarshalIndent(r, "", "  ")
+		return append(b, '\n')
 	}
 	out := render(rep)
 	for len(out) > failuresCap && dropOne(&rep) {
@@ -241,7 +247,9 @@ func dropSample(r *failuresReport) bool {
 	return true
 }
 
-func buildFailures(ctx context.Context, st store.Store, runs []reportRun, keyPatterns []string) (failuresReport, error) {
+// buildFailures collects the failing assertions of runs, with up to samples sample runs each (every
+// failing run for 0).
+func buildFailures(ctx context.Context, st store.Store, runs []reportRun, keyPatterns []string, samples int) (failuresReport, error) {
 	var pats []*regexp.Regexp
 	for _, p := range keyPatterns {
 		if re, err := regexp.Compile(p); err == nil {
@@ -316,7 +324,7 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, keyPat
 		for _, a := range failed {
 			f := byKey[failureKey(r.Case, a)]
 			f.Failed++
-			if len(f.Samples) < failureSamples {
+			if samples == 0 || len(f.Samples) < samples {
 				f.Samples = append(f.Samples, cl.sampleOf(r, a, record, turnFiles, ctx))
 			}
 		}
@@ -509,14 +517,16 @@ func (cl cleaner) describeEvent(rc *rec.Record, ev verdict.Event) evidenceItem {
 			q := rc.Requests[ev.Index]
 			it.Turn = q.Turn
 			it.Text = cl.requestText(q)
+			it.line, it.sent, it.got = cl.requestLine(q), cl.body(q.Body), cl.body(q.RespBody)
 		}
 	case "command":
 		if in(len(rc.Commands)) {
 			c := rc.Commands[ev.Index]
 			it.Turn = c.Turn
 			it.Text = fmt.Sprintf("$ %s -> exit %d", clipLong(cl.clean(c.Line)), c.ExitCode)
+			it.line, it.output = it.Text, cl.excerpt(c.Output)
 			if c.Output != "" {
-				it.Text += "\n" + cl.excerpt(c.Output)
+				it.Text += "\n" + it.output
 			}
 		}
 	case "tool_call":
@@ -556,16 +566,49 @@ func (cl cleaner) describeEvent(rc *rec.Record, ev verdict.Event) evidenceItem {
 		}
 	case "grade_request":
 		if g, ok := rc.Graded[ev.Of]; ok && ev.Index >= 0 && ev.Index < len(g.Requests) {
-			it.Text = "grading " + strconv.Quote(clipLong(cl.clean(ev.Of))) + ": " + cl.requestText(g.Requests[ev.Index])
+			q, who := g.Requests[ev.Index], "grading "+strconv.Quote(clipLong(cl.clean(ev.Of)))+": "
+			it.Text = who + cl.requestText(q)
+			it.line, it.sent, it.got = who+cl.requestLine(q), cl.body(q.Body), cl.body(q.RespBody)
 		}
 	case "file", "home_file":
 		it.Index = -1
-		it.Text = ev.Kind + " " + clipLong(cl.clean(ev.Path))
+		it.line = clipLong(cl.clean(ev.Path))
+		it.Text = ev.Kind + " " + it.line
 	}
 	if it.Text == "" {
 		it.Text = fmt.Sprintf("%s %d (see record.json)", ev.Kind, ev.Index)
 	}
 	return it
+}
+
+// requestLine is a request as the text report heads it: its method, its URL without the scheme,
+// its status, and the guard that blocked it or why sax refused it.
+func (cl cleaner) requestLine(q rec.Request) string {
+	u := clipLong(cl.clean(q.URL))
+	for _, scheme := range []string{"https://", "http://"} {
+		u = strings.TrimPrefix(u, scheme)
+	}
+	s := fmt.Sprintf("%s %s -> %d", clipLong(cl.clean(q.Method)), u, q.Status)
+	if q.Blocked != "" {
+		s += " blocked by " + clipLong(cl.clean(q.Blocked))
+	}
+	if q.Refused != "" {
+		s += " refused by sax: " + clipLong(cl.clean(q.Refused))
+	}
+	return s
+}
+
+// body is a request's or response's body for the text report: cleaned, as compact JSON when it's
+// JSON (else its whitespace runs as one space), and cut as an excerpt is.
+func (cl cleaner) body(b []byte) string {
+	s := cl.clean(string(b))
+	var c bytes.Buffer
+	if json.Compact(&c, []byte(s)) == nil {
+		s = c.String()
+	} else {
+		s = strings.Join(strings.Fields(s), " ")
+	}
+	return cl.excerpt(s)
 }
 
 func (cl cleaner) requestText(q rec.Request) string {
@@ -641,129 +684,12 @@ func clipLong(s string) string {
 	return s
 }
 
-func printFailures(w io.Writer, r failuresReport) {
-	fmt.Fprintf(w, "%d runs read, %d failed", r.Runs, r.Failing)
-	if len(r.NotCounted) > 0 {
-		fmt.Fprintf(w, ", %d not counted", len(r.NotCounted))
-	}
-	fmt.Fprintln(w)
-	if len(r.Failures) == 0 {
-		fmt.Fprintln(w, "no failing assertions")
-	}
-	ctxs := r.RunContext
-	if ctxs == nil {
-		ctxs = referencedContext(r)
-	}
-	seenRun, seenTurn := map[string]bool{}, map[string]bool{}
-	for _, f := range r.Failures {
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, failureHeader(f))
-		if l := failureLabel(f); strings.TrimSuffix(l, ".") != strings.TrimSuffix(f.Description, ".") {
-			fmt.Fprintln(w, "  asserts: "+f.Description) // the full description, when the header shortens it
-		}
-		for _, s := range f.Samples {
-			printSample(w, s, ctxs[s.Dir], seenRun, seenTurn)
-		}
-		if n := f.Failed - len(f.Samples); n > 0 {
-			fmt.Fprintf(w, "  (%d more failing runs not shown)\n", n)
-		}
-	}
-	if len(r.NotCounted) > 0 {
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, "not counted:")
-		for _, n := range r.NotCounted {
-			fmt.Fprintf(w, "  %s  %s: %s\n", n.Case, n.Dir, n.Why)
-		}
-	}
-	if r.Truncated {
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, "truncated: samples or rows were dropped to keep this under 32 KiB; read record.json for the rest")
-	}
-}
-
-// failureHeader is a failure's first line: case · group: name · requirement or check · how often.
-// An unnamed assertion is named as the checklist names it (a never assertion as "no …").
-func failureHeader(f failure) string {
-	label := failureLabel(f)
-	if len(f.Group) > 0 {
-		label = strings.Join(f.Group, " / ") + ": " + label
-	}
-	what := "requirement"
-	if f.Role == verdict.RoleAdvises {
-		what = "check"
-	}
-	if f.Source == verdict.SourceJudged {
-		what += ", AI-judged"
-	}
-	return fmt.Sprintf("%s · %s · %s · failed in %d of %d runs", f.Case, label, what, f.Failed, f.Applied)
-}
-
 // failureLabel is the assertion's name, or the checklist's derived one.
 func failureLabel(f failure) string {
 	if f.Name != "" {
 		return f.Name
 	}
 	return shortName(assertionReport{Kind: f.Kind, Description: f.Description, Source: f.Source})
-}
-
-// printSample prints one sample: its run's header and files the first time the run appears, its
-// turn's narration, reply and transcript the first time that turn of the run appears, and its own
-// evidence.
-func printSample(w io.Writer, s failureSample, c *runContext, seenRun, seenTurn map[string]bool) {
-	head := "  run " + s.Dir
-	if c != nil {
-		head += " (" + c.Harness
-		if c.Wording != "" {
-			head += ", wording " + c.Wording
-		}
-		head += ")"
-	}
-	if seenRun[s.Dir] {
-		fmt.Fprintln(w, head+": context above")
-	} else {
-		seenRun[s.Dir] = true
-		fmt.Fprintln(w, head)
-		if c != nil {
-			fmt.Fprintln(w, "    files: "+c.Record+", "+c.Verdict)
-		}
-	}
-	if s.Undecided {
-		fmt.Fprintln(w, "    undecided: the judge gave no verdict")
-	}
-	if s.Reason != "" {
-		fmt.Fprintln(w, "    judge's reason: "+s.Reason)
-	}
-	for _, e := range s.Evidence {
-		fmt.Fprintln(w, "    judge's evidence: "+e)
-	}
-	if g := s.Grading; g != nil {
-		for _, l := range gradingLines(g) {
-			fmt.Fprintln(w, "    "+indent(l))
-		}
-	}
-	for _, m := range s.Matched {
-		fmt.Fprintln(w, "    matched "+itemLine(m))
-	}
-	if len(s.Instead) > 0 {
-		fmt.Fprintln(w, "    nothing matched; the run's last failures:")
-		for _, m := range s.Instead {
-			fmt.Fprintln(w, "      "+itemLine(m))
-		}
-	}
-	if c == nil || s.Turn == "" || seenTurn[s.Dir+"\x00"+s.Turn] {
-		return
-	}
-	seenTurn[s.Dir+"\x00"+s.Turn] = true
-	t := c.Turns[s.Turn]
-	if t.Narration != "" {
-		fmt.Fprintln(w, "    turn "+s.Turn+", narration: "+indent(t.Narration))
-	}
-	if t.Reply != "" {
-		fmt.Fprintln(w, "    turn "+s.Turn+", reply: "+indent(t.Reply))
-	}
-	if t.File != "" {
-		fmt.Fprintln(w, "    turn "+s.Turn+", transcript: "+t.File)
-	}
 }
 
 // gradingLines are a grading command's outcome as text.
@@ -803,16 +729,3 @@ func gradingLines(g *gradingEvidence) []string {
 	}
 	return lines
 }
-
-func itemLine(m evidenceItem) string {
-	s := m.Kind
-	if m.Index >= 0 {
-		s += fmt.Sprintf(" %d", m.Index)
-	}
-	if m.Turn != "" {
-		s += " (turn " + m.Turn + ")"
-	}
-	return s + ": " + indent(m.Text)
-}
-
-func indent(s string) string { return strings.ReplaceAll(s, "\n", "\n        ") }
