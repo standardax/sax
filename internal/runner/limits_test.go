@@ -283,6 +283,9 @@ func (s *slowSnapshot) CopyOutOmitting(ctx context.Context, path, host string, o
 // Collect runs outside Limits.Timeout: a session whose snapshots take longer than the limit isn't
 // a timeout, and Grade gets what Drive left. A Grade that runs past what's left still is.
 func TestCollectOutsideTheTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: waits out real run timeouts with margins of several seconds; the full job runs it")
+	}
 	// Margins of several seconds, not hundreds of milliseconds, so a loaded machine doesn't flake
 	// it.
 	for _, tc := range []struct {

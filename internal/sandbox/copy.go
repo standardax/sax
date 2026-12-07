@@ -220,6 +220,7 @@ func copyFrom(ctx context.Context, container, p, host string, omit func(string) 
 	cctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	cmd := exec.CommandContext(cctx, "docker", "cp", container+":"+p, "-")
+	ownGroup(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()

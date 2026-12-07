@@ -231,6 +231,9 @@ func TestScanGzipInLayer(t *testing.T) {
 // A JSON file of any size is searched decoded: a PEM's escaped newline at the end of a 20 MiB
 // document is still found.
 func TestScanDecodesBigJSON(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: scans a 20 MB document; the full job runs it")
+	}
 	pem := "-----BEGIN RSA PRIVATE KEY-----\n" + strings.Repeat("A", 64)
 	doc, err := json.Marshal(map[string]any{"pad": strings.Repeat("x", 20<<20), "key": pem})
 	if err != nil {

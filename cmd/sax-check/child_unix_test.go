@@ -99,6 +99,9 @@ func stepArgs(t *testing.T, dir string) []string {
 // A step that fails is a warning and makes sax-check exit 1 once the report is written; -yes
 // reaches each step.
 func TestFailedStepIsReported(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: runs sax-check's child processes end to end; the full job runs it")
+	}
 	c, err := LoadConfig(examplePath)
 	if err != nil {
 		t.Fatal(err)

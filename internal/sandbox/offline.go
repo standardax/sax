@@ -126,7 +126,10 @@ func readFileFrom(path string, off int64, saveErr error) ([]byte, error) {
 func tailProxyOut(ctx context.Context, container, name string, off int64) ([]byte, error) {
 	args := append([]string{"exec", "-u", strconv.Itoa(proxyUID)}, sysEnvArgs()...)
 	args = append(args, container, "/usr/bin/tail", "-c", "+"+strconv.FormatInt(off+1, 10), "--", ProxyOutDir+"/"+name)
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "docker", args...)
+	ownGroup(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -139,9 +142,10 @@ func tailProxyOut(ctx context.Context, container, name string, off int64) ([]byt
 	b, rerr := io.ReadAll(io.LimitReader(out, maxProxyFile-off+1))
 	tooBig := int64(len(b)) > maxProxyFile-off
 	if tooBig {
-		_ = cmd.Process.Kill()
+		cancel() // the group is killed; what's left isn't read
+	} else {
+		_, _ = io.Copy(io.Discard, out)
 	}
-	_, _ = io.Copy(io.Discard, out)
 	werr := cmd.Wait()
 	switch {
 	case tooBig:

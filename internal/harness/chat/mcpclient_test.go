@@ -186,6 +186,9 @@ func TestServerRequestFloodBounded(t *testing.T) {
 // A server that stops reading its stdin can't hold a call past its timeout: the write itself is
 // bounded, and the session is closed (a half-written line can't be taken back).
 func TestBlockedWriteBoundedByTheCallsTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: waits out the call's real timeout; the full job runs it")
+	}
 	stop := make(chan struct{})
 	defer close(stop)
 	ex := serveWith(func(m rawMsg, _ *bufio.Scanner, out io.Writer) {

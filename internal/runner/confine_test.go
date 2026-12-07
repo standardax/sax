@@ -231,6 +231,9 @@ func TestCopyOutNotesSkippedFiles(t *testing.T) {
 // A verification email from before the sign-up started is another sign-up's: its link isn't
 // followed; one that arrived since is.
 func TestVerificationLinkOnlySinceTheTask(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: polls a mailbox on real time; the full job runs it")
+	}
 	r := &run{store: secretStore{accounts: map[string]map[string]string{"main": {"email": "p@mail.test"}}}}
 	fm := &fakeMail{msgs: map[string][]inbox.Message{"p@mail.test": {
 		{ID: "old", Received: time.Now().Add(-time.Hour), Text: "https://app.vendor.test/verify?t=old"}}}}
