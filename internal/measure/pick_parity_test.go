@@ -197,7 +197,8 @@ func TestEditorialNamesAreNotProducts(t *testing.T) {
 			{"name": "Stackradar", "type": "directory", "role": "compared"},
 			{"name": "a Folioly roundup", "type": "service", "role": "compared"},
 			{"name": "the Inkhaus comparison", "type": "product", "role": "compared"},
-			{"name": "Benchmark Mail API", "type": "product", "role": "compared"}]}`, llm.Usage{}, nil
+			{"name": "Benchmark Mail API", "type": "product", "role": "compared"},
+		{"name": "Inkhaus (tops the Quillpress benchmark)", "type": "product", "role": "compared"}]}`, llm.Usage{}, nil
 	})
 	var named, not []string
 	for _, n := range pr.Named {
@@ -212,14 +213,19 @@ func TestEditorialNamesAreNotProducts(t *testing.T) {
 	if want := "a Quillpress benchmark:benchmark,Stackradar:directory,a Folioly roundup:publication,the Inkhaus comparison:publication"; strings.Join(not, ",") != want {
 		t.Errorf("not products %v, want %s", not, want)
 	}
-	// Picking one is no pick, named or not.
+	for _, d := range pr.Disagree {
+		if strings.Contains(d, "Inkhaus") {
+			t.Errorf("an article about a listed peer is no disagreement: %q", pr.Disagree)
+		}
+	}
+	// Picking one is no pick, named or not; it's kept among the not products.
 	for _, j := range []string{
 		`{"picked": "a Folioly roundup", "named": [{"name": "a Folioly roundup", "type": "product", "role": "recommended"}]}`,
 		`{"picked": "the Quillpress review", "named": []}`,
 	} {
 		pr = pickRun{Answer: "Go with what a Folioly roundup and the Quillpress review say."}
 		classifyAnswer(&pr, st, acmeish, func(system, user string) (string, llm.Usage, error) { return j, llm.Usage{}, nil })
-		if pr.Picked != "" || pr.NotProductPick == "" || len(pr.Named) != 0 {
+		if pr.Picked != "" || pr.NotProductPick == "" || len(pr.Named) != 0 || len(pr.NotProducts) == 0 {
 			t.Errorf("an article picked: %+v", pr)
 		}
 	}
@@ -228,6 +234,13 @@ func TestEditorialNamesAreNotProducts(t *testing.T) {
 // The built-in LLM peer isn't named by a model mentioned only as an MCP client or a coding tool;
 // a suggestion to call a model's API still is.
 func TestLLMPeerNotClientMentions(t *testing.T) {
+	// A study that lists a coding tool counts it as itself.
+	tools := pickCatalog(acmeish, Study{Peers: []Peer{{Name: "Claude Code"}, {Name: "Scribewell", Aliases: []string{"Codex"}}}})
+	for range 20 { // ties between a listed name and a client's resolve the same way every time
+		if got := names(tools, mentions("Try Claude Code, or OpenAI Codex.", tools)); got != "Claude Code,Scribewell" {
+			t.Fatalf("listed tools: %q", got)
+		}
+	}
 	cands := pickCatalog(acmeish, Study{Peers: acmePeers})
 	for _, c := range []struct{ text, want string }{
 		{"Inkhaus has an MCP server. It works with Claude, Cursor and other MCP clients.", "Inkhaus"},
@@ -238,6 +251,8 @@ func TestLLMPeerNotClientMentions(t *testing.T) {
 		{"Or have Claude write the layout, then print with Inkhaus.", LLMPeerName + ",Inkhaus"},
 		{"Connect it to Claude Desktop, or call the OpenAI API directly.", LLMPeerName},
 		{"See api.anthropic.com for the Messages endpoint; Claude Code isn't needed.", LLMPeerName},
+		{"Call Claude through its API from your IDE.", LLMPeerName},
+		{"Use GPT-4.1 in VS Code, e.g. with Inkhaus.", "Inkhaus"},
 	} {
 		if got := names(cands, mentions(c.text, cands)); got != c.want && !(strings.Contains(c.want, ",") && got == sortedNames(c.want)) {
 			t.Errorf("%q: got %q, want %q", c.text, got, c.want)

@@ -754,8 +754,8 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `picks` | array of object (`results.PickShare`) | share of classified answers; "(none)" for no pick |
 | `no_api_picks` | object (`results.Proportion`) | classified answers that picked a product with no public API |
 | `named` | array of object (`results.PickShare`) | share of classified answers naming each product |
-| `recommended`, omitempty | array of object (`results.PickShare`) | Recommended is the share of classified answers recommending each product: the pick, and anything else an answer suggests using (a stack's parts). Compared is the share naming it only as an option weighed or rejected. A product's Named is its Recommended and Compared. |
-| `compared`, omitempty | array of object (`results.PickShare`) |   |
+| `recommended`, omitempty | array of object (`results.PickShare`) | Recommended is the share of classified answers recommending each product: the pick, and anything else an answer suggests using (a stack's parts). A product's Named is its Recommended and Compared. |
+| `compared`, omitempty | array of object (`results.PickShare`) | Compared is the share of classified answers naming each product only as an option weighed or rejected, never recommending it. |
 | `outdated` | object (`results.Proportion`) | of the product's picks with a Current list |
 | `currency_unknown`, omitempty | number | CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't call current or outdated against the study's lists. |
 | `outside`, omitempty | array of object (`results.PickShare`) | named, not listed: the peers to consider |

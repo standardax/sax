@@ -140,8 +140,8 @@ const repoScanMax = 1 << 20
 // RepoLeaks are what tells an agent in a pick study's starter folder (dir) which product is
 // measured, sorted: a file or folder whose path or text names the product by its name, its
 // vendor's, an alias or a domain, and a .git (file or folder), whose history and configuration
-// aren't read (sax makes the folder a repository itself). A folder that can't be read is one
-// line saying so.
+// aren't read (sax makes the folder a repository itself). A file or folder that can't be read,
+// or a file larger than 1 MiB, is a line saying it isn't checked.
 func RepoLeaks(dir string, p Product) []string {
 	m := productMatcher(p)
 	var out []string
@@ -177,11 +177,13 @@ func RepoLeaks(dir string, p Product) []string {
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || info.Size() > repoScanMax {
+		if err == nil && info.Size() > repoScanMax {
+			out = append(out, fmt.Sprintf("file %s isn't checked: it's larger than 1 MiB", rel))
 			return nil
 		}
 		b, err := os.ReadFile(path)
 		if err != nil {
+			out = append(out, fmt.Sprintf("file %s isn't checked: %v", rel, err))
 			return nil
 		}
 		if hit := m.find(string(b)); hit != "" {

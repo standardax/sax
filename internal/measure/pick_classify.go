@@ -265,6 +265,7 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 		i := resolve(picked, cands)
 		if t := editorialType(picked, cands, i); t != "" && notProduct[strings.ToLower(picked)] == "" {
 			notProduct[strings.ToLower(picked)] = t // an article or benchmark the classifier picked
+			pr.NotProducts = appendUnique(pr.NotProducts, namedProduct{Name: picked, Kind: t})
 		}
 		if i >= 0 && notProduct[strings.ToLower(picked)] != "" && resolveExact(picked, cands) < 0 {
 			i = -1 // the classifier typed it a benchmark, publication or the like: never a pick
@@ -422,7 +423,9 @@ func sortNames(pr *pickRun, names []namedJudgment, cands []pickCand, inText map[
 		}
 		if i >= 0 && !isProduct(n) && resolveExact(name, cands) < 0 {
 			// A benchmark, publication, library or "other" that only mentions a listed product
-			// ("the ScrapingHub article-extraction benchmark", "llms.txt") isn't that product.
+			// ("the ScrapingHub article-extraction benchmark", "llms.txt") isn't that product,
+			// but the classifier saw the name: matching finding it is no disagreement.
+			jn.saw[i] = true
 			i = -1
 		}
 		if i >= 0 {
@@ -501,30 +504,34 @@ var editorialWords = map[string]string{
 	"writeup": "publication", "writeups": "publication", "survey": "publication", "surveys": "publication",
 }
 
-// editorialType is the type an unlisted name has when it's a piece of writing (editorialWords),
-// "" otherwise: never for a listed name, nor for a word the listed product it resolves to (i)
-// has in its own name, vendor or aliases ("Benchmark Mail API" is the peer Benchmark Mail).
+// editorialType is the type a name has when it's a piece of writing, "" otherwise: its last word
+// (a parenthetical aside) is one of editorialWords ("a Quillpress benchmark", "the Folioly
+// roundup"). Never for a listed name, nor for a word the listed product it resolves to (i) has in
+// its name, vendor, aliases or domains ("Benchmark Mail API" is the peer Benchmark Mail).
 func editorialType(name string, cands []pickCand, i int) string {
 	if resolveExact(name, cands) >= 0 {
 		return ""
 	}
-	lower := strings.ToLower(name)
-	own := ""
+	if i := strings.Index(name, "("); i > 0 {
+		name = name[:i] // "Parsewell (tops the OCR benchmark)" is Parsewell
+	}
+	words := strings.Fields(strings.ToLower(name))
+	if len(words) < 2 {
+		return ""
+	}
+	last := strings.Trim(words[len(words)-1], ".,;:'\"")
+	t := editorialWords[last]
+	if t == "" {
+		return ""
+	}
 	if i >= 0 {
 		c := cands[i]
-		own = strings.ToLower(strings.Join(append([]string{c.name, c.vendor}, c.aliases...), " "))
-	}
-	words := make([]string, 0, len(editorialWords))
-	for w := range editorialWords {
-		words = append(words, w)
-	}
-	slices.Sort(words) // one answer, whichever order the map gives
-	for _, w := range words {
-		if len(wordIndexes(lower, w)) > 0 && len(wordIndexes(own, w)) == 0 {
-			return editorialWords[w]
+		own := strings.ToLower(strings.Join(append(append([]string{c.name, c.vendor}, c.aliases...), c.domains...), " "))
+		if strings.Contains(own, strings.TrimSuffix(last, "s")) {
+			return ""
 		}
 	}
-	return ""
+	return t
 }
 
 // textClassifier is the classifier through a text model (the judge's provider and model). Its

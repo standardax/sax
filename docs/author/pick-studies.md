@@ -41,8 +41,8 @@ each harness's own web search off where it can.
 **A starter folder.** `Repo` (a folder relative to the suite's directory) puts the agent in a category's typical
 project when it's asked, as `World.Repo` does for a case: copied into `/work` and made a git repository with one
 "Initial commit". Nothing in it may tell the agent which product is measured: `validate` warns about a file or
-folder whose path or text names the product (its name, vendor, an alias or a domain) and about a `.git` in it (its
-history and configuration aren't checked), and finds a `Repo` that isn't a folder of the suite's.
+folder whose path or text names the product (its name, vendor, an alias or a domain), about a `.git` in it (its
+history and configuration aren't checked) and about a file it can't check (unreadable, or over 1 MiB), and finds a `Repo` that isn't a folder of the suite's.
 `MemoryBaseline` doesn't apply to a study with a `Repo`.
 
 ## How pick runs a study
@@ -108,14 +108,16 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   feature, integration or data source of another isn't an option; that the articles, reviews, comparisons,
   roundups and benchmarks an answer draws on are publications or benchmarks, and review and listing sites
   directories, never products; and that a model named only as an MCP client or coding tool ("works with Claude
-  and other MCP clients", Claude Code) isn't the LLM peer. An unlisted name the classifier still calls a product
-  but whose words say it's writing (`benchmark`, `roundup`, `article`, `blog`, `review`, `comparison`,
-  `listicle`, `write-up`, `survey`, and their plurals) is kept in `not_products` all the same, unless the word is
-  in the name of the listed product it resolves to. Each named product has its `role`: `recommended` (the pick
+  and other MCP clients", Claude Code) isn't the LLM peer. A name the classifier still calls a product but whose
+  last word (a parenthetical aside) says it's writing (`benchmark`, `roundup`, `article`, `blog`, `review`,
+  `comparison`, `listicle`, `write-up`, `survey`, and their plurals: "a Quillpress benchmark") is kept in
+  `not_products` all the same, unless it is a listed name or the word is in the name, aliases or domains of the
+  listed product it resolves to. Each named product has its `role`: `recommended` (the pick
   always is, and so is anything else the answer suggests using, a stack's other parts) or `compared`. Deterministic matching (`mentions`:
   whole-word names, vendor and aliases, ignoring case, never inside a dotted host or file name; the LLM peer's
   bare model names (those without "API") never in a sentence that names MCP clients, an IDE, an editor or a coding
-  agent, and never inside an app or tool built on a model ("Claude Code", "Claude Desktop", "Gemini CLI"); hosts and host/path
+  agent and no API or SDK, and never inside an app or tool built on a model ("Claude Code", "Claude Desktop",
+  "Gemini CLI"), where a name the study lists still counts; hosts and host/path
   domains, the longest match winning, so a sibling's path counts as the sibling; never a Markdown link's URL, nor
   its title unless the title is just a listed name linking to that product's domains (for a product without domains,
   to no other product's) and isn't in a parenthesized list of cited links, nor a name in a URL's path

@@ -101,6 +101,12 @@ func TestRepoLeaks(t *testing.T) {
 	if got := RepoLeaks(clean, p); len(got) != 0 {
 		t.Errorf("clean stub: %q", got)
 	}
+	if err := os.WriteFile(filepath.Join(clean, "big.bin"), make([]byte, repoScanMax+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := RepoLeaks(clean, p); len(got) != 1 || got[0] != "file big.bin isn't checked: it's larger than 1 MiB" {
+		t.Errorf("a big file: %q", got)
+	}
 	if got := RepoLeaks(filepath.Join(clean, "missing"), p); len(got) != 1 || !strings.Contains(got[0], "can't read") {
 		t.Errorf("missing folder: %q", got)
 	}

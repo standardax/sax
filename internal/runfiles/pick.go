@@ -144,11 +144,13 @@ type PickCell struct {
 	NoAPIPicks Proportion  `json:"no_api_picks"`         // classified answers that picked a product with no public API
 	Named      []PickShare `json:"named"`                // share of classified answers naming each product
 	// Recommended is the share of classified answers recommending each product: the pick, and
-	// anything else an answer suggests using (a stack's parts). Compared is the share naming it
-	// only as an option weighed or rejected. A product's Named is its Recommended and Compared.
+	// anything else an answer suggests using (a stack's parts). A product's Named is its
+	// Recommended and Compared.
 	Recommended []PickShare `json:"recommended,omitempty"`
-	Compared    []PickShare `json:"compared,omitempty"`
-	Outdated    Proportion  `json:"outdated"` // of the product's picks with a Current list
+	// Compared is the share of classified answers naming each product only as an option weighed
+	// or rejected, never recommending it.
+	Compared []PickShare `json:"compared,omitempty"`
+	Outdated Proportion  `json:"outdated"` // of the product's picks with a Current list
 	// CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't
 	// call current or outdated against the study's lists.
 	CurrencyUnknown int         `json:"currency_unknown,omitempty"`

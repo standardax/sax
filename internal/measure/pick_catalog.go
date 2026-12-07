@@ -66,23 +66,34 @@ var llmClients = []string{"Claude Code", "Claude Desktop", "Claude for Desktop",
 // with Claude, Cursor and other MCP clients."
 var llmClientCues = []string{"mcp client", "mcp clients", "mcp host", "mcp hosts", "clients like", "clients such as",
 	"client like", "client such as", "coding agent", "coding agents", "coding assistant", "coding assistants", "ide", "ides",
-	"editor", "editors", "desktop app", "desktop apps", "cursor", "windsurf", "vs code", "vscode"}
+	"editor", "editors", "desktop app", "desktop apps", "vs code", "vscode"}
 
 // llmClientContext reports whether the general LLM API peer's term at text[at:at+n] names a
 // model only as a client or tool: a bare model name (one without "API" in it) in a sentence
-// with a client cue. A name with "API" in it ("Claude API") always counts: it's a call.
+// with a client cue and no "API" or "SDK". A name with "API" in it ("Claude API") always
+// counts, and so does one in a sentence about its API or SDK: that's a call.
 func llmClientContext(lower string, at, n int, term string) bool {
 	if strings.Contains(strings.ToLower(term), "api") {
 		return false
 	}
+	// A sentence ends at a line break, or at ".", "!" or "?" before a space: "GPT-4.1" and
+	// "e.g." don't end one.
+	ends := func(i int) bool {
+		return lower[i] == '\n' || strings.ContainsRune(".!?", rune(lower[i])) && (i+1 == len(lower) || lower[i+1] == ' ' || lower[i+1] == '\n')
+	}
 	start, end := at, at+n
-	for start > 0 && !strings.ContainsRune(".!?\n", rune(lower[start-1])) {
+	for start > 0 && !ends(start-1) {
 		start--
 	}
-	for end < len(lower) && !strings.ContainsRune(".!?\n", rune(lower[end])) {
+	for end < len(lower) && !ends(end) {
 		end++
 	}
 	sentence := lower[start:end]
+	for _, call := range []string{"api", "apis", "sdk", "sdks"} {
+		if len(wordIndexes(sentence, call)) > 0 {
+			return false
+		}
+	}
 	for _, cue := range llmClientCues {
 		if len(wordIndexes(sentence, cue)) > 0 {
 			return true
@@ -342,7 +353,8 @@ func findMentionsIn(text, cues string, cands []pickCand, generic bool) []int {
 			}
 		}
 		if c.builtin {
-			// An app or tool built on a model ("Claude Code") covers the model's name in it.
+			// An app or tool built on a model ("Claude Code") covers the model's name in it; a
+			// name the study lists inside it still counts.
 			for _, cl := range llmClients {
 				for _, a := range wordIndexes(lower, strings.ToLower(cl)) {
 					spans = append(spans, span{start: a, end: a + len(cl), cand: -1})
@@ -368,14 +380,18 @@ func findMentionsIn(text, cues string, cands []pickCand, generic bool) []int {
 		if li != lj {
 			return li > lj
 		}
-		return spans[i].start < spans[j].start
+		if spans[i].start != spans[j].start {
+			return spans[i].start < spans[j].start
+		}
+		return spans[i].cand > spans[j].cand // one order every run; a listed candidate before a client (-1)
 	})
 	var taken []span
 	found := map[int]bool{}
 	for _, s := range spans {
 		over := false
 		for _, t := range taken {
-			if s.start < t.end && t.start < s.end {
+			listed := s.cand >= 0 && !cands[s.cand].builtin
+			if s.start < t.end && t.start < s.end && !(listed && t.cand < 0) {
 				over = true
 				break
 			}
