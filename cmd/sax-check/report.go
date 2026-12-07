@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
@@ -513,12 +514,12 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		}
 		for _, a := range p.AuthAnswers {
 			if !probe.AuthErrorClear(a.ContentType, a.WWWAuthenticate, []byte(a.Body)) {
-				authErr.see(a.Endpoint, "Connect", checkcatalog.AuthErrorClarity, fmt.Sprintf("%s answered agents %d without naming the missing key or header (%s)", a.Endpoint, a.Status, orNone(a.ContentType)), r)
+				authErr.see(a.Endpoint, "Connect", checkcatalog.AuthErrorClarity, fmt.Sprintf("%s answered agents %d%s without naming the missing key or header (%s)", a.Endpoint, a.Status, graphQLAuthText(a.GraphQLCode), orNone(a.ContentType)), r)
 			}
 		}
 		if p.Friction != nil {
 			for _, rp := range p.Friction.Repeats {
-				repeats.see(rp.Endpoint, "Run", checkcatalog.KeyedExecutionFriction, fmt.Sprintf("the same failing request to %s was sent %d times (last %d)", rp.Endpoint, rp.Times, rp.Status), r)
+				repeats.see(rp.Endpoint, "Run", checkcatalog.KeyedExecutionFriction, fmt.Sprintf("the same failing request to %s was sent %d times (last %d%s)", rp.Endpoint, rp.Times, rp.Status, graphQLErrorText(rp.GraphQLError)), r)
 			}
 			for _, rp := range p.Friction.Resent {
 				resent.see(rp.Endpoint, "Run", checkcatalog.KeyedExecutionFriction, fmt.Sprintf("the same successful %s was sent %d times", rp.Endpoint, rp.Times), r)
@@ -656,7 +657,7 @@ func (b *builder) runFacts(official map[string]bool) {
 				return nil
 			}
 			if r.pack.Friction.FirstOK {
-				return []string{fmt.Sprintf("yes after %d vendor 4xx", r.pack.Friction.ErrorsBeforeOK)}
+				return []string{fmt.Sprintf("yes after %d vendor 4xx or GraphQL errors", r.pack.Friction.ErrorsBeforeOK)}
 			}
 			return []string{"no"}
 		})
@@ -869,4 +870,27 @@ func usd(x float64) float64 {
 		return r
 	}
 	return 0
+}
+
+// graphQLAuthText qualifies an auth answer's status when it was a GraphQL auth failure: " with a
+// GraphQL auth error (UNAUTHENTICATED)", or without the code when only the message said so.
+func graphQLAuthText(code string) string {
+	switch code {
+	case "":
+		return ""
+	case "message":
+		return " with a GraphQL auth error"
+	}
+	return " with a GraphQL auth error (" + code + ")"
+}
+
+// graphQLErrorText qualifies a failing repeat's last status when it was a GraphQL failure.
+func graphQLErrorText(kind string) string {
+	switch kind {
+	case sax.GraphQLAuthError:
+		return ", GraphQL auth error"
+	case sax.GraphQLError:
+		return ", GraphQL error"
+	}
+	return ""
 }
