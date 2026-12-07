@@ -950,6 +950,8 @@ func TestPeerDomains(t *testing.T) {
 		{"-rival.example/tax", "not a host name"},
 		{"rival..example", "not a host name"},
 		{"rival", "not a host name"},
+		{"rival.example/tax\n", "not a host name"},
+		{"rival.example/tax plans", "not a host name"},
 		{"shop.example//tax", "empty path segment"},
 		{"shop.example/tax//", "empty path segment"},
 		{"shop.example///", "empty path segment"},

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/standardax/sax/checks"
 	patterns "github.com/standardax/sax/internal/pattern"
@@ -690,7 +691,7 @@ var peerHostRE = regexp.MustCompile(`^([\pL\pN]([\pL\pN-]*[\pL\pN])?\.)+[\pL\pN]
 // segment.
 func checkPeerDomain(d string) error {
 	h, path, _ := strings.Cut(d, "/")
-	if !peerHostRE.MatchString(h) || strings.ContainsAny(d, ":@?# \t") {
+	if !peerHostRE.MatchString(h) || strings.ContainsAny(d, ":@?#") || strings.ContainsFunc(d, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return fmt.Errorf("%q is not a host name, or a host and a path (shop.example/tax)", d)
 	}
 	if path != "" && slices.Contains(strings.Split(strings.TrimSuffix(path, "/"), "/"), "") {
