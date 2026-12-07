@@ -168,6 +168,49 @@ func redirectedTo(probed, final string) string {
 
 var authWordsRE = regexp.MustCompile(`(?i)(api[ _-]?key|token|auth|credential|unauthori[sz]ed|forbidden|bearer|header|sign ?in|log ?in)`)
 
+// payWordsRE names a payment or how to make one, read only on a 402 (paymentPhraseRE removed
+// first: the status's own words say nothing the status didn't).
+var (
+	payWordsRE      = regexp.MustCompile(`(?i)\b(pay|paid|paying|payments?|x402|l402|credits?|billing|balance|top[ -]?up|subscribe|subscriptions?|plans?|upgrade|purchase|wallet|funds|invoices?|quota)\b`)
+	paymentPhraseRE = regexp.MustCompile(`(?i)payment[ _-]?required`)
+	// x402AcceptsRE is an x402 answer's payment options: an "accepts" list with one in it. A
+	// structural match, so a body cut short by a read cap still shows it.
+	x402AcceptsRE = regexp.MustCompile(`"accepts"\s*:\s*\[\s*\{`)
+)
+
+// Refusal is an API's answer to a request without a key (or one it refused): a 401, 402 or 403.
+type Refusal struct {
+	Status                       int
+	ContentType, WWWAuthenticate string
+	// PaymentRequired is an x402 PAYMENT-REQUIRED header's value ("" without one).
+	PaymentRequired string
+	Body            []byte
+}
+
+// RefusalClear reports whether a refusal says what's missing: a 401 or 403 names a key, token,
+// header or sign-in; a 402 names a key, or a payment or how to make one (an x402 header or
+// "accepts" list, or payment words beyond "Payment Required"). An HTML page is never clear,
+// except a 402 with an x402 PAYMENT-REQUIRED header, which says how to pay whatever the body.
+// The probe and sax-check judge with it.
+func RefusalClear(a Refusal) bool {
+	b := strings.TrimSpace(string(a.Body))
+	pay := a.Status == 402
+	if pay && strings.TrimSpace(a.PaymentRequired) != "" {
+		return true
+	}
+	if looksHTML(a.Body, a.ContentType) {
+		return false
+	}
+	if authWordsRE.MatchString(b) || authWordsRE.MatchString(a.WWWAuthenticate) {
+		return true
+	}
+	if !pay {
+		return false
+	}
+	rest := paymentPhraseRE.ReplaceAllString(b, "")
+	return x402AcceptsRE.MatchString(b) || payWordsRE.MatchString(rest) || payWordsRE.MatchString(paymentPhraseRE.ReplaceAllString(a.WWWAuthenticate, ""))
+}
+
 // authError: the API's unauthenticated answer says what's missing (a Fact: agents' runs decide
 // whether they met it). It returns the answer, the baseline default-client-ua compares against.
 func (r *run) authError() *Response {
@@ -183,35 +226,37 @@ func (r *run) authError() *Response {
 	switch {
 	case !resp.OK():
 		res.Status, res.Summary = NotChecked, fmt.Sprintf("%s: %s", target, statusText(resp.Status, resp.Error+resp.Refused))
-	case resp.Status != 401 && resp.Status != 403:
-		res.Status, res.Summary = NotChecked, fmt.Sprintf("%s answered %d without a key, not 401 or 403", target, resp.Status)
+	case resp.Status != 401 && resp.Status != 402 && resp.Status != 403:
+		res.Status, res.Summary = NotChecked, fmt.Sprintf("%s answered %d without a key, not 401, 402 or 403", target, resp.Status)
 	default:
-		res.Summary = describeAuthError(resp.Status, resp.Header["content-type"], resp.Header["www-authenticate"], resp.Body)
+		res.Summary = describeAuthError(Refusal{Status: resp.Status, ContentType: resp.Header["content-type"],
+			WWWAuthenticate: resp.Header["www-authenticate"], PaymentRequired: resp.Header["payment-required"], Body: resp.Body})
 	}
 	r.add(res)
 	return resp
 }
 
-// describeAuthError says, plainly, what an unauthenticated answer tells an agent.
-func describeAuthError(status int, ct, wwwAuth string, body []byte) string {
-	b := strings.TrimSpace(string(body))
-	switch {
-	case looksHTML(body, ct):
-		return fmt.Sprintf("without a key the API answers %d with an HTML page, which names no header or key", status)
-	case b == "" && wwwAuth == "":
-		return fmt.Sprintf("without a key the API answers %d with an empty body and no WWW-Authenticate header", status)
-	case authWordsRE.MatchString(b) || authWordsRE.MatchString(wwwAuth):
-		return fmt.Sprintf("without a key the API answers %d naming what's missing: %s", status, excerpt([]byte(cmp.Or(b, "WWW-Authenticate: "+wwwAuth)), 200))
-	default:
-		return fmt.Sprintf("without a key the API answers %d without naming a key, token or header: %s", status, excerpt([]byte(b), 200))
+// describeAuthError says, plainly, what an unauthenticated answer tells an agent; whether it says
+// what's missing is RefusalClear's.
+func describeAuthError(a Refusal) string {
+	b := strings.TrimSpace(string(a.Body))
+	missing, opaque := "naming what's missing", "without naming a key, token or header"
+	if a.Status == 402 {
+		missing, opaque = "saying what's missing (a key or a payment)", "without saying what's missing (a key, a payment or how to pay)"
 	}
-}
-
-// AuthErrorClear reports whether an unauthenticated answer names what's missing (sax-check reads
-// agents' 401s with it too).
-func AuthErrorClear(ct, wwwAuth string, body []byte) bool {
-	b := strings.TrimSpace(string(body))
-	return !looksHTML(body, ct) && (authWordsRE.MatchString(b) || authWordsRE.MatchString(wwwAuth))
+	clear := RefusalClear(a)
+	switch {
+	case clear && a.Status == 402 && strings.TrimSpace(a.PaymentRequired) != "":
+		return "without a key the API answers 402 with an x402 PAYMENT-REQUIRED header, which says how to pay"
+	case looksHTML(a.Body, a.ContentType):
+		return fmt.Sprintf("without a key the API answers %d with an HTML page, which names no header or key", a.Status)
+	case b == "" && a.WWWAuthenticate == "":
+		return fmt.Sprintf("without a key the API answers %d with an empty body and no WWW-Authenticate header", a.Status)
+	case clear:
+		return fmt.Sprintf("without a key the API answers %d %s: %s", a.Status, missing, excerpt([]byte(cmp.Or(b, "WWW-Authenticate: "+a.WWWAuthenticate)), 200))
+	default:
+		return fmt.Sprintf("without a key the API answers %d %s: %s", a.Status, opaque, excerpt([]byte(cmp.Or(b, "WWW-Authenticate: "+a.WWWAuthenticate)), 200))
+	}
 }
 
 // kind classifies an answer for the user-agent checks.

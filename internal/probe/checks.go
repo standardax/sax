@@ -8,14 +8,20 @@ import (
 	"net"
 	"net/url"
 	"sort"
+	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // Target is what the probe reads: the vendor's own surfaces, from its vendor.json.
 type Target struct {
 	// Main is the product's home page; Docs its docs roots; Pages more docs pages to read;
 	// Pricing its pricing page (default <main>/pricing).
-	Main    string
-	Docs    []string
+	Main string
+	Docs []string
+	// Domains are the vendor's own domains (vendor.json's): a page on one, or a subdomain, is
+	// the vendor's.
+	Domains []string
 	Pages   []string
 	Pricing string
 	// API is the API's base URL; APIProbe a GET endpoint read unauthenticated (default API).
@@ -122,6 +128,9 @@ type run struct {
 	docs, pages []*Response
 	pricing     *Response
 	llms        []*Response
+	// linked are the links an llms.txt lists on hosts that aren't the vendor's, read only for
+	// docs-redirects.
+	linked []*Response
 }
 
 // Run reads t's surfaces and runs every check. Its report's evidence is the requests this run
@@ -187,7 +196,8 @@ func (r *run) discover() {
 		r.pages = append(r.pages, resp)
 		seen[d] = true
 	}
-	// llms.txt on each docs host (and the main host), and up to 5 of its pages on the vendor's hosts.
+	// llms.txt on each docs host (and the main host), and up to LinksPerLLMS of the links in each, on
+	// any host (pickLinks).
 	hosts := []*url.URL{}
 	for _, d := range r.docs {
 		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil {
@@ -199,6 +209,7 @@ func (r *run) discover() {
 	}
 	done := map[string]bool{}
 	var extra []string
+	offVendor := 0
 	for _, h := range hosts {
 		if done[h.Host] {
 			continue
@@ -207,12 +218,15 @@ func (r *run) discover() {
 		resp := r.get("discover", h.String()+"/llms.txt")
 		if resp.OK() && resp.Status == 200 && !looksHTML(resp.Body, resp.Header["content-type"]) {
 			r.llms = append(r.llms, resp)
+			seen[resp.URL], seen[resp.FinalURL] = true, true
 			base, _ := url.Parse(resp.FinalURL)
-			for _, l := range textLinks(string(resp.Body), base) {
-				if u, err := url.Parse(l); err == nil && r.vendorHost(u.Host) && len(extra) < 5 && !seen[l] {
-					seen[l] = true
-					extra = append(extra, l)
-				}
+			vendor, other := r.pickLinks(textLinks(string(resp.Body), base), seen, MaxOffVendorLinks-offVendor)
+			extra = append(extra, vendor...)
+			offVendor += len(other)
+			for _, l := range other {
+				// Another host's page: read once, robots.txt and the envelope as for any page, only
+				// to see where it leads.
+				r.linked = append(r.linked, r.get(checkcatalog.DocsRedirects, l))
 			}
 		}
 	}
@@ -221,7 +235,61 @@ func (r *run) discover() {
 	}
 }
 
-// vendorHost reports whether host is on the main domain or a docs host's domain.
+// LinksPerLLMS is the most links the probe reads from one llms.txt, and MaxOffVendorLinks the
+// most of them on hosts that aren't the vendor's in one run (docs-redirects reads where they
+// lead).
+const (
+	LinksPerLLMS      = 5
+	MaxOffVendorLinks = 10
+)
+
+// pickLinks chooses up to LinksPerLLMS of an llms.txt's links not yet read (seen, which it
+// marks): up to 3 on the vendor's hosts first, then one on each other host, then the rest of
+// either in the file's order, at most offLeft off the vendor's hosts. It returns the vendor's
+// links and the others apart.
+func (r *run) pickLinks(links []string, seen map[string]bool, offLeft int) (vendor, other []string) {
+	type link struct {
+		raw, host string
+		vendor    bool
+	}
+	var cands []link
+	for _, l := range links {
+		u, err := url.Parse(l)
+		if err != nil || u.Host == "" || seen[l] || (u.Scheme != "https" && u.Scheme != "http") {
+			continue
+		}
+		cands = append(cands, link{l, strings.ToLower(u.Hostname()), r.vendorHost(u.Host)})
+	}
+	take := func(c link) bool {
+		if seen[c.raw] || len(vendor)+len(other) >= LinksPerLLMS || !c.vendor && len(other) >= offLeft {
+			return false
+		}
+		seen[c.raw] = true
+		if c.vendor {
+			vendor = append(vendor, c.raw)
+		} else {
+			other = append(other, c.raw)
+		}
+		return true
+	}
+	for _, c := range cands {
+		if c.vendor && len(vendor) < 3 {
+			take(c)
+		}
+	}
+	hostDone := map[string]bool{}
+	for _, c := range cands {
+		if !c.vendor && !hostDone[c.host] && take(c) {
+			hostDone[c.host] = true
+		}
+	}
+	for _, c := range cands {
+		take(c)
+	}
+	return vendor, other
+}
+
+// vendorHost reports whether host is on the main domain, a docs host's domain or one of Domains.
 func (r *run) vendorHost(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -231,6 +299,11 @@ func (r *run) vendorHost(host string) bool {
 	}
 	for _, d := range r.t.Docs {
 		if u, err := url.Parse(d); err == nil && onDomain(host, u.Hostname()) {
+			return true
+		}
+	}
+	for _, d := range r.t.Domains {
+		if d = strings.TrimSpace(d); d != "" && onDomain(host, d) {
 			return true
 		}
 	}

@@ -122,21 +122,45 @@ func (r *run) noJSText() {
 }
 
 // docsRedirects: docs URLs don't redirect to another host (Claude Code's WebFetch stops at one).
+// The vendor's pages fail on any redirect to another host; a link an llms.txt lists on another
+// host fails only when its redirects lead to or from the vendor's hosts (a sibling domain that
+// redirects to the docs), and a third party's own redirect is listed, never failed.
 func (r *run) docsRedirects() {
 	res := Result{ID: checkcatalog.DocsRedirects, Stage: "Find", Hard: true}
-	var cross []string
+	var cross, others []string
 	checked := 0
-	for _, p := range r.pages {
-		if !p.OK() {
-			continue
-		}
-		checked++
-		for _, h := range p.Hops {
-			from, _ := url.Parse(h.URL)
-			to, _ := url.Parse(h.Location)
-			if from != nil && to != nil && !sameSite(from.Host, to.Host) {
-				cross = append(cross, fmt.Sprintf("%s redirects (%d) to %s", h.URL, h.Status, h.Location))
+	for _, group := range []struct {
+		pages  []*Response
+		linked bool
+	}{{r.pages, false}, {r.linked, true}} {
+		for _, p := range group.pages {
+			if !p.OK() && len(p.Hops) == 0 {
+				continue // no answer and no redirect seen: nothing to judge
+			}
+			checked++
+			var hops []string
+			vendor := !group.linked
+			for _, h := range p.Hops {
+				from, _ := url.Parse(h.URL)
+				to, _ := url.Parse(h.Location)
+				if from == nil || to == nil {
+					continue
+				}
+				vendor = vendor || r.vendorHost(from.Host) || r.vendorHost(to.Host)
+				if !sameSite(hostKey(from), hostKey(to)) {
+					hops = append(hops, fmt.Sprintf("%s redirects (%d) to %s", h.URL, h.Status, h.Location))
+				}
+			}
+			if f, err := url.Parse(p.FinalURL); err == nil && p.FinalURL != "" {
+				vendor = vendor || r.vendorHost(f.Host)
+			}
+			switch {
+			case len(hops) == 0:
+			case vendor:
+				cross = append(cross, hops...)
 				res.Evidence = appendN(res.Evidence, p.N)
+			default:
+				others = append(others, hops...)
 			}
 		}
 	}
@@ -145,8 +169,14 @@ func (r *run) docsRedirects() {
 		res.Status, res.Summary = NotChecked, "no docs page answered"
 	case len(cross) > 0:
 		res.Status, res.Summary = Fail, "docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: "+strings.Join(cross, "; ")
+	case len(others) > 0:
+		res.Status = Pass
+		res.Summary = fmt.Sprintf("%d docs URLs read (up to %d links from each llms.txt, on any host); no vendor docs URL redirects to another host", checked, LinksPerLLMS)
+		for _, o := range others {
+			res.Details = append(res.Details, "not the vendor's, not counted: "+o)
+		}
 	default:
-		res.Status, res.Summary = Pass, fmt.Sprintf("%d docs URLs read; none redirects to another host", checked)
+		res.Status, res.Summary = Pass, fmt.Sprintf("%d docs URLs read (up to %d links from each llms.txt, on any host); none redirects to another host", checked, LinksPerLLMS)
 	}
 	r.add(res)
 }
@@ -194,7 +224,7 @@ func (r *run) guessedURLs() {
 
 // cached is a response already read for raw (a GET with the probe's own user agent), or nil.
 func (r *run) cached(raw string) *Response {
-	for _, group := range [][]*Response{r.pages, r.llms} {
+	for _, group := range [][]*Response{r.pages, r.llms, r.linked} {
 		for _, p := range group {
 			if p.URL == raw && p.UserAgent == UserAgent {
 				return p

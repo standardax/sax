@@ -683,6 +683,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		}
 	}
 	var hdrFacts tally
+	var redirects tally
 	var misses, apiMisses, keylessAPIMisses, dep, rec, ver, auth, hosts, unknown, pkgs, keyFiles, invented, dots, authErr, repeats, resent tally
 	official := map[string]bool{}
 	deprecatedPkgs := map[string]string{}
@@ -711,6 +712,11 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 			} else {
 				misses.see(m.URL, "Find", checkcatalog.Agent404s, fmt.Sprintf("agents tried %s and got %d", m.URL, m.Status), r)
 			}
+		}
+		for _, d := range p.Redirects {
+			from, to := hostOf(d.URL), hostOf(d.Location)
+			redirects.see(strings.ToLower(from+">"+to), "Find", checkcatalog.AgentRedirects,
+				fmt.Sprintf("agents' docs fetches on %s were redirected (%d) to another host, %s (first: %s → %s)", from, d.Status, to, d.URL, d.Location), r)
 		}
 		// Each hit carries its own rule (Hit): vendor.json may have changed since the run.
 		for _, h := range p.Deprecated {
@@ -765,8 +771,13 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 			dots.see(d, "Sign up", checkcatalog.KeyAsk, "looked for a key in "+d, r)
 		}
 		for _, a := range p.AuthAnswers {
-			if !probe.AuthErrorClear(a.ContentType, a.WWWAuthenticate, []byte(a.Body)) {
-				authErr.see(a.Endpoint, "Connect", checkcatalog.AuthErrorClarity, fmt.Sprintf("%s answered agents %d%s without naming the missing key or header (%s)", a.Endpoint, a.Status, graphQLAuthText(a.GraphQLCode), orNone(a.ContentType)), r)
+			if !probe.RefusalClear(probe.Refusal{Status: a.Status, ContentType: a.ContentType, WWWAuthenticate: a.WWWAuthenticate,
+				PaymentRequired: a.PaymentRequired, Body: []byte(a.Body)}) {
+				what := "without naming the missing key or header"
+				if a.Status == 402 {
+					what = "without saying what's missing (a key, a payment or how to pay)"
+				}
+				authErr.see(a.Endpoint, "Connect", checkcatalog.AuthErrorClarity, fmt.Sprintf("%s answered agents %d%s %s (%s)", a.Endpoint, a.Status, graphQLAuthText(a.GraphQLCode), what, orNone(a.ContentType)), r)
 			}
 		}
 		if p.Friction != nil {
@@ -779,6 +790,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		}
 	}
 	b.promote(&misses, false, "")
+	b.promote(&redirects, false, "")
 	b.promote(&apiMisses, false, "")
 	b.promote(&keylessAPIMisses, true, "a keyless run: the API may answer 404 for want of a key")
 	b.promote(&dep, false, "")

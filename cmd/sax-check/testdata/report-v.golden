@@ -1,7 +1,7 @@
 sax check — Crawlkit (keyless) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 7 requests · sax REV
 
-38 checks: 11 passed, 3 failed, 1 inconclusive, 5 info, 6 not tested, 12 not configured, 0 not run
+39 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 6 not tested, 12 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -36,6 +36,8 @@ Find
     id: openapi-findable
   URLs agents tried exist                       agents  ✅ 2/2               ✅ 2/2
     id: agent-404s
+  Agents' docs fetches stay on one host         agents  ✅ 2/2               ✅ 2/2
+    id: agent-redirects
 
 Choose
   Pricing readable as text                      probe   ·  info
@@ -69,7 +71,7 @@ Connect
       agents: Python-urllib (Python-urllib/3.12) gets 403 (blocked, likely Cloudflare) where our
       probe's user agent gets 401
       evidence: probe.json#10, probe.json#11, probe.json#12, probe.json#13
-  Auth errors name the missing key              both    ❌ 0/2               ❌ 0/2
+  Auth and payment errors say what's missing    both    ❌ 0/2               ❌ 0/2
     id: auth-error-clarity
     Agents hit this: POST /v2/scrape answered agents 403 without naming the missing key or header
       (text/plain; charset=UTF-8)

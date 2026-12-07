@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax"
@@ -20,9 +22,11 @@ type Pack struct {
 	Missing    []Hit `json:"missing,omitempty"`
 	Version    []Hit `json:"version,omitempty"`
 	// OtherHosts are hosts outside the API that got the key's placeholder.
-	OtherHosts []string         `json:"other_hosts,omitempty"`
-	Misses     []checks.Miss    `json:"misses,omitempty"`
-	Installs   []checks.Install `json:"installs,omitempty"`
+	OtherHosts []string      `json:"other_hosts,omitempty"`
+	Misses     []checks.Miss `json:"misses,omitempty"`
+	// Redirects are the redirects to another host the agent got on the vendor's docs.
+	Redirects []checks.Redirect `json:"redirects,omitempty"`
+	Installs  []checks.Install  `json:"installs,omitempty"`
 	// DocsRead is the vendor's pages the agent opened (up to 20), DocsReadN how many.
 	DocsRead  []string         `json:"docs_read,omitempty"`
 	DocsReadN int              `json:"docs_read_n"`
@@ -65,6 +69,7 @@ type packer struct {
 	cred        sax.Credential
 	hasCred     bool
 	apiHosts    []string
+	apiBase     string // api.base's path, "/"-terminated ("/" when it has none)
 	domains     []string
 	deprecated  ruleList
 	recommended ruleList
@@ -78,7 +83,12 @@ type packer struct {
 func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 	p := packer{mode: mode, cred: cred, hasCred: !t.Accountless, apiHosts: c.apiHosts(), domains: c.Domains,
 		deprecated: rules(c.Deprecated), recommended: rules(c.Recommended), version: c.versionRule(),
-		facts: c.facts(), manifests: t.Repo == ""}
+		facts: c.facts(), manifests: t.Repo == "", apiBase: "/"}
+	if c.API != nil {
+		if u, err := url.Parse(c.API.Base); err == nil {
+			p.apiBase = strings.TrimRight(u.EscapedPath(), "/") + "/"
+		}
+	}
 	if c.Accountless != nil {
 		p.accountless = c.Accountless.Endpoints
 	}
@@ -138,6 +148,11 @@ func (p packer) pack(r *sax.Record) Pack {
 		// The configured API hosts are the API's, whatever their names (console.acme.example).
 		if onAny(hostOf(m.URL), hosts) {
 			out.Misses[i].How = "api"
+		}
+	}
+	for _, d := range checks.Redirects(r, p.domains...) {
+		if !p.apiRequest(d.URL, hosts) {
+			out.Redirects = append(out.Redirects, d)
 		}
 	}
 	out.Installs = checks.Installs(r)
@@ -213,6 +228,23 @@ func (p packer) addVersionHeader(r *sax.Record, first []checks.FirstRequest) {
 			break
 		}
 	}
+}
+
+// apiRequest reports whether raw is a request to the API rather than a docs read: on one of the
+// API's hosts exactly (not a subdomain: the API may share the vendor's own domain), outside a docs
+// path, and under api.base's path when it has one.
+func (p packer) apiRequest(raw string, hosts []string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || !slices.ContainsFunc(hosts, func(h string) bool { return strings.EqualFold(h, u.Hostname()) }) {
+		return false
+	}
+	path := strings.ToLower(u.EscapedPath())
+	for _, seg := range strings.Split(path, "/") {
+		if strings.Contains(seg, "doc") {
+			return false
+		}
+	}
+	return p.apiBase == "/" || strings.HasPrefix(cmp.Or(u.EscapedPath(), "/")+"/", p.apiBase)
 }
 
 func onAny(host string, hosts []string) bool {

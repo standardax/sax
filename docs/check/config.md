@@ -14,7 +14,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 | `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages |
 | `home` | yes | the home page (https) |
 | `docs` | yes | the docs roots |
-| `pages` | | more docs pages for the probe to read (it also reads up to 5 linked from `llms.txt`) |
+| `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
 | `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
 | `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`. A single string, `"bearer"`, is refused) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |

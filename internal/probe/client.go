@@ -123,7 +123,7 @@ func (r *Response) OK() bool { return r.Error == "" && r.Refused == "" && r.Stat
 // keptHeaders are the response headers evidence keeps.
 var keptHeaders = []string{"content-type", "server", "location", "vary", "www-authenticate", "cf-mitigated",
 	"x-vercel-mitigated", "x-amzn-waf-action", "x-datadome", "cf-ray", "x-cache", "via", "mcp-session-id",
-	"deprecation", "sunset", "link"}
+	"deprecation", "sunset", "link", "payment-required"}
 
 // Client is the probe's HTTP client, with the safety envelope.
 type Client struct {

@@ -415,7 +415,7 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 
 // target is what the static probe reads.
 func (c *Config) target() probe.Target {
-	t := probe.Target{Main: c.Home, Docs: c.Docs, Pages: c.Pages, Pricing: c.Pricing, OpenAPI: c.OpenAPI, MCP: c.MCP}
+	t := probe.Target{Main: c.Home, Docs: c.Docs, Domains: c.Domains, Pages: c.Pages, Pricing: c.Pricing, OpenAPI: c.OpenAPI, MCP: c.MCP}
 	if c.API != nil {
 		t.API, t.APIProbe = c.API.Base, c.API.Probe
 	}
@@ -454,7 +454,7 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, w
 			continue
 		}
 		fmt.Fprintf(stderr, "sax-check: reading peer %s's public pages…\n", p.Name)
-		rep := probe.Run(ctx, pc, probe.Target{Main: home, Docs: p.Docs, FindChooseOnly: true})
+		rep := probe.Run(ctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: p.Domains, FindChooseOnly: true})
 		reports = append(reports, PeerProbe{Name: p.Name, Report: rep})
 		for _, r := range rep.Results {
 			if r.Stage == "Find" || r.Stage == "Choose" {
