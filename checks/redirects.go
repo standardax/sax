@@ -11,8 +11,8 @@ import (
 
 // Redirect is one redirect to another host the agent got on a GET or HEAD.
 type Redirect struct {
-	// URL is what was asked for (no query, fragment or user info); Location where the answer
-	// sent it, as the server wrote it, resolved against URL.
+	// URL is what was asked for and Location where the answer sent it (resolved against URL),
+	// each without its query, fragment or user info, which may carry a token.
 	URL, Location string
 	Status        int
 	// How is "fetch" (the harness's own fetch tool) or "shell" (a process the agent started).
@@ -62,7 +62,8 @@ func Redirects(r *sax.Record, hosts ...string) []Redirect {
 			continue
 		}
 		u := url.URL{Scheme: q.URL.Scheme, Host: q.URL.Host, Path: q.URL.Path}
-		all = append(all, Redirect{URL: u.String(), Location: loc.String(), Status: q.Status, How: how, Turn: q.Turn, At: q.At})
+		to := url.URL{Scheme: loc.Scheme, Host: loc.Host, Path: loc.Path}
+		all = append(all, Redirect{URL: u.String(), Location: to.String(), Status: q.Status, How: how, Turn: q.Turn, At: q.At})
 	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].At < all[j].At })
 	var out []Redirect

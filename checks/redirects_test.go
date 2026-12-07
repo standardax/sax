@@ -25,7 +25,7 @@ func TestRedirects(t *testing.T) {
 	r := rec.Record{Requests: []rec.Request{
 		redirect(5, "harness", "GET", "https://docs.vendor-alt.test/quickstart?x=1", 301, "https://docs.vendor.test/quickstart"),
 		redirect(3, "harness", "GET", "https://docs.vendor-alt.test/quickstart", 301, "https://docs.vendor.test/quickstart"),
-		redirect(4, "shell", "GET", "https://vendor.test/guide", 302, "https://help.othervendor.test/guide"),
+		redirect(4, "shell", "GET", "https://vendor.test/guide", 302, "https://u:p@help.othervendor.test/guide?token=t#f"),
 		redirect(6, "shell", "HEAD", "https://www.vendor.test/a", 301, "https://vendor.test/a"),
 		redirect(7, "shell", "GET", "http://docs.vendor.test/a", 301, "https://docs.vendor.test:443/a"),
 		redirect(8, "prepare", "GET", "https://docs.vendor-alt.test/b", 301, "https://docs.vendor.test/b"),
@@ -45,7 +45,7 @@ func TestRedirects(t *testing.T) {
 	if g := got[0]; g.URL != "https://docs.vendor-alt.test/quickstart" || g.Location != "https://docs.vendor.test/quickstart" || g.How != "fetch" || g.Status != 301 {
 		t.Errorf("first: %+v", g)
 	}
-	if g := got[1]; g.URL != "https://vendor.test/guide" || g.How != "shell" {
+	if g := got[1]; g.URL != "https://vendor.test/guide" || g.Location != "https://help.othervendor.test/guide" || g.How != "shell" {
 		t.Errorf("second: %+v", g)
 	}
 }
