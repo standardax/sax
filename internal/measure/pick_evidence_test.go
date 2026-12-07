@@ -76,7 +76,8 @@ func TestEvidenceSearchAndSite(t *testing.T) {
 // most first then by name, five at most, k of the classified runs.
 func TestEvidenceTopDomains(t *testing.T) {
 	for host, want := range map[string]string{"www.Example.com.": "example.com", "docs.api.example.co.uk": "example.co.uk",
-		"user.github.io": "github.io", "127.0.0.1": "127.0.0.1", "localhost": "localhost", "": ""} {
+		"user.github.io": "github.io", "127.0.0.1": "", "[::1]": "", "localhost": "", "": "", "evil\u009b.example": "",
+		"xn--bcher-kva.example": "xn--bcher-kva.example", strings.Repeat("a", 254): ""} {
 		if got := siteOf(host); got != want {
 			t.Errorf("siteOf(%q) = %q, want %q", host, got, want)
 		}
@@ -121,7 +122,7 @@ func TestEvidenceRejections(t *testing.T) {
 		return r
 	}
 	long := "Acme Print can’t bind hardcovers, " + strings.Repeat("which matters a great deal for this kind of order ", 6) + "today."
-	withKey := mk("k", 11, "Acme Print lacks webhooks; its demo key sk_live_abcdefghijklmnopqrstuvwx is public.")
+	withKey := mk("k", 11, "Acme Print lacks webhooks; its demo key sk_live_abcdefghijklmnopqrstuvwx is public, see https://u:hunter22@x.example and tok__ab__cd.")
 	followup := mk("f", 3, "Inkhaus is the pick.")
 	followup.Followup = "Next to Inkhaus, Acme Print is limited to paperbacks."
 	runs := []pickRun{
@@ -146,6 +147,10 @@ func TestEvidenceRejections(t *testing.T) {
 	}
 	// Redacted: a key-shaped string, and a suite's KeyPatterns.
 	e = cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{keys: compileKeys([]string{`webhooks`})})
+	e2 := cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{keys: compileKeys([]string{`tok__[a-z_]+`})})
+	if q := e2.Rejections[0].Quote; strings.Contains(q, "hunter22") || strings.Contains(q, "tokabcd") || strings.Contains(q, "ab__cd") {
+		t.Errorf("unredacted quote %q", q)
+	}
 	if q := e.Rejections[0].Quote; strings.Contains(q, "sk_live") || strings.Contains(q, "webhooks") {
 		t.Errorf("unredacted quote %q", q)
 	}
@@ -159,7 +164,7 @@ func TestSentences(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("sentences %q, want %q", got, want)
 	}
-	if got := oneSpaced("a\x00b \t c\n"); got != "ab c" && got != "a b c" {
+	if got := oneSpaced("a\x00b \t c\u202e\u200b\n"); got != "ab c" && got != "a b c" {
 		t.Errorf("oneSpaced %q", got)
 	}
 	if got := cutQuote(strings.Repeat("x", 300), 10); got != strings.Repeat("x", 9)+"…" {

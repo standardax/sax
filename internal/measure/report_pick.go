@@ -562,8 +562,15 @@ func pickNamedRows(t *pickTable, product string, tot promptTotals, cells map[int
 	for _, n := range rows {
 		t.row("    "+n+nameTag(tot.kind[n], tot.noAPI[n]), cells, share(n))
 		if v := tot.variants[n]; t.verbose && (len(v) > 1 || len(v) == 1 && v[0] != n) {
-			sort.Strings(v)
-			t.prose("      as: " + strings.Join(v, ", ")) // an outside vendor's names, counted as one
+			var names []string // an outside vendor's names, counted as one: one line each, ten at most
+			for _, n := range v {
+				names = append(names, oneSpaced(n))
+			}
+			sort.Strings(names)
+			if len(names) > 10 {
+				names = append(names[:10], fmt.Sprintf("+%d more", len(names)-10))
+			}
+			t.prose("      as: " + strings.Join(names, ", "))
 		}
 	}
 	le := "≤"

@@ -7,7 +7,6 @@ package measure
 
 import (
 	"encoding/json"
-	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -171,14 +170,15 @@ func ProductPagesOpened(r *rec.Record, domains []string) []string {
 
 // siteOf is the site a host belongs to: without www., cut to its last two labels, or three when
 // the last is a country's two letters under a generic second level (example.co.uk). No public
-// suffix list, so user.github.io is github.io. An IP address is itself.
+// suffix list, so user.github.io is github.io. "" for an address, localhost, or a host that isn't
+// a DNS name.
 func siteOf(host string) string {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	if host == "" {
+	// Only a DNS name (letters, digits, hyphens; punycode for others), never an address or
+	// localhost: a page's host is printed, and an answer can write anything there.
+	if host == "" || len(host) > 253 || host == "localhost" || strings.Trim(host, "0123456789.:[]") == "" ||
+		strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
 		return ""
-	}
-	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
-		return host
 	}
 	labels := strings.Split(strings.TrimPrefix(host, "www."), ".")
 	keep := 2
@@ -328,9 +328,10 @@ func rejectionIn(r pickRun, cands []pickCand, keys []*regexp.Regexp) (string, st
 			continue
 		}
 		cues := linksAsURLs(src.text)
-		for _, s := range sentences(src.text) {
+		// Redacted before Markdown is dropped: a key with "__" in it still looks like one.
+		for _, s := range sentences(cl.clean(src.text)) {
 			if hasShortfall(s) && slices.Contains(findMentionsIn(s, cues, cands, false), 0) {
-				return cutQuote(oneSpaced(cl.clean(s)), quoteMax), src.name
+				return cutQuote(oneSpaced(s), quoteMax), src.name
 			}
 		}
 	}
@@ -413,8 +414,15 @@ func abbreviation(s string) bool {
 
 func isLetter(b byte) bool { return b >= 'a' && b <= 'z' }
 
-// oneSpaced is s with control characters gone and every run of space one space.
+// oneSpaced is s with control and format characters (bidi overrides, zero widths) gone and
+// every run of space one space.
 func oneSpaced(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 }
 
