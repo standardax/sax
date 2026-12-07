@@ -7,27 +7,27 @@ Every check has a result, and every result the evidence it rests on. There are n
 
 ```bash
 go install ./cmd/sax-check                     # from a sax checkout; github.com/standardax/sax/cmd/sax-check@latest once released
-sax-check -config vendor.json                  # probe, keyless runs, pick study; at most $10
+sax-check -config vendor.json                  # probe, keyless runs, pick study; $10 default spend threshold
 sax-check -config vendor.json -static-only     # the probe only: no agent, no model spend
 sax-check -config vendor.json -json            # the same report as JSON
 sax-check -config vendor.json -v               # each check's ID, every finding's text and its evidence
 ```
 
-The config is in [config](config.md), with a full example in
-[`examples/check/vendor.json`](../../examples/check/vendor.json). Each check, what it reads and when it can be a
-finding, is in [checks](checks.md); the AgentReady requirements each answers, in [standards](standards.md).
+The config is in [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules
+live in [checks](checks.md) and AgentReady coverage in [standards](standards.md).
 
 ## What it does, in order
 
-1. **The static probe** (`internal/probe`) reads the home, docs and pricing pages, robots.txt, `llms.txt`, an unknown
-   path on each host, the API's answer without a key, the OpenAPI spec and the MCP server's handshake. It never sends a
-   credential, never writes, reads one page a second per host, obeys robots.txt and keeps every request as evidence in
-   `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)). It's free and keyless.
+1. **The static probe** (`internal/probe`) runs first and reads the home, docs and pricing pages, robots.txt,
+   `llms.txt`, an unknown path on each host, the API's answer without a key, the OpenAPI spec and the MCP server's
+   handshake. It never sends a credential, never writes, reads one page a second per host, obeys robots.txt and saves
+   every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
+   fails or refuses paid runs. It's free and keyless.
 2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that the harnesses' keys are set and
    their models priced, that the sandbox image has `python3` (with `requests`), `node`, `npm` and `curl`, that no guard
-   blocks the docs, and that the key's placeholder keeps its type prefix. A failure blocks every agent
-   run. The report says why; the probe still runs. A `sax.lock` beside vendor.json pins the harnesses'
-   models and images and the classifier's model: env-precheck checks those, and the runs use them.
+   blocks the docs, and that the key's placeholder keeps its type prefix. A failure blocks every agent run and the
+   report says why. A `sax.lock` beside `vendor.json` supplies default harness images, models and the classifier's
+   model, which env-precheck and the runs use.
 3. **The estimate.** Each task run is counted at its cap (`limits.usd`) and each pick run at $0.30. Over `-max-usd`
    (default $10), sax-check exits 3 before any run unless `-yes`. Each later step, the pick study included, is capped
    at what's left: it runs with that as its suite's Budget, so its runs stop once it's spent (each run's own spend is
@@ -38,12 +38,13 @@ finding, is in [checks](checks.md); the AgentReady requirements each answers, in
    `-max-usd` is spent is a warning, and sax-check exits 3.
 4. **The tasks** run keyless, through sax's own `run` (`-keyless`): the agent holds a placeholder shaped like your key,
    and your API answers it with its own 401. `-n 3` per harness, Claude Code and Codex by default. Accountless tasks
-   run only with `-allow-accountless`, and `-keyed` runs them with the real key instead.
+   run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed` runs keyed tasks with the real
+   key instead.
 5. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
 6. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
-   the runs' own folders under `keyless/`, `accountless/` and `pick/`. Its layout is below. On stdout, `NO_COLOR` or
-   `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the files keep
-   them).
+   the runs' own folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. Its layout is below. On stdout,
+   `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
+   files keep them).
 
 sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
 [check pack](../author/checks.md#the-record) (`checks.FirstRequests`, `checks.Deprecated`, `checks.Missing`,
