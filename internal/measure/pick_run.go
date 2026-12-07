@@ -509,8 +509,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				skip = true
 				return 0, ""
 			}
-			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, Mode: c.mode, Run: i,
-				Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
+			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
 			pr.Text = c.prompt.Text
 			if c.mode == modeResearch {
 				pr.Text = strings.TrimRight(pr.Text, "\n ") + "\n\n" + ResearchSuffix

@@ -32,6 +32,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   },
   "prompt": "Using the Acme Notes API (the key is in ACME_NOTES_KEY), create a note titled \"Launch checklist\" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID.",
   "run_id": "MASKED",
+  "sax_rev": "REV",
   "schema_version": 3,
   "start_workspace": "",
   "started": "MASKED",
