@@ -45,13 +45,14 @@ func TestChecks(t *testing.T) {
 }
 
 // The manifest is what a person approves: a change to it is a change to review. The suite's git
-// revision in its first line changes with every commit, so it's left out.
+// revision in its header changes with every commit, so it's left out, as is sax's.
 func TestManifest(t *testing.T) {
 	var b bytes.Buffer
 	if err := saxtest.Manifest(&b, Suite(), nil, saxtest.ManifestOptions{SuiteDir: "."}); err != nil {
 		t.Fatal(err)
 	}
 	got := regexp.MustCompile(`suite rev [0-9a-f]+(-dirty)?`).ReplaceAllString(b.String(), "suite rev REV")
+	got = regexp.MustCompile(`\bsax (devel|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`).ReplaceAllString(got, "sax REV")
 	const golden = "testdata/manifest.golden"
 	if *update {
 		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {

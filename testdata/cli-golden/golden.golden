@@ -19,9 +19,10 @@ determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite
 === golden: manifest -suite-dir $TMP/suite
 --- exit 0
 --- stdout
-Golden API suite | 3 cases
+manifest - Golden API
+3 cases | unpinned | not accepted | sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   golden-api: static key -> api.golden.example/* only (golden/pass, golden/fail)
                 none (golden/skipped)
                 (the agent sees placeholders, never the real secret)
@@ -31,32 +32,37 @@ What running it touches
                 golden/fail    1 turn | $1 agent spend | 1 min | no vendor spend
                 golden/skipped no turn, spend or time cap | no vendor spend
   Verified      unverified: no Reference and no accepted run
-  Live          no credential is Live
+  Live creds    none
 
-golden/pass - Replies to both turns
-  Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
-                terse: List the widgets.
-                       differs from plain: reworded (they share 2 of 10 words)
-  Requirements
-    [ ] reply with text containing "done"
-    [ ] no request blocked by the guard "no deletes"
-  Metrics       replies
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+Cases             Wordings       Reqs   Checks   Custom code
+  golden/pass     plain, terse   2      0        0
+  golden/fail     plain          1      0        0
+  golden/skipped  plain          1      0        0
 
-golden/fail - Calls the API
-  Wordings      plain: Create a widget.
-  Requirements
-    [ ] POST to api.golden.example/widgets
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+  golden/pass - Replies to both turns
+    Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
+                  terse: List the widgets.
+    Requirements
+      [ ] reply with text containing "done"
+      [ ] no request blocked by the guard "no deletes"
+    Metrics       replies
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
-golden/skipped - Not run
-  SKIPPED       kept for the golden test's list
-  Wordings      plain: x
-  Requirements
-    [ ] reply
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+  golden/fail - Calls the API
+    Wordings      plain: Create a widget.
+    Requirements
+      [ ] POST to api.golden.example/widgets
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+  golden/skipped - Not run
+    SKIPPED       kept for the golden test's list
+    Wordings      plain: x
+    Requirements
+      [ ] reply
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+
+Budget: cases capped at $1/run (1 case uncapped)
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === golden: manifest -v -suite-dir $TMP/suite
 --- exit 0
@@ -84,6 +90,7 @@ case golden/pass
     wordings:
       plain: Use the key in {{env "golden-api"}} to list the widgets.
       terse: List the widgets.
+        differs from plain: reworded (they share 2 of 10 words)
     verified: unverified: no Reference and no accepted run
 
   From Check's assertions (Check run on an empty record):
@@ -149,27 +156,31 @@ case golden/skipped
 === golden: manifest -ascii -case golden/pass -suite-dir $TMP/suite
 --- exit 0
 --- stdout
-Golden API suite | 1 case
+manifest - Golden API
+1 case | unpinned | not accepted | sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   golden-api: static key -> api.golden.example/* only
                 (the agent sees placeholders, never the real secret)
   Blocked       no deletes: DELETE api.golden.example/*
   Caps per run  2 turns | $1 agent spend | 1 min | no vendor spend
   Verified      unverified: no Reference and no accepted run
-  Live          no credential is Live
+  Live creds    none
 
-golden/pass - Replies to both turns
-  Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
-                terse: List the widgets.
-                       differs from plain: reworded (they share 2 of 10 words)
-  Requirements
-    [ ] reply with text containing "done"
-    [ ] no request blocked by the guard "no deletes"
-  Metrics       replies
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+Cases          Wordings       Reqs   Checks   Custom code
+  golden/pass  plain, terse   2      0        0
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+  golden/pass - Replies to both turns
+    Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
+                  terse: List the widgets.
+    Requirements
+      [ ] reply with text containing "done"
+      [ ] no request blocked by the guard "no deletes"
+    Metrics       replies
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+
+Budget: cases capped at $1/run
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === golden: manifest -json -suite-dir $TMP/suite
 --- exit 0

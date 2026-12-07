@@ -10,25 +10,35 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/saxrev"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
-// TextWidth is the column the summary wraps at; labelWidth, its labels' column.
+// TextWidth is the column the summary wraps at; labelWidth, its labels' column; sharedLabelWidth,
+// the column of the shared items' labels ("Requirements (4)").
 const (
-	TextWidth  = 100
-	labelWidth = 14
+	TextWidth        = textfmt.LineWidth
+	labelWidth       = 14
+	sharedLabelWidth = 18
 )
 
-// marks are the summary's glyphs: Unicode, or ASCII as the report's -ascii prints them.
-type marks struct{ box, dot, dash, arrow, ell string }
-
-func marksFor(ascii bool) marks {
-	if ascii {
-		return marks{box: "[ ]", dot: "|", dash: "-", arrow: "->", ell: "..."}
+// dash separates a title's parts: "manifest — Exa", "use/a — Does a".
+func dash(g textfmt.Glyphs) string {
+	if g.Plain {
+		return "-"
 	}
-	return marks{box: "☐", dot: "·", dash: "—", arrow: "→", ell: "…"}
+	return "—"
 }
 
-// para writes text after a label at indent, wrapped at textWidth, continuation lines under the
+// rangeDash joins a range's ends: "5–15".
+func rangeDash(g textfmt.Glyphs) string {
+	if g.Plain {
+		return "-"
+	}
+	return "–"
+}
+
+// para writes text after a label at indent, wrapped at TextWidth, continuation lines under the
 // text's column. An empty label leaves the label column blank.
 func para(w io.Writer, indent int, label string, labelW int, text string) {
 	pre := strings.Repeat(" ", indent) + label
@@ -38,12 +48,23 @@ func para(w io.Writer, indent int, label string, labelW int, text string) {
 	if prefix, rest, ok := strings.Cut(text, "\t"); ok {
 		pre, text = pre+prefix, rest // a fixed prefix (a case's ID), not wrapped
 	}
-	cont := strings.Repeat(" ", measure.Width(pre))
-	for i, l := range wrapWords(text, max(20, TextWidth-measure.Width(pre))) {
+	hangAt(w, pre, measure.Width(pre), text)
+}
+
+// hangAt writes text after pre, wrapped at TextWidth, continuation lines at column cont.
+func hangAt(w io.Writer, pre string, cont int, text string) {
+	first := TextWidth - measure.Width(pre)
+	rest := TextWidth - cont
+	lines := wrapWords(text, max(20, first))
+	if len(lines) > 1 && rest != first {
+		tail := wrapWords(strings.Join(lines[1:], " "), max(20, rest))
+		lines = append(lines[:1], tail...)
+	}
+	for i, l := range lines {
 		if i == 0 {
 			fmt.Fprintln(w, strings.TrimRight(pre+l, " "))
 		} else {
-			fmt.Fprintln(w, cont+l)
+			fmt.Fprintln(w, strings.Repeat(" ", cont)+l)
 		}
 	}
 }
@@ -56,14 +77,20 @@ func padTo(s string, n int) string {
 }
 
 // wrapWords splits text into lines of at most n columns, at spaces (a longer word gets its own
-// line).
+// line); words joined by textfmt.NoBreak stay on one line.
 func wrapWords(text string, n int) []string {
 	var lines []string
 	cur := ""
+	var words []string
 	for _, word := range strings.Fields(text) {
+		if (word == "·" || word == "|") && len(words) > 0 {
+			words[len(words)-1] += textfmt.NoBreak + word // a separator stays with the word before it
+			continue
+		}
+		words = append(words, word)
+	}
+	for _, word := range words {
 		switch {
-		case word == "·" || word == "|":
-			cur += " " + word // a separator stays at the end of its line
 		case cur == "":
 			cur = word
 		case measure.Width(cur)+1+measure.Width(word) <= n:
@@ -76,7 +103,19 @@ func wrapWords(text string, n int) []string {
 	if cur != "" || len(lines) == 0 {
 		lines = append(lines, cur)
 	}
+	for i := range lines {
+		lines[i] = strings.ReplaceAll(lines[i], textfmt.NoBreak, " ")
+	}
 	return lines
+}
+
+// items joins items with the separator, breaking lines only between them.
+func items(g textfmt.Glyphs, its []string) string {
+	nb := make([]string, len(its))
+	for i, it := range its {
+		nb[i] = strings.Join(strings.Fields(it), textfmt.NoBreak)
+	}
+	return strings.Join(nb, " "+g.Sep+" ")
 }
 
 func plural(n int, one, many string) string {
@@ -88,38 +127,123 @@ func plural(n int, one, many string) string {
 
 // PrintSummary writes the summary a person approves (manifest); ascii marks it with [ ], | and ->.
 func PrintSummary(w io.Writer, m Manifest, ascii bool) {
-	g := marksFor(ascii)
-	head := []string{m.Suite + " suite", plural(len(m.Cases), "case", "cases")}
-	if len(m.Picks) > 0 {
-		head = append(head, plural(len(m.Picks), "pick study", "pick studies"))
+	g := textfmt.For(ascii)
+	textfmt.Header(w, g, "manifest "+dash(g)+" "+m.Suite, headMeta(m)...)
+	idCol := len("Pick studies") + 3
+	for _, c := range m.Cases {
+		idCol = max(idCol, 2+measure.Width(c.ID)+3)
 	}
-	if m.SuiteRev != "" {
-		rev := "suite rev " + m.SuiteRev
-		if m.AcceptedRev != "" {
-			rev += " (accepted " + m.AcceptedRev + ")"
-		} else {
-			rev += " (none accepted)"
-		}
-		head = append(head, rev)
+	for _, p := range m.Picks {
+		idCol = max(idCol, 2+measure.Width(p.ID)+3)
 	}
-	para(w, 0, "", 0, strings.Join(head, " "+g.dot+" "))
 	if len(m.Cases) > 0 {
 		fmt.Fprintln(w)
-		printTouches(w, m, g)
-	}
-	for _, c := range m.Cases {
+		printScope(w, m, g)
 		fmt.Fprintln(w)
-		printCaseSummary(w, c, g, ascii)
+		printCases(w, m.Cases, g, idCol)
 	}
 	if len(m.Picks) > 0 {
 		fmt.Fprintln(w)
-		printPicksSummary(w, m.Picks, g)
+		printPicksSummary(w, m.Picks, g, idCol)
 	}
 	fmt.Fprintln(w)
-	fmt.Fprintf(w, "Full text, line numbers and limits per check: manifest -v %s machine-readable: manifest -json\n", g.dot)
+	textfmt.Footer(w, "Budget", budgetLine(m, g), "More",
+		"wording diffs, full texts & line numbers: manifest -v "+g.Sep+" JSON: manifest -json")
 }
 
-// ---- What running it touches ----
+// headMeta is the header's second line: what the suite holds, its revision, whether its
+// environment is pinned (sax.lock) and its manifest accepted (sax.manifest.json), and sax's own
+// revision.
+func headMeta(m Manifest) []string {
+	meta := []string{plural(len(m.Cases), "case", "cases")}
+	if len(m.Picks) > 0 {
+		meta = append(meta, plural(len(m.Picks), "pick study", "pick studies"))
+	}
+	if m.SuiteRev != "" {
+		meta = append(meta, "suite rev "+m.SuiteRev)
+	}
+	switch {
+	case m.Pinned != "":
+		meta = append(meta, "lock "+m.Pinned)
+	case m.Lock == "" || strings.HasPrefix(m.Lock, "none"):
+		meta = append(meta, "unpinned")
+	default:
+		meta = append(meta, "lock unreadable (manifest -v)")
+	}
+	if m.AcceptedRev != "" {
+		meta = append(meta, "accepted "+m.AcceptedRev)
+	} else {
+		meta = append(meta, "not accepted")
+	}
+	if rev := saxrev.Rev(); rev != "" {
+		meta = append(meta, "sax "+rev)
+	}
+	return meta
+}
+
+// budgetLine is the footer's budget: each case's agent spend cap, the pick studies' caps and
+// the suite's budget.
+func budgetLine(m Manifest, g textfmt.Glyphs) string {
+	var parts []string
+	if len(m.Cases) > 0 {
+		var caps []float64
+		uncapped := 0
+		for _, c := range m.Cases {
+			if c.LimitSpec == nil || c.LimitSpec.USD <= 0 {
+				uncapped++
+				continue
+			}
+			caps = append(caps, c.LimitSpec.USD)
+		}
+		if len(caps) == 0 {
+			parts = append(parts, "cases have no agent spend cap")
+		} else {
+			lo, hi := slices.Min(caps), slices.Max(caps)
+			s := money(lo)
+			if hi != lo {
+				s += rangeDash(g) + money(hi)
+			}
+			s = "cases capped at " + s + "/run"
+			if uncapped > 0 {
+				s += " (" + plural(uncapped, "case", "cases") + " uncapped)"
+			}
+			parts = append(parts, s)
+		}
+	}
+	if len(m.Picks) > 0 {
+		var each []string
+		total, uncapped := 0.0, 0
+		for _, p := range m.Picks {
+			if p.MaxUSD <= 0 {
+				uncapped++
+				continue
+			}
+			total += p.MaxUSD
+			each = append(each, money(p.MaxUSD))
+		}
+		switch {
+		case len(each) == 0:
+			parts = append(parts, "pick studies have no cap of their own")
+		case len(m.Picks) == 1:
+			parts = append(parts, "pick study capped at "+money(total))
+		default:
+			s := "pick studies capped at " + money(total) + " total"
+			if len(each) > 1 {
+				s += " (" + strings.Join(each, " + ") + ")"
+			}
+			if uncapped > 0 {
+				s += ", " + plural(uncapped, "study", "studies") + " uncapped"
+			}
+			parts = append(parts, s)
+		}
+	}
+	if m.BudgetUSD > 0 {
+		parts = append(parts, "suite budget "+money(m.BudgetUSD)+" of agent spend per invocation, pick studies included")
+	}
+	return strings.Join(parts, " "+g.Sep+" ")
+}
+
+// ---- Scope & safeguards ----
 
 // shared is per-case lines summarized: printed once when every case has them, else each with
 // the cases it applies to.
@@ -184,8 +308,8 @@ func rows(w io.Writer, label string, lines []string) {
 	}
 }
 
-func printTouches(w io.Writer, m Manifest, g marks) {
-	fmt.Fprintln(w, "What running it touches")
+func printScope(w io.Writer, m Manifest, g textfmt.Glyphs) {
+	fmt.Fprintln(w, "Scope & safeguards")
 	n := len(m.Cases)
 	var ids []string
 	var creds, notes, blocked, host, mcp, services, other shared
@@ -241,16 +365,13 @@ func printTouches(w io.Writer, m Manifest, g marks) {
 	rows(w, "Blocked", blocked.lines(n))
 	rows(w, "Caps per run", perCase(ids, caps))
 	rows(w, "Vendor prices", prices.lines(n))
-	if m.BudgetUSD > 0 {
-		rows(w, "Budget", []string{money(m.BudgetUSD) + " of agent spend per invocation, pick studies included"})
-	}
 	rows(w, "Host code", host.lines(n))
 	rows(w, "MCP servers", mcp.lines(n))
 	rows(w, "Services", services.lines(n))
 	rows(w, "Also", other.lines(n))
 	rows(w, "Verified", perCase(ids, verified))
 	if len(live) == 0 {
-		rows(w, "Live", []string{"no credential is Live"})
+		rows(w, "Live creds", []string{"none"})
 	} else {
 		rows(w, "LIVE", []string{strings.Join(live, ", ") + ": real money or real data; runs only with -live"})
 	}
@@ -258,8 +379,8 @@ func printTouches(w io.Writer, m Manifest, g marks) {
 
 // credLine is a credential in a line: its flow, where it's used, and when Drive doesn't give it
 // at the start.
-func credLine(c Cred, g marks) string {
-	s := c.Name + ": " + c.Flow + " " + g.arrow + " "
+func credLine(c Cred, g textfmt.Glyphs) string {
+	s := c.Name + ": " + c.Flow + " " + g.Arrow + " "
 	if len(c.Scope) == 0 {
 		s += "no scope (used nowhere)"
 	} else {
@@ -328,7 +449,7 @@ func shortExcept(e string, to []string) string {
 
 // capsLine is a case's caps: turns, agent spend, time, then vendor spend (per run and per run
 // folder), or that it has none (no caps and no prices).
-func capsLine(l *LimitSpec, g marks) string {
+func capsLine(l *LimitSpec, g textfmt.Glyphs) string {
 	if l == nil {
 		return "none"
 	}
@@ -366,7 +487,7 @@ func capsLine(l *LimitSpec, g marks) string {
 	default:
 		parts = append(parts, "no vendor spend")
 	}
-	return strings.Join(parts, " "+g.dot+" ")
+	return strings.Join(parts, " "+g.Sep+" ")
 }
 
 // money is dollars without cents when they're whole ($3, $2.50).
@@ -403,32 +524,254 @@ func verifiedText(by string) string {
 
 // ---- Cases ----
 
-func printCaseSummary(w io.Writer, c Case, g marks, ascii bool) {
+// item is one of a case's assertions as the summary lists it: its name with its tags, the t.Run
+// groups and Branch conditions it's under, and the key it's shared by.
+type item struct {
+	a     Assertion
+	name  string
+	heads []string
+	key   string
+}
+
+// judgedTag is the tag after a judged item's name: "(AI)".
+func judgedTag() string { return "(" + measure.TagJudged + ")" }
+
+// customTag is the tag after an item whose code the manifest can't word.
+const customTag = "(custom code)"
+
+// caseItems names a case's assertions as the report's checklist does, tagged.
+func caseItems(c Case, g textfmt.Glyphs) []item {
+	its := make([]item, len(c.Assertions))
+	rowsIn := make([]measure.NameRow, len(c.Assertions))
+	widths := make([]int, len(c.Assertions))
+	for i, a := range c.Assertions {
+		its[i].heads = append(its[i].heads, a.Group...)
+		for _, b := range a.Branch {
+			its[i].heads = append(its[i].heads, b+":")
+		}
+		text := strings.TrimSuffix(a.Text, " (custom: review the code)")
+		rowsIn[i] = measure.NameRow{Kind: a.Kind, Description: text, Name: a.Name, Source: a.Source}
+		widths[i] = TextWidth - 6 - 2*len(its[i].heads) - measure.Width(g.Planned) - 1
+		if a.Source == "judged" {
+			widths[i] -= 1 + measure.Width(judgedTag())
+		}
+		if a.Custom {
+			widths[i] -= 1 + measure.Width(customTag)
+		}
+	}
+	names := measure.RowNames(rowsIn, widths, g.Plain)
+	for i, a := range c.Assertions {
+		name := names[i]
+		if a.Source == "judged" {
+			name += " " + judgedTag()
+		}
+		if a.Custom {
+			name += " " + customTag
+		}
+		its[i].a, its[i].name = a, name
+		its[i].key = strings.Join([]string{name, a.Kind, a.Text, a.Role, strings.Join(a.Group, "\x1f"),
+			strings.Join(a.Branch, "\x1f"), a.Source, fmt.Sprint(a.Custom)}, "\x00")
+	}
+	return its
+}
+
+// inAll is the strings every one of lists holds, in the first list's order; none for fewer than
+// two lists.
+func inAll(lists [][]string) []string {
+	if len(lists) < 2 {
+		return nil
+	}
+	var out []string
+	for _, k := range lists[0] {
+		every := !slices.Contains(out, k)
+		for _, l := range lists[1:] {
+			every = every && slices.Contains(l, k)
+		}
+		if every {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// roles are the summary's two kinds of assertion, under the headings the report uses.
+var roles = []struct{ head, role string }{{measure.HeadingRequirements, "decides"}, {measure.HeadingChecks, "advises"}}
+
+func printCases(w io.Writer, cs []Case, g textfmt.Glyphs, idCol int) {
+	per := make([][]item, len(cs))
+	var keys, metrics [][]string
+	for i, c := range cs {
+		per[i] = caseItems(c, g)
+		var ks []string
+		for _, it := range per[i] {
+			ks = append(ks, it.key)
+		}
+		keys = append(keys, ks)
+		metrics = append(metrics, c.Metrics)
+	}
+	sharedKeys, sharedMetrics := inAll(keys), inAll(metrics)
+	printCaseTable(w, cs, per, g, idCol)
+
+	if len(sharedKeys) > 0 || len(sharedMetrics) > 0 {
+		fmt.Fprintln(w)
+		if len(cs) == 2 {
+			fmt.Fprintln(w, "  Shared by both cases")
+		} else {
+			fmt.Fprintf(w, "  Shared by all %d cases\n", len(cs))
+		}
+		for _, r := range roles {
+			var its []item
+			for _, it := range per[0] {
+				if it.a.Role == r.role && slices.Contains(sharedKeys, it.key) &&
+					!slices.ContainsFunc(its, func(x item) bool { return x.key == it.key }) {
+					its = append(its, it)
+				}
+			}
+			if len(its) == 0 {
+				continue
+			}
+			label := fmt.Sprintf("%s (%d)", r.head, len(its))
+			if !slices.ContainsFunc(its, func(it item) bool { return len(it.heads) > 0 }) {
+				var names []string
+				for _, it := range its {
+					names = append(names, g.Planned+" "+it.name)
+				}
+				para(w, 4, label, sharedLabelWidth, items(g, names))
+				continue
+			}
+			fmt.Fprintln(w, "    "+label)
+			printItems(w, its, g, 6)
+		}
+		if len(sharedMetrics) > 0 {
+			para(w, 4, fmt.Sprintf("%s (%d)", measure.HeadingMetrics, len(sharedMetrics)), sharedLabelWidth,
+				strings.Join(sharedMetrics, " "+g.Sep+" "))
+		}
+	}
+	for i, c := range cs {
+		fmt.Fprintln(w)
+		printCaseSummary(w, c, per[i], sharedKeys, sharedMetrics, g)
+	}
+}
+
+// countTag is how many of a role a case has, with how many of them are judged: "9", "1 (AI)",
+// "3 (1 AI)".
+func countTag(its []item, role string) string {
+	n, judged := 0, 0
+	for _, it := range its {
+		if it.a.Role != role {
+			continue
+		}
+		n++
+		if it.a.Source == "judged" {
+			judged++
+		}
+	}
+	switch {
+	case judged == 0:
+		return fmt.Sprint(n)
+	case judged == n:
+		return fmt.Sprintf("%d %s", n, judgedTag())
+	}
+	return fmt.Sprintf("%d (%d %s)", n, judged, measure.TagJudged)
+}
+
+// table prints a summary table: a heading row, then one row per ID, its first column idCol wide
+// and the others as wide as their widest cell, the column flex giving way so a row fits a line.
+func table(w io.Writer, g textfmt.Glyphs, idCol int, title string, head []string, ids []string, cells [][]string, flex int) {
+	const gap = 3
+	widths := make([]int, len(head))
+	for j, h := range head {
+		widths[j] = measure.Width(h)
+		for _, r := range cells {
+			widths[j] = max(widths[j], measure.Width(r[j]))
+		}
+	}
+	fixed := idCol + gap*(len(head)-1)
+	for j, wd := range widths {
+		if j != flex {
+			fixed += wd
+		}
+	}
+	widths[flex] = max(measure.Width(head[flex]), min(widths[flex], TextWidth-fixed))
+	row := func(first string, cols []string) string {
+		s := padTo(first, idCol-1) // padTo adds at least one space
+		for j, col := range cols {
+			col = textfmt.Clip(col, widths[j], g.Ellipsis)
+			if j < len(cols)-1 {
+				col = textfmt.Pad(col, widths[j]+gap)
+			}
+			s += col
+		}
+		return strings.TrimRight(s, " ")
+	}
+	fmt.Fprintln(w, row(title, head))
+	for i, id := range ids {
+		fmt.Fprintln(w, row("  "+id, cells[i]))
+	}
+}
+
+// printCaseTable is the cases at a glance: their wordings, how many requirements and checks, and
+// how many assertions hold code the manifest can't word.
+func printCaseTable(w io.Writer, cs []Case, per [][]item, g textfmt.Glyphs, idCol int) {
+	ids := make([]string, len(cs))
+	cells := make([][]string, len(cs))
+	for i, c := range cs {
+		var ws []string
+		for _, wo := range c.Wordings {
+			ws = append(ws, wo.ID)
+		}
+		custom := 0
+		for _, a := range c.Assertions {
+			if a.Custom {
+				custom++
+			}
+		}
+		ids[i] = c.ID
+		cells[i] = []string{strings.Join(ws, ", "), countTag(per[i], "decides"), countTag(per[i], "advises"), fmt.Sprint(custom)}
+	}
+	table(w, g, idCol, "Cases", []string{"Wordings", "Reqs", "Checks", "Custom code"}, ids, cells, 0)
+}
+
+func printCaseSummary(w io.Writer, c Case, its []item, sharedKeys, sharedMetrics []string, g textfmt.Glyphs) {
 	if c.Summary == "" {
-		fmt.Fprintln(w, c.ID)
+		fmt.Fprintln(w, "  "+c.ID)
 	} else {
-		para(w, 0, c.ID+" "+g.dash+" ", 0, c.Summary)
+		hangAt(w, "  "+c.ID+" "+dash(g)+" ", 4, c.Summary)
 	}
 	if c.Skip != "" {
-		para(w, 2, "SKIPPED", labelWidth, c.Skip)
+		para(w, 4, "SKIPPED", labelWidth, c.Skip)
 	}
 	switch {
 	case c.World.Repo != "":
-		para(w, 2, "Workspace", labelWidth, c.World.Repo)
+		para(w, 4, "Workspace", labelWidth, c.World.Repo)
 	case c.World.RepoGit != "":
-		para(w, 2, "Workspace", labelWidth, "git "+c.World.RepoGit)
+		para(w, 4, "Workspace", labelWidth, "git "+c.World.RepoGit)
 	}
-	printWordings(w, c.Wordings, g)
-	printChecks(w, c.Assertions, g, ascii)
-	if len(c.Metrics) > 0 {
-		para(w, 2, measure.HeadingMetrics, labelWidth, strings.Join(c.Metrics, " "+g.dot+" "))
+	printWordings(w, c.Wordings)
+	printChecks(w, its, sharedKeys, g)
+	var own []string
+	for _, mt := range c.Metrics {
+		if !slices.Contains(sharedMetrics, mt) {
+			own = append(own, mt)
+		}
+	}
+	switch {
+	case len(sharedMetrics) > 0 && len(own) == 0:
+		para(w, 4, measure.HeadingMetrics, labelWidth, fmt.Sprintf("the %d shared", len(sharedMetrics)))
+	case len(sharedMetrics) > 0:
+		para(w, 4, measure.HeadingMetrics, labelWidth,
+			fmt.Sprintf("(+ %d shared) ", len(sharedMetrics))+strings.Join(own, " "+g.Sep+" "))
+	case len(own) > 0:
+		para(w, 4, measure.HeadingMetrics, labelWidth, strings.Join(own, " "+g.Sep+" "))
 	}
 	printFollowUps(w, c, g)
-	var grading []string
-	for _, gr := range c.Grade {
-		grading = append(grading, gr.Name+": "+gr.Command+" (run in the sandbox after the session)")
+	for i, gr := range c.Grade {
+		label := "Grading"
+		if i > 0 {
+			label = ""
+		}
+		para(w, 4, label, labelWidth, gr.Name+": "+gr.Command+" (run in the sandbox after the session)")
 	}
-	rows(w, "Grading", grading)
 	var review []string
 	custom := 0
 	for _, a := range c.Assertions {
@@ -449,11 +792,13 @@ func printCaseSummary(w io.Writer, c Case, g marks, ascii bool) {
 		review = append(review, "what Cleanup does")
 	}
 	if len(review) > 0 {
-		para(w, 2, "Review by hand", labelWidth+2, strings.Join(review, " "+g.dot+" ")+" (where: manifest -v)")
+		para(w, 4, "Review by hand", labelWidth+2, strings.Join(review, " "+g.Sep+" ")+" (where: manifest -v)")
 	}
 }
 
-func printWordings(w io.Writer, ws []Wording, g marks) {
+// printWordings prints each wording after its ID, continuation lines hanging two columns past the
+// label column. How each differs from the first is in manifest -v.
+func printWordings(w io.Writer, ws []Wording) {
 	idW := 0
 	for _, wo := range ws {
 		idW = max(idW, measure.Width(wo.ID)+1)
@@ -463,154 +808,186 @@ func printWordings(w io.Writer, ws []Wording, g marks) {
 		if i > 0 {
 			label = ""
 		}
-		para(w, 2, padTo(label, labelWidth)+padTo(wo.ID+":", idW+1), 0, wo.Text)
-		if i > 0 {
-			para(w, 2+labelWidth+idW+1, "", 0, "differs from "+ws[0].ID+": "+wordDiffText(ws[0].Text, wo.Text, g))
-		}
+		pre := "    " + padTo(label, labelWidth) + padTo(wo.ID+":", idW+1)
+		hangAt(w, pre, 4+labelWidth+2, wo.Text)
 	}
 }
 
-// printChecks prints a case's assertions by name under Requirements (deciding) and Checks
-// (advising), each under its t.Run groups and Branch conditions, judged ones tagged.
-func printChecks(w io.Writer, as []Assertion, g marks, ascii bool) {
-	if len(as) == 0 {
-		fmt.Fprintln(w, "  "+measure.HeadingRequirements)
-		fmt.Fprintln(w, "    (none)")
+// printChecks prints a case's own assertions under Requirements (deciding) and Checks
+// (advising), each under its t.Run groups and Branch conditions, saying how many more it shares
+// with every other case.
+func printChecks(w io.Writer, its []item, sharedKeys []string, g textfmt.Glyphs) {
+	if len(its) == 0 {
+		fmt.Fprintln(w, "    "+measure.HeadingRequirements)
+		fmt.Fprintln(w, "      (none)")
 		return
 	}
-	heads := make([][]string, len(as))
-	rowsIn := make([]measure.NameRow, len(as))
-	widths := make([]int, len(as))
-	for i, a := range as {
-		for _, gname := range a.Group {
-			heads[i] = append(heads[i], gname)
+	for _, r := range roles {
+		var own []item
+		nShared := 0
+		for _, it := range its {
+			switch {
+			case it.a.Role != r.role:
+			case slices.Contains(sharedKeys, it.key):
+				nShared++
+			default:
+				own = append(own, it)
+			}
 		}
-		for _, b := range a.Branch {
-			heads[i] = append(heads[i], b+":")
+		if len(own) == 0 && nShared == 0 {
+			continue
 		}
-		text := strings.TrimSuffix(a.Text, " (custom: review the code)")
-		if a.Custom {
-			text += " (custom: review the code)"
+		if nShared > 0 {
+			para(w, 4, r.head, labelWidth, fmt.Sprintf("(+ %d shared)", nShared))
+		} else {
+			fmt.Fprintln(w, "    "+r.head)
 		}
-		rowsIn[i] = measure.NameRow{Kind: a.Kind, Description: text, Name: a.Name, Source: a.Source}
-		widths[i] = TextWidth - 4 - 2*len(heads[i]) - measure.Width(g.box) - 1
-		if a.Source == "judged" {
-			widths[i] -= 1 + measure.Width(measure.TagJudged)
-		}
+		printItems(w, own, g, 6)
 	}
-	names := measure.RowNames(rowsIn, widths, ascii)
-	for _, sec := range []struct{ head, role string }{{measure.HeadingRequirements, "decides"}, {measure.HeadingChecks, "advises"}} {
-		var path []string
-		printed := false
-		for i, a := range as {
-			if a.Role != sec.role {
-				continue
-			}
-			if !printed {
-				fmt.Fprintln(w, "  "+sec.head)
-				printed = true
-			}
-			common := 0
-			for common < len(path) && common < len(heads[i]) && path[common] == heads[i][common] {
-				common++
-			}
-			for k := common; k < len(heads[i]); k++ {
-				fmt.Fprintf(w, "    %s%s\n", strings.Repeat("  ", k), heads[i][k])
-			}
-			path = heads[i]
-			name := names[i]
-			if a.Source == "judged" {
-				name += " " + measure.TagJudged
-			}
-			fmt.Fprintf(w, "    %s%s %s\n", strings.Repeat("  ", len(heads[i])), g.box, name)
+}
+
+// printItems prints items at indent, each under its groups and conditions, which are printed
+// once for consecutive items that share them.
+func printItems(w io.Writer, its []item, g textfmt.Glyphs, indent int) {
+	var path []string
+	ind := strings.Repeat(" ", indent)
+	for _, it := range its {
+		common := 0
+		for common < len(path) && common < len(it.heads) && path[common] == it.heads[common] {
+			common++
 		}
+		for k := common; k < len(it.heads); k++ {
+			fmt.Fprintf(w, "%s%s%s\n", ind, strings.Repeat("  ", k), it.heads[k])
+		}
+		path = it.heads
+		fmt.Fprintf(w, "%s%s%s %s\n", ind, strings.Repeat("  ", len(it.heads)), g.Planned, it.name)
 	}
 }
 
 // printFollowUps prints the turns Drive takes only on some replies, as the source words them.
-func printFollowUps(w io.Writer, c Case, g marks) {
+func printFollowUps(w io.Writer, c Case, g textfmt.Glyphs) {
 	for _, f := range c.FollowUps {
-		para(w, 2, "Follow-up turn", labelWidth+2, fmt.Sprintf("%s %s %s: %q", f.When, g.arrow, f.Kind, f.Text))
+		para(w, 4, "Follow-up turn", labelWidth+2, fmt.Sprintf("%s %s %s: %q", f.When, g.Arrow, f.Kind, f.Text))
 	}
 	switch {
 	case c.UnreadBranches > 0:
-		para(w, 2, "Follow-ups", labelWidth, fmt.Sprintf("Drive has %s (manifest -v)",
+		para(w, 4, "Follow-ups", labelWidth, fmt.Sprintf("Drive has %s (manifest -v)",
 			plural(c.UnreadBranches, "follow-up branch", "follow-up branches")))
 	case !c.SourceRead && c.TurnsFrom != "" && !strings.HasPrefix(c.TurnsFrom, "the reference run"):
-		para(w, 2, "Follow-ups", labelWidth, "not shown: Drive's code wasn't found in the suite's source (manifest -v)")
+		para(w, 4, "Follow-ups", labelWidth, "not shown: Drive's code wasn't found in the suite's source (manifest -v)")
 	}
 }
 
 // ---- Pick studies ----
 
-func printPicksSummary(w io.Writer, ps []Pick, g marks) {
-	fmt.Fprintln(w, "Pick studies")
-	var prevPeers []string
-	prevID := ""
-	for _, p := range ps {
-		modes := make([]string, len(p.Modes))
-		for i, m := range p.Modes {
-			modes[i], _, _ = strings.Cut(m, ":")
+// peerNames are a study's peers by name, those without a public API starred.
+func peerNames(p Pick) []string {
+	var names []string
+	for _, peer := range p.Peers {
+		name, notes, _ := strings.Cut(peer, " (")
+		if strings.Contains(notes, "no public API") {
+			name += "*"
 		}
-		line := fmt.Sprintf("%s × %s %s %s %s %s", plural(len(p.Prompts), "prompt", "prompts"), strings.Join(modes, ", "), g.dot,
-			pickRuns(p, g), g.dot, pickCap(p))
-		if g.arrow == "->" {
-			line = strings.Replace(line, " × ", " x ", 1)
+		names = append(names, name)
+	}
+	return names
+}
+
+func printPicksSummary(w io.Writer, ps []Pick, g textfmt.Glyphs, idCol int) {
+	printPickTable(w, ps, g, idCol)
+	peers := make([][]string, len(ps))
+	currents := make([][]string, len(ps))
+	for i, p := range ps {
+		peers[i], currents[i] = peerNames(p), p.Current
+	}
+	basePeers, baseCurrent := inAll(peers), inAll(currents)
+	peerText := func(names []string) string {
+		s := strings.Join(names, " "+g.Sep+" ")
+		if slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, "*") }) {
+			s += " (* no public API)"
 		}
-		para(w, 2, "", 0, p.ID+" "+g.dash+" "+p.Segment)
-		para(w, 4, "", 0, line)
-		var peers []string
-		star := false
-		for _, peer := range p.Peers {
-			name, notes, _ := strings.Cut(peer, " (")
-			if strings.Contains(notes, "no public API") {
-				name += "*"
-				star = true
+		return s
+	}
+	if len(basePeers) > 0 || len(baseCurrent) > 0 {
+		fmt.Fprintln(w)
+		if len(ps) == 2 {
+			fmt.Fprintln(w, "  Shared by both pick studies")
+		} else {
+			fmt.Fprintf(w, "  Shared by all %d pick studies\n", len(ps))
+		}
+		if len(basePeers) > 0 {
+			para(w, 4, fmt.Sprintf("Base peers (%d)", len(basePeers)), sharedLabelWidth, peerText(basePeers))
+		}
+		if len(baseCurrent) > 0 {
+			para(w, 4, fmt.Sprintf("Current (%d)", len(baseCurrent)), sharedLabelWidth, strings.Join(baseCurrent, " "+g.Sep+" "))
+		}
+	}
+	for i, p := range ps {
+		fmt.Fprintln(w)
+		hangAt(w, "  "+p.ID+" "+dash(g)+" ", 4, p.Segment)
+		var extra, cur []string
+		for _, n := range peers[i] {
+			if !slices.Contains(basePeers, n) {
+				extra = append(extra, n)
 			}
-			peers = append(peers, name)
 		}
-		peerText := strings.Join(peers, " "+g.dot+" ")
-		if star {
-			peerText += " (* no public API)"
+		for _, c := range p.Current {
+			if !slices.Contains(baseCurrent, c) {
+				cur = append(cur, c)
+			}
 		}
-		if slices.Equal(peers, prevPeers) {
-			peerText = "the same as " + prevID
+		switch {
+		case len(extra) == 0:
+		case len(basePeers) == 0:
+			para(w, 4, fmt.Sprintf("Peers (%d)", len(extra)), sharedLabelWidth, peerText(extra))
+		default:
+			para(w, 4, fmt.Sprintf("Extra peers (+%d)", len(extra)), sharedLabelWidth, peerText(extra))
 		}
-		prevPeers, prevID = peers, p.ID
-		para(w, 4, "Peers", 10, peerText)
+		switch {
+		case len(cur) == 0:
+		case len(baseCurrent) == 0:
+			para(w, 4, fmt.Sprintf("Current (%d)", len(cur)), sharedLabelWidth, strings.Join(cur, " "+g.Sep+" "))
+		default:
+			para(w, 4, fmt.Sprintf("Also current (+%d)", len(cur)), sharedLabelWidth, strings.Join(cur, " "+g.Sep+" "))
+		}
+		fmt.Fprintln(w, "    Prompts")
 		idW := 0
 		for _, pr := range p.Prompts {
 			idW = max(idW, measure.Width(pr.ID)+1)
 		}
-		for i, pr := range p.Prompts {
-			label := "Prompts"
-			if i > 0 {
-				label = ""
-			}
-			para(w, 4, padTo(label, 10)+padTo(pr.ID+":", idW+1), 0, pr.Text)
-		}
-		if len(p.Current) > 0 {
-			para(w, 4, "Current", 10, strings.Join(p.Current, " "+g.dot+" ")+" (a pick naming another version is flagged as outdated)")
+		for _, pr := range p.Prompts {
+			para(w, 6, padTo(pr.ID+":", idW+1), 0, pr.Text)
 		}
 	}
 }
 
-// pickRuns is the runs per cell: "3–5 runs per cell".
-func pickRuns(p Pick, g marks) string {
+// printPickTable is the pick studies at a glance: prompts, modes, runs per cell and spend cap.
+func printPickTable(w io.Writer, ps []Pick, g textfmt.Glyphs, idCol int) {
+	ids := make([]string, len(ps))
+	cells := make([][]string, len(ps))
+	for i, p := range ps {
+		modes := make([]string, len(p.Modes))
+		for j, m := range p.Modes {
+			modes[j], _, _ = strings.Cut(m, ":")
+		}
+		ids[i] = p.ID
+		cells[i] = []string{fmt.Sprint(len(p.Prompts)), strings.Join(modes, ", "), pickRuns(p, g), pickCap(p)}
+	}
+	table(w, g, idCol, "Pick studies", []string{"Prompts", "Modes", "Runs/cell", "Cap"}, ids, cells, 1)
+}
+
+// pickRuns is the runs per cell: "3–5", or "3" when it's fixed.
+func pickRuns(p Pick, g textfmt.Glyphs) string {
 	if p.MinRuns == p.MaxRuns {
-		return plural(p.MinRuns, "run", "runs") + " per cell"
+		return fmt.Sprint(p.MinRuns)
 	}
-	sep := "–"
-	if g.arrow == "->" {
-		sep = "-"
-	}
-	return fmt.Sprintf("%d%s%d runs per cell", p.MinRuns, sep, p.MaxRuns)
+	return fmt.Sprintf("%d%s%d", p.MinRuns, rangeDash(g), p.MaxRuns)
 }
 
-// pickCap is the study's spend cap: "$25 cap".
+// pickCap is the study's spend cap: "$25", or "none" when it has none of its own.
 func pickCap(p Pick) string {
 	if p.MaxUSD > 0 {
-		return money(p.MaxUSD) + " cap"
+		return money(p.MaxUSD)
 	}
-	return "no cap of its own"
+	return "none"
 }
