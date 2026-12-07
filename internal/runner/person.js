@@ -108,6 +108,7 @@ function relay() {
     const headers = { ...req.headers, 'proxy-authorization': auth };
     const up = http.request({ host: proxyHost, port: proxyPort, method: req.method, path: req.url, headers }, (pr) => {
       res.writeHead(pr.statusCode, pr.rawHeaders);
+      pr.on('error', () => res.destroy());
       pr.pipe(res);
     });
     up.on('error', () => {
@@ -115,6 +116,10 @@ function relay() {
       if (!res.headersSent) res.writeHead(502);
       res.destroy();
     });
+    // Chromium resets a request it no longer wants (a page closed mid-load): that ends this
+    // request, never the person's process, as an unhandled 'error' event would.
+    req.on('error', () => up.destroy());
+    res.on('error', () => up.destroy());
     req.pipe(up);
   });
   srv.on('connect', (req, sock, head) => {
