@@ -44,10 +44,10 @@ type site struct {
 	mcp            string // "ok", "old-only", "oauth", "oauth-no-meta", "oauth-no-s256"
 	stale          string // a phrase the docs page names
 	noPrice        bool
-	docsHead       int  // bytes of inline script before the docs root's text (PostHog's is ~1 MiB)
+	docsHead       int  // bytes of inline script before the docs root's text (a large server-rendered site's is ~1 MiB)
 	pricingHead    int  // the same for the pricing page
 	missingPricing bool // /pricing doesn't exist: 404, but python-httpx gets a firewall's 403
-	signInRedirect bool // unknown paths on the main host redirect to /auth/login/<path>/ (Sentry's)
+	signInRedirect bool // unknown paths on the main host redirect to /auth/login/<path>/ (a SaaS root that reads them as account names)
 	unknown403     bool // unknown paths on the main host answer 403
 	mu             sync.Mutex
 	requests       []*http.Request
@@ -316,7 +316,7 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 }
 
 // bigPage is a server-rendered page whose head carries n bytes of inline script (JavaScript with a
-// price literal in it) before its body's text, as PostHog's does.
+// price literal in it) before its body's text, as large server-rendered sites do.
 func bigPage(n int, text string) string {
 	js := strings.Repeat("window.__data.push({price:'$10',label:'Pro plan',n:1});\n", n/56+1)[:n]
 	return "<!doctype html><html><head><title>Vendor</title><script>" + js + "</script></head><body><main>" + text + "</main></body></html>"
@@ -817,10 +817,10 @@ func TestSameOriginFoldsDefaultPorts(t *testing.T) {
 	}
 }
 
-// no_js_text and pricing_text read the docs root and the pricing page up to PageMaxBody: PostHog's
-// docs root carries about 1 MiB of inline script before its text, and passes. A page cut off at
-// the cap before its text (here, inside a <script> holding JavaScript and a "$10") settles
-// nothing: never a failure, a pass or a price.
+// no_js_text and pricing_text read the docs root and the pricing page up to PageMaxBody: a large
+// server-rendered docs root can carry about 1 MiB of inline script before its text, and passes. A
+// page cut off at the cap before its text (here, inside a <script> holding JavaScript and a "$10")
+// settles nothing: never a failure, a pass or a price.
 func TestBigPagesReadPastTheirScripts(t *testing.T) {
 	rs, _ := probeSite(t, &site{docsHead: 1_100_000, pricingHead: 1_100_000, mcp: "ok"}, false)
 	want(t, rs, "no_js_text", Pass)
@@ -870,7 +870,7 @@ func TestBlockingLayerNamesTheTLSFingerprint(t *testing.T) {
 	}
 }
 
-// honest_404 on a SaaS root that takes unknown paths for an account (Sentry's: a redirect to
+// honest_404 on a SaaS root that takes unknown paths for an account (a redirect to
 // /auth/login/<path>/, 200) can't tell; nor can a 403. A plain catch-all 200 still fails.
 func TestHonest404SignInRedirect(t *testing.T) {
 	rs, _ := probeSite(t, &site{signInRedirect: true, mcp: "ok"}, true)
@@ -891,7 +891,7 @@ func TestToSignIn(t *testing.T) {
 		probed, final string
 		want          bool
 	}{
-		{"https://sentry.io/sax-check-1", "https://sentry.io/auth/login/sax-check-1/", true},
+		{"https://app.test/sax-check-1", "https://app.test/auth/login/sax-check-1/", true},
 		{"https://a.test/sax-check-1", "https://a.test/users/sign_in", true},
 		{"https://a.test/sax-check-1", "https://a.test/login.html?next=x", true},
 		{"https://a.test/sax-check-1", "https://login.a.test/", true},
