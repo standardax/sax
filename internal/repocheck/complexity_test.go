@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"go/ast"
@@ -13,6 +13,7 @@ import (
 // TestMainDispatches: Main only picks a command, each its own func(ctx, ..., args) int, so a
 // command's code can be read, tested and grown alone.
 func TestMainDispatches(t *testing.T) {
+	chdirRoot(t)
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, filepath.Join("internal", "cli", "main.go"), nil, 0)
 	if err != nil {
@@ -57,6 +58,7 @@ var longFuncs = map[string]struct {
 }
 
 func TestFunctionLengths(t *testing.T) {
+	chdirRoot(t)
 	seen := map[string]bool{}
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"go/ast"
@@ -12,6 +12,7 @@ import (
 // Every exported function that returns a Matcher is listed in docs/author/checks.md's Matchers
 // section, so an author reading the page sees every matcher there is.
 func TestChecksDocListsEveryMatcher(t *testing.T) {
+	chdirRoot(t)
 	page, err := os.ReadFile("docs/author/checks.md")
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +55,7 @@ func TestChecksDocListsEveryMatcher(t *testing.T) {
 // Edits...) and of Val and Vals is named in docs/author/checks.md, as "`Name(" or ".Name(", so the
 // page shows the whole filter and value API.
 func TestChecksDocListsEverySetAndValueMethod(t *testing.T) {
+	chdirRoot(t)
 	page, err := os.ReadFile("docs/author/checks.md")
 	if err != nil {
 		t.Fatal(err)

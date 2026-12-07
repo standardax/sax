@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"go/ast"
@@ -160,6 +160,7 @@ func stdPackages(t *testing.T) []string {
 // every "go run ./cmd/<suite> <command>" is one of Main's commands, and the routers keep to their
 // word budgets.
 func TestDocs(t *testing.T) {
+	chdirRoot(t)
 	saxTop, saxMembers := exportedNames(t, ".")
 	pkgTop := map[string]map[string]bool{"sax": saxTop}
 	for _, p := range []string{"saxtest", "checks", "results"} {
@@ -252,7 +253,7 @@ func TestDocs(t *testing.T) {
 			budget = 1500
 		}
 		if n := len(wordRE.FindAllString(text, -1)); budget > 0 && n > budget {
-			t.Errorf("%s has %d words, over its budget of %d (docs_test.go): move detail into a topic file", name, n, budget)
+			t.Errorf("%s has %d words, over its budget of %d (internal/repocheck/docs_test.go): move detail into a topic file", name, n, budget)
 		}
 	}
 }
@@ -289,6 +290,7 @@ func testNames(t *testing.T) map[string]bool {
 // TestGuaranteesNameRealTests: every promise in docs/guarantees.md (a list item) names at least
 // one test, and every test it names exists.
 func TestGuaranteesNameRealTests(t *testing.T) {
+	chdirRoot(t)
 	b, err := os.ReadFile("docs/guarantees.md")
 	if err != nil {
 		t.Fatal(err)
@@ -316,6 +318,7 @@ func TestGuaranteesNameRealTests(t *testing.T) {
 // A promise's test runs in the required fast CI job (go test -short): no test docs/guarantees.md
 // names skips under testing.Short().
 func TestGuaranteeTestsDontSkipShort(t *testing.T) {
+	chdirRoot(t)
 	b, err := os.ReadFile("docs/guarantees.md")
 	if err != nil {
 		t.Fatal(err)
@@ -390,6 +393,7 @@ func TestListItems(t *testing.T) {
 // TestExamplesValidate: every example is a suite whose own tests validate it offline
 // (saxtest.Validate) and pin its manifest, so go test ./... compiles and validates each.
 func TestExamplesValidate(t *testing.T) {
+	chdirRoot(t)
 	dirs, err := os.ReadDir("examples")
 	if err != nil {
 		t.Fatal(err)
