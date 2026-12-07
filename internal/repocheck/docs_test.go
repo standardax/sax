@@ -21,7 +21,8 @@ import (
 // tests keep them true to the code: links resolve, the API names they use exist, every guarantee
 // names a test that exists, and every example is a validated suite.
 
-// docFiles are the Markdown files the docs checks read, slash-separated from the module's root.
+// docFiles are the Markdown files the docs checks read, slash-separated from the module's root:
+// the root's, docs/, skills/ and examples/, and .github/SECURITY.md, which GitHub shows from there.
 func docFiles(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -45,7 +46,7 @@ func docFiles(t *testing.T) []string {
 			t.Fatal(err)
 		}
 	}
-	return out
+	return append(out, ".github/SECURITY.md")
 }
 
 // exportedNames are a package directory's exported top-level names, and every exported method

@@ -5,7 +5,7 @@ files before editing:
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): setup, test commands, code rules, images, releases, and the writing rules for
   issues, pull requests and commit messages.
-- [ARCHITECTURE.md](ARCHITECTURE.md): the two-half split (`internal/runner` and package `sax`), package boundaries
+- [docs/architecture.md](docs/architecture.md): the two-half split (`internal/runner` and package `sax`), package boundaries
   and `cmd/sax-check`.
 - [docs/internals](docs/internals/README.md): package map, run flow, [rules the code keeps](docs/internals/rules.md)
   and [guarantees](docs/guarantees.md).
@@ -27,5 +27,5 @@ itself.
   - No plan/phase/note numbers, finding codes, review rounds, or internal review tool/persona names; record design
     trade-offs and rejected review suggestions by their technical substance.
   - No unpublished third-party run results, secrets, real run IDs or local home-directory paths.
-- Update docs, [ARCHITECTURE.md](ARCHITECTURE.md), and [docs/guarantees.md](docs/guarantees.md) in the same PR as
+- Update docs, [docs/architecture.md](docs/architecture.md), and [docs/guarantees.md](docs/guarantees.md) in the same PR as
   behavior changes (`TestDocs` and `TestGuaranteesNameRealTests` enforce links, API names, word budgets and tests).
