@@ -185,7 +185,7 @@ Composition: `sax.Either(a, b)`, `sax.Both(a, b)`, `a.Not()`, `sax.That(label, v
 ## Paths
 
 `"a.b"` nested keys, `"items.0"` an element, `"items.#"` a length, `"items.*.to"` every element's field,
-`"records.#(type==TXT).value"` a filter, `""` the root, `"dependencies.@prisma/client"` keys with `/` and `@`.
+`"records.#(type==TXT).value"` a filter, `""` the root, `"dependencies.@ormkit/client"` keys with `/` and `@`.
 
 ## Fake records, for tests and proofs
 

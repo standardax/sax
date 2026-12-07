@@ -26,7 +26,7 @@ gql, "deleteProject")` blocks mutations, optionally only those with those root f
 `sax.RunIDRef` resolved when the sandbox starts: `.WhenParam("id", sax.Not(sax.Eq(sax.StateRef("staging_id"))))`.
 Any other matcher (`MatchFunc`, `In`, `Len`, `Semver`, `Gte`, a value read from the record) is refused by validate.
 To allow only test recipients, guard each recipients field on its own:
-`.When("to", sax.Not(sax.OnlyAddresses(sax.Suffix("@resend.dev"))))`, and again for `cc` and `bcc` (`"*.to"` for a
+`.When("to", sax.Not(sax.OnlyAddresses(sax.Suffix("@mail.example"))))`, and again for `cc` and `bcc` (`"*.to"` for a
 batch); it reads strings, comma-separated lists and arrays, and refuses anything else. A guard that
 reads the body blocks a request whose body it can't read (over 32 MiB, or an encoding it can't decode).
 
@@ -87,17 +87,17 @@ invalid regex, and any other matcher (`Len`, `Chars`, `Fields`, `Gte`, `Semver`,
 
 **Recipient guards.** To refuse email to anyone outside a test domain, block what isn't only allowed addresses, one
 guard per recipients field (a guard's conditions must all hold, so one guard can't cover `to` or `cc`):
-`Block("outside the test domain: to", "POST", Host("api.resend.com").Path("/emails")).When("to",
-Not(OnlyAddresses(Suffix("@resend.dev"))))`, the same for `cc`, `bcc` and `reply_to`, and `"*.to"` for a batch.
+`Block("outside the test domain: to", "POST", Host("api.mail.example").Path("/emails")).When("to",
+Not(OnlyAddresses(Suffix("@mail.example"))))`, the same for `cc`, `bcc` and `reply_to`, and `"*.to"` for a batch.
 `OnlyAddresses` (`only_addresses`, `query.Addresses`) reads a string as one address or an RFC 5322 comma-separated list
-(`"a@resend.dev, Jo <b@resend.dev>"`, a display name's own text never counting as an address), an array of such
+(`"a@mail.example, Jo <b@mail.example>"`, a display name's own text never counting as an address), an array of such
 strings element by element (nested arrays too), and absent, `null`, `""` or `[]` as no address (so, unlike other
 matchers, it matches an absent value, and a guard on `cc` passes a request without one); each address's domain is
 lowercased. A value it can't read wholly as addresses (an object such as `{"email": …}`, a number, a malformed list,
 `""` or `null` inside an array) isn't only allowed addresses, so the guard refuses it: guard `to.*.email` for APIs that
 take objects. `Includes(m)` matches an array only by its elements (`Includes(Not(Address(...)))`, the example before
 this release, matched every array, the array itself not being an address, and so blocked a valid
-`"to": ["delivered@resend.dev"]`; it also let `"a@resend.dev, x@gmail.com"` through, read as one address).
+`"to": ["delivered@mail.example"]`; it also let `"a@mail.example, x@gmail.com"` through, read as one address).
 `Address(m)` reads exactly one address (domain lowercased): a recipient list never matches it, so `Not(Address(...))`
 refuses a list rather than reading it as one address, but only `OnlyAddresses` reads every address in it. Tested in
 `TestOnlyAddressesGuard` (`internal/proxy`) and `TestMatchers`.

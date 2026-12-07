@@ -6,7 +6,7 @@ import (
 )
 
 // Host is a host name ("api.example.com"), or a wildcard for its subdomains
-// ("*.prisma.io", which doesn't match prisma.io itself).
+// ("*.ormkit.example", which doesn't match ormkit.example itself).
 type Host string
 
 // Any matches every request to the host.
@@ -210,7 +210,7 @@ func Block(name, method string, to ...Pattern) Guard {
 
 // When narrows a guard to requests whose body matches at path (JSON, form or GraphQL bodies, by
 // the package's path syntax): Block(...).When("*.to", sax.Not(sax.OnlyAddresses(sax.Suffix(
-// "@resend.dev")))) blocks a batch with any recipient outside the test domain, whether "to" is a
+// "@mail.example")))) blocks a batch with any recipient outside the test domain, whether "to" is a
 // string, a comma-separated list or an array (guard "cc" and "bcc" the same way, each its own
 // guard: a guard's conditions must all hold). WhenParam and
 // WhenHeader narrow by a path parameter of the patterns and by a header (Basic auth decoded).

@@ -88,17 +88,17 @@ func TestDNSAnswers(t *testing.T) {
 		rcode byte
 		a     string
 	}{
-		{"API.Stripe.COM", 1, 0, "172.20.0.2"},
+		{"API.Acme.EXAMPLE", 1, 0, "172.20.0.2"},
 		{"x7f3a9c.invalid", 1, 0, "172.20.0.2"},
 		{"metadata.google.internal", 1, 0, "172.20.0.2"},
 		{"proxy", 1, 0, "172.20.0.2"},
 		{"DB", 1, 0, "172.20.0.5"},
 		{"localhost", 1, 0, "127.0.0.1"},
 		{"app.localhost", 1, 0, "127.0.0.1"},
-		{"api.stripe.com", 28, 0, ""},  // AAAA
-		{"api.stripe.com", 65, 0, ""},  // HTTPS
-		{"api.stripe.com", 64, 0, ""},  // SVCB
-		{"api.stripe.com", 255, 0, ""}, // ANY
+		{"api.acme.example", 28, 0, ""},  // AAAA
+		{"api.acme.example", 65, 0, ""},  // HTTPS
+		{"api.acme.example", 64, 0, ""},  // SVCB
+		{"api.acme.example", 255, 0, ""}, // ANY
 		{"5.0.20.172.in-addr.arpa", 12, rcodeNXDomain, ""},
 	} {
 		for _, edns := range []bool{false, true} {
@@ -310,7 +310,7 @@ func TestTransparentConfigValidated(t *testing.T) {
 // One strict host name check for every transparent listener: DNS names only, never an address in
 // any spelling, nor localhost.
 func TestTransparentHostNames(t *testing.T) {
-	for in, want := range map[string]string{"API.Stripe.com.": "api.stripe.com", "proxy": "proxy", "a-b.c9.io": "a-b.c9.io", "x.0x1g": "x.0x1g"} {
+	for in, want := range map[string]string{"API.Acme.example.": "api.acme.example", "proxy": "proxy", "a-b.c9.io": "a-b.c9.io", "x.0x1g": "x.0x1g"} {
 		if got, err := transparentHost(in); err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)
 		}

@@ -96,7 +96,7 @@ func TestMemoryUsesAPIModel(t *testing.T) {
 	var got string
 	mem := func(_ context.Context, harness, model, keyEnv, prompt string) (string, llm.Tokens, error) {
 		got = model
-		return "KDP, from memory.", llm.Tokens{Input: 10, Output: 10}, nil
+		return "SMP, from memory.", llm.Tokens{Input: 10, Output: 10}, nil
 	}
 	defaults := map[string]HarnessDefaults{"agy": {Model: "gemini-4-neon-medium", APIModel: "gemini-4-neon", KeyEnv: "GEMINI_API_KEY"}}
 	_, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"agy"}, Defaults: defaults,

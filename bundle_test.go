@@ -101,10 +101,10 @@ func TestBundleCommandHeadAndTail(t *testing.T) {
 
 func TestRubricPaths(t *testing.T) {
 	rubric := "{folder}/src/main.tsx wraps the app; `src/pages/login.js` calls identify. It POSTs to /capture/ or /i/v0/e/ " +
-		"(see https://posthog.com/docs/api/capture.md), and package.json lists posthog-js (or .js). Calls posthog.reset(). " +
+		"(see https://beaconly.example/docs/api/capture.md), and package.json lists beaconly-js (or .js). Calls beaconly.reset(). " +
 		"See [hello.txt](file:///work/hello.txt), e.g. the .env file."
 	got := strings.Join(rubricPaths(rubric), " ")
-	want := "src/main.tsx src/pages/login.js i/v0/e package.json .js posthog.reset hello.txt e.g .env"
+	want := "src/main.tsx src/pages/login.js i/v0/e package.json .js beaconly.reset hello.txt e.g .env"
 	if got != want {
 		t.Fatalf("paths:\n got %s\nwant %s", got, want)
 	}
@@ -132,28 +132,28 @@ func TestRubricFiles(t *testing.T) {
 	secret := "phc_realprojecttoken_0123456789"
 	big := strings.Repeat("// filler line\n", 2000) // 30 KB
 	repo := writeTree(t, map[string]string{
-		".gitignore":                           "node_modules/\n.env\n",
-		"apps/web/src/main.tsx":                "import App from './App'\nrender(<App />)\n",
-		"apps/web/package.json":                `{"name": "web"}` + "\n",
-		"apps/api/package.json":                `{"name": "api"}` + "\n",
-		"apps/web/node_modules/x/main.tsx":     "ignored\n",
-		"node_modules/posthog-js/package.json": `{"name": "posthog-js"}` + "\n",
-		"apps/web/src/big.ts":                  big,
-		"untouched.md":                         "nothing changed here\n",
-		"i/readme.txt":                         "not a capture path\n",
+		".gitignore":                            "node_modules/\n.env\n",
+		"apps/web/src/main.tsx":                 "import App from './App'\nrender(<App />)\n",
+		"apps/web/package.json":                 `{"name": "web"}` + "\n",
+		"apps/api/package.json":                 `{"name": "api"}` + "\n",
+		"apps/web/node_modules/x/main.tsx":      "ignored\n",
+		"node_modules/beaconly-js/package.json": `{"name": "beaconly-js"}` + "\n",
+		"apps/web/src/big.ts":                   big,
+		"untouched.md":                          "nothing changed here\n",
+		"i/readme.txt":                          "not a capture path\n",
 	})
 	f := newFake(repo)
-	f.Edit("apps/web/src/main.tsx", "import { PostHogProvider } from '@posthog/react'\nimport App from './App'\nrender(<PostHogProvider><App /></PostHogProvider>)\n")
+	f.Edit("apps/web/src/main.tsx", "import { BeaconlyProvider } from '@beaconly/react'\nimport App from './App'\nrender(<BeaconlyProvider><App /></BeaconlyProvider>)\n")
 	f.Edit("apps/api/capture.py", "requests.post(HOST + '/i/v0/e/', json={'api_key': '"+secret+"'})\n")
-	f.Edit(".env", "POSTHOG_KEY="+secret+"\n")
+	f.Edit(".env", "BEACONLY_KEY="+secret+"\n")
 	r := f.record()
 	r.secrets = []string{secret}
 
-	s := rubricFiles(r, "src/main.tsx wraps the app in PostHogProvider. It posts to /i/v0/e/ on https://us.i.posthog.com/i/v0/e/.")
+	s := rubricFiles(r, "src/main.tsx wraps the app in BeaconlyProvider. It posts to /i/v0/e/ on https://us.i.beaconly.example/i/v0/e/.")
 	for _, want := range []string{
 		"<files>",
 		`<file path="apps/web/src/main.tsx" why="the rubric names src/main.tsx">`,
-		"     3\trender(<PostHogProvider><App /></PostHogProvider>)\n",
+		"     3\trender(<BeaconlyProvider><App /></BeaconlyProvider>)\n",
 		`<file path="apps/api/capture.py" why="added">`, // a small changed file
 		"[redacted]",
 	} {
@@ -168,7 +168,7 @@ func TestRubricFiles(t *testing.T) {
 	}
 
 	// A name many files end with shows the shallowest; a git-ignored file only when named exactly.
-	s = rubricFiles(r, "package.json lists posthog-js, and .env holds the token.")
+	s = rubricFiles(r, "package.json lists beaconly-js, and .env holds the token.")
 	if !strings.Contains(s, `path="apps/api/package.json"`) || !strings.Contains(s, `path="apps/web/package.json"`) ||
 		strings.Contains(s, "node_modules") || !strings.Contains(s, `<file path=".env" why="the rubric names it">`) {
 		t.Errorf("package.json and .env:\n%s", s)
@@ -215,8 +215,8 @@ func TestJudgeBundleHasRubricFilesAndCacheKeysOnThem(t *testing.T) {
 		r.judge = apiEngine(t, srv.URL, dir)
 		return r
 	}
-	rubric := "src/main.tsx wraps the app in PostHogProvider. Cite the line."
-	if o := mk("render(<PostHogProvider><App /></PostHogProvider>)\n").evalSafe(Judge(rubric)); !o.ok || fm.calls != 1 {
+	rubric := "src/main.tsx wraps the app in BeaconlyProvider. Cite the line."
+	if o := mk("render(<BeaconlyProvider><App /></BeaconlyProvider>)\n").evalSafe(Judge(rubric)); !o.ok || fm.calls != 1 {
 		t.Fatalf("first grading %+v, %d calls", o, fm.calls)
 	}
 	var req struct{ Messages []struct{ Content string } }
@@ -224,7 +224,7 @@ func TestJudgeBundleHasRubricFilesAndCacheKeysOnThem(t *testing.T) {
 		!strings.Contains(req.Messages[0].Content, "<file path=\"web/src/main.tsx\" why=\"the rubric names src/main.tsx\">\n     1\trender(") {
 		t.Fatalf("the request lacks the rubric's file:\n%s", fm.bodies[0])
 	}
-	if o := mk("render(<PostHogProvider><App /></PostHogProvider>)\n").evalSafe(Judge(rubric)); !o.j.Cached || fm.calls != 1 {
+	if o := mk("render(<BeaconlyProvider><App /></BeaconlyProvider>)\n").evalSafe(Judge(rubric)); !o.j.Cached || fm.calls != 1 {
 		t.Fatalf("the same files should be a cache hit: %+v, %d calls", o.j, fm.calls)
 	}
 	// The diff alone could stay the same size; the file's content differs, so it's graded again.
@@ -278,10 +278,10 @@ func TestBundleLeavesOutPrepareRequests(t *testing.T) {
 	f := newFake("")
 	f.Request("GET", "https://files.pythonhosted.org/packages/django.whl", 200, "").By(FromPrepare)
 	f.Request("GET", "https://github.com/astral-sh/uv/releases/uv.tar.gz", 200, "").By(FromPrepare)
-	f.Request("GET", "https://posthog.com/docs/getting-started", 200, "")
+	f.Request("GET", "https://beaconly.example/docs/getting-started", 200, "")
 	f.Reply("start", "done")
 	b := buildBundle(f.record())
-	if strings.Contains(b, "pythonhosted") || strings.Contains(b, "astral-sh") || !strings.Contains(b, "posthog.com/docs") ||
+	if strings.Contains(b, "pythonhosted") || strings.Contains(b, "astral-sh") || !strings.Contains(b, "beaconly.example/docs") ||
 		!strings.Contains(b, "World.Prepare made 2 requests") {
 		t.Fatalf("bundle:\n%s", b)
 	}

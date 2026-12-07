@@ -55,12 +55,12 @@ func TestQuery(t *testing.T) {
 }
 
 func TestBestPrefersLiteral(t *testing.T) {
-	specs := []Spec{{Host: "api.resend.com", Path: "/emails/{id}"}, {Host: "api.resend.com", Path: "/emails/batch"}}
-	i, _ := Best(specs, "api.resend.com", "/emails/batch", nil)
+	specs := []Spec{{Host: "api.mail.example", Path: "/emails/{id}"}, {Host: "api.mail.example", Path: "/emails/batch"}}
+	i, _ := Best(specs, "api.mail.example", "/emails/batch", nil)
 	if i != 1 {
 		t.Fatalf("got %d, want the literal pattern", i)
 	}
-	i, params := Best(specs, "api.resend.com", "/emails/abc", nil)
+	i, params := Best(specs, "api.mail.example", "/emails/abc", nil)
 	if i != 0 || params["id"] != "abc" {
 		t.Fatalf("got %d %v", i, params)
 	}
@@ -70,7 +70,7 @@ func TestBestPrefersLiteral(t *testing.T) {
 // host's trailing dot, can't slip a request past a pattern or into an Except.
 func TestCanonicalForm(t *testing.T) {
 	acme := Spec{Host: "api.acmeprint.example", Path: "/*", Except: []Spec{{Host: "api.acmeprint.example", Path: "/api-docs/*"}}}
-	emails := Spec{Host: "api.resend.com", Path: "/emails/*"}
+	emails := Spec{Host: "api.mail.example", Path: "/emails/*"}
 	for _, c := range []struct {
 		spec       Spec
 		host, path string
@@ -80,12 +80,12 @@ func TestCanonicalForm(t *testing.T) {
 		{acme, "api.acmeprint.example", "/api-docs/./x", false},
 		{acme, "api.acmeprint.example.", "/print-jobs/", true},
 		{acme, "API.ACMEPRINT.EXAMPLE.:443", "/print-jobs/", true},
-		{emails, "api.resend.com", "/./emails/batch", true},
-		{emails, "api.resend.com", "//emails//batch", true},
-		{emails, "api.resend.com", "/v1/../emails", true},
-		{emails, "api.resend.com", "/../../emails", true},
-		{emails, "api.resend.com", "/emails/../domains", false},
-		{Spec{Host: "api.resend.com.", Path: "/emails"}, "api.resend.com", "/emails", true},
+		{emails, "api.mail.example", "/./emails/batch", true},
+		{emails, "api.mail.example", "//emails//batch", true},
+		{emails, "api.mail.example", "/v1/../emails", true},
+		{emails, "api.mail.example", "/../../emails", true},
+		{emails, "api.mail.example", "/emails/../domains", false},
+		{Spec{Host: "api.mail.example.", Path: "/emails"}, "api.mail.example", "/emails", true},
 		{Spec{Host: "*.neon.tech", Path: "/*"}, "ep-1.neon.tech.", "/sql", true},
 		{Spec{Host: "*.neon.tech", Path: "/*"}, "neon.tech.", "/sql", false},
 		{Spec{Host: "h", Path: "/p/{id}"}, "h", "/p/.", false},

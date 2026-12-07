@@ -78,8 +78,8 @@ type Peer struct {
 	Domains     []string // hosts, or a host and a path prefix
 	Aliases     []string
 	NoPublicAPI bool
-	// Ambiguous marks a name that is also a common word ("Unstructured"): matching counts it only
-	// as written, beside its brand form (one of its Aliases: "Unstructured.io") or a link to one of
+	// Ambiguous marks a name that is also a common word ("Tidy"): matching counts it only
+	// as written, beside its brand form (one of its Aliases: "Tidy Docs") or a link to one of
 	// its Domains in the same answer.
 	Ambiguous bool
 }

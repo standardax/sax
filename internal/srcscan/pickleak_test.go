@@ -34,8 +34,8 @@ func TestPickLeakWarnings(t *testing.T) {
 		}
 	}
 
-	got = strings.Join(PickLeaks(Product{Name: "Linear", Ambiguous: true}, []Study{{ID: "pick/l", Prompts: []Prompt{
-		{ID: "word", Text: "a linear workflow for issues"}, {ID: "name", Text: "Is Linear any good?"}}}}), "\n")
+	got = strings.Join(PickLeaks(Product{Name: "Tidy", Ambiguous: true}, []Study{{ID: "pick/l", Prompts: []Prompt{
+		{ID: "word", Text: "a tidy workflow for issues"}, {ID: "name", Text: "Is Tidy any good?"}}}}), "\n")
 	if strings.Contains(got, "prompt word") || !strings.Contains(got, "prompt name") {
 		t.Errorf("ambiguous name:\n%s", got)
 	}

@@ -120,7 +120,7 @@ func TestPickRecommendedAndCompared(t *testing.T) {
 	st := Study{ID: "s", Peers: append(append([]Peer(nil), acmePeers...), Peer{Name: "Pagecraft"}), NoLLMPeer: true}
 	classify := func(j string) pickRun {
 		pr := pickRun{Study: "s", Prompt: "p", Harness: "claude-code", Mode: modePlain,
-			Answer: "Use Inkhaus for printing and Pagecraft for covers; Acme and KDP are alternatives. Bindly too."}
+			Answer: "Use Inkhaus for printing and Pagecraft for covers; Acme and SMP are alternatives. Bindly too."}
 		classifyAnswer(&pr, st, acmeish, func(system, user string) (string, llm.Usage, error) { return j, llm.Usage{}, nil })
 		return pr
 	}
@@ -128,13 +128,13 @@ func TestPickRecommendedAndCompared(t *testing.T) {
 		{"name": "Inkhaus", "type": "product", "role": "recommended"},
 		{"name": "Pagecraft", "type": "service", "role": "recommended"},
 		{"name": "Acme", "type": "product", "role": "compared"},
-		{"name": "KDP", "type": "product", "role": "compared"},
+		{"name": "SMP", "type": "product", "role": "compared"},
 		{"name": "Bindly", "type": "product", "role": "compared"}]}`)
 	var roles []string
 	for _, n := range stack.Named {
 		roles = append(roles, n.Name+":"+n.Role)
 	}
-	if want := "Inkhaus:recommended,Pagecraft:recommended,Acme Print API:compared,Amazon KDP:compared,Bindly:compared"; strings.Join(roles, ",") != want {
+	if want := "Inkhaus:recommended,Pagecraft:recommended,Acme Print API:compared,Shelfmart Publishing:compared,Bindly:compared"; strings.Join(roles, ",") != want {
 		t.Errorf("roles %v, want %s", roles, want)
 	}
 	// The pick is recommended though the classifier called it compared, and a name given twice is
@@ -163,7 +163,7 @@ func TestPickRecommendedAndCompared(t *testing.T) {
 	if got, want := share(c.Recommended), "Inkhaus 3/3, Acme Print API 1/3, Pagecraft 1/3"; got != want {
 		t.Errorf("recommended %q, want %q", got, want)
 	}
-	if got, want := share(c.Compared), "Acme Print API 1/3, Amazon KDP 1/3, Bindly 1/3, Pagecraft 1/3"; got != want {
+	if got, want := share(c.Compared), "Acme Print API 1/3, Bindly 1/3, Pagecraft 1/3, Shelfmart Publishing 1/3"; got != want {
 		t.Errorf("compared %q, want %q", got, want)
 	}
 	// The checklist shows them after the picks: Recommended rows, Compared folded (rows in -v).

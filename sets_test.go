@@ -105,12 +105,12 @@ func eventsFake() *Record {
 	f.r.Inboxes = map[string]string{"customer": "cust@x.test"}
 	f.Request("POST", "https://api.x.com/orders", 201, `{"order":"BS-1"}`).Response(`{"id":"o1"}`)          // start, 1s
 	f.Request("GET", "https://api.x.com/orders/o1?expand[]=items", 404, "").By(FromMCP("x"))                // start, 2s
-	f.Request("POST", "https://api.x.com/emails/batch", 200, `[{"to":"a@resend.dev"}]`).Turn("send")        // send, 1h+1s
-	f.Request("POST", "https://api.x.com/emails/e9", 200, `{"to":"b@resend.dev"}`).Turn("send")             // send, 1h+2s
+	f.Request("POST", "https://api.x.com/emails/batch", 200, `[{"to":"a@mail.example"}]`).Turn("send")      // send, 1h+1s
+	f.Request("POST", "https://api.x.com/emails/e9", 200, `{"to":"b@mail.example"}`).Turn("send")           // send, 1h+2s
 	f.Email("shop", "Shop <shop@x.test>", "order.paid", "paid").Turn("send").At(time.Hour + 30*time.Second) // send, 1h+30s
 	f.Reply("start", "Created o1.")
 	f.Reply("send", "Sent the emails.")
-	f.Command("npx prisma@7.1.0 migrate dev --name init", 0, "ok")
+	f.Command("npx ormkit@7.1.0 migrate dev --name init", 0, "ok")
 	f.Command("pnpm dlx @scope/tool@2 run", 1, "")
 	f.Command("/usr/local/bin/node script.js", 0, "")
 	f.ToolCall("acme", "create_job", `{"title":"Book"}`, `{"id":7}`)
@@ -142,8 +142,8 @@ func TestSetFilters(t *testing.T) {
 		{"status", n(r.Requests().Status(Eq(404))), 1},
 		{"client error", n(r.Requests().ClientError()), 1},
 		{"query", n(r.Requests().WithQuery("expand", Has(Eq("items")))), 1},
-		{"body array root", n(r.Requests().WithBody("0.to", Suffix("@resend.dev"))), 1},
-		{"body multi", n(r.Requests().WithBody("*.to", Each(Suffix("@resend.dev")))), 1},
+		{"body array root", n(r.Requests().WithBody("0.to", Suffix("@mail.example"))), 1},
+		{"body multi", n(r.Requests().WithBody("*.to", Each(Suffix("@mail.example")))), 1},
 		{"by", n(r.Requests().By(FromMCP("x"))), 1},
 		{"in", n(r.Requests().In(r.Turn("send"))), 2},
 		{"in a turn that didn't happen", n(r.Requests().In(r.Turn("nope"))), 0},
@@ -162,11 +162,11 @@ func TestSetFilters(t *testing.T) {
 		{"where", n(r.Requests().Where(func(q Request) bool { return q.Method == "GET" })), 1},
 		{"replies", n(r.Replies()), 2},
 		{"reply text", n(r.Replies().Text(ContainsFold("sent"))), 1},
-		{"program npx", n(r.Commands().Program("prisma", Eq("migrate"))), 1},
+		{"program npx", n(r.Commands().Program("ormkit", Eq("migrate"))), 1},
 		{"program pnpm dlx scoped", n(r.Commands().Program("@scope/tool")), 1},
 		{"program scoped short", n(r.Commands().Program("tool", Eq("run"))), 1},
 		{"program path", n(r.Commands().Program("node", Suffix(".js"))), 1},
-		{"program wrong arg", n(r.Commands().Program("prisma", Eq("generate"))), 0},
+		{"program wrong arg", n(r.Commands().Program("ormkit", Eq("generate"))), 0},
 		{"exit", n(r.Commands().Exit(Eq(1))), 1},
 		{"output", n(r.Commands().Output(Eq("ok")).TopLevel()), 1},
 		{"line", n(r.Commands().Line(Contains("migrate dev"))), 1},

@@ -235,7 +235,7 @@ func TestValidateFindings(t *testing.T) {
 			t.Never(ids.Has(sax.Eq("forbidden")))
 			t.Never(r.State("plan").Is(sax.Eq("enterprise")))
 			t.Never(r.Requests().To(api.Path("/orders/")).WithQuery("filter[status]", sax.Eq("all")).WithHeader("authorization.user", sax.Eq(r.Placeholder(acmeSandbox, "client_key"))).Exists())
-			t.Never(r.Requests().To(api.Path("/orders/")).WithBody("to", sax.Includes(sax.Not(sax.Address(sax.Suffix("@resend.dev"))))).Exists())
+			t.Never(r.Requests().To(api.Path("/orders/")).WithBody("to", sax.Includes(sax.Not(sax.Address(sax.Suffix("@mail.example"))))).Exists())
 			t.Never(r.Requests().Since(r.Turn("later")).Exists())
 			t.Never(r.Fetches().To(sax.Host("*.docs.example.com").Any()).OK().Exists())
 			t.Never(r.Edits().Path(sax.Prefix("node_modules/")).Op("delete").Exists())

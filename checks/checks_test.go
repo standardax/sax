@@ -102,16 +102,16 @@ func TestDocsRead(t *testing.T) {
 }
 
 // An agent's own API call on the vendor's API host isn't a docs page, whatever it answered
-// (Resend's send-status run counted GET api.resend.com/emails/{id}).
+// (an email API's send-status run counted GET api.mail.example/emails/{id}).
 func TestDocsReadSkipsAPICalls(t *testing.T) {
 	got := pagesOf(t, func(f *sax.Fake) {
 		f.Reply("start", "Done.")
-		f.Request("GET", "https://api.resend.com/emails/4ef9a417", 200, `{"object":"email"}`).RespHeader("Content-Type", "application/json")
-		f.Request("GET", "https://api.resend.com/", 200, "ok").RespHeader("Content-Type", "text/plain") // a page, but the API's root
-		f.Request("GET", "https://resend.com/docs/api-reference/emails/retrieve-email", 200, "").Response("<!DOCTYPE html><html>")
-		f.Fetch("https://api.resend.com/emails/4ef9a417", 200) // a fetch tool on the API host, no response seen
-	}, "resend.com")
-	if len(got) != 1 || got[0].URL != "https://resend.com/docs/api-reference/emails/retrieve-email" || got[0].How != "shell" {
+		f.Request("GET", "https://api.mail.example/emails/4ef9a417", 200, `{"object":"email"}`).RespHeader("Content-Type", "application/json")
+		f.Request("GET", "https://api.mail.example/", 200, "ok").RespHeader("Content-Type", "text/plain") // a page, but the API's root
+		f.Request("GET", "https://mail.example/docs/api-reference/emails/retrieve-email", 200, "").Response("<!DOCTYPE html><html>")
+		f.Fetch("https://api.mail.example/emails/4ef9a417", 200) // a fetch tool on the API host, no response seen
+	}, "mail.example")
+	if len(got) != 1 || got[0].URL != "https://mail.example/docs/api-reference/emails/retrieve-email" || got[0].How != "shell" {
 		t.Fatalf("pages %+v", got)
 	}
 }

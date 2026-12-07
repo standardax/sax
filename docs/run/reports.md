@@ -96,7 +96,7 @@ guard or the spend cap", each alternative of an `Either` shortened (alternatives
 and `Both`'s first part, a never assertion as `no …`, or `… at most N times` for one with a count. Every name fits
 the width the columns leave the labels (cut with `…`), and no two rows of a block read the same: derived names that
 would add the first clause of their description the others lack ("returning 2xx" aside; a clause that starts like
-another's from the last word they share: `POST to api.stripe.com/v1/…, line_items.0.price equal…` beside `…,
+another's from the last word they share: `POST to api.acme.example/v1/…, line_items.0.price equal…` beside `…,
 line_items.0.price prese…`), and rows that still read the same (two given the same name, too) a number. The full
 descriptions are in `-v`, `manifest -v` and `-json`, beside the name.
 

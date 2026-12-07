@@ -167,7 +167,7 @@ func OutRef(out, goos string) (string, error) {
 var secondLevel = map[string]bool{"co": true, "com": true, "net": true, "org": true, "gov": true, "edu": true, "ac": true, "or": true, "ne": true, "go": true}
 
 // CredName is a name for a server's credential: its host's name, the label before the public
-// suffix (linear in mcp.linear.app, example in mcp.example.co.uk), or a one-label host.
+// suffix (trackwell in mcp.trackwell.example, example in mcp.example.co.uk), or a one-label host.
 func CredName(resource string) string {
 	h := resource
 	if i := strings.Index(h, "://"); i >= 0 {
