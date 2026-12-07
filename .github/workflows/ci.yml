@@ -63,6 +63,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # The images and the tests' files fill a runner's disk otherwise (a private repository's
+      # runner has 75 GB): remove preinstalled toolchains this job never uses, and the runner's
+      # cached images, before anything else.
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/lib/jvm /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null
+          df -h /
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -72,6 +81,11 @@ jobs:
           cache: false # the root module has no dependencies, so no go.sum to key a cache on
       - name: Build the images
         run: make -C images
+      - name: Drop the build cache (the images stay)
+        run: |
+          docker builder prune -af >/dev/null
+          docker system df
+          df -h /
       - name: Docker tests
         run: |
           set -o pipefail
