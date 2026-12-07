@@ -680,7 +680,7 @@ func TestConfiguredSpecIsHTMLIndex(t *testing.T) {
 	r := want(t, rs, "openapi-findable", Fact)
 	note := strings.Join(r.Details, "\n")
 	if !strings.Contains(note, "http://docs.vendor.test/openapi.json is an HTML page, not a spec; link the spec itself") ||
-		!strings.Contains(note, "(spec links on it: http://docs.vendor.test/specs/openapi-tax.json, http://docs.vendor.test/specs/orders.yaml)") {
+		!strings.Contains(note, "(links on it that may be specs: http://docs.vendor.test/specs/openapi-tax.json, http://docs.vendor.test/specs/orders.yaml)") {
 		t.Errorf("details: %q", r.Details)
 	}
 	if strings.Contains(note, "doesn't parse") || strings.Contains(note, "manifest.json") || strings.Contains(note, "/guide") {

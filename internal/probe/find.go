@@ -329,7 +329,7 @@ func htmlSpecNote(cand, final, page string) string {
 		more = fmt.Sprintf(" and %d more", len(links)-5)
 		links = links[:5]
 	}
-	return note + fmt.Sprintf(" (spec links on it: %s%s)", strings.Join(links, ", "), more)
+	return note + fmt.Sprintf(" (links on it that may be specs: %s%s)", strings.Join(links, ", "), more)
 }
 
 // blockingLayer: nothing refuses agents that robots.txt allows, on the home, docs and pricing pages.
