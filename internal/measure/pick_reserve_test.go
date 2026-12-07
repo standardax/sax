@@ -35,24 +35,27 @@ func TestPickClassifierReservedUnderBudget(t *testing.T) {
 	if !strings.Contains(out.Cells[0].Stopped, "classifier may cost") {
 		t.Errorf("stopped: %q", out.Cells[0].Stopped)
 	}
-	reserve := ClassifierMostUSD(price.Default()[judge], "", "Which print API?", PickAnswerReserve)
+	reserve := ClassifierMostUSD(price.Default()[judge], "", pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", ""), PickAnswerReserve)
 	if q := agent.seen[0]; !q.BudgetSet || math.Abs(q.BudgetLeft-(2.20-reserve)) > 1e-9 {
 		t.Errorf("the first agent's cap $%.4f, want $2.20 less the classifier's most ($%.4f)", q.BudgetLeft, reserve)
 	}
 }
 
-// A job with a reserve gets a share over it: with every slot free and too little left for an equal
-// share each, it runs over fewer slots rather than stopping with money left; it stops only when
-// what's left is no more than the reserve.
+// A job with a reserve gets a share of at least twice it where it can: with too little left for that
+// over every free slot, it divides by fewer rather than stopping with money left or starting with
+// next to nothing; it stops only when what's left is no more than the reserve.
 func TestSpendGateReserve(t *testing.T) {
 	g := newSpendGate()
 	g.caps["budget"] = 1
 	g.spent["budget"] = 0.65 // $0.35 left
-	j := &job{scopes: []string{"budget"}, reserve: 0.10}
-	v, capUSD, capSet, _, _ := g.admit(j, 4, 0)
-	if v != gateGo || !capSet || math.Abs(capUSD-0.35/3) > 1e-9 {
-		t.Fatalf("$0.35 left over 4 free slots: verdict %v, cap %.4f", v, capUSD)
+	// Each share at least twice the reserve: over 3 slots for a $0.05 reserve, 1 for $0.10.
+	for reserve, want := range map[float64]float64{0.05: 0.35 / 3, 0.10: 0.35} {
+		v, capUSD, capSet, _, _ := g.admit(&job{scopes: []string{"budget"}, reserve: reserve}, 4, 0)
+		if v != gateGo || !capSet || math.Abs(capUSD-want) > 1e-9 {
+			t.Fatalf("$0.35 left over 4 free slots, reserve $%.2f: verdict %v, cap %.4f, want %.4f", reserve, v, capUSD, want)
+		}
 	}
+	j := &job{scopes: []string{"budget"}, reserve: 0.10}
 	g.spent["budget"] = 0.92 // $0.08 left
 	if v, _, _, scope, why := g.admit(j, 4, 0); v != gateStop || scope != "budget" || !strings.Contains(why, "classifier") {
 		t.Fatalf("$0.08 left: verdict %v %q", v, why)
@@ -64,5 +67,17 @@ func TestSpendGateReserve(t *testing.T) {
 	g.spent["budget"] = 0.65
 	if _, capUSD, _, _, _ := g.admit(&job{scopes: []string{"budget"}}, 4, 0); math.Abs(capUSD-0.35/4) > 1e-9 {
 		t.Fatalf("no reserve: cap %.4f", capUSD)
+	}
+}
+
+// Under a cap, a classifier model without a price is refused before any run: nothing could be
+// held for it, and its spend couldn't be counted.
+func TestPickUnpricedClassifierRefusedUnderACap(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus." }}
+	_, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Defaults: harnessDefaults, Product: acmeish,
+		Studies: []Study{st}, Budget: 5, JudgeModel: "made-up-classifier", Agent: agent.run})
+	if err == nil || !strings.Contains(err.Error(), "made-up-classifier") || len(agent.seen) != 0 {
+		t.Fatalf("err %v, %d runs", err, len(agent.seen))
 	}
 }

@@ -27,9 +27,10 @@ $10.00)`.
 - Each step (a mode and harness's task runs, then the pick study) runs with what's left of `-max-usd` as its suite's
   Budget. What's left counts this invocation's runs only: runs already in a reused `-run-dir` don't count against it.
 - The pick classifier's spend counts against it before it happens. A pick run starts only when what's left is more
-  than its classifier's most (two calls, the second a retry, on an answer of up to 24 KB, at the classifier's price),
-  and its agent may spend what's left less that. With `-parallel`, the last runs run fewer at once rather than stop
-  with money left.
+  than its classifier's most (two calls, the second a retry, each the classifier's prompt with the study's catalog
+  and an answer of up to 24 KB, at the classifier's price), and its agent may spend what's left less that. With
+  `-parallel`, the last runs run fewer at once, each with a share of at least twice that where it can, rather than
+  stop with money left. A classifier model with no price is refused under a cap (env-precheck refuses it first).
 - Each run's spend is checked after each turn, so a run can still pass its share by its last turn (a pick run is one
   turn), and an answer over 24 KB can cost its classifier more than was held.
 - A run whose agent, judge or classifier model has no price spent an unknown amount, so no later step starts after
@@ -50,7 +51,7 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 - **1:** anything else, the report still written:
   - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
   - a step failed or was interrupted;
-  - every run of a step, or of one harness in the pick study, ended incomplete, so none has a result (the warning
+  - every run of a step, or of one harness in the pick study, ended incomplete or unclassified, so none has a result (the warning
     gives the first run's reason);
   - the probe couldn't reach the network: every request it sent got no answer (no network, no DNS, a proxy it can't
     use), so its results are Not tested, not findings;

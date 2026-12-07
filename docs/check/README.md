@@ -119,7 +119,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 
 Exit codes: 0 when the report is written (findings are results, not failures); 2 for a bad config or flag; 3 for
 the estimate over `-max-usd`, or a step refused for cost; 1 for anything else (env-precheck failed, a step failed,
-every run of a step ended incomplete, the probe couldn't reach the network), the report still written with the reason
+every run of a step ended without a result, the probe couldn't reach the network), the report still written with the reason
 in its warnings ([exit codes](spend.md#exit-codes)). When robots.txt on the API's host keeps the probe off the API's
 paths, a warning at the top of the report (and in report.json's `warnings`) names the checks it left Not tested.
 

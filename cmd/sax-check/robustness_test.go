@@ -37,7 +37,8 @@ func TestModelFlagsRefused(t *testing.T) {
 		{"-harness", "claude-code", "-model", "codex=gpt-6.2-sol"}, // not among -harness
 		{"-harness", "claude-code", "-model", "-x"},
 		{"-judge-model", "anthropic:claude-opus-5-5"}, // a provider prefix the price table lacks
-		{"-judge-model", "gpt-6.2-sol"},               // another provider's model than sax.lock's (none: anthropic)
+		{"-judge-model", "anthropic/claude-opus-5-5"},
+		{"-judge-model", "gpt-6.2-sol"}, // another provider's model than sax.lock's (none: anthropic)
 	} {
 		var errb bytes.Buffer
 		full := append([]string{"-config", examplePath, "-run-dir", t.TempDir()}, args...)

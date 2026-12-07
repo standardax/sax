@@ -397,6 +397,8 @@ func TestEveryRunIncompleteFails(t *testing.T) {
 		{"task runs", writeRun("RUN", "r1", incomplete) + "\n" + writeRun("RUN", "r2", incomplete), "every keyless claude-code run (2 of 2) ended incomplete"},
 		{"one complete", writeRun("RUN", "r1", incomplete) + "\n" + writeRun("RUN", "r2", complete), ""},
 		{"pick runs", pickRun("RUN", "0", pickIncomplete), "every pick claude-code run (1 of 1) ended incomplete"},
+		{"pick runs unclassified", pickRun("RUN", "0", `{"schema_version":3,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","answer":"x","disagreements":["not classified: `+why+`"]}`),
+			"every pick claude-code run (1 of 1) ended incomplete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scratch, runDir := t.TempDir(), t.TempDir()

@@ -972,12 +972,13 @@ envelope ([sax-check](check/README.md)):
   `TestUnpricedSpendStops`, `TestAbnormalStepStops`).
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
-  fewer at once rather than stop with money left (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`).
+  fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
+  (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
   `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before
   the probe (`TestModelFlagsReachTheSteps`, `TestModelFlagsRefused`).
-- No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete, and a probe whose
+- No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request got no answer, exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
   `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). robots.txt keeping the probe off the API's paths is
   a warning naming the checks it left Not tested (`TestRobotsOnTheAPIWarns`).

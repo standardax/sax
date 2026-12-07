@@ -14,7 +14,8 @@ import (
 // per-run limit (Limits.USD) and an equal share of what's left of every cap it counts toward (what
 // isn't spent or held by a run in flight, divided by the free slots), and holds that much until
 // it ends. A job with a reserve (a pick run: its classifier's most) starts only when what's left
-// is more than the reserve, and gets a share over it (dividing by fewer slots if it must); its
+// is more than the reserve, and gets a share of at least twice it where it can (dividing by fewer
+// slots); its
 // run's own cap is the share less the reserve. So runs in flight are never allotted more than a
 // cap together; each run's spend is checked against its share after each turn, so a run can pass
 // its share by its last turn, and its judging, after the run, can pass it too. With one slot a
@@ -134,10 +135,12 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 			return gateStop, 0, false, sc, fmt.Sprintf("the %s has $%.2f left, not more than the $%.2f a run's classifier may cost ($%.2f spent of $%.2f)",
 				scopeName(sc), left, j.reserve, g.spent[sc], c)
 		}
-		// An equal share for each free slot, over fewer slots when an equal share wouldn't cover
-		// the reserve: the last runs run fewer at once rather than stop with money left.
+		// An equal share for each free slot, over fewer slots when an equal share wouldn't leave
+		// the run at least its reserve again (a pick run's agent as much as its classifier's
+		// most): the last runs run fewer at once, each with room to answer, rather than stop with
+		// money left or start with next to nothing.
 		slots := max(free, 1)
-		for slots > 1 && left/float64(slots) <= j.reserve {
+		for slots > 1 && left/float64(slots) < 2*j.reserve {
 			slots--
 		}
 		if share := left / float64(slots); capUSD <= 0 || share < capUSD {

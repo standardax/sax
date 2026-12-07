@@ -484,13 +484,10 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	if err != nil {
 		return out, err
 	}
-	// The classifier's most for one answer is reserved under a cap before each run starts, so the
-	// run's agent leaves room for it (an unpriced model reserves nothing: its spend closes the caps).
-	judgeModel := o.JudgeModel
-	if o.Classify == nil && judgeModel == "" {
-		judgeModel = llm.DefaultModel(o.JudgeProvider)
+	judgePrice, judgePriced, err := classifierPrice(o, prices, studies)
+	if err != nil {
+		return out, err
 	}
-	judgePrice, judgePriced := prices[judgeModel]
 	gate := newSpendGate()
 	gate.caps["budget"] = o.Budget
 	for _, st := range studies {
@@ -512,7 +509,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		var skip, failed, refused bool
 		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
 		if judgePriced {
-			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickText(c), PickAnswerReserve)
+			// The classifier's prompt as it will be sent, the study's whole catalog included, with
+			// room for an answer of PickAnswerReserve bytes.
+			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), ""), PickAnswerReserve)
 		}
 		j.after = func() {
 			if skip {
@@ -773,6 +772,31 @@ func judgedRecord(dir string, judgeUSD float64, unpriced string) (func() error, 
 	r.SchemaVersion = verdict.SchemaVersion
 	r.CostUSD = agent + judgeUSD
 	return func() error { return replaceJSON(path, &r) }, nil
+}
+
+// classifierPrice is the classifier's price, whose most for one answer each run holds under a cap
+// before it starts, so its agent leaves room for it. An unpriced model holds nothing: under a cap
+// it's refused (its spend couldn't be counted), unless o.Classify stands in for it (tests).
+func classifierPrice(o PickConfig, prices map[string]price.Price, studies []Study) (price.Price, bool, error) {
+	model := o.JudgeModel
+	if o.Classify == nil && model == "" {
+		model = llm.DefaultModel(o.JudgeProvider)
+	}
+	p, ok := prices[model]
+	if !ok && o.Classify == nil && !o.Cost.EstimateOnly && hasCap(o.Budget, studies) {
+		return p, false, fmt.Errorf("no price for the classifier's model %q, so its spend can't be counted against the cap: give it in -prices", model)
+	}
+	return p, ok, nil
+}
+
+// hasCap reports whether a spend cap applies: the suite's budget or a study's MaxUSD.
+func hasCap(budget float64, studies []Study) bool {
+	for _, st := range studies {
+		if st.MaxUSD > 0 {
+			return true
+		}
+	}
+	return budget > 0
 }
 
 // pickText is the prompt a cell's runs send: the research twin's with ResearchSuffix.
