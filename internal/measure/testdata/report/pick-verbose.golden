@@ -28,6 +28,14 @@ Prompt: forms-at-scale
     General LLM API               2/2     0/2
     Parsewell                     0/2     2/2
     Abstractly (not listed)       0/2     1/2
+  Evidence for Acme Extract
+    in search results             –       1/2
+    own site fetched              0/2     0/2
+    Top cited, Claude Code research: formreader.example (2/2), acme-extract.example (1/2),
+      reviews.example (1/2)
+    Why not Acme Extract:
+      "Acme Extract | solid OCR, but no batch endpoint for forms at scale" (Claude Code research,
+        run 0)
   Checks (advisory)
     classifier/matcher disagreed  0/2     1/2
 

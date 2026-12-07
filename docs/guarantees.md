@@ -425,6 +425,12 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
   cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
   `TestFailuresTextDropsWholeRuns`).
+- A pick cell's evidence (`pick.json`, `report`, sax-check's `pick-share`) comes only from saved files, with no
+  model call. Its rejection quotes are redacted of key-shaped strings, Basic credentials, URI passwords and the
+  suite's `KeyPatterns` before Markdown is dropped and before they're cut, and are one line without control or
+  format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
+  path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
+  `TestEvidenceTopDomains`, `TestSentences`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the

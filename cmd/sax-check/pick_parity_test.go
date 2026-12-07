@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/results"
 )
 
@@ -136,5 +137,76 @@ func TestPickFollowupConfig(t *testing.T) {
 	c.Pick.Followup = false
 	if without := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0.01).total(); with != 2*without {
 		t.Errorf("estimate %v with the follow-up, %v without", with, without)
+	}
+}
+
+// A pick-share row carries the cell's evidence for the product from its runs' records and
+// answers: search appearances, its site opened, the top cited sites and the rejections, each
+// left out when it has nothing; -v prints the rejections under the row.
+func TestPickShareEvidence(t *testing.T) {
+	c := crawlkit(t)
+	c.Peers = []PeerConf{{Name: "Fetchly", Domains: []string{"fetchly.example"}}}
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	named := []results.NamedProduct{{Name: "Fetchly", Kind: "peer", Role: "recommended"}, {Name: "Crawlkit", Kind: "product", Role: "compared"}}
+	ev := results.Event{Turn: "start"}
+	var rs []results.Run
+	for i := range 3 {
+		cl := &results.Classification{Prompt: "p", Harness: "claude-code", Mode: "search", WebSearch: "on", Run: i, Classified: true,
+			Picked: "Fetchly", PickedKind: "peer", Named: named,
+			Answer: "Use Fetchly. Crawlkit works, but it has no batch endpoint."}
+		r := &results.Record{Harness: rec.Harness{Name: "claude-code"},
+			Searches: []results.Search{{Event: ev, Results: []string{"https://fetchly.example/docs"}}},
+			Fetches:  []results.Fetch{{Event: ev, URL: "https://fetchly.example/docs", Status: 200}}}
+		if i == 0 {
+			r.Searches[0].Results = append(r.Searches[0].Results, "https://docs.crawlkit.example/batch")
+			r.Fetches = append(r.Fetches, results.Fetch{Event: ev, URL: "https://docs.crawlkit.example/batch", Status: 200})
+		}
+		rs = append(rs, results.Run{Dir: filepath.Join("pick", strconv.Itoa(i)), Classification: cl, Record: r})
+	}
+	// A plain cell without records: nothing added.
+	rs = append(rs, results.Run{Dir: filepath.Join("pick", "3"), Classification: &results.Classification{Prompt: "p", Harness: "claude-code",
+		Mode: "plain", WebSearch: "off", Classified: true, Picked: "Fetchly", PickedKind: "peer"}})
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", rs)
+	rep := b.finish()
+	rows := findings(rep, "pick-share")
+	if len(rows) != 2 {
+		t.Fatalf("rows %+v", rows)
+	}
+	if strings.Contains(rows[0].Text, "in search") || rows[0].Pick.InSearch != nil || rows[0].Pick.SiteFetched != nil {
+		t.Errorf("plain row %q %+v", rows[0].Text, rows[0].Pick)
+	}
+	want := "; in search results 1/3; own site fetched 1/3; top cited fetchly.example 3/3, crawlkit.example 1/3"
+	if !strings.HasSuffix(rows[1].Text, want) {
+		t.Errorf("search row %q, want suffix %q", rows[1].Text, want)
+	}
+	p := rows[1].Pick
+	if *p.InSearch != (PickRatio{1, 3}) || *p.SiteFetched != (PickRatio{1, 3}) || len(p.TopDomains) != 2 || len(p.Rejections) != 2 ||
+		p.Rejections[0] != (Rejection{Dir: filepath.Join("pick", "0"), Source: "answer", Quote: "Crawlkit works, but it has no batch endpoint."}) {
+		t.Errorf("pick facts %+v", p)
+	}
+	var out bytes.Buffer
+	if err := writeReport(&out, rep, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `rejection: "Crawlkit works, but it has no batch endpoint." (`+filepath.Join("pick", "1")+")") {
+		t.Errorf("-v:\n%s", out.String())
+	}
+}
+
+// An unlisted vendor's names count as one outside product in the pick-share row.
+func TestPickShareOutsideGroups(t *testing.T) {
+	c := crawlkit(t)
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	var rs []results.Run
+	for i, n := range []string{"Northwind", "Northwind AI Ops"} {
+		rs = append(rs, results.Run{Dir: filepath.Join("pick", strconv.Itoa(i)), Classification: &results.Classification{Prompt: "p", Harness: "codex",
+			Mode: "plain", Classified: true, Picked: n, PickedKind: "outside", Named: []results.NamedProduct{{Name: n, Kind: "outside", Role: "recommended"}}}})
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", rs)
+	rows := findings(b.finish(), "pick-share")
+	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{"Northwind", 2}) || rows[0].Pick.Recommended[0] != (PickCount{"Northwind", 2}) {
+		t.Errorf("rows %+v", rows)
 	}
 }

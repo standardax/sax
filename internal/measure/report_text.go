@@ -46,7 +46,7 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 	if len(dirs) == 0 {
 		return fmt.Errorf("give one or more run folders")
 	}
-	runs, picks, err := loadRunsFrom(ctx, st, dirs, s.Labels())
+	runs, picks, webs, err := loadAllFrom(ctx, st, dirs, s.Labels(), true)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,8 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 	if fix != nil {
 		return printFixFolder(w, fix, o)
 	}
-	rep := buildReport(runs, picks, o.GroupBy)
+	rep := buildReport(runs, nil, o.GroupBy)
+	rep.Picks = aggregatePicksWith(picks, s.evidenceIn(webs))
 	for _, d := range dirs {
 		b, err := st.ReadFile(ctx, d, SelectionFileName)
 		if err != nil {

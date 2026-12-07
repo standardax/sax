@@ -48,7 +48,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			return out, fmt.Errorf("no pick study %q", o.Study)
 		}
 	}
-	runs, err := readPickRuns(o.RunDir)
+	runs, webs, err := readPickRuns(o.RunDir)
 	if err != nil {
 		return out, err
 	}
@@ -136,7 +136,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			}
 		}
 	}
-	out.Cells = aggregatePicks(runs, o.Product.Name)
+	out.Cells = aggregatePicksWith(runs, o.evidenceIn(webs))
 	keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
 	if unpriced != "" {
@@ -194,8 +194,9 @@ func saveReclassified(old, nr pickRun) error {
 	return writeRecord()
 }
 
-// readPickRuns reads every classification.json under dir, in path order.
-func readPickRuns(dir string) ([]pickRun, error) {
+// readPickRuns reads every classification.json under dir, in path order, and what each agent
+// run's record shows of the web, by its Dir.
+func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 	var paths []string
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -207,27 +208,30 @@ func readPickRuns(dir string) ([]pickRun, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sort.Strings(paths)
 	var out []pickRun
+	webs := map[string]*pickWeb{}
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var r pickRun
 		if err := verdict.CheckFile(p, b, true); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := json.Unmarshal(b, &r); err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
+			return nil, nil, fmt.Errorf("%s: %w", p, err)
 		}
 		r.Dir = filepath.Dir(p)
-		backfillFromRecord(&r, func() ([]byte, error) { return os.ReadFile(filepath.Join(r.Dir, "record.json")) })
+		if w := backfillFromRecord(&r, func() ([]byte, error) { return os.ReadFile(filepath.Join(r.Dir, "record.json")) }, true); w != nil {
+			webs[r.Dir] = w
+		}
 		out = append(out, r)
 	}
-	return out, nil
+	return out, webs, nil
 }
 
 // keepStops carries each cell's Stopped from the folder's earlier pick.json: why its runs ended

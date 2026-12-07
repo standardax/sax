@@ -118,8 +118,12 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
   counts each run twice (once `-run-dir` holds pick runs, their own cost is the estimate, whether or not they had
   a follow-up).
 - Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
-  pick, then the products recommended (a stack's parts too) and those only compared; `report.json` carries the
-  cell's counts in the row's `pick`.
+  pick, then the products recommended (a stack's parts too) and those only compared, then, when the runs have
+  something to count, the runs whose web search results showed the product (of those that searched), that opened a
+  page on its `domains` (of those with a record) and the top 3 sites they read or linked to; `report.json` carries
+  the cell's counts in the row's `pick` (with up to two `rejections`: sentences from answers that name the product
+  and don't pick it, which `-v` prints under the row). Unlisted products whose names start with another's words count
+  as one.
 - `current` are the versions and setups of your product a recommendation should name ("Acme Extract v2", "the v2
   SDK"), and `outdated` the old names and setups it shouldn't; an entry can't be in both. With either set, the
   classifier says whether a recommendation of your product is current, outdated or unknown, and names the entry it

@@ -294,7 +294,7 @@ func TestRunFilesCheckedAsResultsDoes(t *testing.T) {
 			t.Errorf("%s %s: read", tc.file, tc.body)
 		}
 		if tc.file == "classification.json" {
-			if _, err := readPickRuns(root); err == nil {
+			if _, _, err := readPickRuns(root); err == nil {
 				t.Errorf("readPickRuns: a null classification.json read")
 			}
 		}

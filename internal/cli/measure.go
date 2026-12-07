@@ -24,7 +24,7 @@ import (
 // Measured is what measurement knows of the suite.
 func Measured(s *suite.Suite) measure.Suite {
 	ms := measure.Suite{Budget: s.Budget, VendorBudget: s.VendorBudget, Docs: s.Docs, PageSources: s.PageSources,
-		KeyPatterns: s.KeyPatterns}
+		KeyPatterns: s.KeyPatterns, Product: s.Product, Studies: s.Picks}
 	for _, c := range s.Cases {
 		ms.Cases = append(ms.Cases, c.CaseMeta)
 	}
@@ -171,7 +171,7 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 		RunDir: o.RunDir, Study: o.Study, Modes: o.Modes, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults,
 		JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
 		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
-		Product: s.Product, Studies: s.Picks, Budget: s.Budget,
+		Product: s.Product, Studies: s.Picks, Budget: s.Budget, KeyPatterns: s.KeyPatterns,
 		Agent: PickAgent(s, o, agent), Classify: o.Classify, Memory: o.Memory, History: o.History, Cost: o.Cost,
 	})
 }
@@ -192,7 +192,7 @@ func ReclassifyPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOpt
 	}
 	return measure.Reclassify(ctx, w, measure.PickConfig{
 		RunDir: o.Reclassify, Study: o.Study, JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
-		PricesFile: o.PricesFile, Product: s.Product, Studies: s.Picks, Budget: s.Budget,
+		PricesFile: o.PricesFile, Product: s.Product, Studies: s.Picks, Budget: s.Budget, KeyPatterns: s.KeyPatterns,
 		Classify: o.Classify, Cost: o.Cost,
 	})
 }

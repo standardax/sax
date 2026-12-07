@@ -16,6 +16,7 @@ import (
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxrev"
@@ -66,6 +67,32 @@ type PickFacts struct {
 	Picked      []PickCount `json:"picked"`
 	Recommended []PickCount `json:"recommended,omitempty"`
 	Compared    []PickCount `json:"compared,omitempty"`
+	// InSearch is the runs whose web search results showed the product (a result URL on its
+	// domains, or a result title naming it), of the runs that searched; nil when none did.
+	InSearch *PickRatio `json:"in_search,omitempty"`
+	// SiteFetched is the runs that opened a page on the product's domains, of the runs with a
+	// record; nil when none had one.
+	SiteFetched *PickRatio `json:"site_fetched,omitempty"`
+	// TopDomains are the sites the runs fetched or linked to most (at most five): for each, the
+	// runs that did.
+	TopDomains []PickCount `json:"top_domains,omitempty"`
+	// Rejections are up to two sentences from answers that name the product and don't pick it,
+	// saying what it lacks: the answers' own words, redacted.
+	Rejections []Rejection `json:"rejections,omitempty"`
+}
+
+// PickRatio is k of n runs.
+type PickRatio struct {
+	K int `json:"k"`
+	N int `json:"n"`
+}
+
+// Rejection is one sentence of a pick run's answer (or its follow-up reply, Source "followup"),
+// with the run's folder.
+type Rejection struct {
+	Dir    string `json:"dir"`
+	Source string `json:"source"`
+	Quote  string `json:"quote"`
 }
 
 // PickCount is how many of a cell's classified answers picked, recommended or compared a product.
@@ -940,11 +967,17 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	type agg struct {
 		n, product                   int
 		picks, recommended, compared map[string]int
+		runs                         []measure.EvidenceRun
 	}
 	cells := map[cell]*agg{}
 	var order []cell
 	var lost, outdated, outdatedJudged tally
 	nByH := map[string]int{}
+	var all []results.Classification
+	for _, r := range runs {
+		all = append(all, *r.c)
+	}
+	groups := measure.GroupOutside(all) // an unlisted vendor's names counted as one
 	for _, r := range runs {
 		c := r.c
 		if c.Incomplete != "" || !c.Classified {
@@ -963,20 +996,8 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		}
 		a := cells[k]
 		a.n++
-		pick := c.Picked
-		if pick == "" {
-			pick = "none"
-		}
-		a.picks[pick]++
-		for _, n := range c.Named {
-			// The pick, and any name given the recommended role (a run from before roles
-			// recommends only its pick).
-			if n.Role == "recommended" || (c.Picked != "" && n.Name == c.Picked) {
-				a.recommended[n.Name]++
-			} else {
-				a.compared[n.Name]++
-			}
-		}
+		a.runs = append(a.runs, measure.EvidenceRun{Classification: c, Record: r.rec, Dir: r.dir})
+		countPick(a.picks, a.recommended, a.compared, c, groups)
 		if c.PickedKind == "product" {
 			a.product++
 		}
@@ -1041,9 +1062,11 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 			text += "; " + part.label + " " + strings.Join(list, ", ")
 		}
+		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, Mode: k.mode, WebSearch: k.web, Classified: a.n,
+			Picked: picked, Recommended: recommended, Compared: compared}
+		text += b.pickEvidence(facts, a.runs)
 		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick, Text: text,
-			Pick: &PickFacts{Prompt: k.prompt, Harness: k.harness, Mode: k.mode, WebSearch: k.web, Classified: a.n,
-				Picked: picked, Recommended: recommended, Compared: compared}})
+			Pick: facts})
 	}
 	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested, hits: b.hits}
 	pb.promote(&lost, false, "")
@@ -1051,22 +1074,79 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 	pb.facts(&outdatedJudged)
 }
 
-// vendorPagesOpened is the vendor's pages a pick run opened (fetched with a 2xx; Codex's with no
-// status too, which Codex reports for a page it opened when its rollout didn't show it, as
-// checks.DocsRead counts it).
-func vendorPagesOpened(r *results.Record, domains []string) []string {
-	if r == nil {
-		return nil
+// countPick counts a classified pick run's pick, and the products it recommends and only compares:
+// the pick, and any name given the recommended role (a run from before roles recommends only its
+// pick); an unlisted vendor's names (groups) count once, recommended if any of them is.
+func countPick(picks, recommended, compared map[string]int, c *results.Classification, groups measure.OutsideGroups) {
+	pick := c.Picked
+	switch {
+	case pick == "":
+		pick = "none"
+	case c.PickedKind == "outside":
+		pick = groups.Name(c.Study, pick)
 	}
-	statusUnknown := harness.Of(r.Harness.Name).FetchStatusUnknown
-	var out []string
-	for _, f := range r.Fetches {
-		h := hostOf(f.URL)
-		if (f.Status/100 == 2 || statusUnknown && f.Status == 0) && onAny(h, domains) && !slices.Contains(out, f.URL) {
-			out = append(out, f.URL)
+	picks[pick]++
+	rec := map[string]bool{}
+	var names []string
+	for _, n := range c.Named {
+		name := n.Name
+		if n.Kind == "outside" {
+			name = groups.Name(c.Study, name)
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+		rec[name] = rec[name] || n.Role == "recommended" || (c.Picked != "" && n.Name == c.Picked) ||
+			n.Kind == "outside" && c.PickedKind == "outside" && name == pick
+	}
+	for _, name := range names {
+		if rec[name] {
+			recommended[name]++
+		} else {
+			compared[name]++
 		}
 	}
-	return out
+}
+
+// pickEvidence fills a pick-share row's evidence for the product from its runs' records and
+// answers, and returns what the row's text adds: each part only when it has something.
+func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string {
+	p := measure.Product{Name: b.c.Product, Vendor: b.c.Vendor, Aliases: b.c.Aliases, Domains: b.c.Domains}
+	var st measure.Study
+	for _, pc := range b.c.Peers {
+		st.Peers = append(st.Peers, measure.Peer{Name: pc.Name, Domains: pc.Domains, Aliases: pc.Aliases, Ambiguous: pc.Ambiguous})
+	}
+	ev := measure.PickEvidenceOf(p, st, runs, nil)
+	text := ""
+	if ev.InSearch.N > 0 {
+		f.InSearch = &PickRatio{ev.InSearch.K, ev.InSearch.N}
+		text += fmt.Sprintf("; in search results %d/%d", ev.InSearch.K, ev.InSearch.N)
+	}
+	if ev.SiteFetched != nil && ev.SiteFetched.N > 0 {
+		f.SiteFetched = &PickRatio{ev.SiteFetched.K, ev.SiteFetched.N}
+		text += fmt.Sprintf("; own site fetched %d/%d", ev.SiteFetched.K, ev.SiteFetched.N)
+	}
+	var top []string
+	for i, d := range ev.TopDomains {
+		f.TopDomains = append(f.TopDomains, PickCount{Name: d.Domain, K: d.K})
+		if i < 3 {
+			top = append(top, fmt.Sprintf("%s %d/%d", d.Domain, d.K, d.N))
+		}
+	}
+	if len(top) > 0 {
+		text += "; top cited " + strings.Join(top, ", ")
+	}
+	for _, q := range ev.Rejections {
+		f.Rejections = append(f.Rejections, Rejection{Dir: q.Dir, Source: q.Source, Quote: q.Quote})
+	}
+	return text
+}
+
+// vendorPagesOpened is the vendor's pages a pick run opened (fetched with a 2xx; Codex's with no
+// status too, which Codex reports for a page it opened when its rollout didn't show it, as
+// checks.DocsRead counts it); a domain may be a host and a path prefix.
+func vendorPagesOpened(r *results.Record, domains []string) []string {
+	return measure.ProductPagesOpened(r, domains)
 }
 
 // finish orders the stages and writes each one's line.

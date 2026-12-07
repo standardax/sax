@@ -23,6 +23,11 @@ Prompt: forms-at-scale
     General LLM API               2/2     0/2
     Parsewell                     0/2     2/2
     Outside peers (not listed):   Abstractly (1/4)
+  Evidence for Acme Extract
+    in search results             –       1/2
+    own site fetched              0/2     0/2
+    Top cited, Claude Code research: formreader.example (2/2), acme-extract.example (1/2),
+      reviews.example (1/2)
   Checks (advisory)
     classifier/matcher disagreed  0/2     1/2
 

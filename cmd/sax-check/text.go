@@ -461,6 +461,19 @@ func verboseLines(w io.Writer, c CheckResult, r *Report, flat []Finding, g textf
 		if len(f.Evidence) > 0 {
 			say(6, "evidence: "+strings.Join(f.Evidence, ", "))
 		}
+		if f.Pick != nil {
+			for _, q := range f.Pick.Rejections {
+				from := q.Dir
+				if q.Source == "followup" {
+					from += ", follow-up"
+				}
+				quote := q.Quote
+				if g.Plain {
+					quote = strings.ReplaceAll(quote, "…", g.Ellipsis)
+				}
+				say(6, "rejection: \""+quote+"\" ("+from+")")
+			}
+		}
 	}
 	if c.Cause != "" {
 		say(4, "likely cause: "+checkName(c.Cause)+" ("+c.Cause+")")

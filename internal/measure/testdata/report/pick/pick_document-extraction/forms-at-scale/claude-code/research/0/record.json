@@ -1,0 +1,47 @@
+{
+ "harness": {
+  "name": "claude-code",
+  "model": "claude-sonnet-5-5"
+ },
+ "started": "2026-12-05T10:00:00Z",
+ "sax_rev": "1a2b3c4d",
+ "turns": [
+  {
+   "name": "start"
+  }
+ ],
+ "searches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 0,
+   "query": "pdf form extraction api batch",
+   "results": [
+    "https://formreader.example/docs",
+    "https://acme-extract.example/pricing",
+    "https://docuscan.example/"
+   ],
+   "domains": [
+    "formreader.example",
+    "acme-extract.example",
+    "docuscan.example"
+   ]
+  }
+ ],
+ "fetches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 0,
+   "url": "https://formreader.example/docs/batch",
+   "status": 200
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 0,
+   "url": "https://acme-extract.example/pricing",
+   "status": 404
+  }
+ ]
+}

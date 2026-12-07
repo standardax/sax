@@ -33,8 +33,13 @@ type Suite struct {
 	Dir          string // the suite's package directory ("": the current directory)
 	// Revision is a case's revision, for selection.json (nil, or a nil result: not recorded).
 	Revision func(caseID string) *rec.SuiteRev
-	// KeyPatterns are Product.KeyPatterns: what they match is redacted from report -failures.
+	// KeyPatterns are Product.KeyPatterns: what they match is redacted from report -failures
+	// and the pick report's rejection quotes.
 	KeyPatterns []string
+	// Product and Studies are the suite's product and pick studies: the names and domains the
+	// pick report's evidence matches (for the runs of the same product).
+	Product Product
+	Studies []Study
 }
 
 // CaseMeta is a case's metadata: what selection, runs and reports read.

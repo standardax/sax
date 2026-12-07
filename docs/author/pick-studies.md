@@ -179,8 +179,29 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   API and products outside the peer list marked), the share of picks without a public API, outdated recommendations
   among the product's picks and those of unknown currency, products named outside the peer list, disagreements, cost
   (agent and classifier apart) and the classifier's tokens, the product's name, when the cell's runs started, the sax
-  revisions they were made with, and why the cell stopped. `report` reads pick runs back from their folders (without
-  the stop reasons).
+  revisions they were made with, why the cell stopped, and its `evidence` (below). `report` reads pick runs back from
+  their folders (without the stop reasons). Unlisted products whose names start with another unlisted name's words
+  ("Northwind AI Ops", "Northwind's AI Ops" and "Northwind"; any case, trailing punctuation aside) count as one, under
+  the shorter name as the answers most often spell it, once a run (recommended when any of its names is, or it's the
+  pick), with the names as given in `variants` (on `named` and `picks`); names that share only a first word stay
+  apart, a one-word name under 3 characters absorbs nothing, and listed products and siblings are never grouped. The
+  classifier gives no domain for a name, so grouping is by name alone.
+- **Evidence for the product** (`evidence` per cell; `pick`, `pick -reclassify` and `report`, the last with the
+  suite's product and peers for runs of the same product): from saved files only, no run or model call, $0. Counted
+  over the cell's classified runs, from each run's first turn (the follow-up's searches and fetches don't count):
+  `in_search`, the runs whose web search results showed the product, of those that searched: a result URL on its
+  domains (not a sibling's or a peer's path under them) or a result title naming it. Claude Code and opencode record
+  URLs without titles, so a third-party page there counts only by its URL; the search tool's prose and excerpts
+  aren't matched; a result shown is an appearance whether or not the agent read it. `site_fetched`, the runs whose
+  fetch tool opened a page on the product's domains (as `read-but-lost` counts it; a `curl` in a shell doesn't), of
+  those with a `record.json` (none without the product's domains). `top_domains`, at most five sites the runs fetched
+  (any status) or linked to in their answer, each the runs that did: a site is the host without `www.` cut to its
+  last two labels (three under `co.uk` and the like; no public-suffix list, so `user.github.io` is `github.io`).
+  `rejections`, up to two sentences from two runs that name the product and don't pick it (another product or none), in run order: the first
+  sentence of the answer (else of the follow-up reply) that names the product beside a word of contrast or shortfall
+  ("but", "lacks", "only", "no"…). Matched, never asked for: sax asks no model why. Redacted (key-shaped strings, the
+  suite's `KeyPatterns`), one line, at most 200 characters. A run without a `record.json` (the memory baseline, older
+  runs) counts in neither `in_search`'s nor `site_fetched`'s runs.
 - **The pick report** (`report` of a pick run folder, `report -v`, and `pick`'s end; ASCII marks with `NO_COLOR` or
   `TERM=dumb`): per study, the header `pick/<id> — <segment>`, then its classified answers, runs per cell, runs
   without an answer, the dates and `sax <rev>`; a column per harness and mode under the harness and its model
@@ -188,12 +209,14 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   harness's modes used different ones); `Picked <product>` over all prompts and per prompt; then per prompt
   `Classified`, `Picked`, `Recommended` (a row for each product some answer recommends, so a stack recommendation
   reads as recommendations, not as no pick), `Compared:` (the products named only as options weighed or rejected,
-  with their totals on one line; a row each in `-v`), `Named` and `Checks (advisory)`. Every cell is `k/n` of the classified answers (`–` for
+  with their totals on one line; a row each in `-v`), `Named`, `Evidence for <product>` and `Checks (advisory)`. Every cell is `k/n` of the classified answers (`–` for
   0/0), with no percentages or intervals. `Named` gives a row to the product, its siblings and the listed peers named
   in at least 2 of the prompt's classified answers when it has up to 5, else in at least 3 or a tenth of them,
   whichever is more; the other listed peers fold onto `Also named (≤k/N):` and products outside the peer list onto
-  `Outside peers (not listed):`, each with its total. `report -v` gives every product named a row and adds the cost
-  and the classifier's tokens per column. `Checks (advisory)`: `outdated picks of product`, `version unclear
+  `Outside peers (not listed):`, each with its total. `report -v` gives every product named a row (an unlisted vendor's names under it, `as:`) and adds the cost
+  and the classifier's tokens per column. `Evidence for <product>`: `in search results` (`k/n` of the runs that
+  searched) and `own site fetched`, each shown when some cell has runs to count, then `Top cited, <harness> <mode>:`
+  per column (its top 3; 5 in `-v`), and in `-v` `Why not <product>:` with each quote and its run. `Checks (advisory)`: `outdated picks of product`, `version unclear
   (currency)` (`? k/n`, shown only when some currency is unknown), `classifier/matcher disagreed`, `picks without a
   public API` and `skill loaded: <name>`, each shown when it has something. The footer: `Cost:` (the total, each
   harness by mode, the classifier and its calls) and `Sample:`.
