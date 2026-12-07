@@ -75,7 +75,8 @@
   directory that is a symbolic link is hashed through it, and a link below it by its target. Not covered: a method
   the case reaches only through an interface (declarations are followed by name). An acceptance whose basis has grown since (a new import, a new Repo) is stale.
 - **`validate -live`:** a case without a Reference but with an accepted run whose hash (over the same basis) still
-  matches is `verified (accepted run …)` with no run; a changed case is `unverified … stale acceptance`. Neither
+  matches is verified (`✅ 1/1`, `accepted run …` under its row) with no run; a changed case is unverified
+  (`unverified: stale acceptance …`). Neither
   fails the invocation (unverified never did).
 - **`validate`** (offline) reports, as findings, a lock that doesn't parse, a harness with no image, and an
   acceptance for a case the suite doesn't have; as warnings, on the docker backend, a harness image not present

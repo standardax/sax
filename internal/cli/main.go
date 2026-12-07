@@ -210,7 +210,7 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 	caseID := fs.String("case", "", "with -live: only this case")
 	suiteDir := fs.String("suite-dir", ".", "the suite's package directory")
 	image := fs.String("image", "", "with -live: the image the reference scripts run in (default: sax.lock's Claude Code image, else the built-in one)")
-	verbose := fs.Bool("v", false, "with -live: print every case's assertions (each by the checklist's name, a failed one's description, a judged one's reason)")
+	verbose := fs.Bool("v", false, "with -live: print every case's checklist, with every judge reason and requirement description")
 	allowLive := fs.Bool("allow-live", false, "with -live: also run cases whose credentials are Live (real money or real data); refused otherwise")
 	sandboxName := fs.String("sandbox", "", "the sandbox backend to check the cases against: "+strings.Join(sandbox.Backends(), ", ")+" (default: sax.lock's, else the suite's, else docker)")
 	inboxName := fs.String("inbox", "", inboxFlagUsage("the inbox provider to check the cases against"))

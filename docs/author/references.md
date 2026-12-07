@@ -30,10 +30,20 @@ turn's `AskedFor`). `sax-ref browser SCRIPT` runs a Playwright script with `node
 script that exits non-zero, or a turn with no script, makes the run incomplete; a failed script's reason carries the
 last 2 KB of its stderr and stdout, redacted. `sax-grade` is in `/opt/sax/bin` too. A case passes
 `validate -live` when every applied, deciding assertion passes; advisory ones are reported only.
-Cases without a Reference are listed as unverified; skipped cases are skipped. For an incomplete or failing case,
-`validate -live` also prints the failed requests (4xx, 5xx, blocked; harness traffic left out, at most 10) with their
-status and the start of the response, from the proxy's record (placeholders, never real values).
+`validate -live` runs every case first (saying which on stderr), then prints its report: a two-line header (the
+suite, the number of cases, how they're verified, the judge's model, the date, the suite's and sax's revisions),
+then one table with a row per case (`Result`, `Requirements`, `Checks`, `Requests`) under a `Verified` total.
+A case whose Reference passed, or whose accepted run still stands, is verified (`✅ 1/1`); a failed, incomplete,
+refused or errored case is `❌ 0/1` and fails the invocation. A case without a Reference or an accepted run is
+unverified and a skipped case skipped: both show `–` with their reason under the row, stay out of the `Verified`
+count and never fail the invocation. Each failing case then gets a `Failure — <case> (<state>)` block: why it
+stopped, its failed requests (4xx, 5xx, blocked; harness traffic left out, at most 10) with their status and the
+start of the response under them, from the proxy's record (placeholders, never real values), and its checklist:
+`Requirements (decide pass/fail)` and `Checks (advisory)`, each assertion's result in a `Reference` column, with the
+judge's reason and evidence under a failed judged one. `Sandbox notes` lists the runs' notes once each, naming
+the cases unless every case made it; `Cost:` is the judge's spend, calls and tokens (each run folder's
+`judgments.json`); `Sample:` counts the runs.
 
-`validate -live -v` also prints, for every case run (verified or not), each assertion's verdict (`PASS`, `FAIL`,
-`UNDC`, `n/a `), kind, source, role and `t.Run` group, a judged one's reason, evidence and samples, and the run's
-notes (`measure.PrintAssertions`, shared with `measure.PrintRun`).
+`validate -live -v` also prints the checklist of every case that ran, verified or not, with every judged
+assertion's reason, evidence and samples, and each assertion's description where its name shortens it. Text
+holding newlines (evidence quoting a reply) stays indented under its label.

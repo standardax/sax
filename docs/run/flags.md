@@ -389,5 +389,5 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the sandbox backend to check the cases against: docker (default: sax.lock's, else the suite's, else docker)
   -suite-dir string
     	the suite's package directory (default ".")
-  -v	with -live: print every case's assertions (each by the checklist's name, a failed one's description, a judged one's reason)
+  -v	with -live: print every case's checklist, with every judge reason and requirement description
 ```

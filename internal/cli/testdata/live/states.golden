@@ -1,0 +1,35 @@
+validate -live — X
+7 cases · reference scripts and accepted runs · 2026-12-07 · suite rev 67011b28
+
+                                             Result     Requirements   Checks        Requests
+Verified                                     ❌ 2/5     ❌ 1/2         –             3
+  use/verified                               ✅ 1/1     ✅ 1/1         –             2
+  docs/question                              ✅ 1/1     –              –             –
+    accepted run r1, 2026-12-03
+  use/failed                                 ❌ 0/1     ❌ 0/1         –             1
+  use/charge                                 ❌ 0/1     –              –             –
+  use/broken                                 ❌ 0/1     –              –             –
+  a/no-ref                                   –          –              –             –
+    unverified: no Reference and no accepted run (sax accept)
+  b/skipped                                  –          –              –             –
+    skipped: draft
+
+Failure — use/failed (failed)
+  the Reference doesn't pass: the case's expectations may not match the product
+  POST https://api.example.com/use/failed -> 422
+    {"error": "bad sku"}
+
+Requirements (decide pass/fail)              Reference
+  created                                    ❌ 0/1
+  branch only                                –
+
+Failure — use/charge (refused)
+  its credentials billing are Live (real money or real data); validate -live runs such a case only
+    with -allow-live
+
+Failure — use/broken (error)
+  interrupted
+
+Cost:   $0.00 judge · $0.00 agent
+Sample: 2 reference runs · 1 accepted run · 2 not run · 1 unverified · 1 skipped · every checklist
+        and judge reason: validate -live -v

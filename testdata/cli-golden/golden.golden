@@ -1488,9 +1488,20 @@ determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite
 === golden: validate -live -run-dir $TMP/live -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-verified    golden/pass (accepted run RUNID, DATE)
-unverified  golden/fail: no Reference and no accepted run (sax accept)
-skip        golden/skipped: kept for the golden test's list
+validate -live — Golden API
+3 cases | accepted runs | DATE | sax REV
+
+                                             Result     Requirements   Checks        Requests
+Verified                                     ok 1/1     --             --            --
+  golden/pass                                ok 1/1     --             --            --
+    accepted run RUNID, DATE
+  golden/fail                                --         --             --            --
+    unverified: no Reference and no accepted run (sax accept)
+  golden/skipped                             --         --             --            --
+    skipped: kept for the golden test's list
+
+Cost:   $0.00 (no case ran)
+Sample: 1 accepted run | 1 unverified | 1 skipped
 --- stderr
 === golden: fix -case golden/pass -run-dir $TMP/fix -n 2 -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0

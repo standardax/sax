@@ -198,11 +198,13 @@ func TestAcceptAndStale(t *testing.T) {
 	}
 
 	// validate -live counts it verified, with no run.
+	t.Setenv("NO_COLOR", "1") // plain marks
 	var live bytes.Buffer
 	if validateLiveV(context.Background(), &live, s.lower(), runOptions{RunDir: t.TempDir(), SuiteDir: suiteDir}, false) {
 		t.Errorf("validate -live failed: %s", live.String())
 	}
-	if !strings.Contains(live.String(), "verified    docs/question (accepted run r1, 2026-12-03)") {
+	if !strings.Contains(live.String(), "  docs/question                              ok 1/1") ||
+		!strings.Contains(live.String(), "    accepted run r1, 2026-12-03") {
 		t.Errorf("validate -live: %s", live.String())
 	}
 
@@ -219,7 +221,7 @@ func TestAcceptAndStale(t *testing.T) {
 	}
 	live.Reset()
 	validateLiveV(context.Background(), &live, s.lower(), runOptions{RunDir: t.TempDir(), SuiteDir: suiteDir}, false)
-	if !strings.Contains(live.String(), "unverified  docs/question: stale acceptance") {
+	if !strings.Contains(live.String(), "    unverified: stale acceptance") {
 		t.Errorf("validate -live on a stale acceptance: %s", live.String())
 	}
 	_, w := lockFindings(s, suiteDir, "docker", nil)
