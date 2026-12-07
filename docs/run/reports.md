@@ -116,36 +116,55 @@ second line: `Candidates: 1 of 3 runs made with candidate inputs, not the live s
 
 ## -failures
 
-**`-failures`** prints, in place of the report, the evidence behind each failing assertion (`report_failures.go`),
-for an agent to read before it opens the raw files. Per case and assertion that failed in a complete run (deciding
-ones first, then the most failed): a header, `<case> · <group>: <name> · requirement|check[, AI-judged] · failed in
-k of n runs` (an unnamed assertion named as the checklist names it, a never one as `no …`), the full description
-under it (`asserts:`) when the header shortens it, and up to 5 sample runs, each with:
+**`-failures`** prints, in place of the report, the evidence behind each failed requirement and check, for an agent
+or a person to read before opening the raw files (`report_failures.go` collects it, `report_failures_text.go`
+prints it). Per case with a failure, one block:
 
-- what the verdict points at (`matched`), resolved from `record.json`: a request's method, URL, status, guard and
-  body excerpts; a command's line, exit code and output; an edit, a fetch, a search, a tool call, a reply; a grading
-  command's own request;
-- for an assertion on a grading command (`grading "g" passed`, `grading "g" reported the check "X" ok`), what
-  `record.json`'s `graded` holds for it (`grading` in JSON): its exit code, the check's detail (or that it wasn't
-  reported), its failed checks (three at most), why its checks file couldn't be read, its stderr (else stdout) when
-  it exited non-zero, or that it didn't run;
-- for any other `require` that matched nothing, the run's last failed requests (blocked, 400 and up, or no
-  response; not a redirect, a 304 or a WebSocket's 101, nor the harness's or the simulated person's) and commands
-  (non-zero exit), three of each, in their place (`instead` in JSON);
-- a judged assertion's reason and evidence;
-- the turn its evidence is in (the first matched event's, else the last): its narration and reply, head and tail.
+- a two-line header, `<case> — Failures`, then `6 runs read · 2 runs failed requirements · 3 runs failed checks`
+  (and the runs not counted), the dates, the suite's revision and sax's;
+- the case's table (the checklist's columns, one per harness) with only the requirements and checks that failed
+  (or that the judge couldn't decide) in some run, under `Failed requirements (decide pass/fail)` and `Failed
+  checks (advisory)`, beside `Passed`;
+- `Evidence by run`: one block per failing run, those that failed a requirement first and those that failed only
+  checks last. Its first line names the run's folder, model and wording and what it failed (`codex/0 ·
+  gpt-6.2-sol · wording: task · ❌ failed 3 requirements, 1 check`), then:
+  - `Failed reqs:`, the requirements it failed;
+  - once, the run's last failed requests (blocked, 400 and up, or no response; not a redirect, a 304 or a
+    WebSocket's 101, nor the harness's or the simulated person's) and commands (non-zero exit), three of each, the
+    evidence for every `require` that matched nothing: `req 11: POST api.example.com/quotes -> 400`, its `sent:`
+    and `got:` bodies as compact JSON (cut as below), hard-wrapped at 100 columns, a command's output under it;
+  - `Req failed:` and `Check failed:` for each requirement with evidence of its own and each check: a judged one's
+    reason and evidence, what the verdict points at (`matched`, resolved from `record.json`: a request, a command,
+    an edit, a fetch, a search, a tool call, a reply, a file, a grading command's own request), and for an
+    assertion on a grading command (`grading "g" passed`, `grading "g" reported the check "X" ok`) what
+    `record.json`'s `graded` holds for it: its exit code, the check's detail (or that it wasn't reported), its failed
+    checks (three at most), why its checks file couldn't be read, its stderr (else stdout) when it exited non-zero,
+    or that it didn't run; `undecided` when the judge gave no verdict;
+  - the reply of the turn the evidence is in (the first matched event's, else the last), head and tail;
+  - `Files:`, the run's `record.json`, `verdict.json` and the turn's raw transcript (`turns/<n>-<name>.jsonl`);
+- `Not counted`: incomplete runs and runs that couldn't be judged, with why;
+- `Base:`, the folder the run folders are named relative to (the common parent of the case's run folders, the
+  harness's own folder kept in the names). With none, or runs in a remote store, the folders print in full and
+  there's no `Base:` line;
+- `Cost:` as the report's, and `Sample:` with where the rest is (`rules: -v · raw JSON: -json`).
 
-What is about the run is printed once: its harness, wording and the paths of `record.json` and `verdict.json` the
-first time the run appears (later samples say `context above`), a turn's narration, reply and raw transcript
-(`turns/<n>-<name>.jsonl`) the first time that turn appears. In `-json` a sample has its `dir` and `turn`, and the
-top-level `run_context[dir]` holds the run's `harness`, `model`, `wording`, `record`, `verdict` and
-`turns[turn]` (`narration`, `reply`, `turn_file`), for the runs and turns the samples name.
+`-v` adds each failed row's kind, source and description to the table, and the models' full IDs. `-ascii` (or
+`NO_COLOR`, `TERM=dumb`) marks them `ok` and `!!`. Narration isn't printed: the reply holds what it says.
 
-Incomplete runs and runs that couldn't be judged are listed apart, with why. Every text taken from the record is
-redacted of key-shaped strings, Basic credentials, URI passwords and matches of the suite's `KeyPatterns` (the record
-is already redacted of the run's own values). A value sax was never given nor learned (a password a vendor issued, a
-session value) isn't recognized: review the output before you paste it anywhere. The output is at most 32 KiB, text or `-json`: past it, samples are dropped (one per assertion kept as long
-as possible), then the runs not counted, then the last failures, and it says it was truncated. An event's index is into its kind's list in `record.json` (`requests`, `commands`…).
+`-json` prints each failing assertion (deciding ones first, then the most failed) with up to 5 sample runs: each
+sample has its `dir` and `turn`, what it `matched`, the last failures `instead` of a require that matched nothing,
+its `grading`, a judged one's `reason` and `evidence`; the top-level `run_context[dir]` holds the run's `harness`,
+`model`, `wording`, `record`, `verdict` and `turns[turn]` (`narration`, `reply`, `turn_file`), for the runs and turns
+the samples name; `not_counted` lists the runs apart.
+
+Every text taken from the record is redacted of key-shaped strings, Basic credentials, URI passwords and matches of
+the suite's `KeyPatterns` (the record is already redacted of the run's own values). A value sax was never given nor
+learned (a password a vendor issued, a session value) isn't recognized: review the output before you paste it
+anywhere. Each body, output and reply is cut to its head and tail past 400 bytes. The output is at most 32 KiB: past
+it, the text leaves out whole run blocks from the end (the tables stay exact), then the runs not counted, then whole
+cases, and says what it left out; `-json` drops samples (one per assertion kept as long as possible), then the runs
+not counted, then the last failures, and says it was truncated. An event's index is into its kind's list in
+`record.json` (`requests`, `commands`…).
 
 ## -compare <base> <candidate>
 

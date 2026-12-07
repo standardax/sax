@@ -84,9 +84,9 @@ func TestLastFailuresStatuses(t *testing.T) {
 	}
 }
 
-// A run that fails several assertions prints its context (files, the turn's narration and reply)
-// once; in JSON it is one run_context entry the samples name. An unnamed never assertion's header
-// reads as the checklist names it ("no …").
+// A run that fails several assertions prints its context (files, its last failed requests, the
+// turn's reply) once, in its block; in JSON it is one run_context entry the samples name. An
+// unnamed never assertion reads as the checklist names it ("no …"), with what it matched.
 func TestFailuresContextOnce(t *testing.T) {
 	dir := t.TempDir()
 	var as []verdict.Assertion
@@ -102,11 +102,11 @@ func TestFailuresContextOnce(t *testing.T) {
 	if n := strings.Count(out, "a reply worth reading once"); n != 1 {
 		t.Errorf("the reply is printed %d times:\n%s", n, out)
 	}
-	if n := strings.Count(out, "files: "); n != 1 || strings.Count(out, "context above") != 2 {
+	if n := strings.Count(out, "Files: "); n != 1 || strings.Count(out, "Last failed requests") != 1 {
 		t.Errorf("the run's context isn't printed once:\n%s", out)
 	}
-	if !strings.Contains(out, "use/c · no request blocked by a guard · requirement · failed in 1 of 1 runs") {
-		t.Errorf("the never assertion's header:\n%s", out)
+	if !strings.Contains(out, "Req failed: no request blocked by a guard\n      matched req 0: DELETE x.example/1 -> 403") {
+		t.Errorf("the never assertion's block:\n%s", out)
 	}
 	var rep failuresReport
 	if err := json.Unmarshal([]byte(failuresText(t, store.Local{}, []string{dir}, true)), &rep); err != nil {

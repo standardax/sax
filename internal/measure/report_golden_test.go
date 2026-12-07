@@ -186,7 +186,7 @@ func TestFailuresGolden(t *testing.T) {
 	dir := filepath.Join("testdata", "report", "loop", "base")
 	for _, asJSON := range []bool{false, true} {
 		var b bytes.Buffer
-		if err := RunFailures(context.Background(), &b, store.Local{}, []string{dir}, asJSON, nil); err != nil {
+		if err := RunFailures(context.Background(), &b, Suite{}, store.Local{}, []string{dir}, ReportOptions{JSON: asJSON}); err != nil {
 			t.Fatal(err)
 		}
 		name := "failures"
@@ -205,10 +205,10 @@ func TestFailuresGolden(t *testing.T) {
 	}
 	// Every run passed: nothing to show.
 	var b bytes.Buffer
-	if err := RunFailures(context.Background(), &b, store.Local{}, []string{filepath.Join("testdata", "report", "webhook")}, false, nil); err != nil {
+	if err := RunFailures(context.Background(), &b, Suite{}, store.Local{}, []string{filepath.Join("testdata", "report", "webhook")}, ReportOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "no failing assertions") {
+	if !strings.Contains(b.String(), "no failed requirements or checks") {
 		t.Errorf("all passed:\n%s", b.String())
 	}
 }
@@ -236,7 +236,7 @@ func TestFailuresCapped(t *testing.T) {
 	}
 	for _, asJSON := range []bool{false, true} {
 		var b bytes.Buffer
-		if err := RunFailures(context.Background(), &b, store.Local{}, []string{dir}, asJSON, nil); err != nil {
+		if err := RunFailures(context.Background(), &b, Suite{}, store.Local{}, []string{dir}, ReportOptions{JSON: asJSON}); err != nil {
 			t.Fatal(err)
 		}
 		if b.Len() > failuresCap || !strings.Contains(b.String(), "runcated") {

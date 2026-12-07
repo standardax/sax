@@ -76,7 +76,7 @@ Usage of report:
   -compare
     	compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)
   -failures
-    	print each failing assertion's evidence in place of the report: up to 5 sample runs each, with the matched (or, for a require, the last failed) requests and commands, a grading command's outcome, a judged one's reason, a turn excerpt and the raw files' paths (each run's once); at most 32 KiB, redacted (-json for JSON)
+    	print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then a block per failing run with its last failed requests and commands, what a failed assertion matched, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON, up to 5 sample runs per assertion)
   -group string
     	group runs by case, harness, model, wording or any case label (default "case")
   -json

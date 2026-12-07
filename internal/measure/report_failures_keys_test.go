@@ -25,7 +25,7 @@ func TestFailuresRedactKeyPatterns(t *testing.T) {
 		Matched: []verdict.Event{{Kind: "command", Index: 0}}}}})
 	for _, asJSON := range []bool{false, true} {
 		var b bytes.Buffer
-		if err := RunFailures(context.Background(), &b, store.Local{}, []string{dir}, asJSON, []string{`vk_[a-z0-9]{16}`}); err != nil {
+		if err := RunFailures(context.Background(), &b, Suite{KeyPatterns: []string{`vk_[a-z0-9]{16}`}}, store.Local{}, []string{dir}, ReportOptions{JSON: asJSON}); err != nil {
 			t.Fatal(err)
 		}
 		out := b.String()
