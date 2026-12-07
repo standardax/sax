@@ -2,14 +2,15 @@
 
 Read this when you want sax's findings on a product (yours, or one you're assessing with its owner's consent) without
 writing a Go suite. `sax-check` reads a `vendor.json`, probes the product's public surfaces, runs agents on its
-tasks keyless, runs its pick study, and reports by stage: **Find, Choose, Sign up, Connect, Run**. Every row has a
-status and the evidence it rests on. There are no scores and no totals.
+tasks keyless, runs its pick study, and reports every check it has by stage: **Find, Choose, Sign up, Connect, Run**.
+Every check has a result, and every result the evidence it rests on. There are no scores.
 
 ```bash
 go install ./cmd/sax-check                     # from a sax checkout; github.com/standardax/sax/cmd/sax-check@latest once released
 sax-check -config vendor.json                  # probe, keyless runs, pick study; at most $10
 sax-check -config vendor.json -static-only     # the probe only: no agent, no model spend
 sax-check -config vendor.json -json            # the same report as JSON
+sax-check -config vendor.json -v               # each check's ID, every finding's text and its evidence
 ```
 
 The config is in [config](config.md), with a full example in
@@ -39,28 +40,48 @@ finding, is in [checks](checks.md); the AgentReady requirements each answers, in
    and your API answers it with its own 401. `-n 3` per harness, Claude Code and Codex by default. Accountless tasks
    run only with `-allow-accountless`, and `-keyed` runs them with the real key instead.
 5. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
-6. **The report**: `report.txt`, `report.json` and `probe.json` in `-run-dir`, with the runs' own folders under
-   `keyless/`, `accountless/` and `pick/`. env-precheck reads as one line when every check passed (`env-precheck: 9
-   of 9 passed`), and lists a failed or warned check with its detail. On stdout, `NO_COLOR` or `TERM=dumb` print
-   `[x]`, `[ ]`, `|` and `-` in place of ✅, ❌, `·` and `—` (report.txt keeps them).
+6. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
+   the runs' own folders under `keyless/`, `accountless/` and `pick/`. Its layout is below. On stdout, `NO_COLOR` or
+   `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the files keep
+   them).
 
 sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
 [check pack](../author/checks.md#the-record) (`checks.FirstRequests`, `checks.Deprecated`, `checks.Missing`,
 `checks.Misses`, `checks.Installs`…). The same checks are available to any Go suite.
 
-## Statuses
+## The report
 
-| Status | Means |
-|---|---|
-| **Agents hit this** | Agents' runs show it in at least 2 runs of one harness, or in at least 2 cells (task × harness). Each row gives k/n per harness: "Claude Code 3/3, Codex 0/3"; a report holding runs of several modes (keyless and accountless) counts each mode apart: "Codex (keyless) 2/2, Codex (accountless) 0/3". |
-| **Our checks found** | A probe found a hard blocker, one no agent gets past: robots.txt blocking user-action or search agents, a firewall refusing agents a browser gets through, docs with no text without JavaScript, docs redirecting to another host, an API refusing a default HTTP client's user agent, a soft 404, HTML errors from the API, or a broken MCP handshake or OAuth discovery. |
-| **Fact** | Context, never a defect: discovery, prices as text, which client agents used, how many read the docs. Any static finding that isn't a hard blocker is a Fact. |
-| **Not settled** | Seen once ("Observed once"), or evidence that can't settle it, such as an API's 404 in a keyless run. |
-| **Not tested** | It couldn't run: robots.txt kept the probe out, the check needs a key (`-keyed`), or an opt-in wasn't given. |
-| **Pass** (✅) | A pass/fail check that passed. |
+```
+sax check — PostGrid Print & Mail API (keyless) · 2026-12-07
+task: postcard (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
-A stage's line is the count of findings, or "No issues found". In a keyless check, Sign up, Connect and Run read
-"No issues found (keyless; execution not tested)": a keyless run stops at the first 401, so nothing past it was seen.
+38 checks: 9 passed, 3 failed, 2 inconclusive, 8 info, 3 not tested, 13 not configured, 0 not run
+
+                                                        Claude Code          Codex
+Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
+
+Gate
+  Environment ready for agent runs              gate    ✅ passed
+    9 of 9 passed
+...
+Connect
+  API accepts default HTTP clients              probe   ❌ failed
+    https://api.postgrid.com/print-mail/v1/postcards refuses default HTTP clients' user agents: Pyt…
+  Auth errors name the missing key              both    ❌ 0/2               ❌ 0/2
+    POST /print-mail/v1/postcards answered agents 403 without naming the missing key or header (tex…
+    likely cause: API accepts default HTTP clients
+...
+Cost: $0.19 total · $0.19 (agents) · $0.00 (judge) · $0.00 (probe)
+More: -v for evidence · run dir: sax-check-postgrid-20261207-101500
+```
+
+Under the header and the summary line (every check counted once, by result), every check, by stage, with its
+source (`Src`; `both` is the probe and agents) and its result: per harness as `k/n` runs that **passed**, `·` with
+the runs that showed a fact, or one result for the row with its reason. The line under a row is its worst finding,
+or a pass's caveats. Results, and what decides each, are in [checks](checks.md#results). `-v` adds each check's ID,
+every finding with its evidence, and env-precheck's items; `-json` has everything.
+
+Findings' statuses (in `stages` and `-v`) are in [checks](checks.md#statuses).
 
 ## What keyless can and can't show
 
@@ -91,7 +112,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex`), runs per task and agent (3), runs at once |
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |
 | `-max-usd`, `-yes` | the cap on what the agent runs spend (default $10; 0 runs nothing paid) and starting over the estimate; `-yes` reaches each step too |
-| `-no-pick`, `-json` | skip the pick study; print JSON |
+| `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID, every finding's text and its evidence (written to `report-v.txt` either way) |
 | `-report`, `-rejudge` | write the report again from `-run-dir` with no request, run or spend; `-rejudge` first judges the saved task runs again with this version's check pack (code only, free). A rule hit keeps the rule it matched as the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check kept the rule with the hit report it without its reason until `-rejudge` |
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
 

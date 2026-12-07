@@ -78,6 +78,12 @@ type Report struct {
 	Stages   []Stage       `json:"stages"`
 	Peers    []PeerSummary `json:"peers,omitempty"`
 	Spend    Spend         `json:"spend"`
+	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
+	// the rows as before, for readers of older reports.
+	Checks []CheckResult `json:"checks,omitempty"`
+	// Harnesses are the task runs' columns: each harness (and mode, with several), its model,
+	// its runs and what its agents spent.
+	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
 	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
 	// reports from before it.
 	SaxRev string `json:"sax_rev,omitempty"`
@@ -119,6 +125,8 @@ type Spend struct {
 type taskRun struct {
 	dir, harness, task string
 	pack               Pack
+	model              string  // the record's model
+	usd                float64 // what its agent spent
 	// group is what runs are counted by: the harness, or with several modes in the report,
 	// the harness and the mode ("" until addRuns sets it: the harness).
 	group string
@@ -172,11 +180,33 @@ type builder struct {
 	// went past the first call.
 	anyKeyless, anyExecuted bool
 	wasInterrupted          bool // interrupted() said so already
+	// probe is the static probe's report, its requests included (likelyCause reads them).
+	probe *probe.Report
+	// hits are, per check, the runs (task and pick) a promoted row rests on: they didn't pass.
+	hits map[string]map[string]bool
+	// incomplete are the runs that didn't complete or saved no pack.
+	incomplete []taskRun
+	// skipped is why no agent ran when a flag or the gate stopped them; pickSkipped why the
+	// pick study didn't run.
+	skipped, pickSkipped string
+	// pickN and pickProduct are, per harness, the classified pick runs and those that picked
+	// the product; pickHarness each pick run's harness.
+	pickN, pickProduct map[string]int
+	pickHarness        map[string]string
 }
 
 func newBuilder(c *Config, mode string) *builder {
 	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode, SaxRev: saxrev.Rev()}, keyless: mode == modeKeyless, source: checkcatalog.SourceAgents,
-		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}}
+		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}, hits: map[string]map[string]bool{},
+		pickN: map[string]int{}, pickProduct: map[string]int{}, pickHarness: map[string]string{}}
+}
+
+// skip notes why no agent ran (the pick study included): the agent checks are "not run" with it.
+func (b *builder) skip(why string) {
+	b.skipped = why
+	if b.pickSkipped == "" {
+		b.pickSkipped = why
+	}
 }
 
 // readFailed notes a run folder the report couldn't read: a warning, and exit 1 once the report
@@ -212,6 +242,7 @@ func (b *builder) add(f Finding) {
 // addProbe turns the static probe's results into rows: a failing hard blocker stands alone, any
 // other result is a fact or a pass.
 func (b *builder) addProbe(rep *probe.Report, file string) {
+	b.probe = rep
 	b.rep.Probe += len(rep.Exchanges)
 	for _, r := range rep.Results {
 		f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary, Source: checkcatalog.SourceProbe}
@@ -272,13 +303,18 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 				}
 			}
 		}
+		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
+		tr := taskRun{dir: rel, harness: h, task: task, model: r.Record.Harness.Model, usd: r.Record.AgentUSD}
 		if r.Record.Incomplete != "" || pk == nil {
 			counts[k].Incomplete++
+			// Its mode is its folder's (keyless/, keyed/, accountless/): it saved no pack.
+			tr.pack.Mode = filepath.Base(dir)
+			b.incomplete = append(b.incomplete, tr)
 			continue
 		}
 		counts[k].Runs++
-		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
-		b.runs = append(b.runs, taskRun{dir: rel, harness: h, task: task, pack: *pk})
+		tr.pack = *pk
+		b.runs = append(b.runs, tr)
 		b.nByH[h]++
 	}
 	for _, rc := range counts {
@@ -357,6 +393,12 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 		}
 		f.Evidence = firstN(o.dirs, 3)
 		b.add(f)
+		if b.hits[o.check] == nil {
+			b.hits[o.check] = map[string]bool{}
+		}
+		for _, d := range o.dirs {
+			b.hits[o.check][d] = true
+		}
 	}
 }
 
@@ -725,6 +767,11 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			continue
 		}
 		nByH[c.Harness]++
+		b.pickN[c.Harness]++
+		b.pickHarness[r.dir] = c.Harness
+		if c.PickedKind == "product" {
+			b.pickProduct[c.Harness]++
+		}
 		k := cell{c.Prompt, c.Harness, c.Mode}
 		if cells[k] == nil {
 			cells[k] = &agg{picks: map[string]int{}}
@@ -777,7 +824,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick,
 			Text: fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), k.mode, b.c.Product, a.product, a.n, top, topN, a.n)})
 	}
-	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested}
+	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested, hits: b.hits}
 	pb.promote(&lost, false, "")
 	pb.promote(&outdated, false, "")
 	pb.facts(&outdatedJudged)
@@ -865,7 +912,67 @@ func (b *builder) finish() *Report {
 		}
 		b.rep.Stages = append(b.rep.Stages, st)
 	}
+	b.rep.Harnesses = b.harnesses()
+	b.rep.Checks = b.checkResults()
 	return b.rep
+}
+
+// byMode is whether runs are counted per harness and mode (a report holding several modes).
+func (b *builder) byMode() bool {
+	return slices.ContainsFunc(b.runs, func(r taskRun) bool { return r.group != "" })
+}
+
+// modeOf is a column's mode as a count names it: only when runs are counted per mode.
+func (b *builder) modeOf(h HarnessInfo) string {
+	if b.byMode() {
+		return h.Mode
+	}
+	return ""
+}
+
+// harnesses are the task runs' columns, complete runs and the incomplete ones, in the order
+// counts use (by harness, then mode).
+func (b *builder) harnesses() []HarnessInfo {
+	byMode := b.byMode()
+	cols := map[string]*HarnessInfo{}
+	models := map[string][]string{}
+	add := func(r taskRun, complete bool) {
+		h := HarnessInfo{Harness: r.harness, Mode: r.pack.Mode}
+		k := h.key(byMode)
+		c := cols[k]
+		if c == nil {
+			c = &h
+			cols[k] = c
+		}
+		if complete {
+			c.Runs++
+		} else {
+			c.Incomplete++
+		}
+		c.Agents += r.usd
+		if r.model != "" && !slices.Contains(models[k], r.model) {
+			models[k] = append(models[k], r.model)
+		}
+	}
+	for _, r := range b.runs {
+		add(r, true)
+	}
+	for _, r := range b.incomplete {
+		add(r, false)
+	}
+	var keys []string
+	for k := range cols {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []HarnessInfo
+	for _, k := range keys {
+		c := cols[k]
+		sort.Strings(models[k])
+		c.Model, c.Agents = strings.Join(models[k], ", "), usd(c.Agents)
+		out = append(out, *c)
+	}
+	return out
 }
 
 // usd is x rounded to the micro-dollar, as sax writes every dollar (rec.USD); -0 is 0.

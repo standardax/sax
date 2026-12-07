@@ -236,3 +236,44 @@ func Decimal(x float64, prec int) string {
 	}
 	return s
 }
+
+// ModelName is a model ID as a person reads it: "claude-sonnet-5-5" is "Sonnet 5.5",
+// "gpt-6.2-sol" "GPT-6.2 Sol", "gemini-4-neon-medium" "Gemini 4 Neon Medium". An ID it can't
+// read stays as it is. A provider's path ("anthropic/claude-sonnet-5-5", OpenCode's and Pi's;
+// "fireworks/accounts/fireworks/models/qwen3-coder") is named by its last part, the model: the
+// path is in a report's -v and -json.
+func ModelName(m string) string {
+	if t := strings.TrimRight(m, "/"); strings.Contains(t, "/") {
+		m = t[strings.LastIndex(t, "/")+1:]
+	}
+	parts := strings.Split(m, "-")
+	if len(parts) < 2 {
+		return m
+	}
+	var out []string
+	switch parts[0] {
+	case "claude":
+		parts = parts[1:]
+	case "gpt":
+		parts = append([]string{"GPT-" + parts[1]}, parts[2:]...)
+	}
+	for _, p := range parts {
+		if p == "" {
+			return m
+		}
+		numeric := strings.Trim(p, "0123456789.") == ""
+		switch {
+		case numeric && len(p) == 8:
+			continue // a date stamp
+		case numeric && len(out) > 0 && isVersion(out[len(out)-1]):
+			out[len(out)-1] += "." + p
+		case numeric || strings.HasPrefix(p, "GPT-"):
+			out = append(out, p)
+		default:
+			out = append(out, strings.ToUpper(p[:1])+p[1:])
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func isVersion(s string) bool { return s != "" && strings.Trim(s, "0123456789.") == "" }

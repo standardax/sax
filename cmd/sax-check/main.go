@@ -4,7 +4,7 @@
 // study through sax's own run and pick machinery, and a report by stage (Find, Choose, Sign up,
 // Connect, Run) whose every row has a status and its evidence (docs/check/README.md).
 //
-//	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-json] [-run-dir dir]
+//	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-json] [-v] [-run-dir dir]
 //
 // Exit codes: 0 done (findings are results, not failures); 2 a bad config or flag; 3 refused
 // because the estimate is over -max-usd (pass -yes or raise it); 1 anything else, a step that
@@ -38,6 +38,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
 
@@ -104,7 +105,7 @@ type options struct {
 	staticOnly, withPeers, barred    bool
 	keyed, live                      bool
 	accountless, noPick, yes, asJSON bool
-	reportOnly, rejudge              bool
+	reportOnly, rejudge, verbose     bool
 	n, parallel                      int
 	maxUSD                           float64
 	harnessKeys                      map[string]string // harness -> its key's variable
@@ -149,6 +150,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate's most is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
 	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
+	fs.BoolVar(&o.verbose, "v", false, "print each check's ID, every finding's text and its evidence (report-v.txt has it too)")
 	fs.BoolVar(&o.reportOnly, "report", false, "write the report again from -run-dir's probe.json and runs: no request, no run, no spend")
 	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code only: free)")
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
@@ -276,12 +278,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		b.addRuns(prep.Spec, prep.SpecConfigured)
+		if o.noPick {
+			b.pickSkipped = "-no-pick"
+		}
 		if !o.noPick && c.Pick != nil {
 			if err := b.addPick(filepath.Join(o.runDir, modePick)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				b.readFailed(stderr, fmt.Sprintf("reading the pick runs: %v; the report covers the runs read", err))
 			}
 		}
 	} else {
+		b.skip("-static-only")
 		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: "-static-only: no agent ran"})
 	}
 	rep := b.finish()
@@ -289,9 +295,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if err := writeTextFile(filepath.Join(o.runDir, "report.txt"), rep); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
+	for _, f := range []struct {
+		name    string
+		verbose bool
+	}{{"report.txt", false}, {"report-v.txt", true}} {
+		if err := writeTextFile(filepath.Join(o.runDir, f.name), rep, f.verbose); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
 	}
 	if o.asJSON {
 		enc := json.NewEncoder(stdout)
@@ -300,7 +311,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
-	} else if err := writeTextPlain(stdout, rep, plainTerminal()); err != nil {
+	} else if err := writeReport(stdout, rep, textfmt.Plain(), o.verbose); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -457,6 +468,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return 0
 	}
 	if gateFailed(gate) {
+		b.skip("env-precheck failed")
 		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.EnvPrecheck, Status: stUntested, Source: checkcatalog.SourceGate, Text: "env-precheck failed: no agent ran (see env-precheck above)"})
 		return 0
 	}
@@ -465,6 +477,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		msg := "-max-usd 0: nothing paid may run, so no agent ran"
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
+		b.skip("-max-usd 0")
 		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: msg})
 		b.refused = true
 		return 0
@@ -492,6 +505,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, err)
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
+		b.skip("spend of earlier runs unreadable")
 		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: msg})
 		return 0
 	}
@@ -722,13 +736,14 @@ func spentIn(dir string) (float64, error) {
 	return total, nil
 }
 
-// writeTextFile writes report.txt, owner-only, saying when it couldn't.
-func writeTextFile(path string, rep *Report) error {
+// writeTextFile writes report.txt (or with verbose, report-v.txt), owner-only, saying when it
+// couldn't.
+func writeTextFile(path string, rep *Report, verbose bool) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
-	werr := writeText(f, rep)
+	werr := writeReport(f, rep, false, verbose)
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
