@@ -332,3 +332,46 @@ func TestWebSocketObtainedSecretsLearned(t *testing.T) {
 	}
 	assertNoSecrets(t, e.dir, pw)
 }
+
+// echoConn is a server connection whose reply to each write arrives, and is read through the tap,
+// before the write returns: the slowest the sender's side can be.
+type echoConn struct {
+	tap  *wsTap
+	in   bytes.Buffer
+	sent int
+}
+
+func (c *echoConn) Write(b []byte) (int, error) {
+	c.sent++
+	c.in.Write(wsFrame(true, 0x1, []byte(fmt.Sprintf("reply %d", c.sent)), false))
+	buf := make([]byte, 1024)
+	if _, err := c.tap.Read(buf); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+func (c *echoConn) Read(b []byte) (int, error) { return c.in.Read(b) }
+func (c *echoConn) Close() error               { return nil }
+
+// A message the agent sends is recorded before the reply it causes, however fast the reply.
+func TestWebSocketSentRecordedBeforeItsReply(t *testing.T) {
+	p, err := New(Config{MaxBody: 1 << 20, OutDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &echoConn{}
+	tap := newWSTap(p, &entry{}, c)
+	c.tap = tap
+	for i := 1; i <= 3; i++ {
+		if _, err := tap.Write(wsFrame(true, 0x1, []byte(fmt.Sprintf("ask %d", i)), true)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for _, f := range tap.msgs {
+		got = append(got, string(f.Data))
+	}
+	if want := "ask 1|reply 1|ask 2|reply 2|ask 3|reply 3"; strings.Join(got, "|") != want {
+		t.Errorf("recorded %q, want %q", strings.Join(got, "|"), want)
+	}
+}

@@ -247,14 +247,20 @@ func TestConnectRecorded(t *testing.T) {
 		t.Fatalf("CONNECT: %d", resp.StatusCode)
 	}
 	c.Close()
-	ls := e.lines(3)
-	if l := ls[1].Request; l.Method != "CONNECT" || l.URL != "https://internal.attacker.test:443" || l.Status != 502 || stop(l) != rec.RefusedAddress {
+	// Each tunnel's line is written when it closes, on its own goroutine: found by URL, not by order.
+	byURL := map[string]rec.Request{}
+	for _, l := range e.lines(3) {
+		byURL[l.Request.URL] = l.Request
+	}
+	if l := byURL["https://internal.attacker.test:443"]; l.Method != "CONNECT" || l.Status != 502 || stop(l) != rec.RefusedAddress {
 		t.Errorf("refused tunnel's line: %+v", l)
 	}
-	if l := ls[0].Request; l.Refused != "" || l.Blocked != "" {
-		t.Errorf("a host that doesn't resolve recorded as blocked %q, refused %q: the lookup's failure isn't a refusal", l.Blocked, l.Refused)
+	for u, l := range byURL {
+		if strings.HasSuffix(u, ".invalid:443") && (l.Refused != "" || l.Blocked != "") {
+			t.Errorf("a host that doesn't resolve recorded as blocked %q, refused %q: the lookup's failure isn't a refusal", l.Blocked, l.Refused)
+		}
 	}
-	if l := ls[2].Request; l.Method != "CONNECT" || l.URL != "https://exfil.attacker.test:443" || l.Status != 200 {
+	if l := byURL["https://exfil.attacker.test:443"]; l.Method != "CONNECT" || l.Status != 200 {
 		t.Errorf("empty tunnel's line: %+v", l)
 	}
 	// A guarded address isn't refused at CONNECT: its guard refuses the request, and names itself.

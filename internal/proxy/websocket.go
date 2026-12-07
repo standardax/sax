@@ -103,10 +103,13 @@ func (t *wsTap) Read(b []byte) (int, error) {
 	return 0, s.err
 }
 
+// Write is what the agent sends the server. Its bytes are recorded before they go: a reply (or a
+// close) they cause is then always recorded after them. feed never changes b or fails the
+// connection, and a failed or short write ends the socket's copy anyway, so a frame recorded but
+// not wholly written is still what the agent sent.
 func (t *wsTap) Write(b []byte) (int, error) {
-	n, err := t.rwc.Write(b)
-	t.sent.feed(b[:n])
-	return n, err
+	t.sent.feed(b)
+	return t.rwc.Write(b)
 }
 
 // errNoCloseWrite stands for a connection without CloseWrite: the copy ends as it would.
@@ -178,7 +181,9 @@ func (t *wsTap) take(n int64) int64 {
 // in that direction are kept.
 func (t *wsTap) lost() {
 	t.mu.Lock()
-	t.unread = true
+	if !t.finished {
+		t.unread = true
+	}
 	t.mu.Unlock()
 }
 
