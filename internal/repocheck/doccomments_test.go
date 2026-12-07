@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"go/ast"
@@ -22,6 +22,7 @@ import (
 // directories starting with "_" or "." are skipped, as go build skips them, and so is a nested
 // module.
 func TestExportedIdentifiersDocumented(t *testing.T) {
+	chdirRoot(t)
 	var missing []string
 	err := filepath.WalkDir(".", func(dir string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -70,6 +71,7 @@ func TestExportedIdentifiersDocumented(t *testing.T) {
 // func's name: a declaration put between a doc comment and its func leaves the func with the
 // other's doc (validateSuite and storeFlag did).
 func TestDocCommentsOpenWithTheirName(t *testing.T) {
+	chdirRoot(t)
 	var bad []string
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

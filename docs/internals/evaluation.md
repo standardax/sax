@@ -72,7 +72,7 @@ docs/author/guards-and-spending.md ("Guards"). A matcher that can match nothing 
 A command of `Main` (`sax <command>`, and a suite's `go run ./cmd/<suite> <command>`) touches:
 
 1. `internal/cli/main.go`: the command table (`commands`), the usage line, and its `<command>Main` with its flags.
-2. `TestMainDispatches` (`complexity_test.go`: `cli.Main` only dispatches), and the command's own tests.
+2. `TestMainDispatches` (`internal/repocheck/complexity_test.go`: `cli.Main` only dispatches), and the command's own tests.
    `tools/gendocs` reads the commands from `cli.Commands`.
 3. `tools/gendocs`, then `go generate ./...`: docs/run/flags.md lists every command's flags (`TestGeneratedDocsCurrent`).
 4. The docs: docs/run/README.md's list of commands, `ax.go`'s package comment where it names the commands, the

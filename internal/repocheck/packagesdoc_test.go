@@ -1,4 +1,4 @@
-package sax
+package repocheck
 
 import (
 	"bytes"
@@ -18,8 +18,8 @@ import (
 // docs/internals/packages.md's table of packages is checked against the code: every package of
 // the module has a row and every row a package, each row's "Depends on" is the package's imports
 // from this module (outside its tests), and each "Size" is within a quarter of its lines of Go
-// outside tests. go test -run TestPackagesDoc -update rewrites every row's size and dependencies
-// from the code; a new package's row (its responsibility) is written by hand.
+// outside tests. go test ./internal/repocheck -run TestPackagesDoc -update rewrites every row's
+// size and dependencies from the code; a new package's row (its responsibility) is written by hand.
 
 // modulePackage is one package of this module: its path from the module's root ("sax" for the
 // root), its non-test lines, and its imports from this module, named as the table names them.
@@ -127,6 +127,7 @@ func depsCell(s string) []string {
 }
 
 func TestPackagesDoc(t *testing.T) {
+	chdirRoot(t)
 	b, err := os.ReadFile("docs/internals/packages.md")
 	if err != nil {
 		t.Fatal(err)
