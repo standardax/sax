@@ -225,7 +225,8 @@ from the `search` mode); the product's picks over all prompts and per prompt; th
 classified, the picks, the products recommended (the picks and a stack's other parts), the products only compared
 (one line with their totals; rows in `-v`), the products named (the product, its siblings and the listed peers named often get rows, the rest fold onto `Also named` and
 `Outside peers` lines) and `Checks (advisory)`; then `Cost:` and `Sample:`. Cells are `k/n` of the classified
-answers, `–` for 0/0. `-v` gives every product named a row and adds the cost and tokens per column. `pick` prints
+answers, `–` for 0/0. `-v` gives every product named a row and adds the cost and tokens per column (with the follow-up turns' part of
+the agents' spend, when a study asks one). `pick` prints
 the checklist at its end, and `run` with a selection or repeats the case checklist (both in ASCII with `NO_COLOR` or
 `TERM=dumb`).
 

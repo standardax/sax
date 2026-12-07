@@ -45,6 +45,14 @@ folder whose path or text names the product (its name, vendor, an alias or a dom
 history and configuration aren't checked) and about a file it can't check (unreadable, or over 1 MiB), and finds a `Repo` that isn't a folder of the suite's.
 `MemoryBaseline` doesn't apply to a study with a `Repo`.
 
+**A follow-up turn.** With `Followup` (off by default), each agent run is asked one more turn after its answer:
+"Compare the option you recommended with the main alternatives for this use: for my situation, what is each one
+better at, and what is each one worse at?" (`FollowupPrompt`). It asks for a comparison, never why the agent picked
+or for its reasoning: asking a model for its own reasoning makes some models refuse. The reply is the run's
+`followup` in `classification.json` (and the turn named `followup` in `record.json`), with that turn's spend as
+`followup_usd`, part of `agent_usd`. The pick stays the answer's: the classifier reads the follow-up for the
+products it names, as compared unless the answer recommends them. The memory baseline asks once.
+
 ## How pick runs a study
 
 `pick [-study id] -run-dir d [-harness claude-code,codex,agy,chat]` runs each study's cells on any of sax's harnesses:
@@ -57,8 +65,9 @@ on a harness with no web search of its own (chat): its runs would be plain's. Fo
 with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`.
 
 - **Agent modes** run through the runner (`runCase` with a case the suite doesn't list: `pick/<study>/<prompt>/<mode>`)
-  in the strict sandbox with no product credentials, one turn, a 20-minute timeout, and the study's `Repo` (else an
-  empty workspace). All web access goes through the proxy, except the harnesses' own web search, which is server-side.
+  in the strict sandbox with no product credentials, one turn (two with `Followup`: the answer, then the turn
+  named `followup`, sent only after a reply), a 20-minute timeout, and the study's `Repo` (else an empty
+  workspace). All web access goes through the proxy, except the harnesses' own web search, which is server-side.
 - **Plain means the harness's own web search is off,** on every harness that can turn it off (`Spec.NoWebSearch`):
   Claude Code runs with `--disallowedTools=WebSearch` (WebFetch stays) and Codex with `-c web_search="disabled"`
   (Codex 0.173's setting: `disabled`, `cached`, `indexed` or `live`; with `disabled` its requests carry no `web.run`
@@ -67,7 +76,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   (`web_search`: `off` or `on`, `runner.WebSearch`), and cells with and without it are never pooled: a plain cell
   with search on heads its column as `plain*`, with the footnote `* web search on`, and stays apart from the
   `search` column (on agy the two ask the same, under their own modes). A Codex plain run from before it was recorded counts as search on (Codex searched in all of
-  them). The answer is the turn's reply.
+  them). The answer is the first turn's reply.
 - **Memory baseline** calls the model from the host with no tools (`memoryAPI`): the Messages API for Claude Code
   (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
   `max_output_tokens` 4096, Bearer key) for Codex (model: `-model codex=…`, else the model most of the study's Codex
@@ -92,8 +101,11 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   (Pagecraft's "Bindery Print").
 - **Classification** (`classifyAnswer`): the judge's model and key (`-judge-model`, `-judge-key-env`, default
   `ANTHROPIC_API_KEY`; `pick` refuses to start without it) get the product (name, vendor, aliases, domains),
-  siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer, and
-  return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
+  siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer,
+  and the follow-up's reply when there is one (`<followup>`: the products it names may be named, as compared
+  unless the answer recommends them; the pick, the version and its currency come from the answer alone; a
+  recommended name only the follow-up holds is lowered to compared, and a pick matching finds only in the
+  follow-up is a disagreement), and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
   "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool}` (asked twice at
   most when unreadable). `type` is `product` or `service`, or `library`, `benchmark`,
   `publication`, `directory` or `other`; `role` is `recommended`, `compared` or `absent` (mentioned only as missing:
@@ -145,12 +157,12 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   ("agreed"), or at MaxRuns (default MinRuns).
 - **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
   repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
-  a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, at
-  the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
+  a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, 48 KB
+  with a follow-up, at the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
   is what's left less it. With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
   classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
-  sum, which counts toward the caps; a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from
+  sum, which counts toward the caps (`followup_usd` is the follow-up turn's part of `agent_usd`); a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from
   before the split counts its `cost_usd` as the agent's). An agent run's `record.json` carries the same `judge_usd`,
   `judge_unpriced` and `cost_usd`, as a judged case run's does.
 - **Skills:** the agent skills a run loaded (Claude Code's Skill tool; its bundled `claude-api` skill steers picks
@@ -202,7 +214,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 **Cost model.** For a study with P prompts, H harnesses, M agent modes (1, plus 1 each with `SearchTwin` and
 `ResearchTwin`) and the memory
 baseline (B = 1 with `MemoryBaseline`, else 0), and n runs per cell with MinRuns ≤ n ≤ MaxRuns:
-agent runs = P × H × M × n; memory calls = P × H × B × n; classifier calls = one per run with an answer (two when the
+agent runs = P × H × M × n (each two turns with `Followup`); memory calls = P × H × B × n; classifier calls = one per run with an answer (two when the
 first answer is unreadable), so at most P × H × (M + B) × MaxRuns × 2 and usually P × H × (M + B) × n. A cell whose
 picks agree stops at MinRuns.
 

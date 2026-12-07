@@ -35,7 +35,7 @@ func TestPickClassifierReservedUnderBudget(t *testing.T) {
 	if !strings.Contains(out.Cells[0].Stopped, "classifier may cost") {
 		t.Errorf("stopped: %q", out.Cells[0].Stopped)
 	}
-	reserve := ClassifierMostUSD(price.Default()[judge], "", pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", ""), PickAnswerReserve)
+	reserve := ClassifierMostUSD(price.Default()[judge], "", pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", "", ""), PickAnswerReserve)
 	if q := agent.seen[0]; !q.BudgetSet || math.Abs(q.BudgetLeft-(2.20-reserve)) > 1e-9 {
 		t.Errorf("the first agent's cap $%.4f, want $2.20 less the classifier's most ($%.4f)", q.BudgetLeft, reserve)
 	}

@@ -24,7 +24,7 @@ Record is one run of one case.
 | `sax_rev`, omitempty | string | SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8 characters, or "devel". Empty in records from before it. |
 | `started` | RFC 3339 string | when the run started |
 | `ended` | RFC 3339 string | when the run ended |
-| `turns` | array of object (`results.Turn`) | the turns played, in order |
+| `turns` | array of JSON from `results.Turn.MarshalJSON` | the turns played, in order |
 | `requests`, omitempty | array of object (`results.Request`) | the agent's HTTP requests through the proxy, the harness's own traffic aside |
 | `tool_calls`, omitempty | array of object (`results.ToolCall`) | the MCP tool calls |
 | `commands`, omitempty | array of object (`results.Command`) | the processes the agent ran |
@@ -81,22 +81,6 @@ SuiteRev is a suite's revision: the case's hash (sax.lock's, over what the case 
 | `case_hash`, omitempty | string | "" in selection.json's, which holds each case's |
 | `commit`, omitempty | string | the short git commit of the suite's directory ("" outside git) |
 | `dirty`, omitempty | boolean | its tracked files differed from that commit |
-
-### `results.Turn`
-
-Turn is one agent turn.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `name` | string | "start", a Named name, or "2", "3"... |
-| `n` | number | the turn's number, from 1 |
-| `kind` | string | "start", "say", "hint", "ask" |
-| `message` | string | the message the agent was sent |
-| `reply` | string | the agent's final text in the turn |
-| `start` | number (nanoseconds) | since Record.Started |
-| `end` | number (nanoseconds) | since Record.Started |
-| `asked_for`, omitempty | array of string | AskedFor lists credentials the turn asked for, by the fixed rule (see sax.Reply.AskedFor). |
-| `usage`, omitempty | object (`results.Usage`) or null | Usage is the turn's model tokens, as its harness reported them; nil when it reported none (a reference script, a record from before Usage). |
 
 ### `results.Request`
 
@@ -343,18 +327,6 @@ Handover is credentials given to the agent from a turn on (Session.Handover).
 | `credentials` | array of string | the credentials handed over |
 | `from_turn` | number | the first turn that had them (Turn.N) |
 
-### `results.Usage`
-
-Usage is model tokens in one accounting for every harness: Input includes Cached (cache reads) and CacheWrite (cache writes), and Output includes Reasoning (thinking).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| `input` | number | input tokens, Cached and CacheWrite included |
-| `cached` | number | input tokens read from the cache |
-| `cache_write`, omitempty | number | input tokens written to the cache |
-| `output` | number | output tokens, Reasoning included |
-| `reasoning` | number | thinking tokens |
-
 ### `results.Unswapped`
 
 Unswapped is one credential part's placeholder (or an obtained token's substitute) that a request in the credential's scope carried and the proxy left as it was. It never holds a value.
@@ -590,7 +562,9 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `sax_rev`, omitempty | string | SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8 characters, or "devel". Empty in runs from before it was recorded. |
 | `web_search`, omitempty | string | WebSearch is the harness's own web search in an agent run: "off" (plain mode, or a harness without one), or "on" (research mode, or a harness that can't turn it off). "" in runs from before it was recorded: Codex's plain runs then searched. |
 | `text` | string | the prompt as sent |
-| `answer` | string | the agent's answer |
+| `answer` | string | the agent's answer: its first turn's reply |
+| `followup`, omitempty | string | Followup is the agent's reply to the follow-up turn (a study's Followup: it compares its pick with the alternatives), and FollowupUSD that turn's spend, part of AgentUSD. Empty without one. |
+| `followup_usd`, omitempty | number | FollowupUSD is the follow-up turn's spend, the part of AgentUSD it added. |
 | `incomplete`, omitempty | string | no answer to classify: why |
 | `skills`, omitempty | array of string | Skills are the agent skills the harness loaded in the run (Claude Code's Skill tool: its bundled claude-api skill, say), each once: they can steer the pick. |
 | `cost_usd` | number | CostUSD is the run's spend: the agent's (AgentUSD: its run, or the memory-baseline call) and its classifying's (JudgeUSD), priced by the classifier's model. JudgeUnpriced names a classifier model the price table lacks: its spend isn't counted. |
@@ -764,6 +738,7 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `cost_usd` | number | the agents' and the classifier's |
 | `agent_usd` | number | AgentUSD and JudgeUSD split CostUSD |
 | `judge_usd` | number | the classifier's |
+| `followup_usd`, omitempty | number | FollowupUSD is the part of AgentUSD the runs' follow-up turns spent. |
 | `unpriced`, omitempty | number | runs whose agent cost is unknown (counted as $0) |
 | `judge` | object (`results.JudgeUsage`) | the classifier's calls and tokens |
 | `stopped`, omitempty | string | why the cell stopped (pick's output only) |

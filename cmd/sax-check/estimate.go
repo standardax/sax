@@ -120,8 +120,12 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 					e.fromHistory += k
 					continue
 				}
-				e.pickAgents += float64(k) * pickAgentUSD
-				e.pickClassifier += float64(k) * classifyUSD
+				agent, classify := pickAgentUSD, classifyUSD
+				if c.Pick.Followup {
+					agent, classify = 2*agent, 2*classify // a second turn, and its reply to classify
+				}
+				e.pickAgents += float64(k) * agent
+				e.pickClassifier += float64(k) * classify
 			}
 		}
 	}

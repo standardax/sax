@@ -267,7 +267,7 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 	r.readPassed() // a token passed during this turn may be in its transcript
 	r.writeTranscript(fmt.Sprintf("%d-%s.jsonl", n, name), r.redact(res.Raw))
 	t := rec.Turn{Name: name, N: n, Kind: kind, Message: message, Reply: res.Reply, Start: start, End: end, AskedFor: res.AskedFor,
-		Usage: res.Usage}
+		Usage: res.Usage, CostUSD: res.CostUSD}
 	r.rec.Turns[n-1] = t
 	if res.Version != "" {
 		r.rec.Harness.Version = res.Version

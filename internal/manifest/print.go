@@ -204,6 +204,9 @@ func printPickManifest(w io.Writer, p Pick) {
 	if p.Repo != "" {
 		fmt.Fprintf(w, "  starting workspace: %s\n", p.Repo)
 	}
+	if p.Followup != "" {
+		fmt.Fprintf(w, "  follow-up turn after the answer (agent modes): %s\n", p.Followup)
+	}
 	fmt.Fprintf(w, "  runs: %s\n", p.Runs)
 	fmt.Fprintf(w, "  spend cap: %s\n", p.Cap)
 }

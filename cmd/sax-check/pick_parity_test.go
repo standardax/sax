@@ -122,3 +122,19 @@ func TestPickShareRecommended(t *testing.T) {
 		t.Errorf("pick facts %+v", p)
 	}
 }
+
+// pick.followup asks the follow-up turn, and the estimate counts a run twice for it.
+func TestPickFollowupConfig(t *testing.T) {
+	c, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["pick"].(map[string]any)["followup"] = true }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.pickStudy(".", ".").Followup {
+		t.Error("the study has no follow-up")
+	}
+	with := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0.01).total()
+	c.Pick.Followup = false
+	if without := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0.01).total(); with != 2*without {
+		t.Errorf("estimate %v with the follow-up, %v without", with, without)
+	}
+}

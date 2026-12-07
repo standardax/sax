@@ -107,6 +107,9 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 - `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent
   works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
   refused: the working folder must not tell the agent which company is measured.
+- `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use
+  (never why it picked); the reply and its spend are kept in the run, the pick stays the answer's, and the estimate
+  counts each run twice.
 - Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
   pick, then the products recommended (a stack's parts too) and those only compared; `report.json` carries the
   cell's counts in the row's `pick`.

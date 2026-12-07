@@ -65,10 +65,16 @@ type Classification struct {
 	// WebSearch is the harness's own web search in an agent run: "off" (plain mode, or a harness
 	// without one), or "on" (research mode, or a harness that can't turn it off). "" in runs from
 	// before it was recorded: Codex's plain runs then searched.
-	WebSearch  string `json:"web_search,omitempty"`
-	Text       string `json:"text"`                 // the prompt as sent
-	Answer     string `json:"answer"`               // the agent's answer
-	Incomplete string `json:"incomplete,omitempty"` // no answer to classify: why
+	WebSearch string `json:"web_search,omitempty"`
+	Text      string `json:"text"`   // the prompt as sent
+	Answer    string `json:"answer"` // the agent's answer: its first turn's reply
+	// Followup is the agent's reply to the follow-up turn (a study's Followup: it compares its
+	// pick with the alternatives), and FollowupUSD that turn's spend, part of AgentUSD. Empty
+	// without one.
+	Followup string `json:"followup,omitempty"`
+	// FollowupUSD is the follow-up turn's spend, the part of AgentUSD it added.
+	FollowupUSD float64 `json:"followup_usd,omitempty"`
+	Incomplete  string  `json:"incomplete,omitempty"` // no answer to classify: why
 	// Skills are the agent skills the harness loaded in the run (Claude Code's Skill tool: its
 	// bundled claude-api skill, say), each once: they can steer the pick.
 	Skills []string `json:"skills,omitempty"`
@@ -159,12 +165,14 @@ type PickCell struct {
 	// Skills are the agent skills the cell's runs loaded: for each, the runs that loaded it, of
 	// all the cell's runs.
 	Skills   []SkillShare `json:"skills,omitempty"`
-	CostUSD  float64      `json:"cost_usd"`           // the agents' and the classifier's
-	AgentUSD float64      `json:"agent_usd"`          // AgentUSD and JudgeUSD split CostUSD
-	JudgeUSD float64      `json:"judge_usd"`          // the classifier's
-	Unpriced int          `json:"unpriced,omitempty"` // runs whose agent cost is unknown (counted as $0)
-	Judge    Usage        `json:"judge"`              // the classifier's calls and tokens
-	Stopped  string       `json:"stopped,omitempty"`  // why the cell stopped (pick's output only)
+	CostUSD  float64      `json:"cost_usd"`  // the agents' and the classifier's
+	AgentUSD float64      `json:"agent_usd"` // AgentUSD and JudgeUSD split CostUSD
+	JudgeUSD float64      `json:"judge_usd"` // the classifier's
+	// FollowupUSD is the part of AgentUSD the runs' follow-up turns spent.
+	FollowupUSD float64 `json:"followup_usd,omitempty"`
+	Unpriced    int     `json:"unpriced,omitempty"` // runs whose agent cost is unknown (counted as $0)
+	Judge       Usage   `json:"judge"`              // the classifier's calls and tokens
+	Stopped     string  `json:"stopped,omitempty"`  // why the cell stopped (pick's output only)
 	// Product is the study's product by its listed name: the suite's in pick's output; in
 	// report's, the name the runs' classifications give it ("" when no answer named it).
 	Product string `json:"product,omitempty"`

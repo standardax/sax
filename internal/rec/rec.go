@@ -266,6 +266,16 @@ type Turn struct {
 	// Usage is the turn's model tokens, as its harness reported them; nil when it reported none
 	// (a reference script, a record from before Usage).
 	Usage *Usage `json:"usage,omitempty"`
+	// CostUSD is the turn's agent spend, the part of Record.AgentUSD it added; 0 when the turn's
+	// spend is unknown, and in records from before it.
+	CostUSD float64 `json:"cost_usd,omitempty"`
+}
+
+// MarshalJSON writes t with its dollars rounded to the micro-dollar (USD), as a record's are.
+func (t Turn) MarshalJSON() ([]byte, error) {
+	type plain Turn
+	t.CostUSD = USD(t.CostUSD)
+	return json.Marshal(plain(t))
 }
 
 // Usage is model tokens in one accounting for every harness: Input includes Cached (cache reads)
