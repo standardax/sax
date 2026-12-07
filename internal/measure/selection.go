@@ -570,7 +570,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	if len(results) > 0 {
 		fmt.Fprintln(w)
 		rep := buildReport(results, nil, group)
-		printChecklist(w, rep, caseSummaries(s, rep), glyphsFor(PlainTerminal()))
+		printChecklist(w, rep, caseSummaries(s, rep), checklistOpts{plain: PlainTerminal()})
 	}
 	for _, c := range skipped {
 		rows = append(rows, selRow{c: c, verdict: "SKIPPED", detail: c.Skip})

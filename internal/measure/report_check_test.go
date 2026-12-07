@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -71,7 +74,7 @@ func TestModelName(t *testing.T) {
 	}
 }
 
-// The Passed row shows the rate and its interval from 5 runs; below, counts. A wording sub-row
+// The Passed row shows counts, whatever the sample (no rates, no intervals). A wording sub-row
 // shows only when the wordings' pass rates differ; an assertion that applied to no run gets no
 // row, only a count under the block; an undecided one shows "?" with its count, and incomplete
 // runs are counted apart in the header.
@@ -98,16 +101,18 @@ func TestChecklistRules(t *testing.T) {
 		runs = append(runs, run("codex", "a", pass, ""))
 	}
 	var b strings.Builder
-	printChecklist(&b, buildReport(runs, nil, "case"), map[string]string{"use/quote": "Quotes a book"}, glyphsFor(false))
+	printChecklist(&b, buildReport(runs, nil, "case"), map[string]string{"use/quote": "Quotes a book"}, checklistOpts{plain: false})
 	out := b.String()
 	for _, want := range []string{
 		"use/quote — Quotes a book\n",
 		"runs: Claude Code 7, Codex 3 · not counted: Claude Code 1 incomplete (turn start 1)\n",
-		"❌ 5/6 83% [44–97%]   ✅ 3/3\n",
-		"  wording a ", "  wording b ",
-		"Requirements\n  Quoted\n    quote ", "1 requirement didn't apply (their conditions held in no run); report -v lists them.\n",
-		"Checks\n  The reply is polite AI ",
-		"Sample: 3 to 6 complete runs per harness; rates below 5 runs are shown as counts only; from 5,\n  Passed shows the pass rate and its 95% interval (Wilson).\n" + Legend + "\n",
+		"Passed                      ❌ 5/6                 ✅ 3/3\n",
+		"  wording: a ", "  wording: b ",
+		"Requirements (decide pass/fail)\n  Quoted\n    quote ", "1 requirement didn't apply (their conditions held in no run); report -v lists them.\n",
+		"Checks (advisory)\n  The reply is polite (AI) ",
+		"? 0/0 (+6 undecided)",
+		"\nCost:   $0.00 total · $0.00 (Claude Code) · $0.00 (Codex) · $0.00 (judge)\n" +
+			"Sample: 3 to 7 runs per harness (9 complete, 1 incomplete, 0 errors) · detail: -v, -failures, -runs\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("checklist lacks %q:\n%s", want, out)
@@ -118,14 +123,22 @@ func TestChecklistRules(t *testing.T) {
 		case strings.HasPrefix(line, "  refund"):
 			t.Errorf("a check that applied to no run has a row: %q", line)
 		case strings.HasPrefix(line, "  The reply is polite"):
-			if strings.Count(line, "?") != 2 || strings.Contains(line, "✅") {
+			if strings.Count(line, "undecided") != 2 || strings.Contains(line, "✅") || strings.Contains(line, "❌") {
 				t.Errorf("undecided: %q", line)
 			}
 		}
 	}
+	// No percentage or interval anywhere, whatever the sample.
+	if strings.Contains(out, "%") || strings.Contains(out, "Wilson") {
+		t.Errorf("a percentage or an interval:\n%s", out)
+	}
+	// A decided run that failed makes the undecided cell ❌.
+	if got := assertionCell(textfmt.For(false), &assertionReport{AssertionReport: runfiles.AssertionReport{Applied: 3, Undecided: 1, Pass: rateOf(1, 2)}}); got != "❌ 1/2 (+1 undecided)" {
+		t.Errorf("undecided with a failure: %q", got)
+	}
 	// Wordings that pass alike get no sub-rows.
 	b.Reset()
-	printChecklist(&b, buildReport(runs[6:], nil, "case"), nil, glyphsFor(false))
+	printChecklist(&b, buildReport(runs[6:], nil, "case"), nil, checklistOpts{plain: false})
 	if strings.Contains(b.String(), "wording") {
 		t.Errorf("wordings that don't differ are shown:\n%s", b.String())
 	}
@@ -139,7 +152,7 @@ func TestChecklistBlocksByGroup(t *testing.T) {
 		rep.Groups = append(rep.Groups, buildReport([]reportRun{newReportRun("", nil, &ok, &rec.Record{Case: x[0], Harness: rec.Harness{Name: x[1]}}, nil)}, nil, "case").Groups...)
 	}
 	var b strings.Builder
-	printChecklist(&b, rep, nil, glyphsFor(true))
+	printChecklist(&b, rep, nil, checklistOpts{plain: true})
 	heads := 0
 	for _, l := range strings.Split(b.String(), "\n") {
 		if l == "a" {
@@ -151,7 +164,8 @@ func TestChecklistBlocksByGroup(t *testing.T) {
 	}
 }
 
-// Three harnesses with long model names and wide cells still fit 120 columns.
+// Three harnesses with long model names and wide cells still fit 100 columns, in the checklist and
+// in report -v.
 func TestChecklistWidth(t *testing.T) {
 	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a POST to api.example.com/v1/some/very/long/path/that/goes/on/and/on, returning 2xx, happened", Applied: true, Holds: true, Pass: true}},
 		Metrics: []verdict.Metric{{Name: "level", Value: "A_VERY_LONG_CATEGORY_VALUE"}}}
@@ -162,10 +176,69 @@ func TestChecklistWidth(t *testing.T) {
 		}
 	}
 	var b strings.Builder
-	printChecklist(&b, buildReport(runs, nil, "case"), nil, glyphsFor(false))
+	printChecklist(&b, buildReport(runs, nil, "case"), nil, checklistOpts{plain: false})
 	for _, l := range strings.Split(b.String(), "\n") {
-		if width(l) > 120 {
+		if width(l) > 100 {
 			t.Errorf("%d columns: %q\n%s", width(l), l, b.String())
 		}
+	}
+	// report -v keeps to 100: long cost, token and metric cells go on a second line.
+	for i := range runs {
+		runs[i].Tokens, runs[i].HasTokens = llm.Tokens{Input: 274175, Cached: 209973, Output: 2129, Reasoning: 17}, true
+		runs[i].Judge = llm.Usage{Calls: 3, InputTokens: 23130, OutputTokens: 1182,
+			ByModel: map[string]llm.Usage{"anthropic/claude-opus-5-5": {Calls: 3, InputTokens: 23130, OutputTokens: 1182}}}
+		runs[i].Metrics = append(runs[i].Metrics, verdict.Metric{Name: "cost", Value: 0.0057 + float64(i)/1000})
+	}
+	b.Reset()
+	printChecklist(&b, buildReport(runs, nil, "case"), nil, checklistOpts{verbose: true})
+	for _, l := range strings.Split(b.String(), "\n") {
+		if width(l) > 100 {
+			t.Errorf("-v: %d columns: %q\n%s", width(l), l, b.String())
+		}
+	}
+	if !strings.Contains(b.String(), "  judge (claude-opus-5-5) ") {
+		t.Errorf("-v: no judge row:\n%s", b.String())
+	}
+}
+
+// Line 2 names the sax revision every run recorded; mixed when they differ; nothing for runs from
+// before sax recorded it.
+func TestChecklistSaxRevision(t *testing.T) {
+	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "a quote happened", Applied: true, Holds: true, Pass: true}}}
+	run := func(rev string) reportRun {
+		return newReportRun("", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, SaxRev: rev}, nil)
+	}
+	for _, tc := range []struct {
+		revs []string
+		want string
+	}{
+		{[]string{"1a2b3c4d", "1a2b3c4d"}, "2 runs · sax 1a2b3c4d\n"},
+		{[]string{"1a2b3c4d", "5e6f7a8b"}, "2 runs · mixed sax revisions (2)\n"},
+		{[]string{"1a2b3c4d", ""}, "2 runs · mixed sax revisions (2)\n"},
+		{[]string{"", ""}, "c\n2 runs\n"},
+	} {
+		var runs []reportRun
+		for _, r := range tc.revs {
+			runs = append(runs, run(r))
+		}
+		var b strings.Builder
+		printChecklist(&b, buildReport(runs, nil, "case"), nil, checklistOpts{})
+		if !strings.Contains(b.String(), tc.want) {
+			t.Errorf("%q: lacks %q:\n%s", tc.revs, tc.want, b.String())
+		}
+	}
+}
+
+// A metric a run recorded twice counts once (its first value); report -v says how many runs did.
+func TestChecklistMetricRecordedTwice(t *testing.T) {
+	v := verdict.Run{Metrics: []verdict.Metric{{Name: "calls", Value: 1.0}, {Name: "calls", Value: 5.0}}}
+	runs := []reportRun{
+		newReportRun("", nil, &v, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}}, nil),
+		newReportRun("", nil, &v, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}}, nil),
+	}
+	var b strings.Builder
+	printChecklist(&b, buildReport(runs, nil, "case"), nil, checklistOpts{verbose: true})
+	if !strings.Contains(b.String(), "  calls                         1.00 (med 1, 1–1)\n    recorded twice in 2 runs; the first value counts\n") {
+		t.Errorf("-v:\n%s", b.String())
 	}
 }

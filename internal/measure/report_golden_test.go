@@ -14,6 +14,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/store"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -68,11 +69,9 @@ func TestReportChecklistGolden(t *testing.T) {
 			if tc.o.ASCII && strings.ContainsFunc(b.String(), func(r rune) bool { return r > 127 }) {
 				t.Errorf("-ascii printed a character outside ASCII:\n%s", b.String())
 			}
-			if !tc.o.Verbose {
-				for _, l := range strings.Split(b.String(), "\n") {
-					if width(l) > 120 {
-						t.Errorf("a line wider than 120 columns (%d): %s", width(l), l)
-					}
+			for _, l := range strings.Split(b.String(), "\n") {
+				if width(l) > 100 && len(strings.Fields(l)) > 1 { // an unbroken path or URL may be wider
+					t.Errorf("a line wider than 100 columns (%d): %s", width(l), l)
 				}
 			}
 		})
@@ -91,7 +90,7 @@ func TestFixChecklistGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	var w bytes.Buffer
-	printFixReport(&w, out, glyphsFor(false))
+	printFixReport(&w, out, false)
 	golden(t, "fix", w.String())
 }
 
@@ -161,7 +160,7 @@ func fixChangesOutput() FixOutput {
 func TestFixWhatChangedGolden(t *testing.T) {
 	out := fixChangesOutput()
 	var w bytes.Buffer
-	printFixReport(&w, out, glyphsFor(true))
+	printFixReport(&w, out, true)
 	golden(t, "fix-changes", w.String())
 	b, err := json.MarshalIndent(out.Changes, "", "  ")
 	if err != nil {
@@ -280,7 +279,7 @@ func TestCompareOneArmAssertion(t *testing.T) {
 		t.Errorf("only the base's: %s", d.Direction)
 	}
 	var b strings.Builder
-	printChanges(&b, []AssertionDelta{{Kind: "passed"}, delta(AssertionDelta{Kind: "require", Description: "a new check"}, rate{}, rate{K: 3, N: 3})}, glyphs{arrow: "->"}, true)
+	printChanges(&b, []AssertionDelta{{Kind: "passed"}, delta(AssertionDelta{Kind: "require", Description: "a new check"}, rate{}, rate{K: 3, N: 3})}, textfmt.For(true), true)
 	if !strings.Contains(b.String(), "(candidate only)") {
 		t.Errorf("output:\n%s", b.String())
 	}

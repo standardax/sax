@@ -2,12 +2,13 @@ package measure
 
 import (
 	"bytes"
+	"github.com/standardax/sax/internal/textfmt"
 	"strings"
 	"testing"
 )
 
-// -compare says up or down only when the interval leaves out 0; an assertion one folder's runs made
-// reads with a dash, no points.
+// -compare says up or down only when the interval leaves out 0, beside the counts (no points, no
+// interval); an assertion one folder's runs made reads with a dash.
 func TestCompareNoClearChange(t *testing.T) {
 	rows := []AssertionDelta{
 		delta(AssertionDelta{Kind: "passed"}, rate{K: 2, N: 3}, rate{K: 3, N: 3}),
@@ -15,16 +16,16 @@ func TestCompareNoClearChange(t *testing.T) {
 		delta(AssertionDelta{Kind: "require", Description: "a fetch happened"}, rate{K: 3, N: 3}, rate{}),
 	}
 	var b bytes.Buffer
-	printChanges(&b, rows, glyphsFor(false), true)
+	printChanges(&b, rows, textfmt.For(false), true)
 	out := b.String()
-	for _, want := range []string{"Passed: 2/3 → 3/3, +33 points [-29, +79] no clear change", "reply: 0/20 → 20/20, +100 points", "] up",
-		"fetch: 3/3 → — (base only)"} {
+	for _, want := range []string{"Passed: 2/3 → 3/3, no clear change\n", "reply: 0/20 → 20/20, up\n",
+		"fetch: 3/3 → – (base only)\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "[-100, +100]") {
-		t.Errorf("a one-folder row shows points:\n%s", out)
+	if strings.Contains(out, "points") || strings.Contains(out, "[") {
+		t.Errorf("points or an interval:\n%s", out)
 	}
 }
 
@@ -47,11 +48,11 @@ func TestModelNamePaths(t *testing.T) {
 // A metric whose values are JSON reads as structured in the checklist; others as before.
 func TestStructuredMetric(t *testing.T) {
 	m := &metricReport{Type: "category", Runs: 2, Categories: []category{{Value: `{"mode":"keyless"}`, N: 2}}}
-	if got := metricCell(glyphsFor(false), m, 2); got != "(JSON: report -runs)" || len(got) > maxCellWidth {
+	if got := metricCell(textfmt.For(false), m, 2, wideCellWidth); got != "(JSON: report -runs)" || len(got) > maxCellWidth {
 		t.Errorf("%q", got)
 	}
 	m.Categories = []category{{Value: "fetch", N: 2}}
-	if got := metricCell(glyphsFor(false), m, 2); got != "fetch 2" {
+	if got := metricCell(textfmt.For(false), m, 2, wideCellWidth); got != "fetch (2/2)" {
 		t.Errorf("%q", got)
 	}
 }
@@ -71,17 +72,17 @@ func TestModelLabelsCollide(t *testing.T) {
 	}
 }
 
-// fix's "What changed" gives the numbers only; -compare says no clear change; 0/0 has no interval.
+// fix's "What changed" gives the counts only; -compare adds its verdict word.
 func TestChangesVerdictWords(t *testing.T) {
 	rows := []AssertionDelta{delta(AssertionDelta{Kind: "passed"}, rate{K: 2, N: 3}, rate{K: 3, N: 3}),
 		delta(AssertionDelta{Kind: "require", Description: "a fetch happened"}, rate{}, rate{})}
 	var b bytes.Buffer
-	printChanges(&b, rows, glyphsFor(true), false)
-	if out := b.String(); strings.Contains(out, "clear") || !strings.Contains(out, "Passed: 2/3 -> 3/3, +33 points [-29, +79]\n") {
+	printChanges(&b, rows, textfmt.For(true), false)
+	if out := b.String(); strings.Contains(out, "clear") || !strings.Contains(out, "Passed: 2/3 -> 3/3\n") {
 		t.Errorf("fix's rows:\n%s", out)
 	}
 	b.Reset()
-	printChanges(&b, rows, glyphsFor(true), true)
+	printChanges(&b, rows, textfmt.For(true), true)
 	if out := b.String(); !strings.Contains(out, "no clear change") {
 		t.Errorf("compare's rows:\n%s", out)
 	}

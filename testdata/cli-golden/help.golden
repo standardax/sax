@@ -72,9 +72,9 @@ Usage of validate:
 --- stdout
 Usage of report:
   -ascii
-    	mark passes and failures [x] and [ ] (also with NO_COLOR or TERM=dumb)
+    	mark results ok and !! (plain ASCII; also with NO_COLOR or TERM=dumb)
   -compare
-    	compare two run folders, <base> <candidate>: per case and harness, each assertion's pass rate in both, the difference with its 95% interval and its direction (-json for JSON)
+    	compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)
   -failures
     	print each failing assertion's evidence in place of the report: up to 5 sample runs each, with the matched (or, for a require, the last failed) requests and commands, a grading command's outcome, a judged one's reason, a turn excerpt and the raw files' paths (each run's once); at most 32 KiB, redacted (-json for JSON)
   -group string
@@ -85,7 +85,7 @@ Usage of report:
     	write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name
   -store string
     	where the runs are kept: local (the default); gs:// with integrations/gcp
-  -v	print each assertion's full description, rates and intervals, metrics' summaries, tokens and cost in detail, in place of the checklist
+  -v	print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens
 --- stderr
 === golden: pick -h
 --- exit 0

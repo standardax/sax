@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
-	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/standardax/sax/internal/rec"
@@ -19,8 +16,8 @@ import (
 type ReportOptions struct {
 	GroupBy string // -group: case (the default), harness, model, wording or a case label
 	JSON    bool   // -json
-	Verbose bool   // -v: the detailed text in place of the checklist
-	ASCII   bool   // -ascii: [x] and [ ] in place of ✅ and ❌
+	Verbose bool   // -v: the checklist with each row's description, metrics' spreads, cost and tokens
+	ASCII   bool   // -ascii: ok and !! (and plain ASCII) in place of ✅ and ❌
 	// Runs, from -runs, is where each run's values go as JSON Lines (RunLine): a file, or "-" for
 	// w in place of the report.
 	Runs string
@@ -95,14 +92,10 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 		_, err = fmt.Fprintln(w, string(b))
 		return err
 	}
-	if o.Verbose {
-		printReport(w, rep)
-	} else {
-		printChecklist(w, rep, caseSummaries(s, rep), glyphsFor(o.ASCII))
-	}
+	printChecklist(w, rep, caseSummaries(s, rep), checklistOpts{plain: o.ASCII, verbose: o.Verbose, dirs: dirs})
 	for _, sr := range rep.Selections {
-		if !o.Verbose && len(sr.Skipped)+len(sr.Errors)+len(sr.Stopped)+len(sr.Warnings) == 0 {
-			continue // nothing the checklist doesn't show
+		if len(sr.Skipped)+len(sr.Errors)+len(sr.Stopped)+len(sr.Warnings) == 0 {
+			continue // nothing the checklist's sample line doesn't show
 		}
 		fmt.Fprintln(w)
 		printSelection(w, sr)
@@ -162,37 +155,7 @@ func printSelection(w io.Writer, sr selectionReport) {
 
 func pct(x float64) string { return fmt.Sprintf("%.0f%%", 100*x) }
 
-// tooFewNote is said once per group in report -v when it has fewer than 5 complete runs: its rates,
-// and any rate below 5 runs, are counts.
-const tooFewNote = "rates below 5 complete runs are shown as counts, with no interval (too few runs to say)"
-
-// groupHasTooFew reports whether any rate report -v prints for g is over fewer than 5 runs: its
-// pass rate, a wording's, an assertion's or a bool metric's, or a summary of a metric.
-func groupHasTooFew(g groupReport) bool {
-	few := func(r rate) bool { return r.N > 0 && r.TooFew }
-	if few(g.Pass) {
-		return true
-	}
-	for _, wr := range g.Wordings {
-		if few(wr.Pass) {
-			return true
-		}
-	}
-	for _, a := range append(append([]assertionReport(nil), g.Deciding...), g.Advising...) {
-		if few(a.Pass) {
-			return true
-		}
-	}
-	for _, m := range g.Metrics {
-		if (m.Bool != nil && few(*m.Bool)) || (m.Number != nil && m.Number.N < tooFewRuns) || (m.Type == "category" && m.Runs < tooFewRuns) {
-			return true
-		}
-	}
-	return false
-}
-
-// rateText is "7/10  70% [40%, 89%]", or "2/3" below 5 runs (the group's header says so, once:
-// tooFewNote).
+// rateText is "7/10  70% [40%, 89%]", or "2/3" below 5 runs: a pick study's share in report -v.
 func rateText(r rate) string {
 	if r.N == 0 {
 		return "no runs"
@@ -201,150 +164,6 @@ func rateText(r rate) string {
 		return fmt.Sprintf("%d/%d", r.K, r.N)
 	}
 	return fmt.Sprintf("%d/%d  %s [%s, %s]", r.K, r.N, pct(r.Rate), pct(r.Lo), pct(r.Hi))
-}
-
-// assertionRateText is an assertion's pass rate. A never assertion's pass is its event not
-// happening, so it reads "never happened: 8/8 runs", not as the event happening in 8 of 8.
-func assertionRateText(a assertionReport) string {
-	if a.Kind != "never" || a.Pass.N == 0 {
-		return rateText(a.Pass)
-	}
-	s := fmt.Sprintf("never happened: %d/%d runs", a.Pass.K, a.Pass.N)
-	if a.Pass.TooFew {
-		return s
-	}
-	return fmt.Sprintf("%s  %s [%s, %s]", s, pct(a.Pass.Rate), pct(a.Pass.Lo), pct(a.Pass.Hi))
-}
-
-func printReport(w io.Writer, rep report) {
-	for i, g := range rep.Groups {
-		if i > 0 {
-			fmt.Fprintln(w)
-		}
-		head := g.Group + "  " + g.Harness
-		if len(g.Models) > 0 {
-			head += " (" + strings.Join(g.Models, ", ") + ")"
-		}
-		fmt.Fprintln(w, head)
-		line := fmt.Sprintf("  runs %d: %d complete", g.Runs, g.Pass.N)
-		if g.Incomplete > 0 {
-			line += fmt.Sprintf(", %d incomplete", g.Incomplete)
-		}
-		if g.Errors > 0 {
-			line += fmt.Sprintf(", %d couldn't run", g.Errors)
-		}
-		if len(g.Stopped) > 0 {
-			var rs []string
-			for k, n := range g.Stopped {
-				rs = append(rs, fmt.Sprintf("%s %d", k, n))
-			}
-			sort.Strings(rs)
-			line += " (" + strings.Join(rs, ", ") + ")"
-		}
-		fmt.Fprintln(w, line)
-		if groupHasTooFew(g) {
-			fmt.Fprintln(w, "  "+tooFewNote)
-		}
-		if g.CandidateRuns > 0 {
-			fmt.Fprintf(w, "  candidates: %d runs made with candidate inputs, not the live surface: %s\n", g.CandidateRuns, strings.Join(g.Candidates, ", "))
-		}
-		fmt.Fprintf(w, "  pass   %s\n", rateText(g.Pass))
-		if len(g.Wordings) > 1 {
-			for _, wr := range g.Wordings {
-				extra := ""
-				if wr.Incomplete > 0 {
-					extra = fmt.Sprintf("  (+%d incomplete)", wr.Incomplete)
-				}
-				fmt.Fprintf(w, "    wording %-14s %s%s\n", wr.Wording, rateText(wr.Pass), extra)
-			}
-		}
-		printAssertionRates(w, strings.ToLower(HeadingRequirements), g.Deciding)
-		printAssertionRates(w, strings.ToLower(HeadingChecks), g.Advising)
-		if len(g.Metrics) > 0 {
-			fmt.Fprintln(w, "  "+strings.ToLower(HeadingMetrics))
-			for _, m := range g.Metrics {
-				name := m.Name
-				if len(m.Group) > 0 {
-					name = "[" + strings.Join(m.Group, " / ") + "] " + name
-				}
-				fmt.Fprintf(w, "    %s: %s\n", name, metricText(m))
-			}
-		}
-		c := g.Cost
-		cl := fmt.Sprintf("  cost   $%.2f total (agent $%.2f, judge $%.2f), $%.2f per run", c.TotalUSD, c.AgentUSD, c.JudgeUSD, c.PerRun.Mean)
-		cl += unknownSpendSuffix(c.Unpriced, c.JudgeUnpriced, "judging")
-		if c.TokenRuns > 0 {
-			cl += fmt.Sprintf("; harness tokens %d input (%d cached), %d output (%d reasoning) over %d runs",
-				c.Tokens.Input, c.Tokens.Cached, c.Tokens.Output, c.Tokens.Reasoning, c.TokenRuns)
-		}
-		if u := c.JudgeUsage; u.Calls > 0 {
-			cl += fmt.Sprintf("; judge %d calls, %d input and %d output tokens", u.Calls, u.InputTokens, u.OutputTokens)
-		}
-		fmt.Fprintln(w, cl)
-	}
-	if len(rep.Picks) > 0 {
-		if len(rep.Groups) > 0 {
-			fmt.Fprintln(w)
-		}
-		printPicksDetail(w, rep.Picks)
-	}
-	if len(rep.Groups) == 0 && len(rep.Picks) == 0 {
-		fmt.Fprintln(w, "no runs found")
-	}
-}
-
-func printAssertionRates(w io.Writer, title string, as []assertionReport) {
-	if len(as) == 0 {
-		return
-	}
-	fmt.Fprintf(w, "  %s\n", title)
-	for _, a := range as {
-		group := ""
-		if len(a.Group) > 0 {
-			group = "[" + strings.Join(a.Group, " / ") + "] "
-		}
-		r := assertionRateText(a)
-		if a.Applied == 0 {
-			r = "never applied"
-		}
-		extra := ""
-		if a.Undecided > 0 {
-			extra = fmt.Sprintf(" (%d undecided)", a.Undecided)
-		}
-		desc := a.Description
-		if a.Name != "" {
-			desc = fmt.Sprintf("%q: %s", a.Name, desc)
-		}
-		fmt.Fprintf(w, "    %-34s %-7s %-6s %s%s%s\n", r, a.Kind, a.Source, group, desc, extra)
-	}
-}
-
-func metricText(m metricReport) string {
-	var s string
-	switch m.Type {
-	case "category":
-		var parts []string
-		for _, c := range m.Categories {
-			parts = append(parts, fmt.Sprintf("%s %d (%s)", c.Value, c.N, pct(c.Share)))
-		}
-		s = strings.Join(parts, ", ")
-	case "bool":
-		s = rateText(*m.Bool)
-	default:
-		n := m.Number
-		s = fmt.Sprintf("n %d  mean %s  median %s  min %s  max %s", n.N, num(n.Mean), num(n.Median), num(n.Min), num(n.Max))
-	}
-	if m.Missing > 0 {
-		s += fmt.Sprintf("; %d runs without a value", m.Missing)
-	}
-	return s
-}
-
-func num(x float64) string {
-	if x == math.Trunc(x) && math.Abs(x) < 1e15 {
-		return strconv.FormatFloat(x, 'f', 0, 64)
-	}
-	return strconv.FormatFloat(x, 'f', 2, 64)
 }
 
 // costText is a run's spend: the total, and the agent's and the judge's when it judged.
