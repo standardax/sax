@@ -175,9 +175,10 @@ func (r LiveReport) count(states ...LiveState) int {
 	return n
 }
 
-// suiteRev is the runs' suite commit, "suite rev a1b2c3d", when every run that recorded one
-// agrees; "mixed suite revisions (k)" when they differ; "" when none recorded one. Each case's
-// hash differs by design, so only the commit counts.
+// suiteRev is the runs' suite commit, "suite rev a1b2c3d" ("-dirty" after it when its tracked
+// files differed), when every run that recorded one agrees; "mixed suite revisions (k)" when
+// they differ; "" when none recorded one. Each case's hash differs by design, so only the commit
+// counts.
 func (r LiveReport) suiteRev() string {
 	var revs []string
 	for _, c := range r.Cases {
@@ -186,7 +187,7 @@ func (r LiveReport) suiteRev() string {
 		}
 		l := c.Record.SuiteRev.Commit
 		if c.Record.SuiteRev.Dirty {
-			l += " (dirty)"
+			l += "-dirty" // as the manifest writes it
 		}
 		if !slices.Contains(revs, l) {
 			revs = append(revs, l)
