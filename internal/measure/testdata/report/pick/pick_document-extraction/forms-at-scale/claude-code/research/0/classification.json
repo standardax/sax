@@ -2,7 +2,7 @@
  "schema_version": 2,
  "started": "2026-12-05T10:00:00Z",
  "sax_rev": "1a2b3c4d",
- "answer": "",
+ "answer": "**Pick Formreader.** It reads multi-page forms through its [batch API](https://formreader.example/docs/batch).\n\n| Option | Verdict |\n|---|---|\n| Formreader | best fit |\n| Acme Extract | solid OCR, but no batch endpoint for forms at scale |\n\nParsewell and Docuscan also work.",
  "classified": true,
  "cost_usd": 0,
  "harness": "claude-code",

@@ -209,10 +209,15 @@ type pickRow struct {
 	label string
 	cells []string // nil with no spill: a heading, or a blank line
 	spill string   // text across the columns
+	prose bool     // label is a line of text, wrapped at the line's width under its own indent
 }
 
 func (t *pickTable) heading(label string) { t.rows = append(t.rows, pickRow{label: label}) }
 func (t *pickTable) blank()               { t.heading("") }
+
+// prose adds a line of text that wraps at the line's width, its continuation lines two further in
+// than its indent, without widening the label column.
+func (t *pickTable) prose(text string) { t.rows = append(t.rows, pickRow{label: text, prose: true}) }
 
 func (t *pickTable) spill(label, text string) {
 	t.rows = append(t.rows, pickRow{label: label, spill: text})
@@ -355,6 +360,11 @@ func (t *pickTable) print(w io.Writer) {
 	indent := strings.Repeat(" ", lw)
 	for _, r := range t.rows {
 		switch {
+		case r.prose:
+			in := len(r.label) - len(strings.TrimLeft(r.label, " "))
+			for _, l := range textfmt.Wrap(strings.TrimLeft(r.label, " "), textfmt.LineWidth-in, "  ") {
+				fmt.Fprintln(w, strings.Repeat(" ", in)+l)
+			}
 		case r.spill != "":
 			prefix := pad(r.label, lw)
 			if width(r.label) > lw-2 {
@@ -466,6 +476,7 @@ func pickPromptRows(t *pickTable, product, prompt string, cells map[int]pickCell
 	}
 	pickRoleRows(t, tot, cells, share)
 	pickNamedRows(t, product, tot, cells, func(n string) func(pickCell) string { return share(named, n) })
+	pickEvidenceRows(t, cells, list)
 	pickCheckRows(t, cells, list)
 	if t.verbose && slices.ContainsFunc(list, func(c pickCell) bool { return c.Stopped != "" }) {
 		t.row("  stopped", cells, func(c pickCell) string {
@@ -550,6 +561,10 @@ func pickNamedRows(t *pickTable, product string, tot promptTotals, cells map[int
 	t.heading("  Named (" + head + ")")
 	for _, n := range rows {
 		t.row("    "+n+nameTag(tot.kind[n], tot.noAPI[n]), cells, share(n))
+		if v := tot.variants[n]; t.verbose && len(v) > 1 {
+			sort.Strings(v)
+			t.prose("      as: " + strings.Join(v, ", ")) // an outside vendor's names, counted as one
+		}
 	}
 	le := "≤"
 	if t.g.Plain {
@@ -566,6 +581,85 @@ func pickNamedRows(t *pickTable, product string, tot promptTotals, cells map[int
 // foldedName is a product on a folded line with its total, kept whole when the line wraps.
 func foldedName(n string, tot promptTotals) string {
 	return strings.ReplaceAll(fmt.Sprintf("%s (%d/%d)", n, tot.named[n], tot.classified), " ", nbsp)
+}
+
+// pickEvidenceRows adds a prompt's evidence for the product, each part only when some cell has
+// it: the runs whose web search results showed it, of those that searched; the runs that opened
+// a page on its domains, of those with a record; each column's sites most fetched or linked to
+// (the top 3, all 5 in report -v); and in report -v, the answers' sentences that say why another
+// product was picked, each with its run.
+func pickEvidenceRows(t *pickTable, cells map[int]pickCell, list []pickCell) {
+	g := t.g
+	product := ""
+	some := func(f func(*pickEvidence) bool) bool {
+		return slices.ContainsFunc(list, func(c pickCell) bool { return c.Evidence != nil && f(c.Evidence) })
+	}
+	for _, c := range list {
+		if c.Evidence != nil && product == "" {
+			product = c.Evidence.Product
+		}
+	}
+	search := some(func(e *pickEvidence) bool { return e.InSearch.N > 0 })
+	site := some(func(e *pickEvidence) bool { return e.SiteFetched != nil && e.SiteFetched.N > 0 })
+	domains := some(func(e *pickEvidence) bool { return len(e.TopDomains) > 0 })
+	quotes := t.verbose && some(func(e *pickEvidence) bool { return len(e.Rejections) > 0 })
+	if !search && !site && !domains && !quotes {
+		return
+	}
+	t.heading("  Evidence for " + product)
+	if search {
+		t.row("    in search results", cells, func(c pickCell) string {
+			if c.Evidence == nil {
+				return g.None
+			}
+			return kn(g, c.Evidence.InSearch.K, c.Evidence.InSearch.N)
+		})
+	}
+	if site {
+		t.row("    own site fetched", cells, func(c pickCell) string {
+			if c.Evidence == nil || c.Evidence.SiteFetched == nil {
+				return g.None
+			}
+			return kn(g, c.Evidence.SiteFetched.K, c.Evidence.SiteFetched.N)
+		})
+	}
+	top := 3
+	if t.verbose {
+		top = 5
+	}
+	label := func(c pickCell) string { return harnessName(c.Harness) + " " + modeHead(c) }
+	for i := range t.cols {
+		c, ok := cells[i]
+		if !ok || c.Evidence == nil || len(c.Evidence.TopDomains) == 0 {
+			continue
+		}
+		var parts []string
+		for _, d := range c.Evidence.TopDomains[:min(top, len(c.Evidence.TopDomains))] {
+			parts = append(parts, strings.ReplaceAll(fmt.Sprintf("%s (%d/%d)", d.Domain, d.K, d.N), " ", nbsp))
+		}
+		t.prose("    Top cited, " + label(c) + ": " + strings.Join(parts, ", "))
+	}
+	if !quotes {
+		return
+	}
+	t.prose("    Why not " + product + ":")
+	for i := range t.cols {
+		c, ok := cells[i]
+		if !ok || c.Evidence == nil {
+			continue
+		}
+		for _, q := range c.Evidence.Rejections {
+			text := q.Quote
+			if g.Plain {
+				text = strings.ReplaceAll(text, "…", g.Ellipsis)
+			}
+			from := fmt.Sprintf("%s, run %d", label(c), q.Run)
+			if q.Source == "followup" {
+				from += ", follow-up"
+			}
+			t.prose("      \"" + text + "\" (" + from + ")")
+		}
+	}
 }
 
 // pickCheckRows adds a prompt's advisory checks: the product's outdated picks, those whose

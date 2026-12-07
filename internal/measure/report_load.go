@@ -128,13 +128,21 @@ func loadRuns(dirs []string, labels map[string]map[string]string) ([]reportRun, 
 // it). Neither is read below a run folder. labels are the cases' labels by ID. Runs come in the
 // order a walk of the folders would find them.
 func loadRunsFrom(ctx context.Context, st store.Store, dirs []string, labels map[string]map[string]string) ([]reportRun, []pickRun, error) {
+	runs, picks, _, err := loadAllFrom(ctx, st, dirs, labels, false)
+	return runs, picks, err
+}
+
+// loadAllFrom is loadRunsFrom and, with web, what each agent pick run's record shows of the web,
+// by its Dir (the pick report's evidence).
+func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[string]map[string]string, web bool) ([]reportRun, []pickRun, map[string]*pickWeb, error) {
 	var runs []reportRun
 	var picks []pickRun
+	webs := map[string]*pickWeb{}
 	local := st.Name() == "local"
 	for _, root := range dirs {
 		files, err := st.RunFiles(ctx, root)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		has := map[string]map[string]bool{} // folder → the run files it holds
 		for _, f := range files {
@@ -169,42 +177,44 @@ func loadRunsFrom(ctx context.Context, st store.Store, dirs []string, labels map
 			if has[d]["classification.json"] {
 				b, err := st.ReadFile(ctx, d, "classification.json")
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				var pr pickRun
 				if err := verdict.CheckFile(filepath.Join(shown, "classification.json"), b, true); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				if err := json.Unmarshal(b, &pr); err != nil {
-					return nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "classification.json"), err)
+					return nil, nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "classification.json"), err)
 				}
 				pr.Dir = shown
 				if has[d]["record.json"] {
-					backfillFromRecord(&pr, func() ([]byte, error) { return st.ReadFile(ctx, d, "record.json") })
+					if w := backfillFromRecord(&pr, func() ([]byte, error) { return st.ReadFile(ctx, d, "record.json") }, web); w != nil {
+						webs[pr.Dir] = w
+					}
 				}
 				picks = append(picks, pr)
 				continue
 			}
 			b, err := st.ReadFile(ctx, d, "record.json")
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			var r rec.Record
 			if err := verdict.CheckFile(filepath.Join(shown, "record.json"), b, true); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			if err := json.Unmarshal(b, &r); err != nil {
-				return nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "record.json"), err)
+				return nil, nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "record.json"), err)
 			}
 			var v *verdict.Run
 			var verr error
 			if vb, err := st.ReadFile(ctx, d, "verdict.json"); err == nil {
 				var vr verdict.Run
 				if err := verdict.CheckFile(filepath.Join(shown, "verdict.json"), vb, true); err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				if err := json.Unmarshal(vb, &vr); err != nil {
-					return nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "verdict.json"), err)
+					return nil, nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "verdict.json"), err)
 				}
 				v = &vr
 			} else if errors.Is(err, store.ErrNotFound) {
@@ -224,7 +234,7 @@ func loadRunsFrom(ctx context.Context, st store.Store, dirs []string, labels map
 			runs = append(runs, rr)
 		}
 	}
-	return runs, picks, nil
+	return runs, picks, webs, nil
 }
 
 // walkLess orders slash paths as a walk of their folders finds them: component by component.

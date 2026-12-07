@@ -184,6 +184,44 @@ type PickCell struct {
 	// SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for
 	// runs from before sax recorded it. Left out when no run recorded one.
 	SaxRevs []string `json:"sax_revs,omitempty"`
+	// Evidence is what the cell's runs show of the product beyond its picks, from their saved
+	// records and answers; nil when the product isn't known.
+	Evidence *PickEvidence `json:"evidence,omitempty"`
+}
+
+// PickEvidence is what a cell's classified runs show of the product, from what they saved: no
+// run or model call makes it. Only the first turn's searches and fetches count (what the agent saw
+// before it picked); a run without a record.json (the memory baseline, an older run) counts in
+// neither InSearch's nor SiteFetched's runs.
+type PickEvidence struct {
+	Product string `json:"product"` // the product's listed name
+	// InSearch is the runs whose web search results showed the product (a result URL on its
+	// domains, or a result title naming it), of the runs that searched.
+	InSearch Proportion `json:"in_search"`
+	// SiteFetched is the runs that opened a page on the product's domains with the harness's fetch
+	// tool, of the runs with a record; nil when the product's domains aren't known.
+	SiteFetched *Proportion `json:"site_fetched,omitempty"`
+	// TopDomains are the sites the runs fetched or their answers linked to, most first: for each,
+	// the runs that did, of the classified runs. At most five.
+	TopDomains []DomainShare `json:"top_domains,omitempty"`
+	// Rejections are up to two sentences, from two runs, in which an answer that names the product
+	// but picks another says what it lacks: the answer's own words, found by matching, redacted.
+	Rejections []RejectionQuote `json:"rejections,omitempty"`
+}
+
+// DomainShare is the runs of a cell that fetched a site or linked to it.
+type DomainShare struct {
+	Domain string `json:"domain"` // the site: its host without www., cut to its last two labels (three under co.uk and the like)
+	Proportion
+}
+
+// RejectionQuote is one sentence from a run's answer (or its follow-up reply) naming the product
+// beside a word of contrast or shortfall ("but", "lacks", "only"…).
+type RejectionQuote struct {
+	Run    int    `json:"run"`    // the run's index in its cell: its folder's name
+	Source string `json:"source"` // "answer", or "followup" for the follow-up turn's reply
+	Quote  string `json:"quote"`  // at most 200 characters, cut with "…"
+	Dir    string `json:"-"`      // the run's folder, as read
 }
 
 // SkillShare is the runs of a cell that loaded a skill.
@@ -197,5 +235,9 @@ type PickShare struct {
 	Name        string `json:"name"`                    // the product's listed name; "(none)" for no pick
 	Kind        string `json:"kind"`                    // product, sibling, peer, outside, none
 	NoPublicAPI bool   `json:"no_public_api,omitempty"` // the study lists the product as having no public API
+	// Variants are the names an outside product's share pools, as the answers gave them
+	// ("Northwind", "Northwind AI Ops"): unlisted names one of which starts with the other's
+	// words count as one vendor. Left out for one name.
+	Variants []string `json:"variants,omitempty"`
 	Proportion
 }

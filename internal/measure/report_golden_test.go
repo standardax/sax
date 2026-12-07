@@ -64,7 +64,11 @@ func TestReportChecklistGolden(t *testing.T) {
 				dirs = []string{filepath.Join("testdata", "report", "mixed"), filepath.Join("testdata", "report", "webhook")}
 			}
 			var b bytes.Buffer
-			if err := RunReport(&b, Suite{}, dirs, tc.o); err != nil {
+			s := Suite{}
+			if tc.dir == "pick" {
+				s = pickFixtureSuite
+			}
+			if err := RunReport(&b, s, dirs, tc.o); err != nil {
 				t.Fatal(err)
 			}
 			golden(t, tc.name, b.String())
@@ -79,6 +83,12 @@ func TestReportChecklistGolden(t *testing.T) {
 		})
 	}
 }
+
+// pickFixtureSuite is the suite the pick fixture's runs were made with: its product's and peers'
+// domains, for the evidence rows.
+var pickFixtureSuite = Suite{Product: Product{Name: "Acme Extract", Domains: []string{"acme-extract.example"}},
+	Studies: []Study{{ID: "pick/document-extraction", Peers: []Peer{{Name: "Formreader", Domains: []string{"formreader.example"}},
+		{Name: "Docuscan", Domains: []string{"docuscan.example"}}}}}}
 
 // fix's checklist over a full fix.json: an invoice-extraction case on Claude Code whose candidate
 // is a pair of shims, with a record run's cassette misses, judged and code assertions, and metrics.

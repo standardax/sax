@@ -1080,6 +1080,11 @@ func TestVendorPagesOpenedCodex(t *testing.T) {
 	if got := vendorPagesOpened(&results.Record{Harness: rec.Harness{Name: "claude-code"}, Fetches: f}, []string{"crawlkit.example"}); len(got) != 0 {
 		t.Errorf("claude-code: %v", got)
 	}
+	// A domain with a path prefix, and a host written in capitals.
+	f = []rec.Fetch{{URL: "https://Example.org/crawlkit/docs", Status: 200}, {URL: "https://example.org/other", Status: 200}}
+	if got := vendorPagesOpened(&results.Record{Harness: rec.Harness{Name: "claude-code"}, Fetches: f}, []string{"example.org/crawlkit"}); len(got) != 1 {
+		t.Errorf("path prefix: %v", got)
+	}
 }
 
 // A peer marked ambiguous in vendor.json is Ambiguous in the pick study.

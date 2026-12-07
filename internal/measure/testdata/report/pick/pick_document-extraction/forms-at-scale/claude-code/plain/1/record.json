@@ -1,0 +1,15 @@
+{
+ "harness": {
+  "name": "claude-code",
+  "model": "claude-sonnet-5-5"
+ },
+ "started": "2026-12-05T10:00:00Z",
+ "sax_rev": "1a2b3c4d",
+ "turns": [
+  {
+   "name": "start"
+  }
+ ],
+ "searches": [],
+ "fetches": []
+}

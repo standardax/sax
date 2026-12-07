@@ -157,6 +157,8 @@ type PickConfig struct {
 	Product Product
 	Studies []Study // every study of the suite: all are checked, Study chooses which run
 	Budget  float64 // the suite's Budget
+	// KeyPatterns are the suite's Product.KeyPatterns: redacted from the cells' rejection quotes.
+	KeyPatterns []string
 
 	Agent    AgentRunFunc
 	Classify Classifier   // nil: JudgeProvider's text model, with JudgeModel and JudgeKeyEnv
@@ -168,6 +170,16 @@ type PickConfig struct {
 	History []string
 	// Cost refuses to start past a spending cap (CostCheck).
 	Cost CostCheck
+}
+
+// evidenceIn is what the cells' evidence reads: the suite's product, studies and KeyPatterns, and
+// the runs' webs.
+func (o PickConfig) evidenceIn(webs map[string]*pickWeb) pickEvidenceIn {
+	studies := map[string]Study{}
+	for _, st := range o.Studies {
+		studies[st.ID] = st
+	}
+	return pickEvidenceIn{product: o.Product, studies: studies, webs: webs, keys: compileKeys(o.KeyPatterns)}
 }
 
 // classification.json's and pick.json's types (runfiles').
@@ -212,22 +224,20 @@ func skillNames(sks []rec.Skill) []string {
 // backfillFromRecord fills what an agent run's classification.json lacks from its record.json
 // (read): its Skills when it lists none (one written before pick runs listed them), and when it
 // started and the sax it was made with (one written before it recorded them). A record that's
-// missing or doesn't read leaves them empty; a memory-baseline run has none.
-func backfillFromRecord(pr *pickRun, read func() ([]byte, error)) {
-	if pr.Mode == modeMemory || (len(pr.Skills) > 0 && !pr.Started.IsZero() && pr.SaxRev != "") {
-		return
+// missing or doesn't read leaves them empty; a memory-baseline run has none. With web, it reads
+// the record whatever the run lacks and returns what its first turn shows of the web (nil
+// without a record).
+func backfillFromRecord(pr *pickRun, read func() ([]byte, error), web bool) *pickWeb {
+	if pr.Mode == modeMemory || !web && len(pr.Skills) > 0 && !pr.Started.IsZero() && pr.SaxRev != "" {
+		return nil
 	}
 	b, err := read()
 	if err != nil {
-		return
+		return nil
 	}
-	var r struct {
-		Skills  []rec.Skill `json:"skills"`
-		Started time.Time   `json:"started"`
-		SaxRev  string      `json:"sax_rev"`
-	}
-	if json.Unmarshal(b, &r) != nil {
-		return
+	r := readPickRecord(b)
+	if r == nil {
+		return nil
 	}
 	if len(pr.Skills) == 0 {
 		pr.Skills = skillNames(r.Skills)
@@ -238,6 +248,14 @@ func backfillFromRecord(pr *pickRun, read func() ([]byte, error)) {
 	if pr.SaxRev == "" {
 		pr.SaxRev = r.SaxRev
 	}
+	if !web {
+		return nil
+	}
+	h := r.Harness.Name
+	if h == "" {
+		h = pr.Harness
+	}
+	return webOf(h, r.Searches, r.Fetches)
 }
 
 // ---- the memory baseline ----
@@ -520,7 +538,8 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	for _, st := range studies {
 		gate.caps["study:"+st.ID] = st.MaxUSD
 	}
-	var mu sync.Mutex // guards printing, saveFailures and the memory phase's models
+	var mu sync.Mutex             // guards printing, saveFailures and the memory phase's models
+	webs := map[string]*pickWeb{} // each agent run's first turn on the web, by its folder (guarded by mu)
 	saveFailures := 0
 	refusedMem := 0 // memory-baseline calls refused before they were made (no model, no price under a cap, over it)
 	notMade := 0    // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
@@ -643,6 +662,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 					pr.AgentUSD, _, _ = splitCost(r) // a pick run isn't judged: its spend is its agent's
 					pr.Skills = skillNames(r.Skills)
 					answerAndFollowup(&pr, r)
+					mu.Lock()
+					webs[dir] = webOfRecord(r, c.harness)
+					mu.Unlock()
 					if pr.Incomplete == "" && r.Incomplete != "" && strings.TrimSpace(pr.Answer) == "" {
 						pr.Incomplete = r.Incomplete
 					}
@@ -726,7 +748,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		all = append(all, c.runs...)
 		stopped[cellKey(c.st.ID, c.prompt.ID, c.harness, c.mode)] = c.stopped
 	}
-	out.Cells = aggregatePicks(all, o.Product.Name)
+	out.Cells = aggregatePicksWith(all, o.evidenceIn(webs))
 	for i := range out.Cells {
 		pc := &out.Cells[i]
 		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.Mode)]
