@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -402,7 +403,7 @@ func TestOfflineCopyBackOutsideTheTimeout(t *testing.T) {
 	script := `#!/bin/sh
 case "$1" in
 create) echo fakeid ;;
-start) sleep 1 ;;
+exec) sleep 1 ;;
 cp)
   if [ "$2" = - ] || { [ "$2" = -a ] && [ "$3" = - ]; }; then cat > /dev/null; exit 0; fi
   sleep 1; cat "` + out + `" ;;
@@ -428,6 +429,80 @@ exit 0
 		Timeout: 1500 * time.Millisecond, Mounts: []Mount{{Host: mk("o"), Container: "/out"}}})
 	if err != nil {
 		t.Fatalf("the copy back was cut by the command's timeout: %v", err)
+	}
+}
+
+// RunOffline reads cgroup v2 memory.events while the idle container still keeps its cgroup alive,
+// so OOM attribution doesn't depend on Docker's State.OOMKilled flag surviving teardown; falls back
+// to docker inspect when memory.events isn't available.
+func TestOfflineOOMDetection(t *testing.T) {
+	cases := []struct {
+		name      string
+		eventsOut string
+		eventsRC  int
+		inspect   string
+		wantOOM   bool
+	}{
+		{name: "cgroup v2 oom beats inspect false", eventsOut: "low 0\noom 1\noom_kill 1\n", inspect: "false", wantOOM: true},
+		{name: "plain exit 137 not flagged as oom", eventsOut: "low 0\noom 0\noom_kill 0\n", inspect: "true", wantOOM: false},
+		{name: "cgroup v1 fallback inspect true", eventsRC: 1, inspect: "true", wantOOM: true},
+		{name: "cgroup v1 fallback inspect false", eventsRC: 1, inspect: "false", wantOOM: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			evFile := filepath.Join(dir, "memory.events")
+			if err := os.WriteFile(evFile, []byte(tc.eventsOut), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			script := fmt.Sprintf(`#!/bin/sh
+case "$1" in
+create) echo fakeid ;;
+cp) cat > /dev/null ;;
+exec)
+  for a in "$@"; do
+    if [ "$a" = "/sys/fs/cgroup/memory.events" ]; then
+      if [ %d -ne 0 ]; then exit %d; fi
+      cat %q
+      exit 0
+    fi
+  done
+  exit 137 ;;
+inspect) echo %q ;;
+esac
+exit 0
+`, tc.eventsRC, tc.eventsRC, evFile, tc.inspect)
+			bin := filepath.Join(dir, "bin")
+			if err := os.MkdirAll(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			fakeDockerPath(t, bin)
+			mk := func(n string) string {
+				p := filepath.Join(dir, n)
+				if err := os.MkdirAll(p, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return p
+			}
+			res, err := RunOffline(context.Background(), OfflineSpec{
+				Image: "img", Workspace: mk("w"), Home: mk("h"),
+				Argv:      []string{"node", "-e", "boom"},
+				Resources: Resources{Memory: 64 << 20},
+			})
+			if err != nil {
+				t.Fatalf("RunOffline: %v", err)
+			}
+			if res.ExitCode != 137 {
+				t.Fatalf("ExitCode = %d, want 137", res.ExitCode)
+			}
+			gotOOM := strings.Contains(string(res.Stderr), "ran out of memory (its limit is 64 MiB")
+			if gotOOM != tc.wantOOM {
+				t.Fatalf("OOM message = %v, want %v (stderr: %q)", gotOOM, tc.wantOOM, res.Stderr)
+			}
+		})
 	}
 }
 
