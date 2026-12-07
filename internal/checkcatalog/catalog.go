@@ -49,8 +49,8 @@ var Stages = []string{StageGate, StageFind, StageChoose, StageSignUp, StageConne
 // docs/check/standards.md).
 const AgentReady = "agentready"
 
-// Standards are the outside standards a Ref may name, each with the form of its IDs.
-var Standards = map[string]*regexp.Regexp{
+// standards are the outside standards a Ref may name, each with the form of its IDs.
+var standards = map[string]*regexp.Regexp{
 	AgentReady: regexp.MustCompile(`^AR-(FIND|READ|ACT)-[0-9]{2}$`),
 }
 
@@ -58,6 +58,12 @@ var Standards = map[string]*regexp.Regexp{
 type Ref struct {
 	Standard string `json:"standard"`
 	ID       string `json:"id"`
+}
+
+// Valid is whether r names a standard sax knows, with an ID of that standard's form.
+func (r Ref) Valid() bool {
+	re, ok := standards[r.Standard]
+	return ok && re.MatchString(r.ID)
 }
 
 // Check is one check sax-check reports.
