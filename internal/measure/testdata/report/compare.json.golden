@@ -1,0 +1,130 @@
+{
+  "schema_version": 2,
+  "base": "testdata/report/loop/base",
+  "candidate": "testdata/report/loop/cand",
+  "groups": [
+    {
+      "group": "use/quote",
+      "harness": "claude-code",
+      "changes": [
+        {
+          "kind": "passed",
+          "description": "the run passed",
+          "base": {
+            "k": 0,
+            "n": 3,
+            "rate": 0,
+            "lo": 0,
+            "hi": 0.5614970317550454,
+            "too_few": true
+          },
+          "candidate": {
+            "k": 2,
+            "n": 3,
+            "rate": 0.6666666666666666,
+            "lo": 0.2076596008020477,
+            "hi": 0.9385080552796037,
+            "too_few": true
+          },
+          "delta": {
+            "estimate": 0.6666666666666666,
+            "lo": -0.05856874558467473,
+            "hi": 0.9385080552796037
+          },
+          "direction": "up"
+        },
+        {
+          "id": "21bbc08554ed",
+          "kind": "require",
+          "description": "a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx, happened",
+          "group": [
+            "created"
+          ],
+          "role": "decides",
+          "base": {
+            "k": 2,
+            "n": 3,
+            "rate": 0.6666666666666666,
+            "lo": 0.2076596008020477,
+            "hi": 0.9385080552796037,
+            "too_few": true
+          },
+          "candidate": {
+            "k": 3,
+            "n": 3,
+            "rate": 1,
+            "lo": 0.4385029682449546,
+            "hi": 1,
+            "too_few": true
+          },
+          "delta": {
+            "estimate": 0.33333333333333337,
+            "lo": -0.2905069164363784,
+            "hi": 0.7923403991979523
+          },
+          "direction": "up"
+        },
+        {
+          "id": "0fd08a74cd3d",
+          "kind": "never",
+          "description": "a request blocked by a guard happened",
+          "group": [
+            "safe"
+          ],
+          "role": "decides",
+          "base": {
+            "k": 2,
+            "n": 3,
+            "rate": 0.6666666666666666,
+            "lo": 0.2076596008020477,
+            "hi": 0.9385080552796037,
+            "too_few": true
+          },
+          "candidate": {
+            "k": 3,
+            "n": 3,
+            "rate": 1,
+            "lo": 0.4385029682449546,
+            "hi": 1,
+            "too_few": true
+          },
+          "delta": {
+            "estimate": 0.33333333333333337,
+            "lo": -0.2905069164363784,
+            "hi": 0.7923403991979523
+          },
+          "direction": "up"
+        },
+        {
+          "id": "fa3c81a2e51a",
+          "kind": "require",
+          "description": "The reply gives the quote's total and its shipping level.",
+          "role": "decides",
+          "base": {
+            "k": 0,
+            "n": 1,
+            "rate": 0,
+            "lo": 0,
+            "hi": 0.7934506856227626,
+            "too_few": true
+          },
+          "candidate": {
+            "k": 2,
+            "n": 3,
+            "rate": 0.6666666666666666,
+            "lo": 0.2076596008020477,
+            "hi": 0.9385080552796037,
+            "too_few": true
+          },
+          "delta": {
+            "estimate": 0.6666666666666666,
+            "lo": -0.24998565402470574,
+            "hi": 0.9385080552796037
+          },
+          "direction": "up"
+        }
+      ]
+    }
+  ],
+  "note": "The intervals are Newcombe-Wilson 95% intervals for the difference of independent runs; for a candidate's effect measured on paired runs with a stopping rule, use fix."
+}

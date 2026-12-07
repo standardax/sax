@@ -1,0 +1,318 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/standardax/sax/internal/proxy"
+)
+
+// VendorBudgetStop is rec.Record.Stopped for a run the cross-run vendor budget stopped (the
+// case's CaseVendorUSD or the suite's VendorBudget, Spec.VendorLeft): incomplete, not failed.
+const VendorBudgetStop = "vendor budget"
+
+// vendorCap is the proxy's cap on the run's vendor spend (the agent's alone when grading has its
+// own, gradeCap): the case's VendorUSD, or what's left of the cross-run vendor budgets
+// (VendorLeft, less grading's cap) when that's less. 0 means no cap.
+func (r *run) vendorCap() float64 {
+	c := r.spec.VendorUSD
+	if left := r.agentLeft(); r.spec.VendorLeftSet && (c <= 0 || left < c) {
+		c = left
+		if c <= 0 {
+			c = 1e-12 // nothing left: every charged request is refused
+		}
+	}
+	return c
+}
+
+// agentLeft is what's left of the cross-run budgets for the agent: VendorLeft less what's held
+// for grading, so the two caps together never pass it.
+func (r *run) agentLeft() float64 { return r.spec.VendorLeft - r.gradeCap() }
+
+// gradeCap is grading's own cap on its vendor spend (Spec.GradeVendorUSD), or what's left of the
+// cross-run budgets when that's less; 0 when grading shares vendorCap (no GradeVendorUSD, or no
+// Grade to spend it).
+func (r *run) gradeCap() float64 {
+	g := r.spec.GradeVendorUSD
+	if g <= 0 || r.hooks.Grade == nil || len(r.spec.Charges) == 0 {
+		return 0
+	}
+	if r.spec.VendorLeftSet && r.spec.VendorLeft < g {
+		g = r.spec.VendorLeft
+		if g <= 0 {
+			g = 1e-12 // nothing left: every charged request is refused
+		}
+	}
+	return g
+}
+
+// budgetBinds reports whether the cross-run budget, not the case's own VendorUSD, is the
+// (agent's) cap.
+func (r *run) budgetBinds() bool {
+	return r.spec.VendorLeftSet && (r.spec.VendorUSD <= 0 || r.agentLeft() < r.spec.VendorUSD)
+}
+
+// gradeBudgetBinds reports whether the cross-run budget, not GradeVendorUSD, is grading's own cap.
+func (r *run) gradeBudgetBinds() bool {
+	return r.gradeCap() > 0 && r.spec.VendorLeftSet && r.spec.VendorLeft < r.spec.GradeVendorUSD
+}
+
+// sidecarLeftRunning, when grading has its own allowance (gradeCap), makes the run incomplete
+// over a sidecar of the agent's (the browser, a local MCP server) still acting after the session:
+// Grade then doesn't run, and so grading's allowance isn't opened while it may still spend. The
+// proxy keeps a sidecar's charges on the agent's count anyway (proxy.spending.charge); this keeps
+// grading from being judged beside traffic of the agent's still going on. Without an allowance of
+// grading's own, the note stands alone, as before.
+func (r *run) sidecarLeftRunning(why string) {
+	if r.gradeCap() > 0 && r.rec.Incomplete == "" {
+		r.rec.Incomplete = "grading has its own vendor allowance, and an agent's sidecar may still act: " + why
+	}
+}
+
+// beginGrading, when grading has its own allowance (gradeCap), tells the proxy grading has begun
+// (proxy.HostSpend.Grading in its host spend file): its charges from now on are grading's. The
+// agent's processes are stopped by then. Failing, the run is incomplete and Grade doesn't run,
+// since its charges would be counted against the agent's cap.
+func (r *run) beginGrading() {
+	if r.gradeCap() <= 0 || r.sb == nil || r.rec.Incomplete != "" {
+		return
+	}
+	b, _ := json.Marshal(proxy.HostSpend{Grading: true})
+	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
+	defer cancel()
+	if err := r.sb.WriteHostSpend(ctx, b); err != nil {
+		r.rec.Incomplete = "grading's own vendor allowance couldn't be set up: " + err.Error()
+	}
+}
+
+// proxySpend reads the proxy's count of the run's vendor spend.
+func (r *run) proxySpend() (proxy.Spend, error) {
+	var s proxy.Spend
+	if r.sb == nil {
+		return s, fmt.Errorf("no sandbox")
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
+	defer cancel()
+	b, err := r.sb.ReadProxyFile(ctx, proxy.SpendFile)
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	return s, err
+}
+
+// checkVendor, after each turn, stops the run once the proxy has refused a request at the
+// cross-run vendor budget: what's left of it is spent.
+func (r *run) checkVendor() {
+	if len(r.spec.Charges) == 0 || !r.budgetBinds() || r.rec.Stopped != "" {
+		return
+	}
+	if s, err := r.proxySpend(); err == nil && s.Blocked > 0 {
+		r.stopVendor(s.USD)
+	}
+}
+
+func (r *run) stopVendor(spent float64) {
+	r.stopWith(VendorBudgetStop, fmt.Sprintf("vendor budget: the run spent $%.4f on the product and was refused more: the $%.4f left of the vendor budget across runs is spent",
+		spent, r.spec.VendorLeft))
+}
+
+// gradeMeter is Grader.Client's meter: the declared charges, under the run's cap (grading's own,
+// gradeCap, when it has one), which it shares with the proxy (proxy.Meter.SharedWith): before each
+// charge it tells the proxy what it holds and how many responses it couldn't count
+// (proxy.HostSpend.Uncounted), and reads what the proxy has spent (grading's count, with its own
+// cap), so the two together never pass the cap and an uncounted response closes it for both
+// (Instance.WriteHostSpend). nil without charges.
+func (r *run) gradeMeter() *proxy.Meter {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.meter != nil || len(r.spec.Charges) == 0 {
+		return r.meter
+	}
+	own := r.gradeCap() > 0
+	c := r.vendorCap()
+	if own {
+		c = r.gradeCap()
+	}
+	r.meter = proxy.NewMeter(r.spec.Charges, c)
+	if c > 0 {
+		post := func(h proxy.HostSpend) error {
+			if r.sb == nil {
+				return fmt.Errorf("no sandbox shares the vendor cap with its proxy")
+			}
+			h.Grading = own // the file keeps saying grading has begun (beginGrading)
+			b, _ := json.Marshal(h)
+			ctx, cancel := context.WithTimeout(r.detached(), time.Minute)
+			defer cancel()
+			return r.sb.WriteHostSpend(ctx, b)
+		}
+		read := r.proxySpend
+		if own {
+			read = func() (proxy.Spend, error) {
+				s, err := r.proxySpend()
+				if err == nil && s.Grade == nil {
+					err = fmt.Errorf("the proxy's count has no grading count")
+				}
+				if err != nil {
+					return proxy.Spend{}, err
+				}
+				return *s.Grade, nil
+			}
+		}
+		r.meter.SharedWith(read, post)
+	}
+	return r.meter
+}
+
+// gradeClient is Grader.Client's round tripper: the credential's swap, with the run's charges
+// counted (gradeMeter).
+func (r *run) gradeClient(name string) (http.RoundTripper, error) {
+	rt, err := r.client(name)
+	if err != nil {
+		return nil, err
+	}
+	if st, ok := rt.(*proxy.SwapTransport); ok {
+		st.Meter = r.gradeMeter()
+	}
+	return rt, nil
+}
+
+// vendorSettled, once the sandbox has stopped, reads the proxy's count once more: a request in
+// flight when vendorSpend read it (an agent's, a harness's) may have been charged as the proxy
+// stopped. What it adds goes in the record and the notes.
+func (r *run) vendorSettled() {
+	if r.vendorRead == nil || r.sb == nil {
+		return
+	}
+	before := *r.vendorRead
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	b, err := r.sb.ReadProxyFile(ctx, proxy.SpendFile)
+	var s proxy.Spend
+	if err == nil {
+		err = json.Unmarshal(b, &s)
+	}
+	if err != nil {
+		// What settled as the proxy stopped is unknown: the spend is, and the run can't be whole
+		// (guards-and-spending.md: an unreadable count).
+		r.notes = append(r.notes, "vendor spend: the proxy's final count couldn't be read: "+err.Error())
+		r.rec.VendorUncounted++
+		if r.rec.Incomplete == "" {
+			r.rec.Incomplete = "the run's final vendor spend couldn't be read: " + err.Error()
+		}
+		return
+	}
+	// Each count diffed apart (spend.json's grade count, with GradeVendorUSD): the agent's
+	// requests may settle late too (Grade didn't run, or one was in flight as it began).
+	gs, gb := gradeOf(s), gradeOf(before)
+	agentUSD, gradeUSD := max(s.USD-before.USD, 0), max(gs.USD-gb.USD, 0)
+	more := max(s.Uncounted-before.Uncounted, 0) + max(gs.Uncounted-gb.Uncounted, 0)
+	if agentUSD+gradeUSD <= 1e-12 && more == 0 {
+		return
+	}
+	r.rec.VendorUSD += agentUSD + gradeUSD
+	r.rec.GradeVendorUSD += gradeUSD
+	r.rec.VendorUncounted += more
+	r.notes = append(r.notes, fmt.Sprintf("vendor spend: $%.4f more (%d uncounted) settled after Grade, as the proxy stopped",
+		agentUSD+gradeUSD, more))
+	r.vendorRead = &s
+}
+
+// gradeOf is the proxy's count of grading's spend: none with one cap for both.
+func gradeOf(s proxy.Spend) proxy.Spend {
+	if s.Grade == nil {
+		return proxy.Spend{}
+	}
+	return *s.Grade
+}
+
+// vendorSpend, once Grade is done and before the sandbox goes, records what the run spent on the
+// product (the proxy's count, Grade's commands included, and Grader.Client's) as
+// rec.Record.VendorUSD and notes it, with what was refused at the cap; a refusal at the
+// cross-run budget stops the run. Nothing without charges.
+func (r *run) vendorSpend() {
+	if len(r.spec.Charges) == 0 || r.sb == nil {
+		return
+	}
+	var m proxy.Spend
+	r.mu.Lock()
+	if r.meter != nil {
+		m = r.meter.Spend()
+	}
+	r.mu.Unlock()
+	s, err := r.proxySpend()
+	if err != nil {
+		// Unknown, not free: counted as an uncounted response, so the budgets across runs stop
+		// (as for any spend that can't be counted), and the run isn't judged on it.
+		r.rec.VendorUSD = m.USD
+		r.rec.VendorUncounted = m.Uncounted + 1
+		if r.gradeCap() > 0 {
+			r.rec.GradeVendorUSD = m.USD
+		}
+		r.notes = append(r.notes, "vendor spend: the proxy's count couldn't be read, so the run's spend is unknown: "+err.Error())
+		if r.rec.Incomplete == "" {
+			r.rec.Incomplete = "the run's vendor spend couldn't be read: " + err.Error()
+		}
+		return
+	}
+	r.vendorRead = &s
+	if r.gradeCap() > 0 {
+		r.vendorSpendApart(s, m)
+		return
+	}
+	r.rec.VendorUSD = s.USD + m.USD
+	r.rec.VendorUncounted = s.Uncounted + m.Uncounted
+	n := fmt.Sprintf("vendor spend: $%.4f counted from the declared charges over %d requests", r.rec.VendorUSD, s.Charged+m.Charged)
+	if m.Charged > 0 {
+		n += fmt.Sprintf(" (%d of them Grader.Client's)", m.Charged)
+	}
+	if c := r.vendorCap(); c > 1e-9 {
+		n += fmt.Sprintf(" (cap $%.2f)", c)
+	}
+	if b := s.Blocked + m.Blocked; b > 0 {
+		n += fmt.Sprintf("; %d refused at the cap", b)
+	}
+	if u := s.Uncounted + m.Uncounted; u > 0 {
+		n += fmt.Sprintf("; %d responses priced by their content couldn't be counted", u)
+	}
+	r.notes = append(r.notes, n)
+	if s.Blocked+m.Blocked > 0 && r.budgetBinds() {
+		r.stopVendor(r.rec.VendorUSD)
+	}
+}
+
+// vendorSpendApart is vendorSpend when grading has its own allowance: the proxy's agent's count
+// (s), and grading's (its grade count, and the meter's m), each with its cap and refusals; a
+// refusal stops the run only in a count whose cap the cross-run budget set.
+func (r *run) vendorSpendApart(s, m proxy.Spend) {
+	g := gradeOf(s)
+	grading := g.USD + m.USD
+	r.rec.VendorUSD = s.USD + grading
+	r.rec.GradeVendorUSD = grading
+	r.rec.VendorUncounted = s.Uncounted + g.Uncounted + m.Uncounted
+	side := func(who string, usd float64, cap float64, own string) string {
+		n := fmt.Sprintf("%s $%.4f", who, usd)
+		if cap > 1e-9 {
+			n += fmt.Sprintf(" (%scap $%.2f)", own, cap)
+		}
+		return n
+	}
+	n := fmt.Sprintf("vendor spend: $%.4f counted from the declared charges over %d requests: %s, %s",
+		r.rec.VendorUSD, s.Charged+g.Charged+m.Charged,
+		side("the agent's", s.USD, r.vendorCap(), ""), side("grading's", grading, r.gradeCap(), "its own "))
+	if m.Charged > 0 {
+		n += fmt.Sprintf(" (%d of grading's requests Grader.Client's)", m.Charged)
+	}
+	if s.Blocked > 0 || g.Blocked+m.Blocked > 0 {
+		n += fmt.Sprintf("; refused at the cap: %d of the agent's, %d of grading's", s.Blocked, g.Blocked+m.Blocked)
+	}
+	if u := r.rec.VendorUncounted; u > 0 {
+		n += fmt.Sprintf("; %d responses priced by their content couldn't be counted", u)
+	}
+	r.notes = append(r.notes, n)
+	if s.Blocked > 0 && r.budgetBinds() || g.Blocked+m.Blocked > 0 && r.gradeBudgetBinds() {
+		r.stopVendor(r.rec.VendorUSD)
+	}
+}

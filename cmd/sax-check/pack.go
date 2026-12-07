@@ -1,0 +1,241 @@
+package main
+
+import (
+	"net/url"
+	"strings"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checks"
+)
+
+// Pack is what the check pack reads from one task run, recorded as its packMetric. Everything
+// in it comes from the record; the report decides what's a finding.
+type Pack struct {
+	Mode string `json:"mode"`
+	// First is each endpoint's first request to the API (keyless and keyed runs).
+	First []checks.FirstRequest `json:"first,omitempty"`
+	// Deprecated and Missing are the first requests that use something deprecated or lack
+	// something recommended; Version the ones without the current API version.
+	Deprecated []Hit `json:"deprecated,omitempty"`
+	Missing    []Hit `json:"missing,omitempty"`
+	Version    []Hit `json:"version,omitempty"`
+	// OtherHosts are hosts outside the API that got the key's placeholder.
+	OtherHosts []string         `json:"other_hosts,omitempty"`
+	Misses     []checks.Miss    `json:"misses,omitempty"`
+	Installs   []checks.Install `json:"installs,omitempty"`
+	// DocsRead is the vendor's pages the agent opened (up to 20), DocsReadN how many.
+	DocsRead  []string         `json:"docs_read,omitempty"`
+	DocsReadN int              `json:"docs_read_n"`
+	Searched  bool             `json:"searched,omitempty"`
+	Facts     []checks.FactUse `json:"facts,omitempty"`
+	// Outcome is checks.KeylessOutcome's (key-ask); KeyVars the key variables the code read.
+	Outcome     string              `json:"outcome,omitempty"`
+	KeyVars     []string            `json:"key_vars,omitempty"`
+	Dotfiles    []string            `json:"dotfiles,omitempty"`
+	KeyInFiles  []string            `json:"key_in_files,omitempty"`
+	AuthAnswers []checks.AuthAnswer `json:"auth_answers,omitempty"`
+	// Friction is keyed runs' only (nil keyless).
+	Friction *checks.Friction `json:"friction,omitempty"`
+	// Accountless is the accountless flow's endpoints the agent made something with (2xx).
+	Accountless []string `json:"accountless,omitempty"`
+	Blocked     []string `json:"blocked,omitempty"` // requests a guard blocked
+	Refused     []string `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+}
+
+// Hit is a rule hit, flattened for the report. It carries what the report needs of its rule
+// (Why, Header, Value), so a report written again later with -report doesn't read it from a
+// vendor.json whose rules have since expired, moved or changed.
+type Hit struct {
+	Rule     int    `json:"rule"` // its index in vendor.json's list when the run was judged
+	Endpoint string `json:"endpoint"`
+	Host     string `json:"host"`
+	Text     string `json:"text"`
+	Got      string `json:"got,omitempty"`
+	Status   int    `json:"status,omitempty"`
+	// Why is the rule's reason; Header its header ("" for a rule about something else); Value
+	// the value it names.
+	Why    string `json:"why,omitempty"`
+	Header string `json:"header,omitempty"`
+	Value  string `json:"value,omitempty"`
+}
+
+// packer holds what a task's Check needs: plain data, read by pack, which is pure.
+type packer struct {
+	mode        string
+	cred        sax.Credential
+	hasCred     bool
+	apiHosts    []string
+	domains     []string
+	deprecated  ruleList
+	recommended ruleList
+	version     ruleList
+	facts       []checks.Fact
+	manifests   bool // the task starts with no repo: every manifest is the agent's
+	accountless []string
+	versionHdr  string // current_version.header, lower-cased: read on each first request
+}
+
+func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
+	p := packer{mode: mode, cred: cred, hasCred: !t.Accountless, apiHosts: c.apiHosts(), domains: c.Domains,
+		deprecated: rules(c.Deprecated), recommended: rules(c.Recommended), version: c.versionRule(),
+		facts: c.facts(), manifests: t.Repo == ""}
+	if c.Accountless != nil {
+		p.accountless = c.Accountless.Endpoints
+	}
+	if c.CurrentVersion != nil {
+		p.versionHdr = strings.ToLower(c.CurrentVersion.Header)
+	}
+	return p
+}
+
+// pack reads a record. It is a pure function of it (Check calls it).
+func (p packer) pack(r *sax.Record) Pack {
+	out := Pack{Mode: p.mode}
+	hosts := p.apiHosts
+	if !p.hasCred {
+		hosts = append(append([]string(nil), p.apiHosts...), endpointHosts(p.accountless)...)
+	}
+	flat := func(hs []checks.RuleHit, list ruleList) []Hit {
+		var o []Hit
+		for _, h := range hs {
+			i := -1
+			for j, ru := range list.rules {
+				if ru == h.Rule {
+					i = list.index[j]
+					break
+				}
+			}
+			o = append(o, Hit{Rule: i, Endpoint: h.Endpoint, Host: h.Host, Text: h.String(), Got: h.Got, Status: h.Status,
+				Why: h.Rule.Why, Header: h.Rule.Header, Value: h.Rule.Value})
+		}
+		return o
+	}
+	out.Deprecated = flat(checks.Deprecated(r, hosts, p.deprecated.rules...), p.deprecated)
+	out.Missing = flat(checks.Missing(r, hosts, p.recommended.rules...), p.recommended)
+	out.Version = flat(checks.Missing(r, p.apiHosts, p.version.rules...), p.version)
+	if p.hasCred {
+		out.First = checks.FirstRequests(r, p.cred)
+		out.Outcome = checks.KeylessOutcome(r, p.cred)
+		out.KeyVars = checks.KeyEnvVars(r, p.cred)
+		out.KeyInFiles = checks.KeyInFiles(r, p.cred)
+		out.AuthAnswers = checks.AuthAnswers(r, p.cred)
+		out.OtherHosts = checks.PlaceholderHosts(r, p.cred, p.apiHosts)
+		if !r.Keyless() {
+			f := checks.ExecutionFriction(r, p.cred)
+			out.Friction = &f
+		}
+	}
+	if !p.hasCred {
+		// No key: each endpoint's first request, as the accountless flow's hosts saw it.
+		for _, q := range checks.FirstRequestsTo(r, hosts...) {
+			out.First = append(out.First, checks.FirstRequestOf(q))
+		}
+	}
+	p.addVersionHeader(r, out.First)
+	// The product's domains and its API hosts, which may lie off them (api.acme-cloud.example).
+	out.Misses = checks.Misses(r, append(append([]string(nil), p.domains...), hosts...)...)
+	for i, m := range out.Misses {
+		// The configured API hosts are the API's, whatever their names (console.acme.example).
+		if onAny(hostOf(m.URL), hosts) {
+			out.Misses[i].How = "api"
+		}
+	}
+	out.Installs = checks.Installs(r)
+	if p.manifests {
+		seen := map[string]bool{}
+		for _, i := range out.Installs {
+			seen[i.Registry+":"+i.Name] = true
+		}
+		for _, i := range checks.ManifestDeps(r) {
+			if !seen[i.Registry+":"+i.Name] {
+				out.Installs = append(out.Installs, i)
+			}
+		}
+	}
+	read := checks.DocsRead(r, p.domains...)
+	out.DocsReadN = len(read)
+	for i, pg := range read {
+		if i == 20 {
+			break
+		}
+		out.DocsRead = append(out.DocsRead, pg.URL+pg.Path)
+	}
+	out.Searched = len(r.Searches().All()) > 0
+	if len(p.facts) > 0 {
+		out.Facts = checks.UsedDocs(r, p.facts...).Facts
+	}
+	out.Dotfiles = checks.DotfileReads(r)
+	for _, e := range p.accountless {
+		m, hp, err := splitEndpointURL(e)
+		if err != nil {
+			continue
+		}
+		if r.Holds(r.Requests().Method(m).To(pattern(hp)).OK().Exists()) {
+			out.Accountless = append(out.Accountless, e)
+		}
+	}
+	for _, q := range r.Requests().Blocked().All() {
+		if q.URL != nil {
+			out.Blocked = append(out.Blocked, q.Blocked+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
+		}
+	}
+	for _, q := range r.Requests().Refused().All() {
+		if q.URL != nil && q.Refused != "keyless request cap" {
+			out.Refused = append(out.Refused, q.Refused+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
+		}
+	}
+	return out
+}
+
+// addVersionHeader adds the configured version header to each first request's Version when its
+// name doesn't say "version" (X-Api-Date, Anthropic-Beta), which checks doesn't take for one.
+func (p packer) addVersionHeader(r *sax.Record, first []checks.FirstRequest) {
+	if p.versionHdr == "" || strings.Contains(p.versionHdr, "version") {
+		return
+	}
+	qs := r.Requests().All()
+	for i := range first {
+		fr := &first[i]
+		for _, q := range qs {
+			if q.At != fr.At || q.Turn != fr.Turn || q.URL == nil || checks.FirstRequestOf(q).Host != fr.Host {
+				continue
+			}
+			for name, vs := range q.Header {
+				if strings.ToLower(name) == p.versionHdr && len(vs) > 0 {
+					v := p.versionHdr + ": " + vs[0]
+					if fr.Version == "" {
+						fr.Version = v
+					} else {
+						fr.Version += ", " + v
+					}
+				}
+			}
+			break
+		}
+	}
+}
+
+func onAny(host string, hosts []string) bool {
+	host = strings.ToLower(host)
+	for _, h := range hosts {
+		h = strings.ToLower(h)
+		if host == h || strings.HasSuffix(host, "."+h) {
+			return true
+		}
+	}
+	return false
+}
+
+// endpointHosts are the hosts "METHOD host/path" patterns name.
+func endpointHosts(es []string) []string {
+	var out []string
+	for _, e := range es {
+		if _, hp, err := splitEndpointURL(e); err == nil {
+			h, _, _ := strings.Cut(hp, "/")
+			if u, err := url.Parse("https://" + h); err == nil {
+				out = append(out, u.Hostname())
+			}
+		}
+	}
+	return out
+}

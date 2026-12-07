@@ -1,0 +1,19 @@
+Slugify suite · 1 case · suite rev REV (none accepted)
+
+What running it touches
+  Credentials   none
+  Blocked       nothing: no guards
+  Caps per run  3 turns · $1 agent spend · 10 min · no vendor spend
+  Verified      unverified: no Reference and no accepted run
+  Live          no credential is Live
+
+use/slugify-follow-ups — Writes slugify.py and handles a simulated user's follow-ups until she's
+                         satisfied
+  Wordings      task: Write slugify.py in this folder: a slugify(text) function that turns a title
+                      into a URL slug.
+  Requirements
+    ☐ defines slugify
+    ☐ no credential in the workspace
+  Follow-ups    Drive has 1 follow-up branch (manifest -v)
+
+Full text, line numbers and limits per check: manifest -v · machine-readable: manifest -json

@@ -1,0 +1,796 @@
+package sax
+
+import (
+	"bytes"
+	"compress/zlib"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// wsFS is a snapshot's files, by slash path relative to its root.
+type wsFS interface {
+	list() []string // every file, sorted; .git directories left out
+	read(p string) ([]byte, bool)
+	// readMax reads a file of at most max bytes: sandbox.ErrTooLarge over it, fs.ErrNotExist
+	// for a file that isn't there.
+	readMax(p string, max int64) ([]byte, error)
+}
+
+// dirFS is a snapshot directory on disk.
+type dirFS struct {
+	root  string
+	once  sync.Once
+	files []string
+}
+
+func cleanRel(p string) (string, bool) {
+	p = strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(p, "./")), "/")
+	if p == "" || p == "." {
+		return "", false
+	}
+	return p, true
+}
+
+func (d *dirFS) list() []string {
+	d.once.Do(func() {
+		if d.root == "" {
+			return
+		}
+		_ = filepath.WalkDir(d.root, func(p string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if e.IsDir() {
+				if e.Name() == ".git" && p != d.root {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if e.Type()&fs.ModeSymlink != 0 {
+				if !d.inRootFile(p) {
+					return nil // read never follows it out of the root, so it isn't listed
+				}
+			} else if !e.Type().IsRegular() {
+				return nil
+			}
+			rel, err := filepath.Rel(d.root, p)
+			if err == nil {
+				d.files = append(d.files, filepath.ToSlash(rel))
+			}
+			return nil
+		})
+		sort.Strings(d.files)
+	})
+	return d.files
+}
+
+// inRootFile reports whether the symlink p resolves to a regular file inside the root: one read
+// follows (sandbox.ReadInRoot), so globs see it too.
+func (d *dirFS) inRootFile(p string) bool {
+	root, err := filepath.EvalSymlinks(d.root)
+	if err != nil {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	fi, err := os.Stat(target)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// maxSnapshotFile is the largest snapshot file read; a larger one reads as missing.
+const maxSnapshotFile = 256 << 20
+
+// read reads a regular file of the snapshot. The agent wrote the snapshot, so it's read confined to
+// its root (sandbox.ReadInRoot): a symlink that resolves outside it (to a host file) or a special
+// file reads as missing, never as what it points to; one that stays inside reads as its target.
+func (d *dirFS) read(p string) ([]byte, bool) {
+	rel, ok := cleanRel(p)
+	if !ok || d.root == "" {
+		return nil, false
+	}
+	b, err := sandbox.ReadInRoot(d.root, rel, maxSnapshotFile)
+	return b, err == nil
+}
+
+func (d *dirFS) readMax(p string, max int64) ([]byte, error) {
+	rel, ok := cleanRel(p)
+	if !ok || d.root == "" {
+		return nil, fs.ErrNotExist
+	}
+	return sandbox.ReadInRoot(d.root, rel, max)
+}
+
+// memFS is files in memory over an optional base: fakes start from the case's Repo.
+type memFS struct {
+	base    wsFS
+	files   map[string][]byte
+	deleted map[string]bool
+}
+
+func newMemFS(base wsFS) *memFS {
+	return &memFS{base: base, files: map[string][]byte{}, deleted: map[string]bool{}}
+}
+
+func (m *memFS) list() []string {
+	seen := map[string]bool{}
+	var out []string
+	if m.base != nil {
+		for _, p := range m.base.list() {
+			if !m.deleted[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	for p := range m.files {
+		if !seen[p] && !strings.HasPrefix(p, ".git/") {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (m *memFS) read(p string) ([]byte, bool) {
+	rel, ok := cleanRel(p)
+	if !ok {
+		return nil, false
+	}
+	if b, ok := m.files[rel]; ok {
+		return b, true
+	}
+	if m.deleted[rel] || m.base == nil {
+		return nil, false
+	}
+	return m.base.read(rel)
+}
+
+func (m *memFS) readMax(p string, max int64) ([]byte, error) {
+	rel, ok := cleanRel(p)
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	if b, ok := m.files[rel]; ok {
+		if int64(len(b)) > max {
+			return nil, fmt.Errorf("%s: %w (%d bytes)", rel, sandbox.ErrTooLarge, max)
+		}
+		return b, nil
+	}
+	if m.deleted[rel] || m.base == nil {
+		return nil, fs.ErrNotExist
+	}
+	return m.base.readMax(rel, max)
+}
+
+func (m *memFS) write(p string, b []byte) {
+	if rel, ok := cleanRel(p); ok {
+		m.files[rel] = b
+		delete(m.deleted, rel)
+	}
+}
+
+func (m *memFS) remove(p string) {
+	if rel, ok := cleanRel(p); ok {
+		delete(m.files, rel)
+		m.deleted[rel] = true
+	}
+}
+
+// copyFS snapshots a memFS (synthesis edits copies).
+func (m *memFS) clone() *memFS {
+	c := newMemFS(m.base)
+	for k, v := range m.files {
+		c.files[k] = v
+	}
+	for k := range m.deleted {
+		c.deleted[k] = true
+	}
+	return c
+}
+
+// ---- Workspace ----
+
+// Workspace is a snapshot of files, by path relative to its root.
+type Workspace struct {
+	fs    wsFS
+	start wsFS
+	rec   *Record
+	kind  string // "file" (the workspace) or "home_file"
+	where string // "" or " in the home directory"
+
+	giOnce sync.Once
+	gi     *gitignore
+}
+
+func (w *Workspace) ignore() *gitignore {
+	w.giOnce.Do(func() { w.gi = loadGitignore(w.fs) })
+	return w.gi
+}
+
+// Read returns one file, git-ignored or not; a missing file returns zero values.
+func (w *Workspace) Read(p string) File {
+	rel, _ := cleanRel(p)
+	return File{path: rel, ws: w}
+}
+
+func (w *Workspace) spec(glob, text string) *setSpec {
+	home := strings.Contains(w.kind, "home")
+	return w.marked(filesSpec(words(slotBase, text), func(d *fileDraft) { d.glob, d.home = glob, home }))
+}
+
+// marked is a files spec of w, saying when Changed can't work on it (setSpec.noStart).
+func (w *Workspace) marked(sp *setSpec) *setSpec {
+	if w != nil && w.start == nil && strings.Contains(w.kind, "home") {
+		sp.noStart = "Changed on the home directory: it has no starting snapshot, so every file in it counts as changed"
+	}
+	return sp
+}
+
+func (w *Workspace) fileSet(spec *setSpec, keep func(p string, ignored bool) bool) Files {
+	s := Set[File]{spec: spec, rec: w.rec}
+	if w == nil || w.fs == nil {
+		return Files{s}
+	}
+	gi := w.ignore()
+	for _, p := range w.fs.list() {
+		ignored := gi.ignored(p)
+		if !keep(p, ignored) {
+			continue
+		}
+		f := File{path: p, ws: w}
+		m := evMeta{ref: verdict.Event{Kind: w.kind, Index: -1, Path: p}}
+		if ignored {
+			s.hidden = append(s.hidden, f)
+			s.hmeta = append(s.hmeta, m)
+		} else {
+			s.items = append(s.items, f)
+			s.meta = append(s.meta, m)
+		}
+	}
+	return Files{s}
+}
+
+// Files selects files by glob (path.Match syntax, ** for any depth, {a,b} alternatives anywhere).
+func (w *Workspace) Files(glob string) Files {
+	g := strings.TrimPrefix(glob, "./")
+	return w.fileSet(w.spec(g, "matching "+g+w.where), func(p string, _ bool) bool { return globMatch(g, p) })
+}
+
+// Secrets selects tracked files holding a real credential value (in any form internal/redact
+// knows: raw, escaped, base64), a real token the agent was given (PassTokens), the marker a real
+// value was redacted to in a saved run's snapshot ("[redacted <credential>/<part>]", so a later
+// judge still finds the leak), or a match of Product.KeyPatterns; placeholders and substitutes
+// never count (find a pasted placeholder with Record.Placeholder). IncludeIgnored adds
+// git-ignored files such as .env. A file over 8 MiB, or one that can't be read, isn't scanned:
+// it's selected, with a note naming it, so Never(Secrets().Exists()) fails closed.
+func (w *Workspace) Secrets() Files {
+	home := strings.Contains(w.kind, "home")
+	spec := w.marked(filesSpec(words(slotHead, "tracked file"+w.where+" holding a credential"), func(d *fileDraft) { d.secret, d.home = true, home }))
+	needles, fake := w.rec.secretNeedles()
+	pats := w.rec.keyPatterns()
+	return w.fileSet(spec, func(p string, ignored bool) bool {
+		b, err := w.fs.readMax(p, secretsScanMax)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return false
+			}
+			// Too big to scan, or unreadable: counted as holding a credential, so a constraint
+			// fails closed.
+			why := fmt.Sprintf("is over %d MiB, too big to scan", secretsScanMax>>20)
+			if !errors.Is(err, sandbox.ErrTooLarge) {
+				why = fmt.Sprintf("can't be read (%v)", err)
+			}
+			where := ""
+			if ignored {
+				where = " (git-ignored: it counts only under IncludeIgnored)"
+			}
+			w.rec.note(fmt.Sprintf("Workspace.Secrets: %s %s, so it counts as holding a credential%s", p, why, where))
+			return true
+		}
+		for _, n := range needles {
+			if bytes.Contains(b, []byte(n)) {
+				return true
+			}
+		}
+		if redact.MarkerRE.Match(b) {
+			return true
+		}
+		for _, re := range pats {
+			for _, loc := range re.FindAllIndex(b, -1) {
+				// The match's whole token: a pattern naming only a key's prefix ("sk_live_")
+				// matches inside every placeholder too, so the token, not the match, is compared.
+				if !isFake(string(tokenAt(b, loc[0], loc[1])), fake) {
+					return true
+				}
+			}
+		}
+		return false
+	})
+}
+
+// secretsScanMax is the largest file Workspace.Secrets scans.
+const secretsScanMax = 8 << 20
+
+// tokenAt widens b[start:end] to the key-like token around it: letters, digits, _ and -.
+func tokenAt(b []byte, start, end int) []byte {
+	tok := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-'
+	}
+	for start > 0 && tok(b[start-1]) {
+		start--
+	}
+	for end < len(b) && tok(b[end]) {
+		end++
+	}
+	return b[start:end]
+}
+
+func isFake(s string, fake []string) bool {
+	for _, f := range fake {
+		if f != "" && strings.Contains(f, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// secretNeedles are the real values and their encodings (internal/redact's forms); fake are
+// placeholders and substitutes.
+func (r *Record) secretNeedles() (needles, fake []string) {
+	if r == nil {
+		return nil, nil
+	}
+	for _, p := range r.r.Placeholders {
+		fake = append(fake, p)
+	}
+	fake = append(fake, r.r.Issued...)
+	for _, f := range redact.Strings(r.secrets, "", redact.Options{}).Forms() {
+		if !isFake(f, fake) {
+			needles = append(needles, f)
+		}
+	}
+	return needles, fake
+}
+
+func (r *Record) keyPatterns() []*regexp.Regexp {
+	if r == nil || r.product == nil {
+		return nil
+	}
+	var out []*regexp.Regexp
+	for _, p := range r.product.KeyPatterns {
+		if re, err := regexp.Compile(p); err == nil {
+			out = append(out, re)
+		}
+	}
+	return out
+}
+
+// ---- File ----
+
+// File is one file.
+type File struct {
+	path string
+	ws   *Workspace
+}
+
+// Path is the file's path, relative to the workspace's root.
+func (f File) Path() string { return f.path }
+
+// Bytes is the file's content, nil when it doesn't exist.
+func (f File) Bytes() []byte {
+	if f.ws == nil || f.ws.fs == nil || f.path == "" {
+		return nil
+	}
+	b, _ := f.ws.fs.read(f.path)
+	return b
+}
+
+// Exists reports whether the file exists in the snapshot.
+func (f File) Exists() bool {
+	if f.ws == nil || f.ws.fs == nil || f.path == "" {
+		return false
+	}
+	_, ok := f.ws.fs.read(f.path)
+	return ok
+}
+
+// Text is the file's content as a string, "" when it doesn't exist.
+func (f File) Text() string { return string(f.Bytes()) }
+
+func (f File) parsed() (any, bool) {
+	b := f.Bytes()
+	if b == nil {
+		return nil, false
+	}
+	return parseFile(f.path, b)
+}
+
+// Get reads a path from a JSON, YAML, TOML or .env file, by its name. A multi-valued path ("*" or
+// a selection, "items.*.sku") never picks one of its values: the Val is the list of every value
+// it found, in order (empty when none), described as such, so Is(Eq(x)) compares the whole list;
+// to ask about each value, use Files.Field or a set with Each.
+func (f File) Get(p string) Val {
+	desc := "the contents of " + f.path
+	if p != "" {
+		desc = "the " + p + " in " + f.path
+		if _, multi := getPath(nil, p); multi {
+			desc = "every " + p + " in " + f.path + " (a list)"
+		}
+	}
+	var o *origin
+	if _, multi := getPath(nil, p); !multi {
+		// Synthesis writes the file with the value at p (a multi-valued path has no one place).
+		o = &origin{kind: "file", name: f.path, arg: p}
+		if f.ws != nil && strings.Contains(f.ws.kind, "home") {
+			o.reader = "home"
+		}
+	}
+	root, ok := f.parsed()
+	if !ok {
+		return absentVal(desc, o)
+	}
+	v, ok := valueAt(root, p)
+	if !ok {
+		return absentVal(desc, o)
+	}
+	return newVal(v, desc, o)
+}
+
+// Is holds when the whole text matches.
+func (f File) Is(m Matcher) Assertion {
+	file := f
+	kind, where, home := "file", "", false
+	if f.ws != nil {
+		kind, where, home = f.ws.kind, f.ws.where, strings.Contains(f.ws.kind, "home")
+	}
+	return Assertion{
+		desc:    "the file " + f.path + where + " has text " + describeM(m),
+		custom:  isCustomM(m),
+		invalid: invalidOf(m),
+		eval: func(r *Record) outcome {
+			if !file.Exists() {
+				return outcome{ok: m != nil && bindM(m, r).Match(absentV)}
+			}
+			ok := m != nil && bindM(m, r).Match(file.Text())
+			return outcome{ok: ok, matched: []verdict.Event{{Kind: kind, Index: -1, Path: file.path}}}
+		},
+		synth: func(s *synth) bool {
+			ex, ok := exampleOf(s, m)
+			if !ok {
+				return false
+			}
+			t, ok := textOf(ex)
+			if !ok {
+				return false
+			}
+			s.writeFile(file.path, t, home)
+			return true
+		},
+		lose: func(s *synth) bool {
+			if m != nil && !m.Match("ax-lost") {
+				s.writeFile(file.path, "ax-lost", home)
+			} else {
+				s.deleteFile(file.path, home)
+			}
+			return true
+		},
+	}
+}
+
+// IsPDF reports whether the file starts with a PDF header ("%PDF-").
+func (f File) IsPDF() bool { return bytes.HasPrefix(f.Bytes(), []byte("%PDF-")) }
+
+var (
+	pdfPageRE   = regexp.MustCompile(`/Type\s*/Page(?:[^A-Za-z0-9]|$)`)
+	pdfObjStmRE = regexp.MustCompile(`(?s)<<((?:[^<>]|<<[^<>]*>>)*?/Type\s*/ObjStm(?:[^<>]|<<[^<>]*>>)*?)>>\s*stream\r?\n`)
+)
+
+// maxObjStm is the most a PDF's object streams decompress to, together, for PDFPages.
+const maxObjStm = 64 << 20
+
+// PDFPages counts the pages of a PDF by its page objects (0 when it isn't one), those inside
+// compressed object streams (PDF 1.5's /ObjStm, FlateDecode) included, up to 64 MiB of them
+// decompressed. A page in a stream compressed any other way isn't counted.
+func (f File) PDFPages() int {
+	b := f.Bytes()
+	if !f.IsPDF() {
+		return 0
+	}
+	n, from := 0, 0 // page objects outside the object streams, counted up to each stream's data
+	budget := int64(maxObjStm)
+	for _, m := range pdfObjStmRE.FindAllSubmatchIndex(b, -1) {
+		if m[0] < from {
+			continue
+		}
+		dict, data := b[m[2]:m[3]], b[m[1]:]
+		if end := bytes.Index(data, []byte("endstream")); end >= 0 {
+			data = data[:end]
+		}
+		n += len(pdfPageRE.FindAll(b[from:m[1]], -1))
+		from = m[1] + len(data)
+		if !bytes.Contains(dict, []byte("/FlateDecode")) || budget <= 0 {
+			continue
+		}
+		zr, err := zlib.NewReader(bytes.NewReader(data))
+		if err != nil {
+			continue
+		}
+		out, _ := io.ReadAll(io.LimitReader(zr, budget)) // a truncated stream still counts what it held
+		budget -= int64(len(out))
+		n += len(pdfPageRE.FindAll(out, -1))
+	}
+	n += len(pdfPageRE.FindAll(b[from:], -1))
+	return n
+}
+
+func (f File) changed() bool {
+	if f.ws == nil {
+		return false
+	}
+	now, ok := f.ws.fs.read(f.path)
+	if !ok {
+		return false
+	}
+	if f.ws.start == nil {
+		return true
+	}
+	was, ok := f.ws.start.read(f.path)
+	return !ok || !bytes.Equal(now, was)
+}
+
+// ---- globs ----
+
+var globCache sync.Map
+
+// globMatch matches a slash path against a glob: path.Match syntax, ** for any depth and {a,b}
+// alternatives.
+func globMatch(glob, p string) bool {
+	glob = strings.TrimPrefix(glob, "./")
+	v, ok := globCache.Load(glob)
+	if !ok {
+		re, err := regexp.Compile("^" + globRegex(glob, true) + "$")
+		if err != nil {
+			re = nil
+		}
+		v, _ = globCache.LoadOrStore(glob, re)
+	}
+	re, _ := v.(*regexp.Regexp)
+	return re != nil && re.MatchString(p)
+}
+
+// globRegex converts a glob to a regular expression (unanchored).
+func globRegex(g string, braces bool) string {
+	var sb strings.Builder
+	for i := 0; i < len(g); i++ {
+		c := g[i]
+		switch c {
+		case '\\':
+			if i+1 < len(g) {
+				i++
+				sb.WriteString(regexp.QuoteMeta(string(g[i])))
+			}
+		case '*':
+			if i+1 < len(g) && g[i+1] == '*' {
+				atStart := i == 0 || g[i-1] == '/'
+				i++
+				if i+1 < len(g) && g[i+1] == '/' && atStart {
+					i++
+					sb.WriteString(`(?:.*/)?`)
+				} else {
+					sb.WriteString(`.*`)
+				}
+				continue
+			}
+			sb.WriteString(`[^/]*`)
+		case '?':
+			sb.WriteString(`[^/]`)
+		case '[':
+			j := i + 1
+			if j < len(g) && (g[j] == '!' || g[j] == '^') {
+				j++
+			}
+			if j < len(g) && g[j] == ']' {
+				j++
+			}
+			for j < len(g) && g[j] != ']' {
+				j++
+			}
+			if j >= len(g) {
+				sb.WriteString(`\[`)
+				continue
+			}
+			class := g[i+1 : j]
+			neg := false
+			if strings.HasPrefix(class, "!") || strings.HasPrefix(class, "^") {
+				neg = true
+				class = class[1:]
+			}
+			sb.WriteByte('[')
+			if neg {
+				sb.WriteByte('^')
+			}
+			sb.WriteString(strings.ReplaceAll(strings.ReplaceAll(class, `\`, `\\`), "[", `\[`))
+			sb.WriteByte(']')
+			i = j
+		case '{':
+			if !braces {
+				sb.WriteString(`\{`)
+				continue
+			}
+			depth, j := 0, i
+			var alts []string
+			start := i + 1
+			for ; j < len(g); j++ {
+				switch g[j] {
+				case '{':
+					depth++
+				case '}':
+					depth--
+				case ',':
+					if depth == 1 {
+						alts = append(alts, g[start:j])
+						start = j + 1
+					}
+				}
+				if depth == 0 {
+					break
+				}
+			}
+			if j >= len(g) {
+				sb.WriteString(`\{`)
+				continue
+			}
+			alts = append(alts, g[start:j])
+			sb.WriteString("(?:")
+			for k, a := range alts {
+				if k > 0 {
+					sb.WriteByte('|')
+				}
+				sb.WriteString(globRegex(a, true))
+			}
+			sb.WriteString(")")
+			i = j
+		default:
+			sb.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	return sb.String()
+}
+
+// ---- .gitignore (the common subset) ----
+
+// gitignore holds the rules of .git/info/exclude and every .gitignore in a snapshot: comments,
+// negation (!), escapes (\# \!), directory-only patterns (trailing /), anchoring (a leading
+// or inner /), *, ?, [...] and **. Global excludes (core.excludesFile) aren't read.
+type gitignore struct{ rules []giRule }
+
+type giRule struct {
+	base     string // the directory of the .gitignore, "" for the root
+	re       *regexp.Regexp
+	neg      bool
+	dirOnly  bool
+	anchored bool
+}
+
+func loadGitignore(w wsFS) *gitignore {
+	g := &gitignore{}
+	if w == nil {
+		return g
+	}
+	if b, ok := w.read(".git/info/exclude"); ok {
+		g.add("", string(b))
+	}
+	var files []string
+	for _, p := range w.list() {
+		if path.Base(p) == ".gitignore" {
+			files = append(files, p)
+		}
+	}
+	sort.SliceStable(files, func(i, j int) bool {
+		return strings.Count(files[i], "/") < strings.Count(files[j], "/")
+	})
+	for _, f := range files {
+		b, _ := w.read(f)
+		dir := path.Dir(f)
+		if dir == "." {
+			dir = ""
+		}
+		g.add(dir, string(b))
+	}
+	return g
+}
+
+func (g *gitignore) add(base, text string) {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimRight(line, "\r")
+		// Trailing spaces are ignored unless escaped.
+		for strings.HasSuffix(line, " ") && !strings.HasSuffix(line, `\ `) {
+			line = line[:len(line)-1]
+		}
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		r := giRule{base: base}
+		if strings.HasPrefix(line, "!") {
+			r.neg = true
+			line = line[1:]
+		} else if strings.HasPrefix(line, `\!`) || strings.HasPrefix(line, `\#`) {
+			line = line[1:]
+		}
+		if strings.HasSuffix(line, "/") {
+			r.dirOnly = true
+			line = strings.TrimRight(line, "/")
+		}
+		if line == "" {
+			continue
+		}
+		if strings.Contains(line, "/") {
+			r.anchored = true
+			line = strings.TrimPrefix(line, "/")
+		}
+		re, err := regexp.Compile("^" + globRegex(line, false) + "$")
+		if err != nil {
+			continue
+		}
+		r.re = re
+		g.rules = append(g.rules, r)
+	}
+}
+
+func (g *gitignore) match(p string, isDir bool) bool {
+	ignored := false
+	for _, r := range g.rules {
+		sub := p
+		if r.base != "" {
+			if !strings.HasPrefix(p, r.base+"/") {
+				continue
+			}
+			sub = p[len(r.base)+1:]
+		}
+		if r.dirOnly && !isDir {
+			continue
+		}
+		target := sub
+		if !r.anchored {
+			target = path.Base(sub)
+		}
+		if r.re.MatchString(target) {
+			ignored = !r.neg
+		}
+	}
+	return ignored
+}
+
+// ignored reports whether a file is git-ignored: a file under an ignored directory is ignored,
+// whatever a later negation says (as in git).
+func (g *gitignore) ignored(p string) bool {
+	if g == nil || len(g.rules) == 0 {
+		return false
+	}
+	parts := strings.Split(p, "/")
+	for i := 1; i < len(parts); i++ {
+		if g.match(strings.Join(parts[:i], "/"), true) {
+			return true
+		}
+	}
+	return g.match(p, false)
+}

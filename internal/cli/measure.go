@@ -1,0 +1,223 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/srcscan"
+	"github.com/standardax/sax/internal/suite"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// This file translates between sax and internal/measure, which never imports sax: the suite's
+// metadata and pick studies as plain data, and the runs measurement asks for as runSuiteCase calls.
+
+// Measured is what measurement knows of the suite.
+func Measured(s *suite.Suite) measure.Suite {
+	ms := measure.Suite{Budget: s.Budget, VendorBudget: s.VendorBudget, Docs: s.Docs, PageSources: s.PageSources}
+	for _, c := range s.Cases {
+		ms.Cases = append(ms.Cases, c.CaseMeta)
+	}
+	return ms
+}
+
+// MeasuredIn is measured with the suite's package directory, which the cases' Sources are
+// relative to.
+func MeasuredIn(s *suite.Suite, suiteDir string) measure.Suite {
+	ms := Measured(s)
+	ms.Dir = suiteDir
+	ms.Revision = revsByID(s, srcscan.NewRevs(suiteDir), suiteDir)
+	return ms
+}
+
+// CaseRev is a case's revision as a run records it: the suite's commit and the case's hash (the
+// engine's CaseHash), from revs, which reads the suite's source and git revision once.
+func CaseRev(s *suite.Suite, revs *srcscan.Revs, ref suite.CaseRef, suiteDir string) *rec.SuiteRev {
+	id := ref.ID
+	if ref.Pick != nil {
+		id = ref.Pick.ID
+	}
+	return revs.Of(id, func(src *srcscan.Pkg) (string, error) {
+		h, _, err := s.Engine.CaseHash(ref, suiteDir, src)
+		return h, err
+	})
+}
+
+// revsByID is the revision of the suite's case id, for measurement (nil for a case it doesn't
+// have).
+func revsByID(s *suite.Suite, revs *srcscan.Revs, suiteDir string) func(id string) *rec.SuiteRev {
+	return func(id string) *rec.SuiteRev {
+		if s.Case(id) == nil {
+			return nil
+		}
+		return CaseRev(s, revs, suite.CaseRef{ID: id}, suiteDir)
+	}
+}
+
+// selectCases returns the selected cases that run and those skipped (Case.Skip), in suite order.
+func selectCases(s *suite.Suite, sel measure.Selection, suiteDir string) (run, skipped []suite.CaseInfo, err error) {
+	ri, si, err := MeasuredIn(s, suiteDir).Select(sel)
+	if err != nil {
+		return nil, nil, err
+	}
+	return casesAt(s, ri), casesAt(s, si), nil
+}
+
+func casesAt(s *suite.Suite, at []int) []suite.CaseInfo {
+	var out []suite.CaseInfo
+	for _, i := range at {
+		out = append(out, s.Cases[i])
+	}
+	return out
+}
+
+type runFunc func(context.Context, *suite.Suite, RunOptions) (verdict.Run, *rec.Record, error)
+
+// CaseRuns makes measurement's case runs with run (runSuiteCase, or a test's stand-in): o, with the
+// run's case, folder, index and budget share and, for repeats, its harness, model, image and key
+// variable.
+func CaseRuns(s *suite.Suite, o RunOptions, run runFunc) measure.RunFunc {
+	if o.Revs == nil {
+		o.Revs = srcscan.NewRevs(o.SuiteDir)
+	}
+	return func(ctx context.Context, q measure.RunReq) (measure.Result, error) {
+		co := o
+		co.Case, co.RunDir, co.RunIndex = q.Case, q.RunDir, q.Index
+		co.BudgetLeft, co.BudgetSet = q.BudgetLeft, q.BudgetSet
+		co.VendorLeft, co.VendorSet = q.VendorLeft, q.VendorSet
+		if q.Harness != "" {
+			co.Harness, co.Model, co.Image, co.HarnessKeyEnv = q.Harness, q.Model, q.Image, q.KeyEnv
+		}
+		model := ""
+		co.Unpriced = &model
+		v, r, err := run(ctx, s, co)
+		return measure.Result{Verdict: v, Record: r, Unpriced: model}, err
+	}
+}
+
+// PickOptions configures sax pick.
+type PickOptions struct {
+	RunDir, SuiteDir string
+	Study            string   // "" for every study
+	Harnesses        []string // default claude-code
+	// Per harness: the model, image and harness key variable (defaults as for run).
+	Models, Images, KeyEnvs map[string]string
+	JudgeModel, JudgeKeyEnv string // the classifier: the judge's model, and its key (default: the provider's variable, ANTHROPIC_API_KEY)
+	PricesFile              string // as run's -prices; also prices memory-baseline calls
+	Parallel                int
+
+	Sandbox       string            // -sandbox: the agent runs' backend
+	Resources     sandbox.Resources // -agent-resources: the agent's container's limits
+	JudgeProvider string            // -judge-provider: the classifier's
+	History       []string          // -history: folders of saved runs, for the cost estimate
+	Cost          measure.CostCheck // -max-usd and -yes: the refusal past a spending cap
+	Reclassify    string            // with -reclassify, -run-dir: the pick run folder whose saved answers are classified again
+
+	// tests
+	Classify measure.Classifier
+	Agent    func(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOptions) (verdict.Run, *rec.Record, error)
+	Memory   measure.MemoryCaller
+}
+
+// RunPicks runs a suite's pick studies (all, or o.Study) and writes pick.json and the runs'
+// folders under o.RunDir: <study>/<prompt>/<harness>/<mode>/<i>/. Each harness's model, image and
+// key variable are resolved here, as for run.
+func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (measure.PickResult, error) {
+	o = o.withTestHooks()
+	if !o.Cost.EstimateOnly { // an estimate runs nothing, so there's nothing to sweep for
+		if err := SweepStale(os.Stderr, o.RunDir); err != nil { // diagnostics: stderr
+			return measure.PickResult{}, err
+		}
+	}
+	if o.SuiteDir == "" {
+		o.SuiteDir = "."
+	}
+	harnesses := o.Harnesses
+	if len(harnesses) == 0 {
+		harnesses = []string{harness.Default}
+	}
+	defaults := map[string]measure.HarnessDefaults{}
+	for _, h := range harnesses {
+		ro := RunOptions{Harness: h, SuiteDir: o.SuiteDir, Model: o.Models[h], Image: o.Images[h], HarnessKeyEnv: o.KeyEnvs[h]}.WithHarnessDefaults()
+		d := measure.HarnessDefaults{Model: ro.Model, Image: ro.Image, KeyEnv: ro.HarnessKeyEnv}
+		d.APIModel = harness.APIModel(h, ro.Model) // agy's: the memory baseline calls the Gemini API by its name
+		defaults[h] = d
+	}
+	agent := o.Agent
+	if agent == nil {
+		agent = runCase
+	}
+	// The classifier is the judge's provider and model (sax.lock's and the suite's too), and must
+	// write text.
+	if _, err := saxlock.Read(o.SuiteDir); err != nil {
+		return measure.PickResult{}, err // its judge would silently fall back to the default
+	}
+	jc := ResolveJudge(s, o.SuiteDir, JudgeChoice{Provider: o.JudgeProvider, Model: o.JudgeModel})
+	if o.Classify == nil && llm.DecisionOnly(jc.Provider) {
+		return measure.PickResult{}, fmt.Errorf("the pick classifier writes text, which the %s provider doesn't: choose -judge-provider %s", jc.Provider, strings.Join(TextProviders(), ", "))
+	}
+	return measure.RunPicks(ctx, w, measure.PickConfig{
+		RunDir: o.RunDir, Study: o.Study, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults,
+		JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
+		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
+		Product: s.Product, Studies: s.Picks, Budget: s.Budget,
+		Agent: PickAgent(s, o, agent), Classify: o.Classify, Memory: o.Memory, History: o.History, Cost: o.Cost,
+	})
+}
+
+// ReclassifyPicks classifies the saved answers in o.reclassify again with the suite's current
+// studies and the judge's model, and rewrites its pick.json: no agent runs.
+func ReclassifyPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (measure.PickResult, error) {
+	o = o.withTestHooks()
+	if o.SuiteDir == "" {
+		o.SuiteDir = "."
+	}
+	if _, err := saxlock.Read(o.SuiteDir); err != nil {
+		return measure.PickResult{}, err // its judge would silently fall back to the default
+	}
+	jc := ResolveJudge(s, o.SuiteDir, JudgeChoice{Provider: o.JudgeProvider, Model: o.JudgeModel})
+	if o.Classify == nil && llm.DecisionOnly(jc.Provider) {
+		return measure.PickResult{}, fmt.Errorf("the pick classifier writes text, which the %s provider doesn't: choose -judge-provider %s", jc.Provider, strings.Join(TextProviders(), ", "))
+	}
+	return measure.Reclassify(ctx, w, measure.PickConfig{
+		RunDir: o.Reclassify, Study: o.Study, JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
+		PricesFile: o.PricesFile, Product: s.Product, Studies: s.Picks, Budget: s.Budget,
+		Classify: o.Classify, Cost: o.Cost,
+	})
+}
+
+// withTestHooks fills the classifier and memory baseline the options leave nil from testHooks.
+func (o PickOptions) withTestHooks() PickOptions {
+	if o.Classify == nil {
+		o.Classify = TestHooks.Classify
+	}
+	if o.Memory == nil {
+		o.Memory = TestHooks.Memory
+	}
+	return o
+}
+
+// PickAgent runs a pick study's agent run as a case the suite doesn't list: the prompt as its one
+// wording, one turn, an empty workspace, no credentials and no checks.
+func PickAgent(s *suite.Suite, o PickOptions, run func(context.Context, *suite.Suite, suite.CaseRef, RunOptions) (verdict.Run, *rec.Record, error)) measure.AgentRunFunc {
+	return func(ctx context.Context, q measure.AgentReq) (measure.Result, error) {
+		ro := RunOptions{Case: q.ID, RunDir: q.RunDir, Harness: q.Harness, SuiteDir: o.SuiteDir, PricesFile: o.PricesFile,
+			Model: q.Model, Image: q.Image, HarnessKeyEnv: q.KeyEnv}.WithHarnessDefaults()
+		ro.Sandbox, ro.Resources = o.Sandbox, o.Resources
+		ro.BudgetLeft, ro.BudgetSet = q.BudgetLeft, q.BudgetSet
+		ro.NoWebSearch = q.NoWebSearch
+		unpriced := ""
+		ro.Unpriced = &unpriced
+		v, r, err := run(ctx, s, suite.CaseRef{Pick: &q}, ro)
+		return measure.Result{Verdict: v, Record: r, Unpriced: unpriced}, err
+	}
+}

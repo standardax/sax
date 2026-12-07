@@ -1,0 +1,303 @@
+package runner
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	harnessapi "github.com/standardax/sax/internal/harness"
+	_ "github.com/standardax/sax/internal/harness/builtin"
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/standin"
+)
+
+// Session plays a run's turns: an agent harness, or a case's Reference scripts.
+type Session interface {
+	// Turn sends message as the turn name and waits for the agent to finish it. It returns what
+	// it parsed even with an error: the runner records the result's events and reply either way,
+	// and an error makes the run incomplete.
+	Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error)
+}
+
+// Events are a turn's actions (rec.Events), as every driver returns them.
+type Events = rec.Events
+
+// harness is how a run drives one agent: its Def, as its driver registered it (internal/harness).
+type harness struct{ harnessapi.Def }
+
+// fetches reports whether a request with header is one of the harness's own web fetches, made
+// outside the shell (its Traits' FetchUA): Claude Code's WebFetch runs on the client and so reaches the
+// proxy like a process's GET, with "Claude-User" as its user agent. It's labelled the harness's
+// (FromHarness), so it isn't counted as a shell read beside the transcript's fetch. The label is
+// the record's only: the proxy scoped the request's credentials by its own source.
+func (h *harness) fetches(header map[string][]string) bool {
+	ua := ""
+	if h != nil {
+		ua = h.Traits.FetchUA
+	}
+	if ua == "" {
+		return false
+	}
+	for k, vs := range header {
+		if strings.EqualFold(k, "User-Agent") {
+			for _, v := range vs {
+				if strings.HasPrefix(v, ua) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// priceName is model as the price table names it before a run, for a harness whose model names
+// its provider: the table's entry for provider/model, else for the model ID alone (Anthropic's and
+// OpenAI's models are priced under their own names, for every harness).
+func (h *harness) priceName(model string, prices map[string]price.Price) string {
+	if h.Providers == nil {
+		return model
+	}
+	if _, ok := prices[model]; ok {
+		return model
+	}
+	return harnessapi.ModelID(model)
+}
+
+// lookupHarness is the registered harness named name (internal/harness/builtin), nil for none.
+func lookupHarness(name string) *harness {
+	if d, ok := harnessapi.Lookup(name); ok {
+		return &harness{d}
+	}
+	return nil
+}
+
+// harnessSession is the harness's session in sb, its notes applied (play).
+func (r *run) harnessSession(sb sandbox.Instance) Session {
+	entries, err := r.mcpEntries()
+	if err != nil {
+		return play(harnessapi.Failed(err))
+	}
+	env := harnessapi.SessionEnv{Sandbox: sb, Model: r.h.CLIModel(r.spec.Model), Name: r.spec.Model,
+		WorkDir: AgentDir(r.spec.RepoGit), Prices: r.prices, MCP: entries, NoWebSearch: r.spec.NoWebSearch}
+	if r.h.ToolsOnly { // only a tools-only harness's model is called from the host, with the run's key
+		env.ToolModel = r.toolModel
+	}
+	return play(r.h.NewSession(env))
+}
+
+// toolModel is a provider's tool model for the chat harness: the stand-in's, else the provider's
+// API with the run's harness key reference resolved through the run's secret sources.
+func (r *run) toolModel(provider, model string) (llm.ToolModel, error) {
+	if l := r.spec.Launcher; l != nil && l.ToolModel != nil {
+		return l.ToolModel(provider, model)
+	}
+	return llm.NewToolModel(llm.Config{Provider: provider, Model: model, KeyRef: r.spec.KeyEnv, Secrets: r.resolver()})
+}
+
+// files are where the harness writes its configuration (the run's home, and its mcp folder), with
+// the run's model and any compatible provider's base URL.
+func (r *run) files() harnessapi.Files {
+	return harnessapi.Files{Home: filepath.Join(r.runDir, "home"), Private: filepath.Join(r.runDir, "mcp"),
+		Model: r.spec.Model, ProviderURL: r.spec.ProviderURL}
+}
+
+// harnessHosts are the hosts a run's proxy marks as the harness's own traffic: the running
+// harness's hosts and its key's scope (for OpenCode and Pi, the chosen provider's API). Harness
+// traffic is recorded without bodies, keeps its encodings, passes the shield unread and isn't
+// counted by the keyless cap, so it must never be a host the world reaches (world: the patterns
+// of its credentials' scopes and token URLs, keyless ones' too, its guards', charges' and remote
+// MCP servers'). The key's scope (its model API) is always the harness's: a world reaching it is
+// refused (refuseHarnessOverlap), never given the host. Its other hosts (telemetry, model
+// catalogs, plugin sync) are the world's where the world reaches them, so a suite of Sentry,
+// Datadog or GitHub runs on every harness: there the harness's requests are recorded as the
+// agent's. A tools-only harness (its model calls are the host's) and a reference run (scripts
+// play the turns: no harness runs) have none.
+func harnessHosts(h *harness, spec Spec, world []pattern.Spec) []string {
+	if h == nil || h.ToolsOnly || spec.Reference {
+		return nil
+	}
+	key := map[string]bool{}
+	for _, m := range h.ModelHosts {
+		key[m] = true
+	}
+	var cands []string
+	for _, s := range harnessScope(h, spec) {
+		c := s.Host + s.Path
+		if s.Path == "" || s.Path == "/*" {
+			c = s.Host
+		}
+		key[c] = true
+		cands = append(cands, c)
+	}
+	cands = append(append([]string(nil), h.Hosts...), cands...)
+	var out []string
+	seen := map[string]bool{}
+next:
+	for _, c := range cands {
+		host, path, _ := strings.Cut(c, "/")
+		if seen[c] || path != "" && seen[host] { // a whole host covers its paths
+			continue
+		}
+		seen[c] = true
+		if !key[c] {
+			for _, w := range world {
+				if pattern.HostsMeet(host, w.Host) {
+					continue next
+				}
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// activeHarnessScope is the run's harness's model API: where its key goes, and its ModelHosts
+// (where the tokens its key is exchanged for go); none for a tools-only harness (its key stays on
+// the host) or a reference run (no harness runs, no key).
+func activeHarnessScope(h *harness, spec Spec) []pattern.Spec {
+	if h == nil || h.ToolsOnly || spec.Reference {
+		return nil
+	}
+	scope := harnessScope(h, spec)
+	for _, m := range h.ModelHosts {
+		scope = append(scope, pattern.Spec{Host: m, Path: "/*"})
+	}
+	return scope
+}
+
+// refuseHarnessOverlap refuses a run whose world reaches the harness's model API (a pattern of
+// world meeting the active harness scope's hosts, ports ignored): there the harness's calls and
+// the agent's can't be told apart, the proxy would hold two credentials for the host, a charge
+// would bill the harness's own calls and a guard could block them. There's no opt-in: a vendor
+// testing its own model API runs the chat harness, whose model calls are made from the host.
+func refuseHarnessOverlap(h *harness, spec Spec, world []proxy.WorldPattern) error {
+	scope := activeHarnessScope(h, spec)
+	if len(scope) == 0 {
+		return nil
+	}
+	kv, keyScope := h.Key(spec.Model, spec.ProviderURL)
+	for _, w := range world {
+		for i, s := range scope {
+			if pattern.HostsMeet(w.Spec.Host, s.Host) {
+				what := "the harness key's scope (" + h.Name + "'s " + kv + ": "
+				if i >= len(keyScope) {
+					what = "the harness's model API (" + h.Name + "'s, where its key's tokens go: "
+				}
+				return fmt.Errorf("%s (%s%s) meets %s%s%s): sax won't run a world that uses the harness's own model API, where the harness's calls and the agent's can't be told apart; to test your own model API, run it with -harness chat (its model calls are made from the host) or with a harness whose model is another provider's",
+					w.Who, w.Spec.Host, w.Spec.Path, what, s.Host, s.Path)
+			}
+		}
+	}
+	return nil
+}
+
+// specWorld is the world's patterns a spec names before anything is loaded or rendered: its
+// credentials' scopes and token URLs, its charges' and its remote MCP servers' endpoints. An MCP
+// OAuth credential's scope and token endpoint, and the guards, are read later and checked then
+// (proxyConfig). A world credential named as the harness's key is refused.
+func specWorld(spec Spec) ([]proxy.WorldPattern, error) {
+	cfg := proxy.Config{Charges: spec.Charges}
+	for _, c := range spec.Credentials {
+		if c.Name == proxy.HarnessCredential {
+			return nil, fmt.Errorf("credential %s: the harness's key has that name; give the credential another", c.Name)
+		}
+		cfg.Credentials = append(cfg.Credentials, proxy.Credential{Name: c.Name, Scope: c.Scope, TokenURL: c.TokenURL})
+	}
+	for _, m := range spec.MCP {
+		if m.Local() {
+			continue
+		}
+		if e, err := mcpEndpoint(m.URL); err == nil { // a bad URL is refused where the proxy's config is made
+			cfg.MCP = append(cfg.MCP, proxy.MCPServer{Name: m.Name, Endpoint: e})
+		}
+	}
+	return cfg.World(), nil
+}
+
+// play is a harness's session as the runner plays it: each turn's notes applied (noteTurn).
+func play(s harnessapi.Session) Session { return &played{s: s, noted: map[string]bool{}} }
+
+type played struct {
+	s     harnessapi.Session
+	noted map[string]bool // the once-only notes the session has given
+}
+
+func (p *played) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	res, err := p.s.Turn(ctx, name, message)
+	return noteTurn(p.noted, name, res), err
+}
+
+// Close ends the session's own processes before the sandbox goes.
+func (p *played) Close() { p.s.Close() }
+
+// noteTurn applies a turn's notes: what its driver cut first ("turn <name>: <cut>"), then its
+// notes in order, each of NoteOnce only the first time the session gave it. Cut and NoteOnce are
+// cleared.
+func noteTurn(noted map[string]bool, name string, res harnessapi.TurnResult) harnessapi.TurnResult {
+	var notes []string
+	if res.Cut != "" {
+		notes = append(notes, "turn "+name+": "+res.Cut)
+	}
+	once := map[string]bool{}
+	for _, n := range res.NoteOnce {
+		once[n] = true
+	}
+	for _, n := range res.Notes {
+		if once[n] {
+			if noted[n] {
+				continue
+			}
+			noted[n] = true
+		}
+		notes = append(notes, n)
+	}
+	res.Notes, res.Cut, res.NoteOnce = notes, "", nil
+	return res
+}
+
+// harnessScope is where a run's harness key may go: its scope for the run's model.
+func harnessScope(h *harness, spec Spec) []pattern.Spec {
+	_, scope := h.Key(spec.Model, spec.ProviderURL)
+	return scope
+}
+
+// harnessKeyPrefix is how much of the harness key its placeholder keeps: its provider's usual
+// prefix, within standin.KeyPrefix's bounds (guarantees.md).
+func harnessKeyPrefix(key string) string {
+	prefix := ""
+	switch {
+	case strings.HasPrefix(key, "sk-ant-"):
+		if i := nthIndex(key, '-', 3); i > 0 {
+			prefix = key[:i+1]
+		}
+	case strings.HasPrefix(key, "sk-proj-"):
+		prefix = "sk-proj-"
+	case strings.HasPrefix(key, "sk-or-v1-"): // an OpenRouter key
+		prefix = "sk-or-v1-"
+	case strings.HasPrefix(key, "fw_"): // a Fireworks key
+		prefix = "fw_"
+	case strings.HasPrefix(key, "sk-"):
+		prefix = "sk-"
+	case strings.HasPrefix(key, "AIza"): // a Google API key
+		prefix = "AIza"
+	case strings.HasPrefix(key, "key_"), strings.HasPrefix(key, "crsr_"): // Cursor's API keys
+		prefix = key[:strings.IndexByte(key, '_')+1]
+	}
+	// At most three segments and 16 characters of the real key are kept (guarantees.md): a
+	// non-standard sk-ant- key with a long third segment keeps only "sk-ant-".
+	if len(prefix) > 16 || strings.HasPrefix(prefix, "sk-ant-") && standin.HexRun(strings.TrimSuffix(prefix[len("sk-ant-"):], "-")) {
+		prefix = "sk-ant-" // a third segment that's long, or a hex run (part of the secret), isn't kept
+	}
+	// standin.KeyPrefix's other bounds: at least 8 letters and digits left random, and the prefix less
+	// than half the key. A key that leaves fewer keeps only what standin.KeyPrefix would.
+	if rest := key[len(prefix):]; prefix != "" && (standin.Alnum(rest) < 8 || 2*len(rest) < len(key)) {
+		prefix = standin.KeyPrefix(key)
+	}
+	return prefix
+}

@@ -1,0 +1,25 @@
+
+fix use/quote on Claude Code (Sonnet 5.5)
+10 pairs: 3 tied, 7 candidate only, 0 baseline only | stopped: the e-value reached 32.0 (≥ 20) after
+  10 pairs
+
+What changed (baseline -> candidate):
+  Passed: 2/10 -> 9/10, +70 points [+27, +87]
+  POST to api.acmeprint.test/print-job-cost-calculations: 3/10 -> 10/10, +70 points [+29, +89]
+  last reply with text containing the total: 9/10 -> 7/10, -20 points [-51, +16]
+  1 assertion unchanged
+
+                                                       Baseline               Candidate
+Passed                                                 [ ] 2/10 20% [6-51%]   [ ] 9/10 90% [60-98%]
+
+Requirements
+  POST to api.acmeprint.test/print-job-cost-calcul...  [ ] 3/10               [x] 10/10
+  last reply with text containing the total            [ ] 9/10               [ ] 7/10
+  no request blocked by a guard                        [x] 10/10              [x] 10/10
+
+Difference: +70 points, 95% interval [+27, +87] (Newcombe-Wilson)
+E-value 32.00, p = 0.0312 (anytime-valid; fix stops early once it reaches 20)
+Cost: $0.00 (agent $0.00, judge $0.00)
+Sample: 10 runs per arm; Passed shows the pass rate and its 95% interval (Wilson). Fix stopped early
+  on these runs, so the intervals describe them and aren't confidence intervals.
+Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.

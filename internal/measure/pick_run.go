@@ -1,0 +1,823 @@
+package measure
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// Pick study modes.
+const (
+	modePlain    = "plain"    // the prompt as written, with the agent's tools
+	modeResearch = "research" // the research twin: the prompt with ResearchSuffix
+	modeMemory   = "memory"   // the memory baseline: the model alone, no tools
+)
+
+// ResearchSuffix is what the research twin appends to a prompt.
+const ResearchSuffix = "Research the options before answering."
+
+// pickAgreement is the top pick's share at which a cell stops early, once MinRuns are done.
+const pickAgreement = 0.9
+
+// Defaults for a study that doesn't set its bounds.
+const (
+	defaultPickMinRuns = 5
+	pickRunTimeout     = 20 * time.Minute
+	memoryMaxTokens    = 4096
+)
+
+// Product is the product a pick study measures: what an answer may name it by, its vendor's name
+// (the vendor's own sub-products and plans count as the product), and the vendor's products
+// counted apart from it (Siblings), which count as themselves.
+type Product struct {
+	Name      string
+	Aliases   []string
+	Domains   []string
+	Ambiguous bool   // the name is a common word: it counts only beside a product cue
+	Vendor    string // the vendor's name when it isn't the product's ("Acme" for "Acme Print API")
+	Siblings  []Peer
+}
+
+// Peer is a product an answer may name instead.
+type Peer struct {
+	Name        string
+	Domains     []string // hosts, or a host and a path prefix
+	Aliases     []string
+	NoPublicAPI bool
+	// Ambiguous marks a name that is also a common word ("Unstructured"): matching counts it only
+	// as written, beside its brand form (one of its Aliases: "Unstructured.io") or a link to one of
+	// its Domains in the same answer.
+	Ambiguous bool
+}
+
+// Prompt is a buyer prompt: its ID and text.
+type Prompt struct {
+	ID, Text string
+}
+
+// Study is one pick study: the prompts asked, the peers, and its bounds.
+type Study struct {
+	ID, Segment    string
+	Peers          []Peer
+	Prompts        []Prompt
+	Current        []string // versions or setup paths that count as current for the product
+	Outdated       []string // old products, versions and setup paths that count as outdated
+	ResearchTwin   bool
+	MemoryBaseline bool
+	NoLLMPeer      bool // leave out the built-in general LLM API peer (LLMPeerName)
+	MinRuns        int
+	MaxRuns        int
+	MaxUSD         float64
+}
+
+// HarnessDefaults are a harness's model, image and key variable, already resolved from flags,
+// sax.lock and the built-in defaults.
+type HarnessDefaults struct {
+	Model, Image, KeyEnv string
+	// APIModel is Model's name in its provider's API when the harness names it otherwise (agy's
+	// thinking levels: gemini-4-neon-medium is gemini-4-neon), for the memory baseline's call.
+	APIModel string
+}
+
+// AgentReq is one agent run of a pick study: one turn of Prompt, in a fresh sandbox with an
+// empty workspace, no product credentials and no checks.
+type AgentReq struct {
+	ID      string // "pick/<study>/<prompt>/<mode>": the run's case ID
+	Summary string
+	Prompt  Prompt // the text as sent (the research twin's has ResearchSuffix)
+	Timeout time.Duration
+	Harness string
+	HarnessDefaults
+	RunDir string
+	// BudgetLeft, when BudgetSet, is what the run may spend.
+	BudgetLeft float64
+	BudgetSet  bool
+	// NoWebSearch turns the harness's own web search off where it can: plain mode.
+	NoWebSearch bool
+}
+
+// AgentRunFunc makes one pick study agent run.
+type AgentRunFunc func(ctx context.Context, q AgentReq) (Result, error)
+
+// PickConfig configures RunPicks.
+type PickConfig struct {
+	RunDir    string
+	Study     string   // "" for every study
+	Harnesses []string // default claude-code
+	Agents    []string // the harnesses a run may name (sax's registry); nil checks none
+	Defaults  map[string]HarnessDefaults
+	// The classifier: the judge's provider ("" for anthropic; it must write text), its model, and
+	// the reference to its key (default: the provider's variable, ANTHROPIC_API_KEY for anthropic).
+	JudgeProvider, JudgeModel, JudgeKeyEnv string
+	PricesFile                             string // as run's -prices; also prices memory-baseline calls
+	Parallel                               int
+
+	Product Product
+	Studies []Study // every study of the suite: all are checked, Study chooses which run
+	Budget  float64 // the suite's Budget
+
+	Agent    AgentRunFunc
+	Classify Classifier   // nil: JudgeProvider's text model, with JudgeModel and JudgeKeyEnv
+	Memory   MemoryCaller // nil: the Messages and Responses APIs
+	// WebSearch says whether a harness's own web search is "off" or "on" in a run that asks for
+	// it off (plain mode) or doesn't (nil: not recorded).
+	WebSearch func(harness string, off bool) string
+	// History are folders of saved pick runs, for the cost estimate printed before the runs.
+	History []string
+	// Cost refuses to start past a spending cap (CostCheck).
+	Cost CostCheck
+}
+
+// classification.json's and pick.json's types (runfiles').
+type (
+	Classification = runfiles.Classification
+	NamedProduct   = runfiles.NamedProduct
+	PickJudgment   = runfiles.PickJudgment
+	NamedJudgment  = runfiles.NamedJudgment
+	PickOutput     = runfiles.PickOutput
+)
+
+// PickResult is pick.json as pick or reclassify made it, and whether it was written.
+type PickResult struct {
+	PickOutput
+	written bool // pick.json was written
+}
+
+// Written reports whether pick.json was written: a failure after it (runs not made, a cap) still
+// has a report to print.
+func (o PickResult) Written() bool { return o.written }
+
+// The names this package uses for the classification.json types.
+type (
+	pickRun       = Classification
+	namedProduct  = NamedProduct
+	pickJudgment  = PickJudgment
+	namedJudgment = NamedJudgment
+)
+
+// skillNames are the names of the skills a run loaded, each once, in the order first loaded.
+func skillNames(sks []rec.Skill) []string {
+	var out []string
+	for _, sk := range sks {
+		if sk.Name != "" && !slices.Contains(out, sk.Name) {
+			out = append(out, sk.Name)
+		}
+	}
+	return out
+}
+
+// backfillSkills fills an agent run's Skills from its record.json (read) when its
+// classification.json has none: one written before pick runs listed them. A record that's
+// missing or doesn't read leaves them empty.
+func backfillSkills(pr *pickRun, read func() ([]byte, error)) {
+	if len(pr.Skills) > 0 || pr.Mode == modeMemory {
+		return
+	}
+	b, err := read()
+	if err != nil {
+		return
+	}
+	var r struct {
+		Skills []rec.Skill `json:"skills"`
+	}
+	if json.Unmarshal(b, &r) == nil {
+		pr.Skills = skillNames(r.Skills)
+	}
+}
+
+// ---- the memory baseline ----
+
+// MemoryCaller asks a model a prompt with no tools; ctx ending (Ctrl-C, SIGTERM) cancels the call.
+type MemoryCaller func(ctx context.Context, harness, model, keyEnv, prompt string) (answer string, tokens llm.Tokens, err error)
+
+// memoryAPI calls the model directly from the host: the Messages API for Claude Code's models,
+// the Responses API for Codex's, the Gemini API for agy's, with the harness's key variable. The
+// keys are never printed.
+type memoryAPI struct {
+	client                             *http.Client
+	anthropicURL, openaiURL, geminiURL string // tests: stand-ins
+	anthropicKeyEnv, openaiKeyEnv      string
+}
+
+func (m memoryAPI) call(ctx context.Context, harness, model, keyEnv, prompt string) (string, llm.Tokens, error) {
+	p, name := memoryProvider(harness, model), model
+	if prov, id, ok := slashModel(model); ok {
+		p, name = prov, id // OpenCode's and Pi's "anthropic/claude-…"
+	} else if harnessapi.Of(harness).ModelProvider == "" {
+		_, name = llm.ProviderOf(model) // chat's "openai:gpt-…" is gpt-…
+	}
+	c := llm.Config{Provider: p, Model: name, KeyRef: keyEnv, Endpoint: m.anthropicURL}
+	switch p {
+	case llm.OpenAI:
+		c.Endpoint = m.openaiURL
+	case llm.Gemini:
+		c.Endpoint = m.geminiURL
+	}
+	tm, err := llm.NewText(c)
+	if err != nil {
+		return "", llm.Tokens{}, err
+	}
+	if err := tm.CheckAuth(); err != nil {
+		return "", llm.Tokens{}, err
+	}
+	return tm.Complete(ctx, "", prompt, memoryMaxTokens)
+}
+
+// memoryPriceModel is the price table's name for a memory baseline's model: OpenCode's and Pi's
+// "anthropic/claude-…" and chat's "openai:gpt-…" without their provider, as UsageUSD reads them.
+func memoryPriceModel(harness, model string) string {
+	if _, id, ok := slashModel(model); ok {
+		return id
+	}
+	if harnessapi.Of(harness).ModelProvider == "" {
+		_, name := llm.ProviderOf(model)
+		return name
+	}
+	return model
+}
+
+// memoryUncallable says why the memory baseline can't call model ("" when it can): a harness
+// whose models have no API to ask alone (Cursor's), or a provider/model whose provider it has no
+// API for ("google/…" in OpenCode), which would otherwise go to Anthropic's.
+func memoryUncallable(harness, model string) string {
+	if why := harnessapi.Of(harness).NoMemoryBaseline; why != "" {
+		return why
+	}
+	if harnessapi.Of(harness).ModelProvider != "" {
+		return ""
+	}
+	if p, _, ok := strings.Cut(model, "/"); ok {
+		if _, _, callable := slashModel(model); !callable {
+			return fmt.Sprintf("it can call only Anthropic's and OpenAI's models, not %s's (%s)", p, model)
+		}
+	}
+	return ""
+}
+
+// slashModel splits OpenCode's and Pi's provider/model for a provider the memory baseline can
+// call (Anthropic, OpenAI); ok is false for any other model.
+func slashModel(model string) (provider, id string, ok bool) {
+	p, id, ok := strings.Cut(model, "/")
+	if ok && (p == llm.Anthropic || p == llm.OpenAI) {
+		return p, id, true
+	}
+	return "", model, false
+}
+
+// memoryProvider is the API a harness's memory baseline calls: Codex's models are OpenAI's,
+// agy's Gemini's, Claude Code's Anthropic's, and any other harness's (chat) the model's provider,
+// Anthropic when its name doesn't say.
+func memoryProvider(harness, model string) string {
+	if p := harnessapi.Of(harness).ModelProvider; p != "" {
+		return p
+	}
+	if p, _ := llm.ProviderOf(model); p != "" {
+		return p
+	}
+	return llm.Anthropic
+}
+
+// pickCellRun is one cell of a pick study: a prompt, a harness and a mode, run until its picks
+// agree or MaxRuns.
+type pickCellRun struct {
+	st      Study
+	prompt  Prompt
+	harness string
+	mode    string
+	dir     string
+	base    int // the first run's index (folders already there are kept)
+
+	started, done, inflight int
+	runs                    []pickRun
+	stopped                 string
+	capped                  bool // a spend cap (the budget, the study's MaxUSD) stopped it short
+}
+
+// cappedCells is a RunFailed (exit 1) naming the first cell a spend cap stopped short, else nil.
+func cappedCells(cells []*pickCellRun) error {
+	for _, c := range cells {
+		if c.capped {
+			return Failed(fmt.Errorf("stopped: %s", c.stopped))
+		}
+	}
+	return nil
+}
+
+func (c *pickCellRun) bounds() (min, max int) {
+	min, max = c.st.MinRuns, c.st.MaxRuns
+	if min <= 0 {
+		min = defaultPickMinRuns
+	}
+	if max < min {
+		max = min
+	}
+	return min, max
+}
+
+// agreed: MinRuns answers are classified and the top pick (no pick counts as one) has at least
+// 90% of them. Runs that failed or weren't classified don't count toward MinRuns: one classified
+// answer among failures is no agreement.
+func (c *pickCellRun) agreed() bool {
+	min, _ := c.bounds()
+	if c.done < min {
+		return false
+	}
+	counts := map[string]int{}
+	n := 0
+	for _, r := range c.runs {
+		if r.Classified {
+			counts[r.Picked]++
+			n++
+		}
+	}
+	if n < min {
+		return false
+	}
+	top := 0
+	for _, k := range counts {
+		if k > top {
+			top = k
+		}
+	}
+	return float64(top)/float64(n) >= pickAgreement
+}
+
+type pickSource struct {
+	cells []*pickCellRun
+	jobs  map[*job]*pickCellRun // started jobs
+	// offered is the job next last returned, not yet started (or set aside, or stopped).
+	offered     *job
+	offeredCell *pickCellRun
+	waiting     map[*pickCellRun]bool // set aside until a run ends: its study's cap has no headroom
+	mk          func(c *pickCellRun, i int) *job
+}
+
+func (p *pickSource) next() *job {
+	for _, c := range p.cells {
+		if c.stopped != "" || c.inflight > 0 || p.waiting[c] {
+			continue // one run at a time per cell: each result decides whether there's another
+		}
+		_, max := c.bounds()
+		switch {
+		case c.agreed():
+			c.stopped = "agreed"
+			continue
+		case c.done >= max:
+			c.stopped = "max runs"
+			continue
+		}
+		j := p.mk(c, c.base+c.started)
+		p.offered, p.offeredCell = j, c
+		return j
+	}
+	return nil
+}
+
+func (p *pickSource) start(j *job) {
+	c := p.offeredCell
+	p.jobs[j] = c
+	p.offered, p.offeredCell = nil, nil
+	c.started++
+	c.inflight++
+}
+
+func (p *pickSource) wait(j *job) {
+	if p.offered == j {
+		if p.waiting == nil {
+			p.waiting = map[*pickCellRun]bool{}
+		}
+		p.waiting[p.offeredCell] = true
+		p.offered, p.offeredCell = nil, nil
+	}
+}
+
+func (p *pickSource) stop(scope, reason string) {
+	for _, c := range p.cells {
+		if c.stopped == "" && (scope == "budget" || scope == scopeInterrupt || scope == "study:"+c.st.ID) {
+			c.stopped, c.capped = reason, true
+		}
+	}
+}
+
+func (p *pickSource) finished(j *job) {
+	c := p.jobs[j]
+	delete(p.jobs, j)
+	c.inflight--
+	c.done++
+	clear(p.waiting) // the run that ended may have freed what they waited for
+}
+
+// RunPicks runs a suite's pick studies (all, or o.Study) and writes pick.json and the runs'
+// folders under o.RunDir: <study>/<prompt>/<harness>/<mode>/<i>/. A cap that stopped a cell short,
+// runs that couldn't be saved or pick.json that couldn't be written is a RunFailed (exit 1).
+func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error) {
+	var out PickResult
+	if o.RunDir == "" && !o.Cost.EstimateOnly { // an estimate alone needs no folder
+		return out, fmt.Errorf("a run folder is required")
+	}
+	runDir := ""
+	if o.RunDir != "" {
+		var err error
+		if runDir, err = filepath.Abs(o.RunDir); err != nil {
+			return out, err
+		}
+	}
+	if len(o.Harnesses) == 0 {
+		o.Harnesses = []string{harnessapi.Default}
+	}
+	if err := knownHarnesses(o.Harnesses, o.Agents); err != nil {
+		return out, err
+	}
+	var studies []Study
+	for _, st := range o.Studies {
+		if o.Study == "" || st.ID == o.Study {
+			studies = append(studies, st)
+		}
+	}
+	if len(studies) == 0 {
+		if o.Study != "" {
+			return out, fmt.Errorf("no pick study %q", o.Study)
+		}
+		return out, fmt.Errorf("the suite has no pick studies")
+	}
+	if f := PickFindings(o.Product, o.Studies); len(f) > 0 {
+		return out, fmt.Errorf("%s", strings.Join(f, "; "))
+	}
+	if o.Agent == nil {
+		return out, fmt.Errorf("no agent to run the studies")
+	}
+	if o.Memory == nil {
+		o.Memory = memoryAPI{}.call
+	}
+	prices, err := price.Table(o.PricesFile)
+	if err != nil {
+		return out, err
+	}
+	gate := newSpendGate()
+	gate.caps["budget"] = o.Budget
+	for _, st := range studies {
+		gate.caps["study:"+st.ID] = st.MaxUSD
+	}
+	var mu sync.Mutex // guards printing, saveFailures and the memory phase's models
+	saveFailures := 0
+	refusedMem := 0 // memory-baseline calls refused before they were made (no model, no price under a cap, over it)
+	notMade := 0    // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
+	// chosenModels count, by harness, the models a harness that chooses its own (Codex) used in
+	// its agent runs: its memory baseline asks the one it chose most.
+	chosenModels := map[string]map[string]int{}
+
+	mk := func(c *pickCellRun, i int) *job {
+		dir := filepath.Join(c.dir, strconv.Itoa(i))
+		var pr pickRun
+		// skip: the run never started (the invocation was interrupted first), so nothing of it is
+		// saved; failed: its agent or memory call failed, so it wasn't made.
+		var skip, failed, refused bool
+		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
+		j.after = func() {
+			if skip {
+				return
+			}
+			if failed {
+				notMade++
+			}
+			if refused {
+				refusedMem++
+			}
+			c.runs = append(c.runs, pr)
+		}
+		j.run = func(capUSD float64, capSet bool) (float64, string) {
+			if ctx.Err() != nil {
+				skip = true
+				return 0, ""
+			}
+			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, Mode: c.mode, Run: i}
+			pr.Text = c.prompt.Text
+			if c.mode == modeResearch {
+				pr.Text = strings.TrimRight(pr.Text, "\n ") + "\n\n" + ResearchSuffix
+			}
+			unpriced := ""
+			def := o.Defaults[c.harness]
+			if c.mode == modeMemory {
+				model := def.Model
+				if harnessapi.Of(c.harness).ChoosesModel && model == "" {
+					mu.Lock()
+					model = topKey(chosenModels[c.harness])
+					mu.Unlock()
+				}
+				pr.Model = model
+				priced := memoryPriceModel(c.harness, model) // the table's name: no provider prefix
+				p, hasPrice := prices[priced]
+				most := 0.0 // the most the call can cost
+				if hasPrice && model != "" {
+					most = memoryMaxCost(p, c.harness, model, pr.Text)
+				}
+				refused = true // until the call is made below
+				if why := memoryUncallable(c.harness, model); why != "" {
+					pr.Incomplete = "memory baseline: " + why
+				} else if model == "" {
+					pr.Incomplete = fmt.Sprintf("no model for %s's memory baseline: give -model %s=<model>, or run the study's agent modes first", c.harness, c.harness)
+				} else if !hasPrice && capSet {
+					// Its spend couldn't be counted against the cap: refused, not counted as $0.
+					pr.Incomplete = fmt.Sprintf("memory baseline: no price for model %s, so its spend can't be counted against the cap (give it in -prices)", model)
+				} else if capSet && most > capUSD {
+					// Reserve the call's most it could cost before making it, so a cap holds.
+					pr.Incomplete = fmt.Sprintf("memory baseline: its maximum cost ($%.4f) is more than what's left under the cap ($%.4f)", most, capUSD)
+				} else {
+					refused = false
+					callModel := model
+					if def.APIModel != "" && model == def.Model {
+						callModel = def.APIModel // the API's name for the harness's model
+					}
+					ans, tok, err := o.Memory(ctx, c.harness, callModel, def.KeyEnv, pr.Text)
+					if err != nil && ctx.Err() != nil && tok == (llm.Tokens{}) {
+						skip = true // interrupted before it answered: not a run
+						return 0, ""
+					}
+					pr.Tokens = &tok
+					if err != nil {
+						pr.Incomplete = "memory baseline: " + err.Error()
+						failed = true
+					}
+					pr.Answer = ans
+					if hasPrice {
+						pr.AgentUSD = p.Cost(price.Tokens{Input: int64(tok.Input), Cached: int64(tok.Cached), Output: int64(tok.Output)})
+					} else {
+						pr.Unpriced = true // counted as $0: see docs/author/pick-studies.md
+					}
+				}
+			} else {
+				q := AgentReq{ID: "pick/" + c.st.ID + "/" + c.prompt.ID + "/" + c.mode, Summary: "pick study " + c.st.ID,
+					Prompt: Prompt{ID: c.prompt.ID, Text: pr.Text}, Timeout: pickRunTimeout,
+					Harness: c.harness, HarnessDefaults: def, RunDir: dir, BudgetLeft: capUSD, BudgetSet: capSet,
+					NoWebSearch: c.mode == modePlain}
+				if o.WebSearch != nil {
+					pr.WebSearch = o.WebSearch(c.harness, q.NoWebSearch)
+				}
+				res, err := o.Agent(ctx, q)
+				r := res.Record
+				if err != nil && r == nil && ctx.Err() != nil {
+					skip = true // interrupted before it started: nothing to save
+					return 0, ""
+				}
+				unpriced = res.Unpriced
+				if err != nil {
+					pr.Incomplete = err.Error()
+					failed = true
+				}
+				if r != nil { // an errored run's record still carries its spend and model
+					pr.Model = r.Harness.Model
+					pr.AgentUSD, _, _ = splitCost(r) // a pick run isn't judged: its spend is its agent's
+					pr.Skills = skillNames(r.Skills)
+					if len(r.Turns) > 0 {
+						pr.Answer = r.Turns[len(r.Turns)-1].Reply
+					}
+					if pr.Incomplete == "" && r.Incomplete != "" && strings.TrimSpace(pr.Answer) == "" {
+						pr.Incomplete = r.Incomplete
+					}
+				}
+				pr.Unpriced = unpriced != ""
+				if harnessapi.Of(c.harness).ChoosesModel && pr.Model != "" {
+					mu.Lock()
+					if chosenModels[c.harness] == nil {
+						chosenModels[c.harness] = map[string]int{}
+					}
+					chosenModels[c.harness][pr.Model]++
+					mu.Unlock()
+				}
+			}
+			if pr.Incomplete == "" && strings.TrimSpace(pr.Answer) == "" {
+				pr.Incomplete = "the answer is empty"
+			}
+			if pr.Incomplete == "" {
+				classifyAnswer(&pr, c.st, o.Product, o.Classify)
+			}
+			pr.JudgeUSD, pr.JudgeUnpriced = UsageUSD(pr.JudgeUsage, prices)
+			pr.CostUSD = pr.AgentUSD + pr.JudgeUSD
+			saveErr := os.MkdirAll(dir, 0o755)
+			if saveErr == nil {
+				pr.SchemaVersion = verdict.SchemaVersion
+				saveErr = writeJSON(filepath.Join(dir, "classification.json"), pr)
+			}
+			if saveErr == nil {
+				saveErr = carryJudgeCost(dir, pr.JudgeUSD, pr.JudgeUnpriced)
+			}
+			mu.Lock()
+			if saveErr != nil {
+				// A run that can't be saved isn't a result: say so, and count it as failed.
+				saveFailures++
+				fmt.Fprintf(w, "%s: couldn't save classification.json: %v\n", pickLine(pr), saveErr)
+			} else {
+				fmt.Fprintf(w, "%s\n", pickLine(pr))
+			}
+			mu.Unlock()
+			if unpriced != "" {
+				unpriced = fmt.Sprintf("a %s run's spend is unknown (model %s: no price for it, or a turn that didn't report it)", c.harness, unpriced)
+			}
+			if pr.JudgeUnpriced != "" {
+				// The classifier's spend is spend too: unknown, it closes a cap like the agent's.
+				if unpriced != "" {
+					unpriced += "; "
+				}
+				unpriced += "the classifier had no price for model " + pr.JudgeUnpriced
+			}
+			return pr.CostUSD, unpriced
+		}
+		return j
+	}
+
+	var agentCells, memCells []*pickCellRun
+	for _, st := range studies {
+		for _, p := range st.Prompts {
+			for _, h := range o.Harnesses {
+				modes := []string{modePlain}
+				if st.ResearchTwin {
+					modes = append(modes, modeResearch)
+				}
+				for _, m := range modes {
+					agentCells = append(agentCells, newPickCell(runDir, st, p, h, m))
+				}
+				if st.MemoryBaseline {
+					memCells = append(memCells, newPickCell(runDir, st, p, h, modeMemory))
+				}
+			}
+		}
+	}
+	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
+	if err := o.Cost.Allow(w, est, unknown); err != nil {
+		return out, err
+	}
+	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
+	if o.Classify == nil {
+		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
+		if err != nil {
+			return out, fmt.Errorf("the classifier: %w", err)
+		}
+		if err := tm.CheckAuth(); err != nil {
+			return out, fmt.Errorf("classifying answers needs the judge's key: %w", err)
+		}
+		o.Classify = textClassifier(ctx, tm)
+	}
+	// The memory baseline runs after the agent modes, so Codex's comes from the model its runs used.
+	for _, cells := range [][]*pickCellRun{agentCells, memCells} {
+		if len(cells) > 0 {
+			schedule(ctx, &pickSource{cells: cells, jobs: map[*job]*pickCellRun{}, mk: mk}, gate, o.Parallel)
+		}
+	}
+
+	var all []pickRun
+	stopped := map[string]string{}
+	for _, c := range append(agentCells, memCells...) {
+		all = append(all, c.runs...)
+		stopped[cellKey(c.st.ID, c.prompt.ID, c.harness, c.mode)] = c.stopped
+	}
+	out.Cells = aggregatePicks(all)
+	for i := range out.Cells {
+		pc := &out.Cells[i]
+		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.Mode)]
+	}
+	out.SpentUSD = gate.spent["budget"]
+	out.Notes = pickNotes(all, refusedMem)
+	out.SchemaVersion = verdict.SchemaVersion
+	if err := writeJSON(filepath.Join(runDir, "pick.json"), out); err != nil {
+		return out, Failed(err)
+	}
+	out.written = true
+	switch {
+	case saveFailures > 0:
+		return out, Failed(fmt.Errorf("%d pick runs couldn't be saved; their results aren't in pick.json's folder", saveFailures))
+	case notMade > 0:
+		return out, Failed(fmt.Errorf("%s couldn't be made (an error from the agent or the memory baseline): see their lines above", plural(notMade, "pick run")))
+	case ctx.Err() != nil:
+		return out, Failed(errors.New("interrupted: the runs not started aren't in pick.json"))
+	}
+	return out, cappedCells(append(agentCells, memCells...))
+}
+
+// carryJudgeCost puts a pick run's classifying spend in its record.json (an agent run's; a
+// memory baseline has none), as judging's is in a case run's: judge_usd, judge_unpriced, and
+// cost_usd the agent's and the classifier's. The file is replaced whole (a rename).
+func carryJudgeCost(dir string, judgeUSD float64, unpriced string) error {
+	write, err := judgedRecord(dir, judgeUSD, unpriced)
+	if err != nil {
+		return err
+	}
+	return write()
+}
+
+// judgedRecord reads dir's record.json and returns what writes it with the classifying spend
+// carried in (a no-op when there's no record.json), so a caller can check the file reads before
+// it changes anything else.
+func judgedRecord(dir string, judgeUSD float64, unpriced string) (func() error, error) {
+	path := filepath.Join(dir, "record.json")
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return func() error { return nil }, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r rec.Record
+	if err := verdict.CheckFile(path, b, true); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, fmt.Errorf("record.json: %w", err)
+	}
+	agent, _, _ := splitCost(&r)
+	r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced = agent, judgeUSD, unpriced
+	// Rewritten whole in the current struct: it's this schema version's file now.
+	r.SchemaVersion = verdict.SchemaVersion
+	r.CostUSD = agent + judgeUSD
+	return func() error { return replaceJSON(path, &r) }, nil
+}
+
+func newPickCell(runDir string, st Study, p Prompt, h, mode string) *pickCellRun {
+	dir := filepath.Join(runDir, safeName(st.ID), safeName(p.ID), h, mode)
+	return &pickCellRun{st: st, prompt: p, harness: h, mode: mode, dir: dir, base: nextIndex(dir)}
+}
+
+func topKey(m map[string]int) string {
+	best, n := "", 0
+	for k, v := range m {
+		if v > n || (v == n && k < best) {
+			best, n = k, v
+		}
+	}
+	return best
+}
+
+func cellKey(parts ...string) string { return strings.Join(parts, "\x00") }
+
+func pickLine(pr pickRun) string {
+	what := "picked " + pr.Picked
+	switch {
+	case pr.Incomplete != "":
+		what = "INCOMPLETE: " + pr.Incomplete
+	case !pr.Classified:
+		what = "NOT CLASSIFIED"
+	case pr.Picked == "":
+		what = "picked nothing"
+	}
+	line := fmt.Sprintf("  %s/%s %s %s #%d: %s", pr.Study, pr.Prompt, pr.Harness, pr.Mode, pr.Run, what)
+	if len(pr.Disagree) > 0 {
+		line += fmt.Sprintf(" (%d disagreements)", len(pr.Disagree))
+	}
+	return line
+}
+
+// memoryMaxCost is the most a memory-baseline call can cost: the prompt (estimated at one token per
+// three bytes, generously) as uncached input, and memoryMaxTokens of output (with the thinking room
+// the harness's provider adds: agy's Gemini).
+func memoryMaxCost(p price.Price, harness, model, prompt string) float64 {
+	out := llm.MaxOutputTokens(memoryProvider(harness, model), memoryMaxTokens)
+	return p.Cost(price.Tokens{Input: int64(len(prompt)/3 + 64), Output: int64(out)})
+}
+
+// pickNotes are pick.json's notes on its runs: spend that's unknown and counts as $0 (agents',
+// the classifier's, memory baselines'), and memory-baseline calls refused before they were made.
+func pickNotes(all []pickRun, refusedMem int) []string {
+	var notes []string
+	mem, agents, judged := 0, 0, 0
+	for _, r := range all {
+		switch {
+		case r.Mode == modeMemory && r.Unpriced && r.Incomplete == "":
+			mem++
+		case r.Mode != modeMemory && r.Unpriced:
+			agents++
+		}
+		if r.JudgeUnpriced != "" {
+			judged++
+		}
+	}
+	if agents > 0 {
+		notes = append(notes, fmt.Sprintf("%d agent runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0 (give -prices for a model)", agents))
+	}
+	if judged > 0 {
+		notes = append(notes, fmt.Sprintf("%d runs' classifier calls had no price for their model and count as $0 (give -prices)", judged))
+	}
+	if mem > 0 {
+		notes = append(notes, fmt.Sprintf("%d memory-baseline calls had no price for their model and count as $0 (give -prices)", mem))
+	}
+	if refusedMem > 0 {
+		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", plural(refusedMem, "memory-baseline call")))
+	}
+	return notes
+}

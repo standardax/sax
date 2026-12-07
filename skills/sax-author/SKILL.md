@@ -1,0 +1,40 @@
+---
+name: sax-author
+description: Write, validate and verify a sax suite for a vendor's product (Go cases with Drive, Grade and Check, credentials and guards, references, judged assertions, pick studies). Use when asked to measure how coding agents find, pick and use a product with sax, or to add or fix cases in a suite.
+---
+
+# Writing a sax suite
+
+A sax suite is Go code that imports `github.com/standardax/sax`: cases an agent attempts in a sandbox, with the
+product's real API behind a recording proxy that holds the real keys, and pick studies that ask agents which product
+they'd use. You write the suite; a person approves its manifest; sax runs it.
+
+Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax`. Everything below is relative to it.
+
+1. Read `docs/author/README.md`: the workflow, the layout, the recipes and what sax refuses.
+2. Copy `examples/notes` and adapt it: `cp -R <sax>/examples/notes/. <suite>/ && chmod -R u+w <suite>/` (the module
+   cache's files are read-only), drop its `reference/` (and the case's `Reference`) until you write one for your
+   product, and rewrite `testdata/manifest.golden` with `go test -run TestManifest -update` once the manifest is right. The other examples show one thing each: `examples/quote` (guards and spending
+   caps), `examples/integration` (a codebase and `Grade`), `examples/pick` (a pick study), `examples/fix` (a shim).
+3. For each part, read the file the recipe names: `docs/author/credentials.md`, `guards-and-spending.md`,
+   `worlds.md`, `checks.md` (read it before writing Check), `grading.md`, `judged.md`, `references.md`,
+   `pick-studies.md`, and `adapting.md` when the vendor already has evals.
+4. Test the suite's logic offline with `go test` and `saxtest`: each check against hand-built records
+   (`saxtest.Judge`), each guard's conditions and exemptions in both directions (`saxtest.Blocks(t, guard,
+   httptest.NewRequest(...))`, `saxtest.BlocksCall` for a tool guard; `examples/quote/suite_test.go`), and Drive's
+   follow-up turns against scripted replies (`saxtest.Drive`). A follow-up that depends on the agent's reply comes
+   from a simulated user, `s.PersonaReply(prompt)` then `s.Say` (`docs/author/personas.md`, `examples/persona`).
+5. Validate offline with `go run ./cmd/<suite> validate` until it exits 0 with no findings (read its `warning:` and
+   `needs -judges:` lines too), and show the person
+   `go run ./cmd/<suite> manifest`. Only once they agree (it runs the product live and spends): `go run ./cmd/<suite>
+   validate -live -run-dir <dir>`, then `go run ./cmd/<suite> pin`.
+
+Rules that matter most:
+
+- A requirement must fail on an empty record; write a constraint as the violation (`t.Never`).
+- Code decides; a judge (`sax.Judge`) advises, with `sax.Verdicts(sax.Decide, sax.Advise)`.
+- Drive and Check are deterministic: no clock, environment, files or network.
+- Never print, echo or write a key. Credentials name variables or secret references, never values.
+- A `Live` credential runs only when the person says so (`-allow-live`).
+
+`go doc github.com/standardax/sax` is the API; `docs/run/flags.md` lists every flag.

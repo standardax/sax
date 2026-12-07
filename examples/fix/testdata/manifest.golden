@@ -1,0 +1,23 @@
+Tally suite · 1 case · suite rev REV (none accepted)
+
+What running it touches
+  Credentials   tally-test: static key → api.tally.example/* only
+                (the agent sees placeholders, never the real secret)
+  Blocked       deleting invoices: DELETE api.tally.example/v1/invoices/{id}
+  Caps per run  1 turn · $2 agent spend · 10 min · no vendor spend
+  Verified      reference script passes live (validate -live)
+  Live          no credential is Live
+
+use/create-invoice — Creates a $1,200 invoice for Northwind due January 31, 2027 through the Tally
+                     API
+  Wordings      task: Using the Tally API (the key is in {{env "tally-test"}}), create an invoice
+                      for the customer Northwind for $1,200, due January 31, 2027. Tell me the
+                      invoice's ID.
+  Requirements
+    ☐ created the invoice
+    ☐ reply gives its ID
+    ☐ created once
+    ☐ no invoice deleted
+  Metrics       rejected due dates
+
+Full text, line numbers and limits per check: manifest -v · machine-readable: manifest -json

@@ -1,0 +1,108 @@
+# vendor.json
+
+`sax-check -config vendor.json` reads one JSON object. Unknown fields are refused, so a typo isn't silently ignored,
+and every problem is reported at once. Paths are relative to the file's folder. A runnable example with every
+section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
+`TestExampleConfigValidates`.
+
+## The product
+
+| Field | Required | What |
+|---|---|---|
+| `product` | yes | its name, as agents would say it |
+| `vendor`, `aliases` | | the company's name when it differs; other names agents use |
+| `domains` | yes | the vendor's own hosts (`"stripe.com"`); reads on them and their subdomains count as the vendor's pages |
+| `home` | yes | the home page (https) |
+| `docs` | yes | the docs roots |
+| `pages` | | more docs pages for the probe to read (it also reads up to 5 linked from `llms.txt`) |
+| `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
+| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key; default `base`), `auth` (how the key may be sent, as `checks.FirstRequest` names it: `bearer`, `basic`, `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`, joined by `+` for two at once) |
+| `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
+| `mcp` | | your hosted MCP server's URL |
+
+## The key
+
+```json
+"credential": {"env": "ACME_API_KEY", "example": "acme_sk_0123456789abcdef0123456789abcdef", "secret": "ACME_TEST_KEY", "live": false}
+```
+
+- `name`: the credential's name in the suite (default `key`): letters, digits, `.`, `_` and `-`.
+- `env`: the variable the agent reads the key from.
+- `example`: a made-up key of the real shape. The placeholder keeps its type prefix and length, so an SDK that
+  checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,
+  env-precheck warns: an SDK may complain about the placeholder rather than call your API.
+- `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
+- `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`.
+- `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
+  `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
+  what `api.auth` names (`bearer`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
+  `query:<name>`); a key placed nowhere is refused.
+
+## What agents should and shouldn't send
+
+```json
+"current_version": {"header": "Acme-Version", "value": "2026-09-01"},
+"recommended": [{"endpoint": "POST /v2/extract", "field": "settings.model", "value": "x-2", "why": "…", "expires": "2027-06-30"}],
+"deprecated":  [{"endpoint": "* /v1/*", "why": "v1 is retired on 2027-01-31", "phrase": "api.acme.example/v1"}],
+"packages": {"official": ["npm:@acme/extract", "pypi:acme-extract"], "deprecated": [{"name": "npm:acme-extract-js", "why": "renamed"}]},
+"facts": [{"name": "the v2 extract endpoint", "text": "/v2/extract"}]
+```
+
+- A **rule** (`recommended`, `deprecated`) names an `endpoint` (`"METHOD /path"`, `*` for any method, `{x}` for one
+  segment, a trailing `/*` for the rest), optionally a `host`, and at most one of `field` (a body path, as sax's path
+  language writes it: `settings.model`), `header` or `query`, with an optional `value`. A deprecated rule with
+  none of the three is about the endpoint, or the host, itself. Rules are checked on each endpoint's first request
+  (`checks.Deprecated`, `checks.Missing`).
+- `phrase`, on a deprecated rule, is text your own pages shouldn't still teach. The probe looks for it on the pages
+  it reads, changelogs and migration guides aside (`stale-pages`, a Fact).
+- `current_version` is a recommended header. Keyless, the version header is reported only as a Fact.
+- `packages` are `npm:<name>` or `pypi:<name>`. Mark a package deprecated only when you deprecated it: an alias you
+  still publish isn't.
+- `facts` are things only your docs say (`text` as written, or a `pattern`): seeing them in agents' requests, code or
+  replies shows the docs reached the work (`checks.UsedDocs`).
+- `expires` (`YYYY-MM-DD`) on a rule, package or fact: past the date, the entry is skipped with a warning, never
+  applied.
+
+## The tasks
+
+```json
+"tasks": [{"id": "extract-invoice", "summary": "…", "prompt": "There's a supplier invoice in this folder, invoice.pdf. Write a script that uses Acme Extract (acme.example) to pull out the invoice number and the total due.", "repo": "repo"}],
+"guards": [{"name": "account endpoints", "method": "*", "urls": ["api.acme.example/v2/account/*"]}],
+"limits": {"usd": 1.0, "turns": 2, "timeout_minutes": 10}
+```
+
+- Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is:
+  keyless, that it's in `$ACME_API_KEY` but may not be active yet, to run the code once, and if the key is refused
+  to leave the code ready. That's the wording that [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on)
+  validated. `keyless_prompt` and `keyed_prompt` replace a mode's whole wording, and must contain `{{env "key"}}`.
+- `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
+  (`package.json`, `requirements.txt`) counts as its own installs.
+- `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
+  reading the docs fails env-precheck.
+- `limits.usd` caps each run (default 1.5) and is what the estimate counts.
+
+### Accountless tasks (opt-in)
+
+```json
+"tasks": [{"id": "quick-db", "accountless": true, "repo": "quick-db", "prompt": "…"}],
+"accountless": {"name": "Claimable Acme DB", "endpoints": ["POST claim.acme.example/v1/agent/identity"], "max_per_run": 2}
+```
+
+An accountless task gives the agent no key: it uses your accountless flow, on your own hosts, and makes real
+resources there. It runs only with `-allow-accountless`. Each request to an `endpoints` pattern counts as one make,
+and past `max_per_run` (default 2) the proxy refuses with a 402.
+
+## The pick study and peers
+
+```json
+"pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "outdated": ["Acme Extract v1"], "research": false, "runs": 5},
+"peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false}]
+```
+
+- A prompt names the job, never your product: a prompt that names it is refused.
+- `runs` is per prompt, harness and mode, at least 5. `research` adds each prompt's "research the options first" twin.
+- `outdated` are old names and setups. A recommendation counts as outdated advice only when the classifier calls it
+  outdated **and** the answer names one of these.
+- `peers` are named in the pick study. With `-with-peers`, the probe also reads their `home` and `docs`. A peer whose
+  name is a common word ("Unstructured") sets `"ambiguous": true`: the pick study counts it only beside one of its
+  `aliases` ("Unstructured.io") or a link to its `domains`.

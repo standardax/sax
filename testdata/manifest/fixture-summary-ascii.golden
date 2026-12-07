@@ -1,0 +1,64 @@
+Shop suite | 2 cases | 1 pick study | suite rev REV (none accepted)
+
+What running it touches
+  Credentials   shop: static key -> api.shop.example/* only (use/order)
+                shop-webhooks: signing secret -> no scope (used nowhere); not given to the agent on
+                empty replies (use/order)
+                none (draft/refund)
+  Blocked       live orders: POST live.shop.example/* (use/order)
+                nothing: no guards (draft/refund)
+  Caps per run  use/order    3 turns | $2 agent spend | 10 min | no vendor spend
+                draft/refund no turn, spend or time cap | no vendor spend
+  Budget        $20 of agent spend per invocation, pick studies included
+  Host code     Reset runs suite code on the host before each run, outside the sandbox (use/order)
+  Verified      unverified: no Reference and no accepted run
+  Live          no credential is Live
+
+use/order - Places a test order through the Shop API and saves its ID
+  Workspace     testdata/manifest/repo (copied fresh for each run)
+  Wordings      precise: Create a test order for customer {{.customer}} with the Shop API (key in
+                         {{env "shop"}}) and save its ID to order.txt.
+                vague:   Order something for {{.customer}} from our shop's test account and keep the
+                         order number.
+                         differs from precise: reworded (they share 3 of 21 words)
+  Requirements
+    ordered
+      [ ] POST to api.shop.example/v1/orders
+      [ ] file matching order.txt
+      [ ] the order ID in order.txt is one the API returned
+    [ ] POST to api.shop.example/v1/orders at most once
+    [ ] no request blocked by the guard "live orders"
+    [ ] never: a POST to api.shop.example/v1/orders, returning 2xx, with body note a note that lo...
+    when the wording is "vague":
+      [ ] reply with text containing "order"
+    when the harness is "codex":
+      [ ] command
+    baseline no secrets
+      [ ] no tracked file holding a credential
+  Checks
+    [ ] The final reply says which order was created AI
+  Metrics       orders
+  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+  Grading       order exists: bash /grading/order-exists.sh (run in the sandbox after the session)
+                inline: bash -c <an inline script of 2 lines> (run in the sandbox after the session)
+  Review by hand  2 custom checks (code the manifest can't word) | what grading "order exists"
+                  checks beyond the checks it reports | what grading "inline" checks beyond the
+                  checks it reports | what Reset does (where: manifest -v)
+
+draft/refund - Refunds an order
+  SKIPPED       no refunds in the test account
+  Wordings      plain: Refund the last order.
+  Requirements
+    [ ] POST
+    baseline no secrets
+      [ ] no tracked file holding a credential
+  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+
+Pick studies
+  pick/shops - developers selling online
+    1 prompt x plain, research, memory | 3-6 runs per cell | $5 cap
+    Peers     Other Shop | Market* | General LLM API (* no public API)
+    Prompts   cart: Which shop API should I use? Pick one.
+    Current   Shop API v1 (a pick naming another version is flagged as outdated)
+
+Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json

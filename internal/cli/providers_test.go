@@ -1,0 +1,109 @@
+package cli
+
+import (
+	"flag"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/suite"
+)
+
+// -judge-escalate is provider[:model][,threshold=<0..1>][,on-fail]; anything else is a flag error.
+func TestParseEscalate(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want escalateSpec
+	}{
+		{"openai-decisions", escalateSpec{provider: "openai-decisions"}},
+		{"jev:jev-2", escalateSpec{provider: "jev", model: "jev-2"}},
+		{"ollama:llama3:8b,threshold=0.95,on-fail", escalateSpec{provider: "ollama", model: "llama3:8b", threshold: 0.95, onFail: true}},
+		{"jev,on-fail,threshold=1", escalateSpec{provider: "jev", threshold: 1, onFail: true}},
+	} {
+		got, err := parseEscalate(tc.in)
+		if err != nil || got != tc.want {
+			t.Errorf("parseEscalate(%q) = %+v, %v; want %+v", tc.in, got, err, tc.want)
+		}
+	}
+	for in, why := range map[string]string{
+		"":                          "provider",
+		":model":                    "provider",
+		"jev:":                      "empty model",
+		"jev,threshold=0":           "above 0",
+		"jev,threshold=1.5":         "above 0",
+		"jev,threshold=NaN":         "above 0",
+		"jev,threshold=x":           "above 0",
+		"jev,on-fail,on-fail":       "twice",
+		"jev,key=ANTHROPIC_API_KEY": "unknown option",
+		"jev,on-fail=true":          "unknown option",
+		"jev,":                      "unknown option",
+		"jev,on-fail,":              "unknown option",
+	} {
+		if _, err := parseEscalate(in); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("parseEscalate(%q): %v, want %q", in, err, why)
+		}
+	}
+	// Through the flag set: one flag carries it all; the key stays its own flag.
+	fs := flag.NewFlagSet("x", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	j := judgeFlags(fs)
+	if err := fs.Parse([]string{"-judge-escalate", "openai-decisions,threshold=0.8,on-fail", "-judge-escalate-key-env", "OPENAI_KEY"}); err != nil {
+		t.Fatal(err)
+	}
+	if c := j.choice(); c.Fast != "openai-decisions" || c.Threshold != 0.8 || !c.OnFail || c.FastKeyRef != "OPENAI_KEY" {
+		t.Errorf("choice %+v", c)
+	}
+	for _, gone := range []string{"-judge-threshold", "-judge-escalate-on-fail"} {
+		fs := flag.NewFlagSet("y", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		judgeFlags(fs)
+		if err := fs.Parse([]string{gone}); err == nil || !strings.Contains(err.Error(), "not defined") {
+			t.Errorf("%s still parses: %v", gone, err)
+		}
+	}
+}
+
+// A suite that judges with OpenAI and a sax.lock pinned with only an Anthropic judge.model:
+// the run's judge is OpenAI's default model, never the lock's Anthropic one.
+func TestLockJudgeModelKeepsItsProvider(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"claude-opus-5-5"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &suite.Suite{}
+	s.Options.Judge = suite.Judge{Provider: "openai"}
+	o := RunOptions{SuiteDir: dir, Harness: "claude-code"}.WithHarnessDefaults()
+	got := o.Judge(s).Resolved(s)
+	if got.Provider != "openai" || got.Model != llm.DefaultModel("openai") {
+		t.Fatalf("judge %s %s", got.Provider, got.Model)
+	}
+	// With the lock naming the provider, its model counts.
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"gpt-x"}}`), 0o600)
+	if got := (RunOptions{SuiteDir: dir}).WithHarnessDefaults().Judge(s).Resolved(s); got.Model != "gpt-x" {
+		t.Fatalf("judge model %s", got.Model)
+	}
+}
+
+// -judge-escalate none turns off sax.lock's escalation; a hand-written threshold out of range is
+// refused when the judge is made.
+func TestEscalateNoneAndBadThreshold(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"m","escalate":{"provider":"openai-decisions","threshold":0.8}}}`), 0o600)
+	e, err := parseEscalate("none")
+	if err != nil || !e.none {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if c := ResolveJudge(nil, dir, JudgeChoice{NoEscalate: true}); c.Fast != "" {
+		t.Errorf("none kept the lock's escalation: %+v", c)
+	}
+	if c := ResolveJudge(nil, dir, JudgeChoice{}); c.Fast != "openai-decisions" || c.Threshold != 0.8 {
+		t.Errorf("the lock's escalation: %+v", c)
+	}
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"m","escalate":{"provider":"openai-decisions","threshold":-1}}}`), 0o600)
+	if _, err := ResolveJudge(nil, dir, JudgeChoice{}).judgeProvider(); err == nil || !strings.Contains(err.Error(), "threshold") {
+		t.Errorf("threshold -1: %v", err)
+	}
+}

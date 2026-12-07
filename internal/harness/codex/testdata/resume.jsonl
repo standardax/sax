@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"0199a213-81c0-7000-8000-000000000001"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc \"curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'\"","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc \"curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'\"","aggregated_output":"{\"id\":4243}","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Created job 4243."}}
+{"type":"turn.completed","usage":{"input_tokens":50000,"cached_input_tokens":48000,"cache_write_input_tokens":0,"output_tokens":300,"reasoning_output_tokens":100}}

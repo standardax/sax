@@ -1,0 +1,84 @@
+# sax's tests: on every pull request and push to main, nightly on main, and called by release-images on the
+# release tag's commit before anything is built (workflow_call). Two jobs, both required:
+#
+# - test: format, vet (with and without the docker tag), the offline tests (no keys, no Docker, no network
+#   calls), the race detector, govulncheck for both modules, and the Modal backend's module (its own go.mod).
+# - docker: builds every image (make -C images) and runs the Docker-tagged tests one package at a time. A test
+#   that skips because an image or Docker is missing fails the job: the isolation promises are held by these
+#   tests, so a skipped one isn't a pass.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          # The root module has no dependencies; the Modal backend's go.sum keys its SDK's.
+          cache-dependency-path: backends/modal/go.sum
+      - name: gofmt
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
+      - name: vet
+        run: go vet ./... && go vet -tags docker ./...
+      - name: internal packages don't import sax
+        run: |
+          if go list -deps ./internal/... | grep -qx 'github.com/standardax/sax'; then echo "internal imports sax"; exit 1; fi
+      - name: the public API as recorded (testdata/cli-golden/api.txt)
+        run: go doc -all . | diff testdata/cli-golden/api.txt -
+      - name: test
+        run: go test -count=1 ./...
+      - name: race
+        run: go test -race -count=1 ./...
+      - name: govulncheck
+        # Pinned. No finding is accepted: an accepted one would be listed here, with its reason.
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          cd backends/modal && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Modal backend (its live tests need -tags modal and a token)
+        working-directory: backends/modal
+        env:
+          # Only until sax's first release: backends/modal/go.mod requires the v0.0.0 placeholder.
+          # Drop it once the first release's second commit is on main (docs/run/modal.md, "Releasing").
+          SAX_MODAL_UNRELEASED: "1"
+        run: go vet ./... && go vet -tags modal,blindprobe ./... && go test -count=1 ./...
+      - name: release tool
+        run: go test -count=1 ./tools/release
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false # the root module has no dependencies, so no go.sum to key a cache on
+      - name: Build the images
+        run: make -C images
+      - name: Docker tests
+        run: |
+          set -o pipefail
+          go test -tags docker -p 1 -count=1 -timeout 60m -v ./... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
+      - name: No Docker test skipped for a missing image or daemon
+        run: |
+          if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
+            echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
+            exit 1
+          fi

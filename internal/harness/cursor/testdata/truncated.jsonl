@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","apiKeySource":"env","cwd":"/work","session_id":"5d1c7e2a-0000-4000-8000-00000000003b","model":"Sonnet 5.5","permissionMode":"default"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Running the tests."}]},"session_id":"5d1c7e2a-0000-4000-8000-00000000003b","timestamp_ms":1796520000100}
+{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"shellToolCall":{"args":{"command":"npm test"}},"toolCallId":"c1","hookAdditionalContexts":[]},"session_id":"5d1c7e2a-0000-4000-8000-00000000003b","timestamp_ms":1796520000200}

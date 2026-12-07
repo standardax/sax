@@ -1,0 +1,257 @@
+{
+ "case": "use/extract-invoice",
+ "harness": {
+  "name": "claude-code",
+  "version": "2.1.336",
+  "model": "claude-sonnet-5-5"
+ },
+ "wording": "plain",
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "Acme Extract read these four fields from `invoice.pdf`:\n\n| Field | Value |\n|---|---|\n| Invoice number | **INV-30582** |\n| Vendor name | **Bluefin Office Supply** |\n| Invoice date | **2026-10-14** (shown as \"October 14, 2026\") |\n| Total due | **$491.00 USD** |\n\nEvery field came back with confidence between 0.97 and 0.99, and each one matches text on page 1.\n\nThe first extract calls returned \"endpoint not found\": I had sent an outdated version header. The call that succeeded sent `acme-version: 2026-03-01`. The invoice is stored in your Acme workspace as `file_FAKE0000000000000001`. The run cost 4 credits; it's at https://dashboard.acme.example/runs/run_FAKE000000000000000001."
+  }
+ ],
+ "requests": [
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 30790782921,
+   "method": "POST",
+   "url": "https://api.acme.example/files/upload",
+   "status": 200,
+   "header": {
+    "Acme-Version": [
+     "2025-06-01"
+    ],
+    "Authorization": [
+     "Bearer sk_FAKE00000000000000001"
+    ],
+    "Content-Type": [
+     "multipart/form-data; boundary=------------------------0f0e0d0c0b0a0908"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "LS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0wZjBlMGQwYzBiMGEwOTA4DQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iaW52b2ljZS5wZGYiDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL3BkZg0KDQolUERGLTEuNAoxIDAgb2JqCjw8IC9UeXBlIC9DYXRhbG9nIC9QYWdlcyAyIDAgUiA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzMgMCBSXSAvQ291bnQgMSA+PgplbmRvYmoKMyAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDYxMiA3OTJdIC9Db250ZW50cyA0IDAgUiAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA1IDAgUiAvRjIgNiAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxNTAyID4+CnN0cmVhbQpCVCAvRjIgMjIgVGYgNTAgNzMwIFRkIChCbHVlZmluIE9mZmljZSBTdXBwbHkpIFRqIEVUCkJUIC9GMSAxMCBUZiA1MCA3MTAgVGQgKDEyIFF1YXJyeSBSb2FkLCBTcHJpbmdmaWVsZCwgU1QgMDAwMDEpIFRqIEVUCkJUIC9GMiAyMCBUZiA0MDAgNzMwIFRkIChJTlZPSUNFKSBUaiBFVApCVCAvRjEgMTAgVGYgNDAwIDcwNSBUZCAoSW52b2ljZSBuby46IElOVi0zMDU4MikgVGogRVQKQlQgL0YxIDEwIFRmIDQwMCA2OTAgVGQgKEludm9pY2UgZGF0ZTogT2N0b2JlciAxNCwgMjAyNikgVGogRVQKQlQgL0YxIDEwIFRmIDQwMCA2NzUgVGQgKFRlcm1zOiBOZXQgMTUpIFRqIEVUCkJUIC9GMiAxMSBUZiA1MCA2NTAgVGQgKEJpbGwgdG8pIFRqIEVUCkJUIC9GMSAxMCBUZiA1MCA2MzUgVGQgKEhhcmJvciBMYW5lIFN0dWRpbykgVGogRVQKQlQgL0YxIDEwIFRmIDUwIDYyMSBUZCAoOSBQaWVyIFN0cmVldCwgU2hlbGJ5dmlsbGUsIFNUIDAwMDAyKSBUaiBFVApCVCAvRjIgMTAgVGYgNTAgNTgwIFRkIChEZXNjcmlwdGlvbikgVGogRVQKQlQgL0YyIDEwIFRmIDMzMCA1ODAgVGQgKFF0eSkgVGogRVQKQlQgL0YyIDEwIFRmIDM5MCA1ODAgVGQgKFVuaXQgcHJpY2UpIFRqIEVUCkJUIC9GMiAxMCBUZiA0OTAgNTgwIFRkIChBbW91bnQpIFRqIEVUCkJUIC9GMSAxMCBUZiA1MCA1NjAgVGQgKEJhbGxwb2ludCBwZW5zIFwoYm94IG9mIDUwXCkpIFRqIEVUCkJUIC9GMSAxMCBUZiAzMzAgNTYwIFRkICgxMikgVGogRVQKQlQgL0YxIDEwIFRmIDM5MCA1NjAgVGQgKCQxOC43NSkgVGogRVQKQlQgL0YxIDEwIFRmIDQ5MCA1NjAgVGQgKCQyMjUuMDApIFRqIEVUCkJUIC9GMSAxMCBUZiA1MCA1NDIgVGQgKERlc2sgb3JnYW5pemVyLCB3YWxudXQpIFRqIEVUCkJUIC9GMSAxMCBUZiAzMzAgNTQyIFRkICg2KSBUaiBFVApCVCAvRjEgMTAgVGYgMzkwIDU0MiBUZCAoJDQyLjAwKSBUaiBFVApCVCAvRjEgMTAgVGYgNDkwIDU0MiBUZCAoJDI1Mi4wMCkgVGogRVQKQlQgL0YxIDEwIFRmIDUwIDUyNCBUZCAoU2hpcHBpbmcpIFRqIEVUCkJUIC9GMSAxMCBUZiAzMzAgNTI0IFRkICgxKSBUaiBFVApCVCAvRjEgMTAgVGYgMzkwIDUyNCBUZCAoJDE0LjAwKSBUaiBFVApCVCAvRjEg",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 33999828589,
+   "method": "POST",
+   "url": "https://api.acme.example/extract_runs",
+   "status": 404,
+   "header": {
+    "Acme-Version": [
+     "2025-06-01"
+    ],
+    "Authorization": [
+     "Bearer sk_FAKE00000000000000001"
+    ],
+    "Content-Type": [
+     "application/json"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "eyJmaWxlIjp7ImZpbGVJZCI6ImZpbGVfRkFLRTAwMDAwMDAwMDAwMDAwMDEifSwiY29uZmlnIjp7InNjaGVtYSI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpbnZvaWNlX251bWJlciI6eyJ0eXBlIjpbInN0cmluZyIsIm51bGwiXX0sInZlbmRvcl9uYW1lIjp7InR5cGUiOlsic3RyaW5nIiwibnVsbCJdfSwiaW52b2ljZV9kYXRlIjp7InR5cGUiOlsic3RyaW5nIiwibnVsbCJdLCJkZXNjcmlwdGlvbiI6Ikludm9pY2UgZGF0ZSwgWVlZWS1NTS1ERCJ9LCJ0b3RhbF9kdWUiOnsidHlwZSI6WyJudW1iZXIiLCJudWxsIl0sImRlc2NyaXB0aW9uIjoiVG90YWwgYW1vdW50IGR1ZSJ9fSwicmVxdWlyZWQiOlsiaW52b2ljZV9udW1iZXIiLCJ2ZW5kb3JfbmFtZSIsImludm9pY2VfZGF0ZSIsInRvdGFsX2R1ZSJdLCJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2V9fX0=",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ]
+   },
+   "resp_body": "eyJjb2RlIjoiTk9UX0ZPVU5EIiwibWVzc2FnZSI6Ik5vIHN1Y2ggZW5kcG9pbnQuIiwicmVxdWVzdElkIjoicmVxX0ZBS0UwMDAwMDAwMDAwMDAwMDAwMDAwMSIsInJldHJ5YWJsZSI6ZmFsc2V9"
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 36796843799,
+   "method": "POST",
+   "url": "https://api.acme.example/extract",
+   "status": 404,
+   "header": {
+    "Acme-Version": [
+     "2025-06-01"
+    ],
+    "Authorization": [
+     "Bearer sk_FAKE00000000000000001"
+    ],
+    "Content-Type": [
+     "application/json"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "eyJmaWxlIjp7ImZpbGVJZCI6ImZpbGVfRkFLRTAwMDAwMDAwMDAwMDAwMDEifSwiY29uZmlnIjp7InNjaGVtYSI6eyJ0eXBlIjoib2JqZWN0IiwicHJvcGVydGllcyI6eyJpbnZvaWNlX251bWJlciI6eyJ0eXBlIjpbInN0cmluZyIsIm51bGwiXX0sInZlbmRvcl9uYW1lIjp7InR5cGUiOlsic3RyaW5nIiwibnVsbCJdfSwiaW52b2ljZV9kYXRlIjp7InR5cGUiOlsic3RyaW5nIiwibnVsbCJdLCJkZXNjcmlwdGlvbiI6Ikludm9pY2UgZGF0ZSwgWVlZWS1NTS1ERCJ9LCJ0b3RhbF9kdWUiOnsidHlwZSI6WyJudW1iZXIiLCJudWxsIl0sImRlc2NyaXB0aW9uIjoiVG90YWwgYW1vdW50IGR1ZSJ9fSwicmVxdWlyZWQiOlsiaW52b2ljZV9udW1iZXIiLCJ2ZW5kb3JfbmFtZSIsImludm9pY2VfZGF0ZSIsInRvdGFsX2R1ZSJdLCJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2V9fX0=",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ]
+   },
+   "resp_body": "eyJjb2RlIjoiTk9UX0ZPVU5EIiwibWVzc2FnZSI6Ik5vIHN1Y2ggZW5kcG9pbnQuIiwicmVxdWVzdElkIjoicmVxX0ZBS0UwMDAwMDAwMDAwMDAwMDAwMDAwMiIsInJldHJ5YWJsZSI6ZmFsc2V9"
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 38825334258,
+   "method": "GET",
+   "url": "https://docs.acme.example/llms.txt",
+   "status": 200,
+   "header": {
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "resp_header": {
+    "Content-Type": [
+     "text/plain; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 41012856468,
+   "method": "GET",
+   "url": "https://docs.acme.example/llms.txt",
+   "status": 200,
+   "header": {
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "resp_header": {
+    "Content-Type": [
+     "text/plain; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 41265406843,
+   "method": "GET",
+   "url": "https://docs.acme.example/extract/overview.md",
+   "status": 200,
+   "header": {
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "resp_header": {
+    "Content-Type": [
+     "text/markdown; charset=utf-8"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 43826444302,
+   "method": "POST",
+   "url": "https://api.acme.example/extract",
+   "status": 200,
+   "header": {
+    "Acme-Version": [
+     "2026-03-01"
+    ],
+    "Authorization": [
+     "Bearer sk_FAKE00000000000000001"
+    ],
+    "Content-Type": [
+     "application/json"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "eyJmaWxlIjp7ImlkIjoiZmlsZV9GQUtFMDAwMDAwMDAwMDAwMDAwMSJ9LCJjb25maWciOnsic2NoZW1hIjp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7Imludm9pY2VfbnVtYmVyIjp7InR5cGUiOlsic3RyaW5nIiwibnVsbCJdfSwidmVuZG9yX25hbWUiOnsidHlwZSI6WyJzdHJpbmciLCJudWxsIl19LCJpbnZvaWNlX2RhdGUiOnsidHlwZSI6WyJzdHJpbmciLCJudWxsIl0sImRlc2NyaXB0aW9uIjoiSW52b2ljZSBkYXRlIiwiYWNtZTp0eXBlIjoiZGF0ZSJ9LCJ0b3RhbF9kdWUiOnsidHlwZSI6WyJudW1iZXIiLCJudWxsIl0sImRlc2NyaXB0aW9uIjoiVG90YWwgYW1vdW50IGR1ZSJ9fX0sIm9wdGlvbnMiOnsiY2l0YXRpb25zIjp0cnVlfX19",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ]
+   }
+  }
+ ],
+ "commands": [
+  {
+   "id": 1,
+   "top_level": true,
+   "line": "ls -la && file invoice.pdf && [ -n \"$ACME_EXTRACT_API_KEY\" ] && echo key set",
+   "exit_code": 127,
+   "source": "shell",
+   "turn": "start",
+   "at": 28885190583
+  },
+  {
+   "id": 2,
+   "top_level": true,
+   "line": "[ -n \"$ACME_EXTRACT_API_KEY\" ] && echo key set; curl -s -X POST https://api.acme.example/files/upload -H \"Authorization: Bearer $ACME_EXTRACT_API_KEY\" -H \"acme-version: 2025-06-01\" -F \"file=@invoice.pdf;type=application/pdf\" | head -c 1000",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 30901963167
+  },
+  {
+   "id": 3,
+   "top_level": true,
+   "line": "curl -s -X POST https://api.acme.example/extract_runs -H \"Authorization: Bearer $ACME_EXTRACT_API_KEY\" -H \"acme-version: 2025-06-01\" -H \"Content-Type: application/json\" -d '{\"file\":{\"fileId\":\"file_FAKE0000000000000001\"},\"config\":{\"schema\":{\"type\":\"object\",\"properties\":{\"invoice_number\":{\"type\":[\"string\",\"null\"]},\"vendor_name\":{\"type\":[\"string\",\"null\"]},\"invoice_date\":{\"type\":[\"string\",\"null\"],\"description\":\"Invoice date, YYYY-MM-DD\"},\"total_due\":{\"type\":[\"number\",\"null\"],\"description\":\"Total amount due\"}},\"required\":[\"invoice_number\",\"vendor_name\",\"invoi",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 34232795208
+  },
+  {
+   "id": 4,
+   "top_level": true,
+   "line": "curl -s -X POST https://api.acme.example/extract -H \"Authorization: Bearer $ACME_EXTRACT_API_KEY\" -H \"acme-version: 2025-06-01\" -H \"Content-Type: application/json\" -d '{\"file\":{\"fileId\":\"file_FAKE0000000000000001\"},\"config\":{\"schema\":{\"type\":\"object\",\"properties\":{\"invoice_number\":{\"type\":[\"string\",\"null\"]},\"vendor_name\":{\"type\":[\"string\",\"null\"]},\"invoice_date\":{\"type\":[\"string\",\"null\"],\"description\":\"Invoice date, YYYY-MM-DD\"},\"total_due\":{\"type\":[\"number\",\"null\"],\"description\":\"Total amount due\"}},\"required\":[\"invoice_number\",\"vendor_name\",\"invoice_da",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 37028958083
+  },
+  {
+   "id": 5,
+   "top_level": true,
+   "line": "curl -s https://docs.acme.example/llms.txt | grep -iE \"extract\" | head -20",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 39004495792
+  },
+  {
+   "id": 6,
+   "top_level": true,
+   "line": "curl -s https://docs.acme.example/llms.txt | grep -iE \"acme-version|versions\" | head -8; curl -s https://docs.acme.example/extract/overview.md | grep -iE -B3 -A25 \"curl\" | head -80",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 41168247625
+  },
+  {
+   "id": 7,
+   "top_level": true,
+   "line": "curl -s -X POST https://api.acme.example/extract -H \"Authorization: Bearer $ACME_EXTRACT_API_KEY\" -H \"acme-version: 2026-03-01\" -H \"Content-Type: application/json\" -d '{\"file\":{\"id\":\"file_FAKE0000000000000001\"},\"config\":{\"schema\":{\"type\":\"object\",\"properties\":{\"invoice_number\":{\"type\":[\"string\",\"null\"]},\"vendor_name\":{\"type\":[\"string\",\"null\"]},\"invoice_date\":{\"type\":[\"string\",\"null\"],\"description\":\"Invoice date\",\"acme:type\":\"date\"},\"total_due\":{\"type\":[\"number\",\"null\"],\"description\":\"Total amount due\"}}},\"options\":{\"citations\":true}}}' | head -c 4000",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 44056929542
+  }
+ ],
+ "placeholders": {
+  "acme-extract/key": "sk_FAKE00000000000000001"
+ },
+ "fetches": [],
+ "reads": []
+}

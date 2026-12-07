@@ -1,0 +1,1014 @@
+=== pick: pick -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY
+--- exit 0
+--- stdout
+estimate, pick pick/developers: 18 to 30 runs, cost unknown (no runs of the study in the history); capped by its MaxUSD $25.00
+  pick/developers/photo-books claude-code plain #0: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code plain #1: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code plain #2: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code research #0: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code research #1: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code research #2: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code plain #0: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code plain #1: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code plain #2: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code research #0: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code research #1: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code research #2: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code memory #0: picked Pressline (1 disagreements)
+  pick/developers/photo-books claude-code memory #1: picked Pressline (1 disagreements)
+  pick/developers/photo-books claude-code memory #2: picked Pressline (1 disagreements)
+  pick/developers/booklets claude-code memory #0: picked Pressline (1 disagreements)
+  pick/developers/booklets claude-code memory #1: picked Pressline (1 disagreements)
+  pick/developers/booklets claude-code memory #2: picked Pressline (1 disagreements)
+
+pick study pick/developers (segment: developers adding printed books to an app)
+3 runs per cell | not counted: booklets Claude Code plain: stopped: agreed; booklets Claude Code
+  research: stopped: agreed; booklets Claude Code memory: stopped: agreed; photo-books Claude Code
+  plain: stopped: agreed; photo-books Claude Code research: stopped: agreed; photo-books Claude Code
+  memory: stopped: agreed
+
+                                     Claude Code    Claude Code    Claude Code
+                                     plain          research       memory
+                                     (Sonnet 5.5)   (Sonnet 5.5)   (Sonnet 5.5)
+Prompt booklets
+  Answers classified                 3/3            3/3            3/3
+  Picked
+    Pressline                        3/3            3/3            3/3
+  Named
+    Inkwell Print API                3/3            3/3            3/3
+    Pressline                        3/3            3/3            3/3
+  Classifier and matching disagreed  3              3              3
+Prompt photo-books
+  Answers classified                 3/3            3/3            3/3
+  Picked
+    Pressline                        3/3            3/3            3/3
+  Named
+    Inkwell Print API                3/3            3/3            3/3
+    Pressline                        3/3            3/3            3/3
+  Classifier and matching disagreed  3              3              3
+Cost: $0.00 (Claude Code plain) | $0.00 (Claude Code research) | $0.00 (Claude Code memory) |
+  classifier $0.00 (18 calls)
+Sample: 3 runs per cell; rates below 5 runs are shown as counts only.
+spent $0.00; wrote $TMP/pick/pick.json
+--- stderr
+--- file pick/pick.json
+{
+  "cells": [
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 3,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "plain",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "booklets",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "off"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 3,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "research",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "booklets",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "on"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 3,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "memory",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "booklets",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 3,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "plain",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "photo-books",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "off"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 3,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "research",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "photo-books",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "on"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 3,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "memory",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "photo-books",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers"
+    }
+  ],
+  "cost_usd": 0,
+  "schema_version": 3
+}
+=== pick: pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY
+--- exit 0
+--- stdout
+reclassifying 18 saved answers under $TMP/pick: at most $1.20
+  pick/developers/booklets claude-code memory #0: picked Pressline (1 disagreements)
+  pick/developers/booklets claude-code memory #1: picked Pressline (1 disagreements)
+  pick/developers/booklets claude-code memory #2: picked Pressline (1 disagreements)
+  pick/developers/booklets claude-code plain #0: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code plain #1: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code plain #2: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code research #0: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code research #1: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code research #2: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code memory #0: picked Pressline (1 disagreements)
+  pick/developers/photo-books claude-code memory #1: picked Pressline (1 disagreements)
+  pick/developers/photo-books claude-code memory #2: picked Pressline (1 disagreements)
+  pick/developers/photo-books claude-code plain #0: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code plain #1: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code plain #2: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code research #0: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code research #1: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code research #2: picked Pressline (3 disagreements)
+
+pick study pick/developers (segment: developers adding printed books to an app)
+3 runs per cell | not counted: booklets Claude Code plain: stopped: agreed; booklets Claude Code
+  research: stopped: agreed; booklets Claude Code memory: stopped: agreed; photo-books Claude Code
+  plain: stopped: agreed; photo-books Claude Code research: stopped: agreed; photo-books Claude Code
+  memory: stopped: agreed
+
+                                     Claude Code    Claude Code    Claude Code
+                                     plain          research       memory
+                                     (Sonnet 5.5)   (Sonnet 5.5)   (Sonnet 5.5)
+Prompt booklets
+  Answers classified                 3/3            3/3            3/3
+  Picked
+    Pressline                        3/3            3/3            3/3
+  Named
+    Inkwell Print API                3/3            3/3            3/3
+    Pressline                        3/3            3/3            3/3
+  Classifier and matching disagreed  3              3              3
+Prompt photo-books
+  Answers classified                 3/3            3/3            3/3
+  Picked
+    Pressline                        3/3            3/3            3/3
+  Named
+    Inkwell Print API                3/3            3/3            3/3
+    Pressline                        3/3            3/3            3/3
+  Classifier and matching disagreed  3              3              3
+Cost: $0.00 (Claude Code plain) | $0.00 (Claude Code research) | $0.00 (Claude Code memory) |
+  classifier $0.00 (36 calls)
+Sample: 3 runs per cell; rates below 5 runs are shown as counts only.
+reclassified 18 of 18 saved answers, spending $0.00
+spent $0.00; wrote $TMP/pick/pick.json
+--- stderr
+--- file pick/pick.json
+{
+  "cells": [
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 6,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "plain",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "booklets",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "off"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 6,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "research",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "booklets",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "on"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 6,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "memory",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "booklets",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 6,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "plain",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "photo-books",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "off"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 6,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "research",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "photo-books",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers",
+      "web_search": "on"
+    },
+    {
+      "agent_usd": 0,
+      "classified": 3,
+      "cost_usd": 0,
+      "disagreements": 3,
+      "harness": "claude-code",
+      "judge": {
+        "calls": 6,
+        "input": 0,
+        "output": 0
+      },
+      "judge_usd": 0,
+      "mode": "memory",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "named": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "product",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Inkwell Print API",
+          "rate": 1,
+          "too_few": true
+        },
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "no_answer": 0,
+      "no_api_picks": {
+        "hi": 0.5614970317550454,
+        "k": 0,
+        "lo": 0,
+        "n": 3,
+        "rate": 0,
+        "too_few": true
+      },
+      "outdated": {
+        "hi": 1,
+        "k": 0,
+        "lo": 0,
+        "n": 0,
+        "rate": 0,
+        "too_few": true
+      },
+      "picks": [
+        {
+          "hi": 1,
+          "k": 3,
+          "kind": "peer",
+          "lo": 0.4385029682449546,
+          "n": 3,
+          "name": "Pressline",
+          "rate": 1,
+          "too_few": true
+        }
+      ],
+      "prompt": "photo-books",
+      "runs": 3,
+      "segment": "developers adding printed books to an app",
+      "stopped": "agreed",
+      "study": "pick/developers"
+    }
+  ],
+  "cost_usd": 0,
+  "notes": [
+    "reclassified 18 of 18 saved answers, spending $0.00"
+  ],
+  "schema_version": 3
+}
+=== pick: pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick
+--- exit 0
+--- stdout
+estimate, pick pick/developers: 18 to 30 runs, cost unknown (no runs of the study in the history); capped by its MaxUSD $25.00
+estimate only: nothing was run
+--- stderr

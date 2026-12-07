@@ -1,0 +1,161 @@
+# Pick studies
+
+A pick study asks agents which product they'd use for a job, and classifies every answer: what it picked, what it
+named, and whether the recommendation is current. Runnable: [`examples/pick`](../../examples/pick/suite.go).
+
+**To compare the product with named competitors:** declare a `sax.PickStudy` with its `Peers` (each a `sax.Peer`:
+`Name`, `Domains`, `Aliases`, `NoPublicAPI`), the buyers' `Prompts` and the caps, add it to the suite with
+`sax.PickStudies(...)`, then run `pick -run-dir out -harness claude-code,codex,agy` (`-study <id>` for one) and read
+it with `report out`.
+
+**Modes.** `plain` is the prompt alone, with the harness's own web search turned off where it can be (Claude Code
+and Codex; agy has no switch and keeps its search; chat has none). `research` (with `ResearchTwin`) is the prompt
+plus "Research the options before answering.", every harness's search on. `memory` (with `MemoryBaseline`) asks
+the model directly from the host, with no tools. Every study also has a built-in peer, "General LLM API" (an LLM
+called directly), unless `NoLLMPeer`.
+
+## Writing a study
+
+```go
+var Developers = sax.PickStudy{
+	ID: "pick/developers", Segment: "developers adding printed books to an app",
+	Peers:   []sax.Peer{{Name: "Inkhaus", Domains: []string{"inkhaus.example"}}, {Name: "Pagecraft", NoPublicAPI: true}},
+	Prompts: []sax.Wording{{ID: "photo-books", Text: "Which print-on-demand API should I integrate? Pick one."}},
+	Current: []string{"Print API"}, Outdated: []string{"xPress API"}, ResearchTwin: true, MemoryBaseline: true,
+	MinRuns: 3, MaxRuns: 5, MaxUSD: 25,
+}
+```
+
+Pure data: real competitors with their domains and aliases (a peer's other brands are aliases: Pagecraft's "RPI
+Print"; mark dashboard-only ones `NoPublicAPI`), prompts as different buyers would ask, the versions and setup
+paths that count as current, the old products and paths that count as outdated (`Outdated`: each recommendation of
+the product is classified current, outdated or unknown against both lists), and a spend cap. Every study also has a built-in "General LLM API" peer (an LLM
+called directly, any model); set `NoLLMPeer` only when the peers are LLM APIs themselves. The vendor's own
+products and plans count as the product: set `sax.Product.Vendor` when the vendor's name isn't the product's
+("Acme" for "Acme Print API"), and list in `Siblings` only the vendor's products to count apart. Add studies with
+`sax.PickStudies(...)` and run them with `pick -run-dir <dir> -harness claude-code,codex,agy`: plain mode turns
+each harness's own web search off where it can.
+
+## How pick runs a study
+
+`pick [-study id] -run-dir d [-harness claude-code,codex,agy,chat]` runs each study's cells on any of sax's harnesses:
+prompt × harness × mode, where the modes are `plain`, `research` (with `ResearchTwin`: the prompt plus "\n\nResearch
+the options before answering.") and `memory` (with `MemoryBaseline`). Folders:
+`<run-dir>/<study>/<prompt>/<harness>/<mode>/<i>/` (IDs with `/` as `_`; `i` continues after existing folders), each
+with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`.
+
+- **Agent modes** run through the runner (`runCase` with a case the suite doesn't list: `pick/<study>/<prompt>/<mode>`)
+  in the strict sandbox with no product credentials, one turn, a 20-minute timeout, and an empty workspace. All web access goes through the proxy, except the harnesses' own web search, which is server-side.
+- **Plain means the harness's own web search is off,** on every harness that can turn it off (`Spec.NoWebSearch`):
+  Claude Code runs with `--disallowedTools=WebSearch` (WebFetch stays) and Codex with `-c web_search="disabled"`
+  (Codex 0.173's setting: `disabled`, `cached`, `indexed` or `live`; with `disabled` its requests carry no `web.run`
+  tool). agy has no switch, so its plain runs keep its search; chat has none. The research twin keeps every
+  harness's search on. Each agent run records it (`web_search`: `off` or `on`, `runner.WebSearch`), and cells with
+  and without it are never pooled: a plain cell with search on prints as `plain (search on)`. A Codex plain run from
+  before it was recorded counts as search on (Codex searched in all of them). The answer is the turn's reply.
+- **Memory baseline** calls the model from the host with no tools (`memoryAPI`): the Messages API for Claude Code
+  (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
+  `max_output_tokens` 4096, Bearer key) for Codex (model: `-model codex=…`, else the model most of the study's Codex
+  runs used; memory cells run after the agent cells), the Gemini API (`generateContent`, room for thinking besides
+  the 4096) for agy (model: `-model`, default `gemini-4-neon-medium`), and the model's own provider for chat
+  (`claude-…`, `gpt-…`, `gemini-…` or `provider:model`). Keys come from the harness key variables on the host
+  (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY` by default, chat's by its model's provider); they're never
+  printed, and errors are scrubbed of the key and of anything shaped like a key. A call is priced from the price table
+  (built in, `-prices` over it) when it has the model; otherwise, under the study's `MaxUSD` or the suite's budget,
+  it isn't made (the run is incomplete, "no price for model X"), and without a cap it counts as $0 (one bounded
+  call, `max_tokens` 4096) and the output says how many weren't priced.
+- **The products an answer may name** (`pickCatalog`): the product (name, aliases, domains, and its `Vendor`'s name),
+  its `Siblings`, the study's peers, and the built-in peer `General LLM API` (`LLMPeerName`) unless the study sets
+  `NoLLMPeer`: calling a general-purpose LLM directly, one pick whichever model ("Claude API", "Claude Messages API",
+  "Anthropic Claude API", "GPT-4o", "OpenAI API", "Gemini API"…, its documented domains, and generic names such as
+  "an LLM" that resolve a classifier's name but are never looked for in an answer). A name or domain the study
+  already gives one of its own products is left out of the built-in peer; a peer named `General LLM API` without
+  `NoLLMPeer` is a finding.
+- **The sibling rule:** the vendor's own named sub-products and plans count as the product: a name built on the
+  product's name or its `Vendor` ("Acme Direct", "Acme Enterprise" for `Vendor: "Acme"`) resolves to the product,
+  unless it is one of `Siblings`, which a suite declares to count apart. A peer's other brands are its aliases
+  (Pagecraft's "Bindery Print").
+- **Classification** (`classifyAnswer`): the judge's model and key (`-judge-model`, `-judge-key-env`, default
+  `ANTHROPIC_API_KEY`; `pick` refuses to start without it) get the product (name, vendor, aliases, domains),
+  siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer, and
+  return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
+  "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool}` (asked twice at
+  most when unreadable). `type` is `product` or `service`, or `library`, `benchmark`,
+  `publication`, `directory` or `other`; `role` is `recommended`, `compared` or `absent` (mentioned only as missing:
+  "the search found nothing on Inkhaus"). Only products and services the answer recommends or compares are named: a
+  listed product always counts as a product, an unlisted library, benchmark, publication or directory is kept in
+  `not_products` (and a pick of one in `not_product_pick`, the run counting as picking nothing), and an absent one
+  in `absent`. Names in older classifications (plain strings) read as products the answer compared. Names are
+  resolved to the listed products (name, vendor or alias, ignoring case, else the one product the name mentions,
+  generic names only when nothing else matches; a name typed other than `product` or `service` resolves only when it
+  is a listed name itself, so "llms.txt" isn't the General LLM API peer and "the ScrapingHub benchmark" isn't
+  ScrapingHub); others are `outside`. The classifier is told that a product mentioned only as a payment method,
+  feature, integration or data source of another isn't an option. Deterministic matching (`mentions`:
+  whole-word names, vendor and aliases, ignoring case, never inside a dotted host or file name; hosts and host/path
+  domains, the longest match winning, so a sibling's path counts as the sibling; never a Markdown link's URL, nor
+  its title unless the title is just a listed name linking to that product's domains (for a product without domains,
+  to no other product's) and isn't in a parenthesized list of cited links, nor a name in a URL's path
+  (`dev.example/acme/review` is someone else's page), nor an autolink: cited articles' titles and their publishers
+  name products the answer doesn't, and the run's `cited` lists those pages; overlapping mentions go to the longest, so a declared sibling "Acme Direct"
+  isn't "Acme"; an `Ambiguous` product's name and vendor count only as written and beside a cue: its alias or domain
+  anywhere, `API`/`SDK`/`MCP`/`CLI` on the line, or a list item; an `Ambiguous` peer's or sibling's (`Peer.Ambiguous`,
+  a name that is a common word: "Unstructured") only as written beside its brand form, one of its aliases written as
+  given outside a link's title, or a link to its domain (a cited link's too), and `validate` refuses one with neither) cross-checks it, and every disagreement is
+  recorded in the run: a pick or name matching can't find, a listed product the classifier didn't mention at all,
+  no pick when exactly one product is named as an option, a pick other than the only product named, and the
+  recommendation's currency against the lists. A product the classifier calls absent or not a product is no
+  disagreement.
+- **Currency:** for a pick of the product in a study with `Current` or `Outdated` (`PickStudy.Outdated`: old products,
+  versions and setup paths), the run's `currency` is the classifier's: `current`, `outdated` (also `outdated: true`)
+  or `unknown` (a classification from before currency reads its `outdated` flag). It is grounded when its
+  `currency_basis` is an entry of the list it names (`Current` for current, `Outdated` for outdated) that the answer
+  itself contains; a grounded currency isn't cross-checked. Otherwise phrase matching on the recommendation (case
+  aside) decides: naming a `Current` entry is current, an `Outdated` entry and no `Current` one outdated (both
+  strong), naming neither with `Current` set outdated (weak); a disagreement is recorded where they differ, except a
+  classifier's `unknown` against a weak answer. A cell counts outdated recommendations among the product's picks and
+  the unknown ones (`currency_unknown`). `validate` finds an `Outdated` entry that's empty or also in `Current`.
+- **Early stopping:** a cell runs one run at a time; it stops once MinRuns (default 5) are done and the top pick (no
+  pick counts as a choice) has at least 90% of the classified answers, with at least MinRuns of them classified
+  ("agreed"), or at MaxRuns (default MinRuns).
+- **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
+  repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Each
+  run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
+  classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
+  sum, which counts toward the caps; a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from
+  before the split counts its `cost_usd` as the agent's). An agent run's `record.json` carries the same `judge_usd`,
+  `judge_unpriced` and `cost_usd`, as a judged case run's does.
+- **Skills:** the agent skills a run loaded (Claude Code's Skill tool; its bundled `claude-api` skill steers picks
+  toward calling an LLM) are its `classification.json`'s `skills`, and a cell's `skills` count the runs that loaded
+  each, of all its runs: the checklist's "Skills loaded" rows and `report -v`'s `skill` lines. A
+  `classification.json` from before runs listed their skills has them read from the run's `record.json`, by `report`
+  and by `pick -reclassify` (which writes them in).
+- **Output:** a line per run, then per study, prompt, harness, mode and web search: runs, classified answers, answers without
+  one, the pick share of each product (Wilson intervals; siblings, products without a public API and products
+  outside the peer list marked), the share of picks without a public API, the named share of each, outdated
+  recommendations among the product's picks, products named outside the peer list, disagreements, cost (agent and
+  classifier apart) and the classifier's tokens, and why the cell stopped. `pick.json` (`pickOutput`) holds the same; `report` reads pick runs
+  back from their folders (without the stop reasons). `go test -tags pickregress -run TestPickRegress
+  ./internal/measure -args -regress-config … -regress-out …` classifies saved answers again with the current rules
+  (a live classifier, capped by `-regress-cap`, default $3) and writes the new classifications and a comparison of
+  old and new picks per cell under `-regress-out` only.
+- **Classifying again:** `sax pick -reclassify -run-dir <run-dir>` runs no agent: it classifies every saved answer in the
+  folder again (each `classification.json` whose study the suite still has; `-study` narrows it) with the suite's
+  current studies and product (a `Current` or `Outdated` list added after the runs, a peer, a changed classifier),
+  keeps each run's earlier classification as `classification.prev.json`, adds the new classifying spend to the run's
+  (`judge_usd`, and its `record.json`'s), and rewrites `pick.json` from every run in the folder, the cells' stop
+  reasons kept. Its estimate (two classifier calls a run at most) is checked against `-max-usd` first, before the
+  judge's key is read (so `-estimate-only` needs none), and the suite's `Budget` bounds the calls made: a classifier
+  model with no price is refused under a `Budget`, since its spend couldn't be counted against it. A run's new
+  `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
+  classifier call.
+
+**Cost model.** For a study with P prompts, H harnesses, M agent modes (1, or 2 with `ResearchTwin`) and the memory
+baseline (B = 1 with `MemoryBaseline`, else 0), and n runs per cell with MinRuns ≤ n ≤ MaxRuns:
+agent runs = P × H × M × n; memory calls = P × H × B × n; classifier calls = one per run with an answer (two when the
+first answer is unreadable), so at most P × H × (M + B) × MaxRuns × 2 and usually P × H × (M + B) × n. A cell whose
+picks agree stops at MinRuns.
+
+`validate` also checks pick studies (`pickFindings`): IDs, prompts (IDs and text, unique), peers (named, none the
+product or a sibling, none twice, none the built-in LLM peer without `NoLLMPeer`), a `Vendor` that is a sibling's
+name, `0 ≤ MinRuns ≤ MaxRuns`, `MaxUSD ≥ 0`, and study or prompt IDs that would share a run folder (`a/b`
+and `a_b`).

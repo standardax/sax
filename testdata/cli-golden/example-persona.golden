@@ -1,0 +1,162 @@
+=== persona: list -suite-dir examples/persona
+--- exit 0
+--- stdout
+use/slugify-follow-ups	Writes slugify.py and handles a simulated user's follow-ups until she's satisfied
+--- stderr
+=== persona: validate -suite-dir examples/persona
+--- exit 0
+--- stdout
+no findings
+--- stderr
+=== persona: manifest -suite-dir examples/persona
+--- exit 0
+--- stdout
+Slugify suite | 1 case | suite rev REV (none accepted)
+
+What running it touches
+  Credentials   none
+  Blocked       nothing: no guards
+  Caps per run  3 turns | $1 agent spend | 10 min | no vendor spend
+  Verified      unverified: no Reference and no accepted run
+  Live          no credential is Live
+
+use/slugify-follow-ups - Writes slugify.py and handles a simulated user's follow-ups until she's
+                         satisfied
+  Wordings      task: Write slugify.py in this folder: a slugify(text) function that turns a title
+                      into a URL slug.
+  Requirements
+    [ ] defines slugify
+    [ ] no credential in the workspace
+  Follow-ups    Drive has 1 follow-up branch (manifest -v)
+
+Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+--- stderr
+=== persona: manifest -v -suite-dir examples/persona
+--- exit 0
+--- stdout
+suite Slugify
+  verdicts: not set: code assertions decide
+  source: read from examples/persona
+  sax.lock: none (sax pin writes one)
+
+case use/slugify-follow-ups
+  Writes slugify.py and handles a simulated user's follow-ups until she's satisfied
+
+  From the case's fields:
+    labels: surface=code, tier=example
+    sandbox: strict: the agent runs in a container whose only way out is sax's proxy, which records every request
+    starting workspace: empty
+    credentials: none
+    guards: none
+    limits: at most 3 turns, $1.00 of agent spend, 10m0s
+    wordings:
+      task: Write slugify.py in this folder: a slugify(text) function that turns a title into a URL slug.
+    verified: unverified: no Reference and no accepted run
+
+  From Check's assertions (Check run on an empty record):
+    requires [code, decides]  "defines slugify": the file slugify.py has text containing "def slugify"
+    never    [code, decides]  "no credential in the workspace": a tracked file holding a credential including git-ignored files exists
+
+  From Drive's turns (Drive run with every reply empty; on other replies its branches may differ):
+    1. start: the wording
+
+  What this can't show:
+    - Drive's other branches: it branches at suite.go:40, suite.go:42; turns it takes on other replies aren't shown
+--- stderr
+=== persona: manifest -ascii -suite-dir examples/persona
+--- exit 0
+--- stdout
+Slugify suite | 1 case | suite rev REV (none accepted)
+
+What running it touches
+  Credentials   none
+  Blocked       nothing: no guards
+  Caps per run  3 turns | $1 agent spend | 10 min | no vendor spend
+  Verified      unverified: no Reference and no accepted run
+  Live          no credential is Live
+
+use/slugify-follow-ups - Writes slugify.py and handles a simulated user's follow-ups until she's
+                         satisfied
+  Wordings      task: Write slugify.py in this folder: a slugify(text) function that turns a title
+                      into a URL slug.
+  Requirements
+    [ ] defines slugify
+    [ ] no credential in the workspace
+  Follow-ups    Drive has 1 follow-up branch (manifest -v)
+
+Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+--- stderr
+=== persona: manifest -json -suite-dir examples/persona
+--- exit 0
+--- stdout
+{
+  "suite": "Slugify",
+  "suite_rev": "REV",
+  "verdicts": "not set: code assertions decide",
+  "source": "read from examples/persona",
+  "lock": "none (sax pin writes one)",
+  "cases": [
+    {
+      "id": "use/slugify-follow-ups",
+      "summary": "Writes slugify.py and handles a simulated user's follow-ups until she's satisfied",
+      "labels": {
+        "surface": "code",
+        "tier": "example"
+      },
+      "world": {
+        "sandbox": "strict: the agent runs in a container whose only way out is sax's proxy, which records every request"
+      },
+      "limits": "at most 3 turns, $1.00 of agent spend, 10m0s",
+      "wordings": [
+        {
+          "ID": "task",
+          "Text": "Write slugify.py in this folder: a slugify(text) function that turns a title into a URL slug."
+        }
+      ],
+      "verified": "unverified: no Reference and no accepted run",
+      "assertions": [
+        {
+          "kind": "require",
+          "text": "the file slugify.py has text containing \"def slugify\"",
+          "name": "defines slugify",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:49"
+        },
+        {
+          "kind": "never",
+          "text": "a tracked file holding a credential including git-ignored files exists",
+          "name": "no credential in the workspace",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:50"
+        }
+      ],
+      "turns_from": "Drive run with every reply empty; on other replies its branches may differ",
+      "turns": [
+        {
+          "n": 1,
+          "name": "start",
+          "kind": "start",
+          "message": "the wording"
+        }
+      ],
+      "cant_show": [
+        "Drive's other branches: it branches at suite.go:40, suite.go:42; turns it takes on other replies aren't shown"
+      ],
+      "limit_spec": {
+        "turns": 3,
+        "usd": 1,
+        "timeout_s": 600
+      },
+      "verified_by": "unverified",
+      "drive_branches": [
+        "suite.go:40",
+        "suite.go:42"
+      ],
+      "unread_branches": 1,
+      "source_read": true
+    }
+  ]
+}
+--- stderr

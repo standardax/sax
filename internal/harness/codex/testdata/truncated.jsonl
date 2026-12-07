@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"9e9e9e9e-2222-4c1d-9a2b-000000000002"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Starting the build."}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'npm install'","aggregated_output":"added 12 packages","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/bash -lc 'npm run build'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.started","item":{"id":"item_3","type":"file_change","changes":[{"path":"/work/index.js","kind":"update"}],"status":"in_progress"}}
+{"type":"error","message":"Reconnecting... 2/5 (stream disconnected before completion)"}
+{"type":"item.started","item":{"id":"item_4","type":"mcp_tool_call","server":"acme","tool":"get_job","arguments":{"id":1},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.comp

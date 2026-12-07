@@ -1,0 +1,9 @@
+{"info":{"id":"ses_child1","parentID":"ses_hand1"},"messages":[
+{"info":{"role":"user"},"parts":[{"type":"text","text":"Find the config file"}]},
+{"info":{"role":"assistant"},"parts":[
+ {"type":"step-start"},
+ {"type":"text","text":"Searching.","time":{"start":1500,"end":1600}},
+ {"type":"tool","tool":"bash","callID":"k1","state":{"status":"completed","input":{"command":"find . -name config.json"},"output":"./config.json\n","metadata":{"exit":0},"time":{"start":2000,"end":2500}}},
+ {"type":"tool","tool":"read","callID":"k2","state":{"status":"completed","input":{"filePath":"/work/config.json"},"output":"{}","time":{"start":3000,"end":3100}}},
+ {"type":"step-finish","reason":"stop","tokens":{"input":7,"output":3,"reasoning":0,"cache":{"read":40,"write":0}}}
+]}]}

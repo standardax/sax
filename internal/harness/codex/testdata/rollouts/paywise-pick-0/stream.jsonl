@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"01a242d7-dca5-7000-b000-000000000018"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_1","type":"web_search","id":"exec-33f8dce8-0000-4000-8000-000000001011","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_1","type":"web_search","id":"exec-33f8dce8-0000-4000-8000-000000001011","query":"site:paywise.example hosted checkout fees order fulfillment webhook checkout.completed ...","action":{"type":"search","queries":["site:paywise.example hosted checkout fees order fulfillment webhook checkout.completed","site:coinpost.example merchant fees hosted checkout capture webhook","site:developer.tillpoint.example payment links hosted checkout payment webhook pricing"]}}}
+{"type":"item.started","item":{"id":"item_2","type":"web_search","id":"exec-221b3f45-0000-4000-a000-000000001010","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_2","type":"web_search","id":"exec-221b3f45-0000-4000-a000-000000001010","query":"site:developer.coinpost.example orders api capture completed redirect approval ...","action":{"type":"search","queries":["site:developer.coinpost.example orders api capture completed redirect approval","site:tillpoint.example payment links card fee pricing"]}}}
+{"type":"item.started","item":{"id":"item_3","type":"web_search","id":"exec-bd8f5a13-0000-4000-8000-00000000101f","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_3","type":"web_search","id":"exec-bd8f5a13-0000-4000-8000-00000000101f","query":"'2.9%' in https://paywise.example/us/pricing","action":{"type":"find_in_page","url":"https://paywise.example/us/pricing","pattern":"2.9%"}}}
+{"type":"turn.completed","usage":{"input_tokens":82314,"cached_input_tokens":55630,"cache_write_input_tokens":26672,"output_tokens":765,"reasoning_output_tokens":0}}

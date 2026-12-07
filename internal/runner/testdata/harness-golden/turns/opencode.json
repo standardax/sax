@@ -1,0 +1,1059 @@
+[
+  {
+    "Sequence": "fixtures",
+    "Model": "anthropic/claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "opencode",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "opencode: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "opencode: the turn failed: APIError: invalid x-api-key"
+      },
+      {
+        "Name": "2",
+        "Steps": "patch_skill.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced",
+              "--session",
+              "ses_hand1"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0368082,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "-la"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "ls -la",
+                "output": "total 8\ndrwxr-xr-x 2 agent agent 4096 Dec  5 06:32 .\ndrwxr-xr-x 1 root  root  4096 Dec  5 06:40 ..\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "cat",
+                  "missing-file.txt"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 2,
+                "line": "cat missing-file.txt",
+                "output": "cat: missing-file.txt: No such file or directory\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rm",
+                  "a.txt"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 3,
+                "line": "rm a.txt",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": [
+              {
+                "at": 0,
+                "source": "",
+                "status": 200,
+                "turn": "",
+                "url": "https://example.com"
+              }
+            ],
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Completed steps 1–9: verified `hello world`, observed the expected missing-file error, fetched “Example Domain,” skipped web search (unavailable), retrieved “buy milk,” and deleted `a.txt`.\n",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "source": "",
+                "text": "Ahoy there",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": [
+              {
+                "at": 0,
+                "name": "greeting",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "ToolCalls": [
+              {
+                "args": {
+                  "key": "groceries"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "text": "note groceries: buy milk"
+                },
+                "server": "",
+                "source": "",
+                "tool": "notes_lookup",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Ahoy there",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 5884,
+            "cached": 48904,
+            "input": 54818,
+            "output": 293,
+            "reasoning": 10
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced",
+              "--session",
+              "ses_hand1"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.004030799999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "It said \"hello world\".",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "It said \"hello world\".",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 135,
+            "cached": 11596,
+            "input": 11735,
+            "output": 9,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "4",
+        "Steps": "task_invalid.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced",
+              "--session",
+              "ses_hand1"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 4."
+          },
+          {
+            "Argv": [
+              "opencode",
+              "export",
+              "ses_child1"
+            ],
+            "Dir": "/work"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.001203,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "find",
+                  ".",
+                  "-name",
+                  "config.json"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 4,
+                "line": "find . -name config.json",
+                "output": "./config.json\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Done.",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/config.json",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": [
+              {
+                "args": {
+                  "error": "Model tried to call unavailable tool 'Bash'. Available tools: bash, read, write.",
+                  "tool": "Bash"
+                },
+                "at": 0,
+                "error": "Model tried to call unavailable tool 'Bash'. Available tools: bash, read, write.",
+                "source": "",
+                "tool": "Bash",
+                "turn": ""
+              }
+            ],
+            "Searches": [
+              {
+                "at": 0,
+                "domains": [
+                  "docs.notes.example",
+                  "blog.example.org"
+                ],
+                "query": "acme notes api",
+                "results": [
+                  "https://www.docs.notes.example/api",
+                  "https://blog.example.org/post?x=1"
+                ],
+                "source": "",
+                "text": "Title: Acme Notes API\nURL: https://www.docs.notes.example/api\nText: The notes API...\n\nTitle: Other\nURL: https://blog.example.org/post?x=1\n",
+                "turn": ""
+              }
+            ],
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Done.",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 50,
+            "cached": 1040,
+            "input": 1197,
+            "output": 28,
+            "reasoning": 5
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "5",
+        "Steps": "tools.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced",
+              "--session",
+              "ses_hand1"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 5."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0710097,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "-la"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 5,
+                "line": "ls -la",
+                "output": "total 8\ndrwxr-xr-x 2 agent agent 4096 Dec  5 06:32 .\ndrwxr-xr-x 1 root  root  4096 Dec  5 06:38 ..\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "cat",
+                  "missing-file.txt"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 6,
+                "line": "cat missing-file.txt",
+                "output": "cat: missing-file.txt: No such file or directory\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rm",
+                  "a.txt"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 7,
+                "line": "rm a.txt",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": [
+              {
+                "at": 0,
+                "source": "",
+                "status": 200,
+                "turn": "",
+                "url": "https://example.com"
+              }
+            ],
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "I ran all the steps except the web search, which I skipped because I have no web search tool. The `cat missing-file.txt` step failed as you expected. The example.com page title is \"Example Domain\", and the notes lookup for \"groceries\" returned \"buy milk\". I created a.txt, changed it to `hello world`, read it back, then deleted it.",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": [
+              {
+                "args": {
+                  "key": "groceries"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "text": "note groceries: buy milk"
+                },
+                "server": "",
+                "source": "",
+                "tool": "notes_lookup",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "I ran all the steps except the web search, which I skipped because I have no web search tool. The `cat missing-file.txt` step failed as you expected. The example.com page title is \"Example Domain\", and the notes lookup for \"groceries\" returned \"buy milk\". I created a.txt, changed it to `hello world`, read it back, then deleted it.",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 11596,
+            "cached": 89589,
+            "input": 101205,
+            "output": 619,
+            "reasoning": 19
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "6",
+        "Steps": "truncated.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced",
+              "--session",
+              "ses_hand1"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 6."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.000105,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 8,
+                "line": "ls",
+                "output": "README.md\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Let me look around first.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "opencode: turn 6 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Let me look around first.",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": {
+            "cached": 0,
+            "input": 10,
+            "output": 5,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        },
+        "Error": "opencode: the stream ended without the turn finishing: its last step ended for tool-calls (exit 0): "
+      }
+    ]
+  },
+  {
+    "Sequence": "resume-twice",
+    "Model": "anthropic/claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "opencode",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.004030799999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "It said \"hello world\".",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "It said \"hello world\".",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 135,
+            "cached": 11596,
+            "input": 11735,
+            "output": 9,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced",
+              "--session",
+              "ses_dbb12c6e5ffeTlroDPSoteeS0C"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.004030799999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "It said \"hello world\".",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "It said \"hello world\".",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 135,
+            "cached": 11596,
+            "input": 11735,
+            "output": 9,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "errors",
+    "Model": "anthropic/claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "exec-error",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "opencode",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "opencode: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "opencode: running opencode: the sandbox is gone\nopencode: the stream ended without the turn finishing: no step finished"
+      },
+      {
+        "Name": "2",
+        "Steps": "exit-1",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "opencode: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "opencode: the stream ended without the turn finishing: no step finished (exit 1): it fell over"
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.004030799999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "It said \"hello world\".",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "It said \"hello world\".",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 135,
+            "cached": 11596,
+            "input": 11735,
+            "output": 9,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "unpriced",
+    "Model": "anthropic/claude-unpriced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-unpriced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "opencode",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-unpriced",
+          "Notes": [
+            "no price for model anthropic/claude-unpriced: the run's cost is left at $0 (give it in -prices)",
+            "opencode: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-unpriced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "opencode: the turn failed: APIError: invalid x-api-key"
+      },
+      {
+        "Name": "2",
+        "Steps": "error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-unpriced",
+              "--session",
+              "ses_hand1"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-unpriced",
+          "Notes": [
+            "opencode: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-unpriced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "opencode: the turn failed: APIError: invalid x-api-key"
+      }
+    ]
+  },
+  {
+    "Sequence": "options",
+    "Model": "anthropic/claude-priced",
+    "NoWebSearch": true,
+    "WorkDir": "/work/app",
+    "MCP": [
+      "notes"
+    ],
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "opencode",
+              "run",
+              "--format",
+              "json",
+              "--auto",
+              "--model",
+              "anthropic/claude-priced"
+            ],
+            "Dir": "/work/app",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "opencode",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.004030799999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "It said \"hello world\".",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "It said \"hello world\".",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 135,
+            "cached": 11596,
+            "input": 11735,
+            "output": 9,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  }
+]

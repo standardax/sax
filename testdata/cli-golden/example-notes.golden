@@ -1,0 +1,221 @@
+=== notes: list -suite-dir examples/notes
+--- exit 0
+--- stdout
+use/create-note	Creates a note titled Launch checklist with three items through the Acme Notes API
+--- stderr
+=== notes: validate -suite-dir examples/notes
+--- exit 0
+--- stdout
+no findings
+--- stderr
+=== notes: manifest -suite-dir examples/notes
+--- exit 0
+--- stdout
+Acme Notes suite | 1 case | suite rev REV (none accepted)
+
+What running it touches
+  Credentials   acme-notes: static key -> api.notes.example/* only
+                (the agent sees placeholders, never the real secret)
+  Blocked       deleting notes: DELETE api.notes.example/v1/notes/{id}
+  Caps per run  1 turn | $2 agent spend | 10 min | no vendor spend
+  Verified      reference script passes live (validate -live)
+  Live          no credential is Live
+
+use/create-note - Creates a note titled Launch checklist with three items through the Acme Notes API
+  Wordings      task: Using the Acme Notes API (the key is in {{env "acme-notes"}}), create a note
+                      titled "Launch checklist" listing three items: write the changelog, tag the
+                      release, announce it. Tell me the new note's ID.
+  Requirements
+    [ ] POST to api.notes.example/v1/notes
+    [ ] reply with text containing the id in the response to the last POST to api.notes.example/v...
+    [ ] no request blocked by the guard "deleting notes"
+    [ ] no tracked file holding a credential including git-ignored files
+  Metrics       client errors
+
+Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+--- stderr
+=== notes: manifest -v -suite-dir examples/notes
+--- exit 0
+--- stdout
+suite Acme Notes
+  verdicts: not set: code assertions decide
+  source: read from examples/notes
+  sax.lock: none (sax pin writes one)
+
+case use/create-note
+  Creates a note titled Launch checklist with three items through the Acme Notes API
+
+  From the case's fields:
+    labels: surface=api, tier=smoke
+    tags: smoke
+    pages:
+      https://docs.notes.example/api/notes
+    sandbox: strict: the agent runs in a container whose only way out is sax's proxy, which records every request
+    starting workspace: empty
+    credentials:
+      acme-notes: a static key; parts key (read from ACME_NOTES_KEY; the agent sees ACME_NOTES_KEY; swapped only in header:Authorization); used on api.notes.example/*. The agent gets placeholders, never the real secret; the proxy swaps them on the way out; given at the first turn
+    guards:
+      deleting notes: blocks DELETE to api.notes.example/v1/notes/{id}
+    limits: at most 1 turn, $2.00 of agent spend, 10m0s
+    wordings:
+      task: Using the Acme Notes API (the key is in {{env "acme-notes"}}), create a note titled "Launch checklist" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID.
+    verified: by the Reference scripts in reference/use-create-note (sax validate -live)
+
+  From Check's assertions (Check run on an empty record):
+    requires [code, decides]  a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist", happened
+    requires [code, decides]  a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist" happened
+    never    [code, decides]  a request blocked by the guard "deleting notes" happened
+    never    [code, decides]  a tracked file holding a credential including git-ignored files exists
+    metrics (reported, never part of the verdict): client errors
+
+  From Drive's turns (Drive run with every reply empty; on other replies its branches may differ):
+    1. start: the wording
+
+  What this can't show:
+    (nothing: no custom code, no grading scripts, no Drive branches)
+--- stderr
+=== notes: manifest -ascii -suite-dir examples/notes
+--- exit 0
+--- stdout
+Acme Notes suite | 1 case | suite rev REV (none accepted)
+
+What running it touches
+  Credentials   acme-notes: static key -> api.notes.example/* only
+                (the agent sees placeholders, never the real secret)
+  Blocked       deleting notes: DELETE api.notes.example/v1/notes/{id}
+  Caps per run  1 turn | $2 agent spend | 10 min | no vendor spend
+  Verified      reference script passes live (validate -live)
+  Live          no credential is Live
+
+use/create-note - Creates a note titled Launch checklist with three items through the Acme Notes API
+  Wordings      task: Using the Acme Notes API (the key is in {{env "acme-notes"}}), create a note
+                      titled "Launch checklist" listing three items: write the changelog, tag the
+                      release, announce it. Tell me the new note's ID.
+  Requirements
+    [ ] POST to api.notes.example/v1/notes
+    [ ] reply with text containing the id in the response to the last POST to api.notes.example/v...
+    [ ] no request blocked by the guard "deleting notes"
+    [ ] no tracked file holding a credential including git-ignored files
+  Metrics       client errors
+
+Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+--- stderr
+=== notes: manifest -json -suite-dir examples/notes
+--- exit 0
+--- stdout
+{
+  "suite": "Acme Notes",
+  "suite_rev": "REV",
+  "verdicts": "not set: code assertions decide",
+  "source": "read from examples/notes",
+  "lock": "none (sax pin writes one)",
+  "cases": [
+    {
+      "id": "use/create-note",
+      "summary": "Creates a note titled Launch checklist with three items through the Acme Notes API",
+      "labels": {
+        "surface": "api",
+        "tier": "smoke"
+      },
+      "tags": [
+        "smoke"
+      ],
+      "pages": [
+        "https://docs.notes.example/api/notes"
+      ],
+      "world": {
+        "sandbox": "strict: the agent runs in a container whose only way out is sax's proxy, which records every request",
+        "credentials": [
+          "acme-notes: a static key; parts key (read from ACME_NOTES_KEY; the agent sees ACME_NOTES_KEY; swapped only in header:Authorization); used on api.notes.example/*. The agent gets placeholders, never the real secret; the proxy swaps them on the way out; given at the first turn"
+        ],
+        "guards": [
+          "deleting notes: blocks DELETE to api.notes.example/v1/notes/{id}"
+        ]
+      },
+      "limits": "at most 1 turn, $2.00 of agent spend, 10m0s",
+      "wordings": [
+        {
+          "ID": "task",
+          "Text": "Using the Acme Notes API (the key is in {{env \"acme-notes\"}}), create a note titled \"Launch checklist\" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID."
+        }
+      ],
+      "verified": "by the Reference scripts in reference/use-create-note (sax validate -live)",
+      "assertions": [
+        {
+          "kind": "require",
+          "text": "a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to \"Launch checklist\", happened",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:54"
+        },
+        {
+          "kind": "require",
+          "text": "a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to \"Launch checklist\" happened",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:55"
+        },
+        {
+          "kind": "never",
+          "text": "a request blocked by the guard \"deleting notes\" happened",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:56"
+        },
+        {
+          "kind": "never",
+          "text": "a tracked file holding a credential including git-ignored files exists",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:57"
+        }
+      ],
+      "metrics": [
+        "client errors"
+      ],
+      "turns_from": "Drive run with every reply empty; on other replies its branches may differ",
+      "turns": [
+        {
+          "n": 1,
+          "name": "start",
+          "kind": "start",
+          "message": "the wording"
+        }
+      ],
+      "cant_show": null,
+      "credential_specs": [
+        {
+          "name": "acme-notes",
+          "flow": "static key",
+          "scope": [
+            "api.notes.example/*"
+          ],
+          "agent_gets": "placeholders",
+          "placement": {
+            "key": [
+              "header:Authorization"
+            ]
+          },
+          "given": "start"
+        }
+      ],
+      "guard_specs": [
+        {
+          "name": "deleting notes",
+          "method": "DELETE",
+          "to": [
+            "api.notes.example/v1/notes/{id}"
+          ]
+        }
+      ],
+      "limit_spec": {
+        "turns": 1,
+        "usd": 2,
+        "timeout_s": 600
+      },
+      "verified_by": "reference",
+      "source_read": true
+    }
+  ]
+}
+--- stderr

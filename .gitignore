@@ -1,0 +1,6 @@
+# Run folders hold a run's record, transcripts and snapshots: never commit them. A suite's
+# runs/ also counts as a change to it, which fix refuses beside a candidate's.
+runs/
+# Keys a person exports from a file.
+*.env
+.env

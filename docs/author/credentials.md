@@ -1,0 +1,236 @@
+# Credentials
+
+**To give the agent a vendor's API key without it ever seeing the real value:** declare a `sax.Credential` in
+`World.Credentials` and give it in Drive with `d.Start(sax.Give(cred))`. The agent gets a placeholder in the variable
+`AgentEnv` names; the proxy swaps the placeholder for the real value only on requests to the credential's `Scope`,
+over HTTPS, and only where `Placement` says the part goes. Every runnable example has one:
+[`examples/notes`](../../examples/notes/suite.go).
+
+```go
+var acme = sax.Credential{
+	Name:      "acme-notes",
+	Secrets:   map[string]string{"key": "ACME_NOTES_KEY"},                 // where the real value is on the host: a reference
+	AgentEnv:  map[string]string{"key": "ACME_NOTES_KEY"},                 // the variable the agent sees, holding a placeholder
+	Placement: map[string][]string{"key": {"header:Authorization"}},      // where the key goes: "Bearer <key>"
+	Scope:     []sax.Pattern{sax.Host("api.notes.example").Any()},
+}
+```
+
+## Placement: where each part goes
+
+Every part named in `Secrets`, `AgentEnv`, an `AgentTemplate` or a remote MCP server's `Header` (`{{.part}}`) says
+where its value may go in a request, a part only your grader's client sends included (every part gets a placeholder,
+and the host clients swap by the same placements), one or more of:
+
+| Placement | Swapped |
+| --- | --- |
+| `header:<Name>` | inside that header's value, anywhere (`Bearer <key>`, `Token token=<key>`); the name is case-insensitive |
+| `basic:user`, `basic:password` | that component of `Authorization: Basic …`, when it's exactly the placeholder (raw, or form-escaped as OAuth's `client_secret_basic` sends it) |
+| `query:<key>` | the value of that query key, when it's exactly the placeholder |
+| `body:<field>` | the value of that top-level field of a form, a JSON object or a multipart text part, when it's exactly the placeholder |
+
+Infer it from how the vendor's SDK sends the key: `Authorization: Bearer` is `header:Authorization`, Stripe's
+`curl -u sk_test_…:` is `basic:user`, Supabase's `apikey` header is `header:apikey`, an OAuth client's
+`client_secret` is `basic:password` and `body:client_secret`. A part may have several.
+
+A placeholder anywhere else (another header, the path, another field, a note the vendor stores and would serve back)
+goes upstream as the agent sent it, and the request's record lists it in `unswapped`: the credential, the part, where
+it was (`header:X-Note`, `query:q`, `path`, `body:content`) and why (`undeclared`; `partial` when a declared query
+key, field or Basic component held more than the placeholder; `ambiguous` when the declared place could be read more
+than one way: a key given twice or beside a look-alike, several `Content-Type`s, a body without an explicit form,
+JSON or multipart type, a multipart part whose `Content-Disposition` is anything but `form-data; name="…"` with at
+most a plain `filename` (no `name*`, no other parameter, no `;`, `\` or `"` inside a value) or with any header but
+that and a `Content-Type`, a multipart `Content-Type` with anything but one plain `boundary`; `unread` for a declared field in a compressed body or one past 32 MiB; `withheld` on a path
+with an encoded separator). It never holds a value (an agent-chosen name is cut to 128 bytes between whole characters, its control bytes and bidi controls escaped as
+`\x00`, `\u202e`). A swapped multipart body goes out re-framed under a fresh boundary, its `Content-Type` rewritten
+to `multipart/form-data; boundary=<new>`. It lists
+what the proxy left on a request it swaps on: the agent's, over HTTPS or to this machine and the run's services. A
+placeholder the agent sends over plain HTTP elsewhere, or one in the simulated person's traffic, is never swapped and
+isn't listed. A vendor answering 401 to a request whose record lists
+`unswapped` is a placement to add (or an agent sending the key somewhere odd). A path can't be placed: an API
+reading its key from the path (`/bot<token>/`) can't take a swapped key.
+
+`validate` (and `run`) refuse a part without one:
+
+```
+use/create-note: credential acme-notes part key has no Placement: say where its value goes, e.g. Placement: map[string][]string{"key": {"header:Authorization"}} (or "basic:user", "query:api_key", "body:api_key"); placeholders are swapped only there
+```
+
+A token the proxy obtains for the agent (`ClientCredentials`, `AuthCode`, `DeviceCode`) is a substitute swapped back
+in `Authorization` only; a refresh token's substitute also in a `refresh_token` body field, only on a request to the
+endpoint that issued it. This is a change: substitutes used to be swapped anywhere. An API that takes its access token
+as `?access_token=`, in a `token=` revoke or introspect body, or in another header can't get it swapped: no
+placement reaches a substitute (`Placement` names the credential's own parts), and the request goes with the
+substitute, listed in `unswapped` (part `token`), so the vendor answers 401. `Signing` and `MCPOAuth` credentials take no `Placement` (the first is never swapped; the
+second goes in its server's `Header`). Neither does a credential the agent is never given, whose parts only
+`s.Issue` sets (Mailtrap's SMTP passwords): it's redacted and shielded, never swapped. The harness's own key goes in
+`Authorization`, `X-Api-Key` or `X-Goog-Api-Key`.
+
+What the agent can and can't see, and the test behind each promise, is in [guarantees](../guarantees.md). How the
+proxy swaps, substitutes tokens and redacts is in [the proxy](../internals/proxy.md).
+
+## Flows and placeholders
+
+The agent never holds a real secret unless the case says so. A `sax.Credential` names the variables holding
+real values on the machine running sax (`Secrets`), the variables the agent sees (`AgentEnv`), where the value
+is valid (`Scope`) and its `Flow`: nil or `sax.StaticKey{}` (a key in a header or query),
+`sax.ClientCredentials{TokenURL: ...}` (the proxy swaps the client's parts at the token URL and hands back a
+substitute token), `sax.Signing{}` (the agent gets the real secret, for HMAC; records redact it), or `sax.MCPOAuth{}`
+(a real MCP server's OAuth token, from `mcp-auth`: [below](#a-real-mcp-servers-oauth-token-mcp-auth)). `AuthCode`
+and `DeviceCode` need a simulated person ([worlds](worlds.md#a-simulated-person-authorization-code-device-code-sign-up)).
+A placeholder keeps the real value's type prefix and shape: the rest is random, with the same length, separators and
+character classes, and differs from the real value in at least half of its letters and digits. The proxy swaps
+placeholders only on `Scope`; anywhere else they're useless.
+
+Without `PlaceholderLike`, the type prefix is at most three segments, each letters (and at most two digits after
+them) ending in `_` or `-`: up to 8 characters of any letters (`sk_test_`, `rk_live_`, `fc-`, `re_`, `npg_`), or up
+to 16 when every segment is lowercase and the first is at most 8 (`sb_secret_`, `sb_publishable_`, `sk-ant-api03-`).
+It's never a hex run longer than 4 (a UUID or hex key keeps nothing), and never most of the value: at least 8
+letters and digits, and half the value, must be left to randomize (16 past 8 characters), so a short password that
+starts with a word (`password_12345678`) keeps nothing.
+
+When an SDK checks a key's format, give `PlaceholderLike` an example (made up, never the real key) for the part:
+`PlaceholderLike: map[string]string{"key": "sb_secret_MadeUpExample-NotAReal_SampleK1"}`. It's authoritative: the
+placeholder has the example's length and shape, and keeps the example's whole type prefix, its leading segments of
+lowercase letters (each at most 16, with at most two digits after them) ending in `_` or `-`, however many and however
+long (`sb_secret_`, `sk_test_`, `re_`, `fc-`). The limits that still hold: a hex run longer than 4 ends the prefix,
+and at least 8 letters and digits must be left to randomize, or the prefix keeps fewer segments. A mixed-case prefix
+(`Bearer_`) follows the rule above. The placeholder never equals the real value, and where it shares the real
+value's prefix and length it differs from it in at least half the rest's letters and digits.
+
+## Secret references
+
+A `Secrets` value is a reference, resolved on the host when the run starts and never put in the agent's
+environment: a variable name (`"ACME_CLIENT_SECRET"`), a 1Password item (`"op://Vault/Acme sandbox/password"`,
+read with the `op` CLI, one prompt per run), a Google Secret Manager secret (`"gcpsm://my-project/acme-secret"`,
+optionally `/3` for a version; Application Default Credentials) or a file (`"file:///home/me/.secrets/acme"`: an
+absolute path to a file of yours, mode 0600, not a symlink, outside every git working tree). `validate` checks a reference's syntax without
+reading it, and the manifest shows it as written, so write the reference, never the value. `op://` and `gcpsm://`
+are integrations: the suite's `main` links them with `import _ "github.com/standardax/sax/integrations/onepassword"`
+and `import _ "github.com/standardax/sax/integrations/gcp"`; without the import, `validate` and the run refuse the
+reference and name the line to add. `awssm://`, `azkv://`
+and `vault://` are refused. `-harness-key-env` and `-judge-key-env` take references too. The sources themselves are
+in [secret sources](../extend/secrets.md). Credential values shorter than 8 characters are refused: they can't be
+redacted reliably.
+
+## Templates
+
+For a value the agent gets whole, `AgentTemplate` builds a variable in which only the parts are placeholders:
+`"DATABASE_URL": "postgresql://app:{{.password}}@db.example.com/app"` (only `{{.part}}` is allowed). It reaches the
+proxy as nothing new: the agent's value holds the part's placeholder inside real text, and the proxy swaps it where
+the part is placed: inside a declared header's value (Neon's serverless driver sends the whole URL in
+`Neon-Connection-String`: `header:Neon-Connection-String`), or a Basic password (userinfo sent as Basic auth:
+`basic:password`). A query key or body field swaps only a value that is exactly the placeholder, so a whole URL there
+goes unswapped (`partial`). A template's variables are the runner's (World.Env can't set them)
+and `{{env "name"}}` in a wording names them. `validate` reports a template holding anything but `{{.part}}` (or no
+part), and a variable another credential or part already gives the agent.
+
+## Clients on the host
+
+`s.Client(cred)` in Reset and Cleanup (and `g.Client(cred)` in Grade) is an HTTP client on the host that swaps, on
+the credential's `Scope`, its placeholders and substitutes only where its parts' `Placement` says (as the proxy does:
+data your grader took from the agent may carry them), and the markers `{{.part}}` (`"Bearer {{.api_key}}"`) in any
+header and in the URL's userinfo, your code's explicit choice, but not in the path, query or body (write the key in
+a header, or put the placeholder, `r.Placeholder`, in a placed field). A credential whose parts only `s.Issue` sets
+swaps only its markers. Its requests aren't the agent's and aren't recorded; its errors never carry a real value. A request over plain HTTP
+(other than to loopback), or a body over 32 MiB or with a `Content-Encoding`, is sent unswapped.
+
+## Handing a credential over later
+
+`s.Handover(cred)` gives the agent credentials declared in the world from the next turn on, for cases where the
+agent should ask first: each turn's harness command (and a reference script) runs with their agent variables in its
+environment, as `docker exec -e` names, nothing written into the container; placeholders as with `Give` (a Signing
+credential's real value), redacted as usual. record.json's `handovers` lists `{"credentials", "from_turn"}` and the notes say
+"handover: X given to the agent from turn N". An undeclared credential, or a Handover before Start, makes the run
+incomplete. The manifest says "handed over from turn N".
+
+## Live credentials
+
+Mark a credential that spends real money or touches real data `Live: true`. `run` and `fix` refuse its cases unless
+given `-allow-live` (passed on to a selection's and repeats' runs), and `validate -live` runs such a case only with
+`-allow-live` too;
+without it the case is `refused` ("its credentials X are Live (real money or real data); validate -live runs such a
+case only with -allow-live"), nothing of it runs, and validate fails. The manifest marks the credential LIVE.
+
+## MCP servers' credentials
+
+A credential only a local MCP server names goes to the server alone: the agent's shell never has it, and the proxy
+swaps it only on that server's own requests, where its parts are placed. A remote server's `Header` carrying
+`{{.part}}` needs that header in the part's `Placement` (`validate` names one that doesn't). See
+[worlds](worlds.md#mcp-servers).
+
+## A real MCP server's OAuth token (mcp-auth)
+
+**To give the agent a real remote MCP server that signs in with OAuth (Linear's, PostHog's…):** authorize once on
+your machine with `mcp-auth`, then declare an `MCPOAuth` credential that names where it stored the token.
+
+```sh
+go run ./cmd/<suite> mcp-auth -out op://Private/Linear\ MCP/token https://mcp.linear.app/mcp
+```
+
+It opens your browser on the server's sign-in page; you sign in and approve, and it stores the token. Then:
+
+```go
+var linear = sax.Credential{Name: "linear", Flow: sax.MCPOAuth{},
+	Secrets: map[string]string{"token": "op://Private/Linear MCP/token"}}
+
+// in World:
+MCP: []sax.MCPServer{{Name: "linear", URL: "https://mcp.linear.app/mcp", Credential: &linear,
+	Header: map[string]string{"Authorization": "Bearer {{.token}}"}}},
+```
+
+`-out` is where the token goes, and the only places it may go: an `op://` item field, a `gcpsm://` secret (a new
+version is added; not one pinned to a version; old versions stay until you destroy them), or a file outside every
+git working tree (an absolute path, or `file:///path`; Unix only), written 0600, in an existing folder only you can
+write (not `/tmp`). A variable can't be written, so it's refused before the browser opens, as are a missing or
+shared folder and a repository's; an `op://` field and a `gcpsm://` secret must already exist, and are checked
+online (op signed in, the secret reachable) before the browser opens too. What's stored is one secret, a JSON bundle: the server's URL, the token endpoint,
+the client, the access and refresh tokens and their expiry. Never commit it, never paste it; the manifest shows only
+the reference.
+
+The flow, on your machine only (every flag is in [flags](../run/flags.md#mcp-auth)):
+
+- It finds the server's authorization server from its protected resource metadata (RFC 9728), which must name its
+  resource (the server's URL or one above it), and that server's metadata (RFC 8414), whose issuer must be exactly
+  the one named. Every URL must be HTTPS and reach a public address, connected to directly: `HTTPS_PROXY` and the
+  like are ignored, since the address dialed is what's checked; a 401's pointer to the metadata is followed
+  only on the server's own origin. A server that doesn't offer PKCE with S256 is refused.
+- The client: without `-client-id`, it registers one (dynamic client registration). With `-client-id <https URL>`,
+  that's a client ID metadata document you host (its `redirect_uris` list `http://127.0.0.1/callback`), for a server
+  that takes them. Any other `-client-id` is a client you registered with the server; a confidential one's secret is
+  `-client-secret-env <reference>`, never the value.
+- It listens on `127.0.0.1` at a port the system picks, at most two minutes (`-timeout`), for the callback: the
+  first GET whose `state` (128 random bits, compared in constant time) matches and that repeats no parameter. Any
+  other request is answered 400 and doesn't count, so nothing else can end the flow; after the callback, nothing
+  listens. Its `iss` must be the authorization server's when the callback carries one or the server advertises it
+  (RFC 9207); otherwise it's refused and nothing is exchanged. The code is exchanged with its PKCE verifier.
+- It prints nothing secret: the authorization URL (no secret in it) and, once stored, the reference and the
+  declaration to paste. `-no-browser` prints the URL without opening the browser. It refuses to run inside a run
+  (`SAX_RUN_ID` set).
+
+In a run, the agent's MCP client gets a placeholder in the header. The proxy swaps the real access token in only in
+that header (the `Header` keys whose value holds `{{.token}}`; `Authorization` when no server names the credential),
+never in a body, the URL or any other header, and only on requests to exactly the server's URL: its host, with any
+port it names, its path as written (escaped, no doubled or trailing slash, nothing below it) and its query when it
+has one, over HTTPS. A placeholder sent anywhere else stays a placeholder. An SSE server (its URL ends in `/sse`)
+can't take an `MCPOAuth` credential: its messages go to another URL.
+
+The proxy refreshes the token at the endpoint stored when you authorized (never one a response names), one refresh
+at a time: before a request to the server when it expires within a minute, or after the server answered a request
+that carried it with a 401 (not one saying `insufficient_scope`; at most three such refreshes a run). A refresh that
+fails isn't tried again in the run: the server may have rotated the refresh token it spent. The new tokens are
+redacted from everything the run keeps and replaced by the placeholder in anything the server echoes back, like any
+real value. Runs that share a stored token never overlap (its reference is an `Exclusive` name of each), and each
+reads it afresh.
+
+Many servers rotate the refresh token on every refresh and revoke the old one. When the run stops, the agent is
+killed and the proxy shut down gracefully (a refresh in flight finishes), then a refresh token the proxy got is
+written back where the token came from (the run's notes say so), even if a later refresh failed. If it can't be (a
+variable, a pinned Secret Manager version, a failed write), or a refresh got no answer (a timeout or a server
+error), the run fails after it's saved, with an error that names the credential and says to run `mcp-auth` again. A
+server that refuses a refresh (the token was revoked) is a note saying the same.
+
+A run never authorizes: a token that expired with no refresh token stops the run before it starts, as does an MCP
+server whose `URL` isn't the token's. `s.Client` and `s.Issue` refuse an `MCPOAuth` credential: only the proxy holds
+the token. Leave `Scope` empty (it's the server's URL); `validate` reports a credential with another part, a `Scope`,
+no remote server naming it, or an SSE server.

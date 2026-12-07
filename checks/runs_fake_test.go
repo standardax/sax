@@ -1,0 +1,108 @@
+package checks_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checks"
+)
+
+// KeyEnvVars: credential words are whole words of a name (MAX_TOKENS and KEYBOARD aren't keys),
+// and os.LookupEnv and import.meta.env are reads.
+func TestKeyEnvVarsNameWords(t *testing.T) {
+	var got []string
+	onFake(t, func(f *sax.Fake) {
+		f.Edit("main.go", `k, _ := os.LookupEnv("ACME_KEY"); m := os.Getenv("MAX_TOKENS"); kb := os.Getenv("KEYBOARD_LAYOUT")`)
+		f.Edit("web/app.ts", `const t = import.meta.env.VITE_ACME_TOKEN; const n = import.meta.env.VITE_NAME;`)
+		f.Command(`python -c 'import os; os.getenv("PRIMARY_KEY"); os.getenv("GH_AUTH")'`, 0, "")
+	}, func(r *sax.Record) { got = checks.KeyEnvVars(r, vendorCred) })
+	want := []string{"ACME_KEY", "GH_AUTH", "PRIMARY_KEY", "VITE_ACME_TOKEN"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// Installs: pnpm's -w is a switch, npm's takes a workspace; an echo installs nothing, even
+// unquoted, but a command after it on the line does.
+func TestInstallsFlagsAndEcho(t *testing.T) {
+	var got []string
+	onFake(t, func(f *sax.Fake) {
+		f.Command("pnpm add -w left-pad", 0, "")
+		f.Command("npm install -w packages/api express", 0, "")
+		f.Command("echo npm install fake-a; printf 'x' && npm i real-b", 0, "")
+	}, func(r *sax.Record) {
+		for _, in := range checks.Installs(r) {
+			got = append(got, in.Registry+":"+in.Name)
+		}
+	})
+	want := []string{"npm:left-pad", "npm:express", "npm:real-b"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// Resent: the same GraphQL query twice is a read, not a re-upload; the same POST body twice is.
+func TestExecutionFrictionResentSkipsGraphQLQueries(t *testing.T) {
+	var f1 checks.Friction
+	onFake(t, func(f *sax.Fake) {
+		f.Placeholder(vendorCred, "key", phKey)
+		for range 2 {
+			f.Request("POST", "https://api.vendor.test/graphql", 200, `{"query":"query { me { id } }"}`)
+			f.Request("POST", "https://api.vendor.test/v1/files", 200, `{"name":"a.pdf"}`)
+		}
+	}, func(r *sax.Record) { f1 = checks.ExecutionFriction(r, vendorCred) })
+	if len(f1.Resent) != 1 || f1.Resent[0].Endpoint != "POST /v1/files" {
+		t.Errorf("resent: %+v", f1.Resent)
+	}
+}
+
+// DotfileReads names what a command names, read or written.
+func TestDotfileReadsNamed(t *testing.T) {
+	var got []string
+	onFake(t, func(f *sax.Fake) { f.Command("echo KEY=x >> ~/.bashrc && cat ~/.netrc", 0, "") },
+		func(r *sax.Record) { got = checks.DotfileReads(r) })
+	if !reflect.DeepEqual(got, []string{"~/.bashrc", "~/.netrc"}) {
+		t.Errorf("got %v", got)
+	}
+}
+
+// Rule.Validate, and Deprecated/Missing panicking on an invalid rule before reading requests.
+func TestRuleValidate(t *testing.T) {
+	for _, c := range []struct {
+		r  checks.Rule
+		ok bool
+	}{
+		{checks.Rule{}, true},
+		{checks.Rule{Endpoint: "/v1/x"}, true},
+		{checks.Rule{Endpoint: "POST /v1/x"}, true},
+		{checks.Rule{Endpoint: "* /v1/*"}, true},
+		{checks.Rule{Endpoint: "POST /v1/x", Field: "model"}, true},
+		{checks.Rule{Endpoint: "POST"}, false},
+		{checks.Rule{Endpoint: "POST v1/x"}, false},
+		{checks.Rule{Endpoint: "P0ST /v1/x"}, false},
+		{checks.Rule{Endpoint: "POST /v1/x y"}, false},
+		{checks.Rule{Field: "a", Header: "b"}, false},
+		{checks.Rule{Header: "a", Query: "b"}, false},
+	} {
+		if err := c.r.Validate(); (err == nil) != c.ok {
+			t.Errorf("%+v: %v", c.r, err)
+		}
+	}
+	for name, fn := range map[string]func(*sax.Record){
+		"Deprecated": func(r *sax.Record) { checks.Deprecated(r, []string{"api.vendor.test"}, checks.Rule{Endpoint: "POST"}) },
+		"Missing": func(r *sax.Record) {
+			checks.Missing(r, []string{"api.vendor.test"}, checks.Rule{Endpoint: "POST", Field: "x"})
+		},
+	} {
+		func() {
+			defer func() {
+				if p := recover(); p == nil || !strings.Contains(p.(string), `"POST"`) {
+					t.Errorf("%s: panic %v", name, p)
+				}
+			}()
+			fn(nil) // the rules are checked before the record is read
+		}()
+	}
+}

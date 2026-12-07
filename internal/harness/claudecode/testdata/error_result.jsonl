@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","cwd":"/work","session_id":"7a7a7a7a-3333-4c1d-9a2b-000000000003","tools":["Bash"],"model":"claude-sonnet-4-5-20250929","claude_code_version":"2.1.336"}
+{"type":"assistant","message":{"id":"msg_40","content":[{"type":"tool_use","id":"toolu_bash40","name":"Bash","input":{"command":"sleep 1000","run_in_background":false}}]},"parent_tool_use_id":null,"session_id":"7a7a7a7a-3333-4c1d-9a2b-000000000003"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_bash40","type":"tool_result","content":"Command timed out after 2m 0s","is_error":true}]},"parent_tool_use_id":null,"session_id":"7a7a7a7a-3333-4c1d-9a2b-000000000003"}
+{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":3,"stop_reason":null,"session_id":"7a7a7a7a-3333-4c1d-9a2b-000000000003","total_cost_usd":0.05,"errors":["Reached maximum number of turns (3)"],"permission_denials":[]}

@@ -1,0 +1,195 @@
+Agents ["claude-code" "codex" "agy" "opencode" "pi" "cursor" "chat"]
+AgentList "claude-code, codex, agy, opencode, pi, cursor or chat"
+DefaultHarness "claude-code"
+ChatImage "sax/chat:<tag>"
+traits.StateVars ["CLAUDE_CONFIG_DIR" "CODEX_HOME" "OPENCODE_CONFIG" "OPENCODE_CONFIG_DIR" "PI_CODING_AGENT_DIR" "XDG_CACHE_HOME" "XDG_CONFIG_HOME" "XDG_DATA_HOME" "XDG_STATE_HOME"]
+== "claude-code"
+CLI "claude" true
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "", with m ""
+ToolsOnly false
+WebSearch on "on", off "off"
+Traits {"Title":"Claude Code","KeepsCwd":true,"FetchUA":"Claude-User","FetchStatusUnknown":false,"ModelProvider":"anthropic","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["CLAUDE_CONFIG_DIR"],"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+== "codex"
+CLI "codex" true
+Defaults {Image:sax/codex:<tag> Model: KeyEnv:CODEX_API_KEY}
+PriceModel "gpt-6.2-sol", with m "m"
+ToolsOnly false
+WebSearch on "on", off "off"
+Traits {"Title":"Codex","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":true,"ModelProvider":"openai","ChoosesModel":true,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":["CODEX_HOME"],"PlainSearchedUnrecorded":true}
+"": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
+== "agy"
+CLI "agy" true
+Defaults {Image:sax/agy:<tag> Model:gemini-4-neon-medium KeyEnv:GEMINI_API_KEY}
+PriceModel "gemini-4-neon-medium", with m "m"
+ToolsOnly false
+WebSearch on "on", off "on"
+Traits {"Title":"agy","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"gemini","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+"": KeyEnv "GEMINI_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "GEMINI_API_KEY", APIModel "claude-sonnet-5-5", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "GEMINI_API_KEY", APIModel "gpt-6.2-sol", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "GEMINI_API_KEY", APIModel "gemini-4-neon", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "GEMINI_API_KEY", APIModel "sonnet-5.5", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "GEMINI_API_KEY", APIModel "anthropic/claude-sonnet-5-5", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "GEMINI_API_KEY", APIModel "openai/gpt-6.2-sol", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "GEMINI_API_KEY", APIModel "gemini/gemini-4-neon", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "GEMINI_API_KEY", APIModel "openai:gpt-6.2-sol", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "GEMINI_API_KEY", APIModel "openrouter/qwen/qwen3-coder-next", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "GEMINI_API_KEY", APIModel "fireworks/accounts/fireworks/models/kimi-k3", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "GEMINI_API_KEY", APIModel "openai-compatible/qwen3-coder", CheckHarnessModel <nil>
+== "opencode"
+CLI "opencode" true
+Defaults {Image:sax/opencode:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "anthropic/claude-sonnet-5-5", with m "m"
+ToolsOnly false
+WebSearch on "off", off "off"
+Traits {"Title":"OpenCode","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["OPENCODE_CONFIG","OPENCODE_CONFIG_DIR","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_CACHE_HOME","XDG_STATE_HOME"],"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "" names none of them
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "claude-sonnet-5-5" names none of them
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gpt-6.2-sol" names none of them
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini-4-neon-medium" names none of them
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "sonnet-5.5" names none of them
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini/gemini-4-neon" names none of them
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "openai:gpt-6.2-sol" names none of them
+"openrouter/qwen/qwen3-coder-next": KeyEnv "OPENROUTER_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "FIREWORKS_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "MODEL_API_KEY", APIModel "", CheckHarnessModel <nil>
+== "pi"
+CLI "pi" true
+Defaults {Image:sax/pi:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "anthropic/claude-sonnet-5-5", with m "m"
+ToolsOnly false
+WebSearch on "off", off "off"
+Traits {"Title":"Pi","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["PI_CODING_AGENT_DIR"],"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "" names none of them
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "claude-sonnet-5-5" names none of them
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gpt-6.2-sol" names none of them
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini-4-neon-medium" names none of them
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "sonnet-5.5" names none of them
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini/gemini-4-neon" names none of them
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "openai:gpt-6.2-sol" names none of them
+"openrouter/qwen/qwen3-coder-next": KeyEnv "OPENROUTER_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "FIREWORKS_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "MODEL_API_KEY", APIModel "", CheckHarnessModel <nil>
+== "cursor"
+CLI "cursor-agent" true
+Defaults {Image:sax/cursor:<tag> Model: KeyEnv:CURSOR_API_KEY}
+PriceModel "", with m "m"
+ToolsOnly false
+WebSearch on "on", off "on"
+Traits {"Title":"Cursor","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"Cursor's models are reached only through cursor-agent, so a cursor memory baseline can't be run","StateVars":null,"PlainSearchedUnrecorded":false}
+"": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
+== "chat"
+CLI "" true
+Defaults {Image:sax/chat:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "claude-sonnet-5-5", with m "m"
+ToolsOnly true
+WebSearch on "off", off "off"
+Traits {"Title":"chat","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "GEMINI_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "sonnet-5.5": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "anthropic/claude-sonnet-5-5": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"openai/gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "openai/gpt-6.2-sol": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "gemini/gemini-4-neon": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"openai:gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "openrouter/qwen/qwen3-coder-next": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "fireworks/accounts/fireworks/models/kimi-k3": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+"openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "openai-compatible/qwen3-coder": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
+== "reference"
+CLI "" false
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "", with m ""
+ToolsOnly false
+WebSearch on "on", off "on"
+Traits {"Title":"reference","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+== "nope"
+CLI "" false
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "", with m ""
+ToolsOnly false
+WebSearch on "off", off "off"
+Traits {"Title":"nope","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+== ""
+CLI "" false
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY}
+PriceModel "", with m ""
+ToolsOnly false
+WebSearch on "off", off "off"
+Traits {"Title":"","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"PlainSearchedUnrecorded":false}
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai/gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openrouter/qwen/qwen3-coder-next": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
+"openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>

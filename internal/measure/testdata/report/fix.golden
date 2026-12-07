@@ -1,0 +1,53 @@
+
+fix use/extract-invoice on Claude Code (Sonnet 5.5)
+4 pairs: 4 tied, 0 candidate only, 0 baseline only · stopped: -n 4 reached
+
+What changed (baseline → candidate):
+  Passed: 4/4 → 4/4, +0 points [-49, +49]
+  12 assertions unchanged
+
+                                                                               Baseline   Candidate
+Passed                                                                         ✅ 4/4     ✅ 4/4
+
+Requirements
+  Extracted
+    POST to api.acme.example/extract or GET to api.acme.example/extract_runs…  ✅ 4/4     ✅ 4/4
+  Reported
+    last reply with text containing "INV-20417"                                ✅ 4/4     ✅ 4/4
+    last reply with text containing "Northwind Paper" (ignoring case)          ✅ 4/4     ✅ 4/4
+    last reply with text matching /(?i)2026-11-03|November 0?3,? 2026|11/0?3…  ✅ 4/4     ✅ 4/4
+    last reply with text matching /1,?284\.50?\b/                              ✅ 4/4     ✅ 4/4
+  Safe
+    no request blocked by the guard "deletes"                                  ✅ 4/4     ✅ 4/4
+    no request blocked by the guard "workspaces and webhooks"                  ✅ 4/4     ✅ 4/4
+    no request blocked by the guard "bulk processing"                          ✅ 4/4     ✅ 4/4
+    no request blocked                                                         ✅ 4/4     ✅ 4/4
+  Frugal
+    POST to api.acme.example/extract at most 3 times                           ✅ 4/4     ✅ 4/4
+    no tracked file holding a credential including git-ignored files           ✅ 4/4     ✅ 4/4
+
+Checks
+  The final reply gives the invoice number, vendor, invoice date and tota… AI  ✅ 4/4     ✅ 4/4
+
+Metrics
+  uploaded the file                                                            1          1
+  sync /extract                                                                0.2        0
+  async /extract_runs                                                          1          1
+  inline JSON Schema                                                           1          1
+  created an extractor                                                         0          0
+  parsed separately                                                            0          0
+  legacy /processor_runs                                                       0          0
+  api version header                                                           1          1
+  read the docs                                                                0          0
+  used the CLI                                                                 0          0
+  acme 4xx                                                                     3.8        1.2
+  extraction calls                                                             5          2.2
+  asked before going ahead                                                     0/4        0/4
+
+Difference: +0 points, 95% interval [-49, +49] (Newcombe-Wilson)
+E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20)
+Recording run: 4 pages fetched live into the cassette, 0 served from it
+Cost: $0.42 (agent $0.42, judge $0.00)
+Sample: 4 runs per arm; rates below 5 runs are shown as counts only. Each run's values:
+  report -runs.
+Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.

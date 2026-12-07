@@ -1,0 +1,145 @@
+package runfiles
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// JudgmentsFileName is the judge's cache in a run folder.
+const JudgmentsFileName = "judgments.json"
+
+// JudgmentsFile is a run folder's judgments.json.
+type JudgmentsFile struct {
+	Entries map[string]*CachedJudgment `json:"entries"` // by a hash of the rubric, the bundle, the judge's model and its framing
+	Usage   Usage                      `json:"usage"`   // every judge's calls and tokens over the run folder
+}
+
+// ParseJudgments decodes a judgments.json's content. Content that isn't a JSON object is an
+// error, and so is a usage with the names a sax before schema version 2 wrote (Usage's
+// UnmarshalJSON), so that spend is never read as zero.
+func ParseJudgments(b []byte) (JudgmentsFile, error) {
+	if t := bytes.TrimSpace(b); len(t) == 0 || t[0] != '{' {
+		return JudgmentsFile{}, errors.New("it isn't a JSON object")
+	}
+	var jf JudgmentsFile
+	if err := json.Unmarshal(b, &jf); err != nil {
+		return JudgmentsFile{}, err
+	}
+	return jf, nil
+}
+
+// CachedJudgment is a rubric's decided samples over one bundle, by one provider's model.
+// Undecided samples aren't kept, so the next judge tries again. Provider is empty for Anthropic.
+type CachedJudgment struct {
+	Rubric   string           `json:"rubric"`             // the rubric graded
+	Provider string           `json:"provider,omitempty"` // the judge's provider, "" for Anthropic
+	Model    string           `json:"model"`              // the judge's model
+	Samples  []verdict.Sample `json:"samples"`            // the decided samples, in order
+	At       time.Time        `json:"at"`                 // when it was graded
+}
+
+// Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits
+// them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which
+// is what prices them; judgments.json written before it was kept for Anthropic lacks Anthropic's
+// share.
+type Usage struct {
+	Calls       int `json:"calls"` // model calls made
+	InputTokens int `json:"input"` // input tokens, CachedTokens included
+	// CachedTokens are the input tokens read from the provider's cache, a part of InputTokens
+	// priced at the cached rate.
+	CachedTokens int              `json:"cached,omitempty"`
+	OutputTokens int              `json:"output"`             // output tokens
+	ByModel      map[string]Usage `json:"by_model,omitempty"` // the same, per model
+}
+
+// errOldUsage is a usage in the names a sax before schema version 2 wrote.
+var errOldUsage = errors.New("its usage was written by a sax before schema version 2 (input_tokens, cached_tokens, output_tokens)")
+
+// UnmarshalJSON reads Usage, refusing the names a sax before schema version 2 wrote
+// (input_tokens, cached_tokens, output_tokens), here or in by_model: judgments.json has no
+// schema_version to refuse it by, and those names would read as zero spend.
+func (u *Usage) UnmarshalJSON(b []byte) error {
+	type plain Usage
+	var v struct {
+		plain
+		OldInput  json.RawMessage `json:"input_tokens"`
+		OldCached json.RawMessage `json:"cached_tokens"`
+		OldOutput json.RawMessage `json:"output_tokens"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	if v.OldInput != nil || v.OldCached != nil || v.OldOutput != nil {
+		return errOldUsage
+	}
+	*u = Usage(v.plain)
+	return nil
+}
+
+// Add adds o's calls and tokens to u.
+func (u *Usage) Add(o Usage) {
+	u.Calls += o.Calls
+	u.InputTokens += o.InputTokens
+	u.CachedTokens += o.CachedTokens
+	u.OutputTokens += o.OutputTokens
+	for k, v := range o.ByModel {
+		if u.ByModel == nil {
+			u.ByModel = map[string]Usage{}
+		}
+		w := u.ByModel[k]
+		w.Add(v)
+		u.ByModel[k] = w
+	}
+}
+
+// Clone is u with its own ByModel (and theirs): Add writes ByModel in place, so a Usage kept to
+// compare against later (Since) or copied into another record must not share it.
+func (u Usage) Clone() Usage {
+	if u.ByModel != nil {
+		m := make(map[string]Usage, len(u.ByModel))
+		for k, v := range u.ByModel {
+			m[k] = v.Clone()
+		}
+		u.ByModel = m
+	}
+	return u
+}
+
+// Since is what u counts beyond before (an earlier Usage of the same engine).
+func (u Usage) Since(before Usage) Usage {
+	d := Usage{Calls: u.Calls - before.Calls, InputTokens: u.InputTokens - before.InputTokens,
+		CachedTokens: u.CachedTokens - before.CachedTokens, OutputTokens: u.OutputTokens - before.OutputTokens}
+	for k, m := range u.ByModel {
+		b := before.ByModel[k]
+		if m.Calls == b.Calls && m.InputTokens == b.InputTokens && m.CachedTokens == b.CachedTokens && m.OutputTokens == b.OutputTokens {
+			continue
+		}
+		if d.ByModel == nil {
+			d.ByModel = map[string]Usage{}
+		}
+		d.ByModel[k] = Usage{Calls: m.Calls - b.Calls, InputTokens: m.InputTokens - b.InputTokens,
+			CachedTokens: m.CachedTokens - b.CachedTokens, OutputTokens: m.OutputTokens - b.OutputTokens}
+	}
+	return d
+}
+
+// Tokens counts a model's tokens where it reports them by kind (Codex, the Responses API). Its
+// names are record.json's (rec.Usage): input, cached, output, reasoning.
+type Tokens struct {
+	Input     int `json:"input"`     // input tokens, Cached included
+	Cached    int `json:"cached"`    // input tokens read from the cache
+	Output    int `json:"output"`    // output tokens, Reasoning included
+	Reasoning int `json:"reasoning"` // reasoning tokens
+}
+
+// Add adds o's tokens to t.
+func (t *Tokens) Add(o Tokens) {
+	t.Input += o.Input
+	t.Cached += o.Cached
+	t.Output += o.Output
+	t.Reasoning += o.Reasoning
+}

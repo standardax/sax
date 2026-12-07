@@ -1,0 +1,1316 @@
+[
+  {
+    "Sequence": "fixtures",
+    "Model": "gemini-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "edit_error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 1.\",\"role\":\"user\"}}\n"
+          },
+          {
+            "Argv": [
+              "agy",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Note: No built-in URL reading, directory listing, or grep tools are available in this environment (and shell commands were excluded), so steps 1, 3, and 4 were skipped. Steps 2, 5, and 6 were executed with built-in tools (`read_file`, `write_file`, and `edit_file` on [notes.txt](file:///work/notes.txt) and [missing.txt](file:///work/missing.txt)).\n\nDONE\n",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": [
+            "no price for model gemini-4-neon-low: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Note: No built-in URL reading, directory listing, or grep tools are available in this environment (and shell commands were excluded), so steps 1, 3, and 4 were skipped. Steps 2, 5, and 6 were executed with built-in tools (`read_file`, `write_file`, and `edit_file` on [notes.txt](file:///work/notes.txt) and [missing.txt](file:///work/missing.txt)).\n\nDONE\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 19146,
+            "input": 47796,
+            "output": 1166,
+            "reasoning": 877
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "failed.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "d7f27cd7-0000-4000-8000-00000000004c",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 2.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-medium",
+          "Notes": [
+            "no price for model gemini-4-neon-medium: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "gemini-4-neon-medium",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "agy: the turn failed: API key not valid. Please pass a valid API key. (error)"
+      },
+      {
+        "Name": "3",
+        "Steps": "first.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "5b1d6c0e-0000-4000-8000-000000000004",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 3.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "PONG\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "PONG\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 0,
+            "input": 11161,
+            "output": 15,
+            "reasoning": 12
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "4",
+        "Steps": "mcp.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "b8a75b67-0000-4000-a000-000000000049",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 4.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": [
+              {
+                "at": 0,
+                "source": "",
+                "status": 200,
+                "turn": "",
+                "url": "https://docs.searchkit.example/reference/search"
+              }
+            ],
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Found it.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": [
+              {
+                "args": {
+                  "query": "acme print api"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "results": [
+                    {
+                      "url": "https://api.acmeprint.example/docs/"
+                    }
+                  ]
+                },
+                "server": "searchkit",
+                "source": "",
+                "tool": "web_search_searchkit",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "is_error": true,
+                "result": {
+                  "text": "unknown tool"
+                },
+                "server": "searchkit",
+                "source": "",
+                "tool": "crawl",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "gemini-4-neon-medium",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Found it.",
+          "Unpriced": "gemini-4-neon-medium",
+          "Usage": {
+            "cached": 8000,
+            "input": 10000,
+            "output": 30,
+            "reasoning": 10
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "5",
+        "Steps": "print_timeout.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "5b1d6c0e-0000-4000-8000-000000000005",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 5.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "install"
+                ],
+                "at": 0,
+                "exit_code": -1,
+                "id": 1,
+                "line": "npm install",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-medium",
+          "Notes": [
+            "agy: turn 5 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "gemini-4-neon-medium",
+          "Usage": {
+            "cached": 0,
+            "input": 9000,
+            "output": 120,
+            "reasoning": 100
+          },
+          "Version": "9.8.7"
+        },
+        "Error": "agy: the turn failed: print timeout after 30s (print_timeout)"
+      },
+      {
+        "Name": "6",
+        "Steps": "read_search.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "5b1d6c0e-0000-4000-8000-000000000003",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 6.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/research/sources.json",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": [
+              {
+                "at": 0,
+                "query": "Acme Print API sandbox print-job-cost-calculations pod_package_id authentication",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-medium",
+          "Notes": [
+            "agy's searches' results aren't recorded: its transcript couldn't be read: no copy in this test"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "The quote is $12.34 including tax.",
+          "Unpriced": "gemini-4-neon-medium",
+          "Usage": {
+            "cached": 78233,
+            "input": 86003,
+            "output": 4602,
+            "reasoning": 1597
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "7",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "ea023422-0000-4000-9000-00000000004f",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 7.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "PING\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "PING\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 9104,
+            "input": 22548,
+            "output": 28,
+            "reasoning": 23
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "8",
+        "Steps": "tools.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "b8a75b67-0000-4000-a000-000000000049",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 8.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "/nonexistent-dir"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 2,
+                "line": "ls /nonexistent-dir",
+                "output": "ls: /nonexistent-dir: No such file or directory\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rm",
+                  "hello.txt"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 3,
+                "line": "rm hello.txt",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "https://example.com"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 4,
+                "line": "curl -s https://example.com",
+                "output": "\u003c!doctype html\u003e\u003chtml lang=en\u003e\u003chead\u003e\u003cmeta charset=utf-8\u003e\u003clink rel=icon href=data:,\u003e\u003cmeta name=viewport content=\"width=device-width,initial-scale=1\"\u003e\u003ctitle\u003eExample Domain\u003c/title\u003e\u003cstyle\u003ehtml{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}\u003c/style\u003e\u003c/head\u003e\u003cbody\u003e\u003cp\u003eThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\u003c/p\u003e\u003cscript src=/s.js\u003e\u003c/script\u003e\u003c/body\u003e\u003c/html\u003e\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "hello.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "DONE\n1) Created [hello.txt](file:///work/hello.txt) containing `hi`.\n2) Edited [notes.txt](file:///work/notes.txt) to replace `line one` with `line 1`.\n3) Ran `ls /nonexistent-dir`, which exited with code 1 (`No such file or directory`).\n4) Deleted `hello.txt` using `rm hello.txt` (exit code 0).\n5) Read `https://example.com` via `curl -s`, returning the \"Example Domain\" HTML page.\n6) Searched the web for `searchkit api pricing` (metered credits, 500 free searches a month, $3–$12 per 1,000 searches by depth).\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": [
+              {
+                "at": 0,
+                "query": "searchkit api pricing",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "DONE\n1) Created [hello.txt](file:///work/hello.txt) containing `hi`.\n2) Edited [notes.txt](file:///work/notes.txt) to replace `line one` with `line 1`.\n3) Ran `ls /nonexistent-dir`, which exited with code 1 (`No such file or directory`).\n4) Deleted `hello.txt` using `rm hello.txt` (exit code 0).\n5) Read `https://example.com` via `curl -s`, returning the \"Example Domain\" HTML page.\n6) Searched the web for `searchkit api pricing` (metered credits, 500 free searches a month, $3–$12 per 1,000 searches by depth).\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 51582,
+            "input": 63198,
+            "output": 1024,
+            "reasoning": 551
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "9",
+        "Steps": "truncated.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "af60eb55-0000-4000-8000-000000000045",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 9.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "/nonexistent-dir"
+                ],
+                "at": 0,
+                "exit_code": -1,
+                "id": 5,
+                "line": "ls /nonexistent-dir",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "hello.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": [
+            "agy: turn 9 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 18856,
+            "input": 34821,
+            "output": 587,
+            "reasoning": 433
+          },
+          "Version": "9.8.7"
+        },
+        "Error": "agy: the stream ended without the turn's result (exit 0): "
+      },
+      {
+        "Name": "10",
+        "Steps": "write_run.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "af60eb55-0000-4000-8000-000000000045",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 10.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "cat",
+                  "hello.txt",
+                  "\u0026\u0026",
+                  "uname",
+                  "-s"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 6,
+                "line": "cat hello.txt \u0026\u0026 uname -s",
+                "output": "hi\nDarwin\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "hello.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created [hello.txt](file:///work/hello.txt) and ran `cat hello.txt \u0026\u0026 uname -s`:\n\n```\nhi\nDarwin\n```\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created [hello.txt](file:///work/hello.txt) and ran `cat hello.txt \u0026\u0026 uname -s`:\n\n```\nhi\nDarwin\n```\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 14771,
+            "input": 28559,
+            "output": 314,
+            "reasoning": 158
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.gemini/antigravity-cli/brain/ea023422-0000-4000-9000-00000000004f/.system_generated/logs/transcript_full.jsonl",
+      "/home/agent/.gemini/antigravity-cli/brain/af60eb55-0000-4000-8000-000000000045/.system_generated/logs/transcript_full.jsonl"
+    ]
+  },
+  {
+    "Sequence": "resume-twice",
+    "Model": "gemini-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 1.\",\"role\":\"user\"}}\n"
+          },
+          {
+            "Argv": [
+              "agy",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "PING\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": [
+            "no price for model gemini-4-neon-low: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "PING\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 9104,
+            "input": 22548,
+            "output": 28,
+            "reasoning": 23
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "b8a75b67-0000-4000-a000-000000000049",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 2.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "PING\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "PING\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": null,
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "errors",
+    "Model": "gemini-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "exec-error",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 1.\",\"role\":\"user\"}}\n"
+          },
+          {
+            "Argv": [
+              "agy",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-priced",
+          "Notes": [
+            "agy: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "gemini-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "agy: running agy: the sandbox is gone\nagy: the stream ended without the turn's result"
+      },
+      {
+        "Name": "2",
+        "Steps": "exit-1",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 2.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-priced",
+          "Notes": [
+            "agy: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "gemini-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "agy: the stream ended without the turn's result (exit 1): it fell over"
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 3.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "PING\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": [
+            "no price for model gemini-4-neon-low: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "PING\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 9104,
+            "input": 22548,
+            "output": 28,
+            "reasoning": 23
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "unpriced",
+    "Model": "gemini-unpriced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "edit_error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-unpriced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 1.\",\"role\":\"user\"}}\n"
+          },
+          {
+            "Argv": [
+              "agy",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Note: No built-in URL reading, directory listing, or grep tools are available in this environment (and shell commands were excluded), so steps 1, 3, and 4 were skipped. Steps 2, 5, and 6 were executed with built-in tools (`read_file`, `write_file`, and `edit_file` on [notes.txt](file:///work/notes.txt) and [missing.txt](file:///work/missing.txt)).\n\nDONE\n",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": [
+            "no price for model gemini-4-neon-low: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Note: No built-in URL reading, directory listing, or grep tools are available in this environment (and shell commands were excluded), so steps 1, 3, and 4 were skipped. Steps 2, 5, and 6 were executed with built-in tools (`read_file`, `write_file`, and `edit_file` on [notes.txt](file:///work/notes.txt) and [missing.txt](file:///work/missing.txt)).\n\nDONE\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 19146,
+            "input": 47796,
+            "output": 1166,
+            "reasoning": 877
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "edit_error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-unpriced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "--conversation",
+              "d7f27cd7-0000-4000-8000-00000000004c",
+              "-p="
+            ],
+            "Dir": "/work",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 2.\",\"role\":\"user\"}}\n"
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": [
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Note: No built-in URL reading, directory listing, or grep tools are available in this environment (and shell commands were excluded), so steps 1, 3, and 4 were skipped. Steps 2, 5, and 6 were executed with built-in tools (`read_file`, `write_file`, and `edit_file` on [notes.txt](file:///work/notes.txt) and [missing.txt](file:///work/missing.txt)).\n\nDONE\n",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/notes.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Note: No built-in URL reading, directory listing, or grep tools are available in this environment (and shell commands were excluded), so steps 1, 3, and 4 were skipped. Steps 2, 5, and 6 were executed with built-in tools (`read_file`, `write_file`, and `edit_file` on [notes.txt](file:///work/notes.txt) and [missing.txt](file:///work/missing.txt)).\n\nDONE\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": null,
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "options",
+    "Model": "gemini-priced",
+    "NoWebSearch": true,
+    "WorkDir": "/work/app",
+    "MCP": [
+      "notes"
+    ],
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "agy",
+              "--model",
+              "gemini-priced",
+              "--output-format",
+              "stream-json",
+              "--input-format",
+              "stream-json",
+              "--dangerously-skip-permissions",
+              "--settings",
+              "{\"modelProvider\":\"gemini\"}",
+              "-p="
+            ],
+            "Dir": "/work/app",
+            "Stdin": "{\"event\":\"user\",\"message\":{\"content\":\"Message 1.\",\"role\":\"user\"}}\n"
+          },
+          {
+            "Argv": [
+              "agy",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "PING\n",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gemini-4-neon-low",
+          "Notes": [
+            "no price for model gemini-4-neon-low: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "PING\n",
+          "Unpriced": "gemini-4-neon-low",
+          "Usage": {
+            "cached": 9104,
+            "input": 22548,
+            "output": 28,
+            "reasoning": 23
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  }
+]

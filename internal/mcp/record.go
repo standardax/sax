@@ -1,0 +1,309 @@
+package mcp
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime"
+	"sync"
+	"time"
+
+	"github.com/standardax/sax/internal/rec"
+)
+
+// ToolCallsFile is the proxy's record of remote servers' tool calls, beside requests.jsonl, and the
+// suffix of each tap's record.
+const ToolCallsFile = "tool-calls.jsonl"
+
+// Line is one line of a tool-call record: a call, with when its request was sent. Source is
+// "mcp:<server>"; Turn and At are the runner's to set.
+type Line struct {
+	T    time.Time    `json:"t"`
+	Call rec.ToolCall `json:"call"`
+}
+
+// Source is the record's source for a server's tool calls and its own HTTP traffic.
+func Source(server string) string { return "mcp:" + server }
+
+// Tracker follows one server's tool calls: a request is held until its response arrives (or it's
+// refused, or the tracker closes), then emitted as a Line.
+type Tracker struct {
+	Server string
+	Emit   func(Line)
+	// Redact, if set, is applied to arguments and results before they're emitted.
+	Redact func([]byte) []byte
+	Now    func() time.Time // default time.Now
+
+	mu      sync.Mutex
+	pending map[string]pendingCall
+	order   []string
+	closed  bool // Close ran: a call sent since can't be answered, and is recorded at once
+}
+
+type pendingCall struct {
+	t    time.Time
+	tool string
+	args json.RawMessage
+}
+
+func (t *Tracker) now() time.Time {
+	if t.Now != nil {
+		return t.Now()
+	}
+	return time.Now()
+}
+
+func (t *Tracker) emit(at time.Time, c rec.ToolCall) {
+	c.Source = Source(t.Server)
+	c.Server = t.Server
+	if t.Redact != nil {
+		if c.Args != nil {
+			c.Args = t.Redact(c.Args)
+		}
+		if c.Result != nil {
+			c.Result = t.Redact(c.Result)
+		}
+	}
+	if t.Emit != nil {
+		t.Emit(Line{T: at.UTC(), Call: c})
+	}
+}
+
+// Sent notes the client's messages that went to the server: its tools/call requests wait for
+// their responses; one sent as a notification (no id), which gets none, is recorded at once.
+func (t *Tracker) Sent(msgs []Message) {
+	at := t.now()
+	t.mu.Lock()
+	var late []pendingCall // calls no response will complete: recorded now
+	defer func() {
+		t.mu.Unlock()
+		for _, p := range late {
+			t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
+		}
+	}()
+	for _, m := range msgs {
+		tool, args, ok := m.ToolCall()
+		if !ok {
+			continue
+		}
+		if t.closed || !m.HasID() {
+			late = append(late, pendingCall{t: at, tool: tool, args: args})
+			continue
+		}
+		if t.pending == nil {
+			t.pending = map[string]pendingCall{}
+		}
+		k := m.Key()
+		if p, dup := t.pending[k]; dup {
+			// An id the client reused while its call was pending: that call gets its line now,
+			// unanswered, rather than vanish.
+			late = append(late, p)
+		} else {
+			t.order = append(t.order, k)
+		}
+		t.pending[k] = pendingCall{t: at, tool: tool, args: args}
+	}
+}
+
+// Received notes the server's messages to the client: a response completes its call.
+func (t *Tracker) Received(msgs []Message) {
+	for _, m := range msgs {
+		if !m.IsResponse() {
+			continue
+		}
+		t.mu.Lock()
+		p, ok := t.pending[m.Key()]
+		if ok {
+			delete(t.pending, m.Key())
+		}
+		t.mu.Unlock()
+		if !ok {
+			continue
+		}
+		res, isErr := resultOf(m)
+		t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args, Result: res, IsError: isErr})
+	}
+}
+
+// Blocked records the tools/call requests of a payload a guard refused, each blocked by the guard
+// that refused it or, in a batch refused whole, by the first one. Each call's result is
+// BlockedMessage; the client was told that too, and a refused batch's other calls also got the
+// note "(the batch holding this request was refused whole)" (Refusal).
+func (t *Tracker) Blocked(msgs []Message, blocked map[int]string) {
+	at := t.now()
+	var first string
+	for i := range msgs {
+		if g, ok := blocked[i]; ok && first == "" {
+			first = g
+		}
+	}
+	for i, m := range msgs {
+		tool, args, ok := m.ToolCall()
+		if !ok {
+			continue
+		}
+		g := blocked[i]
+		if g == "" {
+			g = first
+		}
+		res, _ := json.Marshal(map[string]string{"text": BlockedMessage}) // what the client was told
+		t.emit(at, rec.ToolCall{Tool: tool, Args: args, Result: res, IsError: true, Blocked: g})
+	}
+}
+
+// Refused records the tools/call requests of a payload sax itself refused (a cap, a grant it
+// couldn't read), each with Refused kind (a rec.Refused* kind), never Blocked: no guard did.
+func (t *Tracker) Refused(msgs []Message, kind string) {
+	at := t.now()
+	for _, m := range msgs {
+		tool, args, ok := m.ToolCall()
+		if !ok {
+			continue
+		}
+		// The client got the proxy's HTTP refusal (a 402, a 403), never a tool result: the record's
+		// result says only that, the kind being in Refused.
+		res, _ := json.Marshal(map[string]string{"text": RefusedResult})
+		t.emit(at, rec.ToolCall{Tool: tool, Args: args, Result: res, IsError: true, Refused: kind})
+	}
+}
+
+// RefusedResult is the recorded result of a tools/call sax refused.
+const RefusedResult = "request refused"
+
+// Close emits the calls still waiting, with no result: the server never answered them.
+func (t *Tracker) Close() {
+	t.mu.Lock()
+	var left []pendingCall
+	for _, k := range t.order {
+		if p, ok := t.pending[k]; ok {
+			left = append(left, p)
+		}
+	}
+	t.pending, t.order, t.closed = nil, nil, true
+	t.mu.Unlock()
+	for _, p := range left {
+		t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
+	}
+}
+
+// ResponseReader passes a response body through while feeding the JSON-RPC messages it carries to
+// on: an event stream's events as they arrive, a JSON body once it ends (up to limit bytes).
+// Any other content type passes through unread.
+func ResponseReader(rc io.ReadCloser, contentType string, limit int, on func([]Message)) io.ReadCloser {
+	mt, _, _ := mime.ParseMediaType(contentType)
+	switch mt {
+	case "text/event-stream":
+		return &sseReader{rc: rc, on: on}
+	case "application/json":
+		return &jsonReader{rc: rc, on: on, limit: limit}
+	}
+	return rc
+}
+
+type jsonReader struct {
+	rc    io.ReadCloser
+	on    func([]Message)
+	limit int
+	buf   []byte
+	over  bool
+	done  bool
+}
+
+func (r *jsonReader) Read(b []byte) (int, error) {
+	n, err := r.rc.Read(b)
+	if n > 0 && !r.over {
+		if len(r.buf)+n > r.limit {
+			r.over, r.buf = true, nil
+		} else {
+			r.buf = append(r.buf, b[:n]...)
+		}
+	}
+	if err == io.EOF {
+		r.flush()
+	}
+	return n, err
+}
+
+func (r *jsonReader) flush() {
+	if r.done || r.over {
+		return
+	}
+	r.done = true
+	if msgs, _, ok := Parse(r.buf); ok {
+		r.on(msgs)
+	}
+}
+
+func (r *jsonReader) Close() error { return r.rc.Close() }
+
+// sseReader reads server-sent events as they pass: each event's data is a JSON-RPC payload.
+type sseReader struct {
+	rc   io.ReadCloser
+	on   func([]Message)
+	line []byte
+	data bytes.Buffer
+	over bool // the event's data passed sseLimit: it isn't read
+}
+
+// sseLimit is the most of one event's data the reader keeps.
+const sseLimit = 32 << 20
+
+func (r *sseReader) Read(b []byte) (int, error) {
+	n, err := r.rc.Read(b)
+	for _, c := range b[:n] {
+		if c != '\n' {
+			if len(r.line) < sseLimit {
+				r.line = append(r.line, c)
+			}
+			continue
+		}
+		r.lineDone(bytes.TrimSuffix(r.line, []byte("\r")))
+		r.line = r.line[:0]
+	}
+	if err == io.EOF {
+		// An event not ended by a blank line is dropped, as the event-stream spec says.
+		r.data.Reset()
+	}
+	return n, err
+}
+
+func (r *sseReader) lineDone(l []byte) {
+	if len(l) == 0 {
+		if r.data.Len() > 0 && !r.over {
+			if msgs, _, ok := Parse(r.data.Bytes()); ok {
+				r.on(msgs)
+			}
+		}
+		r.data.Reset()
+		r.over = false
+		return
+	}
+	if v, ok := bytes.CutPrefix(l, []byte("data:")); ok && !r.over {
+		if r.data.Len()+len(v)+1 > sseLimit {
+			r.over = true
+			r.data.Reset()
+			return
+		}
+		if r.data.Len() > 0 {
+			r.data.WriteByte('\n')
+		}
+		r.data.Write(bytes.TrimPrefix(v, []byte(" ")))
+	}
+}
+
+func (r *sseReader) Close() error { return r.rc.Close() }
+
+// ReadLines reads a tool-call record, skipping lines it can't parse.
+func ReadLines(b []byte) []Line {
+	var out []Line
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	sc.Buffer(make([]byte, 0, 1<<20), 256<<20)
+	for sc.Scan() {
+		var l Line
+		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Call.Server != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}

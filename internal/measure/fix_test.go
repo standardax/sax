@@ -1,0 +1,566 @@
+package measure
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+func TestPairedEValue(t *testing.T) {
+	for _, c := range []struct {
+		w, l int
+		want float64
+	}{
+		{0, 0, 1},
+		{5, 0, 32.0 / 6},          // 2^5 / (6 · 1)
+		{7, 0, 16},                // 2^7 / 8: not yet
+		{8, 0, 256.0 / 9},         // 28.4: the first all-wins stop
+		{0, 8, 256.0 / 9},         // two-sided
+		{9, 1, 1024.0 / 110},      // 2^10 / (11 · 10)
+		{4, 4, 256.0 / 630},       // 2^8 / (9 · 70): evidence for no difference
+		{15, 3, 262144.0 / 15504}, // 2^18 / (19 · 816)
+	} {
+		if got := PairedEValue(c.w, c.l); math.Abs(got-c.want) > 1e-9*c.want {
+			t.Errorf("E(%d, %d) = %v, want %v", c.w, c.l, got, c.want)
+		}
+	}
+}
+
+// Newcombe's (1998) worked example: 56/70 against 48/80 is a difference of 0.200 with the
+// hybrid score interval [0.0524, 0.3339].
+func TestNewcombe(t *testing.T) {
+	d := newcombe(56, 70, 48, 80)
+	if math.Abs(d.Estimate-0.2) > 1e-9 || math.Abs(d.Lo-0.0524) > 5e-4 || math.Abs(d.Hi-0.3339) > 5e-4 {
+		t.Fatalf("%+v", d)
+	}
+}
+
+// fixRun stands in for sax run in fix: pass decides each run by its arm and index; every run
+// costs cost and logs its arm.
+type fixFake struct {
+	order []string
+	pass  func(q RunReq) bool
+	cost  float64
+	fail  func(q RunReq) error
+	// incomplete, when set, makes a run incomplete with its answer.
+	incomplete func(q RunReq) string
+}
+
+func (f *fixFake) run(ctx context.Context, q RunReq) (Result, error) {
+	f.order = append(f.order, q.Arm+"/"+strconv.Itoa(q.Index))
+	if f.fail != nil {
+		if err := f.fail(q); err != nil {
+			return Result{}, err
+		}
+	}
+	ok := f.pass(q)
+	v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "quoted", Applied: true, Holds: ok, Pass: ok}},
+		Metrics: []verdict.Metric{{Name: "client errors", Value: float64(q.Index % 2)}}}
+	r := &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness, Model: q.Model}, Wording: "task", CostUSD: f.cost}
+	if f.incomplete != nil {
+		r.Incomplete = f.incomplete(q)
+	}
+	if q.Arm != "record" && q.Index == 1 {
+		r.Requests = []rec.Request{{Method: "GET", URL: "https://docs.example.com/new", Replay: "miss"}, {Method: "GET", URL: "https://docs.example.com/a", Replay: "hit"}}
+	}
+	if q.Arm == "record" {
+		r.Requests = []rec.Request{{Method: "GET", URL: "https://docs.example.com/a", Replay: "miss"}}
+	}
+	return Result{Verdict: v, Record: r}, nil
+}
+
+func fixCfg(t *testing.T, n int) FixConfig {
+	return FixConfig{Case: CaseMeta{ID: "use/quote", LimitUSD: 3}, Dir: filepath.Join(t.TempDir(), "fix"), N: n, Harness: "claude-code",
+		Model: "m", Shims: []json.RawMessage{json.RawMessage(`{"name":"ground"}`)}, Cassette: "/c"}
+}
+
+// The arms alternate after one recording run, and fix stops once the e-value reaches 20: with
+// the candidate passing every pair and the baseline none, after 8 pairs (2^8/9 = 28.4).
+func TestFixAlternatesAndStopsEarly(t *testing.T) {
+	cfg := fixCfg(t, 20)
+	f := &fixFake{pass: func(q RunReq) bool { return q.Arm == "candidate" }, cost: 0.5}
+	var w bytes.Buffer
+	out, err := Fix(context.Background(), &w, cfg, f.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"record/0"}
+	for i := 0; i < 8; i++ {
+		want = append(want, "baseline/"+strconv.Itoa(i), "candidate/"+strconv.Itoa(i))
+	}
+	if strings.Join(f.order, " ") != strings.Join(want, " ") {
+		t.Fatalf("order %v", f.order)
+	}
+	if !out.Early || out.Wins != 8 || out.Losses != 0 || math.Abs(out.EValue-256.0/9) > 1e-9 || math.Abs(out.P-9.0/256) > 1e-9 {
+		t.Errorf("%+v", out)
+	}
+	if !out.Baseline.Descriptive || out.Baseline.Pass.K != 0 || out.Cand.Pass.K != 8 || out.Cand.Pass.N != 8 {
+		t.Errorf("arms %+v %+v", out.Baseline, out.Cand)
+	}
+	if out.Difference.Estimate != 1 || out.Difference.Lo <= 0 {
+		t.Errorf("difference %+v", out.Difference)
+	}
+	if out.CostUSD != 8.5 || out.Record == nil || out.Record.Replay["miss"] != 1 {
+		t.Errorf("cost %v record %+v", out.CostUSD, out.Record)
+	}
+	if strings.Join(out.Misses, ",") != "GET https://docs.example.com/new" {
+		t.Errorf("misses after the recording run: %v", out.Misses)
+	}
+	if len(out.Cand.Metrics) != 1 || len(out.Baseline.Deciding) != 1 {
+		t.Errorf("assertions and metrics by arm: %+v", out.Cand)
+	}
+	b, err := os.ReadFile(filepath.Join(cfg.Dir, "fix.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved FixOutput
+	if err := json.Unmarshal(b, &saved); err != nil || len(saved.Pairs) != 8 || saved.Pairs[0].Outcome != "win" || len(saved.Manifest.Shims) != 1 {
+		t.Errorf("fix.json %v %+v", err, saved)
+	}
+	for _, s := range []string{"Fix stopped early", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "client errors           0.5 "} {
+		if !strings.Contains(w.String(), s) {
+			t.Errorf("output lacks %q:\n%s", s, w.String())
+		}
+	}
+	// A finished fix's folder isn't reused.
+	if _, err := Fix(context.Background(), &w, cfg, f.run); err == nil || !strings.Contains(err.Error(), "already holds a fix") {
+		t.Errorf("reused: %v", err)
+	}
+}
+
+// With no difference, fix runs to -n; a run that can't be made stops it.
+func TestFixRunsToNAndStopsOnErrors(t *testing.T) {
+	f := &fixFake{pass: func(q RunReq) bool { return q.Index%2 == 0 }}
+	out, err := Fix(context.Background(), &bytes.Buffer{}, fixCfg(t, 3), f.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.order) != 7 || out.Early || out.Stopped != "-n 3 reached" || out.EValue != 1 || out.P != 1 || out.Baseline.Descriptive {
+		t.Errorf("%v %+v", f.order, out)
+	}
+	f = &fixFake{pass: func(RunReq) bool { return true }, fail: func(q RunReq) error {
+		if q.Arm == "candidate" && q.Index == 1 {
+			return errors.New("no key")
+		}
+		return nil
+	}}
+	out, err = Fix(context.Background(), &bytes.Buffer{}, fixCfg(t, 5), f.run)
+	var rf *RunFailed
+	if !errors.As(err, &rf) || !strings.Contains(err.Error(), "candidate run 1 couldn't be made: no key") {
+		t.Fatalf("a run that couldn't be made: %v, want a RunFailed (exit 1)", err) // fix.json is still written
+	}
+	if len(f.order) != 5 || !strings.Contains(out.Stopped, "candidate run 1 couldn't be made: no key") || out.Pairs[1].Outcome != "dropped" {
+		t.Errorf("%v %+v", f.order, out)
+	}
+	f = &fixFake{pass: func(RunReq) bool { return true }, fail: func(q RunReq) error { return errors.New("docker is down") }}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, fixCfg(t, 5), f.run); !errors.As(err, &rf) || len(f.order) != 1 {
+		t.Errorf("a failed recording run: %v %v", err, f.order)
+	}
+}
+
+// The suite's Budget stops fix like any run.
+func TestFixUnderTheBudget(t *testing.T) {
+	cfg := fixCfg(t, 20)
+	cfg.Budget = 2
+	f := &fixFake{pass: func(RunReq) bool { return true }, cost: 0.6}
+	out, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run)
+	var rf *RunFailed
+	if !errors.As(err, &rf) {
+		t.Fatalf("a budget's stop: %v, want a RunFailed (exit 1)", err)
+	}
+	if len(f.order) != 4 || !strings.Contains(out.Stopped, "suite's budget is spent") {
+		t.Errorf("%v %q", f.order, out.Stopped)
+	}
+	// baseline/1 ran, its candidate didn't: listed as unpaired, left out of the rates.
+	if len(out.Pairs) != 2 || out.Pairs[1].Outcome != "unpaired" || out.Baseline.Runs != 1 || out.Cand.Runs != 1 {
+		t.Errorf("pairs %+v baseline %+v", out.Pairs, out.Baseline)
+	}
+	// selection.json: the case, and the budget's stop.
+	b, err := os.ReadFile(filepath.Join(cfg.Dir, SelectionFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf, err := ReadSelection(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sf.Command != "fix" || len(sf.Selected) != 1 || sf.Selected[0].Case != cfg.Case.ID || len(sf.Stopped) != 1 ||
+		!strings.Contains(sf.Stopped[0].Reason, "suite's budget is spent") || len(sf.Errors)+len(sf.Skipped) != 0 {
+		t.Errorf("selection.json %+v", sf)
+	}
+}
+
+func TestFixRefusals(t *testing.T) {
+	f := &fixFake{pass: func(RunReq) bool { return true }}
+	cfg := fixCfg(t, 3)
+	cfg.Shims = nil
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err == nil || !strings.Contains(err.Error(), "needs a candidate") {
+		t.Errorf("no candidate: %v", err)
+	}
+	cfg = fixCfg(t, 0)
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err == nil {
+		t.Error("-n 0")
+	}
+	if len(f.order) != 0 {
+		t.Errorf("refused fixes ran %v", f.order)
+	}
+}
+
+// repoDir is an empty folder for a test's git repository, removed when the test ends. The git on
+// PATH may be a wrapper that writes into .git after its command has returned (git-ai, with its
+// async mode, writes an authorship note in the background after a commit), and t.TempDir's
+// removal then fails with "directory not empty". This one retries the removal for
+// a few seconds while that finishes.
+func repoDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "sax-git-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; ; i++ {
+			err := os.RemoveAll(dir)
+			if err == nil {
+				return
+			}
+			if i == 50 {
+				t.Errorf("removing the test's repository: %v", err)
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	return dir
+}
+
+// The frozen-cases rule: git changes in both the suite and the candidate's pages are refused; in one of
+// them alone, fix runs.
+func TestFixRefusesChangesInSuiteAndPages(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := repoDir(t)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "core.fsmonitor=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write := func(rel, body string) {
+		p := filepath.Join(repo, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(body), 0o644)
+	}
+	git("init", "-q", "-b", "main")
+	write("suite/suite.go", "package s\n")
+	write("docs/quote.md", "GROUND\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "start")
+	git("checkout", "-q", "-b", "candidate")
+	write("docs/quote.md", "GROUND_HD\n") // the candidate, uncommitted
+
+	cfg := fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Pages = filepath.Join(repo, "suite"), []FixPage{{Prefix: "https://docs.example.com/", Dir: filepath.Join(repo, "docs")}}
+	f := &fixFake{pass: func(RunReq) bool { return true }}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err != nil {
+		t.Fatalf("pages alone changed: %v", err)
+	}
+	// The suite changed on the branch (committed) too: refused.
+	write("suite/suite.go", "package s // changed\n")
+	git("commit", "-q", "-am", "edit the suite")
+	write("docs/quote.md", "GROUND_BUS\n")
+	cfg = fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Pages = filepath.Join(repo, "suite"), []FixPage{{Prefix: "https://docs.example.com/", Dir: filepath.Join(repo, "docs")}}
+	f = &fixFake{pass: func(RunReq) bool { return true }}
+	_, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run)
+	if err == nil || !strings.Contains(err.Error(), "frozen-cases rule") || !strings.Contains(err.Error(), "suite/suite.go") || len(f.order) != 0 {
+		t.Fatalf("refusal: %v (ran %v)", err, f.order)
+	}
+	cfg.GitBase = "nope"
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err == nil || !strings.Contains(err.Error(), "-base nope") {
+		t.Errorf("unknown base: %v", err)
+	}
+	// A skill (another candidate folder) changed with the suite: refused the same way.
+	write("skills/quote-help/SKILL.md", "Use GROUND_HD.\n")
+	cfg = fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Skills = filepath.Join(repo, "suite"), []FixSkill{{Name: "quote-help", Dir: filepath.Join(repo, "skills", "quote-help")}}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err == nil || !strings.Contains(err.Error(), "the candidate's skill") {
+		t.Errorf("a skill changed with the suite: %v", err)
+	}
+	// A -files folder changed with the suite: refused too. A lone file, files alone: fix runs and
+	// fix.json lists the file with its hash.
+	write("wrappers/vendor", "#!/bin/sh\n")
+	cfg = fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Files = filepath.Join(repo, "suite"), []FixFile{{Host: filepath.Join(repo, "wrappers"), Dest: "/usr/local/overrides/bin"}}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, f.run); err == nil || !strings.Contains(err.Error(), "the candidate's files") {
+		t.Errorf("files changed with the suite: %v", err)
+	}
+	lone := filepath.Join(t.TempDir(), "vendor")
+	os.WriteFile(lone, []byte("#!/bin/sh\n"), 0o755)
+	cfg = fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Files = t.TempDir(), []FixFile{{Host: lone, Dest: "/usr/local/overrides/bin/vendor"}}
+	if out, err := Fix(context.Background(), &bytes.Buffer{}, cfg, (&fixFake{pass: func(RunReq) bool { return true }}).run); err != nil ||
+		len(out.Manifest.Files) != 1 || len(out.Manifest.Files[0].Files[""]) != 64 {
+		t.Errorf("files alone: %v %+v", err, out.Manifest.Files)
+	}
+	// A candidate folder outside git, while the suite changed: the check is skipped, and fix says so.
+	outside := t.TempDir()
+	cfg = fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Pages = filepath.Join(repo, "suite"), []FixPage{{Prefix: "https://docs.example.com/", Dir: outside}}
+	var w bytes.Buffer
+	out, err := Fix(context.Background(), &w, cfg, f.run)
+	if err != nil || len(out.Notes) != 1 || !strings.Contains(out.Notes[0], "skipped for "+outside+": not in a git repository") || !strings.Contains(w.String(), "note: the frozen-cases check") {
+		t.Errorf("a candidate outside git: %v %q\n%s", err, out.Notes, w.String())
+	}
+}
+
+// A suite outside git: fix can't apply the frozen-cases rule, and says so in its output and fix.json.
+func TestFixSaysWhenTheFrozenCheckIsSkipped(t *testing.T) {
+	cfg := fixCfg(t, 1)
+	cfg.SuiteDir, cfg.Pages = t.TempDir(), []FixPage{{Prefix: "https://docs.example.com/", Dir: t.TempDir()}}
+	cfg.git = func(dir string, args ...string) (string, error) { return "", errors.New("not a git repository") }
+	var w bytes.Buffer
+	out, err := Fix(context.Background(), &w, cfg, (&fixFake{pass: func(RunReq) bool { return true }}).run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "the frozen-cases check was skipped: the suite's folder " + cfg.SuiteDir + " isn't in a git repository"
+	if len(out.Notes) != 1 || !strings.HasPrefix(out.Notes[0], want) || !strings.Contains(w.String(), "note: "+want) {
+		t.Errorf("notes %q\n%s", out.Notes, w.String())
+	}
+	// Shims alone have no folder to check: nothing to say.
+	cfg = fixCfg(t, 1)
+	cfg.git = func(dir string, args ...string) (string, error) { return "", errors.New("not a git repository") }
+	if out, _ := Fix(context.Background(), &bytes.Buffer{}, cfg, (&fixFake{pass: func(RunReq) bool { return true }}).run); len(out.Notes) != 0 {
+		t.Errorf("shims alone: %q", out.Notes)
+	}
+}
+
+// The estimate is the median CostUSD of the case's priced runs on this harness and model in the
+// history; the maximum is that times 1 + 2n.
+func TestFixEstimate(t *testing.T) {
+	hist := t.TempDir()
+	for i, c := range []struct {
+		model string
+		cost  float64
+		pass  bool
+	}{{"m", 0.02, true}, {"m", 0.04, false}, {"m", 0.10, true}, {"other", 9, true}, {"m", 0, true}} {
+		d := filepath.Join(hist, strconv.Itoa(i))
+		os.MkdirAll(d, 0o755)
+		writeJSON(filepath.Join(d, "record.json"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: c.model}, CostUSD: c.cost, Wording: "task"})
+		writeJSON(filepath.Join(d, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: c.pass, Holds: c.pass}}})
+	}
+	cfg := fixCfg(t, 10)
+	cfg.History = []string{hist}
+	e := estimate(cfg)
+	if e.PerRunUSD == nil || math.Abs(*e.PerRunUSD-0.04) > 1e-9 || e.MaxRuns != 21 || math.Abs(*e.MaxUSD-0.84) > 1e-9 {
+		t.Fatalf("%+v", e)
+	}
+	if math.Abs(e.BasePass-0.75) > 1e-9 || e.NullRuns > 21 || e.HalvedRuns >= e.NullRuns {
+		t.Errorf("expected runs: %+v", e)
+	}
+	cfg.History, cfg.Case.LimitUSD = nil, 0
+	if e := estimate(cfg); e.PerRunUSD != nil || e.Source != "unknown" || e.MaxUSD != nil {
+		t.Errorf("unknown: %+v", e)
+	}
+	// With no difference fix never stops early: every pair runs.
+	if got := expectedPairs(10, 0.5, 0.5); got >= 10 || got < 9.5 {
+		t.Errorf("expected pairs, no difference: %v", got)
+	}
+	if got := expectedPairs(20, 0, 1); got != 8 {
+		t.Errorf("expected pairs, all wins: %v", got)
+	}
+}
+
+// A run a case limit stopped is a failure in fix, not a drop: an agent that stops to ask runs
+// past a one-turn case, which is what a candidate may change. The suite's budget still drops.
+func TestFixCountsLimitStopsAsFailures(t *testing.T) {
+	f := &fixFake{pass: func(RunReq) bool { return true }}
+	run := func(ctx context.Context, q RunReq) (Result, error) {
+		res, err := f.run(ctx, q)
+		if q.Arm == "baseline" {
+			res.Record.Incomplete, res.Record.Stopped = "turn limit: Drive asked for more than the case's 1 turns", "turn limit"
+		}
+		if q.Arm == "candidate" && q.Index == 2 {
+			res.Record.Incomplete, res.Record.Stopped = "the suite's budget", "suite budget"
+		}
+		return res, err
+	}
+	var w bytes.Buffer
+	cfg := fixCfg(t, 3)
+	out, err := Fix(context.Background(), &w, cfg, run)
+	wantRunFailed(t, err) // a run that wasn't made or a cap's stop: exit 1, the output still written
+	// selection.json lists every stopped run with its limit, the ones fix counts as failures too.
+	sb, err := os.ReadFile(filepath.Join(cfg.Dir, SelectionFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf, err := ReadSelection(sb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits := map[string]int{}
+	for _, x := range sf.Stopped {
+		limits[x.Limit]++
+	}
+	if len(sf.Stopped) != 4 || limits["turn limit"] != 3 || limits["suite budget"] != 1 {
+		t.Errorf("selection.json's stopped: %+v", sf.Stopped)
+	}
+	// The dropped pair leaves both arms (its baseline once stayed in the baseline's rate,
+	// so the arms compared different wordings).
+	if out.Wins != 2 || out.Pairs[2].Outcome != "dropped" || out.Baseline.Pass.N != 2 || out.Baseline.Pass.K != 0 ||
+		out.Cand.Pass.N != 2 || out.Baseline.Runs != 2 || out.Pairs[0].Baseline.Stopped != "turn limit" {
+		t.Errorf("%+v", out)
+	}
+	if !strings.Contains(w.String(), "stopped by its turn limit: a failure") {
+		t.Errorf("output:\n%s", w.String())
+	}
+}
+
+// Uncommitted changes are read whole: a one-character file name modified in the work tree only
+// (" M x"), a name with spaces, and both sides of a rename.
+func TestGitChangesShortNames(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := repoDir(t)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "core.fsmonitor=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	for _, f := range []string{"x", "a b.md", "old.md"} {
+		os.WriteFile(filepath.Join(repo, f), []byte("1\n"), 0o644)
+	}
+	git("init", "-q", "-b", "main")
+	git("add", ".")
+	git("commit", "-q", "-m", "start")
+	os.WriteFile(filepath.Join(repo, "x"), []byte("2\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, "a b.md"), []byte("2\n"), 0o644)
+	git("mv", "old.md", "new.md")
+	got, err := gitChanges(runGit, repo, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a b.md", "new.md", "old.md", "x"}; !slices.Equal(got, want) {
+		t.Errorf("changes %q, want %q", got, want)
+	}
+}
+
+// An incomplete baseline isn't followed by its candidate (the pair is dropped either way); an
+// incomplete recording run stops fix.
+func TestFixIncompleteRuns(t *testing.T) {
+	f := &fixFake{pass: func(RunReq) bool { return true }, incomplete: func(q RunReq) string {
+		if q.Arm == "baseline" && q.Index == 1 {
+			return "the sandbox went away"
+		}
+		return ""
+	}}
+	out, err := Fix(context.Background(), &bytes.Buffer{}, fixCfg(t, 3), f.run)
+	wantRunFailed(t, err) // a run that wasn't made or a cap's stop: exit 1, the output still written
+	if want := "record/0 baseline/0 candidate/0 baseline/1 baseline/2 candidate/2"; strings.Join(f.order, " ") != want {
+		t.Errorf("order %v", f.order)
+	}
+	if len(out.Pairs) != 3 || out.Pairs[1].Outcome != "dropped" || out.Pairs[1].I != 1 {
+		t.Errorf("pairs %+v", out.Pairs)
+	}
+	f = &fixFake{pass: func(RunReq) bool { return true }, incomplete: func(q RunReq) string {
+		if q.Arm == "record" {
+			return "the proxy stopped"
+		}
+		return ""
+	}}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, fixCfg(t, 3), f.run); err == nil || len(f.order) != 1 {
+		t.Errorf("an incomplete recording run: %v %v", err, f.order)
+	}
+}
+
+// The estimate's pass rate leaves out runs made with candidate inputs (another fix's).
+func TestFixEstimateSkipsCandidateRuns(t *testing.T) {
+	hist := t.TempDir()
+	for i, cand := range []bool{false, true, true, true} {
+		d := filepath.Join(hist, strconv.Itoa(i))
+		os.MkdirAll(d, 0o755)
+		r := rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "m"}, CostUSD: 0.1, Wording: "task"}
+		if cand {
+			r.Candidates = []rec.Candidate{{Flag: "pages", Value: "x"}}
+		}
+		writeJSON(filepath.Join(d, "record.json"), r)
+		writeJSON(filepath.Join(d, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: cand, Holds: cand}}})
+	}
+	cfg := fixCfg(t, 10)
+	cfg.History = []string{hist}
+	if e := estimate(cfg); e.BasePass != 0 || !strings.Contains(e.PassSource, "0 of 1") {
+		t.Errorf("%+v", e)
+	}
+}
+
+// A ledger that can't be written stops fix as a spend cap does: selection.json records the stop.
+func TestFixLedgerStopRecorded(t *testing.T) {
+	cfg := fixCfg(t, 3)
+	f := &fixFake{pass: func(RunReq) bool { return true }}
+	run := func(ctx context.Context, q RunReq) (Result, error) {
+		res, err := f.run(ctx, q)
+		if q.Arm == "baseline" && q.Index == 0 {
+			os.WriteFile(filepath.Join(cfg.Dir, VendorLedgerFile), []byte(`{"schema_version": 3, "vendor_usd": -1}`), 0o600)
+			res.Record.VendorUSD = 0.5
+		}
+		return res, err
+	}
+	out, err := Fix(context.Background(), &bytes.Buffer{}, cfg, run)
+	var rf *RunFailed
+	if !errors.As(err, &rf) {
+		t.Fatalf("a ledger's stop: %v, want a RunFailed (exit 1)", err)
+	}
+	b, _ := os.ReadFile(filepath.Join(cfg.Dir, "selection.json"))
+	if !strings.Contains(out.Stopped, "ledger") || !strings.Contains(string(b), "ledger") {
+		t.Errorf("stopped %q; selection.json %s", out.Stopped, b)
+	}
+}
+
+// wantRunFailed fails t unless err is a RunFailed: runs started and one wasn't made, or a cap
+// stopped them (the command exits 1).
+func wantRunFailed(t *testing.T, err error) {
+	t.Helper()
+	var rf *RunFailed
+	if !errors.As(err, &rf) {
+		t.Fatalf("err %v, want a RunFailed (exit 1)", err)
+	}
+}
+
+// A candidate clearly worse also stops fix early, and the line says which way. A fix in
+// a folder holding a run's selection.json is refused rather than replacing it.
+func TestFixEarlyStopSaysWorse(t *testing.T) {
+	cfg := fixCfg(t, 20)
+	f := &fixFake{pass: func(q RunReq) bool { return q.Arm == "baseline" }}
+	var w bytes.Buffer
+	if _, err := Fix(context.Background(), &w, cfg, f.run); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(w.String(), "the candidate is worse") {
+		t.Errorf("output:\n%s", w.String())
+	}
+	cfg = fixCfg(t, 2)
+	os.MkdirAll(cfg.Dir, 0o700)
+	os.WriteFile(filepath.Join(cfg.Dir, SelectionFileName), []byte(`{"schema_version":2,"command":"run","selected":[]}`), 0o600)
+	if _, err := Fix(context.Background(), io.Discard, cfg, f.run); err == nil || !strings.Contains(err.Error(), "another command's") {
+		t.Errorf("a run's folder: %v", err)
+	}
+}

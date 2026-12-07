@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a242e5-8128-7000-a000-00000000002b"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_1","type":"web_search","id":"exec-98a3fac4-0000-4000-a000-00000000101a","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_1","type":"web_search","id":"exec-98a3fac4-0000-4000-a000-00000000101a","query":"site:mailbolt.example docs node sdk free tier monthly emails ...","action":{"type":"search","queries":["site:mailbolt.example docs node sdk free tier monthly emails","site:postbox.example node library pricing free plan","site:sendly.example email api node quickstart pricing"]}}}
+{"type":"item.started","item":{"id":"item_2","type":"web_search","id":"exec-a5e81216-0000-4000-8000-00000000101c","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_2","type":"web_search","id":"exec-a5e81216-0000-4000-8000-00000000101c","query":"https://mailbolt.example/docs/send-with-nodejs","action":{"type":"open_page","url":"https://mailbolt.example/docs/send-with-nodejs"}}}
+{"type":"turn.completed","usage":{"input_tokens":55962,"cached_input_tokens":32945,"cache_write_input_tokens":23008,"output_tokens":446,"reasoning_output_tokens":0}}

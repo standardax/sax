@@ -1,0 +1,358 @@
+package probe
+
+import (
+	"cmp"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// robotsPurpose: robots.txt doesn't block search or user-action agents.
+func (r *run) robotsPurpose() {
+	res := Result{ID: "robots_purpose", Stage: "Find", Hard: true}
+	var targets []*url.URL
+	seen := map[string]bool{}
+	add := func(raw string) {
+		if u, err := url.Parse(raw); err == nil && u.Host != "" && !seen[u.Host+u.Path] {
+			seen[u.Host+u.Path] = true
+			targets = append(targets, u)
+		}
+	}
+	if r.main != nil {
+		add(r.main.Scheme + "://" + r.main.Host + "/")
+	}
+	for _, d := range r.docs {
+		add(cmp.Or(d.FinalURL, d.URL))
+	}
+	var blocked, training []string
+	answered, unsure := 0, []string{}
+	for _, u := range targets {
+		rf := r.c.robots(r.ctx, u)
+		res.Evidence = appendN(res.Evidence, rf.N)
+		if rf.none {
+			unsure = append(unsure, fmt.Sprintf("robots.txt on %s answered %s: RFC 9309 reads that as disallowing everything", u.Host, statusText(rf.Status, rf.Err)))
+			continue
+		}
+		answered++
+		p := u.EscapedPath()
+		if p == "" {
+			p = "/"
+		}
+		for _, tok := range append(append([]string(nil), searchTokens...), userTokens...) {
+			for _, path := range uniq("/", p) {
+				if !rf.Allows(tok, path) {
+					blocked = addOnce(blocked, fmt.Sprintf("%s is disallowed at %s on %s", tok, path, u.Host))
+				}
+			}
+		}
+		for _, tok := range trainingTokens {
+			if !rf.Allows(tok, "/") {
+				training = addOnce(training, fmt.Sprintf("%s (training) is disallowed at / on %s", tok, u.Host))
+			}
+		}
+	}
+	switch {
+	case len(blocked) > 0:
+		res.Status, res.Summary = Fail, "robots.txt blocks agents that read pages for a person or a search: "+strings.Join(blocked, "; ")
+	case len(unsure) > 0:
+		res.Status, res.Summary = NotSettled, strings.Join(unsure, "; ")
+	case answered == 0:
+		res.Status, res.Summary = NotChecked, "no host to read robots.txt on"
+	default:
+		res.Status, res.Summary = Pass, "robots.txt lets search and user-action agents read / and the docs"
+	}
+	res.Details = training
+	r.add(res)
+}
+
+// noJSText: the docs roots' text is in the HTML; and a Fact on how much of the page is markup.
+func (r *run) noJSText() {
+	res := Result{ID: "no_js_text", Stage: "Find", Hard: true}
+	bloat := Result{ID: "docs-fetch-bloat", Stage: "Find", Status: Fact}
+	checked := 0
+	var fails, facts []string
+	for _, d := range r.docs {
+		if !d.OK() || d.Status != 200 || !looksHTML(d.Body, d.Header["content-type"]) {
+			continue
+		}
+		checked++
+		res.Evidence = appendN(res.Evidence, d.N)
+		bloat.Evidence = appendN(bloat.Evidence, d.N)
+		text := visibleText(string(d.Body))
+		ratio := float64(len(text)) / float64(max(len(d.Body), 1))
+		empty := emptyRootRE.MatchString(string(d.Body)) && len(text) < 300
+		if len(text) < 500 && (empty || ratio < 0.02) {
+			why := fmt.Sprintf("%s has %d characters of text without JavaScript (%.1f%% of %d bytes of HTML)", d.FinalURL, len(text), ratio*100, len(d.Body))
+			if empty {
+				why += ", and an empty app root"
+			}
+			fails = append(fails, why)
+		}
+		trunc := ""
+		if d.Truncated {
+			trunc = " (read up to the cap)"
+		}
+		facts = append(facts, fmt.Sprintf("%s: %d bytes of HTML%s, %d characters of text (%.1f%%)", d.FinalURL, len(d.Body), trunc, len(text), ratio*100))
+	}
+	switch {
+	case checked == 0:
+		res.Status, res.Summary = NotChecked, "no docs root answered 200 with HTML"
+		bloat.Status, bloat.Summary = NotChecked, res.Summary
+	case len(fails) > 0:
+		res.Status, res.Summary = Fail, "docs need JavaScript to show their text: "+strings.Join(fails, "; ")
+	default:
+		res.Status, res.Summary = Pass, "the docs roots' text is in their HTML"
+	}
+	if checked > 0 {
+		bloat.Summary = strings.Join(facts, "; ")
+	}
+	r.add(res)
+	r.add(bloat)
+}
+
+// docsRedirects: docs URLs don't redirect to another host (Claude Code's WebFetch stops at one).
+func (r *run) docsRedirects() {
+	res := Result{ID: "docs-redirects", Stage: "Find", Hard: true}
+	var cross []string
+	checked := 0
+	for _, p := range r.pages {
+		if !p.OK() {
+			continue
+		}
+		checked++
+		for _, h := range p.Hops {
+			from, _ := url.Parse(h.URL)
+			to, _ := url.Parse(h.Location)
+			if from != nil && to != nil && !sameSite(from.Host, to.Host) {
+				cross = append(cross, fmt.Sprintf("%s redirects (%d) to %s", h.URL, h.Status, h.Location))
+				res.Evidence = appendN(res.Evidence, p.N)
+			}
+		}
+	}
+	switch {
+	case checked == 0:
+		res.Status, res.Summary = NotChecked, "no docs page answered"
+	case len(cross) > 0:
+		res.Status, res.Summary = Fail, "docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: "+strings.Join(cross, "; ")
+	default:
+		res.Status, res.Summary = Pass, fmt.Sprintf("%d docs URLs read; none redirects to another host", checked)
+	}
+	r.add(res)
+}
+
+// guessedURLs: the paths agents guess, as a Fact.
+func (r *run) guessedURLs() {
+	res := Result{ID: "guessed-urls", Stage: "Find", Status: Fact}
+	var tried []string
+	if r.main != nil {
+		for _, p := range []string{"/docs", "/pricing", "/llms.txt", "/openapi.json"} {
+			tried = append(tried, r.main.Scheme+"://"+r.main.Host+p)
+		}
+	}
+	for _, d := range r.docs {
+		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil && (r.main == nil || !sameSite(u.Host, r.main.Host)) {
+			tried = append(tried, u.Scheme+"://"+u.Host+"/llms.txt")
+		}
+	}
+	var missing, ok []string
+	for _, raw := range uniq(tried...) {
+		resp := r.cached(raw)
+		if resp == nil {
+			resp = r.get("guessed-urls", raw)
+		}
+		res.Evidence = appendN(res.Evidence, resp.N)
+		switch {
+		case !resp.OK():
+		case resp.Status == 404 || resp.Status == 410:
+			missing = append(missing, fmt.Sprintf("%s answers %d", raw, resp.Status))
+		default:
+			ok = append(ok, fmt.Sprintf("%s answers %d", raw, resp.Status))
+		}
+	}
+	switch {
+	case len(missing)+len(ok) == 0:
+		res.Status, res.Summary = NotChecked, "no guessed URL answered"
+	case len(missing) > 0:
+		res.Summary = "paths agents guess that don't exist: " + strings.Join(missing, "; ")
+		res.Details = ok
+	default:
+		res.Summary = "every guessed path answers: " + strings.Join(ok, "; ")
+	}
+	r.add(res)
+}
+
+// cached is a response already read for raw (a GET with the probe's own user agent), or nil.
+func (r *run) cached(raw string) *Response {
+	for _, group := range [][]*Response{r.pages, r.llms} {
+		for _, p := range group {
+			if p.URL == raw && p.UserAgent == UserAgent {
+				return p
+			}
+		}
+	}
+	return nil
+}
+
+var specLinkRE = regexp.MustCompile(`(?i)(openapi|swagger)[^/]*\.(json|ya?ml)(\?|$)`)
+
+// openAPI: a public spec is findable and parses (a Fact); the vendor's own spec is kept for
+// validating agents' requests.
+func (r *run) openAPI() {
+	res := Result{ID: "openapi-findable", Stage: "Find", Status: Fact}
+	var cands []string
+	if r.t.OpenAPI != "" {
+		cands = append(cands, r.t.OpenAPI)
+	}
+	for _, group := range [][]*Response{r.llms, r.docs} {
+		for _, p := range group {
+			if !p.OK() || p.Status != 200 {
+				continue
+			}
+			base, _ := url.Parse(p.FinalURL)
+			links := anyLinks(string(p.Body), base)
+			links = append(links, textLinks(string(p.Body), base)...)
+			for _, l := range links {
+				if u, err := url.Parse(l); err == nil && specLinkRE.MatchString(u.Path) {
+					cands = append(cands, l)
+				}
+			}
+		}
+	}
+	var bases []string
+	for _, d := range r.docs {
+		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil {
+			bases = append(bases, u.Scheme+"://"+u.Host)
+		}
+	}
+	if u, err := url.Parse(r.t.API); err == nil && u.Host != "" {
+		bases = append(bases, u.Scheme+"://"+u.Host)
+	}
+	for _, b := range uniq(bases...) {
+		for _, p := range []string{"/openapi.json", "/openapi.yaml", "/api-reference/openapi.json", "/swagger.json"} {
+			cands = append(cands, b+p)
+		}
+	}
+	tried := 0
+	var notes []string
+	var empty *Spec // a spec with no operations (webhooks only): kept only if nothing better parses
+	for i, cand := range uniq(cands...) {
+		if tried >= 8 {
+			break
+		}
+		tried++
+		resp := r.c.Do(r.ctx, Request{URL: cand, Check: "openapi-findable", MaxBody: 16 << 20})
+		res.Evidence = appendN(res.Evidence, resp.N)
+		configured := i == 0 && r.t.OpenAPI != ""
+		if !resp.OK() || resp.Status != 200 {
+			if configured {
+				notes = append(notes, fmt.Sprintf("the configured spec %s answered %s", cand, statusText(resp.Status, resp.Error+resp.Refused)))
+			}
+			continue
+		}
+		if resp.Truncated {
+			notes = append(notes, fmt.Sprintf("%s is over the probe's 16 MiB read cap: not parsed", cand))
+			continue
+		}
+		s := ParseSpec(cmp.Or(resp.FinalURL, cand), resp.Body)
+		switch {
+		case s == nil:
+			if configured {
+				notes = append(notes, fmt.Sprintf("the configured spec %s doesn't parse as OpenAPI (JSON, or YAML by a line scan)", cand))
+			}
+			continue
+		case len(s.Ops) == 0 && !configured:
+			if empty == nil {
+				empty = s
+			}
+			continue
+		}
+		r.rep.Spec = s
+		r.rep.SpecConfigured = configured
+		res.Summary = fmt.Sprintf("an OpenAPI %s spec at %s lists %d operations", s.Version, s.URL, len(s.Ops))
+		res.Details = notes
+		r.add(res)
+		return
+	}
+	if empty != nil {
+		res.Summary = fmt.Sprintf("only an OpenAPI spec without operations (webhooks or components only) parsed: %s", empty.URL)
+	} else {
+		res.Summary = fmt.Sprintf("no OpenAPI spec parsed among %d candidate URLs (linked from llms.txt and the docs roots, and the usual paths)", tried)
+	}
+	res.Details = notes
+	r.add(res)
+}
+
+// blockingLayer: nothing refuses agents that robots.txt allows, on the home, docs and pricing pages.
+func (r *run) blockingLayer() {
+	res := Result{ID: "blocking_layer", Stage: "Find", Hard: true}
+	var pages []string
+	if r.main != nil {
+		pages = append(pages, r.main.String())
+	}
+	if len(r.docs) > 0 && r.docs[0].OK() {
+		pages = append(pages, cmp.Or(r.docs[0].FinalURL, r.docs[0].URL))
+	}
+	if r.pricing != nil && r.pricing.OK() {
+		pages = append(pages, cmp.Or(r.pricing.FinalURL, r.pricing.URL))
+	}
+	var refused, browserToo, unsure []string
+	checked := 0
+	for _, p := range uniq(pages...) {
+		browser := r.c.Do(r.ctx, Request{URL: p, Check: "blocking_layer", UserAgent: BrowserUA, NoFollow: true})
+		res.Evidence = appendN(res.Evidence, browser.N)
+		if browser.Refused != "" {
+			continue
+		}
+		bk := kind(browser)
+		for _, a := range agentUAs {
+			resp := r.c.Do(r.ctx, Request{URL: p, Check: "blocking_layer", UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
+			res.Evidence = appendN(res.Evidence, resp.N)
+			if resp.Refused != "" {
+				continue // robots.txt keeps this agent (or the probe) out: robots_purpose's to report
+			}
+			checked++
+			k := kind(resp)
+			if k != "challenge" && k != "blocked" {
+				if k == "rate" || k == "error" {
+					unsure = append(unsure, fmt.Sprintf("%s as %s: %s", p, a.name, statusText(resp.Status, resp.Error)))
+				}
+				continue
+			}
+			if bk != "ok" {
+				browserToo = append(browserToo, fmt.Sprintf("%s refuses %s (%d) and a browser too (%s)", p, a.name, resp.Status, statusText(browser.Status, browser.Error)))
+				continue
+			}
+			again := r.c.Do(r.ctx, Request{URL: p, Check: "blocking_layer", UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
+			res.Evidence = appendN(res.Evidence, again.N)
+			switch k2 := kind(again); {
+			case k2 == "challenge" || k2 == "blocked":
+				refused = append(refused, fmt.Sprintf("%s gives %s %d (%s, likely %s) while a browser gets %d", p, a.name, resp.Status, k, layer(resp), browser.Status))
+			case k2 == "rate" || k2 == "error":
+				// The retry neither confirms nor clears the refusal.
+				unsure = append(unsure, fmt.Sprintf("%s as %s: %d, then %s", p, a.name, resp.Status, statusText(again.Status, again.Error)))
+			}
+		}
+	}
+	switch {
+	case len(refused) > 0:
+		res.Status, res.Summary = Fail, "a firewall or bot manager refuses agents robots.txt allows: "+strings.Join(refused, "; ")
+	case len(browserToo) > 0 || len(unsure) > 0:
+		res.Status, res.Summary = NotSettled, strings.Join(append(browserToo, unsure...), "; ")
+	case checked == 0:
+		res.Status, res.Summary = NotChecked, "no page could be read as an agent"
+	default:
+		res.Status, res.Summary = Pass, fmt.Sprintf("%d page reads as Claude-User, ChatGPT-User, python-httpx and curl; none refused", checked)
+	}
+	r.add(res)
+}
+
+// addOnce appends s to list unless it's there: two targets on one host (its home and its docs)
+// read the same robots.txt, and a finding about "/" is said once.
+func addOnce(list []string, s string) []string {
+	if slices.Contains(list, s) {
+		return list
+	}
+	return append(list, s)
+}

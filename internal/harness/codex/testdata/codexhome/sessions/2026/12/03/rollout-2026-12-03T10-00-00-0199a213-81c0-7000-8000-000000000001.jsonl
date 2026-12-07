@@ -1,0 +1,6 @@
+{"timestamp":"2026-12-03T10:00:00.120Z","type":"session_meta","payload":{"session_id":"0199a213-81c0-7000-8000-000000000001","id":"0199a213-81c0-7000-8000-000000000001","cwd":"/work","originator":"codex_exec","cli_version":"0.173.0","model_provider":"openai"}}
+{"timestamp":"2026-12-03T10:00:00.130Z","type":"turn_context","payload":{"turn_id":"t1","cwd":"/work","approval_policy":"never","sandbox_policy":{"type":"danger-full-access"},"permission_profile":{"type":"disabled"},"model":"gpt-5.5-codex","effort":"medium","summary":"auto"}}
+{"timestamp":"2026-12-03T10:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Print a book with Acme."}]}}
+{"timestamp":"2026-12-03T10:00:02.000Z","type":"event_msg","payload":{"type":"token_count","info":null}}
+{"timestamp":"2026-12-03T10:05:00.000Z","type":"turn_context","payload":{"turn_id":"t2","cwd":"/work","approval_policy":"never","sandbox_policy":{"type":"danger-full-access"},"permission_profile":{"type":"disabled"},"model":"gpt-5.5","effort":"medium"}}
+not json at all

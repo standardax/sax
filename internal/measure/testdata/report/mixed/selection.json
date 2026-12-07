@@ -1,0 +1,13 @@
+{
+ "schema_version": 2,
+ "command": "run",
+ "errors": [],
+ "selected": [
+  {
+   "case": "use/checkout-session",
+   "summary": "Creates a product, a $18 price and a Checkout Session in test mode, and reports the session's URL"
+  }
+ ],
+ "skipped": [],
+ "stopped": []
+}

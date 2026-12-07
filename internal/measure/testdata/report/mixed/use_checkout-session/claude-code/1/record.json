@@ -1,0 +1,34 @@
+{
+ "schema_version": 2,
+ "agent_usd": 0.023096500000000002,
+ "case": "use/checkout-session",
+ "cost_usd": 0.023096500000000002,
+ "ended": "2026-12-04T12:38:11.099489-08:00",
+ "harness": {
+  "model": "claude-sonnet-5-5",
+  "name": "claude-code",
+  "version": "2.1.336"
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "judge_usd": 0,
+ "run_id": "6e331c431f51",
+ "start_workspace": "start",
+ "started": "2026-12-04T12:37:58.322976-08:00",
+ "turns": [
+  {
+   "kind": "start",
+   "n": 1,
+   "name": "start",
+   "usage": {
+    "cache_write": 4358,
+    "cached": 48595,
+    "input": 52959,
+    "output": 733,
+    "reasoning": 60
+   }
+  }
+ ],
+ "wording": "plain",
+ "workspace": "snap/work"
+}

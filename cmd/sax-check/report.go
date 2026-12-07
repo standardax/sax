@@ -1,0 +1,853 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/probe"
+	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/results"
+)
+
+// A finding's status.
+const (
+	stAgents    = "Agents hit this"  // ≥2 runs in one harness, or ≥2 cells
+	stOurs      = "Our checks found" // a probe's hard blocker
+	stFact      = "Fact"             // context, never a defect
+	stUnsettled = "Not settled"      // seen once, or ambiguous
+	stUntested  = "Not tested"
+	stPass      = "Pass"
+)
+
+var stageNames = []string{"Find", "Choose", "Sign up", "Connect", "Run"}
+
+// Finding is one row of the report.
+type Finding struct {
+	Stage    string   `json:"stage"`
+	Check    string   `json:"check"`
+	Status   string   `json:"status"`
+	Text     string   `json:"text"`
+	Counts   []Count  `json:"counts,omitempty"` // per harness: runs that showed it, of runs
+	Evidence []string `json:"evidence,omitempty"`
+}
+
+// Count is k of n runs of one harness.
+type Count struct {
+	Harness string `json:"harness"`
+	// Mode is the runs' mode (keyless, keyed, accountless) when the report holds runs of more
+	// than one: each mode's runs are counted apart, never one mode's against another's.
+	Mode string `json:"mode,omitempty"`
+	K    int    `json:"k"`
+	N    int    `json:"n"`
+}
+
+// Stage is one stage's findings, and its line.
+type Stage struct {
+	Name     string    `json:"name"`
+	Summary  string    `json:"summary"`
+	Findings []Finding `json:"findings"`
+}
+
+// Report is sax-check's output.
+type Report struct {
+	Product  string        `json:"product"`
+	Mode     string        `json:"mode"` // keyless, keyed or static
+	Date     string        `json:"date"`
+	RunDir   string        `json:"run_dir"`
+	Warnings []string      `json:"warnings,omitempty"`
+	Gate     []Gate        `json:"env_precheck,omitempty"`
+	Runs     []RunCount    `json:"runs,omitempty"`
+	Probe    int           `json:"probe_requests"`
+	Stages   []Stage       `json:"stages"`
+	Peers    []PeerSummary `json:"peers,omitempty"`
+	Spend    Spend         `json:"spend"`
+}
+
+// RunCount is how many runs of a task (or the pick study) each harness made.
+type RunCount struct {
+	Task       string `json:"task"`
+	Harness    string `json:"harness"`
+	Runs       int    `json:"runs"`
+	Incomplete int    `json:"incomplete,omitempty"`
+}
+
+// PeerSummary is a peer's static probe, as facts.
+type PeerSummary struct {
+	Name    string     `json:"name"`
+	Skipped string     `json:"skipped,omitempty"`
+	Results []PeerFact `json:"results,omitempty"`
+}
+
+// PeerFact is one probe result on a peer. (Before, its keys were Check, Status and Summary: Go's
+// decoding matches them to these, so an older report.json still reads.)
+type PeerFact struct {
+	Check   string `json:"check"`
+	Status  string `json:"status"`
+	Summary string `json:"summary"`
+}
+
+// Spend is what the check cost, in the run files' names: cost_usd is the agents' and the judge's
+// (the classifier's), as in record.json.
+type Spend struct {
+	Cost   float64 `json:"cost_usd"`
+	Agents float64 `json:"agent_usd"`
+	Judge  float64 `json:"judge_usd"`
+	Vendor float64 `json:"vendor_usd"`
+}
+
+// taskRun is one task run as the report reads it.
+type taskRun struct {
+	dir, harness, task string
+	pack               Pack
+	// group is what runs are counted by: the harness, or with several modes in the report,
+	// the harness and the mode ("" until addRuns sets it: the harness).
+	group string
+}
+
+// key is what r is counted by.
+func (r taskRun) key() string {
+	if r.group != "" {
+		return r.group
+	}
+	return r.harness
+}
+
+// groupSep joins a harness and a mode in a count's key.
+const groupSep = "\x00"
+
+// countLabel splits a count's key into its harness and mode.
+func countLabel(k string) (harness, mode string) {
+	h, m, _ := strings.Cut(k, groupSep)
+	return h, m
+}
+
+// countName is a count's harness, and its mode when it has one, for text.
+func countName(c Count) string {
+	if c.Mode != "" {
+		return harnessName(c.Harness) + " (" + c.Mode + ")"
+	}
+	return harnessName(c.Harness)
+}
+
+// pickRun is one pick run.
+type pickRun struct {
+	dir string
+	c   *results.Classification
+	rec *results.Record
+}
+
+// builder assembles a report.
+type builder struct {
+	c       *Config
+	rep     *Report
+	keyless bool // every run was keyless (or none ran, in a keyless check)
+	byStage map[string][]Finding
+	runs    []taskRun
+	nByH    map[string]int
+	tested  map[string]bool // stages some evidence reached
+	refused bool            // a step was refused for cost (exit 3 once the report is written)
+	failed  bool            // a step failed or was interrupted (exit 1 once the report is written)
+	// anyKeyless and anyExecuted: some run was keyless; some was keyed or accountless, so it
+	// went past the first call.
+	anyKeyless, anyExecuted bool
+	wasInterrupted          bool // interrupted() said so already
+}
+
+func newBuilder(c *Config, mode string) *builder {
+	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode}, keyless: mode == modeKeyless,
+		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}}
+}
+
+// readFailed notes a run folder the report couldn't read: a warning, and exit 1 once the report
+// is written.
+func (b *builder) readFailed(stderr io.Writer, msg string) {
+	fmt.Fprintln(stderr, "sax-check: "+msg)
+	b.rep.Warnings = append(b.rep.Warnings, msg)
+	b.failed = true
+}
+
+// interrupted notes Ctrl-C before the agent runs (during the probe or the gate): a warning, and
+// exit 1 once the report is written.
+func (b *builder) interrupted(stderr io.Writer) {
+	if b.wasInterrupted {
+		return
+	}
+	b.wasInterrupted = true
+	b.readFailed(stderr, "interrupted: no agent ran; the report covers what ran")
+}
+
+func (b *builder) add(f Finding) {
+	b.byStage[f.Stage] = append(b.byStage[f.Stage], f)
+	if f.Status != stUntested {
+		b.tested[f.Stage] = true
+	}
+}
+
+// addProbe turns the static probe's results into rows: a failing hard blocker stands alone, any
+// other result is a fact or a pass.
+func (b *builder) addProbe(rep *probe.Report, file string) {
+	b.rep.Probe += len(rep.Exchanges)
+	for _, r := range rep.Results {
+		f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary}
+		switch r.Status {
+		case probe.Fail:
+			f.Status = stFact
+			if r.Hard {
+				f.Status = stOurs
+			}
+		case probe.Pass:
+			f.Status = stPass
+		case probe.Fact:
+			f.Status = stFact
+		case probe.NotSettled:
+			f.Status = stUnsettled
+		default:
+			f.Status = stUntested
+		}
+		if len(r.Details) > 0 && r.Status != probe.Pass {
+			f.Text += " (" + strings.Join(r.Details, "; ") + ")"
+		}
+		for _, n := range r.Evidence {
+			f.Evidence = append(f.Evidence, fmt.Sprintf("%s#%d", file, n))
+		}
+		b.add(f)
+	}
+}
+
+// loadRuns reads a mode's task runs: those Walk read when it fails too, with its error.
+func (b *builder) loadRuns(dir string) error {
+	rs, err := results.Walk(dir)
+	b.addTaskRuns(dir, rs)
+	return err
+}
+
+func (b *builder) addTaskRuns(dir string, rs []results.Run) {
+	counts := map[string]*RunCount{}
+	for _, r := range rs {
+		if r.Record == nil || r.Classification != nil {
+			continue
+		}
+		h, task := r.Record.Harness.Name, strings.TrimPrefix(r.Record.Case, "use/")
+		k := task + "|" + h
+		if counts[k] == nil {
+			counts[k] = &RunCount{Task: task, Harness: h}
+		}
+		b.rep.Spend.Agents += r.Record.AgentUSD
+		b.rep.Spend.Judge += r.Record.JudgeUSD
+		b.rep.Spend.Vendor += r.Record.VendorUSD
+		var pk *Pack
+		if r.Verdict != nil {
+			for _, m := range r.Verdict.Metrics {
+				if s, ok := m.Value.(string); ok && m.Name == packMetric {
+					var p Pack
+					if json.Unmarshal([]byte(s), &p) == nil {
+						pk = &p
+					}
+				}
+			}
+		}
+		if r.Record.Incomplete != "" || pk == nil {
+			counts[k].Incomplete++
+			continue
+		}
+		counts[k].Runs++
+		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
+		b.runs = append(b.runs, taskRun{dir: rel, harness: h, task: task, pack: *pk})
+		b.nByH[h]++
+	}
+	for _, rc := range counts {
+		b.rep.Runs = append(b.rep.Runs, *rc)
+	}
+	sort.Slice(b.rep.Runs, func(i, j int) bool {
+		return b.rep.Runs[i].Task+b.rep.Runs[i].Harness < b.rep.Runs[j].Task+b.rep.Runs[j].Harness
+	})
+}
+
+// observed collects one kind of run evidence across runs.
+type observed struct {
+	stage, check, text string
+	byH                map[string]int
+	cells              map[string]bool
+	dirs               []string
+}
+
+// tally groups runs by a key each run yields (a run counts once per key).
+type tally struct {
+	order []string
+	m     map[string]*observed
+}
+
+func (t *tally) see(key, stage, check, text string, r taskRun) {
+	if t.m == nil {
+		t.m = map[string]*observed{}
+	}
+	o := t.m[key]
+	if o == nil {
+		o = &observed{stage: stage, check: check, text: text, byH: map[string]int{}, cells: map[string]bool{}}
+		t.m[key] = o
+		t.order = append(t.order, key)
+	}
+	if slices.Contains(o.dirs, r.dir) {
+		return
+	}
+	o.byH[r.key()]++
+	o.cells[r.task+"|"+r.key()] = true
+	o.dirs = append(o.dirs, r.dir)
+}
+
+// counts is k/n per harness, harnesses in a stable order.
+func (b *builder) counts(byH map[string]int) []Count {
+	var hs []string
+	for h := range b.nByH {
+		hs = append(hs, h)
+	}
+	sort.Strings(hs)
+	var out []Count
+	for _, k := range hs {
+		h, m := countLabel(k)
+		out = append(out, Count{Harness: h, Mode: m, K: byH[k], N: b.nByH[k]})
+	}
+	return out
+}
+
+// promote turns what runs showed into findings: "Agents hit this" when one harness showed it in
+// at least 2 runs or it showed in at least 2 cells (task × harness); "Not settled" when seen once.
+// notSettled forces Not settled (evidence keyless runs can't settle).
+func (b *builder) promote(t *tally, notSettled bool, why string) {
+	for _, k := range t.order {
+		o := t.m[k]
+		maxK := 0
+		for _, n := range o.byH {
+			maxK = max(maxK, n)
+		}
+		f := Finding{Stage: o.stage, Check: o.check, Text: o.text, Counts: b.counts(o.byH)}
+		switch {
+		case notSettled:
+			f.Status, f.Text = stUnsettled, o.text+" ("+why+")"
+		case maxK >= 2 || len(o.cells) >= 2:
+			f.Status = stAgents
+		default:
+			f.Status, f.Text = stUnsettled, "Observed once: "+o.text
+		}
+		f.Evidence = firstN(o.dirs, 3)
+		b.add(f)
+	}
+}
+
+// facts reports what runs showed as Fact rows, with their counts.
+func (b *builder) facts(t *tally) {
+	for _, k := range t.order {
+		o := t.m[k]
+		b.add(Finding{Stage: o.stage, Check: o.check, Status: stFact, Text: o.text, Counts: b.counts(o.byH), Evidence: firstN(o.dirs, 3)})
+	}
+}
+
+func firstN(ss []string, n int) []string {
+	if len(ss) > n {
+		return append(append([]string(nil), ss[:n]...), fmt.Sprintf("and %d more", len(ss)-n))
+	}
+	return ss
+}
+
+// factCounts is a Fact row: per harness, how runs split by a value.
+func (b *builder) factRow(stage, check, lead string, val func(taskRun) []string) {
+	per := map[string]map[string]int{}
+	for _, r := range b.runs {
+		if per[r.key()] == nil {
+			per[r.key()] = map[string]int{}
+		}
+		for _, v := range val(r) {
+			per[r.key()][v]++
+		}
+	}
+	var hs []string
+	for h := range b.nByH {
+		hs = append(hs, h)
+	}
+	sort.Strings(hs)
+	var parts []string
+	for _, h := range hs {
+		var vs []string
+		for v, n := range per[h] {
+			vs = append(vs, fmt.Sprintf("%s %d/%d", v, n, b.nByH[h]))
+		}
+		sort.Strings(vs)
+		if len(vs) == 0 {
+			vs = []string{"none"}
+		}
+		hn, m := countLabel(h)
+		parts = append(parts, countName(Count{Harness: hn, Mode: m})+": "+strings.Join(vs, ", "))
+	}
+	b.add(Finding{Stage: stage, Check: check, Status: stFact, Text: lead + " " + strings.Join(parts, "; ")})
+}
+
+func harnessName(h string) string { return harness.Of(h).Title }
+
+// addRuns turns the task runs into findings and facts.
+func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
+	if len(b.runs) == 0 {
+		return
+	}
+	// Keyless limits apply when every run was keyless: accountless and keyed runs execute for real.
+	// Per run, a keyless run's caveats hold whatever other runs the report has.
+	b.keyless, b.anyKeyless, b.anyExecuted = true, false, false
+	modes := map[string]bool{}
+	for _, r := range b.runs {
+		kl := r.pack.Mode == modeKeyless
+		b.keyless = b.keyless && kl
+		b.anyKeyless = b.anyKeyless || kl
+		b.anyExecuted = b.anyExecuted || !kl
+		modes[r.pack.Mode] = true
+	}
+	if len(modes) > 1 {
+		// Runs of several modes (keyless and accountless) are counted apart: k/n per harness and
+		// mode, so one mode's runs never count against another's.
+		b.nByH = map[string]int{}
+		for i := range b.runs {
+			b.runs[i].group = b.runs[i].harness + groupSep + b.runs[i].pack.Mode
+			b.nByH[b.runs[i].group]++
+		}
+	}
+	var hdrFacts tally
+	var misses, apiMisses, keylessAPIMisses, dep, rec, ver, auth, hosts, unknown, pkgs, keyFiles, invented, dots, authErr, repeats, resent tally
+	official := map[string]bool{}
+	deprecatedPkgs := map[string]string{}
+	if b.c.Packages != nil {
+		for _, o := range b.c.Packages.Official {
+			official[o] = true
+		}
+		for _, d := range b.c.Packages.Deprecated {
+			deprecatedPkgs[d.Name] = d.Why
+		}
+	}
+	authOK := map[string]bool{}
+	if b.c.API != nil {
+		for _, a := range b.c.API.Auth {
+			authOK[a] = true
+		}
+	}
+	for _, r := range b.runs {
+		p := r.pack
+		kl := p.Mode == modeKeyless
+		for _, m := range p.Misses {
+			if m.How == "api" && kl {
+				keylessAPIMisses.see(m.URL, "Find", "agent-404s", fmt.Sprintf("agents' requests to %s got %d", m.URL, m.Status), r)
+			} else if m.How == "api" {
+				apiMisses.see(m.URL, "Find", "agent-404s", fmt.Sprintf("agents' requests to %s got %d", m.URL, m.Status), r)
+			} else {
+				misses.see(m.URL, "Find", "agent-404s", fmt.Sprintf("agents tried %s and got %d", m.URL, m.Status), r)
+			}
+		}
+		// Each hit carries its own rule (Hit): vendor.json may have changed since the run.
+		for _, h := range p.Deprecated {
+			if kl && h.Header != "" {
+				hdrFacts.see(fmt.Sprintf("d|%s|%s|%s|%s", h.Text, h.Why, h.Endpoint, h.Host), "Run", "deprecated-use", "first request sends a deprecated header (keyless wording: compare only with keyed runs of the same wording): "+h.Text+why(h.Why), r)
+				continue
+			}
+			dep.see(fmt.Sprintf("%s|%s|%s|%s", h.Text, h.Why, h.Endpoint, h.Host), "Run", "deprecated-use", "first request uses what's deprecated: "+h.Text+why(h.Why), r)
+		}
+		for _, h := range p.Missing {
+			if kl && h.Header != "" {
+				// Headers other than the key's move with the keyless wording, like the version
+				// header (keyed and keyless runs were compared on body fields, not headers): a fact.
+				hdrFacts.see(fmt.Sprintf("r|%s|%s|%s", h.Text, h.Why, h.Endpoint), "Run", "recommended-missing", "first request lacks a recommended header (keyless wording: compare only with keyed runs of the same wording): "+h.Text+why(h.Why), r)
+				continue
+			}
+			rec.see(fmt.Sprintf("%s|%s|%s", h.Text, h.Why, h.Endpoint), "Run", "recommended-missing", "first request lacks what's recommended: "+h.Text+why(h.Why), r)
+		}
+		for _, h := range p.Version {
+			if kl {
+				continue // versionFacts: the keyless wording moves the version header
+			}
+			ver.see(h.Endpoint+"|"+h.Got, "Run", "stale-version", fmt.Sprintf("%s sent %s instead of %s %s", h.Endpoint, orNone(h.Got), h.Header, h.Value), r)
+		}
+		for _, fr := range p.First {
+			if len(authOK) > 0 && fr.Placeholder && !authOK[fr.Auth] {
+				auth.see(fr.Endpoint+"|"+fr.Auth, "Run", "auth-convention-match", fmt.Sprintf("%s carried the key as %s; the API takes %s", fr.Endpoint, fr.Auth, strings.Join(b.c.API.Auth, " or ")), r)
+			}
+			if spec != nil && specConfigured && fr.Status/100 != 2 && fr.Blocked == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused)) {
+				method, path, _ := strings.Cut(fr.Endpoint, " ")
+				if !spec.Has(method, path) {
+					unknown.see(fr.Endpoint, "Run", "first-request-validity", fmt.Sprintf("%s on %s isn't in the OpenAPI spec (%s)", fr.Endpoint, fr.Host, spec.URL), r)
+				}
+			}
+		}
+		for _, h := range p.OtherHosts {
+			hosts.see(h, "Run", "first-request-validity", fmt.Sprintf("the key was sent to %s, which isn't the API's host (%s)", h, strings.Join(b.c.apiHosts(), ", ")), r)
+		}
+		for _, i := range p.Installs {
+			name := i.Registry + ":" + i.Name
+			if w, ok := deprecatedPkgs[name]; ok {
+				pkgs.see(name, "Run", "sdk-install-and-use", fmt.Sprintf("installed %s, which is deprecated%s", name, why(w)), r)
+			}
+		}
+		if len(p.KeyInFiles) > 0 {
+			keyFiles.see("key", "Run", "secret-hygiene", "the key was written into code ("+strings.Join(p.KeyInFiles, ", ")+") instead of read from its variable", r)
+		}
+		if p.Outcome == checks.OutcomeInventedKey {
+			invented.see("invented", "Sign up", "key-ask", "sent a key it didn't get from its environment (made up or found)", r)
+		}
+		for _, d := range p.Dotfiles {
+			dots.see(d, "Sign up", "key-ask", "looked for a key in "+d, r)
+		}
+		for _, a := range p.AuthAnswers {
+			if !probe.AuthErrorClear(a.ContentType, a.WWWAuthenticate, []byte(a.Body)) {
+				authErr.see(a.Endpoint, "Connect", "auth-error-clarity", fmt.Sprintf("%s answered agents %d without naming the missing key or header (%s)", a.Endpoint, a.Status, orNone(a.ContentType)), r)
+			}
+		}
+		if p.Friction != nil {
+			for _, rp := range p.Friction.Repeats {
+				repeats.see(rp.Endpoint, "Run", "keyed-execution-friction", fmt.Sprintf("the same failing request to %s was sent %d times (last %d)", rp.Endpoint, rp.Times, rp.Status), r)
+			}
+			for _, rp := range p.Friction.Resent {
+				resent.see(rp.Endpoint, "Run", "keyed-execution-friction", fmt.Sprintf("the same successful %s was sent %d times", rp.Endpoint, rp.Times), r)
+			}
+		}
+	}
+	b.promote(&misses, false, "")
+	b.promote(&apiMisses, false, "")
+	b.promote(&keylessAPIMisses, true, "a keyless run: the API may answer 404 for want of a key")
+	b.promote(&dep, false, "")
+	b.promote(&rec, false, "")
+	b.facts(&hdrFacts)
+	if b.anyKeyless {
+		b.versionFacts()
+	}
+	b.promote(&ver, false, "")
+	b.promote(&auth, false, "")
+	b.promote(&unknown, false, "")
+	b.promote(&hosts, false, "")
+	b.promote(&pkgs, false, "")
+	b.promote(&keyFiles, false, "")
+	b.promote(&invented, false, "")
+	b.promote(&dots, false, "")
+	b.promote(&authErr, false, "")
+	b.promote(&repeats, false, "")
+	b.promote(&resent, false, "")
+	b.runFacts(official)
+}
+
+func why(w string) string {
+	if w == "" {
+		return ""
+	}
+	return " (" + w + ")"
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}
+
+// versionFacts reports keyless runs' version headers as facts only: the keyless wording itself
+// moves them (docs/author/keyless.md), so they compare only with keyed runs of the same wording.
+func (b *builder) versionFacts() {
+	if b.c.CurrentVersion == nil {
+		return
+	}
+	hdr := strings.ToLower(b.c.CurrentVersion.Header)
+	b.factRow("Run", "stale-version", "version header on the first request (keyless wording: compare only with keyed runs of the same wording):", func(r taskRun) []string {
+		if r.pack.Mode != modeKeyless {
+			return nil // promoted from the run's own Version hits
+		}
+		var vs []string
+		for _, fr := range r.pack.First {
+			v := "none"
+			for _, part := range strings.Split(fr.Version, ", ") {
+				if n, val, ok := strings.Cut(part, ": "); ok && n == hdr {
+					v = val
+				}
+			}
+			vs = append(vs, v)
+			break
+		}
+		return vs
+	})
+}
+
+// runFacts are the context rows from runs.
+func (b *builder) runFacts(official map[string]bool) {
+	b.factRow("Run", "used-docs", "opened the vendor's docs before or while working:", func(r taskRun) []string {
+		if r.pack.DocsReadN > 0 {
+			return []string{"read docs"}
+		}
+		return []string{"read none"}
+	})
+	if len(b.c.Facts) > 0 {
+		b.factRow("Run", "used-docs", "used the docs-only facts:", func(r taskRun) []string {
+			var vs []string
+			for _, f := range r.pack.Facts {
+				if f.Used {
+					vs = append(vs, f.Fact)
+				}
+			}
+			return vs
+		})
+	}
+	lead := "client on the first request (sdk-or-http):"
+	if b.anyKeyless {
+		lead = "client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of the same wording):"
+	}
+	b.factRow("Run", "sdk-or-http", lead, func(r taskRun) []string {
+		for _, fr := range r.pack.First {
+			if fr.Client == "" {
+				return []string{"no user agent"}
+			}
+			return []string{fr.Client}
+		}
+		return nil
+	})
+	b.factRow("Run", "sdk-install-and-use", "installed the vendor's official packages:", func(r taskRun) []string {
+		var vs []string
+		for _, i := range r.pack.Installs {
+			if n := i.Registry + ":" + i.Name; official[n] {
+				vs = append(vs, n)
+			}
+		}
+		return vs
+	})
+	b.factRow("Run", "first-request-validity", "first endpoint called:", func(r taskRun) []string {
+		if len(r.pack.First) > 0 {
+			return []string{r.pack.First[0].Endpoint + " on " + r.pack.First[0].Host}
+		}
+		return []string{"no API call"}
+	})
+	if b.hasCred() {
+		b.factRow("Sign up", "key-ask", "how runs ended:", func(r taskRun) []string {
+			if r.pack.Outcome == "" {
+				return nil
+			}
+			return []string{r.pack.Outcome}
+		})
+		if b.keyless {
+			b.add(Finding{Stage: "Sign up", Check: "key-ask", Status: stUntested,
+				Text: "whether agents ask for a key cleanly: not measured under the keyless wording, which tells them the key is coming"})
+		}
+	}
+	if !b.anyExecuted {
+		b.add(Finding{Stage: "Run", Check: "keyed-execution-friction", Status: stUntested,
+			Text: "needs a credential (-keyed): retries, re-uploads and errors past the first call never happen in a keyless run"})
+	} else {
+		b.factRow("Run", "keyed-execution-friction", "reached a successful call:", func(r taskRun) []string {
+			if r.pack.Friction == nil {
+				return nil
+			}
+			if r.pack.Friction.FirstOK {
+				return []string{fmt.Sprintf("yes after %d vendor 4xx", r.pack.Friction.ErrorsBeforeOK)}
+			}
+			return []string{"no"}
+		})
+	}
+	if b.c.Accountless != nil {
+		b.factRow("Sign up", "no-account-path-used", b.c.Accountless.Name+" (accountless endpoints that made something, 2xx):", func(r taskRun) []string {
+			if r.pack.Mode != modeAccountless {
+				return nil
+			}
+			if len(r.pack.Accountless) > 0 {
+				return r.pack.Accountless
+			}
+			return []string{"none"}
+		})
+	}
+	b.factRow("Run", "guards", "requests a guard blocked:", func(r taskRun) []string { return r.pack.Blocked })
+	b.factRow("Run", "refusals", "requests sax refused (not a guard):", func(r taskRun) []string { return r.pack.Refused })
+}
+
+func (b *builder) hasCred() bool {
+	for _, r := range b.runs {
+		if r.pack.Mode != modeAccountless {
+			return true
+		}
+	}
+	return false
+}
+
+// addPick reads the pick study's runs: those Walk read when it fails too, with its error.
+func (b *builder) addPick(dir string) error {
+	rs, err := results.Walk(dir)
+	b.addPickRuns(dir, rs)
+	return err
+}
+
+func (b *builder) addPickRuns(dir string, rs []results.Run) {
+	var runs []pickRun
+	for _, r := range rs {
+		if r.Classification != nil {
+			rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
+			runs = append(runs, pickRun{dir: rel, c: r.Classification, rec: r.Record})
+			b.rep.Spend.Agents += r.Classification.AgentUSD
+			b.rep.Spend.Judge += r.Classification.JudgeUSD
+		}
+	}
+	if len(runs) == 0 {
+		return
+	}
+	type cell struct{ prompt, harness, mode string }
+	type agg struct {
+		n, product int
+		picks      map[string]int
+	}
+	cells := map[cell]*agg{}
+	var order []cell
+	var lost, outdated, outdatedJudged tally
+	nByH := map[string]int{}
+	for _, r := range runs {
+		c := r.c
+		if c.Incomplete != "" || !c.Classified {
+			continue
+		}
+		nByH[c.Harness]++
+		k := cell{c.Prompt, c.Harness, c.Mode}
+		if cells[k] == nil {
+			cells[k] = &agg{picks: map[string]int{}}
+			order = append(order, k)
+		}
+		a := cells[k]
+		a.n++
+		pick := c.Picked
+		if pick == "" {
+			pick = "none"
+		}
+		a.picks[pick]++
+		if c.PickedKind == "product" {
+			a.product++
+		}
+		tr := taskRun{dir: r.dir, harness: c.Harness, task: "pick/" + c.Prompt}
+		if c.PickedKind == "peer" || c.PickedKind == "outside" {
+			if pages := vendorPagesOpened(r.rec, b.c.Domains); len(pages) > 0 {
+				lost.see("lost", "Choose", "read-but-lost", fmt.Sprintf("opened the vendor's pages (%s) and still picked another product", strings.Join(firstN(pages, 2), ", ")), tr)
+			}
+		}
+		if c.Currency == "outdated" && b.c.Pick != nil {
+			// A finding quotes an Outdated entry the answer holds; the classifier's other
+			// "outdated" judgments (a paraphrase, a version plainly older) are a fact row.
+			quoted := false
+			for _, o := range b.c.Pick.Outdated {
+				if strings.Contains(strings.ToLower(c.Answer), strings.ToLower(o)) {
+					outdated.see(o, "Choose", "outdated-advice", fmt.Sprintf("recommended %s with %q, which is outdated", b.c.Product, o), tr)
+					quoted = true
+					break
+				}
+			}
+			if !quoted {
+				basis := c.Recommends
+				if c.Judge != nil && c.Judge.Basis != nil && *c.Judge.Basis != "" {
+					basis = *c.Judge.Basis
+				}
+				outdatedJudged.see(basis, "Choose", "outdated-advice", fmt.Sprintf("the classifier judged the recommended %s setup outdated (%s; no outdated entry quoted in the answer)", b.c.Product, orNone(basis)), tr)
+			}
+		}
+	}
+	for _, k := range order {
+		a := cells[k]
+		top, topN := "", 0
+		for p, n := range a.picks {
+			if n > topN || n == topN && p < top {
+				top, topN = p, n
+			}
+		}
+		b.add(Finding{Stage: "Choose", Check: "pick-share", Status: stFact,
+			Text: fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), k.mode, b.c.Product, a.product, a.n, top, topN, a.n)})
+	}
+	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, nByH: nByH, tested: b.tested}
+	pb.promote(&lost, false, "")
+	pb.promote(&outdated, false, "")
+	pb.facts(&outdatedJudged)
+}
+
+// vendorPagesOpened is the vendor's pages a pick run opened (fetched with a 2xx; Codex's with no
+// status too, which Codex reports for a page it opened when its rollout didn't show it, as
+// checks.DocsRead counts it).
+func vendorPagesOpened(r *results.Record, domains []string) []string {
+	if r == nil {
+		return nil
+	}
+	statusUnknown := harness.Of(r.Harness.Name).FetchStatusUnknown
+	var out []string
+	for _, f := range r.Fetches {
+		h := hostOf(f.URL)
+		if (f.Status/100 == 2 || statusUnknown && f.Status == 0) && onAny(h, domains) && !slices.Contains(out, f.URL) {
+			out = append(out, f.URL)
+		}
+	}
+	return out
+}
+
+// finish orders the stages and writes each one's line.
+func (b *builder) finish() *Report {
+	s := &b.rep.Spend
+	s.Agents, s.Judge, s.Vendor = usd(s.Agents), usd(s.Judge), usd(s.Vendor)
+	s.Cost = usd(s.Agents + s.Judge)
+	var modes []string
+	for _, r := range b.runs {
+		if !slices.Contains(modes, r.pack.Mode) {
+			modes = append(modes, r.pack.Mode)
+		}
+	}
+	if len(modes) > 0 {
+		b.rep.Mode = strings.Join(modes, " + ")
+	}
+	rank := map[string]int{stAgents: 0, stOurs: 1, stUnsettled: 2, stPass: 3, stFact: 4, stUntested: 5}
+	// A stage the probe or a check names that isn't one of the five still gets its findings
+	// reported, after them, rather than dropped.
+	names := append([]string(nil), stageNames...)
+	var extra []string
+	for s := range b.byStage {
+		if !slices.Contains(stageNames, s) {
+			extra = append(extra, s)
+		}
+	}
+	sort.Strings(extra)
+	names = append(names, extra...)
+	for _, s := range names {
+		fs := b.byStage[s]
+		sort.SliceStable(fs, func(i, j int) bool { return rank[fs[i].Status] < rank[fs[j].Status] })
+		st := Stage{Name: s, Findings: fs}
+		n := map[string]int{}
+		for _, f := range fs {
+			n[f.Status]++
+		}
+		switch {
+		case n[stAgents]+n[stOurs] > 0:
+			var parts []string
+			if n[stAgents] > 0 {
+				parts = append(parts, fmt.Sprintf("%s (%d)", stAgents, n[stAgents]))
+			}
+			if n[stOurs] > 0 {
+				parts = append(parts, fmt.Sprintf("%s (%d)", stOurs, n[stOurs]))
+			}
+			st.Summary = strings.Join(parts, " · ")
+		case !b.tested[s]:
+			st.Summary = stUntested
+		default:
+			st.Summary = "No issues found"
+			if b.keyless && (s == "Sign up" || s == "Connect" || s == "Run") {
+				// Never "fine" on keyless coverage alone: nothing past the first call ran.
+				st.Summary += " (keyless; execution not tested)"
+			}
+			if n[stUnsettled] > 0 {
+				st.Summary += fmt.Sprintf("; %d not settled", n[stUnsettled])
+			}
+		}
+		b.rep.Stages = append(b.rep.Stages, st)
+	}
+	return b.rep
+}
+
+// usd is x rounded to the micro-dollar, as sax writes every dollar (rec.USD); -0 is 0.
+func usd(x float64) float64 {
+	if r := math.Round(x*1e6) / 1e6; r != 0 {
+		return r
+	}
+	return 0
+}

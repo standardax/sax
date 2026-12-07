@@ -1,0 +1,18 @@
+=== golden: validate -suite-dir testdata/analyze/more
+--- exit 1
+--- stdout
+warning: golden/skipped: Limits sets no cap on spend (USD), time (Timeout), turns (Turns); zero means no cap
+determinism: suite.go:35: reads the clock (Now, dot-imported from time), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:38: starts a goroutine (wg.Go), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:39: reads the clock (context.WithTimeout), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:42: touches the host filesystem (os.OpenRoot), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:43: reads the host (time.Local), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:44: reads the host (runtime.NumCPU), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:46: reads the host (fmt.Scanln), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:47: reads the host (flag.Args), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:48: uses the network (httptest.NewServer), reached from Check of use/more; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:23: reads the clock (time.Now), reached from Check of use/more via later → clock; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: no case literal with the ID "golden/pass" in testdata/analyze/more's source (give -suite-dir the suite's package directory)
+determinism: no case literal with the ID "golden/fail" in testdata/analyze/more's source (give -suite-dir the suite's package directory)
+determinism: no case literal with the ID "golden/skipped" in testdata/analyze/more's source (give -suite-dir the suite's package directory)
+--- stderr

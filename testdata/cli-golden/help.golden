@@ -1,0 +1,404 @@
+=== golden: 
+--- exit 2
+--- stdout
+--- stderr
+usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags)
+=== golden: -h
+--- exit 0
+--- stdout
+usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags)
+--- stderr
+=== golden: nope
+--- exit 2
+--- stdout
+--- stderr
+unknown command nope
+usage: <suite> run|validate|list|judge|report|pick|fix|manifest|pin|accept|mcp-auth [flags] (<suite> <command> -h lists a command's flags)
+=== golden: list -h
+--- exit 0
+--- stdout
+Usage of list:
+  -changed string
+    	select cases whose pages or Sources changed between this base revision and the working tree
+  -label value
+    	select cases with this label, k=v (repeatable: values of one key widen, different keys narrow)
+  -page value
+    	select cases that depend on this docs page, a URL or a path under Product.Docs (repeatable; any matches)
+  -repo string
+    	with -changed: a directory in the repository to read (default: the suite directory's repository, found with git rev-parse --show-toplevel)
+  -suite-dir string
+    	the suite's package directory (the cases' Sources are relative to it) (default ".")
+  -tag value
+    	select cases with this tag (repeatable; any matches)
+--- stderr
+=== golden: validate -h
+--- exit 0
+--- stdout
+Usage of validate:
+  -allow-live
+    	with -live: also run cases whose credentials are Live (real money or real data); refused otherwise
+  -case string
+    	with -live: only this case
+  -harness string
+    	the harnesses to check the cases against, comma-separated: claude-code, codex, agy, opencode, pi, cursor or chat (default: the ones sax.lock pins)
+  -image string
+    	with -live: the image the reference scripts run in (default: sax.lock's Claude Code image, else the built-in one)
+  -inbox string
+    	the inbox provider to check the cases against: mailpit; mailtrap with integrations/mailtrap, with settings after ? (default: sax.lock's, else the suite's, else mailpit)
+  -judge-escalate value
+    	a fast judge in front of the judge, provider[:model][,threshold=<above 0, at most 1>][,on-fail] (e.g. openai-decisions,threshold=0.95): its answers at least threshold confident (default 0.9) stand, the rest go to the judge; on-fail: a fast answer failing a deciding assertion always goes to the judge. Replaces sax.lock's and the suite's escalation; none: no escalation
+  -judge-escalate-key-env string
+    	the fast judge's key: a variable or a secret reference (default: its provider's variable)
+  -judge-key-env string
+    	the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+  -judge-model string
+    	the judge's model (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
+  -judge-provider string
+    	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -judges
+    	also grade judged assertions on the empty record and their Examples (a small model spend)
+  -live
+    	also run each case's Reference against the real product, in place of an agent, and require it to pass
+  -run-dir string
+    	with -live: a folder for the reference runs (one subfolder per case)
+  -sandbox string
+    	the sandbox backend to check the cases against: docker (default: sax.lock's, else the suite's, else docker)
+  -suite-dir string
+    	the suite's package directory (default ".")
+  -v	with -live: print every case's assertions (each by the checklist's name, a failed one's description, a judged one's reason)
+--- stderr
+=== golden: report -h
+--- exit 0
+--- stdout
+Usage of report:
+  -ascii
+    	mark passes and failures [x] and [ ] (also with NO_COLOR or TERM=dumb)
+  -compare
+    	compare two run folders, <base> <candidate>: per case and harness, each assertion's pass rate in both, the difference with its 95% interval and its direction (-json for JSON)
+  -failures
+    	print each failing assertion's evidence in place of the report: up to 5 sample runs each, with the matched (or, for a require, the last failed) requests and commands, a grading command's outcome, a judged one's reason, a turn excerpt and the raw files' paths (each run's once); at most 32 KiB, redacted (-json for JSON)
+  -group string
+    	group runs by case, harness, model, wording or any case label (default "case")
+  -json
+    	print JSON
+  -runs string
+    	write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name
+  -store string
+    	where the runs are kept: local (the default); gs:// with integrations/gcp
+  -v	print each assertion's full description, rates and intervals, metrics' summaries, tokens and cost in detail, in place of the checklist
+--- stderr
+=== golden: pick -h
+--- exit 0
+--- stdout
+Usage of pick:
+  -agent-resources value
+    	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -estimate-only
+    	print the estimate and exit without running anything
+  -harness string
+    	the agents, comma-separated: claude-code, codex, agy, opencode, pi, cursor or chat (default "claude-code")
+  -harness-key-env string
+    	the harness key variable, or harness=variable,... (also the memory baseline's key)
+  -history value
+    	a folder of saved pick runs, for the cost estimate (repeatable)
+  -image string
+    	the agent image, or harness=image,...
+  -judge-key-env string
+    	the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+  -judge-model string
+    	the classifier's model (default: sax.lock's judge model, else the provider's: claude-opus-5-5 for anthropic)
+  -judge-provider string
+    	the classifier's model provider, one that writes text: anthropic, gemini, openai (default: sax.lock's judge provider, else anthropic)
+  -max-usd value
+    	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one
+  -model string
+    	the model, or harness=model,... (Codex's memory baseline needs one, or uses the one its runs used)
+  -parallel int
+    	runs at once (default 1)
+  -prices string
+    	a JSON price table (USD per million tokens) laid over the built-in one, for Codex, agy, OpenCode, Pi, Cursor and chat runs, memory-baseline calls and the classifier
+  -reclassify
+    	classify -run-dir's saved answers again with the suite's current studies (no agent runs) and rewrite its pick.json
+  -run-dir string
+    	folder for the runs and pick.json
+  -sandbox string
+    	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
+  -study string
+    	only this pick study
+  -suite-dir string
+    	the suite's package directory (default ".")
+  -yes
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)
+--- stderr
+=== golden: judge -h
+--- exit 0
+--- stdout
+Usage of judge:
+  -case string
+    	the run's case (default: record.json's; given, it must match)
+  -image string
+    	the image Record.Exec runs in (default: the one the run used)
+  -judge-escalate value
+    	a fast judge in front of the judge, provider[:model][,threshold=<above 0, at most 1>][,on-fail] (e.g. openai-decisions,threshold=0.95): its answers at least threshold confident (default 0.9) stand, the rest go to the judge; on-fail: a fast answer failing a deciding assertion always goes to the judge. Replaces sax.lock's and the suite's escalation; none: no escalation
+  -judge-escalate-key-env string
+    	the fast judge's key: a variable or a secret reference (default: its provider's variable)
+  -judge-key-env string
+    	the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+  -judge-model string
+    	the judge's model (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
+  -judge-provider string
+    	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -run-dir string
+    	a run folder holding record.json
+  -store string
+    	where the run is kept: it's fetched into -run-dir, and the new verdict.json and judgments.json written back: local (the default); gs:// with integrations/gcp
+  -suite-dir string
+    	the suite's package directory (for Grading and ReferenceLib) (default ".")
+--- stderr
+=== golden: run -h
+--- exit 0
+--- stdout
+Usage of run:
+  -agent-resources value
+    	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -allow-live
+    	allow cases whose credentials are Live (real money or real data); refused otherwise
+  -case string
+    	case ID
+  -changed string
+    	select cases whose pages or Sources changed between this base revision and the working tree
+  -estimate-only
+    	print the estimate and exit without running anything
+  -files value
+    	a candidate's files, <host-path>=<dest>: a folder's contents (or a file) placed at dest in the agent's environment before Prepare, in this run (one case; the run is recorded as a candidate's), part of the starting workspace (repeatable). dest is under /work, /home/agent or /usr/local/overrides/bin (root's, first on the agent's PATH: for a CLI wrapper). Refused: .., any other place, symlinks, FIFOs and devices, .git folders and files, files over 32 MiB, and a file holding a value shaped like a key or one of the run's real values
+  -group string
+    	with a selection or repeats: group the checklist's blocks by this case label (report's -group)
+  -harness string
+    	the agent: claude-code, codex, agy, opencode, pi, cursor or chat (default "claude-code")
+  -harness-key-env string
+    	variable holding the harness's API key (default: ANTHROPIC_API_KEY for claude-code, CODEX_API_KEY for codex, GEMINI_API_KEY for agy, the model's provider's for opencode and pi, CURSOR_API_KEY for cursor and the model's provider's for chat)
+  -history value
+    	a folder of saved runs, for the cost estimate (repeatable)
+  -image string
+    	the agent image (default: sax.lock's, else the harness's built-in image)
+  -inbox string
+    	the inbox provider for World.Inboxes: mailpit; mailtrap with integrations/mailtrap, with settings after ? (default: sax.lock's, else the suite's, else mailpit)
+  -judge-escalate value
+    	a fast judge in front of the judge, provider[:model][,threshold=<above 0, at most 1>][,on-fail] (e.g. openai-decisions,threshold=0.95): its answers at least threshold confident (default 0.9) stand, the rest go to the judge; on-fail: a fast answer failing a deciding assertion always goes to the judge. Replaces sax.lock's and the suite's escalation; none: no escalation
+  -judge-escalate-key-env string
+    	the fast judge's key: a variable or a secret reference (default: its provider's variable)
+  -judge-key-env string
+    	the judge's key: a variable or a secret reference (default: -harness-key-env for an anthropic judge of Claude Code, else the provider's variable)
+  -judge-model string
+    	the judge's model (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
+  -judge-provider string
+    	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -keyless
+    	give the agent every credential as a placeholder the proxy never swaps, so the vendor answers unauthenticated with its own 401 or 403; 5 requests to each credential's scope per run, later ones refused and recorded (docs/author/keyless.md)
+  -label value
+    	select cases with this label, k=v (repeatable: values of one key widen, different keys narrow)
+  -locks string
+    	where Case.Exclusive's locks are held: local (this machine's file locks, the default); gs:// with integrations/gcp
+  -max-usd value
+    	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one
+  -model string
+    	the harness's model (default: sax.lock's, else claude-sonnet-5-5 for claude-code, Codex's own choice for codex, gemini-4-neon-medium for agy, anthropic/claude-sonnet-5-5 for opencode and pi, Cursor's own choice for cursor and claude-sonnet-5-5 for chat; opencode's and pi's is provider/model, e.g. openrouter/qwen/qwen3-coder-next; chat's provider follows the name: claude-, gpt-, gemini-, or provider:model)
+  -n int
+    	run each case this many times per harness, rotating wordings, in <run-dir>/<case>/<harness>/<i> (given at all, even -n 1) (default 1)
+  -package value
+    	a candidate's package version, npm:<name>@<version or tarball> or pip:<name>@<version or wheel/sdist>, installed after Prepare in this run (one case; the run is recorded as a candidate's) (repeatable)
+  -page value
+    	select cases that depend on this docs page, a URL or a path under Product.Docs (repeatable; any matches)
+  -pages value
+    	a candidate's pages, <url-prefix>=<dir>: files served in place of the live pages under the prefix, in this run (one case; the run is recorded as a candidate's) (repeatable)
+  -pages-url value
+    	a candidate's public preview, <origin>=<preview-url>: the agent's reads under the origin fetched from the preview instead, in this run (one case; the run is recorded as a candidate's), recorded under the origin's URL (repeatable). A preview on this machine or a private network (localhost, 127.0.0.0/8, ::1, *.localhost, host.docker.internal, RFC 1918, link-local, also after resolving the name) is refused before any run, exit 2: runs can't reach it, so build the docs to static files and pass the folder with -pages <origin>=./out, or deploy a public preview
+  -parallel int
+    	runs at once (each is a sandbox: two containers) (default 1)
+  -prices string
+    	a JSON price table laid over the built-in one, for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat) and the judge's model: model -> input, cached_input, output in USD per million tokens
+  -provider-url string
+    	for opencode and pi on an anthropic-compatible/ or openai-compatible/ model: the API's https base URL
+  -repo string
+    	with -changed: a directory in the repository to read (default: the suite directory's repository, found with git rev-parse --show-toplevel)
+  -run-dir string
+    	directory for this run (created); with a selection, a folder per case inside it
+  -sandbox string
+    	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
+  -shim value
+    	a candidate's shim file (a JSON array of rules over an API's answers), in this run (one case; the run is recorded as a candidate's) (repeatable)
+  -skill value
+    	a candidate's agent skill, a folder holding SKILL.md, named by the folder, added to the skills in this run (one case; the run is recorded as a candidate's) (Claude Code, OpenCode, Pi, Cursor; repeatable)
+  -store string
+    	where finished runs are kept, uploaded once redacted (-run-dir is then the run's relative name): local (the default); gs:// with integrations/gcp
+  -suite-dir string
+    	the suite's package directory (paths in cases are relative to it) (default ".")
+  -tag value
+    	select cases with this tag (repeatable; any matches)
+  -wording string
+    	wording ID (default: the first; rotated by run index when a case is run several times)
+  -yes
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)
+--- stderr
+=== golden: fix -h
+--- exit 0
+--- stdout
+Usage of fix:
+  -agent-resources value
+    	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -allow-live
+    	allow cases whose credentials are Live (real money or real data); refused otherwise
+  -base string
+    	the revision branch changes are counted from, for the refusal when both the suite and -pages changed (default main, else master)
+  -case string
+    	case ID
+  -cassette string
+    	the cassette's folder (default <run-dir>/cassette; another fix's to share its recording)
+  -estimate-only
+    	print the estimate and exit without running anything
+  -files value
+    	a candidate's files, <host-path>=<dest>: a folder's contents (or a file) placed at dest in the agent's environment before Prepare, in the candidate arm, part of the starting workspace (repeatable). dest is under /work, /home/agent or /usr/local/overrides/bin (root's, first on the agent's PATH: for a CLI wrapper). Refused: .., any other place, symlinks, FIFOs and devices, .git folders and files, files over 32 MiB, and a file holding a value shaped like a key or one of the run's real values
+  -harness string
+    	the agent: claude-code, codex, agy, opencode, pi, cursor or chat (default "claude-code")
+  -harness-key-env string
+    	variable holding the harness's API key (default: the harness's: ANTHROPIC_API_KEY for claude-code, CODEX_API_KEY for codex, GEMINI_API_KEY for agy, the model's provider's for opencode and pi, CURSOR_API_KEY for cursor and the model's provider's for chat)
+  -history value
+    	a folder of saved runs, for the cost estimate (repeatable)
+  -image string
+    	the agent image (default: sax.lock's, else the harness's built-in image)
+  -inbox string
+    	the inbox provider for World.Inboxes: mailpit; mailtrap with integrations/mailtrap, with settings after ? (default: sax.lock's, else the suite's, else mailpit)
+  -judge-escalate value
+    	a fast judge in front of the judge, provider[:model][,threshold=<above 0, at most 1>][,on-fail] (e.g. openai-decisions,threshold=0.95): its answers at least threshold confident (default 0.9) stand, the rest go to the judge; on-fail: a fast answer failing a deciding assertion always goes to the judge. Replaces sax.lock's and the suite's escalation; none: no escalation
+  -judge-escalate-key-env string
+    	the fast judge's key: a variable or a secret reference (default: its provider's variable)
+  -judge-key-env string
+    	the judge's key: a variable or a secret reference
+  -judge-model string
+    	the judge's model (default: sax.lock's, else the provider's)
+  -judge-provider string
+    	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -locks string
+    	where Case.Exclusive's locks are held: local (this machine's file locks, the default); gs:// with integrations/gcp
+  -max-usd value
+    	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one
+  -model string
+    	the harness's model (default: sax.lock's, else the harness's)
+  -n int
+    	the most runs per arm (default 20)
+  -package value
+    	a candidate's package version, npm:<name>@<version or tarball> or pip:<name>@<version or wheel/sdist>, installed after Prepare in the candidate arm (repeatable)
+  -pages value
+    	a candidate's pages, <url-prefix>=<dir>: files served in place of the live pages under the prefix, in the candidate arm (repeatable)
+  -pages-url value
+    	a candidate's public preview, <origin>=<preview-url>: the agent's reads under the origin fetched from the preview instead, in the candidate arm, recorded under the origin's URL (repeatable). A preview on this machine or a private network (localhost, 127.0.0.0/8, ::1, *.localhost, host.docker.internal, RFC 1918, link-local, also after resolving the name) is refused before any run, exit 2: runs can't reach it, so build the docs to static files and pass the folder with -pages <origin>=./out, or deploy a public preview
+  -prices string
+    	a JSON price table laid over the built-in one, for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat) and the judge's model
+  -run-dir string
+    	the case's fix folder (created): record/0, baseline/<i>, candidate/<i>, the cassette and fix.json
+  -sandbox string
+    	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
+  -shim value
+    	a candidate's shim file (a JSON array of rules over an API's answers), in the candidate arm (repeatable)
+  -skill value
+    	a candidate's agent skill, a folder holding SKILL.md, named by the folder, added to the skills in the candidate arm (Claude Code, OpenCode, Pi, Cursor; repeatable)
+  -strict-replay
+    	after the recording run, answer reads the cassette doesn't have with 504 rather than fetch them live
+  -suite-dir string
+    	the suite's package directory (paths in cases are relative to it) (default ".")
+  -wording string
+    	the wording every run uses (default: rotated by the pair's index)
+  -yes
+    	start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)
+--- stderr
+=== golden: mcp-auth -h
+--- exit 0
+--- stdout
+Usage of mcp-auth:
+  -client-id string
+    	a client the server knows: its ID, or the https URL of a client ID metadata document you host (redirect_uris http://127.0.0.1/callback); default: register one (dynamic client registration)
+  -client-secret-env string
+    	with -client-id, the registered client's secret: a variable or a secret reference, never the value
+  -no-browser
+    	print the authorization URL without opening the browser
+  -out string
+    	where to store the token (required): op://vault/item/field, gcpsm://project/name, or a file outside every git repository (an absolute path or file:///path, written 0600)
+  -scope string
+    	the OAuth scope to ask for (default: the scopes the server's metadata lists)
+  -timeout duration
+    	how long to wait for the browser to come back (default 2m0s)
+--- stderr
+=== golden: manifest -h
+--- exit 0
+--- stdout
+Usage of manifest:
+  -ascii
+    	print [ ], | and -> in place of ☐, · and → (also with NO_COLOR or TERM=dumb)
+  -case string
+    	only this case
+  -changed string
+    	select cases whose pages or Sources changed between this base revision and the working tree
+  -diff string
+    	print what changed since an accepted version: accepted (sax.manifest.json), a manifest -json file, or a git revision
+  -json
+    	print JSON
+  -label value
+    	select cases with this label, k=v (repeatable: values of one key widen, different keys narrow)
+  -page value
+    	select cases that depend on this docs page, a URL or a path under Product.Docs (repeatable; any matches)
+  -reference-run string
+    	a saved run folder, or a validate -live run folder, whose turns stand for Drive's
+  -repo string
+    	with -changed: a directory in the repository to read (default: the suite directory's repository, found with git rev-parse --show-toplevel)
+  -suite-dir string
+    	the suite's package directory (its source, Repo directories and sax.lock) (default ".")
+  -tag value
+    	select cases with this tag (repeatable; any matches)
+  -v	print the full text: every field, each check's matcher text, Drive's turns and line numbers
+--- stderr
+=== golden: pin -h
+--- exit 0
+--- stdout
+Usage of pin:
+  -harness string
+    	the harnesses to pin, comma-separated (default: the ones sax.lock pins, else claude-code)
+  -image string
+    	the image, or harness=image,... (default: sax.lock's, else the built-in one)
+  -inbox string
+    	the inbox provider to pin: mailpit; mailtrap with integrations/mailtrap, with settings after ? (default: sax.lock's, else the suite's, else mailpit)
+  -judge-escalate value
+    	a fast judge in front of the judge, provider[:model][,threshold=<above 0, at most 1>][,on-fail] (e.g. openai-decisions,threshold=0.95): its answers at least threshold confident (default 0.9) stand, the rest go to the judge; on-fail: a fast answer failing a deciding assertion always goes to the judge. Replaces sax.lock's and the suite's escalation; none: no escalation
+  -judge-escalate-key-env string
+    	the fast judge's key: a variable or a secret reference (default: its provider's variable)
+  -judge-model string
+    	the judge model (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
+  -judge-provider string
+    	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -model string
+    	the model, or harness=model,... (default: sax.lock's, else the built-in one)
+  -sandbox string
+    	the sandbox backend to pin: docker
+  -suite-dir string
+    	the suite's package directory, where sax.lock is written (default ".")
+--- stderr
+=== golden: accept -h
+--- exit 0
+--- stdout
+Usage of accept:
+  -case string
+    	the run's case (default: record.json's; given, it must match)
+  -judge-escalate value
+    	a fast judge in front of the judge, provider[:model][,threshold=<above 0, at most 1>][,on-fail] (e.g. openai-decisions,threshold=0.95): its answers at least threshold confident (default 0.9) stand, the rest go to the judge; on-fail: a fast answer failing a deciding assertion always goes to the judge. Replaces sax.lock's and the suite's escalation; none: no escalation
+  -judge-escalate-key-env string
+    	the fast judge's key: a variable or a secret reference (default: its provider's variable)
+  -judge-key-env string
+    	the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+  -judge-model string
+    	the judge's model for judging the run again (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
+  -judge-provider string
+    	the judge's model provider: anthropic, gemini, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -run-dir string
+    	the reviewed run's folder (record.json and verdict.json)
+  -suite-dir string
+    	the suite's package directory, where sax.lock is (default ".")
+--- stderr

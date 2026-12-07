@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","apiKeySource":"env","cwd":"/work","session_id":"5d1c7e2a-0000-4000-8000-00000000003b","model":"Sonnet 5.5","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Do it."}]},"session_id":"5d1c7e2a-0000-4000-8000-00000000003b"}
+{"type":"result","subtype":"error","duration_ms":100,"duration_api_ms":100,"is_error":true,"result":"Usage limit reached for this model.","session_id":"5d1c7e2a-0000-4000-8000-00000000003b","request_id":"req-3"}

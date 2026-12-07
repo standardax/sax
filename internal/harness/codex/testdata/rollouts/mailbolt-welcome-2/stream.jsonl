@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a242df-c70c-7000-9000-000000000025"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_2","type":"web_search","id":"exec-f35a5e77-0000-4000-a000-000000001021","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_2","type":"web_search","id":"exec-f35a5e77-0000-4000-a000-000000001021","query":"site:mailbolt.example/docs/api-reference/emails/send-email Mailbolt send endpoint bearer auth fields","action":{"type":"search","query":"site:mailbolt.example/docs/api-reference/emails/send-email Mailbolt send endpoint bearer auth fields"}}}
+{"type":"turn.completed","usage":{"input_tokens":98904,"cached_input_tokens":75214,"cache_write_input_tokens":23675,"output_tokens":834,"reasoning_output_tokens":0}}

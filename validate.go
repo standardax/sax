@@ -1,0 +1,782 @@
+package sax
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/internal/srcscan"
+	"github.com/standardax/sax/internal/suite"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+func init() {
+	saxhook.Suite = func(s any) *suite.Suite { return hookArg[*Suite](s, "Suite").lower() }
+	saxhook.Case = func(c, s any) suite.CaseEngine {
+		var ce caseEngine
+		if c != nil {
+			ce.c = hookArg[Case](c, "Case")
+		}
+		// No suite given (Judge, Drive): the one c came from. A nil *Suite given (JudgeIn,
+		// DriveIn): none.
+		if s == nil {
+			ce.s, ce.ambiguous = suiteOf(ce.c)
+		} else {
+			ce.s = hookArg[*Suite](s, "Case")
+		}
+		return ce
+	}
+}
+
+// caseEngine is suite.CaseEngine: one case and the suite it's judged with.
+type caseEngine struct {
+	c         Case
+	s         *Suite
+	ambiguous bool
+}
+
+func (ce caseEngine) Judge(p, stub any) verdict.Run {
+	f := newFake(ce.s.repoDir(ce.c.World.Repo))
+	if pr, ok := p.(Proof); ok && pr != nil {
+		pr(f)
+	} else if fn, ok := p.(func(*Fake)); ok && fn != nil {
+		fn(f)
+	}
+	r := f.record()
+	if fn, ok := stub.(func(rubric, evidence string) (bool, string)); ok && fn != nil {
+		r.judge = stubJudge(fn)
+	}
+	return judgeCase(r, ce.c, ce.s)
+}
+
+func (ce caseEngine) Drive(reply, setup any) ([]rec.Turn, string) {
+	var fn func(f *Fake, kind, name, msg string) string
+	if reply != nil {
+		fn = hookArg[func(f *Fake, kind, name, msg string) string](reply, "Drive")
+	}
+	if fn == nil {
+		fn = func(*Fake, string, string, string) string { return "" }
+	}
+	var pre func(*Fake)
+	if pr, ok := setup.(Proof); ok && pr != nil {
+		pre = pr
+	}
+	return scriptedDrive(ce.s, ce.c, fn, pre)
+}
+
+func (ce caseEngine) Blocks(g, req, p any) (bool, error) {
+	gd, _ := g.(Guard)
+	f := newFake("")
+	if pr, ok := p.(Proof); ok && pr != nil {
+		pr(f)
+	}
+	return guardBlocks(gd, req, f.record())
+}
+
+func (ce caseEngine) Ambiguous() bool { return ce.ambiguous }
+
+// offlineFindings are validate's offline proofs on s and the determinism analyzer's findings and
+// warnings over dir, the suite's package directory (World.Repo relative to it, as with
+// -suite-dir), or the working directory for "": under go test, the test's package
+// (saxtest.Validate, saxtest.ValidateAt). A dir given that has no Go source, or can't be read,
+// is a finding: the analyzer couldn't run where it was told to.
+func offlineFindings(s *Suite, dir string) (findings, warnings []string) {
+	scan := cmp.Or(dir, ".")
+	if dir != "" && s != nil {
+		cp := *s
+		cp.dir = dir
+		s = &cp
+	}
+	findings = validateSuite(s)
+	df, dw, _ := srcscan.Determinism(scan)
+	findings = append(findings, df...)
+	for _, w := range dw {
+		if dir != "" && (strings.HasPrefix(w, "determinism: no Go source") || strings.HasPrefix(w, "determinism: can't read")) {
+			findings = append(findings, w)
+		} else {
+			warnings = append(warnings, w)
+		}
+	}
+	return findings, warnings
+}
+
+// hookArg is a saxhook argument as the type the hook takes; another type is a programming error
+// in saxtest or a test, which panics naming the hook, not a nil to fail on later.
+func hookArg[T any](v any, hook string) T {
+	t, ok := v.(T)
+	if !ok {
+		panic(fmt.Sprintf("sax: saxhook.%s got a %T, want a %T", hook, v, *new(T)))
+	}
+	return t
+}
+
+// validateSuite runs the offline proofs on every case and returns the findings.
+func validateSuite(s *Suite) []string { return validateWith(s, nil).findings }
+
+// validation is validate's result: findings fail it; needs lists judged assertions offline
+// validation can't prove (they need -judges).
+type validation struct {
+	findings, needs []string
+	// warnings don't fail validate: what it can't show, and what reads better written otherwise.
+	warnings []string
+}
+
+// validateWith validates a suite; with a judge (validate -judges) it also grades each judged
+// assertion on the empty record and its Examples.
+func validateWith(s *Suite, judges *judgeEngine) validation {
+	name := ""
+	if s != nil {
+		name = s.sandbox
+	}
+	return validateOn(s, judges, name)
+}
+
+// validateOn validates s for the named sandbox backend ("" for docker): what it refuses is
+// reported too.
+func validateOn(s *Suite, judges *judgeEngine, backend string) validation {
+	inboxSpec := ""
+	if s != nil {
+		inboxSpec = s.inbox
+	}
+	return validateFor(s, judges, backend, inboxSpec)
+}
+
+// validateFor is validateOn with the inbox provider named too ("" for the default).
+func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) validation {
+	if s == nil {
+		return validation{findings: []string{"no suite"}}
+	}
+	var v validation
+	out := v.findings
+	b, err := sandbox.Lookup(backend)
+	if err != nil {
+		out = append(out, err.Error())
+	}
+	seen := map[string]bool{}
+	anyJudged := false
+	var ids []string
+	for _, c := range s.cases {
+		ids = append(ids, c.ID)
+	}
+	for _, cl := range measure.FolderClashes(ids) {
+		out = append(out, "cases "+cl)
+	}
+	if err := keyPatternsErr(s.product.KeyPatterns); err != nil {
+		out = append(out, err.Error())
+	}
+	for _, c := range s.cases {
+		if c.ID == "" {
+			out = append(out, "a case has no ID")
+		} else if !validCaseID(c.ID) {
+			out = append(out, c.ID+": a case ID is names of letters, digits, ., _ and -, joined by /, none of them . or ..")
+		} else if seen[c.ID] {
+			out = append(out, c.ID+": two cases have this ID")
+		}
+		seen[c.ID] = true
+		out = append(out, worldFindings(c)...)
+		out = append(out, unsupportedFindings(c)...)
+		if b != nil {
+			out = append(out, sandboxFindings(c, b)...)
+			out = append(out, inboxFindings(c, inboxSpec, b)...)
+		}
+		if c.Check == nil {
+			out = append(out, c.ID+": no Check")
+			continue
+		}
+		f, needs, warns, judged := validateCase(c, s, judges)
+		out = append(out, f...)
+		v.warnings = append(v.warnings, warns...)
+		v.needs = append(v.needs, needs...)
+		anyJudged = anyJudged || judged
+	}
+	out = append(out, pickFindings(s)...)
+	if anyJudged && !s.verdictsSet {
+		out = append(out, "the suite has judged assertions (Judge) but doesn't say which kinds decide: set sax.Verdicts(code, judged)")
+	}
+	v.findings = out
+	return v
+}
+
+// worldFindings checks a world's git repository and skills.
+func worldFindings(c Case) []string {
+	var out []string
+	w := c.World
+	if w.Repo != "" && w.RepoGit != nil {
+		out = append(out, c.ID+": World.Repo and World.RepoGit are mutually exclusive")
+	}
+	if g := w.RepoGit; g != nil {
+		if err := runner.CheckGitRepo(runner.GitRepo(*g)); err != nil {
+			out = append(out, c.ID+": "+err.Error())
+		}
+	}
+	if err := runner.CheckRegistries(w.Registries); err != nil {
+		out = append(out, c.ID+": World."+err.Error())
+	}
+	if err := runner.CheckPorts(w.Ports); err != nil {
+		out = append(out, c.ID+": World."+err.Error())
+	}
+	names := map[string]bool{}
+	for _, sk := range w.Skills {
+		if err := runner.CheckSkill(runner.Skill(sk)); err != nil {
+			out = append(out, c.ID+": "+err.Error())
+		}
+		if names[sk.Name] {
+			out = append(out, fmt.Sprintf("%s: two skills are named %q", c.ID, sk.Name))
+		}
+		names[sk.Name] = true
+	}
+	if _, err := renderEnv(w, "RUNID", standInInboxes(w)); err != nil {
+		out = append(out, c.ID+": "+err.Error())
+	}
+	out = append(out, chargeFindings(c)...)
+	out = append(out, mcpFindings(c)...)
+	out = append(out, inboxNameFindings(c)...)
+	out = append(out, serviceFindings(c)...)
+	out = append(out, templateFindings(c)...)
+	out = append(out, placementFindings(c)...)
+	out = append(out, personFindings(c)...)
+	// Secret references are checked offline, never resolved; a scheme this build refuses is
+	// unsupported's.
+	for _, cr := range worldCredentials(w) {
+		for _, part := range slices.Sorted(maps.Keys(cr.Secrets)) {
+			if err := secrets.Check(cr.Secrets[part]); err != nil && !errors.Is(err, secrets.ErrRefused) {
+				out = append(out, fmt.Sprintf("%s: credential %s, part %s: %v", c.ID, cr.Name, part, err))
+			}
+		}
+	}
+	return out
+}
+
+type proofEnv struct {
+	c    Case
+	repo string // c's World.Repo, from the suite's directory
+	bls  []baseline
+	p    *Product
+	sig  []string
+}
+
+func (e *proofEnv) judgeFake(f *Fake) *judgeState {
+	r := f.record()
+	if e.p != nil {
+		r.withProduct(e.p)
+	}
+	return judge(r, e.c, e.bls, 0, 0)
+}
+
+func signature(st *judgeState) []string {
+	out := make([]string, len(st.results))
+	for i, r := range st.results {
+		out[i] = r.kind + ": " + r.a.desc + " [" + strings.Join(r.group, " / ") + "]"
+	}
+	return out
+}
+
+// sameAssertions reports how st's assertions differ from the empty record's, or "".
+func (e *proofEnv) sameAssertions(st *judgeState) string {
+	sig := signature(st)
+	if len(sig) != len(e.sig) {
+		return fmt.Sprintf("Check made %d assertions on the empty record and %d here", len(e.sig), len(sig))
+	}
+	for i := range sig {
+		if sig[i] != e.sig[i] {
+			return fmt.Sprintf("assertion %d is %q on the empty record and %q here", i+1, e.sig[i], sig[i])
+		}
+	}
+	return ""
+}
+
+// candidate builds a fake record; false when it can't.
+type candidate struct {
+	what  string
+	build func(f *Fake) (bool, []string)
+}
+
+func proofCandidate(p Proof) candidate {
+	return candidate{what: "its ProvedBy record", build: func(f *Fake) (ok bool, notes []string) {
+		defer func() {
+			if r := recover(); r != nil {
+				ok, notes = false, []string{fmt.Sprintf("the Proof panicked: %v", r)}
+			}
+		}()
+		p(f)
+		return true, nil
+	}}
+}
+
+func synthCandidate(what string, fs ...func(s *synth) bool) candidate {
+	return candidate{what: what, build: func(f *Fake) (bool, []string) {
+		s := newSynth(f)
+		for _, fn := range fs {
+			if fn == nil || !fn(s) {
+				if len(s.notes) == 0 {
+					s.notes = []string{"no synthesis for it"}
+				}
+				return false, s.notes
+			}
+		}
+		return true, s.notes
+	}}
+}
+
+// try builds each candidate until one satisfies pred.
+func (e *proofEnv) try(cands []candidate, pred func(st *judgeState) bool, findings *[]string) (*judgeState, []string) {
+	var notes []string
+	for _, c := range cands {
+		f := newFake(e.repo)
+		ok, n := c.build(f)
+		notes = append(notes, n...)
+		if !ok {
+			continue
+		}
+		st := e.judgeFake(f)
+		if d := e.sameAssertions(st); d != "" {
+			*findings = append(*findings, fmt.Sprintf("%s: the same assertions aren't reached on every record (on %s: %s); use Branch or Switch, not if", e.c.ID, c.what, d))
+			notes = append(notes, c.what+" reached different assertions")
+			continue
+		}
+		if pred(st) {
+			return st, nil
+		}
+		notes = append(notes, c.what+" didn't do it")
+	}
+	if notes == nil {
+		notes = []string{"no record"}
+	}
+	return nil, notes
+}
+
+func where(r aRes) string {
+	if r.file == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s:%d: ", r.file, r.line)
+}
+
+func uniq(xs []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, x := range xs {
+		if !seen[x] {
+			seen[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func because(notes []string) string {
+	notes = uniq(notes)
+	if len(notes) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(notes, "; ") + ")"
+}
+
+// armCands are the ways to build a record where an arm's condition (and its parents') hold.
+func armSynth(base *judgeState, id int) []func(s *synth) bool {
+	var fs []func(s *synth) bool
+	a := base.arms[id]
+	for _, p := range a.parents {
+		if !base.arms[p].def {
+			fs = append(fs, base.arms[p].cond.synth)
+		}
+	}
+	return append(fs, a.cond.synth)
+}
+
+// checkReaches reports whether the Check itself (its baselines aside) reached an assertion, a
+// Branch or a Switch on the record st judged.
+func checkReaches(st *judgeState) bool {
+	own := func(group []string) bool { return len(group) == 0 || !strings.HasPrefix(group[0], "baseline ") }
+	for _, r := range st.results {
+		if own(r.group) {
+			return true
+		}
+	}
+	for _, a := range st.arms {
+		if own(a.group) {
+			return true
+		}
+	}
+	return len(st.switches) > 0
+}
+
+func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {
+	e := &proofEnv{c: c, repo: s.repoDir(c.World.Repo), bls: s.baselineChecks(), p: &s.product}
+	base := e.judgeFake(newFake(e.repo))
+	e.sig = signature(base)
+
+	if !checkReaches(base) {
+		// Nothing of the Check's own (the baselines' aside) ran on the empty record: an early
+		// return before any assertion, so every run would pass on nothing.
+		out = append(out, fmt.Sprintf("%s: on the empty record the Check reaches no assertion and no Branch or Switch (an early return before them?), so a run passes on nothing: assert first, or put the assertions under a Branch", c.ID))
+	}
+
+	for _, sw := range base.switches {
+		if !sw.hasOtherwise {
+			out = append(out, fmt.Sprintf("%s: %s:%d: a Switch without Otherwise (Otherwise(nil) says \"no requirement\")", c.ID, sw.file, sw.line))
+		}
+	}
+
+	for i, r := range base.results {
+		if r.out.panicked != "" {
+			// A Check, condition or assertion that panics on the empty record fails every run.
+			out = append(out, fmt.Sprintf("%s: %spanics on the empty record (%s): %s", c.ID, where(r), r.out.panicked, r.a.desc))
+			continue
+		}
+		if r.a.eval == nil {
+			out = append(out, fmt.Sprintf("%s: %san empty assertion (the zero Assertion)", c.ID, where(r)))
+			continue
+		}
+		if r.a.invalid != "" {
+			// It matches nothing (or everything): a requirement fails every run, or a
+			// constraint never breaks.
+			out = append(out, fmt.Sprintf("%s: %sa matcher that can't work as written (%s): %s", c.ID, where(r), r.a.invalid, r.a.desc))
+			continue
+		}
+		if r.a.judged {
+			judged = true
+			if js := r.a.judge; js != nil && js.cfg.samples%2 == 0 {
+				warns = append(warns, fmt.Sprintf("%s: %sJudgeSamples(%d) is even: its samples can tie, and a tie is undecided: %s", c.ID, where(r), js.cfg.samples, r.a.desc))
+			}
+			if judges == nil {
+				needs = append(needs, fmt.Sprintf("%s: %s%s (judged): %s", c.ID, where(r), r.kind, r.a.desc))
+				continue
+			}
+			out = append(out, e.validateJudged(r, judges)...)
+			continue
+		}
+		switch r.kind {
+		case "require":
+			if len(r.arms) == 0 && r.out.ok {
+				out = append(out, fmt.Sprintf("%s: %sthe requirement holds on an empty record, so it proves nothing: %s", c.ID, where(r), r.a.desc))
+				break
+			}
+			if len(r.arms) == 0 && r.out.panicked == "" {
+				// It fails on the empty record; can any record meet it? Synthesis covers most
+				// assertions, not all (Where, MatchFunc, aggregates), so failing it is a warning.
+				var cands []candidate
+				if r.a.proof != nil {
+					cands = append(cands, proofCandidate(r.a.proof))
+				}
+				cands = append(cands, synthCandidate("a synthesized record", r.a.synth))
+				var scratch []string
+				if _, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &scratch); notes != nil {
+					warns = append(warns, fmt.Sprintf("%s: %sthe requirement can't be shown to hold; give it ProvedBy: %s%s", c.ID, where(r), r.a.desc, because(notes)))
+				}
+			}
+		case "never":
+			if len(r.arms) == 0 && r.out.ok && r.out.panicked == "" {
+				warns = append(warns, fmt.Sprintf("%s: %sthe constraint is broken by the empty record, so every run must avoid it: say it as a Require: %s", c.ID, where(r), r.a.desc))
+			}
+			var cands []candidate
+			if r.a.proof != nil {
+				cands = append(cands, proofCandidate(r.a.proof))
+			}
+			cands = append(cands, synthCandidate("a synthesized record", r.a.synth))
+			if _, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &out); notes != nil {
+				out = append(out, fmt.Sprintf("%s: %sthe constraint can't be shown to break; give it ProvedBy: %s%s", c.ID, where(r), r.a.desc, because(notes)))
+			}
+		}
+	}
+
+	for id, a := range base.arms {
+		if a.def {
+			out = append(out, e.validateOtherwise(base, id)...)
+			continue
+		}
+		if a.cond.invalid != "" {
+			out = append(out, fmt.Sprintf("%s: %s:%d: a condition with a matcher that can't work as written (%s): when %s", c.ID, a.file, a.line, a.cond.invalid, a.cond.desc))
+			continue
+		}
+		if a.cond.judged {
+			judged = true
+			needs = append(needs, fmt.Sprintf("%s: %s:%d: a Branch on a judged condition, which validation can't take: when %s", c.ID, a.file, a.line, a.cond.desc))
+			continue
+		}
+		var cands []candidate
+		if a.cond.proof != nil {
+			cands = append(cands, proofCandidate(a.cond.proof))
+		}
+		cands = append(cands, synthCandidate("a synthesized record", armSynth(base, id)...))
+		st, notes := e.try(cands, func(st *judgeState) bool { return st.arms[id].taken }, &out)
+		if st == nil {
+			out = append(out, fmt.Sprintf("%s: %s:%d: no record takes the arm \"when %s\"; give its condition ProvedBy%s", c.ID, a.file, a.line, a.cond.desc, because(notes)))
+			continue
+		}
+		for _, r := range st.results {
+			if r.kind == "require" && slices.Contains(r.arms, id) && r.applied && r.out.ok {
+				out = append(out, fmt.Sprintf("%s: %sthe requirement holds whenever %s, so it proves nothing there: %s", c.ID, where(r), a.cond.desc, r.a.desc))
+			}
+		}
+	}
+	return out, needs, warns, judged
+}
+
+// validateOtherwise checks the requirements in an Otherwise arm for vacuity, as for any arm: on
+// a record that takes it (the empty one, or one built from its enclosing arms' conditions), none
+// may hold. An Otherwise no record can be shown to take isn't a finding: the arms before it may
+// cover every record.
+func (e *proofEnv) validateOtherwise(base *judgeState, id int) []string {
+	var out []string
+	st := base
+	if !base.arms[id].taken {
+		var parents []func(s *synth) bool
+		for _, p := range base.arms[id].parents {
+			if !base.arms[p].def {
+				parents = append(parents, base.arms[p].cond.synth)
+			}
+		}
+		if len(parents) == 0 {
+			return nil // the empty record is the only candidate, and it takes another arm
+		}
+		st, _ = e.try([]candidate{synthCandidate("a synthesized record", parents...)},
+			func(st *judgeState) bool { return st.arms[id].taken }, &out)
+		if st == nil {
+			return out
+		}
+	}
+	for _, r := range st.results {
+		if r.kind == "require" && !r.a.judged && slices.Contains(r.arms, id) && r.applied && r.out.ok {
+			out = append(out, fmt.Sprintf("%s: %sthe requirement holds whenever the Switch takes Otherwise, so it proves nothing there: %s",
+				e.c.ID, where(r), r.a.desc))
+		}
+	}
+	return out
+}
+
+// validateJudged grades a judged assertion (validate -judges): on the empty record, where a
+// requirement must fail and a constraint must not be violated, and on its Examples, which it
+// must pass and fail as given.
+func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
+	var out []string
+	record := func(p Proof) (*Record, error) {
+		f := newFake(e.repo)
+		if p != nil {
+			var perr error
+			func() {
+				defer func() {
+					if x := recover(); x != nil {
+						perr = fmt.Errorf("the Proof panicked: %v", x)
+					}
+				}()
+				p(f)
+			}()
+			if perr != nil {
+				return nil, perr
+			}
+		}
+		rec := f.record()
+		if e.p != nil {
+			rec.withProduct(e.p)
+		}
+		rec.judge = judges
+		return rec, nil
+	}
+	reason := func(o outcome) string {
+		if o.j != nil && o.j.Reason != "" {
+			return " (the judge: " + o.j.Reason + ")"
+		}
+		// A decision-only judge gives no reason: its confidence shows a miscalibrated threshold.
+		if o.j != nil {
+			for _, s := range o.j.Samples {
+				if s.Confidence != nil {
+					return fmt.Sprintf(" (the judge: %.2f confident)", *s.Confidence)
+				}
+			}
+		}
+		return ""
+	}
+	empty, _ := record(nil)
+	o := empty.evalSafe(r.a)
+	switch {
+	case o.undecided:
+		out = append(out, fmt.Sprintf("%s: %sthe judge gave no verdict on the empty record%s: %s", e.c.ID, where(r), reason(o), r.a.desc))
+	case o.ok && r.kind == "require" && len(r.arms) == 0: // in an arm, the empty record may not take it, as for code
+		out = append(out, fmt.Sprintf("%s: %sthe judged requirement passes the empty record, so it proves nothing%s: %s", e.c.ID, where(r), reason(o), r.a.desc))
+	case o.ok && r.kind == "never":
+		out = append(out, fmt.Sprintf("%s: %sthe judged constraint is violated by the empty record, so every run fails it%s: %s", e.c.ID, where(r), reason(o), r.a.desc))
+	}
+	spec := r.a.judge
+	if spec == nil {
+		return out
+	}
+	check := func(set string, i int, p Proof, want bool) {
+		rec, err := record(p)
+		if err != nil {
+			out = append(out, fmt.Sprintf("%s: %sthe judge's %s example %d: %v: %s", e.c.ID, where(r), set, i+1, err, r.a.desc))
+			return
+		}
+		o := rec.judgeOutcome(spec)
+		switch {
+		case o.undecided:
+			out = append(out, fmt.Sprintf("%s: %sthe judge gave no verdict on its %s example %d%s: %s", e.c.ID, where(r), set, i+1, reason(o), r.a.desc))
+		case o.ok != want:
+			got := "fails"
+			if o.ok {
+				got = "passes"
+			}
+			out = append(out, fmt.Sprintf("%s: %sthe judge disagrees with its examples: it %s %s example %d%s: %s", e.c.ID, where(r), got, set, i+1, reason(o), r.a.desc))
+		}
+	}
+	for i, p := range spec.cfg.pass {
+		check("pass", i, p, true)
+	}
+	for i, p := range spec.cfg.fail {
+		check("fail", i, p, false)
+	}
+	return out
+}
+
+// limitsWarnings name each case with a Drive whose Limits leave the agent's spend, the run's time
+// or its turns uncapped: zero means no cap, and such a run is bounded only by -max-usd.
+func limitsWarnings(s *Suite) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	for _, c := range s.cases {
+		if c.Drive == nil {
+			continue
+		}
+		var none []string
+		if c.Limits.USD <= 0 {
+			none = append(none, "spend (USD)")
+		}
+		if c.Limits.Timeout <= 0 {
+			none = append(none, "time (Timeout)")
+		}
+		if c.Limits.Turns <= 0 {
+			none = append(none, "turns (Turns)")
+		}
+		if len(none) > 0 {
+			out = append(out, fmt.Sprintf("%s: Limits sets no cap on %s; zero means no cap", c.ID, strings.Join(none, ", ")))
+		}
+	}
+	return out
+}
+
+// caseIDPart is one /-separated name of a case ID: the ID names run folders and files.
+var caseIDPart = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// validCaseID reports whether id is names of caseIDPart joined by "/", none of them . or ..
+func validCaseID(id string) bool {
+	for _, p := range strings.Split(id, "/") {
+		if !caseIDPart.MatchString(p) || p == "." || p == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// toolChecks are validate's checks beyond the proofs: the determinism analyzer over the suite's
+// source, sax.lock, cases without caps (limitsWarnings), and pick studies whose prompts or
+// starting Repo name the product (pickLeakWarnings). Findings fail validate; warnings don't.
+func toolChecks(s *Suite, suiteDir, backend string) (findings, warnings []string) {
+	if suiteDir == "" {
+		suiteDir = "."
+	}
+	findings, warnings, src := srcscan.Determinism(suiteDir)
+	findings = append(findings, sourceFindings(s, suiteDir)...)
+	if s != nil && len(s.cases) > 0 {
+		// The suite has cases but the source at suiteDir doesn't show them: the analyzer and
+		// every acceptance check would be off, so it's a finding, not a warning.
+		if ids, all := srcIDs(src); len(ids) == 0 {
+			var keep []string
+			for _, w := range warnings {
+				if strings.HasPrefix(w, "determinism: no Go source") || strings.HasPrefix(w, "determinism: can't read") || strings.HasPrefix(w, "determinism: no sax.Case literal") {
+					findings = append(findings, w)
+				} else {
+					keep = append(keep, w)
+				}
+			}
+			warnings = keep
+		} else if all {
+			for _, c := range s.cases {
+				if !ids[c.ID] {
+					findings = append(findings, fmt.Sprintf("determinism: no case literal with the ID %q in %s's source (give -suite-dir the suite's package directory)", c.ID, suiteDir))
+				}
+			}
+		}
+	}
+	lf, lw := lockFindings(s, suiteDir, backend, src)
+	warnings = append(warnings, lw...)
+	warnings = append(warnings, limitsWarnings(s)...)
+	warnings = append(warnings, sandboxWarnings(backend)...)
+	warnings = append(warnings, gradingTrustWarnings(s, suiteDir)...)
+	if why := saxlock.ThresholdProblem(s.judge.Threshold); why != "" && s.judge.Fast != "" {
+		findings = append(findings, "EscalateJudge: "+why) // it would let every fast answer stand, or none
+	}
+	return append(findings, lf...), append(warnings, pickLeakWarnings(s)...)
+}
+
+// srcIDs are src's case literal IDs (srcscan.Pkg.LiteralIDs); none for no source.
+func srcIDs(src *srcscan.Pkg) (map[string]bool, bool) {
+	if src == nil {
+		return nil, false
+	}
+	return src.LiteralIDs()
+}
+
+// sourceFindings are validate's findings for Case.Sources: each a relative path that exists from
+// the suite's package directory (-changed watches it and accept hashes it).
+func sourceFindings(s *Suite, suiteDir string) []string {
+	var out []string
+	for _, c := range s.cases {
+		for _, src := range c.Sources {
+			switch {
+			case strings.TrimSpace(src) == "":
+				out = append(out, c.ID+": an empty path in Sources")
+			case filepath.IsAbs(src):
+				out = append(out, fmt.Sprintf("%s: Sources %q must be relative to the suite's package directory", c.ID, src))
+			default:
+				if _, err := os.Stat(filepath.Join(suiteDir, src)); err != nil {
+					out = append(out, fmt.Sprintf("%s: Sources %q doesn't exist in %s", c.ID, src, suiteDir))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// pickLeakWarnings are validate's warnings for pick studies whose prompts name the product
+// (srcscan.PickLeaks).
+func pickLeakWarnings(s *Suite) []string {
+	if s == nil {
+		return nil
+	}
+	p := s.product
+	var studies []srcscan.Study
+	for _, st := range s.picks {
+		ss := srcscan.Study{ID: st.ID}
+		for _, w := range st.Prompts {
+			ss.Prompts = append(ss.Prompts, srcscan.Prompt{ID: w.ID, Text: w.Text})
+		}
+		studies = append(studies, ss)
+	}
+	return srcscan.PickLeaks(srcscan.Product{Name: p.Name, Vendor: p.Vendor, Aliases: p.Aliases, Domains: p.Domains, Ambiguous: p.Ambiguous}, studies)
+}
+
+// keyPatternsErr says which of the product's KeyPatterns doesn't compile: a run refuses it, since
+// a pattern dropped would leave the keys it names unredacted and unfound.
+func keyPatternsErr(patterns []string) error {
+	for i, kp := range patterns {
+		if _, err := regexp.Compile(kp); err != nil {
+			return fmt.Errorf("Product.KeyPatterns[%d] %q doesn't compile: %v", i, kp, err)
+		}
+	}
+	return nil
+}

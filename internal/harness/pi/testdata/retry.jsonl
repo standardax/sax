@@ -1,0 +1,5 @@
+{"type":"session","version":3,"id":"11111111-0000-4000-8000-000000000032","timestamp":"2026-12-05T06:38:46.764Z","cwd":"/work"}
+{"type":"agent_start"}
+{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":2000,"errorMessage":"529 overloaded"}
+{"type":"auto_retry_end","success":false,"attempt":3,"finalError":"529 overloaded"}
+{"type":"agent_settled","aborted":false}

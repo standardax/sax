@@ -1,0 +1,282 @@
+package measure
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// selection.json's types, defined in runfiles (a leaf the results package reads them through).
+type (
+	SelectionFile = runfiles.SelectionFile
+	SelCase       = runfiles.SelCase
+	SelSkip       = runfiles.SelSkip
+	SelError      = runfiles.SelError
+	SelStop       = runfiles.SelStop
+)
+
+// SelectionFileName is the file run (once, a selection, repeats) and fix write in their run
+// folder.
+const SelectionFileName = runfiles.SelectionFileName
+
+// Kinds of skip (runfiles').
+const (
+	SkipCase        = runfiles.SkipCase
+	SkipRefused     = runfiles.SkipRefused
+	SkipBudget      = runfiles.SkipBudget
+	SkipInterrupted = runfiles.SkipInterrupted
+)
+
+// SelectionDraft is selection.json as an invocation builds it, with what it ran and wrote, which
+// decides what of an earlier invocation's file it replaces (merge). Only SelectionFile is written.
+type SelectionDraft struct {
+	SelectionFile
+	// wrote are the run folders this invocation wrote (noteRun), relative to the file's folder.
+	wrote map[string]bool
+	// ran are the cases and harnesses this invocation ran (noteRun), "case\x00harness".
+	ran map[string]bool
+}
+
+// noteRev records the suite's revision: its commit on the file, each selected case's hash on it.
+func (f *SelectionDraft) noteRev(s Suite) {
+	if s.Revision == nil {
+		return
+	}
+	for i, c := range f.Selected {
+		r := s.Revision(c.Case)
+		if r == nil {
+			continue
+		}
+		f.Selected[i].CaseHash = r.CaseHash
+		if f.SuiteRev == nil && (r.Commit != "" || r.Dirty) {
+			f.SuiteRev = &rec.SuiteRev{Commit: r.Commit, Dirty: r.Dirty}
+		}
+	}
+}
+
+// Refused is a run refused before it started: the case uses what this build, the harness, the
+// sandbox backend or the inbox provider can't provide, or Live credentials without -allow-live. A
+// selection lists it as skipped, not as an error.
+type Refused struct{ Err error }
+
+// Error is the refusal's message.
+func (e *Refused) Error() string { return e.Err.Error() }
+
+// Unwrap is the refusal's error.
+func (e *Refused) Unwrap() error { return e.Err }
+
+// RunFailed is an error from making runs once the command had started them: a run that couldn't
+// be made or saved, or a cap that stopped runs. A command exits 1 for it (cli.ExitCode), where an
+// error before anything ran exits 2.
+type RunFailed struct{ Err error }
+
+// Error is the failure's message.
+func (e *RunFailed) Error() string { return e.Err.Error() }
+
+// Unwrap is the failure's error.
+func (e *RunFailed) Unwrap() error { return e.Err }
+
+// Failed wraps err in RunFailed; nil stays nil.
+func Failed(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &RunFailed{Err: err}
+}
+
+// Made reports whether a run was made, for the exit code: it is a result, passed or failed, when it
+// ended without an error and is complete, or is incomplete because one of its case's limits stopped
+// it (stopped "timeout", "turn limit" or "usd limit"). A run stopped by the suite's or the vendor's
+// budget, or incomplete for any other reason, wasn't made, and the command exits 1.
+func Made(stopped, incomplete string, err error) bool {
+	switch {
+	case err != nil:
+		return false
+	case stopped == "timeout", stopped == "turn limit", stopped == "usd limit":
+		return true
+	}
+	return stopped == "" && incomplete == ""
+}
+
+// refusal is why err refused the run, or "".
+func refusal(err error) string {
+	var r *Refused
+	if errors.As(err, &r) {
+		return r.Error()
+	}
+	return ""
+}
+
+func newSelectionFile(command string, s Suite, run, skipped []int, warnings []string) *SelectionDraft {
+	f := &SelectionDraft{SelectionFile: SelectionFile{Command: command, Selected: []SelCase{}, Skipped: []SelSkip{}, Errors: []SelError{},
+		Stopped: []SelStop{}, Warnings: warnings}}
+	for _, i := range run {
+		f.Selected = append(f.Selected, SelCase{Case: s.Cases[i].ID, Summary: s.Cases[i].Summary})
+	}
+	for _, i := range skipped {
+		f.Skipped = append(f.Skipped, SelSkip{Case: s.Cases[i].ID, Kind: SkipCase, Reason: s.Cases[i].Skip})
+	}
+	f.noteRev(s)
+	return f
+}
+
+// noteRun records a run's outcome: refused, an error, or stopped by a limit (any of them). root is the
+// run folder the file is written in.
+func (f *SelectionDraft) noteRun(root, caseID, harness, dir string, res Result, err error) {
+	rel := dir
+	if r, e := filepath.Rel(root, dir); e == nil {
+		rel = filepath.ToSlash(r)
+	}
+	if f.wrote == nil {
+		f.wrote = map[string]bool{}
+	}
+	f.wrote[rel] = true
+	if f.ran == nil {
+		f.ran = map[string]bool{}
+	}
+	f.ran[caseID+"\x00"+harness] = true
+	if why := refusal(err); why != "" {
+		f.Skipped = append(f.Skipped, SelSkip{Case: caseID, Harness: harness, Kind: SkipRefused, Reason: why})
+		return
+	}
+	if err != nil {
+		f.Errors = append(f.Errors, SelError{Case: caseID, Harness: harness, Dir: rel, Error: err.Error()})
+		return
+	}
+	if r := res.Record; r != nil && r.Stopped != "" {
+		f.Stopped = append(f.Stopped, SelStop{Case: caseID, Harness: harness, Dir: rel, Limit: r.Stopped, Reason: r.Incomplete})
+	}
+}
+
+// WriteSelection writes selection.json in dir (owner-only, as the run folder's JSON files are).
+// A selection.json of the same command already there (an earlier run -case into the same
+// -run-dir) is merged with f, not replaced: see merge.
+func WriteSelection(dir string, f *SelectionDraft) error {
+	path := filepath.Join(dir, SelectionFileName)
+	if b, err := os.ReadFile(path); err == nil {
+		if err := verdict.CheckFile(path, b, true); err != nil {
+			return err // a newer sax's file: never overwritten
+		}
+		if old, err := ReadSelection(b); err == nil && old.Command == f.Command {
+			f = merge(old, f)
+		}
+	}
+	f.SchemaVersion = verdict.SchemaVersion
+	if err := writeJSON(path, f); err != nil {
+		return fmt.Errorf("writing %s: %w", SelectionFileName, err)
+	}
+	return nil
+}
+
+// NewSingleSelection is selection.json for run -case: the one case, and its run's outcome (a
+// skipped case: its reason).
+func NewSingleSelection(s Suite, id, harness, dir string, res Result, err error) *SelectionDraft {
+	f := &SelectionDraft{SelectionFile: SelectionFile{Command: "run", Selected: []SelCase{}, Skipped: []SelSkip{}, Errors: []SelError{}, Stopped: []SelStop{}}}
+	for _, c := range s.Cases {
+		if c.ID != id {
+			continue
+		}
+		if c.Skip != "" {
+			f.Skipped = append(f.Skipped, SelSkip{Case: id, Kind: SkipCase, Reason: c.Skip})
+			return f
+		}
+		f.Selected = append(f.Selected, SelCase{Case: id, Summary: c.Summary})
+	}
+	f.noteRev(s)
+	f.noteRun(dir, id, harness, dir, res, err)
+	return f
+}
+
+// ReadSelection parses selection.json.
+func ReadSelection(b []byte) (*SelectionFile, error) {
+	if err := verdict.CheckFile(SelectionFileName, b, true); err != nil {
+		return nil, err
+	}
+	var f SelectionFile
+	if err := json.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("%s: %w", SelectionFileName, err)
+	}
+	return &f, nil
+}
+
+// merge is an earlier invocation's file (old) with this one's (f): f's entries, and old's that f
+// doesn't make stale. A case f selected is listed once, with f's hash; old's skips of a case and
+// harness f ran or skipped go (a skip of the whole case, no harness, goes once f selected it), and
+// so do its errors and stops of a folder f wrote again (a repeat's earlier folders are kept, and
+// so are their entries) or, for runs a cap left unmade, of a case and harness f ran. Another
+// harness's entries stay: sax-check runs each harness as its own invocation into one folder. f's
+// suite_rev stands; an earlier different one is a warning.
+func merge(old *SelectionFile, f *SelectionDraft) *SelectionDraft {
+	out := &SelectionDraft{SelectionFile: SelectionFile{Command: f.Command, Selected: []SelCase{}, Skipped: []SelSkip{}, Errors: []SelError{},
+		Stopped: []SelStop{}, SuiteRev: f.SuiteRev}, wrote: f.wrote}
+	type key struct{ c, h string }
+	selected, ran := map[string]bool{}, map[key]bool{}
+	for _, c := range f.Selected {
+		selected[c.Case] = true
+	}
+	for _, s := range f.Skipped {
+		ran[key{s.Case, s.Harness}], ran[key{s.Case, ""}] = true, true
+	}
+	for _, e := range f.Errors {
+		ran[key{e.Case, e.Harness}] = true
+	}
+	for k := range f.ran {
+		c, h, _ := strings.Cut(k, "\x00")
+		ran[key{c, h}] = true
+	}
+	for _, s := range f.Stopped {
+		ran[key{s.Case, s.Harness}] = true
+	}
+	// stale says whether f replaces old's entry for case c on harness h: f ran or skipped that
+	// harness, or the entry is the whole case's (no harness) and f selected it.
+	stale := func(c, h string) bool { return ran[key{c, h}] || h == "" && selected[c] }
+	for _, c := range old.Selected {
+		if !selected[c.Case] {
+			out.Selected = append(out.Selected, c)
+		}
+	}
+	out.Selected = append(out.Selected, f.Selected...)
+	for _, s := range old.Skipped {
+		if !stale(s.Case, s.Harness) {
+			out.Skipped = append(out.Skipped, s)
+		}
+	}
+	out.Skipped = append(out.Skipped, f.Skipped...)
+	for _, e := range old.Errors {
+		if !f.wrote[e.Dir] {
+			out.Errors = append(out.Errors, e)
+		}
+	}
+	out.Errors = append(out.Errors, f.Errors...)
+	for _, s := range old.Stopped {
+		if s.Dir != "" && f.wrote[s.Dir] || s.Dir == "" && stale(s.Case, s.Harness) {
+			continue
+		}
+		out.Stopped = append(out.Stopped, s)
+	}
+	out.Stopped = append(out.Stopped, f.Stopped...)
+	seen := map[string]bool{}
+	for _, w := range append(append([]string(nil), old.Warnings...), f.Warnings...) {
+		if !seen[w] {
+			seen[w] = true
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
+	if o := old.SuiteRev; o != nil && (f.SuiteRev == nil || *o != *f.SuiteRev) {
+		w := "earlier runs listed here were made at suite commit " + o.Commit
+		if o.Dirty {
+			w += " (dirty)"
+		}
+		if !seen[w] {
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
+	return out
+}

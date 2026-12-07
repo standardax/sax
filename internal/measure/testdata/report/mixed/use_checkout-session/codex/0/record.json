@@ -1,0 +1,34 @@
+{
+ "schema_version": 2,
+ "agent_usd": 0.0455447,
+ "case": "use/checkout-session",
+ "cost_usd": 0.0455447,
+ "ended": "2026-12-04T12:38:45.516763-08:00",
+ "harness": {
+  "model": "gpt-6.2-sol",
+  "name": "codex",
+  "version": "0.173.0"
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "judge_usd": 0,
+ "run_id": "876d7d4d897c",
+ "start_workspace": "start",
+ "started": "2026-12-04T12:38:22.389199-08:00",
+ "turns": [
+  {
+   "kind": "start",
+   "n": 1,
+   "name": "start",
+   "usage": {
+    "cache_write": 15590,
+    "cached": 60247,
+    "input": 75852,
+    "output": 831,
+    "reasoning": 9
+   }
+  }
+ ],
+ "wording": "precise",
+ "workspace": "snap/work"
+}

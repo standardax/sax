@@ -1,0 +1,33 @@
+# Checks a Modal backend release tag (backends/modal/vX.Y.Z) when it's pushed: its go.mod requires
+# sax vX.Y.Z (never the v0.0.0 placeholder) and replaces nothing, its go.sum holds that sax's lines,
+# nothing outside backends/modal changed since the vX.Y.Z tag, and the module builds without the
+# workspace (go run ./tools/release check; docs/run/modal.md, "Releasing"). A failure here means
+# the tag can't be consumed: delete it before anyone fetches it, fix, and tag again.
+name: release-guard
+
+on:
+  push:
+    tags: ['backends/modal/v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Refuse a tag that isn't a release (backends/modal/vMAJOR.MINOR.PATCH)
+        run: '[[ "$GITHUB_REF_NAME" =~ ^backends/modal/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $GITHUB_REF_NAME" >&2; exit 1; }'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the root's vX.Y.Z tag, to compare against
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The root's tag is here
+        run: git rev-parse -q --verify "refs/tags/${GITHUB_REF_NAME#backends/modal/}" >/dev/null || { echo "no tag ${GITHUB_REF_NAME#backends/modal/}: the root module's tag comes first" >&2; exit 1; }
+      - name: go run ./tools/release check
+        run: go run ./tools/release check "${GITHUB_REF_NAME#backends/modal/}"

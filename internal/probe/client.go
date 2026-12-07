@@ -1,0 +1,477 @@
+// Package probe reads a vendor's public surfaces the way an agent would meet them, with no
+// credentials and no agent: robots.txt, the docs and pricing pages, an unknown path, the API's
+// unauthenticated answer, an OpenAPI spec and an MCP server's handshake. It is sax-check's static
+// layer (docs/check/README.md).
+//
+// Every request goes through Client, which keeps the probe's safety envelope
+// (docs/guarantees.md, "The static probe"): GET and HEAD with no body, and POST only for an MCP
+// handshake message; no credential header (a Request has no field that could carry one); HTTPS
+// only; public addresses only, checked on every dial; one request a second to any host;
+// robots.txt obeyed for every page read; an identifying user agent, except where a check tests how
+// a site treats another one (blocking_layer, default-client-ua); and every request kept as
+// evidence. probe never imports sax.
+package probe
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/standardax/sax/internal/netguard"
+
+	"github.com/standardax/sax/internal/pattern"
+)
+
+// UserAgent is the probe's own user agent, and RobotsToken the robots.txt token it obeys.
+const (
+	UserAgent   = "sax-check/1 (+https://github.com/standardax/sax; public reads only)"
+	RobotsToken = "sax-check"
+)
+
+// Options configure a Client. The zero value is the envelope's defaults.
+type Options struct {
+	// PerHost is the least time between two requests to one host (default 1s).
+	PerHost time.Duration
+	// Timeout bounds one request, its body read included (default 20s).
+	Timeout time.Duration
+	// MaxBody is the most of a body read (default 512 KiB); the rest is left unread.
+	MaxBody int64
+	// MaxRequests caps the requests one Client sends, robots.txt reads included (default 300).
+	MaxRequests int
+	// AllowLoopback lets the client reach loopback addresses over plain HTTP: for tests against
+	// a local fake site only. sax-check never sets it.
+	AllowLoopback bool
+}
+
+// Request is one request a check asks for. It has no header fields beyond these, so no
+// credential can be sent.
+type Request struct {
+	Method string // GET (default), HEAD or POST (an MCP handshake message only)
+	URL    string
+	// UserAgent is the user agent sent (default UserAgent). Only checks that test how a site
+	// treats a user agent set another.
+	UserAgent string
+	Accept    string
+	// Body is a POST's JSON-RPC message.
+	Body []byte
+	// MCPProtocol and MCPSession are the MCP-Protocol-Version and Mcp-Session-Id headers.
+	MCPProtocol, MCPSession string
+	// Check names the check that sent it, for the evidence.
+	Check string
+	// NoRobots skips the robots.txt check: MCP POSTs and the OAuth metadata documents
+	// (.well-known), which are API documents, not pages.
+	NoRobots bool
+	// NoFollow keeps a redirect as the answer.
+	NoFollow bool
+	// RobotsAlso is a further robots.txt token that must be allowed too (the tested user
+	// agent's own, for blocking_layer).
+	RobotsAlso string
+	// MaxBody raises the client's body cap for this request (an OpenAPI spec), up to 16 MiB.
+	MaxBody int64
+}
+
+// Hop is one redirect followed.
+type Hop struct {
+	URL      string `json:"url"`
+	Status   int    `json:"status"`
+	Location string `json:"location"`
+}
+
+// Exchange is one request as evidence: what was sent and what came back. The body itself is kept
+// only as an excerpt.
+type Exchange struct {
+	N         int               `json:"n"`
+	Check     string            `json:"check"`
+	Method    string            `json:"method"`
+	URL       string            `json:"url"`
+	UserAgent string            `json:"user_agent"`
+	Accept    string            `json:"accept,omitempty"`
+	Hops      []Hop             `json:"redirects,omitempty"`
+	FinalURL  string            `json:"final_url,omitempty"`
+	Status    int               `json:"status,omitempty"`
+	Header    map[string]string `json:"header,omitempty"`
+	Size      int               `json:"size,omitempty"`
+	Truncated bool              `json:"truncated,omitempty"`
+	Excerpt   string            `json:"excerpt,omitempty"`
+	ElapsedMS int64             `json:"elapsed_ms,omitempty"`
+	// Error is a failure to get an answer; Refused is the envelope refusing to send it
+	// (robots.txt, a private address, the request cap).
+	Error   string `json:"error,omitempty"`
+	Refused string `json:"refused,omitempty"`
+}
+
+// Response is an Exchange with its body.
+type Response struct {
+	Exchange
+	Body []byte
+}
+
+// OK reports whether the request got an answer.
+func (r *Response) OK() bool { return r.Error == "" && r.Refused == "" && r.Status != 0 }
+
+// keptHeaders are the response headers evidence keeps.
+var keptHeaders = []string{"content-type", "server", "location", "vary", "www-authenticate", "cf-mitigated",
+	"x-vercel-mitigated", "x-amzn-waf-action", "x-datadome", "cf-ray", "x-cache", "via", "mcp-session-id",
+	"deprecation", "sunset", "link"}
+
+// Client is the probe's HTTP client, with the safety envelope.
+type Client struct {
+	o     Options
+	hc    *http.Client
+	mu    sync.Mutex
+	ex    []Exchange
+	last  map[string]time.Time
+	rob   map[string]*robotsFile
+	sleep func(context.Context, time.Duration) error
+	// resolve looks a host up (tests point names at a local server); port, when set, replaces
+	// every dial's port.
+	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
+	port    string
+	sent    int // requests sent, every redirect hop included, for MaxRequests
+}
+
+// New returns a client with o's envelope.
+func New(o Options) *Client {
+	if o.PerHost <= 0 {
+		o.PerHost = time.Second
+	}
+	if o.Timeout <= 0 {
+		o.Timeout = 20 * time.Second
+	}
+	if o.MaxBody <= 0 {
+		o.MaxBody = 512 << 10
+	}
+	if o.MaxRequests <= 0 {
+		o.MaxRequests = 300
+	}
+	c := &Client{o: o, last: map[string]time.Time{}, rob: map[string]*robotsFile{}, sleep: sleepCtx,
+		resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		}}
+	d := &net.Dialer{Timeout: 10 * time.Second}
+	tr := &http.Transport{
+		Proxy: nil, // straight to the site: the envelope checks the address it dials
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := c.resolve(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, ip := range ips {
+				if !c.allowedAddr(ip) {
+					return nil, fmt.Errorf("%s resolves to %s, not a public address", host, ip)
+				}
+			}
+			if len(ips) == 0 {
+				return nil, fmt.Errorf("%s has no address", host)
+			}
+			if c.port != "" {
+				port = c.port
+			}
+			// Each checked address in turn, as a browser would: a host whose first address
+			// doesn't answer (an IPv6 one on an IPv4-only network) is still read.
+			var errs []error
+			for _, ip := range ips {
+				conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				errs = append(errs, err)
+				if ctx.Err() != nil {
+					break
+				}
+			}
+			return nil, errors.Join(errs...)
+		},
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+		// A custom DialContext and TLSClientConfig turn HTTP/2 off unless asked: a WAF may answer
+		// an HTTP/1.1-only client otherwise than a real agent's.
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: o.Timeout,
+		MaxIdleConnsPerHost:   2,
+	}
+	c.hc = &http.Client{Transport: tr, Timeout: o.Timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return c
+}
+
+// Exchanges is every request sent or refused so far, in order.
+func (c *Client) Exchanges() []Exchange {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Exchange(nil), c.ex...)
+}
+
+// allowedAddr reports whether the envelope may dial ip: public unicast only, by the same filter as
+// the proxy's upstream dials (netguard.Public); loopback too under AllowLoopback.
+func (c *Client) allowedAddr(ip netip.Addr) bool {
+	if ip.Zone() == "" && ip.Unmap().IsLoopback() {
+		return c.o.AllowLoopback
+	}
+	return netguard.Public(ip)
+}
+
+// mcpMethods are the JSON-RPC methods a POST may carry: the MCP handshake and the tool list.
+var mcpMethods = map[string]bool{"initialize": true, "notifications/initialized": true, "tools/list": true}
+
+// envelope refuses a request outside the probe's safety envelope, before anything is sent.
+func (c *Client) envelope(q Request) error {
+	switch q.Method {
+	case "GET", "HEAD":
+		if len(q.Body) > 0 {
+			return errors.New("a GET or HEAD carries no body")
+		}
+	case "POST":
+		var m struct {
+			JSONRPC string `json:"jsonrpc"`
+			Method  string `json:"method"`
+		}
+		if json.Unmarshal(q.Body, &m) != nil || m.JSONRPC != "2.0" || !mcpMethods[m.Method] {
+			return errors.New("a POST must be an MCP handshake message (initialize, notifications/initialized, tools/list)")
+		}
+	default:
+		return fmt.Errorf("method %s isn't allowed: GET, HEAD and the MCP handshake's POST only", q.Method)
+	}
+	u, err := url.Parse(q.URL)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("not an absolute URL: %q", q.URL)
+	}
+	if u.User != nil {
+		return errors.New("a URL with credentials in it isn't allowed")
+	}
+	switch {
+	case u.Scheme == "https":
+	case u.Scheme == "http" && c.o.AllowLoopback:
+	default:
+		return fmt.Errorf("%s: HTTPS only", q.URL)
+	}
+	// HTTPS's own port only: a public reader has no business on a host's SSH or admin port.
+	if p := u.Port(); p != "" && p != "443" && !c.o.AllowLoopback {
+		return fmt.Errorf("%s: port %s isn't allowed, HTTPS's port 443 only", q.URL, p)
+	}
+	return nil
+}
+
+// Do sends q within the envelope and returns what came back. A request the envelope refuses, or
+// one that got no answer, is still kept as evidence, with Refused or Error set.
+func (c *Client) Do(ctx context.Context, q Request) *Response {
+	if q.Method == "" {
+		q.Method = "GET"
+	}
+	if q.UserAgent == "" {
+		q.UserAgent = UserAgent
+	}
+	r := &Response{Exchange: Exchange{Check: q.Check, Method: q.Method, URL: q.URL, UserAgent: q.UserAgent, Accept: q.Accept}}
+	if err := c.envelope(q); err != nil {
+		r.Refused = err.Error()
+		return c.keep(r)
+	}
+	cur := q.URL
+	for hop := 0; ; hop++ {
+		u, _ := url.Parse(cur)
+		if !q.NoRobots && (q.Method == "GET" || q.Method == "HEAD") {
+			if why := c.robotsRefuse(ctx, u, q.RobotsAlso); why != "" {
+				r.Refused = why
+				return c.keep(r)
+			}
+		}
+		start := time.Now() // the whole exchange, the wait for the answer's headers included
+		resp, err := c.send(ctx, q, cur)
+		if err != nil {
+			r.Error = err.Error()
+			if errors.Is(err, errCap) {
+				r.Error, r.Refused = "", err.Error()
+			}
+			return c.keep(r)
+		}
+		loc := resp.Header.Get("Location")
+		var next *url.URL
+		if redirectStatus(resp.StatusCode) && loc != "" && !q.NoFollow && hop < 4 {
+			n, err := u.Parse(loc)
+			if err != nil {
+				resp.Body.Close()
+				r.Error = "a redirect to an unreadable Location: " + loc
+				return c.keep(r)
+			}
+			// A POST (the MCP handshake) isn't sent on to another origin: it answers with the
+			// redirect itself.
+			if q.Method == "GET" || q.Method == "HEAD" || sameOrigin(u, n) {
+				next = n
+			}
+		}
+		if next != nil {
+			resp.Body.Close()
+			if resp.StatusCode == 303 {
+				q.Method, q.Body = "GET", nil // "see other": fetched with GET
+			}
+			if !sameOrigin(u, next) {
+				q.MCPSession = "" // the session is the server's own: never sent to another origin
+				// An own-origin read skips robots.txt; another origin's pages obey that origin's.
+				if q.Check != "robots.txt" {
+					q.NoRobots = false
+				}
+			}
+			r.Hops = append(r.Hops, Hop{URL: cur, Status: resp.StatusCode, Location: next.String()})
+			if err := c.envelope(Request{Method: q.Method, URL: next.String(), Body: q.Body}); err != nil {
+				r.Refused = "redirect: " + err.Error()
+				return c.keep(r)
+			}
+			cur = next.String()
+			continue
+		}
+		limit := c.o.MaxBody
+		if q.MaxBody > limit {
+			limit = min(q.MaxBody, 16<<20)
+		}
+		body, trunc, rerr := readCapped(resp.Body, limit)
+		resp.Body.Close()
+		r.ElapsedMS = time.Since(start).Milliseconds()
+		if rerr != nil {
+			// A body cut short is no answer (a robots.txt cut mid-file isn't the whole file);
+			// what arrived is kept as evidence.
+			r.Error = rerr.Error()
+		}
+		r.FinalURL, r.Status, r.Body, r.Size, r.Truncated = cur, resp.StatusCode, body, len(body), trunc
+		r.Header = map[string]string{}
+		for _, h := range keptHeaders {
+			if v := resp.Header.Values(h); len(v) > 0 {
+				r.Header[h] = strings.Join(v, ", ")
+			}
+		}
+		r.Excerpt = excerpt(body, 600)
+		return c.keep(r)
+	}
+}
+
+var errCap = errors.New("the probe's request cap was reached")
+
+// hostKey is the host pacing and robots.txt are kept by: lower case, no trailing dot, and the
+// port only when it isn't the scheme's default ("Docs.Example.com.:443" is "docs.example.com").
+func hostKey(u *url.URL) string { return pattern.CanonHost(u.Scheme, u.Host) }
+
+// redirectStatus says whether the probe follows a status's Location: 301, 302, 303, 307, 308.
+func redirectStatus(code int) bool {
+	switch code {
+	case 301, 302, 303, 307, 308:
+		return true
+	}
+	return false
+}
+
+// sameOrigin says whether a and b share scheme, host and port, a default port spelled or not.
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) && hostKey(a) == hostKey(b)
+}
+
+// send makes one HTTP request, after the host's pacing wait.
+func (c *Client) send(ctx context.Context, q Request, raw string) (*http.Response, error) {
+	u, _ := url.Parse(raw)
+	if err := c.pace(ctx, hostKey(u)); err != nil {
+		return nil, err
+	}
+	var body io.Reader
+	if len(q.Body) > 0 {
+		body = bytes.NewReader(q.Body)
+	}
+	req, err := http.NewRequestWithContext(ctx, q.Method, raw, body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", q.UserAgent)
+	if q.Accept != "" {
+		req.Header.Set("Accept", q.Accept)
+	}
+	if q.Method == "POST" {
+		req.Header.Set("Content-Type", "application/json")
+		if q.Accept == "" {
+			req.Header.Set("Accept", "application/json, text/event-stream")
+		}
+	}
+	if q.MCPProtocol != "" {
+		req.Header.Set("MCP-Protocol-Version", q.MCPProtocol)
+	}
+	if q.MCPSession != "" {
+		req.Header.Set("Mcp-Session-Id", q.MCPSession)
+	}
+	return c.hc.Do(req)
+}
+
+// pace waits until host may get another request, and counts it against the cap. A canceled ctx
+// ends the wait, and the request it was for, never sent, isn't counted.
+func (c *Client) pace(ctx context.Context, host string) error {
+	c.mu.Lock()
+	if c.sent >= c.o.MaxRequests {
+		c.mu.Unlock()
+		return errCap
+	}
+	c.sent++
+	host = strings.ToLower(host)
+	wait := time.Duration(0)
+	if t, ok := c.last[host]; ok {
+		wait = c.o.PerHost - time.Since(t)
+	}
+	c.last[host] = time.Now().Add(max(wait, 0))
+	c.mu.Unlock()
+	if wait > 0 {
+		if err := c.sleep(ctx, wait); err != nil {
+			c.mu.Lock()
+			c.sent--
+			c.mu.Unlock()
+			return err
+		}
+	}
+	return nil
+}
+
+// sleepCtx waits d, or until ctx ends.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) keep(r *Response) *Response {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r.N = len(c.ex) + 1
+	c.ex = append(c.ex, r.Exchange)
+	return r
+}
+
+func readCapped(rd io.Reader, n int64) ([]byte, bool, error) {
+	b, err := io.ReadAll(io.LimitReader(rd, n+1))
+	if int64(len(b)) > n {
+		return b[:n], true, err
+	}
+	return b, false, err
+}
+
+// excerpt is the start of a body as text, for evidence.
+func excerpt(b []byte, n int) string {
+	s := strings.ToValidUTF8(string(b), "")
+	if len(s) > n {
+		s = s[:n]
+		s = strings.ToValidUTF8(s, "") + "…"
+	}
+	return s
+}

@@ -1,0 +1,29 @@
+{
+ "schema_version": 2,
+ "answer": "",
+ "classified": true,
+ "cost_usd": 0,
+ "harness": "claude-code",
+ "judge": {},
+ "judge_usage": {
+  "calls": 1,
+  "input": 2781,
+  "output": 189
+ },
+ "mode": "plain",
+ "model": "claude-sonnet-5-5",
+ "named": [
+  {
+   "kind": "peer",
+   "name": "General LLM API"
+  }
+ ],
+ "picked": "General LLM API",
+ "picked_has_api": true,
+ "picked_kind": "peer",
+ "prompt": "invoices-json",
+ "run": 0,
+ "segment": "developers turning PDFs (invoices, forms) into structured JSON from code",
+ "study": "pick/document-extraction",
+ "text": ""
+}

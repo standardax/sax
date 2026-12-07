@@ -1,0 +1,256 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
+	patterns "github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/price"
+)
+
+// Gate is one item of env-precheck: the gate that runs before any agent run and blocks the runs
+// it would spoil (a broken sandbox makes "Not settled" noise at the vendor's expense).
+type Gate struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // pass, fail (blocks agent runs), warn
+	Detail string `json:"detail"`
+}
+
+// gateOptions is what env-precheck checks against.
+type gateOptions struct {
+	harnesses   []string
+	mode        string // keyless or keyed
+	suiteDir    string
+	pick        bool
+	docker      func(ctx context.Context, image, script string) (string, error) // runs script in image
+	getenv      func(string) string
+	accountless bool
+	keys        map[string]string // harness -> its key's variable, overriding the default
+	judgeKey    string
+}
+
+// toolScript prints "missing:<tool>" for each tool the sandbox lacks.
+const toolScript = `for t in python3 node npm curl; do command -v "$t" >/dev/null 2>&1 || echo "missing:$t"; done; ` +
+	`python3 -c 'import requests' >/dev/null 2>&1 || echo 'missing:python3 requests'`
+
+// envPrecheck runs the gate. A fail blocks every agent run; the static probe still runs.
+func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
+	var gs []Gate
+	add := func(name, status, detail string) { gs = append(gs, Gate{name, status, detail}) }
+	lock := readLock(o.suiteDir)
+
+	// The harnesses' keys and prices.
+	known := map[string]bool{}
+	for _, h := range o.harnesses {
+		if _, ok := harness.CLI(h); !ok {
+			add("harness "+h, "fail", fmt.Sprintf("%q isn't an agent harness sax runs", h))
+			continue
+		}
+		known[h] = true
+		model := lock.Harnesses[h].Model
+		keyEnv := harness.KeyEnv(h, model)
+		if v := o.keys[h]; v != "" {
+			keyEnv = v
+		}
+		if o.getenv(keyEnv) == "" {
+			add("harness key "+h, "fail", fmt.Sprintf("%s isn't set: the %s runs need it (its value is never printed)", keyEnv, h))
+		} else {
+			add("harness key "+h, "pass", keyEnv+" is set")
+		}
+		pm := harness.PriceModel(h, model)
+		switch _, priced := price.Default()[pm]; {
+		case pm == "":
+			add("pricing "+h, "pass", h+" reports its own cost")
+		case priced:
+			add("pricing "+h, "pass", fmt.Sprintf("%s priced as %s", h, pm))
+		default:
+			add("pricing "+h, "fail", fmt.Sprintf("no price for %s's model %s: its spend couldn't be counted against the cap", h, pm))
+		}
+	}
+	if o.pick {
+		// The classifier as the pick step resolves it: sax.lock's judge provider and model, else
+		// the provider's default model (Anthropic's: sax's default judge), and its key variable.
+		provider := cmp.Or(lock.Judge.Provider, llm.Anthropic)
+		cm := lock.Judge.Model
+		if cm == "" {
+			cm = llm.DefaultModel(provider)
+			if provider == llm.Anthropic {
+				cm = llm.DefaultJudgeModel
+			}
+		}
+		if _, ok := price.Default()[cm]; !ok {
+			add("pricing classifier", "fail", fmt.Sprintf("no price for the pick classifier's model %s: its spend couldn't be counted against the cap", cm))
+		}
+		jk := cmp.Or(o.judgeKey, llm.DefaultKeyEnv(provider))
+		if o.getenv(jk) == "" {
+			add("classifier key", "fail", jk+" isn't set: the pick study's classifier needs it")
+		}
+	}
+
+	// The key's placeholder.
+	if cr := c.Credential; cr != nil && o.mode == modeKeyless {
+		switch {
+		case cr.Example != "" || cr.KeyPrefix != "":
+			add("placeholder", "pass", fmt.Sprintf("the placeholder in %s keeps the key's shape (%s…)", cr.Env, keyPrefixOf(c)))
+		default:
+			add("placeholder", "warn", "credential has no key_prefix or example: the placeholder takes a generic shape, and an SDK that checks a key's format may complain about it rather than the vendor")
+		}
+	}
+	if cr := c.Credential; cr != nil && o.mode == modeKeyed {
+		switch {
+		case cr.Secret == "":
+			add("keyed secret", "fail", "-keyed needs credential.secret (a variable name or a secret reference)")
+		case envRE.MatchString(cr.Secret) && o.getenv(cr.Secret) == "":
+			add("keyed secret", "fail", cr.Secret+" isn't set")
+		default:
+			add("keyed secret", "pass", "the key's reference is set (read by sax, never printed)")
+		}
+	}
+
+	// Docs hosts the config's guards would block.
+	var blocked []string
+	for _, g := range c.Guards {
+		if g.Method != "GET" && g.Method != "*" && g.Method != "HEAD" {
+			continue
+		}
+		for _, u := range g.URLs {
+			for _, d := range append(append([]string(nil), c.Docs...), c.Home) {
+				if guardCovers(u, d) {
+					blocked = append(blocked, fmt.Sprintf("guard %q blocks %s %s, a docs host", g.Name, g.Method, u))
+					break
+				}
+			}
+		}
+	}
+	if len(blocked) > 0 {
+		add("docs hosts", "fail", strings.Join(blocked, "; "))
+	} else {
+		add("docs hosts", "pass", "no guard blocks reading the docs or home page")
+	}
+	if !o.accountless {
+		for _, t := range c.Tasks {
+			if t.Accountless {
+				add("accountless", "warn", fmt.Sprintf("task %s uses the accountless flow: not run without -allow-accountless (it makes real %s resources)", t.ID, c.Product))
+			}
+		}
+	}
+
+	// The sandbox's toolchain, per image.
+	done := map[string]bool{}
+	for _, h := range o.harnesses {
+		if !known[h] {
+			continue // failed above: it has no image
+		}
+		img := lock.Harnesses[h].Image
+		if img == "" {
+			img = harness.DefaultsOf(h).Image
+		}
+		if done[img] {
+			continue
+		}
+		done[img] = true
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		out, err := o.docker(ctx, img, toolScript)
+		cancel()
+		var missing []string
+		for _, line := range strings.Split(out, "\n") {
+			if m, ok := strings.CutPrefix(strings.TrimSpace(line), "missing:"); ok {
+				missing = append(missing, m)
+			}
+		}
+		switch {
+		case err != nil:
+			add("sandbox "+img, "fail", "couldn't run the image: "+firstLine(err.Error()+" "+out))
+		case len(missing) > 0:
+			add("sandbox "+img, "fail", "the image lacks "+strings.Join(missing, ", ")+": agents' failures there would be the sandbox's, not the vendor's")
+		default:
+			add("sandbox "+img, "pass", "python3 (with requests), node, npm and curl are there")
+		}
+	}
+	add("package registries", "pass", "checked by sax before each run's first turn (an unanswering registry makes the run incomplete, never the agent's fault)")
+	return gs
+}
+
+// gateFailed reports whether any gate item failed.
+func gateFailed(gs []Gate) bool {
+	for _, g := range gs {
+		if g.Status == "fail" {
+			return true
+		}
+	}
+	return false
+}
+
+// dockerRun runs script in image with no network, as the sandbox's user would see its tools.
+func dockerRun(ctx context.Context, image, script string) (string, error) {
+	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", image, "-c", script).CombinedOutput()
+	return string(out), err
+}
+
+// lockFile is the part of sax.lock env-precheck reads.
+type lockFile struct {
+	Harnesses map[string]struct{ Image, Model string } `json:"harnesses"`
+	Judge     struct{ Provider, Model string }         `json:"judge"`
+}
+
+func readLock(dir string) lockFile {
+	var l lockFile
+	if b, err := os.ReadFile(filepath.Join(dir, "sax.lock")); err == nil {
+		_ = json.Unmarshal(b, &l)
+	}
+	if l.Harnesses == nil {
+		l.Harnesses = map[string]struct{ Image, Model string }{}
+	}
+	return l
+}
+
+// keyPrefixOf is the key's type prefix, as the shared report shows it: key_prefix, or the
+// example up to its first _ or - ("sk_", never more of a key someone pasted as the example), or
+// its first three characters.
+func keyPrefixOf(c *Config) string {
+	if c.Credential.KeyPrefix != "" {
+		return c.Credential.KeyPrefix
+	}
+	ex := c.Credential.Example
+	if i := strings.IndexAny(ex, "_-"); i > 0 && i < 16 {
+		return ex[:i+1]
+	}
+	r := []rune(ex)
+	return string(r[:min(len(r), 3)])
+}
+
+// guardCovers reports whether a guard's host/path pattern matches the page raw as the proxy's
+// patterns read it (internal/pattern, imported as patterns: the host without case, "*.host" a subdomain, a guard's port
+// against the page's or its scheme's default; "/*" the path and below, "{name}" one segment). A
+// guard with no path, or "*", covers the whole host; one on a docs host's subpath doesn't block
+// its root.
+func guardCovers(hostPath, raw string) bool {
+	h, p, _ := strings.Cut(hostPath, "/")
+	u, err := url.Parse(raw)
+	if err != nil || !patterns.HostMatchOn(h, u.Host, u.Scheme) {
+		return false
+	}
+	if p == "" || p == "*" {
+		return true
+	}
+	_, ok := patterns.PathMatch("/"+p, cmp.Or(u.Path, "/"))
+	return ok
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}

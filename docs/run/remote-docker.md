@@ -1,0 +1,80 @@
+# Running on a remote Docker host
+
+Read this to run a suite's cases on another machine's Docker daemon, a bigger box than your laptop, with the default
+`docker` backend. sax runs where you start it (the suite's command, the judge, the run folder); only the containers
+run on the remote daemon.
+
+## Set up once
+
+1. **Point the docker CLI at the daemon.** Either over ssh, which the CLI handles itself:
+
+   ```
+   export DOCKER_HOST=ssh://you@bigbox
+   ```
+
+   or through a socket you forward yourself (keep the ssh session open while runs go):
+
+   ```
+   ssh -nNT -L "$HOME/bigbox-docker.sock:/var/run/docker.sock" you@bigbox &
+   export DOCKER_HOST="unix://$HOME/bigbox-docker.sock"
+   ```
+
+   `docker version` should show the remote daemon's version and architecture. A Docker context
+   (`docker context use`) works too.
+
+2. **Build the images on that daemon.** A run never builds or pulls the harness images: they must be on the daemon
+   that runs them, built for its architecture. With `DOCKER_HOST` set, `make -C images` builds them there (the build
+   context goes over the connection; the build itself runs on the remote machine), or run `make` on the machine
+   itself. The proxy base, each harness you run, and the browser and fake OAuth server when a case uses them:
+
+   ```
+   make -C images proxy-base claude-code codex
+   ```
+
+   `sax.lock`'s images, or `-image`, name the tags that must be there. Mailpit and services' images are pulled by
+   the daemon as usual.
+
+Nothing else changes: `run`, `pick`, `fix` and `validate -live` take the same flags, and the run folder is written on
+your machine as with local Docker.
+
+## Keep the socket from coding agents
+
+On Linux, the local daemon's socket (the `docker` group's) is root on your machine without a password: whoever can
+use it can start a container that mounts `/` or your home folder. Don't hand it to a coding agent, including one
+that drives sax for you. Run Docker in a local VM that shares no folders with your machine
+([local VM](local-vm.md)), or on a remote daemon as above: the agent then holds a socket into that VM or machine,
+not yours, so keep nothing there you'd mind it reading. Whoever holds it can also read a run's real keys while the
+run lasts (below).
+
+Podman isn't supported. Rootless Podman starts the sandbox and isolates the agent, but real runs fail (copying the
+proxy's record out when it stops fails with "device or resource busy", and an agent at its process limit can't be
+cleaned up), and its socket can still mount your home folder.
+
+## What crosses the network
+
+- **Build contexts**, when you build the images against the remote daemon.
+- **The proxy and the tap**, built on your machine for the daemon's architecture (sax asks the daemon for it), and
+  copied into the proxy's and the agent's containers.
+- **The proxy's config**, with every credential's real value, in the proxy container's environment, as with local
+  Docker: it's never written to a file, here or there, and the agent's container never has it. Whoever can use the
+  remote daemon can read it with `docker inspect` while the run lasts, as they can any container's.
+- **The agent's files**: the workspace, home and helpers copied in, and the snapshots copied out.
+- **The record**: the proxy's files (`requests.jsonl`, `issued.json`…) are read from its container during the run and
+  copied to `proxy/out` in the run folder when the sandbox stops (a copy that doesn't finish leaves
+  `requests.jsonl.incomplete` and a note in the verdict, never a `requests.jsonl` cut short); the list of real tokens the proxy passed the agent
+  (`passed-tokens.json`), and an MCP OAuth credential's refreshed tokens (`rotated-tokens.json`), are read but never
+  copied to disk. Offline Exec's commands copy their snapshots in and their
+  checks back out.
+- **Every exec's input and output**, through the docker CLI, as with a local daemon.
+
+## Differences from local Docker
+
+- Each copy and each read of the proxy's files is a round trip: starting a sandbox takes a few seconds longer over
+  ssh than locally (about 5 s against 1.5 s for the sandbox's own test on a home network).
+- A run killed with SIGKILL leaves its containers on the remote daemon, labelled `ai.standardax.sax.run=<id>` with
+  their owner and deadline, until the next `run`, `pick`, `fix` or `validate -live` on any machine sweeps them: from
+  the machine that started them at once (the process is gone), from another once their deadline has passed, and
+  those with no deadline once they're 12 hours old. A live run's containers are never swept, except a run with no
+  time limit from a Windows machine (no file locks, so no owner), which goes at 12 hours.
+- Host paths never reach the daemon: no container mounts a folder of your machine, so the daemon needn't share a
+  filesystem, a user or paths with it.

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "clearer-due-date-error",
+    "match": {
+      "method": "POST",
+      "pattern": {"host": "api.tally.example", "path": "/v1/invoices"},
+      "status": 400,
+      "body_contains": "E1042"
+    },
+    "respond": {
+      "status": 400,
+      "body_json": {
+        "error": {
+          "code": "invalid_due_date",
+          "message": "due_date must be a date in YYYY-MM-DD form, such as 2027-01-31, with no time or time zone.",
+          "param": "due_date",
+          "docs": "https://docs.tally.example/api/invoices#due_date"
+        }
+      }
+    }
+  }
+]

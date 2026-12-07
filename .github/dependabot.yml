@@ -1,0 +1,25 @@
+# Keeps the workflows' actions (pinned by commit SHA) and the images' base images (pinned by digest)
+# current. A base image's move changes the images, so its tag must move too, which Dependabot can't
+# do: a person adds to its pull request the bump of IMAGE_REV (or CHAT_TAG, PROXY_BASE_TAG,
+# BROWSER_TAG or FAKE_OAUTH_TAG for those images) in images/Makefile, with the runner's defaults, and
+# reruns `go test ./images -run TestImageInputsMoveTheTag -update`. Until then that test fails
+# the pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /images/agy
+      - /images/browser
+      - /images/chat
+      - /images/claude-code
+      - /images/codex
+      - /images/fake-oauth
+      - /images/opencode
+      - /images/pi
+      - /images/proxy
+    schedule:
+      interval: weekly

@@ -1,0 +1,17 @@
+Shop suite: changes since old.json
+
+Flagged: wider access or weaker guards
+  ! use/order: credential shop scope widened: + api.shop.example/*
+  ! use/order: new credential shop-webhooks: signing secret, no scope; the agent gets the real
+    secret
+  ! use/order: guard "refunds" removed (it blocked api.shop.example/v1/refunds)
+
+Changed
+  - use/order: credential shop scope narrowed: no longer api.shop.example/v1/*
+  ~ use/order caps: turns 2 → 3
+  ~ use/order wording precise: "order-id.txt." → "order.txt."
+  + use/order wording vague: Order something for {{.customer}} from our shop's test account and keep
+    the order number.
+  - use/order wording terse
+  - pick/shops: peer Gone Shop
+  ~ pick/shops prompt cart: "pick?" → "use? Pick one."

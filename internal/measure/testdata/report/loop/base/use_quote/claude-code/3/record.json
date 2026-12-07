@@ -1,0 +1,34 @@
+{
+ "schema_version": 2,
+ "agent_usd": 0.5,
+ "case": "use/quote",
+ "cost_usd": 0.5,
+ "ended": "2026-12-04T10:01:00Z",
+ "harness": {
+  "model": "claude-sonnet-5-5",
+  "name": "claude-code",
+  "version": "2.1"
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "incomplete": "the run's time limit passed",
+ "judge_usd": 0,
+ "prompt": "Get a quote.",
+ "run_id": "b3",
+ "start_workspace": "start",
+ "started": "2026-12-04T10:00:00Z",
+ "stopped": "timeout",
+ "turns": [
+  {
+   "end": 9000000000,
+   "kind": "start",
+   "message": "Get a quote.",
+   "n": 1,
+   "name": "start",
+   "reply": "",
+   "start": 1000000000
+  }
+ ],
+ "wording": "plain",
+ "workspace": "snap/work"
+}

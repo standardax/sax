@@ -1,0 +1,208 @@
+package proxy
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// SwapTransport is the credential swap outside the proxy, for code on the host (Reset, Grade and
+// Cleanup's clients, sax's Setup.Client and Grader.Client): on a request in a credential's scope
+// (or its token URL), the credential's placeholders and substitutes become the real values only
+// where the proxy would swap them, its parts' placements (a shield_only credential's never), the
+// URL's userinfo read as the Basic components; and the markers {{.part}} become the real values in
+// any header and in the userinfo, the host code's explicit choice, but nowhere else (data the
+// grader took from the agent may carry them). As in the proxy, a body over 32 MiB or with a
+// Content-Encoding is sent unswapped. The userinfo is sent as Basic auth when the request carries
+// no Authorization. Requests elsewhere pass unchanged.
+// Nothing is recorded: this traffic isn't the agent's. Errors are redacted, and the
+// response's Request is the caller's, so no real value comes back through either.
+type SwapTransport struct {
+	// Creds gives the credentials as they are now (Reset may issue new values).
+	Creds func() []Credential
+	// Base sends the swapped request (nil: http.DefaultTransport).
+	Base http.RoundTripper
+	// Meter, if set, counts the declared charges as the proxy does (Grader.Client's requests are
+	// the run's vendor spend too): a request past its cap gets the proxy's 402, never sent.
+	Meter *Meter
+}
+
+// RoundTrip swaps and sends req.
+func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := t.Base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	sec := newSecrets(t.Creds())
+	scheme := strings.ToLower(req.URL.Scheme)
+	host := normHost(scheme, req.URL.Host)
+	path := req.URL.Path
+	if path == "" {
+		path = "/"
+	}
+	var settle func(*http.Response)
+	if t.Meter != nil {
+		var refused *http.Response
+		var err error
+		if settle, refused, err = t.meter(req, scheme, host, path); err != nil {
+			closeBody(req)
+			return nil, redactedError{msg: sec.redact(err.Error())}
+		} else if refused != nil {
+			closeBody(req) // never sent: a RoundTripper closes the body all the same
+			return refused, nil
+		}
+	}
+	out := req.Clone(req.Context())
+	// Real values only travel encrypted: over plain HTTP the placeholders go as they are (loopback
+	// excepted, for local stand-ins).
+	secure := scheme == "https" || isLoopback(req.URL.Hostname())
+	if scoped := sec.scoped(scheme, host, path, req.URL.Query(), hostSource); secure && len(scoped) > 0 {
+		q := req.URL.Query()
+		ps := newPlacedSwap(sec.swapItems(scoped, func(c *cred) bool {
+			return c.TokenURL != nil && matches(*c.TokenURL, scheme, host, path, q)
+		}))
+		markers := markerPairs(scoped)
+		ps.headers(out.Header)
+		swapHeader(out.Header, markers)
+		u := *out.URL
+		if u.User != nil {
+			// Credentials in the URL are swapped as Basic components are (and the markers), and, as
+			// http.Client does, sent as Basic auth when the request has no Authorization of its own
+			// (a Transport ignores the URL's).
+			r := rawReplacer(markers)
+			user := r.Replace(ps.userinfo("user", u.User.Username()))
+			if pass, ok := u.User.Password(); ok {
+				u.User = url.UserPassword(user, r.Replace(ps.userinfo("password", pass)))
+			} else {
+				u.User = url.User(user)
+			}
+			if out.Header.Get("Authorization") == "" {
+				pass, _ := u.User.Password()
+				out.SetBasicAuth(u.User.Username(), pass)
+			}
+		}
+		ps.query(&u)
+		out.URL = &u
+		if req.Body != nil && req.Body != http.NoBody && unencoded(out.Header) {
+			head, rest, err := readHead(req.Body, swapLimit)
+			if err != nil {
+				req.Body.Close()
+				return nil, redactedError{msg: sec.redact(err.Error())}
+			}
+			if rest == nil {
+				req.Body.Close() // read whole: the swapped copy goes in its place
+				b := ps.body(out.Header, head)
+				out.Body, out.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+				out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(b)), nil }
+			} else {
+				out.Body = struct {
+					io.Reader
+					io.Closer
+				}{io.MultiReader(bytes.NewReader(head), rest), req.Body}
+			}
+			out.Header.Del("Content-Length")
+		}
+	}
+	resp, err := base.RoundTrip(out)
+	if err != nil {
+		if settle != nil {
+			settle(nil)
+		}
+		var ne net.Error
+		return nil, redactedError{msg: sec.redact(err.Error()), timeout: errors.As(err, &ne) && ne.Timeout()}
+	}
+	if settle != nil {
+		settle(resp)
+	}
+	resp.Request = req
+	return resp, nil
+}
+
+// closeBody closes req's body, if it has one.
+func closeBody(req *http.Request) {
+	if req.Body != nil {
+		req.Body.Close()
+	}
+}
+
+// meter prices req against the meter's charges before it's swapped and sent (its body read and
+// put back): how to settle it, or the proxy's 402 when it's refused at the cap.
+func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (func(*http.Response), *http.Response, error) {
+	head, rest, err := readHead(req.Body, swapLimit)
+	if err != nil {
+		return nil, nil, err
+	}
+	if req.Body != nil && req.Body != http.NoBody {
+		body := io.Reader(bytes.NewReader(head))
+		if rest != nil {
+			body = io.MultiReader(body, rest)
+		}
+		req.Body = struct {
+			io.Reader
+			io.Closer
+		}{body, req.Body}
+	}
+	u := &url.URL{Scheme: scheme, Host: host, Path: path, RawQuery: req.URL.RawQuery}
+	gr := guardReq{method: req.Method, host: host, u: u, q: u.Query(), header: req.Header, body: head, bodyOK: rest == nil, ctx: req.Context()}
+	if rest == nil {
+		if dec, ok := readBody(req.Header, head); !ok || len(dec) > swapLimit {
+			gr.body, gr.bodyOK, gr.undecodable = nil, false, !ok
+		} else {
+			gr.body = dec
+			gr.alt, gr.altFramed, gr.bodyOK = altBody(req.Header, head, dec)
+			gr.undecodable = !gr.bodyOK
+		}
+	}
+	settle, ok := t.Meter.s.charge(gr)
+	if ok {
+		return settle, nil, nil
+	}
+	b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "spending_limit_reached", "message": spendMessage}})
+	return nil, &http.Response{StatusCode: http.StatusPaymentRequired, Status: "402 Payment Required", Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header:        http.Header{"Content-Type": {"application/json"}, "Content-Length": {strconv.Itoa(len(b))}},
+		Body:          io.NopCloser(bytes.NewReader(b)),
+		ContentLength: int64(len(b)), Request: req}, nil
+}
+
+// redactedError is an error whose text had every real value replaced; it keeps whether it was a
+// timeout (net.Error), and nothing else of the original.
+type redactedError struct {
+	msg     string
+	timeout bool
+}
+
+func (e redactedError) Error() string   { return e.msg }
+func (e redactedError) Timeout() bool   { return e.timeout }
+func (e redactedError) Temporary() bool { return false }
+
+// isLoopback reports whether host is this machine.
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// markerPairs are the markers {{.part}} of cs's parts and their real values; a signing secret is
+// never sent and an mcp_oauth token goes in its server's header alone, so neither has markers.
+func markerPairs(cs []*cred) [][2]string {
+	var pairs [][2]string
+	for _, c := range cs {
+		if c.Flow == FlowSigning || c.Flow == FlowMCPOAuth {
+			continue
+		}
+		for _, name := range slices.Sorted(maps.Keys(c.Parts)) {
+			pairs = append(pairs, [2]string{"{{." + name + "}}", c.Parts[name].Real})
+		}
+	}
+	return pairs
+}

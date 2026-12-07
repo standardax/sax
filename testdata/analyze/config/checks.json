@@ -1,0 +1,9 @@
+[
+  {"id": "install", "owner": "docs", "suite": "smoke", "status": "active", "folder": "web",
+   "prompt": "Set up the SDK in the app in {folder}/.", "followup": "Does it build?",
+   "rubrics": [{"name": "provider", "text": "{folder}/src/main.tsx wraps the app in the provider. Cite the file and line(s)."}],
+   "builds": true},
+  {"id": "answer", "owner": "docs", "suite": "deep", "status": "draft",
+   "prompt": "How do I send an event without the SDK?",
+   "rubrics": [{"name": "endpoint", "text": "The reply names the capture endpoint."}]}
+]

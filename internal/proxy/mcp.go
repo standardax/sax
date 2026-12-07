@@ -1,0 +1,486 @@
+package proxy
+
+import (
+	"bytes"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/standardax/sax/internal/mcp"
+	"github.com/standardax/sax/internal/pattern"
+)
+
+// MCP servers through the proxy. A remote server's endpoint is declared: the proxy reads the
+// JSON-RPC the agent's client sends it, refuses the tool calls a tool guard names (the client gets
+// a JSON-RPC error; the server never sees the call), and records each call with its result, read
+// from the response as it streams (JSON or an event stream), in tool-calls.jsonl. A local server
+// runs behind sax-mcp-tap, in the agent's container or in a sidecar of its own: its own HTTP
+// traffic carries a proxy user, mcp-<name>, which the proxy strips, and is recorded as the
+// request's source, mcp:<name>. In a sidecar (Host), its sidecar's address alone decides that
+// source, and the user and password mean nothing from any other address.
+
+// MCPServer is one of the run's MCP servers.
+type MCPServer struct {
+	Name string `json:"name"`
+	// Endpoint is a remote server's URLs (its streamable HTTP endpoint, or an SSE server's host).
+	Endpoint *pattern.Spec `json:"endpoint,omitempty"`
+	// ProxyUser and ProxyPassword are a local server's proxy credentials.
+	ProxyUser     string `json:"proxy_user,omitempty"`
+	ProxyPassword string `json:"proxy_password,omitempty"`
+	// Host is a local server's sidecar's name, when it runs in one: with that name's address in
+	// Transparent.Hosts, a connection from it is the server's traffic (sourceByAddr), and the
+	// server's proxy credentials from any other address are the agent's (source). The proxy never
+	// dials it (dialAllowed).
+	Host string `json:"host,omitempty"`
+}
+
+func validateMCP(c *Config) error {
+	names := map[string]bool{}
+	for i, s := range c.MCP {
+		if s.Name == "" {
+			return fmt.Errorf("config: MCP server %d has no name", i)
+		}
+		if names[s.Name] {
+			return fmt.Errorf("config: MCP server %q appears twice", s.Name)
+		}
+		names[s.Name] = true
+		if (s.Endpoint == nil) == (s.ProxyUser == "") {
+			return fmt.Errorf("config: MCP server %q needs an endpoint (remote) or a proxy user (local)", s.Name)
+		}
+		if s.ProxyUser != "" && s.ProxyPassword == "" {
+			// An empty password would match any request naming the user with none.
+			return fmt.Errorf("config: MCP server %q needs a proxy password with its proxy user", s.Name)
+		}
+		if s.Host != "" && s.Endpoint != nil {
+			return fmt.Errorf("config: MCP server %q is remote: it has no sidecar host", s.Name)
+		}
+		if err := c.sourceHost("MCP server "+strconv.Quote(s.Name), s.Host); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sourceHost checks the sidecar host of a source (a local MCP server, the browser, the person):
+// a lowercase name, and, when the proxy has a transparent side, one of its hosts, whose address
+// then marks the source's traffic. Without a transparent side (a backend that reports no sidecar
+// addresses), credentials decide, as for a source with no host.
+func (c *Config) sourceHost(who, host string) error {
+	if host == "" {
+		return nil
+	}
+	if _, err := transparentHost(host); err != nil || host != strings.ToLower(host) {
+		return fmt.Errorf("config: the %s's host %q: want a lowercase name", who, host)
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return fmt.Errorf("config: the %s's host %q: want a lowercase name", who, host)
+	}
+	if c.Transparent != nil {
+		if _, ok := c.Transparent.Hosts[host]; !ok {
+			return fmt.Errorf("config: the %s's host %q isn't one of the run's sidecars", who, host)
+		}
+	}
+	return nil
+}
+
+// validateSources refuses a proxy user given to two sources (local MCP servers, the browser, the
+// person): sourceOf would take every request naming it for the first. It refuses a sidecar host
+// given to two sources too, or named as a local host (which the proxy would dial).
+func validateSources(c *Config) error {
+	hosts := map[string]bool{}
+	for _, h := range c.sourceHosts() {
+		if hosts[h] {
+			return fmt.Errorf("config: sidecar host %q is given to two sources", h)
+		}
+		hosts[h] = true
+	}
+	for _, l := range c.LocalHosts {
+		if hosts[strings.TrimSuffix(strings.ToLower(l), ".")] {
+			return fmt.Errorf("config: local host %q is a source's sidecar, which the proxy never dials", l)
+		}
+	}
+	users := map[string]bool{}
+	add := func(u string) error {
+		if u == "" {
+			return nil
+		}
+		if users[u] {
+			return fmt.Errorf("config: proxy user %q is given to two sources", u)
+		}
+		users[u] = true
+		return nil
+	}
+	for _, s := range c.MCP {
+		if err := add(s.ProxyUser); err != nil {
+			return err
+		}
+	}
+	for _, b := range []*BrowserProxy{c.Browser, c.Person} {
+		if b != nil {
+			if err := add(b.ProxyUser); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ToolGuard is a tool guard as internal/mcp evaluates it.
+func (g Guard) ToolGuard() mcp.Guard {
+	// Its own copy of the conditions: compiling them (mcp.Guard.Validate) leaves the config's as
+	// they are.
+	return mcp.Guard{Name: g.Name, Server: g.Server, Tools: g.Tools, Args: append([]Cond(nil), g.Args...)}
+}
+
+// BrowserSource is the source of World.Browser's requests.
+const BrowserSource = "browser"
+
+// BrowserProxy is World.Browser's proxy credentials (Config.Browser).
+type BrowserProxy struct {
+	ProxyUser     string `json:"proxy_user"`
+	ProxyPassword string `json:"proxy_password"`
+	// Host is its sidecar's name: with that name's address in Transparent.Hosts, a connection
+	// from it that carries no proxy credentials is its traffic too (sourceByAddr).
+	Host string `json:"host,omitempty"`
+}
+
+// sourceHosts are the sidecar hosts of the sources that have one (MCPServer.Host, BrowserProxy.Host).
+func (c *Config) sourceHosts() []string {
+	var out []string
+	for _, s := range c.MCP {
+		if s.Host != "" {
+			out = append(out, s.Host)
+		}
+	}
+	for _, b := range []*BrowserProxy{c.Browser, c.Person} {
+		if b != nil && b.Host != "" {
+			out = append(out, b.Host)
+		}
+	}
+	return out
+}
+
+// sourceOf is the source a request's proxy credentials name: "mcp:<name>" for a local server's
+// user and password, "browser" for World.Browser's, "person" for World.Person's, else "".
+func (p *Proxy) sourceOf(h http.Header) string {
+	v := h.Get("Proxy-Authorization")
+	scheme, enc, ok := strings.Cut(v, " ")
+	if !ok || !strings.EqualFold(scheme, "Basic") {
+		return ""
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(enc))
+	if err != nil {
+		return ""
+	}
+	user, pass, _ := strings.Cut(string(raw), ":")
+	for _, s := range p.cfg.MCP {
+		if s.ProxyUser != "" && user == s.ProxyUser &&
+			subtle.ConstantTimeCompare([]byte(pass), []byte(s.ProxyPassword)) == 1 {
+			return mcp.Source(s.Name)
+		}
+	}
+	if b := p.cfg.Browser; b != nil && user == b.ProxyUser &&
+		subtle.ConstantTimeCompare([]byte(pass), []byte(b.ProxyPassword)) == 1 {
+		return BrowserSource
+	}
+	if b := p.cfg.Person; b != nil && user == b.ProxyUser &&
+		subtle.ConstantTimeCompare([]byte(pass), []byte(b.ProxyPassword)) == 1 {
+		return PersonSource
+	}
+	return ""
+}
+
+// noCookies says whether source's cookies stay out of the record: the browser's and the person's
+// (their Cookie and Set-Cookie headers still reach the server and the client).
+func (p *Proxy) noCookies(source string) bool {
+	return source == BrowserSource || source == PersonSource
+}
+
+// mcpState is the proxy's tool-call record: one tracker per remote server.
+type mcpState struct {
+	// guards are the config's tool guards, compiled once (New).
+	guards []mcp.Guard
+
+	mu       sync.Mutex
+	trackers map[string]*mcp.Tracker
+	f        *os.File
+	closed   bool
+}
+
+func (p *Proxy) tracker(server string) *mcp.Tracker {
+	s := &p.mcp
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t := s.trackers[server]; t != nil {
+		return t
+	}
+	if s.trackers == nil {
+		s.trackers = map[string]*mcp.Tracker{}
+	}
+	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall}
+	s.trackers[server] = t
+	return t
+}
+
+func (p *Proxy) writeToolCall(l mcp.Line) {
+	b, err := json.Marshal(l)
+	if err != nil {
+		return
+	}
+	s := &p.mcp
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	if s.f == nil {
+		if s.f, err = os.OpenFile(filepath.Join(p.cfg.OutDir, mcp.ToolCallsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
+			p.logf("writing %s: %v", mcp.ToolCallsFile, err)
+			p.rec.fail(err)
+			return
+		}
+	}
+	if _, err := s.f.Write(append(b, '\n')); err != nil {
+		// Sticky, as a lost requests.jsonl line is: the record says so and later requests are
+		// refused.
+		p.logf("writing %s: %v", mcp.ToolCallsFile, err)
+		p.rec.fail(err)
+	}
+}
+
+// closeMCP records the calls no response answered, then closes the record.
+func (p *Proxy) closeMCP() {
+	s := &p.mcp
+	s.mu.Lock()
+	ts := s.trackers
+	s.mu.Unlock()
+	for _, t := range ts {
+		t.Close()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	if s.f != nil {
+		_ = s.f.Close()
+	}
+}
+
+// mcpServer is the remote server whose endpoint a request is to, or nil: its path matched exactly,
+// else loosely (pattern.MatchLoose: "/MCP" to a case-insensitive server is its "/mcp").
+func (p *Proxy) mcpServer(scheme, host, path string, q url.Values) *MCPServer {
+	for i := range p.cfg.MCP {
+		if e := p.cfg.MCP[i].Endpoint; e != nil && matches(*e, scheme, host, path, q) {
+			return &p.cfg.MCP[i]
+		}
+	}
+	for i := range p.cfg.MCP {
+		if e := p.cfg.MCP[i].Endpoint; e != nil {
+			if _, ok := e.MatchLoose(scheme, host, path, q); ok {
+				return &p.cfg.MCP[i]
+			}
+		}
+	}
+	return nil
+}
+
+// mcpPost reports whether a request to a remote endpoint could carry JSON-RPC a server runs: a
+// POST, one an override names POST, or any request with a body (read or not).
+func mcpPost(gr guardReq) bool {
+	return newReads(gr).hasMethod(http.MethodPost) || !gr.bodyOK || len(bytes.TrimSpace(gr.body)) > 0
+}
+
+// toolGuards are the tool guards for a server.
+func (p *Proxy) toolGuards(server string) []mcp.Guard {
+	var out []mcp.Guard
+	for _, g := range p.mcp.guards {
+		if g.Server == server || g.Server == "*" {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// compileToolGuards compiles the config's tool guards once, so a regular expression isn't
+// compiled again for every request.
+func compileToolGuards(gs []Guard) ([]mcp.Guard, error) {
+	var out []mcp.Guard
+	for _, g := range gs {
+		if g.Server == "" {
+			continue
+		}
+		tg := g.ToolGuard()
+		if err := tg.Validate(); err != nil {
+			return nil, fmt.Errorf("config: %v", err)
+		}
+		out = append(out, tg)
+	}
+	return out, nil
+}
+
+// mcpGuarded records the tool calls of a request to a remote server that a request guard refused
+// whole, each blocked by that guard.
+func (p *Proxy) mcpGuarded(gr guardReq, guard string) {
+	srv := p.mcpServer(gr.u.Scheme, gr.host, gr.u.Path, gr.q)
+	if srv == nil || !mcpPost(gr) || !gr.bodyOK {
+		return
+	}
+	msgs, _, ok := mcp.Parse(gr.body)
+	if !ok {
+		return
+	}
+	blocked := map[int]string{}
+	for i := range msgs {
+		blocked[i] = guard
+	}
+	p.tracker(srv.Name).Blocked(msgs, blocked)
+}
+
+// mcpExchange is one request to a remote server's endpoint, whose response completes its calls.
+type mcpExchange struct {
+	t    *mcp.Tracker
+	msgs []mcp.Message // the request's messages, noted as sent once nothing more can refuse it (send)
+	// learn notes the secrets a response's messages hand the agent (learnObtained) before the
+	// tracker records them, so tool-calls.jsonl has them redacted.
+	learn func([]byte)
+}
+
+// send notes the request's messages as sent to the server: called once every refusal (the spend
+// cap's included) has passed.
+func (x *mcpExchange) send() {
+	if x != nil && x.msgs != nil {
+		x.t.Sent(x.msgs)
+		x.msgs = nil
+	}
+}
+
+// refuse records the request's tool calls as refused by sax for kind (the spend cap, an
+// unreadable grant: a rec.Refused* kind), never sent.
+func (x *mcpExchange) refuse(kind string) {
+	if x == nil || x.msgs == nil {
+		return
+	}
+	x.t.Refused(x.msgs, kind)
+	x.msgs = nil
+}
+
+// received is the response reader's callback: what the messages carry is learned, then they
+// complete their calls.
+func (x *mcpExchange) received(msgs []mcp.Message) {
+	if x.learn != nil {
+		if b, err := json.Marshal(msgs); err == nil {
+			x.learn(b)
+		}
+	}
+	x.t.Received(msgs)
+}
+
+// mcpRequest reads a request to a remote server's endpoint: it refuses one holding a guarded tool
+// call, or a WebSocket upgrade when the server has tool guards (answering it itself, true), else
+// notes its calls. nil when the request isn't a server's.
+func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpExchange, bool) {
+	srv := p.mcpServer(gr.u.Scheme, gr.host, gr.u.Path, gr.q)
+	if srv == nil {
+		return nil, false
+	}
+	t := p.tracker(srv.Name)
+	x := &mcpExchange{t: t, learn: func(b []byte) { p.learnObtained("", nil, nil, nil, b, nil, e.inScope) }}
+	guards := p.toolGuards(srv.Name)
+	if len(guards) > 0 && isWebSocket(gr.header) {
+		// A WebSocket's frames aren't read for tool calls: one to a server with tool guards could
+		// carry a guarded call past them, so the upgrade is refused (no MCP transport needs one).
+		e.line.Request.Blocked = guards[0].Name
+		p.forbid(w, e)
+		return nil, true
+	}
+	if !mcpPost(gr) && gr.alt == nil {
+		return x, false
+	}
+	if !gr.bodyOK || gr.alt != nil && len(guards) > 0 {
+		if len(guards) > 0 {
+			// A body the proxy can't read whole, or one read two ways (a streamed body: altBody),
+			// could hold a guarded call: refused.
+			e.line.Request.Blocked = guards[0].Name
+			p.forbid(w, e)
+			return nil, true
+		}
+		return x, false
+	}
+	msgs, batch, ok := mcp.Parse(gr.body)
+	if !ok {
+		if len(guards) > 0 && len(bytes.TrimSpace(gr.body)) > 0 {
+			// A body that isn't JSON-RPC, or a batch with an element that isn't, could still carry
+			// a call the server would run: refused, as the proxy can't check it.
+			e.line.Request.Blocked = guards[0].Name
+			p.forbid(w, e)
+			return nil, true
+		}
+		return x, false
+	}
+	blocked := mcp.Check(guards, srv.Name, msgs)
+	if len(blocked) == 0 {
+		x.msgs = msgs // sent once the spend cap admits it (send)
+		return x, false
+	}
+	t.Blocked(msgs, blocked)
+	for i := range msgs {
+		if g, ok := blocked[i]; ok {
+			e.line.Request.Blocked = g
+			break
+		}
+	}
+	body := mcp.Refusal(msgs, batch, blocked)
+	if body == nil {
+		e.status, e.respHeader = http.StatusAccepted, w.Header().Clone()
+		p.finish(e)
+		w.WriteHeader(http.StatusAccepted)
+		return nil, true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	e.status, e.respHeader, e.respBody = http.StatusOK, w.Header().Clone(), body
+	p.finish(e) // recorded before the client has the refusal
+	w.WriteHeader(http.StatusOK)
+	w.Write(body)
+	return nil, true
+}
+
+// response reads the server's answers as they stream to the client: a gzip or deflate body is
+// decoded as it streams (and goes to the client decoded), so its tool results are recorded too.
+// One in an encoding the proxy can't decode leaves its calls unanswered in the record.
+func (x *mcpExchange) response(resp *http.Response) {
+	if x == nil {
+		return
+	}
+	if !unencoded(resp.Header) {
+		enc, ok := contentEncoding(resp.Header)
+		if !ok || (enc != "gzip" && enc != "x-gzip" && enc != "deflate") {
+			return
+		}
+		head := &headRecorder{r: resp.Body}
+		dec, err := decoder(enc, head)
+		if err != nil {
+			resp.Body = restoredBody(head.buf, resp.Body)
+			return
+		}
+		head.buf, head.done = nil, true
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{dec, closers{dec, resp.Body}}
+		resp.Header.Del("Content-Encoding")
+		resp.Header.Del("Content-MD5")
+		resp.Header.Del("Content-Length")
+		resp.ContentLength = -1
+	}
+	resp.Body = mcp.ResponseReader(resp.Body, resp.Header.Get("Content-Type"), swapLimit, x.received)
+}

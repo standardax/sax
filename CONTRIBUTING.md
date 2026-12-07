@@ -1,0 +1,104 @@
+# Contributing to sax
+
+Thanks for helping. Read [ARCHITECTURE.md](ARCHITECTURE.md) first, then the part of
+[docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](SECURITY.md)
+says, never in a public issue.
+
+## Set up
+
+- Go 1.27 or later. The module (`go.mod`) has no dependencies, and keeps none: the Modal backend's SDK lives in its
+  own nested module, `backends/modal`.
+- Docker, for the Docker-tagged tests and real runs. Build the images the tests need with
+  `make -C images proxy-base claude-code` (or `make -C images` for all of them).
+- `git` and `/bin/sh`: `go test ./...` uses both.
+- Docker 23 or later (BuildKit): the images' Makefile builds with `--build-context`, and `make` to run it (the
+  offline tests run `make -n` too, to check the images' tags). `make push` and the release workflow use
+  `docker buildx build --load`; the `latest-*` targets use `npm` (and `latest-agy` `curl` and `jq`).
+
+## Test
+
+From the repository's root:
+
+```bash
+gofmt -l .            # must print nothing
+go vet ./...
+go test ./...         # offline: no Docker, no keys, no network
+```
+
+`.github/workflows/ci.yml` runs these on every pull request and nightly, with `go vet -tags docker`, the race
+detector (`go test -race ./...`), govulncheck for both modules and the Modal backend's module's tests; its `docker`
+job builds every image and runs the Docker tests, and fails if one skips for a missing image.
+
+The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each
+starts containers:
+
+```bash
+go test -tags docker -p 1 -run TestTransparentEgressDocker ./internal/sandbox
+go test -tags docker -p 1 ./images     # checks the built images
+```
+
+To run them on another machine's daemon, set `DOCKER_HOST` (`ssh://you@bigbox`, or a forwarded socket) and build the
+images there first: [remote Docker](docs/run/remote-docker.md). The Modal backend's tests run from `backends/modal`
+(`go test ./...`); its live tests need a Modal account ([running on Modal](docs/run/modal.md)).
+
+Every fix comes with a test that fails without it. A known hole a change leaves, or finds and doesn't fix, goes in
+the matching "Not covered" list of [guarantees](docs/guarantees.md) in the same pull request. Some tests hold made-up
+values shaped like real keys (`sk_live_…`, `ghp_…`, `sk-ant-api03-…`); a secret-scanning alert on one is expected: dismiss it as used in tests. A
+new test builds such a value at run time (as `images/secretscan`'s do) so it isn't flagged.
+
+## Rules the code keeps
+
+- **The internal packages never import `sax`.** `go list -deps ./internal/...` must not list
+  `github.com/standardax/sax`. The I/O half writes `record.json`; the judging half reads it
+  ([ARCHITECTURE.md](ARCHITECTURE.md)).
+- **Every exported identifier has a doc comment** (`TestExportedIdentifiersDocumented`). A symbol's contract lives in
+  its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
+  place.
+- **Generated files stay generated.** `docs/run/flags.md` and `docs/run/schemas.md` come from `go generate ./...`.
+  Edit the source, then regenerate: a test fails when they drift.
+- **Guarantees name their tests.** Every promise in [docs/guarantees.md](docs/guarantees.md) names at least one test
+  that holds it, and `TestGuaranteesNameRealTests` fails when a named test doesn't exist. A change that weakens a
+  promise changes the promise's text in the same pull request; a new promise comes with its test. Changes to the
+  proxy, credentials, redaction or the sandbox's egress are security-sensitive: say so in the pull request.
+- **The docs are a router.** `TestDocs` checks every relative link and anchor, every API name they use, the commands
+  they run, and the word budgets (1,300 for this repository's `README.md`, 1,500 for each section's `README.md`).
+  Update the docs and [ARCHITECTURE.md](ARCHITECTURE.md) in the same pull request as the behavior they describe.
+- **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
+  copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
+  test at it with `SAX_PRIVATE_NAMES=<file>` in its CI; without the variable the test checks home folders only and
+  skips. The list's format is in `publishable_test.go`.
+- **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
+  reported by `validate`, never silently skipped.
+
+## Images
+
+An image's tag never names two builds. When what an image is built from changes (its Dockerfile, a file it copies,
+`images/common`, an npm lockfile, a pinned version or build argument in `images/Makefile`), move its tag in the same
+pull request: `IMAGE_REV` for the harness images, else the image's own tag variable, with the default that names it
+(the harness's `register.go` under `internal/harness`, `person.go`, `internal/sandbox`). Then run
+`go test ./images -run TestImageInputsMoveTheTag -update`, which records the new tag and inputs in `images/inputs.sum`;
+without the move that test fails. A harness version moves with its lockfile: `make -C images lock-<image>
+<VERSION_VAR>=<version>` (`latest-<image>` does both). Debian packages aren't pinned
+([sandbox](docs/internals/sandbox.md)).
+
+## Releasing
+
+A release is a tag on a commit of `main` whose CI (both jobs) passed:
+
+1. Tag sax `vX.Y.Z` and the Modal backend `backends/modal/vX.Y.Z` with `go run ./tools/release`, which makes the
+   backend's second commit (its `go.mod` requiring sax `vX.Y.Z`) and pushes nothing: the procedure, and what
+   `release-guard.yml` checks when the backend's tag is pushed, are in [running on Modal](docs/run/modal.md#releasing).
+2. Push both tags, then start `release-images` by hand on the `vX.Y.Z` tag (Actions, release-images, Run workflow).
+   It runs `ci.yml` on the tag's commit first and builds nothing unless that passes; then it builds, scans
+   (`images/secretscan`) and pushes every image in `PUSH_IMAGES` for linux/amd64 and linux/arm64 to
+   `ghcr.io/standardax`. The images' tags are the Makefile's, which moved with their inputs (above), never the
+   release's. A new package is made public once, by a person, in the organization's settings.
+3. Fixes go to the latest release only ([SECURITY.md](SECURITY.md)).
+
+## Pull requests
+
+Keep each pull request to one change. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
+(`fix(proxy): …`, `feat: …`, `docs: …`). In the description, say what changed, how it's tested, and any change to
+the public API (`go doc -all .`) or `Main`'s flags. CI also checks that the public API is the one recorded
+(`testdata/cli-golden/api.txt`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
+-update` rewrites it once a change is intended).

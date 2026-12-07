@@ -1,0 +1,24 @@
+files Exists: lost true
+  workspace deleted keep.txt
+  workspace deleted keep2.txt
+files IncludeIgnored: lost true
+  workspace keep2.txt: "y\n"
+  workspace deleted keep.txt
+files Exactly: lost true
+  workspace deleted keep.txt
+  workspace deleted keep2.txt
+requests Exactly(0): lost true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"DELETE","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace keep.txt: "x\n"
+  workspace keep2.txt: "y\n"
+tool calls Exactly(0): lost true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"drop","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace keep.txt: "x\n"
+  workspace keep2.txt: "y\n"
+requests Exists: lost true
+  workspace keep.txt: "x\n"
+  workspace keep2.txt: "y\n"

@@ -1,0 +1,99 @@
+# Publishes sax's images to ghcr.io/standardax/sax-<name>:<tag>, for linux/amd64 and linux/arm64, from a release tag.
+#
+# Inert until the repository is public: it runs only when a person starts it by hand (workflow_dispatch) on a
+# release tag (vMAJOR.MINOR.PATCH) in the public repository, standardax/sax. Nothing triggers it on a push, a tag
+# or a schedule, and in any other repository, or while standardax/sax is private (its visibility isn't "public"),
+# every job is skipped.
+#
+# It first runs ci.yml on the tag's commit (both its jobs, the Docker tests included) and builds nothing unless
+# that passes. Each image is built per platform on a runner of that platform, loaded and scanned for credentials
+# (images/secretscan, through `make -C images scan-<image>`), and only then pushed under a per-platform tag;
+# what's pushed is what was scanned. A last job joins the two into one multi-platform tag. The packages are made
+# public in the organization's package settings once, by a person: this workflow never changes visibility.
+name: release-images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/standardax
+
+jobs:
+  ci:
+    if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: ci
+    if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: true
+      matrix:
+        # images/Makefile's PUSH_IMAGES (images/pins_test.go keeps the two equal).
+        image: [claude-code, codex, agy, opencode, pi, cursor, chat, proxy-base, fake-oauth]
+        platform: [linux/amd64, linux/arm64]
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Refuse a tag that isn't a release (vMAJOR.MINOR.PATCH)
+        run: '[[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $GITHUB_REF_NAME" >&2; exit 1; }'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Build and scan
+        run: make -C images scan-${{ matrix.image }} PLATFORM=${{ matrix.platform }} REGISTRY=$REGISTRY
+      - name: Log in to GHCR
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the scanned image under its platform's tag
+        run: |
+          ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
+          docker tag "$ref" "$ref-${{ matrix.arch }}"
+          docker push "$ref-${{ matrix.arch }}"
+
+  manifest:
+    needs: build
+    if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      matrix:
+        image: [claude-code, codex, agy, opencode, pi, cursor, chat, proxy-base, fake-oauth]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Log in to GHCR
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Join the platforms into one tag
+        run: |
+          ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
+          docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"

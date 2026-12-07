@@ -1,0 +1,315 @@
+//go:build unix
+
+package main
+
+import (
+	"context"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// TestChildHelper is the child of TestInterruptedChildTearsDown: it stands in for a child sax
+// whose teardown takes a moment after SIGTERM.
+func TestChildHelper(t *testing.T) {
+	dir := os.Getenv("SAX_CHECK_CHILD_DIR")
+	if dir == "" {
+		t.Skip("run by TestInterruptedChildTearsDown")
+	}
+	sig := make(chan os.Signal, 2)
+	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+	if err := os.WriteFile(filepath.Join(dir, "ready"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	<-sig
+	time.Sleep(300 * time.Millisecond) // the teardown
+	if err := os.WriteFile(filepath.Join(dir, "torn-down"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Canceling sax-check's context (Ctrl-C) asks a child sax to stop with SIGTERM and waits for its
+// teardown, rather than killing it, and the child is out of the terminal's process group.
+func TestInterruptedChildTearsDown(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cmd := childCommand(ctx, os.Args[0], "-test.run=^TestChildHelper$")
+	cmd.Env = append(os.Environ(), "SAX_CHECK_CHILD_DIR="+dir)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if pg, err := syscall.Getpgid(cmd.Process.Pid); err != nil || pg == syscall.Getpgrp() {
+		t.Errorf("the child shares sax-check's process group (%d, %v)", pg, err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "ready")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the child never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	_ = cmd.Wait()
+	if _, err := os.Stat(filepath.Join(dir, "torn-down")); err != nil {
+		t.Error("the child was killed before its teardown finished")
+	}
+}
+
+// fakeChild makes each step run a shell script that logs its arguments to dir/args and exits
+// with code.
+func fakeChild(t *testing.T, dir string, code int) {
+	t.Helper()
+	fakeChildDoing(t, dir, "", code)
+}
+
+// fakeChildDoing is fakeChild whose script also runs the shell lines do before it exits.
+func fakeChildDoing(t *testing.T, dir, do string, code int) {
+	t.Helper()
+	script := filepath.Join(dir, "child.sh")
+	body := "#!/bin/sh\necho \"$@\" >> " + filepath.Join(dir, "args") + "\n" + do + "\nexit " + strconv.Itoa(code) + "\n"
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := childExe
+	childExe = func() (string, error) { return script, nil }
+	t.Cleanup(func() { childExe = old })
+	oldGate := gateDocker
+	gateDocker = func(context.Context, string, string) (string, error) { return "", nil }
+	t.Cleanup(func() { gateDocker = oldGate })
+	t.Setenv("ANTHROPIC_API_KEY", "x")
+	t.Setenv("CODEX_API_KEY", "y")
+}
+
+func stepArgs(t *testing.T, dir string) []string {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(dir, "args"))
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+// A step that fails is a warning and makes sax-check exit 1 once the report is written; -yes
+// reaches each step.
+func TestFailedStepIsReported(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChild(t, scratch, 1)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	if code := agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if !b.failed || len(b.rep.Warnings) == 0 || !strings.Contains(b.rep.Warnings[0], "failed") {
+		t.Errorf("failed %v, warnings %v", b.failed, b.rep.Warnings)
+	}
+	for _, a := range stepArgs(t, scratch) {
+		if !strings.HasSuffix(a, " -yes") {
+			t.Errorf("a step without -yes: %s", a)
+		}
+	}
+}
+
+// When what the runs spent can't be read, no later step starts: -max-usd's remainder is unknown.
+func TestUnreadableSpendStops(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	// The first step leaves a record.json that doesn't read.
+	bad := filepath.Join(runDir, modeKeyless, "broken")
+	fakeChildDoing(t, scratch, "mkdir -p '"+bad+"' && printf '{not json' > '"+bad+"/record.json'", 0)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 1 {
+		t.Errorf("%d steps ran, want 1: %v", len(got), got)
+	}
+	if !b.failed {
+		t.Error("not marked failed")
+	}
+}
+
+// An interrupted sax-check starts no step and exits 1.
+func TestInterruptedStartsNoStep(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChild(t, scratch, 0)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(ctx, c, o, modeKeyless, b, io.Discard)
+	if _, err := os.Stat(filepath.Join(scratch, "args")); err == nil {
+		t.Error("a step ran after the interrupt")
+	}
+	if !b.failed {
+		t.Error("not marked failed")
+	}
+}
+
+// -max-usd 0 runs nothing paid, even with -yes: exit 3 once the report is written. A negative
+// -max-usd is a bad flag.
+func TestMaxUSDZeroRunsNothing(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChild(t, scratch, 0)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 0, yes: true}
+	b := newBuilder(c, modeKeyless)
+	if code := agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(scratch, "args")); err == nil {
+		t.Error("a step ran under -max-usd 0")
+	}
+	if !b.refused {
+		t.Error("not marked refused (exit 3)")
+	}
+	for _, v := range []string{"-1", "NaN", "+Inf"} {
+		if code := run(context.Background(), []string{"-config", examplePath, "-run-dir", t.TempDir(), "-max-usd", v}, io.Discard, io.Discard); code != 2 {
+			t.Errorf("-max-usd %s: exit %d", v, code)
+		}
+	}
+}
+
+// writeRun is a shell line that saves a run's record.json under runDir/keyless/name.
+func writeRun(runDir, name, record string) string {
+	d := filepath.Join(runDir, modeKeyless, name)
+	return "mkdir -p '" + d + "' && printf '%s' '" + record + "' > '" + d + "/record.json'"
+}
+
+// An unpriced run's spend is unknown, not $0: no later step starts.
+func TestUnpricedSpendStops(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range []string{
+		`{"schema_version":3,"case":"use/x","agent_usd":0,"agent_unpriced":"gpt-x"}`,
+		`{"schema_version":3,"case":"use/x","agent_usd":0.5,"judge_unpriced":"judge-x"}`,
+	} {
+		scratch, runDir := t.TempDir(), t.TempDir()
+		fakeChildDoing(t, scratch, writeRun(runDir, "r1", record), 0)
+		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
+		b := newBuilder(c, modeKeyless)
+		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		if got := stepArgs(t, scratch); len(got) != 1 || !b.failed {
+			t.Errorf("%s: %d steps ran, want 1 (failed %v): %v", record, len(got), b.failed, got)
+		}
+	}
+}
+
+// A step that ends abnormally (killed, crashed: not 0, 1, 2 or 3) may have left runs in flight
+// unsaved: no later step starts. One whose runs failed (exit 1) goes on to the other harness and
+// the pick study; so does one refused before it ran (exit 2: nothing spent).
+func TestAbnormalStepStops(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		do    string
+		code  int
+		steps int
+	}{{"", 2, 3}, {"kill -9 $$", 0, 1}, {"", 1, 3}} {
+		scratch, runDir := t.TempDir(), t.TempDir()
+		fakeChildDoing(t, scratch, tc.do, tc.code)
+		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
+		b := newBuilder(c, modeKeyless)
+		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		wantFailed := tc.code != 2 // a refusal is said (refused), not a failure
+		if got := stepArgs(t, scratch); len(got) != tc.steps || b.failed != wantFailed || (tc.code == 2 && !b.refused) {
+			t.Errorf("%+v: %d steps ran, want %d (failed %v, refused %v)", tc, len(got), tc.steps, b.failed, b.refused)
+		}
+	}
+}
+
+// A step skipped because -max-usd is spent is a warning and exit 3, not a silent skip.
+func TestMaxUSDReachedWarns(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChildDoing(t, scratch, writeRun(runDir, "r1", `{"schema_version":3,"case":"use/x","agent_usd":999.999}`), 0)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 1 {
+		t.Errorf("%d steps ran, want 1", len(got))
+	}
+	if !b.refused || !strings.Contains(strings.Join(b.rep.Warnings, " "), "-max-usd reached") {
+		t.Errorf("refused %v, warnings %v", b.refused, b.rep.Warnings)
+	}
+}
+
+// Runs already in a reused -run-dir don't count against this invocation's -max-usd.
+func TestReusedRunDirSpendNotCounted(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	old := filepath.Join(runDir, modeKeyless, "earlier")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "record.json"), []byte(`{"schema_version":3,"case":"use/x","agent_usd":900}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fakeChild(t, scratch, 0)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	got := stepArgs(t, scratch)
+	if len(got) != 3 {
+		t.Fatalf("%d steps ran, want 3", len(got))
+	}
+	for _, a := range got {
+		if !strings.Contains(a, "-max-usd 1000.00") {
+			t.Errorf("a step's cap counts the earlier runs: %s", a)
+		}
+	}
+}
+
+// Ctrl-C during the gate (a canceled docker call fails it) is an interruption: exit 1 with a
+// warning, not exit 0 with the gate blamed.
+func TestInterruptedGate(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	fakeChild(t, scratch, 0)
+	ctx, cancel := context.WithCancel(context.Background())
+	gateDocker = func(context.Context, string, string) (string, error) { cancel(); return "", context.Canceled }
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(ctx, c, o, modeKeyless, b, io.Discard)
+	if !b.failed || !strings.Contains(strings.Join(b.rep.Warnings, " "), "interrupted") {
+		t.Errorf("failed %v, warnings %v", b.failed, b.rep.Warnings)
+	}
+	// And during the static probe of a -static-only check.
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	cancel2()
+	if code := run(ctx2, []string{"-config", examplePath, "-run-dir", t.TempDir(), "-static-only"}, io.Discard, io.Discard); code != 1 {
+		t.Errorf("-static-only interrupted: exit %d", code)
+	}
+}

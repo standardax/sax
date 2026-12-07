@@ -1,0 +1,8 @@
+=== golden: validate -suite-dir testdata/analyze/clean
+--- exit 1
+--- stdout
+warning: golden/skipped: Limits sets no cap on spend (USD), time (Timeout), turns (Turns); zero means no cap
+determinism: no case literal with the ID "golden/pass" in testdata/analyze/clean's source (give -suite-dir the suite's package directory)
+determinism: no case literal with the ID "golden/fail" in testdata/analyze/clean's source (give -suite-dir the suite's package directory)
+determinism: no case literal with the ID "golden/skipped" in testdata/analyze/clean's source (give -suite-dir the suite's package directory)
+--- stderr

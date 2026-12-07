@@ -1,0 +1,99 @@
+# Judged assertions
+
+```go
+t.Require(sax.Judge("The final reply states the total including tax and explains any substitution it made.").Advises())
+```
+
+The rubric is plain words graded against the run's turns, its trace (actions, and what the agent said between
+them), the final reply, the workspace diff, and the final content, with line numbers, of the files the rubric names
+(a path or its end: `src/main.tsx` finds `web/src/main.tsx`) and of small changed files. Name the files a rubric is
+about, and "cite the file and line" works. `.Decides()`
+and `.Advises()` override the suite's `Verdicts` for one assertion; `sax.JudgeSamples(3)` takes a majority.
+Reports show where a judged assertion and the code assertions in the same `t.Run` group disagree.
+
+The judge is Anthropic's (`claude-opus-5-5`) unless the suite chooses: `sax.JudgeWith("openai-decisions", "")`
+(a decision-only judge: a probability, no reason; cheap), `"openai"`, `"gemini"` (these need a model) or `"jev"`
+(linked with `import _ "github.com/standardax/sax/integrations/jev"` in the suite's `main`).
+`sax.EscalateJudge("openai-decisions", "", 0.9, true)` puts a fast judge in front: its answers at least 0.9
+confident stand, the rest (and, with `true`, every failure of a deciding assertion) go to the suite's judge for a
+reasoned verdict. Each provider reads its own key variable (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `JEV_API_KEY`).
+Prefer a generative judge for a deciding assertion, whose failures people read; `sax pin -judge-provider …` records
+the choice in sax.lock.
+
+## How a judge grades
+
+`sax.Judge(rubric)` is graded by a model from the host (never through the sandbox), by default Anthropic's: `POST
+https://api.anthropic.com/v1/messages`, `x-api-key`, `anthropic-version: 2023-06-01`, model `-judge-model` (default
+`claude-opus-5-5`), key from `-judge-key-env` (default: the provider's variable, `ANTHROPIC_API_KEY` for anthropic; `sax run` and `fix` with an anthropic judge of Claude Code use `-harness-key-env`). Other providers and an
+escalating judge are in [model providers](../extend/judges.md). The key is never printed, logged or written. `sax run` and `sax judge`
+refuse a case with deciding judged assertions when the judge can't be called (`CheckAuth`: its key isn't set, or its
+secret reference can't be read), and so with a judged `Branch` or `When` condition that has a deciding assertion under
+its arm or, in a `Switch`, under any of its arms, and with a `Record.Holds(sax.Judge(...))` in Drive or Check (found
+in the suite's source, or reached on the empty record), which without the judge reads false; judging takes the command's context, so Ctrl-C cancels a judge's calls. The
+judge gets the rubric and an evidence bundle built from the record (`bundle.go`). The part every rubric shares
+(built once per record): the turns (message and reply); the run's trace, everything the agent did and said in time
+order, each labeled by kind and index in the record (`[command 0]`, `[request 9]`, `[edit 2]`, `[fetch 0]`,
+`[search 0]`, `[tool_call 1]`, `[rejected 0]`, `[email 1]`, `[person 0]`, `[narration 3]`; a request's WebSocket
+messages under it), then Grade's commands (`[graded "tests"]`, their exit, checks and output), harness traffic left
+out and World.Prepare's requests only counted (one line: "World.Prepare made N requests before the first turn"), a
+body or a narration cut to 2,000 bytes and a command's output to its first and last 1,000 bytes with the size of the
+cut between them (a build's verdict is at its end); the final reply; and the workspace changes against
+`StartWorkspace`: first every changed file (its state and line counts; binary, large and big git-ignored files named
+only), then a unified diff of the text files up to 64 KiB, in path order, as many as fit in 40 KB, naming the rest.
+It's capped at 150 KB. When the trace doesn't fit, every event keeps its label: bodies are cut from the middle,
+down to nothing, before any event is dropped, and then events go from the middle of the trace (the first 40% and
+the last 60% of the room kept), with one line naming how many of each kind were cut and their indexes. Every turn
+keeps its label, the last turn whole. Everything the run produced is indented by two spaces and a field shown in a
+label line has its line breaks escaped, so only the bundle's own lines (`# …` headers, `[kind N]` labels) start at
+the margin, which the judge's prompt says. A narration isn't shown when it repeats its turn's reply: the one with the reply's text (whitespace aside),
+or the turn's last narration when it comes after the turn's last action and the turn has a reply (a harness can
+reword its reply: agy rewrites file links). Narrations are in no `Check` set. Then each rubric adds, in
+`judgeOutcome`, a `<files>` section: the final content, with numbered lines, of the workspace files the rubric names
+and of small changed files. Its candidate names are the rubric's words with a slash or an extension (URLs left out,
+punctuation and a leading `./` or `/` trimmed), each matched against the workspace's file list as the exact path or
+the end of one (`src/main.tsx` finds `apps/web/src/main.tsx`; `/i/v0/e/` matches no file and names nothing); a name
+that many files end with shows the 3 shallowest, and git-ignored files only an exact name. Then come the text files
+the run added or changed that are at most 4,000 bytes and not git-ignored, with every rubric (after the named ones, so they're never crowded out; they serve rubrics that
+name none). Each file is
+cut by lines at 16,000 bytes, the section stops at 40,000 bytes, wrappers included, and lists what it left out (the
+first 10), binary files are named
+only, a file that can't be read says so, and no section is added when there's nothing to show. Every field is
+redacted before it's formatted or cut: with the run's redactor (the run folder's markers, `[redacted
+stripe/key]`), passed through `suite.JudgeEnv` by the run and by `sax judge` (`SavedRedactor`), so a run's bundle
+and `sax judge`'s over the saved run are the same bytes and the cache holds; then anything key-shaped is
+`[redacted]`, placeholders and substitutes kept. Without that redactor (Drive's judging), every real value the
+record knows (`newRecord`'s secrets, passed tokens included) is `[redacted]`. The judge's prompt calls the timeline the run's trace.
+The judge answers
+`{"pass": bool, "reason": string, "evidence": [string]}`; an answer that can't be read (or a failed call) is retried
+once, then the sample is undecided. `JudgeSamples(n)` grades n times: pass or fail by more than half, otherwise
+undecided. Decided samples are cached in the run folder's `judgments.json` (0600) by sha256 of (rubric, bundle
+with the rubric's files section, model, the judge's framing) for Anthropic, and of (rubric, bundle, provider/model, the
+framing) for the others, whose entries also name the provider. The framing is every provider's prompt text, so a judge
+prompt that changes makes old entries miss once rather than return a verdict made under the old prompt. The evidence
+is framed between `<evidence>` tags, and a closing tag inside it is escaped, so the run's text can't end it. `judge`
+grades only what isn't cached. The file also counts calls and tokens (`by_model` splits them when a provider other
+than Anthropic was called; `cached`, input the provider read from its cache, is priced at the cached rate):
+every call, decided or not, as it's made. An unreadable `judgments.json` is moved to
+`judgments.json.unreadable` rather than overwritten; when it can't be saved, the run's notes say so (`judge cache: …`).
+A run's notes say what the judge spent when it made calls.
+
+A record without a judge (`saxtest` without `saxtest.StubJudge`, offline validation) reports judged assertions "not
+judged": undecided, `not_judged`. A judged assertion inside a Branch arm that wasn't taken isn't graded. A `Branch` or
+`When` condition left undecided (reached, where its arm could apply) leaves unknown which requirements apply: its arm
+isn't taken, and the verdict adds an undecided requirement, "the condition is decided: when …", which decides when a
+deciding assertion sits under the arm (or any arm of its `Switch`), so the run doesn't pass, and advises otherwise.
+
+`verdict.Assertion` gains `source` (`code`, `judged`), `role` (`decides`, `advises`), `undecided`, `not_judged`,
+`reason`, `evidence` and `judge` (`model`, `samples`, `cached`). A sample has `pass`, `undecided`, `reason`,
+`evidence`, and, all optional, `provider` and `model` (every provider but Anthropic), `confidence` (a decision-only
+provider's) and `escalated`. `measure.PrintRun` and `validate -judges` show the confidence where there's no reason. Roles: an assertion's own (`Decides`, `Advises`),
+else the suite's `Verdicts(code, judged)`, else decides. `Run.Passed()` counts only applied, deciding assertions;
+an undecided deciding one makes the run not pass. `measure.PrintRun` shows each assertion's source and section (`requirement` or
+`check`), its `t.Run` group, and a judged one's reason and evidence. Where, in one `t.Run` group, a judged assertion's verdict differs from
+the code assertions' (all passing, or not), the verdict gets a note.
+
+`validate` lists judged assertions as `needs --judges:` (not findings; judged requirements are exempt from the
+empty-record rule offline), and reports a suite with judged assertions and no `Verdicts`. `validate -judges` grades
+each judged requirement and constraint on the empty record (a requirement must fail; a constraint must not be
+violated) and each `Judge`'s `Examples` (pass set must pass, fail set must fail), reporting disagreements and
+undecided gradings as findings. A Branch on a judged condition isn't validated (listed under needs).

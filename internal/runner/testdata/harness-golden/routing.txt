@@ -1,0 +1,725 @@
+== claude-code ""
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "claude-sonnet-5-5"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "gpt-6.2-sol"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "gemini-4-neon-medium"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "sonnet-5.5"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "anthropic/claude-sonnet-5-5"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "openai/gpt-6.2-sol"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "gemini/gemini-4-neon"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "openai:gpt-6.2-sol"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "openrouter/qwen/qwen3-coder-next"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "fireworks/accounts/fireworks/models/kimi-k3"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code "openai-compatible/qwen3-coder"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.statsig.com" "*.datadoghq.com"], refused true
+harness hosts (near misses world) ["api.anthropic.com" "statsig.anthropic.com" "downloads.claude.ai" "*.sentry.io" "statsig.com" "*.statsig.com" "*.datadoghq.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== claude-code fetches true true true false false false
+== claude-code state []
+left ["kept/f"]
+== codex ""
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "claude-sonnet-5-5"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "gpt-6.2-sol"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "gemini-4-neon-medium"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "sonnet-5.5"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "anthropic/claude-sonnet-5-5"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "openai/gpt-6.2-sol"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "gemini/gemini-4-neon"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "openai:gpt-6.2-sol"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "openrouter/qwen/qwen3-coder-next"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "fireworks/accounts/fireworks/models/kimi-k3"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex "openai-compatible/qwen3-coder"
+key "CODEX_API_KEY" scope ["api.openai.com/*" "chatgpt.com/backend-api/codex/*"]
+key env "CODEX_API_KEY"
+harness hosts (empty world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai/plugins/*"], refused true
+harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
+world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
+== codex fetches false false false false false false
+== codex state []
+left ["kept/f"]
+== agy ""
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "claude-sonnet-5-5"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "gpt-6.2-sol"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "gemini-4-neon-medium"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "sonnet-5.5"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "anthropic/claude-sonnet-5-5"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "openai/gpt-6.2-sol"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "gemini/gemini-4-neon"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "openai:gpt-6.2-sol"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "openrouter/qwen/qwen3-coder-next"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "fireworks/accounts/fireworks/models/kimi-k3"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy "openai-compatible/qwen3-coder"
+key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
+key env "GEMINI_API_KEY"
+harness hosts (empty world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+harness hosts (overlapping world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused true
+harness hosts (near misses world) ["generativelanguage.googleapis.com" "play.googleapis.com/log"], refused false
+world scopes refused ["generativelanguage.googleapis.com" "*.googleapis.com"]
+== agy fetches false false false false false false
+== agy state [".gemini/antigravity-cli"]
+left ["kept/f"]
+.gemini/antigravity-cli through a symlink: failed ["/.gemini/antigravity-cli"], outside kept 1
+== opencode ""
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "claude-sonnet-5-5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "gemini-4-neon-medium"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "sonnet-5.5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "anthropic/claude-sonnet-5-5"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai" "api.anthropic.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com"], refused true
+harness hosts (near misses world) ["models.opencode.ai" "api.anthropic.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== opencode "openai/gpt-6.2-sol"
+key "OPENAI_API_KEY" scope ["api.openai.com/*"]
+key env "OPENAI_API_KEY"
+harness hosts (empty world) ["models.opencode.ai" "api.openai.com"], refused false
+harness hosts (overlapping world) ["api.openai.com"], refused true
+harness hosts (near misses world) ["models.opencode.ai" "api.openai.com"], refused false
+world scopes refused ["api.openai.com" "*.openai.com"]
+== opencode "gemini/gemini-4-neon"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "openai:gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode "openrouter/qwen/qwen3-coder-next"
+key "OPENROUTER_API_KEY" scope ["openrouter.ai/api/*"]
+key env "OPENROUTER_API_KEY"
+harness hosts (empty world) ["models.opencode.ai" "openrouter.ai/api/*"], refused false
+harness hosts (overlapping world) ["openrouter.ai/api/*"], refused false
+harness hosts (near misses world) ["models.opencode.ai" "openrouter.ai/api/*"], refused false
+world scopes refused []
+== opencode "fireworks/accounts/fireworks/models/kimi-k3"
+key "FIREWORKS_API_KEY" scope ["api.fireworks.ai/inference/*"]
+key env "FIREWORKS_API_KEY"
+harness hosts (empty world) ["models.opencode.ai" "api.fireworks.ai/inference/*"], refused false
+harness hosts (overlapping world) ["api.fireworks.ai/inference/*"], refused false
+harness hosts (near misses world) ["models.opencode.ai" "api.fireworks.ai/inference/*"], refused false
+world scopes refused []
+== opencode "openai-compatible/qwen3-coder"
+key "MODEL_API_KEY" scope []
+key env "MODEL_API_KEY"
+harness hosts (empty world) ["models.opencode.ai"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["models.opencode.ai"], refused false
+world scopes refused []
+== opencode fetches false false false false false false
+== opencode state [".local/share/opencode" ".cache/opencode"]
+left ["kept/f"]
+.local/share/opencode through a symlink: failed ["/.local/share/opencode"], outside kept 1
+.cache/opencode through a symlink: failed ["/.cache/opencode"], outside kept 1
+== pi ""
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "claude-sonnet-5-5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "gemini-4-neon-medium"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "sonnet-5.5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "anthropic/claude-sonnet-5-5"
+key "ANTHROPIC_API_KEY" scope ["api.anthropic.com/*"]
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev" "api.anthropic.com"], refused false
+harness hosts (overlapping world) ["api.anthropic.com"], refused true
+harness hosts (near misses world) ["pi.dev" "api.anthropic.com"], refused false
+world scopes refused ["api.anthropic.com" "*.anthropic.com" "API.ANTHROPIC.COM" "api.anthropic.com." "api.anthropic.com:443"]
+== pi "openai/gpt-6.2-sol"
+key "OPENAI_API_KEY" scope ["api.openai.com/*"]
+key env "OPENAI_API_KEY"
+harness hosts (empty world) ["pi.dev" "api.openai.com"], refused false
+harness hosts (overlapping world) ["api.openai.com"], refused true
+harness hosts (near misses world) ["pi.dev" "api.openai.com"], refused false
+world scopes refused ["api.openai.com" "*.openai.com"]
+== pi "gemini/gemini-4-neon"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "openai:gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi "openrouter/qwen/qwen3-coder-next"
+key "OPENROUTER_API_KEY" scope ["openrouter.ai/api/*"]
+key env "OPENROUTER_API_KEY"
+harness hosts (empty world) ["pi.dev" "openrouter.ai/api/*"], refused false
+harness hosts (overlapping world) ["openrouter.ai/api/*"], refused false
+harness hosts (near misses world) ["pi.dev" "openrouter.ai/api/*"], refused false
+world scopes refused []
+== pi "fireworks/accounts/fireworks/models/kimi-k3"
+key "FIREWORKS_API_KEY" scope ["api.fireworks.ai/inference/*"]
+key env "FIREWORKS_API_KEY"
+harness hosts (empty world) ["pi.dev" "api.fireworks.ai/inference/*"], refused false
+harness hosts (overlapping world) ["api.fireworks.ai/inference/*"], refused false
+harness hosts (near misses world) ["pi.dev" "api.fireworks.ai/inference/*"], refused false
+world scopes refused []
+== pi "openai-compatible/qwen3-coder"
+key "MODEL_API_KEY" scope []
+key env "MODEL_API_KEY"
+harness hosts (empty world) ["pi.dev"], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) ["pi.dev"], refused false
+world scopes refused []
+== pi fetches false false false false false false
+== pi state []
+left ["kept/f"]
+== cursor ""
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "claude-sonnet-5-5"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "gpt-6.2-sol"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "gemini-4-neon-medium"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "sonnet-5.5"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "anthropic/claude-sonnet-5-5"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "openai/gpt-6.2-sol"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "gemini/gemini-4-neon"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "openai:gpt-6.2-sol"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "openrouter/qwen/qwen3-coder-next"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "fireworks/accounts/fireworks/models/kimi-k3"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor "openai-compatible/qwen3-coder"
+key "CURSOR_API_KEY" scope ["api2.cursor.sh/auth/exchange_user_api_key"]
+key env "CURSOR_API_KEY"
+harness hosts (empty world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+harness hosts (overlapping world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "*.statsig.com" "api2.cursor.sh/auth/exchange_user_api_key"], refused true
+harness hosts (near misses world) ["*.cursor.sh" "*.statsigcdn.com" "downloads.cursor.com" "statsig.com" "*.statsig.com" "*.sentry.io" "github.com/cursor/plugins/*" "github.com/cursor/plugins.git/*" "api2.cursor.sh/auth/exchange_user_api_key"], refused false
+world scopes refused ["api2.cursor.sh" "*.cursor.sh"]
+== cursor fetches false false false false false false
+== cursor state [".cursor/chats" ".cache/cursor-compile-cache"]
+left ["kept/f"]
+.cursor/chats through a symlink: failed ["/.cursor/chats"], outside kept 1
+.cache/cursor-compile-cache through a symlink: failed ["/.cache/cursor-compile-cache"], outside kept 1
+== chat ""
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "claude-sonnet-5-5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "gpt-6.2-sol"
+key "" scope []
+key env "OPENAI_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "gemini-4-neon-medium"
+key "" scope []
+key env "GEMINI_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "sonnet-5.5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "anthropic/claude-sonnet-5-5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "openai/gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "gemini/gemini-4-neon"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "openai:gpt-6.2-sol"
+key "" scope []
+key env "OPENAI_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "openrouter/qwen/qwen3-coder-next"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "fireworks/accounts/fireworks/models/kimi-k3"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat "openai-compatible/qwen3-coder"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== chat fetches false false false false false false
+== chat state []
+left ["kept/f"]
+== reference ""
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "claude-sonnet-5-5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "gemini-4-neon-medium"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "sonnet-5.5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "anthropic/claude-sonnet-5-5"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "openai/gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "gemini/gemini-4-neon"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "openai:gpt-6.2-sol"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "openrouter/qwen/qwen3-coder-next"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "fireworks/accounts/fireworks/models/kimi-k3"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference "openai-compatible/qwen3-coder"
+key "" scope []
+key env "ANTHROPIC_API_KEY"
+harness hosts (empty world) [], refused false
+harness hosts (overlapping world) [], refused false
+harness hosts (near misses world) [], refused false
+world scopes refused []
+== reference fetches false false false false false false
+== reference state []
+left ["kept/f"]
+== no harness: fetches false, harness hosts []
+== key vars ["ANTHROPIC_API_KEY" "CODEX_API_KEY" "GEMINI_API_KEY" "MODEL_API_KEY" "BASETEN_API_KEY" "FIREWORKS_API_KEY" "OPENAI_API_KEY" "OPENROUTER_API_KEY" "TOGETHER_API_KEY" "CURSOR_API_KEY"]
+== state vars ["CLAUDE_CONFIG_DIR" "CODEX_HOME" "OPENCODE_CONFIG" "OPENCODE_CONFIG_DIR" "PI_CODING_AGENT_DIR" "XDG_CACHE_HOME" "XDG_CONFIG_HOME" "XDG_DATA_HOME" "XDG_STATE_HOME"]
+env MY_VAR owned: ""
+env HOME_DIR owned: ""
+env ANTHROPIC_API_KEY owned: "it carries the harness's placeholder key"
+env CODEX_API_KEY owned: "it carries the harness's placeholder key"
+env GEMINI_API_KEY owned: "it carries the harness's placeholder key"
+env MODEL_API_KEY owned: "it carries the harness's placeholder key"
+env BASETEN_API_KEY owned: "it carries the harness's placeholder key"
+env FIREWORKS_API_KEY owned: "it carries the harness's placeholder key"
+env OPENAI_API_KEY owned: "it carries the harness's placeholder key"
+env OPENROUTER_API_KEY owned: "it carries the harness's placeholder key"
+env TOGETHER_API_KEY owned: "it carries the harness's placeholder key"
+env CURSOR_API_KEY owned: "it carries the harness's placeholder key"
+env CLAUDE_CONFIG_DIR owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env CODEX_HOME owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env OPENCODE_CONFIG owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env OPENCODE_CONFIG_DIR owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env PI_CODING_AGENT_DIR owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env XDG_CACHE_HOME owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env XDG_CONFIG_HOME owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env XDG_DATA_HOME owned: "it would move a harness's configuration out of the run's home, where the runner writes it"
+env XDG_STATE_HOME owned: "it would move a harness's configuration out of the run's home, where the runner writes it"

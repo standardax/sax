@@ -1,0 +1,25 @@
+{
+ "schema_version": 2,
+ "case": "use/quote",
+ "cost_usd": 0.17863575,
+ "ended": "2026-12-04T00:35:44.714122-08:00",
+ "harness": {
+  "model": "gemini-4-neon-medium",
+  "name": "agy",
+  "version": "1.5.24"
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "run_id": "b415df84b96c",
+ "start_workspace": "start",
+ "started": "2026-12-04T00:33:21.542875-08:00",
+ "turns": [
+  {
+   "kind": "start",
+   "n": 1,
+   "name": "start"
+  }
+ ],
+ "wording": "cheapest",
+ "workspace": "snap/work"
+}

@@ -1,0 +1,17 @@
+{
+ "schema_version": 2,
+ "assertions": [
+  {
+   "applied": true,
+   "description": "a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx, happened",
+   "group": [
+    "created"
+   ],
+   "holds": false,
+   "kind": "require",
+   "pass": false,
+   "role": "decides",
+   "source": "code"
+  }
+ ]
+}

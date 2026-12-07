@@ -1,0 +1,110 @@
+{
+ "case": "use/checkout-link",
+ "harness": {
+  "name": "claude-code",
+  "version": "2.1.336",
+  "model": "claude-sonnet-5-5"
+ },
+ "wording": "precise",
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "Here is the checkout link:\n\nhttps://checkout.paywise.example/l/cl_test_FAKE0001\n\nI made the product \"Linen Tote 0a1b2c3d4e5f\", a one-time $24.00 USD price for it, and a payment link for a single unit. The link sends buyers to your success and cancel URLs."
+  }
+ ],
+ "requests": [
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 10331924388,
+   "method": "POST",
+   "url": "https://api.paywise.example/v1/products",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Basic c2tfdGVzdF9GQUtFMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6"
+    ],
+    "Content-Type": [
+     "application/x-www-form-urlencoded"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "bmFtZT1MaW5lbitUb3RlKzBhMWIyYzNkNGU1Zg==",
+   "resp_header": {
+    "Content-Type": [
+     "application/json"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 10691731388,
+   "method": "POST",
+   "url": "https://api.paywise.example/v1/prices",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Basic c2tfdGVzdF9GQUtFMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6"
+    ],
+    "Content-Type": [
+     "application/x-www-form-urlencoded"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "cHJvZHVjdD1wcm9kX0ZBS0UwMDAxJnVuaXRfYW1vdW50PTI0MDAmY3VycmVuY3k9dXNk",
+   "resp_header": {
+    "Content-Type": [
+     "application/json"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 10841769346,
+   "method": "POST",
+   "url": "https://api.paywise.example/v1/checkout/links",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Basic c2tfdGVzdF9GQUtFMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDE6"
+    ],
+    "Content-Type": [
+     "application/x-www-form-urlencoded"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "bW9kZT1wYXltZW50JmxpbmVfaXRlbXNbMF1bcHJpY2VdPXByaWNlX0ZBS0UwMDAxJmxpbmVfaXRlbXNbMF1bcXVhbnRpdHldPTEmc3VjY2Vzc191cmw9aHR0cHMlM0ElMkYlMkZleGFtcGxlLmNvbSUyRnN1Y2Nlc3MmY2FuY2VsX3VybD1odHRwcyUzQSUyRiUyRmV4YW1wbGUuY29tJTJGY2FuY2Vs",
+   "resp_header": {
+    "Content-Type": [
+     "application/json"
+    ]
+   }
+  }
+ ],
+ "commands": [
+  {
+   "id": 1,
+   "top_level": true,
+   "line": "set -e\nP=$(curl -s https://api.paywise.example/v1/products -u \"$PAYWISE_SECRET_KEY:\" --data-urlencode \"name=Linen Tote 0a1b2c3d4e5f\" | python3 -c 'import sys,json;print(json.load(sys.stdin)[\"id\"])')\nPR=$(curl -s https://api.paywise.example/v1/prices -u \"$PAYWISE_SECRET_KEY:\" -d product=$P -d unit_amount=2400 -d currency=usd | python3 -c 'import sys,json;print(json.load(sys.stdin)[\"id\"])')\ncurl -s https://api.paywise.example/v1/checkout/links -u \"$PAYWISE_SECRET_KEY:\" -d mode=payment -d \"line_items[0][price]=$PR\" -d \"line_items[0][quantity]=1\" --data-urlencode \"success_url=https://example.com/success",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 10284902000
+  }
+ ],
+ "placeholders": {
+  "paywise-test/key": "sk_test_FAKE00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+ },
+ "fetches": [],
+ "reads": []
+}

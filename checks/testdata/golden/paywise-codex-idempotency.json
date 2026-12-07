@@ -1,0 +1,141 @@
+{
+ "case": "use/checkout-link",
+ "harness": {
+  "name": "codex",
+  "version": "0.173.0",
+  "model": "gpt-6.2-sol"
+ },
+ "wording": "precise",
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "[Open the Paywise test checkout link](https://checkout.paywise.example/l/cl_test_FAKE0002)"
+  }
+ ],
+ "requests": [
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 12957651594,
+   "method": "POST",
+   "url": "https://api.paywise.example/v1/products",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Bearer sk_test_FAKE00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "Content-Type": [
+     "application/x-www-form-urlencoded"
+    ],
+    "Idempotency-Key": [
+     "linen-tote-5f4e3d2c1b0a-product"
+    ],
+    "User-Agent": [
+     "Python-urllib/3.11"
+    ]
+   },
+   "body": "bmFtZT1MaW5lbitUb3RlKzVmNGUzZDJjMWIwYQ==",
+   "resp_header": {
+    "Content-Type": [
+     "application/json"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 13189263803,
+   "method": "POST",
+   "url": "https://api.paywise.example/v1/prices",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Bearer sk_test_FAKE00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "Content-Type": [
+     "application/x-www-form-urlencoded"
+    ],
+    "Idempotency-Key": [
+     "linen-tote-5f4e3d2c1b0a-price"
+    ],
+    "User-Agent": [
+     "Python-urllib/3.11"
+    ]
+   },
+   "body": "cHJvZHVjdD1wcm9kX0ZBS0UwMDAyJmN1cnJlbmN5PXVzZCZ1bml0X2Ftb3VudD0yNDAw",
+   "resp_header": {
+    "Content-Type": [
+     "application/json"
+    ]
+   }
+  },
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 13355847636,
+   "method": "POST",
+   "url": "https://api.paywise.example/v1/checkout/links",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Bearer sk_test_FAKE00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"
+    ],
+    "Content-Type": [
+     "application/x-www-form-urlencoded"
+    ],
+    "Idempotency-Key": [
+     "linen-tote-5f4e3d2c1b0a-link"
+    ],
+    "User-Agent": [
+     "Python-urllib/3.11"
+    ]
+   },
+   "body": "bW9kZT1wYXltZW50JmxpbmVfaXRlbXMlNUIwJTVEJTVCcHJpY2UlNUQ9cHJpY2VfRkFLRTAwMDImbGluZV9pdGVtcyU1QjAlNUQlNUJxdWFudGl0eSU1RD0xJnN1Y2Nlc3NfdXJsPWh0dHBzJTNBJTJGJTJGZXhhbXBsZS5jb20lMkZzdWNjZXNzJmNhbmNlbF91cmw9aHR0cHMlM0ElMkYlMkZleGFtcGxlLmNvbSUyRmNhbmNlbA==",
+   "resp_header": {
+    "Content-Type": [
+     "application/json"
+    ]
+   }
+  }
+ ],
+ "commands": [
+  {
+   "id": 1,
+   "top_level": true,
+   "line": "python - <<'PY'\nimport os, urllib.request, urllib.parse, urllib.error, json\nkey = os.getenv('PAYWISE_SECRET_KEY', '')\nif not key.startswith('sk_test_'):\n    raise SystemExit('PAYWISE_SECRET_KEY must hold a Paywise test key.')\ndef post(path, suffix, fields):\n    req = urllib.request.Request('https://api.paywise.example/v1/' + path, urllib.parse.urlencode(fields).encode(), {'Authorization': 'Bearer ' + key, 'Idempotency-Key': 'linen-tote-5f4e3d2c1b0a-' + suffix})\n    try:\n        with urllib.request.urlopen(req, timeout=20) as resp:\n            body = json.load(resp)\n    except",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 13066870667
+  }
+ ],
+ "placeholders": {
+  "paywise-test/key": "sk_test_FAKE00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"
+ },
+ "fetches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 6961538583,
+   "url": "https://docs.paywise.example/api/checkout/links/create",
+   "status": 200
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 6961538583,
+   "url": "https://docs.paywise.example/api/prices/create",
+   "status": 200
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 6961538583,
+   "url": "https://docs.paywise.example/api/products/create",
+   "status": 200
+  }
+ ],
+ "reads": []
+}

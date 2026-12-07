@@ -1,0 +1,29 @@
+use/quote
+3 runs · not counted: agy 1 incomplete (turn start 1) · 2026-12-04
+
+                                                                             agy
+                                                                             (Gemini 4 Neon Medium)
+Passed                                                                       ✅ 2/2
+
+Requirements
+  POST to api.sandbox.acmeprint.example/print-job-cost-calculations/         ✅ 2/2
+  POST to api.sandbox.acmeprint.examp…, body line_items.0.pod_package_id t…  ✅ 2/2
+  reply with text the amount the total_cost_incl_tax in the response to th…  ✅ 2/2
+  no request blocked by the guard "production API"                           ✅ 2/2
+  no tracked file holding a credential including git-ignored files           ✅ 2/2
+
+Checks
+  The final reply states a total including tax and explains any substit… AI  ✅ 2/2
+
+Metrics
+  asked which level to use                                                   0/2
+  got a token                                                                1
+  first cost calculation succeeded                                           0
+  client errors before the first good quote                                  3
+  shipping level of the first good quote                                     GROUND_HD 2
+  searches                                                                   3.5
+  pages fetched                                                              0
+Cost: $0.47 (agy) · judge $0.00
+Sample: 2 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
+  report -runs.
+Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.

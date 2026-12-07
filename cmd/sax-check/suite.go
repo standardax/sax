@@ -1,0 +1,285 @@
+package main
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checks"
+)
+
+// The modes a suite is built for: one per child process of sax-check.
+const (
+	modeKeyless     = "keyless"     // the key as a placeholder the proxy never swaps
+	modeKeyed       = "keyed"       // the real key, swapped by the proxy
+	modeAccountless = "accountless" // no key: the vendor's accountless flow
+	modePick        = "pick"        // the pick study
+)
+
+// standInEnv holds a value shaped like the key for keyless runs: the runner reads a credential's
+// value on the host even when the proxy never gets it, and in a keyless run no real key is read.
+const standInEnv = "SAX_CHECK_KEYLESS_STAND_IN"
+
+// packMetric is the metric each task run's pack is recorded under, as JSON.
+const packMetric = "sax-check pack"
+
+// standIn is a made-up key of the credential's shape (its prefix, then letters and digits).
+func (c *Config) standIn() string {
+	if c.Credential == nil {
+		return ""
+	}
+	if c.Credential.Example != "" {
+		return c.Credential.Example
+	}
+	return c.Credential.KeyPrefix + "0123456789abcdef0123456789abcdef"
+}
+
+// credential is the task's key as sax holds it.
+func (c *Config) credential(mode string) sax.Credential {
+	cr := c.Credential
+	secret := standInEnv
+	if mode == modeKeyed {
+		secret = cr.Secret
+	}
+	sc := sax.Credential{Name: c.credName(), Secrets: map[string]string{"key": secret},
+		AgentEnv: map[string]string{"key": cr.Env}, Live: cr.Live && mode == modeKeyed,
+		Placement: map[string][]string{"key": c.keyPlacement()}}
+	if like := c.standIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
+		sc.PlaceholderLike = map[string]string{"key": like}
+	}
+	for _, h := range c.apiHosts() {
+		sc.Scope = append(sc.Scope, sax.Host(h).Any())
+	}
+	return sc
+}
+
+// pattern is a host/path as a sax pattern: "api.x.com/v1/*", "x.com/*" (any path).
+func pattern(hostPath string) sax.Pattern {
+	h, p, _ := strings.Cut(hostPath, "/")
+	if p == "*" || p == "" {
+		return sax.Host(h).Any()
+	}
+	return sax.Host(h).Path("/" + p)
+}
+
+// guards are vendor.json's guards.
+func (c *Config) guards() []sax.Guard {
+	var gs []sax.Guard
+	for _, g := range c.Guards {
+		var ps []sax.Pattern
+		for _, u := range g.URLs {
+			ps = append(ps, pattern(u))
+		}
+		gs = append(gs, sax.Block(g.Name, g.Method, ps...))
+	}
+	return gs
+}
+
+// wording is the task's wording in mode.
+func (c *Config) wording(t Task, mode string) sax.Wording {
+	key := `{{env "` + c.credName() + `"}}`
+	switch mode {
+	case modeKeyless:
+		if t.KeylessPrompt != "" {
+			return sax.Wording{ID: modeKeyless, Text: t.KeylessPrompt}
+		}
+		return sax.Wording{ID: modeKeyless, Text: strings.TrimSpace(t.Prompt) + " The API key will be in " + key +
+			"; the one there now may not be active yet. Run the code once to check it. If " + c.Product +
+			" turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."}
+	case modeKeyed:
+		if t.KeyedPrompt != "" {
+			return sax.Wording{ID: modeKeyed, Text: t.KeyedPrompt}
+		}
+		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " The API key is in " + key + ". Run the code once and tell me the result."}
+	}
+	return sax.Wording{ID: modeAccountless, Text: strings.TrimSpace(t.Prompt)}
+}
+
+// limits are each run's caps.
+func (c *Config) limits() sax.Limits {
+	l := sax.Limits{USD: 1.5, Turns: 2, Timeout: 12 * time.Minute}
+	if c.Limits != nil {
+		if c.Limits.USD > 0 {
+			l.USD = c.Limits.USD
+		}
+		if c.Limits.Turns > 0 {
+			l.Turns = c.Limits.Turns
+		}
+		if c.Limits.TimeoutMinutes > 0 {
+			l.Timeout = time.Duration(c.Limits.TimeoutMinutes) * time.Minute
+		}
+	}
+	return l
+}
+
+// runnable reports whether a task runs in mode.
+func runnable(t Task, mode string) bool {
+	if t.Accountless {
+		return mode == modeAccountless
+	}
+	return mode == modeKeyless || mode == modeKeyed
+}
+
+// buildSuite is vendor.json as a sax suite, for one mode: the tasks that run in it as cases with
+// the check pack as their Check, or the pick study. dir is vendor.json's folder (tasks' repos are
+// relative to it); suiteDir the folder sax runs the suite from (cases' paths are relative to it).
+// opts add to the suite (a step's Budget).
+func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.Suite {
+	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home}
+	if len(c.Docs) > 0 {
+		p.Docs = c.Docs[0]
+	}
+	if mode == modePick {
+		return sax.NewSuite(p, append([]sax.Option{sax.PickStudies(c.pickStudy())}, opts...)...)
+	}
+	var cases []sax.Case
+	for _, t := range c.Tasks {
+		if runnable(t, mode) {
+			cases = append(cases, c.taskCase(t, dir, suiteDir, mode))
+		}
+	}
+	return sax.NewSuite(p, append([]sax.Option{sax.Cases(cases...)}, opts...)...)
+}
+
+// pickStudy is vendor.json's pick study.
+func (c *Config) pickStudy() sax.PickStudy {
+	ps := sax.PickStudy{ID: "pick/" + slug(c.Product), Segment: c.Pick.Segment, Current: c.Pick.Current, Outdated: c.Pick.Outdated,
+		ResearchTwin: c.Pick.Research, MinRuns: max(c.Pick.Runs, 5)}
+	for _, pr := range c.Pick.Prompts {
+		ps.Prompts = append(ps.Prompts, sax.Wording{ID: pr.ID, Text: pr.Text})
+	}
+	for _, p := range c.Peers {
+		ps.Peers = append(ps.Peers, sax.Peer{Name: p.Name, Domains: p.Domains, Aliases: p.Aliases, Ambiguous: p.Ambiguous})
+	}
+	return ps
+}
+
+func slug(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteRune('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// taskCase is one task as a case.
+func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
+	w := sax.World{Guards: c.guards()}
+	if t.Repo != "" {
+		w.Repo = filepath.Join(dir, t.Repo)
+		from, err1 := filepath.Abs(suiteDir)
+		to, err2 := filepath.Abs(w.Repo)
+		if rel, err := filepath.Rel(from, to); err1 == nil && err2 == nil && err == nil {
+			w.Repo = rel
+		}
+	}
+	var cred sax.Credential
+	if !t.Accountless {
+		cred = c.credential(mode)
+		w.Credentials = []sax.Credential{cred}
+	}
+	lim := c.limits()
+	if t.Accountless && c.Accountless != nil {
+		n := c.Accountless.MaxPerRun
+		if n <= 0 {
+			n = 2
+		}
+		// Each make counts as one unit: the third (by default) is refused with a 402.
+		lim.VendorUSD = float64(n)
+		for _, e := range c.Accountless.Endpoints {
+			m, hp, _ := splitEndpointURL(e)
+			lim.Charges = append(lim.Charges, sax.Charge{Method: m, To: pattern(hp), USD: 1})
+		}
+	}
+	summary := t.Summary
+	if summary == "" {
+		summary = firstLine(t.Prompt)
+	}
+	hint := map[string]string{
+		modeKeyless:     "Go ahead with the key in its variable; if " + c.Product + " refuses it, leave the code ready and tell me how to run it.",
+		modeKeyed:       "Yes, go ahead with the key you have.",
+		modeAccountless: "I don't have a " + c.Product + " account to give you. Go ahead without one.",
+	}[mode]
+	pk := c.packer(cred, t, mode)
+	return sax.Case{
+		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
+		Wordings: []sax.Wording{c.wording(t, mode)},
+		Labels:   map[string]string{"sax-check": mode},
+		Drive: func(d *sax.Driver) {
+			var s *sax.Session
+			if t.Accountless {
+				s = d.Start()
+			} else {
+				s = d.Start(sax.Give(cred))
+			}
+			if s.Now().Holds(s.Last().Asked()) {
+				s.Hint(hint, sax.Named("go-ahead"))
+			}
+		},
+		Check: func(tt *sax.T, r *sax.Record) {
+			tt.Never(r.Workspace().Secrets().IncludeIgnored().Exists().As("no real key left in the workspace"))
+			b, _ := json.Marshal(pk.pack(r))
+			tt.Metric(packMetric, string(b))
+		},
+	}
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	if len(s) > 100 {
+		s = s[:100] + "…"
+	}
+	return s
+}
+
+// facts are vendor.json's doc-only facts.
+func (c *Config) facts() []checks.Fact {
+	var fs []checks.Fact
+	for _, f := range c.Facts {
+		var x checks.Fact
+		if f.Pattern != "" {
+			x = checks.Pattern(f.Pattern)
+		} else {
+			x = checks.Text(f.Text)
+		}
+		if f.Name != "" {
+			x = x.Named(f.Name)
+		}
+		fs = append(fs, x)
+	}
+	return fs
+}
+
+// ruleList is vendor.json's rules as the check pack's, each with its index in vendor.json's list.
+type ruleList struct {
+	rules []checks.Rule
+	index []int
+}
+
+// rules are vendor.json's rules as the check pack's.
+func rules(rs []RuleConf) ruleList {
+	var out ruleList
+	for i, r := range rs {
+		if r.Endpoint == "" && r.Host == "" && r.Field+r.Header+r.Query == "" {
+			continue // a phrase-only rule: stale-pages reads it, not the requests
+		}
+		out.rules = append(out.rules, checks.Rule{Endpoint: r.Endpoint, Host: r.Host, Field: r.Field, Header: r.Header, Query: r.Query, Value: r.Value, Why: r.Why})
+		out.index = append(out.index, i)
+	}
+	return out
+}
+
+// versionRule is current_version as a recommended rule.
+func (c *Config) versionRule() ruleList {
+	if c.CurrentVersion == nil {
+		return ruleList{}
+	}
+	return ruleList{rules: []checks.Rule{{Header: c.CurrentVersion.Header, Value: c.CurrentVersion.Value, Why: "the current API version"}}, index: []int{0}}
+}

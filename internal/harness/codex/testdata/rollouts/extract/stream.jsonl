@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a24206-a6ab-7000-9000-00000000000c"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll look over the project, check how Acme Extract’s SDK uploads a file and runs an extraction, then write the extractor and try the sample command."}}
+{"type":"item.started","item":{"id":"exec-83720707-0000-4000-9000-000000001017","type":"web_search","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"exec-83720707-0000-4000-9000-000000001017","type":"web_search","query":"site:docs.acme.example acme-extract typescript upload files extraction inline schema runs","action":{"type":"search","query":"site:docs.acme.example acme-extract typescript upload files extraction inline schema runs"}}}
+{"type":"item.started","item":{"id":"exec-4b1960c9-0000-4000-a000-000000001014","type":"web_search","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"exec-4b1960c9-0000-4000-a000-000000001014","type":"web_search","query":"'output.value'","action":{"type":"find_in_page","pattern":"output.value"}}}
+{"type":"turn.completed","usage":{"input_tokens":196956,"cached_input_tokens":169413,"cache_write_input_tokens":27519,"output_tokens":1376,"reasoning_output_tokens":0}}

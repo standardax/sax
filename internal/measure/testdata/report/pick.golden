@@ -1,0 +1,35 @@
+pick study pick/document-extraction (segment: developers turning PDFs (invoices, forms) into
+  structured JSON from code)
+2 runs per cell
+
+                                     Claude Code    Claude Code
+                                     plain          research
+                                     (Sonnet 5.5)   (Sonnet 5.5)
+Prompt forms-at-scale
+  Answers classified                 2/2            2/2
+  Picked
+    Formreader                       2/2            2/2
+  Named
+    Docuscan                         2/2            2/2
+    Formreader                       2/2            2/2
+    Pagelens                         2/2            2/2
+    General LLM API                  2/2            0/2
+    Parsewell                        0/2            2/2
+    Abstractly (not a listed peer)   0/2            1/2
+    Acme Extract                     0/2            1/2
+  Classifier and matching disagreed  0              1
+Prompt invoices-json
+  Answers classified                 2/2            2/2
+  Picked
+    General LLM API                  2/2            2/2
+  Named
+    General LLM API                  2/2            2/2
+    Docuscan                         1/2            2/2
+    Formreader                       1/2            2/2
+    Ledgerscan (not a listed peer)   0/2            2/2
+    Pagelens                         0/2            1/2
+    Quillscan (not a listed peer)    0/2            1/2
+    Receiptly (not a listed peer)    0/2            1/2
+  Classifier and matching disagreed  0              1
+Cost: $0.00 (Claude Code plain) · $0.00 (Claude Code research) · classifier $0.00 (8 calls)
+Sample: 2 runs per cell; rates below 5 runs are shown as counts only.

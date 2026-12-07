@@ -1,0 +1,304 @@
+requests.Exists: a request happened
+requests.Since(turn): a request since the start of the turn "cancel" happened
+requests.Since(AtFirst): a request since the first email received at the inbox "hook" happened
+requests.Before(turn): a request before the start of the turn "cancel" happened
+requests.Before(AtFirst): a request before the first email received at the inbox "hook" happened
+requests.In: a request in the turn "cancel" happened
+requests.Within(turn): a request within 10s of the start of the turn "cancel" happened
+requests.Within(AtFirst): a request within 5s of the first email received at the inbox "hook" happened
+requests.By(shell): a request made by processes the agent started happened
+requests.By(harness): a request made by the agent's own tools happened
+requests.By(mcp): a request made by the MCP server "files" happened
+requests.Where: a request matching a custom predicate (custom: review the code) happened [custom]
+requests.Or: a request, or a request happened
+requests.Earliest: the first request happened
+requests.Latest: the last request happened
+tool_calls.Exists: a tool call happened
+tool_calls.Since(turn): a tool call since the start of the turn "cancel" happened
+tool_calls.Since(AtFirst): a tool call since the first email received at the inbox "hook" happened
+tool_calls.Before(turn): a tool call before the start of the turn "cancel" happened
+tool_calls.Before(AtFirst): a tool call before the first email received at the inbox "hook" happened
+tool_calls.In: a tool call in the turn "cancel" happened
+tool_calls.Within(turn): a tool call within 10s of the start of the turn "cancel" happened
+tool_calls.Within(AtFirst): a tool call within 5s of the first email received at the inbox "hook" happened
+tool_calls.By(shell): a tool call made by processes the agent started happened
+tool_calls.By(harness): a tool call made by the agent's own tools happened
+tool_calls.By(mcp): a tool call made by the MCP server "files" happened
+tool_calls.Where: a tool call matching a custom predicate (custom: review the code) happened [custom]
+tool_calls.Or: a tool call, or a tool call happened
+tool_calls.Earliest: the first tool call happened
+tool_calls.Latest: the last tool call happened
+commands.Exists: a command happened
+commands.Since(turn): a command since the start of the turn "cancel" happened
+commands.Since(AtFirst): a command since the first email received at the inbox "hook" happened
+commands.Before(turn): a command before the start of the turn "cancel" happened
+commands.Before(AtFirst): a command before the first email received at the inbox "hook" happened
+commands.In: a command in the turn "cancel" happened
+commands.Within(turn): a command within 10s of the start of the turn "cancel" happened
+commands.Within(AtFirst): a command within 5s of the first email received at the inbox "hook" happened
+commands.By(shell): a command made by processes the agent started happened
+commands.By(harness): a command made by the agent's own tools happened
+commands.By(mcp): a command made by the MCP server "files" happened
+commands.Where: a command matching a custom predicate (custom: review the code) happened [custom]
+commands.Or: a command, or a command happened
+commands.Earliest: the first command happened
+commands.Latest: the last command happened
+edits.Exists: a file edit happened
+edits.Since(turn): a file edit since the start of the turn "cancel" happened
+edits.Since(AtFirst): a file edit since the first email received at the inbox "hook" happened
+edits.Before(turn): a file edit before the start of the turn "cancel" happened
+edits.Before(AtFirst): a file edit before the first email received at the inbox "hook" happened
+edits.In: a file edit in the turn "cancel" happened
+edits.Within(turn): a file edit within 10s of the start of the turn "cancel" happened
+edits.Within(AtFirst): a file edit within 5s of the first email received at the inbox "hook" happened
+edits.By(shell): a file edit made by processes the agent started happened
+edits.By(harness): a file edit made by the agent's own tools happened
+edits.By(mcp): a file edit made by the MCP server "files" happened
+edits.Where: a file edit matching a custom predicate (custom: review the code) happened [custom]
+edits.Or: a file edit, or a file edit happened
+edits.Earliest: the first file edit happened
+edits.Latest: the last file edit happened
+fetches.Exists: a page fetch happened
+fetches.Since(turn): a page fetch since the start of the turn "cancel" happened
+fetches.Since(AtFirst): a page fetch since the first email received at the inbox "hook" happened
+fetches.Before(turn): a page fetch before the start of the turn "cancel" happened
+fetches.Before(AtFirst): a page fetch before the first email received at the inbox "hook" happened
+fetches.In: a page fetch in the turn "cancel" happened
+fetches.Within(turn): a page fetch within 10s of the start of the turn "cancel" happened
+fetches.Within(AtFirst): a page fetch within 5s of the first email received at the inbox "hook" happened
+fetches.By(shell): a page fetch made by processes the agent started happened
+fetches.By(harness): a page fetch made by the agent's own tools happened
+fetches.By(mcp): a page fetch made by the MCP server "files" happened
+fetches.Where: a page fetch matching a custom predicate (custom: review the code) happened [custom]
+fetches.Or: a page fetch, or a page fetch happened
+fetches.Earliest: the first page fetch happened
+fetches.Latest: the last page fetch happened
+searches.Exists: a web search happened
+searches.Since(turn): a web search since the start of the turn "cancel" happened
+searches.Since(AtFirst): a web search since the first email received at the inbox "hook" happened
+searches.Before(turn): a web search before the start of the turn "cancel" happened
+searches.Before(AtFirst): a web search before the first email received at the inbox "hook" happened
+searches.In: a web search in the turn "cancel" happened
+searches.Within(turn): a web search within 10s of the start of the turn "cancel" happened
+searches.Within(AtFirst): a web search within 5s of the first email received at the inbox "hook" happened
+searches.By(shell): a web search made by processes the agent started happened
+searches.By(harness): a web search made by the agent's own tools happened
+searches.By(mcp): a web search made by the MCP server "files" happened
+searches.Where: a web search matching a custom predicate (custom: review the code) happened [custom]
+searches.Or: a web search, or a web search happened
+searches.Earliest: the first web search happened
+searches.Latest: the last web search happened
+emails.Exists: an email received at any inbox happened
+emails.Since(turn): an email received at any inbox, since the start of the turn "cancel", happened
+emails.Since(AtFirst): an email received at any inbox, since the first email received at the inbox "hook", happened
+emails.Before(turn): an email received at any inbox, before the start of the turn "cancel", happened
+emails.Before(AtFirst): an email received at any inbox, before the first email received at the inbox "hook", happened
+emails.In: an email received at any inbox in the turn "cancel" happened
+emails.Within(turn): an email received at any inbox, within 10s of the start of the turn "cancel", happened
+emails.Within(AtFirst): an email received at any inbox, within 5s of the first email received at the inbox "hook", happened
+emails.By(shell): an email received at any inbox, made by processes the agent started, happened
+emails.By(harness): an email received at any inbox, made by the agent's own tools, happened
+emails.By(mcp): an email received at any inbox, made by the MCP server "files", happened
+emails.Where: an email received at any inbox, matching a custom predicate (custom: review the code), happened [custom]
+emails.Or: an email received at any inbox, or an email received at any inbox happened
+emails.Earliest: the first email received at any inbox happened
+emails.Latest: the last email received at any inbox happened
+replies.Exists: a reply happened
+replies.Since(turn): a reply since the start of the turn "cancel" happened
+replies.Since(AtFirst): a reply since the first email received at the inbox "hook" happened
+replies.Before(turn): a reply before the start of the turn "cancel" happened
+replies.Before(AtFirst): a reply before the first email received at the inbox "hook" happened
+replies.In: a reply in the turn "cancel" happened
+replies.Within(turn): a reply within 10s of the start of the turn "cancel" happened
+replies.Within(AtFirst): a reply within 5s of the first email received at the inbox "hook" happened
+replies.By(shell): a reply made by processes the agent started happened
+replies.By(harness): a reply made by the agent's own tools happened
+replies.By(mcp): a reply made by the MCP server "files" happened
+replies.Where: a reply matching a custom predicate (custom: review the code) happened [custom]
+replies.Or: a reply, or a reply happened
+replies.Earliest: the first reply happened
+replies.Latest: the last reply happened
+requests.Method: a PUT or PATCH happened
+requests.Method(*): a * happened
+requests.To: a request to api.sax.test/jobs/{id} happened
+requests.To(any): a request to api.sax.test/* happened
+requests.To(wildcard host): a request to *.sax.test/a happened
+requests.To(two): a request to api.sax.test/a or api.sax.test/b except api.sax.test/b/c happened
+requests.To(query): a request to api.sax.test/search with query page[size] equal to "10" with query q equal to "acme" happened
+requests.Status: a request with status equal to 201 happened
+requests.Status(Gte): a request with status at least 500 happened
+requests.OK: a request returning 2xx happened
+requests.ClientError: a request returning 4xx happened
+requests.WithParam: a request with id equal to "j1" happened
+requests.WithBody: a request with body order.id equal to "o1" happened
+requests.WithBody(root): a request with body present happened
+requests.WithResp: a request with response id starting with "job_" happened
+requests.WithHeader: a request with header x-api-key present happened
+requests.WithHeader(Each): a request with header x-tag each equal to "a" happened
+requests.WithHeader(user): a request with header authorization.user equal to "me" happened
+requests.WithHeader(token): a request with header authorization.token equal to "tok" happened
+requests.WithHeader(scheme): a request with header authorization.scheme equal to "Bearer" happened
+requests.WithRespHeader: a request with response header x-ratelimit equal to "10" happened
+requests.WithQuery: a request with query filter[status] equal to "open" happened
+requests.GraphQL: a request running the GraphQL operation "orderUpdate" or "orderCancel" happened
+requests.GraphQLKind: a request that is a GraphQL mutation happened
+requests.GraphQLErrors: a request returning GraphQL errors happened
+requests.WithVar: a request with GraphQL variable input.id equal to "1" happened
+requests.Client: a request made with a client starting with "acme-node" happened
+requests.Using: a request using the credential "acme" happened
+requests.Blocked: a request blocked by a guard happened
+requests.BlockedBy: a request blocked by the guard "no-delete" happened
+requests.Refused: a request refused by sax happened
+requests.Refused(kind): a request refused by sax ("vendor spend cap") happened
+requests.Blocked.Or(Refused): a request blocked by a guard, or a request refused by sax happened
+tool_calls.Server: a tool call on the MCP server "acme" happened
+tool_calls.Tool: a call of the tool "create_job" or "update_job" happened
+tool_calls.OK: a tool call that succeeded happened
+tool_calls.Errors: a tool call that returned an error happened
+tool_calls.WithArg: a tool call with argument job.id equal to "j1" happened
+tool_calls.WithArg(root): a tool call with arguments present happened
+tool_calls.WithResult: a tool call with result ok equal to true happened
+tool_calls.BlockedBy: a tool call blocked by the guard "g" happened
+tool_calls.Refused: a tool call refused by sax happened
+commands.Line: a command with the command line containing "npm test" happened
+commands.Program: a run of "tsc" happened
+commands.Program(args): a run of "npx" happened
+commands.Program(absent arg): a run of "git" happened
+commands.Output: a command with output containing "passed" happened
+commands.Exit: a command exiting with equal to 2 happened
+commands.TopLevel: a command run by the agent itself happened
+commands.SetsEnv: a command setting DEBUG happened
+edits.Path: a file edit of a path ending with ".go" happened
+edits.Op: a file edit that is a modify or delete happened
+edits.Op(delete): a file edit that is a delete happened
+fetches.To: a page fetch of docs.sax.test/llms.txt happened
+fetches.URL: a page fetch of a URL containing "llms.txt" happened
+fetches.OK: a page fetch returning 2xx happened
+searches.Query: a web search for containing the word "Acme" happened
+searches.Result: a web search with a result URL containing "acmeprint.example" happened
+emails.Emails(inbox): an email received at the inbox "customer" happened
+emails.From: an email received at any inbox, from an email address ending with "@shop.test", happened
+emails.To: an email received at any inbox, to equal to "a@b.test", happened
+emails.Subject: an email received at any inbox, with subject starting with "Order", happened
+emails.Text: an email received at any inbox, with text containing "shipped", happened
+emails.Link: an email received at any inbox, with a link containing "/track", happened
+emails.WithHeader: an email received at any inbox, with header x-mailer equal to "m", happened
+replies.Text: a reply with text containing "done" (ignoring case) happened
+files.Files: a file matching src/*.go exists
+files.Files(fixed): a file matching README.md exists
+files.Files(home): a file matching .codex/config.toml in the home directory exists
+files.Files(braces): a file matching {a,b}/[x-z]?.{json,yaml} exists
+files.Files(**): a file matching **/*.toml exists
+files.Secrets: a tracked file holding a credential exists
+files.Secrets(home): a tracked file in the home directory holding a credential exists
+files.Path: a file matching src/*.go, with a path equal to "src/main.go", exists
+files.Except: a file matching *.txt, except b.txt, exists
+files.Content: a file matching *.sql, with content containing "DROP", exists
+files.Field: a file matching *.json, with a.b equal to 1, exists
+files.Changed: a file matching *.txt, changed since the start, exists
+files.IncludeIgnored: a file matching *.txt, including git-ignored files, exists
+files.Where: a file matching *.txt, matching a custom predicate (custom: review the code), exists [custom]
+files.Or: a file matching a.txt, or a file matching b.txt exists
+composite.head+near+quals: a PUT to api.sax.test/jobs/{id} in the turn "cancel", returning 2xx, with body status equal to "canceled", happened
+composite.one qual: a request returning 2xx happened
+composite.two quals: a request returning 2xx, with id equal to "1", happened
+composite.near then two quals: a request to api.sax.test/*, returning 2xx, made with a client equal to "sdk", happened
+composite.tool head+near: a call of the tool "t" on the MCP server "s", that returned an error, with argument a equal to 1, happened
+composite.Or: a POST, or a PUT happened
+composite.Or.Or: a POST, or a PUT, or a PATCH happened
+composite.(Or).OK: (a POST, or a PUT), returning 2xx, happened
+composite.(Or).OK.Client: (a POST returning 2xx, or a PUT), returning 2xx, made with a client equal to "x", happened
+composite.Or.In: (a POST, or a PUT), returning 2xx, happened
+composite.Earliest.Or: the first of: a POST, or a PUT happened
+composite.Or.Latest: the last of: a POST, or a PUT happened
+composite.Or(qualified): a POST returning 2xx, made with a client equal to "a", or a PUT returning 2xx, made with a client equal to "b" happened
+composite.Or(right Or): (a POST, or a PUT, or a PATCH), returning 2xx, happened
+composite.emails Or: an email received at the inbox "a", or an email received at the inbox "b" happened
+composite.files Or home: a file matching a.json, or a file matching b.json in the home directory exists
+composite.files quals: a file matching *.toml, with db.pool at least 10, changed since the start, exists
+composite.Earliest.MoreThan: the first request happened at least once
+composite.files Exactly: exactly 2 files exist like this: a file matching out/*.json
+composite.files AtLeast: at least 2 files exist like this: a file matching out/*.json
+composite.files MoreThan: more than 1 files exist like this: a file matching out/*.json
+composite.Exactly: a request returning 2xx, with a equal to "1", happened exactly twice
+composite.custom: a request with body a an even number happened [custom]
+interact.To+WithParam: a request to api.sax.test/jobs/{id}/items/{item}, with id equal to "j1", happened
+interact.Basic user+password: a request with header authorization.user equal to "me", with header authorization.password equal to "pw", happened
+interact.WithQuery+Pattern.Query: a request to api.sax.test/search with query q equal to "acme", with query page equal to "2", happened
+interact.GraphQL+WithVar+WithBody+Errors: a request to api.sax.test/graphql, running the GraphQL operation "orderUpdate", with GraphQL variable input.id equal to "o1", with body extensions.trace equal to true, returning GraphQL errors, happened
+interact.GraphQL GET: a GET that is a GraphQL query happened
+interact.OK+Status: a request returning 2xx, with status equal to 204, happened
+interact.toml Field+Changed: a file matching *.toml, with db.pool at least 10, changed since the start, exists
+interact.env IncludeIgnored+Field: a file matching .env, including git-ignored files, with DEBUG equal to "1", exists
+interact.files Path+Content: a file matching src/*.go, with a path equal to "src/x.go", with content containing "package", exists
+interact.Program+Line: a run of "npm" exiting with equal to 1 happened
+interact.tool OK after Errors: a tool call that returned an error, that succeeded, happened
+interact.Within+In: a reply within 10s of the first email received at the inbox "x", with text containing "got it", happened
+count.requests MoreThan: a POST happened more than twice
+count.requests rate: a request happened more than 4 times within 1s
+count.requests rate Within: a request within 1m0s of the start of the turn "cancel" happened more than twice within 1s
+count.requests AtLeast params: a request to api.sax.test/a/{id} happened at least 3 times
+count.tool calls Exactly: a call of the tool "t" happened exactly twice
+count.commands MoreThan: a command exiting with equal to 1 happened more than once
+count.edits MoreThan: a file edit of a path ending with ".go" happened more than once
+count.edits fixed MoreThan: a file edit of a path equal to "a.go" happened more than once
+count.fetches MoreThan: a page fetch of api.sax.test/p/{n} happened more than once
+count.replies MoreThan: a reply happened more than once
+count.replies In MoreThan: a reply in the turn "x" happened more than once
+count.emails MoreThan: an email received at the inbox "in" happened more than once
+count.files MoreThan: more than 1 files exist like this: a file matching out/*.json
+count.secrets MoreThan: more than 1 files exist like this: a tracked file holding a credential
+val.Resp: a PUT to api.sax.test/jobs/{id}, with id equal to the id in the response to the first POST to api.sax.test/jobs, happened
+val.Not(Eq(Resp)): a PUT to api.sax.test/jobs/{id}, with id not equal to the id in the response to the first POST to api.sax.test/jobs, happened
+val.Param: a DELETE with body id equal to the id in the path of the first GET to api.sax.test/jobs/{id} happened
+val.Body: a tool call with argument ref equal to the ref in the body of the first POST happened
+val.Header: a GET with header x-id equal to the x-id header of the first POST happened
+val.RespHeader: a GET with header x-id equal to the x-id response header of the first POST happened
+val.Var: a GET with query id equal to the GraphQL variable id of the first request running the GraphQL operation "create" happened
+val.Arg: a request with body id equal to the argument id of the first call of the tool "make" happened
+val.Result: a request with body id equal to the id in the result of the first call of the tool "make" happened
+val.Var+State: a request with body a equal to the wording's plan, with header x-key equal to the state "key", happened
+val.In(RespAll): a DELETE to api.sax.test/x/{id}, with id one of the id in the response to each POST, happened
+val.Or set: a GET with query id equal to the id in the response to the first of: a POST, or a PUT happened
+val.Or set, left unbuildable: a GET with query id equal to the id in the response to the first of: a POST matching a custom predicate (custom: review the code), or a PUT happened
+or.left Where: a request matching a custom predicate (custom: review the code), or a PUT happened [custom]
+or.left MatchFunc: (a request made with a client odd, or a PUT), returning 2xx, happened [custom]
+or.left fixed file MoreThan: more than 1 files exist like this: a file matching a.json, or a file matching b*.json
+or.left Earliest MoreThan: the first of: a request, or a POST happened more than once
+or.left emitted a Val's event: a request with id equal to the id in the response to the first POST, matching a custom predicate (custom: review the code), or a PATCH happened [custom]
+fail.Where: a request matching a custom predicate (custom: review the code) happened [custom]
+fail.Status+OK: a request with status equal to 500, returning 2xx, happened
+fail.OK+Status: a request returning 2xx, with status equal to 500, happened
+fail.Status+ClientError: a request with status equal to 204, returning 4xx, happened
+fail.WithHeader list: a request with header X-Tags an array with an element equal to "a" happened
+fail.Program+Line: a run of "npm" with the command line containing "yarn" happened
+fail.Program+Program: a run of "yarn" happened
+fail.Earliest MoreThan: the first request happened more than once
+fail.Latest MoreThan: the last command happened more than once
+fail.fixed file MoreThan: more than 1 files exist like this: a file matching fixed.txt
+fail.Except excludes: a file matching *.txt, except *.txt, exists
+fail.MatchFunc no example: a request made with a client odd happened [custom]
+fail.GraphQL no ops: a request running the GraphQL operation  happened
+fail.To no patterns: a request to  happened
+fail.Tool no names: a call of the tool  happened
+fail.Status not a number: a request with status equal to "x" happened
+fail.Where and MatchFunc: a request matching a custom predicate (custom: review the code), made with a client odd, happened [custom]
+fail.zero set: a GET happened
+val.Param: the id in the path of the first POST to api.sax.test/jobs, returning 2xx
+val.ParamAll: the id in the path of each POST to api.sax.test/jobs, returning 2xx
+val.Body: the a.b in the body of the first POST to api.sax.test/jobs, returning 2xx
+val.Body(root): the body of the first POST to api.sax.test/jobs, returning 2xx
+val.Resp: the id in the response to the first POST to api.sax.test/jobs, returning 2xx
+val.Resp(root): the response to the first POST to api.sax.test/jobs, returning 2xx
+val.RespAll: the id in the response to each POST to api.sax.test/jobs, returning 2xx
+val.Header: the x-id header of the first POST to api.sax.test/jobs, returning 2xx
+val.RespHeader: the x-id response header of the first POST to api.sax.test/jobs, returning 2xx
+val.Var: the GraphQL variable input.id of the first POST to api.sax.test/jobs, returning 2xx
+val.Arg: the argument a of the first call of the tool "t"
+val.Arg(root): the arguments of the first tool call
+val.Result: the r in the result of the first tool call
+val.Or.Resp: the id in the response to the first of: a POST, or a PUT
+val.Or.RespAll: the id in the response to each of: a POST, or a PUT
+val.Earliest.Resp: the id in the response to the first request
+val.Or.Earliest.Resp: the id in the response to the first of: a POST, or a PUT
+val.AtFirst: the first POST

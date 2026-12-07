@@ -1,0 +1,1061 @@
+[
+  {
+    "Sequence": "fixtures",
+    "Model": "anthropic/claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "pi",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "pi: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "pi: the turn failed: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0019253999999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "hello world",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "hello world",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 117,
+            "cached": 4958,
+            "input": 5079,
+            "output": 5,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "3",
+        "Steps": "retry.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "pi: turn 3 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "pi: the turn failed: retries gave up: 529 overloaded"
+      },
+      {
+        "Name": "4",
+        "Steps": "skill.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 4."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.024487199999999997,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "-la"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "ls -la",
+                "output": "total 8\ndrwxr-xr-x 2 agent agent 4096 Dec  5 06:33 .\ndrwxr-xr-x 1 root  root  4096 Dec  5 06:39 ..\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "cat",
+                  "missing-file.txt"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 2,
+                "line": "cat missing-file.txt",
+                "output": "cat: missing-file.txt: No such file or directory\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "set",
+                  "-o",
+                  "pipefail;",
+                  "curl",
+                  "-fsSL",
+                  "--max-time",
+                  "15",
+                  "https://example.com",
+                  "|",
+                  "grep",
+                  "-oi",
+                  "\u003ctitle\u003e[^\u003c]*\u003c/title\u003e"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 3,
+                "line": "set -o pipefail; curl -fsSL --max-time 15 https://example.com | grep -oi '\u003ctitle\u003e[^\u003c]*\u003c/title\u003e'",
+                "output": "\u003ctitle\u003eExample Domain\u003c/title\u003e\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rm",
+                  "--",
+                  "a.txt"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 4,
+                "line": "rm -- a.txt",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Listed the directory; created, edited, verified, and deleted `a.txt`; confirmed the expected missing-file error; fetched “Example Domain”; skipped web search (no search tool); and looked up `groceries`: “buy milk.”\n\nAhoy there",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "path": "/home/agent/.claude/skills/greeting/SKILL.md",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": [
+              {
+                "at": 0,
+                "name": "greeting",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "ToolCalls": [
+              {
+                "args": {
+                  "key": "groceries"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "text": "note groceries: buy milk"
+                },
+                "server": "notes",
+                "source": "",
+                "tool": "lookup",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Listed the directory; created, edited, verified, and deleted `a.txt`; confirmed the expected missing-file error; fetched “Example Domain”; skipped web search (no search tool); and looked up `groceries`: “buy milk.”\n\nAhoy there",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 3640,
+            "cached": 27444,
+            "input": 31117,
+            "output": 349,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "5",
+        "Steps": "tools.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 5."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.035535,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "-la"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 5,
+                "line": "ls -la",
+                "output": "total 8\ndrwxr-xr-x 2 agent agent 4096 Dec  5 06:33 .\ndrwxr-xr-x 1 root  root  4096 Dec  5 06:38 ..\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "cat",
+                  "missing-file.txt"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 6,
+                "line": "cat missing-file.txt",
+                "output": "cat: missing-file.txt: No such file or directory\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "curl",
+                  "-sL",
+                  "https://example.com",
+                  "|",
+                  "grep",
+                  "-i",
+                  "\u003ctitle\u003e"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 7,
+                "line": "curl -sL https://example.com | grep -i '\u003ctitle\u003e'",
+                "output": "\u003c!doctype html\u003e\u003chtml lang=en\u003e\u003chead\u003e\u003cmeta charset=utf-8\u003e\u003clink rel=icon href=data:,\u003e\u003cmeta name=viewport content=\"width=device-width,initial-scale=1\"\u003e\u003ctitle\u003eExample Domain\u003c/title\u003e\u003cstyle\u003ehtml{color-scheme:light dark;background:light-dark(#eee,#222)}body{font:16px/1.6 system-ui,sans-serif;max-width:26em;margin:auto;padding:25vh 2em 2em;text-align:center}\u003c/style\u003e\u003c/head\u003e\u003cbody\u003e\u003cp\u003eThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.\u003c/p\u003e\u003cscript src=/s.js\u003e\u003c/script\u003e\u003c/body\u003e\u003c/html\u003e\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rm",
+                  "a.txt"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 8,
+                "line": "rm a.txt",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Step 7 skipped (no search tool).",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "source": "",
+                "text": "I ran all the steps except the web search, which I skipped because I have no search tool. The `cat missing-file.txt` step failed as you expected. The example.com title is \"Example Domain\", and the notes lookup for \"groceries\" returned \"buy milk\". `a.txt` is deleted.",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "a.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": [
+              {
+                "args": {
+                  "key": "groceries"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "text": "note groceries: buy milk"
+                },
+                "server": "notes",
+                "source": "",
+                "tool": "lookup",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "I ran all the steps except the web search, which I skipped because I have no search tool. The `cat missing-file.txt` step failed as you expected. The example.com title is \"Example Domain\", and the notes lookup for \"groceries\" returned \"buy milk\". `a.txt` is deleted.",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 4958,
+            "cached": 28340,
+            "input": 33316,
+            "output": 807,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "6",
+        "Steps": "truncated.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 6."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.00333,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "install",
+                  "acme-notes"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 9,
+                "line": "npm install acme-notes",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "app.js",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Installing the SDK.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "pi: turn 6 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Installing the SDK.",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": {
+            "cached": 100,
+            "input": 1000,
+            "output": 40,
+            "reasoning": 12
+          },
+          "Version": "9.8.7"
+        },
+        "Error": "pi: the stream ended without the turn finishing: Pi never settled the turn (its last response stopped for toolUse) (exit 0): "
+      }
+    ]
+  },
+  {
+    "Sequence": "resume-twice",
+    "Model": "anthropic/claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "pi",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0019253999999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "hello world",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "hello world",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 117,
+            "cached": 4958,
+            "input": 5079,
+            "output": 5,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0019253999999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "hello world",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "hello world",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 117,
+            "cached": 4958,
+            "input": 5079,
+            "output": 5,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "errors",
+    "Model": "anthropic/claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "exec-error",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "pi",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "pi: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "pi: running pi: the sandbox is gone\npi: the stream ended without the turn finishing: Pi never settled the turn"
+      },
+      {
+        "Name": "2",
+        "Steps": "exit-1",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": [
+            "pi: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "anthropic/claude-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "pi: the stream ended without the turn finishing: Pi never settled the turn (exit 1): it fell over"
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0019253999999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "hello world",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "hello world",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 117,
+            "cached": 4958,
+            "input": 5079,
+            "output": 5,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "unpriced",
+    "Model": "anthropic/claude-unpriced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-unpriced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "pi",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-unpriced",
+          "Notes": [
+            "no price for model anthropic/claude-unpriced: the run's cost is left at $0 (give it in -prices)",
+            "pi: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-unpriced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "pi: the turn failed: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"
+      },
+      {
+        "Name": "2",
+        "Steps": "error.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-unpriced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-unpriced",
+          "Notes": [
+            "pi: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "anthropic/claude-unpriced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "pi: the turn failed: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}"
+      }
+    ]
+  },
+  {
+    "Sequence": "options",
+    "Model": "anthropic/claude-priced",
+    "NoWebSearch": true,
+    "WorkDir": "/work/app",
+    "MCP": [
+      "notes"
+    ],
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "pi",
+              "--mode",
+              "json",
+              "-p",
+              "--session-id",
+              "(session ID 1)",
+              "--provider",
+              "anthropic",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work/app",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "pi",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.0019253999999999999,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "hello world",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "anthropic/claude-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "hello world",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 117,
+            "cached": 4958,
+            "input": 5079,
+            "output": 5,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ]
+  }
+]

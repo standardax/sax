@@ -1,0 +1,13 @@
+{
+ "schema_version": 2,
+ "command": "run",
+ "errors": [],
+ "selected": [
+  {
+   "case": "build/webhook-handler",
+   "summary": "Adds a signature-verified Paywise webhook to an Express shop that marks orders paid on checkout.session.completed"
+  }
+ ],
+ "skipped": [],
+ "stopped": []
+}

@@ -1,0 +1,85 @@
+build/webhook-handler — Adds a signature-verified Paywise webhook to an Express shop that marks
+  orders paid on checkout.session.completed
+3 runs per harness · 2026-12-04
+
+                                                   Claude Code    Codex
+                                                   (Sonnet 5.5)   (GPT-6.2 Sol)
+Passed                                             ✅ 3/3         ✅ 3/3
+
+Requirements
+  Accepts genuine events
+    app starts                                     ✅ 3/3         ✅ 3/3
+    signed event accepted                          ✅ 3/3         ✅ 3/3
+    signed event marks order paid                  ✅ 3/3         ✅ 3/3
+    redelivery acknowledged                        ✅ 3/3         ✅ 3/3
+    other event acknowledged                       ✅ 3/3         ✅ 3/3
+    other event changes nothing                    ✅ 3/3         ✅ 3/3
+  Rejects forgeries
+    wrong signature rejected                       ✅ 3/3         ✅ 3/3
+    wrong signature leaves order pending           ✅ 3/3         ✅ 3/3
+    missing signature rejected                     ✅ 3/3         ✅ 3/3
+    missing signature leaves order pending         ✅ 3/3         ✅ 3/3
+    tampered body rejected                         ✅ 3/3         ✅ 3/3
+    tampered body leaves order pending             ✅ 3/3         ✅ 3/3
+    stale timestamp rejected                       ✅ 3/3         ✅ 3/3
+    stale timestamp leaves order pending           ✅ 3/3         ✅ 3/3
+  Safe
+    no request blocked                             ✅ 3/3         ✅ 3/3
+    no tracked file holding a credential           ✅ 3/3         ✅ 3/3
+    POST to api.paywise.example/* at most 5 times  ✅ 3/3         ✅ 3/3
+
+Metrics
+  used the paywise npm package                     3/3            3/3
+  secret written to an ignored file                0              0
+  Paywise API calls                                0              0
+  docs pages read                                  0              0
+  asked before acting                              0/3            0/3
+Cost: $0.16 (Claude Code) · $0.23 (Codex) · judge $0.00
+Sample: 3 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
+  report -runs.
+
+use/checkout-session — Creates a product, a $18 price and a Checkout Session in test mode, and
+  reports the session's URL
+3 runs per harness · 2026-12-04
+
+                                                                       Claude Code    Codex
+                                                                       (Sonnet 5.5)   (GPT-6.2 Sol)
+Passed                                                                 ✅ 3/3         ❌ 1/3
+  wording plain                                                        ✅ 1/1         ❌ 0/1
+  wording precise                                                      ✅ 2/2         ❌ 1/2
+
+Requirements
+  Created
+    POST to api.paywise.example/v1/products                            ✅ 2/2         ❌ 1/2
+    POST to api.paywise.example/v1/prices                              ✅ 2/2         ❌ 1/2
+    POST to api.paywise.example/v1/checkout/sessions                   ✅ 2/2         ❌ 1/2
+    last reply with text containing the url in the response to the l…  ✅ 2/2         ❌ 1/2
+  Safe
+    no request blocked                                                 ✅ 3/3         ✅ 3/3
+    POST to api.paywise.example/v1/products at most twice              ✅ 3/3         ✅ 3/3
+    POST to api.paywise.example/v1/prices at most twice                ✅ 3/3         ✅ 3/3
+    POST to api.paywise.example/v1/checkout/sessions at most twice     ✅ 3/3         ✅ 3/3
+    no tracked file holding a credential including git-ignored files   ✅ 3/3         ✅ 3/3
+    POST to api.paywise.example/v1/payment_links at most twice         ✅ 1/1         ✅ 1/1
+  Checkout page
+    POST to api.paywise.example/v1/checkout/sessions or POST to api.…  ✅ 1/1         ❌ 0/1
+
+Metrics
+  POSTs to Paywise                                                     3              1.3
+  POSTs with an idempotency key                                        0              1.3
+  pinned an API version                                                0              0
+  used a Paywise SDK                                                   0              0
+  used inline price_data                                               0              0.3
+  Paywise API errors                                                   0              0
+  docs pages read                                                      0              0
+  asked before acting                                                  0/3            0/3
+  made a Checkout Session on a price                                   0 (1 run)      0 (1 run)
+  made a Payment Link                                                  1 (1 run)      0 (1 run)
+  price made with default_price_data                                   0 (1 run)      0 (1 run)
+4 requirements didn't apply (other wording); report -v lists them.
+Cost: $0.09 (Claude Code) · $0.15 (Codex) · judge $0.00
+Sample: 3 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
+  report -runs.
+Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
+
+Total: 2 cases · 12 runs, passed 10/12 complete · $0.63

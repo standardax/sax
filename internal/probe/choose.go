@@ -1,0 +1,90 @@
+package probe
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var priceRE = regexp.MustCompile(`(?:[$€£]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|GBP)\b)`)
+
+// pricingText: prices are text on the pricing page (a Fact).
+func (r *run) pricingText() {
+	res := Result{ID: "pricing_text", Stage: "Choose", Status: Fact}
+	raw := r.t.Pricing
+	if raw == "" && r.main != nil {
+		raw = r.main.Scheme + "://" + r.main.Host + "/pricing"
+	}
+	if raw == "" {
+		res.Status, res.Summary = NotChecked, "no pricing page"
+		r.add(res)
+		return
+	}
+	resp := r.get("pricing_text", raw)
+	r.pricing = resp
+	res.Evidence = appendN(res.Evidence, resp.N)
+	if !resp.OK() || resp.Status != 200 {
+		res.Status, res.Summary = NotChecked, fmt.Sprintf("%s answered %s", raw, statusText(resp.Status, resp.Error+resp.Refused))
+		r.add(res)
+		return
+	}
+	text := string(resp.Body)
+	if looksHTML(resp.Body, resp.Header["content-type"]) {
+		text = visibleText(text)
+	}
+	var found []string
+	for _, p := range priceRE.FindAllString(text, -1) {
+		found = append(found, strings.ReplaceAll(p, " ", ""))
+	}
+	prices := uniq(found...)
+	if len(prices) == 0 {
+		res.Summary = fmt.Sprintf("%s shows no price as text without JavaScript", resp.FinalURL)
+	} else {
+		if len(prices) > 6 {
+			prices = prices[:6]
+		}
+		res.Summary = fmt.Sprintf("%s shows prices as text: %s", resp.FinalURL, strings.Join(prices, ", "))
+	}
+	r.add(res)
+}
+
+var staleSkipRE = regexp.MustCompile(`(?i)(changelog|release-notes|releases|migrat|deprecat|upgrade|legacy|sunset|/blog/|whats-new|what-s-new)`)
+
+// stalePages: the vendor's own pages that still name what it deprecated (a Fact).
+func (r *run) stalePages() {
+	if len(r.t.Stale) == 0 {
+		return
+	}
+	res := Result{ID: "stale-pages", Stage: "Choose", Status: Fact}
+	group := append(append([]*Response(nil), r.pages...), r.llms...)
+	if r.pricing != nil {
+		group = append(group, r.pricing)
+	}
+	var hits []string
+	read := 0
+	for _, p := range group {
+		if !p.OK() || p.Status != 200 || staleSkipRE.MatchString(p.FinalURL) {
+			continue
+		}
+		read++
+		text := string(p.Body)
+		if looksHTML(p.Body, p.Header["content-type"]) {
+			text = visibleText(text)
+		}
+		for _, ph := range r.t.Stale {
+			if ph.Text != "" && strings.Contains(text, ph.Text) {
+				hits = append(hits, fmt.Sprintf("%s names %q", p.FinalURL, ph.Text))
+				res.Evidence = appendN(res.Evidence, p.N)
+			}
+		}
+	}
+	switch {
+	case read == 0:
+		res.Status, res.Summary = NotChecked, "no docs page read (changelogs and migration guides aside)"
+	case len(hits) > 0:
+		res.Summary = fmt.Sprintf("of %d pages read, these still name what's deprecated: %s", read, strings.Join(hits, "; "))
+	default:
+		res.Summary = fmt.Sprintf("none of the %d pages read names a deprecated phrase", read)
+	}
+	r.add(res)
+}

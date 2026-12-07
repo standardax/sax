@@ -1,0 +1,6 @@
+=== golden: validate -suite-dir testdata/analyze/config
+--- exit 0
+--- stdout
+warning: golden/skipped: Limits sets no cap on spend (USD), time (Timeout), turns (Turns); zero means no cap
+no findings
+--- stderr

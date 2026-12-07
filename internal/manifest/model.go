@@ -1,0 +1,267 @@
+// Package manifest is sax manifest's model of a suite (what a person approves: each case's
+// fields, Check's assertions, Drive's turns, what the manifest can't show), its JSON
+// (sax.manifest.json, the accepted snapshot), and its texts: the summary, the full text (-v) and
+// what changed since an accepted version (-diff). Package sax builds the model; this package
+// never imports sax.
+package manifest
+
+import (
+	"encoding/json"
+	"io"
+	"slices"
+
+	"github.com/standardax/sax/internal/srcscan"
+)
+
+// Wording is a case's wording, or a pick study's prompt, as the manifest shows it.
+type Wording struct {
+	ID   string
+	Text string
+}
+
+// Manifest is a suite in plain words: its cases and pick studies, and where they were read from.
+type Manifest struct {
+	Suite string `json:"suite"`
+	// SuiteRev is the suite directory's git commit ("-dirty" when its tracked files differ);
+	// AcceptedRev, the one sax.manifest.json was written at ("" when nothing was accepted).
+	SuiteRev    string   `json:"suite_rev,omitempty"`
+	AcceptedRev string   `json:"accepted_rev,omitempty"`
+	Verdicts    string   `json:"verdicts"`
+	BudgetUSD   float64  `json:"budget_usd,omitempty"`
+	Baselines   []string `json:"baselines,omitempty"`
+	Source      string   `json:"source"`
+	Lock        string   `json:"lock"`
+	Cases       []Case   `json:"cases"`
+	Picks       []Pick   `json:"picks,omitempty"`
+}
+
+// Case is one case in plain words: its fields, Check's assertions, Drive's turns and Grade's
+// commands, and what the manifest can't show.
+type Case struct {
+	ID        string            `json:"id"`
+	Summary   string            `json:"summary"`
+	Skip      string            `json:"skip,omitempty"`
+	Labels    map[string]string `json:"labels,omitempty"`
+	Tags      []string          `json:"tags,omitempty"`
+	Pages     []string          `json:"pages,omitempty"`
+	Sources   []string          `json:"sources,omitempty"`
+	Exclusive []string          `json:"exclusive,omitempty"`
+
+	World    World     `json:"world"`
+	Limits   string    `json:"limits"`
+	Wordings []Wording `json:"wordings"`
+	Verified string    `json:"verified"`
+
+	Assertions []Assertion `json:"assertions"`
+	Metrics    []string    `json:"metrics,omitempty"`
+
+	TurnsFrom string  `json:"turns_from"`
+	Turns     []Turn  `json:"turns"`
+	DriveNote string  `json:"drive_note,omitempty"`
+	Grade     []Grade `json:"grade,omitempty"`
+
+	CantShow []string `json:"cant_show"`
+
+	// Structured forms of the fields above, for the touches box and manifest -diff; derived
+	// from them, so the case's hash leaves them out (StripLocations).
+	CredentialSpecs []Cred             `json:"credential_specs,omitempty"`
+	GuardSpecs      []GuardSpec        `json:"guard_specs,omitempty"`
+	LimitSpec       *LimitSpec         `json:"limit_spec,omitempty"`
+	VerifiedBy      string             `json:"verified_by,omitempty"` // reference, accepted, unverified
+	FollowUps       []srcscan.FollowUp `json:"follow_ups,omitempty"`
+	// DriveBranches are where Drive branches (file:line), and UnreadBranches how many of the
+	// branches that send a turn FollowUps doesn't word.
+	DriveBranches  []string `json:"drive_branches,omitempty"`
+	UnreadBranches int      `json:"unread_branches,omitempty"`
+	// SourceRead is whether Drive's literal was found in the suite's source.
+	SourceRead bool `json:"source_read,omitempty"`
+
+	// Where Drive, Check, Grade, Reset and Cleanup are, for the can't-show list.
+	Where map[string]string `json:"-"`
+}
+
+// World is a case's world in plain words.
+type World struct {
+	Sandbox     string   `json:"sandbox"`
+	Repo        string   `json:"repo,omitempty"`
+	RepoGit     string   `json:"repo_git,omitempty"`
+	Skills      []string `json:"skills,omitempty"`
+	Env         []string `json:"env,omitempty"` // names only
+	SetupFiles  string   `json:"setup_files,omitempty"`
+	Prepare     []string `json:"prepare,omitempty"`
+	Services    []string `json:"services,omitempty"`
+	Credentials []string `json:"credentials,omitempty"`
+	Guards      []string `json:"guards,omitempty"`
+	MCP         []string `json:"mcp,omitempty"`
+	Inboxes     []string `json:"inboxes,omitempty"`
+	Person      string   `json:"person,omitempty"`
+	Browser     bool     `json:"browser,omitempty"`
+	Reset       string   `json:"reset,omitempty"`
+	Cleanup     string   `json:"cleanup,omitempty"`
+}
+
+// Assertion is one of Check's assertions in plain words, with its kind, source and role.
+type Assertion struct {
+	Kind   string   `json:"kind"` // require, never, keep
+	Text   string   `json:"text"`
+	Name   string   `json:"name,omitempty"` // Assertion.As
+	Source string   `json:"source"`         // code, judged
+	Role   string   `json:"role"`           // decides, advises
+	Group  []string `json:"group,omitempty"`
+	Branch []string `json:"branch,omitempty"`
+	Custom bool     `json:"custom,omitempty"`
+	Where  string   `json:"where,omitempty"`
+}
+
+// Turn is one of Drive's turns.
+type Turn struct {
+	N       int    `json:"n"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+	Reply   string `json:"reply,omitempty"` // from a reference run
+}
+
+// Grade is one of Grade's commands.
+type Grade struct {
+	Name    string   `json:"name"`
+	Command string   `json:"command"`
+	Checks  []string `json:"checks,omitempty"` // the checks it reported, from a reference run
+	Script  string   `json:"script,omitempty"` // where its source is
+}
+
+// Pick is a pick study in plain words.
+type Pick struct {
+	ID      string    `json:"id"`
+	Segment string    `json:"segment"`
+	Peers   []string  `json:"peers"`
+	Prompts []Wording `json:"prompts"`
+	Modes   []string  `json:"modes"`
+	Current []string  `json:"current,omitempty"`
+	Runs    string    `json:"runs"`
+	Cap     string    `json:"cap"`
+	// The runs and the cap as numbers, for the summary and -diff.
+	MinRuns int     `json:"min_runs,omitempty"`
+	MaxRuns int     `json:"max_runs,omitempty"`
+	MaxUSD  float64 `json:"max_usd,omitempty"`
+}
+
+// Cred is a credential in structured form: for the touches box and manifest -diff.
+type Cred struct {
+	Name  string   `json:"name"`
+	Flow  string   `json:"flow"`
+	Scope []string `json:"scope,omitempty"`
+	// AgentGets is what the agent holds: "placeholders", "real tokens" (PassTokens) or "the real
+	// secret" (Signing).
+	AgentGets string `json:"agent_gets"`
+	// Placement is, per part, where the proxy swaps its placeholder (Credential.Placement).
+	Placement map[string][]string `json:"placement,omitempty"`
+	Live      bool                `json:"live,omitempty"`
+	// Given is when Drive gives it on empty replies: "start", "turn N", or "" for never.
+	Given string `json:"given,omitempty"`
+}
+
+// GuardSpec is a guard in structured form: what it blocks (To, by Method; MCP tools on Server;
+// a GraphQL operation), the patterns it leaves out (Except) and its conditions (When).
+type GuardSpec struct {
+	Name   string   `json:"name"`
+	Method string   `json:"method,omitempty"` // "" for any
+	To     []string `json:"to,omitempty"`
+	Except []string `json:"except,omitempty"`
+	When   []string `json:"when,omitempty"`
+	Server string   `json:"server,omitempty"`
+	Tools  []string `json:"tools,omitempty"`
+}
+
+// LimitSpec is a case's limits in structured form.
+type LimitSpec struct {
+	Turns         int     `json:"turns,omitempty"`
+	USD           float64 `json:"usd,omitempty"`
+	TimeoutSec    float64 `json:"timeout_s,omitempty"`
+	VendorUSD     float64 `json:"vendor_usd,omitempty"`
+	CaseVendorUSD float64 `json:"case_vendor_usd,omitempty"`
+	// GradeVendorUSD is grading's own vendor allowance, apart from VendorUSD (0: it shares it).
+	GradeVendorUSD float64  `json:"grade_vendor_usd,omitempty"`
+	Charges        []string `json:"charges,omitempty"`
+}
+
+// StripLocations clears file positions, so a case's hash doesn't change when code moves.
+func (m *Case) StripLocations() {
+	for i := range m.Assertions {
+		m.Assertions[i].Where = ""
+		m.Assertions[i].Name = "" // a name is how the report shows it, not what it checks
+	}
+	m.Where = nil
+	m.Verified = "" // the lock's acceptance isn't part of the case
+	m.World.Reset, m.World.Cleanup = boolText(m.World.Reset != ""), boolText(m.World.Cleanup != "")
+	m.CantShow = nil
+	m.DriveNote = ""
+	for i := range m.Grade {
+		m.Grade[i].Script = ""
+	}
+	m.CredentialSpecs, m.GuardSpecs, m.LimitSpec, m.VerifiedBy = nil, nil, nil, ""
+	m.FollowUps, m.DriveBranches, m.UnreadBranches, m.SourceRead = nil, nil, 0, false
+}
+
+func boolText(b bool) string {
+	if b {
+		return "yes"
+	}
+	return ""
+}
+
+// WriteJSON writes v as indented JSON (manifest -json, and -diff -json).
+func WriteJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+// Options configures the manifest: where the suite is, and how it's printed.
+type Options struct {
+	SuiteDir string // the suite's package directory (default "."): its source, Repo and lock
+	// ReferenceRun is a saved run folder (or a validate -live run folder holding one folder per
+	// case) whose turns stand for Drive's.
+	ReferenceRun string
+	JSON         bool
+	// CasesOnly leaves out the pick studies (a manifest of one case or a selection).
+	CasesOnly bool
+	// Verbose prints the full text: every field, each check's matcher text, Drive's turns and
+	// branches with their line numbers (manifest -v).
+	Verbose bool
+	// ASCII prints [ ], | and -> in place of ☐, · and → (manifest -ascii, NO_COLOR, TERM=dumb).
+	ASCII bool
+	// Diff prints what changed since an accepted version instead of the manifest: "accepted"
+	// (the suite's sax.manifest.json, which accept writes), a file a manifest -json wrote, or a
+	// git revision whose sax.manifest.json is read.
+	Diff string
+}
+
+// Render writes m as o asks: the summary a person approves, the full text with Verbose, JSON, or
+// with Diff what changed since an accepted version (only m's cases, when CasesOnly).
+func Render(w io.Writer, m Manifest, o Options) error {
+	switch {
+	case o.Diff != "":
+		old, from, err := ReadFrom(o.SuiteDir, o.Diff)
+		if err != nil {
+			return err
+		}
+		if o.CasesOnly { // a case or a selection: compare those cases alone
+			old.Picks = nil
+			old.Cases = slices.DeleteFunc(old.Cases, func(oc Case) bool {
+				return !slices.ContainsFunc(m.Cases, func(c Case) bool { return c.ID == oc.ID })
+			})
+		}
+		if o.JSON {
+			return WriteJSON(w, Compare(old, m))
+		}
+		PrintDiff(w, Compare(old, m), m.Suite, from, o.ASCII)
+	case o.JSON:
+		return WriteJSON(w, m)
+	case o.Verbose:
+		PrintFull(w, m)
+	default:
+		PrintSummary(w, m, o.ASCII)
+	}
+	return nil
+}

@@ -1,0 +1,189 @@
+nothing (a nil matcher)
+  refs true  it can't work as written: a nil matcher matches nothing
+  refs false it can't work as written: a nil matcher matches nothing
+equal to "x"
+  compiled  {"op":"eq","value":"x"}
+  refs true  accepted
+  refs false accepted
+equal to the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+equal to the state "k"
+  compiled  {"op":"eq","value":"v.*["}
+  refs true  accepted
+  refs false it compares against the state "k", which is resolved only in a guard's conditions
+equal to the wording's k
+  compiled  {"op":"eq","value":3}
+  refs true  accepted
+  refs false it compares against the wording's k, which is resolved only in a guard's conditions
+equal to the run ID
+  compiled  {"op":"eq","value":"run-7"}
+  refs true  accepted
+  refs false it compares against the run ID, which is resolved only in a guard's conditions
+equal to the address of the inbox "k"
+  compiled  {"op":"eq","value":"k@x.test"}
+  refs true  accepted
+  refs false it compares against the address of the inbox "k", which is resolved only in a guard's conditions
+equal to an unset reference
+  refs true  it compares against an unset reference, which this build can't resolve
+  refs false it compares against an unset reference, which is resolved only in a guard's conditions
+equal to an unset reference
+  refs true  it compares against an unset reference, which this build can't resolve
+  refs false it compares against an unset reference, which is resolved only in a guard's conditions
+containing the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+containing the state "k" (ignoring case)
+  compiled  {"op":"contains_fold","value":"v.*["}
+  refs true  accepted
+  refs false it compares against the state "k", which is resolved only in a guard's conditions
+starting with "a"
+  compiled  {"op":"prefix","value":"a"}
+  refs true  accepted
+  refs false accepted
+ending with the wording's k
+  compiled  {"op":"suffix","value":3}
+  refs true  accepted
+  refs false it compares against the wording's k, which is resolved only in a guard's conditions
+equal to "a" (ignoring case)
+  compiled  {"op":"fold","value":"a"}
+  refs true  accepted
+  refs false accepted
+containing the word "a"
+  refs true  containing the word "a" isn't one the proxy evaluates
+  refs false containing the word "a" isn't one the proxy evaluates
+the same code as "a" (ignoring case and separators)
+  refs true  the same code as "a" (ignoring case and separators) isn't one the proxy evaluates
+  refs false the same code as "a" (ignoring case and separators) isn't one the proxy evaluates
+one of "a" or the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+one of "a" or the state "k"
+  compiled  {"op":"one_of","values":["a","v.*["]}
+  refs true  accepted
+  refs false it compares against the state "k", which is resolved only in a guard's conditions
+one of 
+  refs true  it can't work as written: OneOf with no values matches nothing
+  refs false it can't work as written: OneOf with no values matches nothing
+one of the values Reset listed in the state "k"
+  compiled  {"op":"one_of","values":["v.*["]}
+  refs true  accepted
+  refs false InState reads the run's state, which is resolved only in a guard's conditions
+matching the invalid pattern /(/ (error parsing regexp: missing closing ): `(`)
+  refs true  it can't work as written: the pattern /(/ doesn't compile (error parsing regexp: missing closing ): `(`), so it matches nothing
+  refs false it can't work as written: the pattern /(/ doesn't compile (error parsing regexp: missing closing ): `(`), so it matches nothing
+matching /^a$/
+  compiled  {"op":"regex","value":"^a$"}
+  refs true  accepted
+  refs false accepted
+containing the state "k"
+  compiled  {"op":"contains","value":"v.*["}
+  refs true  accepted
+  refs false it compares against the state "k", which is resolved only in a guard's conditions
+containing the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+containing an unset reference
+  refs true  it compares against an unset reference, which this build can't resolve
+  refs false it compares against an unset reference, which is resolved only in a guard's conditions
+present
+  compiled  {"op":"present"}
+  refs true  accepted
+  refs false accepted
+absent
+  compiled  {"op":"absent"}
+  refs true  accepted
+  refs false accepted
+an email address nothing (a nil matcher)
+  refs true  it can't work as written: a nil matcher matches nothing
+  refs false it can't work as written: a nil matcher matches nothing
+an email address equal to the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+only email addresses containing the word "a"
+  refs true  containing the word "a" isn't one the proxy evaluates
+  refs false containing the word "a" isn't one the proxy evaluates
+an array with an element rude
+  refs true  MatchFunc runs code, which the proxy can't
+  refs false MatchFunc runs code, which the proxy can't
+including a value not equal to the state "k"
+  compiled  {"op":"includes","of":[{"op":"not","of":[{"op":"eq","value":"v.*["}]}]}
+  refs true  accepted
+  refs false it compares against the state "k", which is resolved only in a guard's conditions
+each one of no values
+  refs true  In compares against values read from the record, which the proxy doesn't have
+  refs false In compares against values read from the record, which the proxy doesn't have
+not nothing (a nil matcher)
+  refs true  it can't work as written: a nil matcher matches nothing
+  refs false it can't work as written: a nil matcher matches nothing
+not not equal to the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+equal to "a", equal to the id in the response and rude
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the id in the response, a value read from the record, which the proxy doesn't have
+
+  refs true  it can't work as written: AllOf with no matchers matches every value
+  refs false it can't work as written: AllOf with no matchers matches every value
+either at least 1 or rude
+  refs true  at least 1 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false at least 1 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+either equal to the state "k" or equal to the id in the response
+  refs true  it compares against the id in the response, a value read from the record, which the proxy doesn't have
+  refs false it compares against the state "k", which is resolved only in a guard's conditions
+rude
+  refs true  MatchFunc runs code, which the proxy can't
+  refs false MatchFunc runs code, which the proxy can't
+one of no values
+  refs true  In compares against values read from the record, which the proxy doesn't have
+  refs false In compares against values read from the record, which the proxy doesn't have
+at least 3
+  refs true  at least 3 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false at least 3 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+a version satisfying "^1"
+  refs true  a version satisfying "^1" isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false a version satisfying "^1" isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+the amount 5 (within 0.01)
+  refs true  the amount 5 (within 0.01) isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false the amount 5 (within 0.01) isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+with a number of elements equal to 2
+  refs true  with a number of elements equal to 2 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false with a number of elements equal to 2 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+an object with a equal to 1
+  refs true  an object with a equal to 1 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false an object with a equal to 1 isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+an object with a rude
+  refs true  it holds a MatchFunc, which runs code the proxy can't
+  refs false it holds a MatchFunc, which runs code the proxy can't
+mine
+  refs true  mine isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false mine isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+a time after "2026-01-01T00:00:00Z"
+  refs true  a time after "2026-01-01T00:00:00Z" isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false a time after "2026-01-01T00:00:00Z" isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+not mine
+  refs true  mine isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+  refs false mine isn't one the proxy evaluates (it takes Eq, OneOf, InState, Contains, ContainsFold, Prefix, Suffix, Fold, Regex, Present, Absent, Address, OnlyAddresses, Has, Includes, Each, Not, AllOf and AnyOf)
+an array with an element an object with a rude
+  refs true  it holds a MatchFunc, which runs code the proxy can't
+  refs false it holds a MatchFunc, which runs code the proxy can't
+equal to the state "unset"
+  compiled  {"op":"none"}
+  refs true  accepted
+  refs false it compares against the state "unset", which is resolved only in a guard's conditions
+one of "a" or the state "unset"
+  compiled  {"op":"one_of","values":["a"]}
+  refs true  accepted
+  refs false it compares against the state "unset", which is resolved only in a guard's conditions
+one of the values Reset listed in the state "unset"
+  compiled  {"op":"one_of"}
+  refs true  accepted
+  refs false InState reads the run's state, which is resolved only in a guard's conditions
+containing the state "unset"
+  compiled  {"op":"none"}
+  refs true  accepted
+  refs false it compares against the state "unset", which is resolved only in a guard's conditions
+an email address ending with the address of the inbox "k"
+  compiled  {"op":"address","of":[{"op":"suffix","value":"k@x.test"}]}
+  refs true  accepted
+  refs false it compares against the address of the inbox "k", which is resolved only in a guard's conditions

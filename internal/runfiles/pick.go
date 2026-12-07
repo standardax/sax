@@ -1,0 +1,164 @@
+package runfiles
+
+import (
+	"encoding/json"
+)
+
+// PickJudgment is the classifier's JSON answer (Classification.Judge).
+type PickJudgment struct {
+	Picked     *string         `json:"picked"`                       // the product picked, null for none
+	Named      []NamedJudgment `json:"named"`                        // everything the answer names
+	Recommends *string         `json:"recommended_version_or_setup"` // the version or setup it recommends, null for none
+	Outdated   bool            `json:"outdated"`                     // the recommendation is outdated
+	// Currency is "current", "outdated" or "unknown" for a pick of the product, and Basis the
+	// entry of Current or Outdated it rests on; nil in classifications from before them.
+	Currency *string `json:"currency,omitempty"`
+	Basis    *string `json:"currency_basis,omitempty"` // the entry of Current or Outdated it rests on
+}
+
+// NamedJudgment is one thing the answer names: what it is (product, service, library, benchmark,
+// publication, directory, other) and how the answer names it (recommended, compared, absent). A
+// classification from before types and roles has neither, and its names count as products the
+// answer compared.
+type NamedJudgment struct {
+	Name string `json:"name"`           // the name as the answer gives it
+	Type string `json:"type,omitempty"` // product, service, library, benchmark, publication, directory or other
+	Role string `json:"role,omitempty"` // recommended, compared or absent
+}
+
+// UnmarshalJSON reads a name as an object, or as the plain string older classifications hold.
+func (n *NamedJudgment) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*n = NamedJudgment{Name: s}
+		return nil
+	}
+	type plain NamedJudgment
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*n = NamedJudgment(p)
+	return nil
+}
+
+// Classification is one pick run, saved as classification.json in its folder (the results
+// package's Classification).
+type Classification struct {
+	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
+	// 0 in a file written before version 2, which isn't read.
+	SchemaVersion int    `json:"schema_version,omitempty"`
+	Dir           string `json:"-"`
+	Study         string `json:"study"`             // the study's name
+	Segment       string `json:"segment,omitempty"` // the study's segment, if it has segments
+	Prompt        string `json:"prompt"`            // the prompt's ID
+	Harness       string `json:"harness"`           // the harness that answered
+	Model         string `json:"model,omitempty"`   // its model
+	Mode          string `json:"mode"`              // "plain", "research" or "memory"
+	Run           int    `json:"run"`               // the run's index in its cell
+	// WebSearch is the harness's own web search in an agent run: "off" (plain mode, or a harness
+	// without one), or "on" (research mode, or a harness that can't turn it off). "" in runs from
+	// before it was recorded: Codex's plain runs then searched.
+	WebSearch  string `json:"web_search,omitempty"`
+	Text       string `json:"text"`                 // the prompt as sent
+	Answer     string `json:"answer"`               // the agent's answer
+	Incomplete string `json:"incomplete,omitempty"` // no answer to classify: why
+	// Skills are the agent skills the harness loaded in the run (Claude Code's Skill tool: its
+	// bundled claude-api skill, say), each once: they can steer the pick.
+	Skills []string `json:"skills,omitempty"`
+	// CostUSD is the run's spend: the agent's (AgentUSD: its run, or the memory-baseline call) and
+	// its classifying's (JudgeUSD), priced by the classifier's model. JudgeUnpriced names a
+	// classifier model the price table lacks: its spend isn't counted.
+	CostUSD       float64        `json:"cost_usd"`
+	AgentUSD      float64        `json:"agent_usd"`                // the agent's run, or the memory-baseline call
+	JudgeUSD      float64        `json:"judge_usd"`                // the classifying
+	JudgeUnpriced string         `json:"judge_unpriced,omitempty"` // a classifier model the price table lacks
+	Unpriced      bool           `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for the model, or a turn that didn't report it)
+	Tokens        *Tokens        `json:"tokens,omitempty"`         // a memory-baseline call's tokens
+	Classified    bool           `json:"classified"`               // the classifier answered
+	Picked        string         `json:"picked,omitempty"`         // the product picked, by its listed name; "" for none
+	PickedKind    string         `json:"picked_kind,omitempty"`    // product, sibling, peer, outside
+	PickedAPI     *bool          `json:"picked_has_api,omitempty"` // whether the pick has a public API, where the study lists it
+	Named         []NamedProduct `json:"named,omitempty"`          // the products the answer names, by listed name
+	// NotProducts are names the classifier calls a library, benchmark, publication or directory
+	// (Kind is that type): never a pick or a named product. NotProductPick is the pick it gave
+	// when that was one of them; the run counts as picking nothing.
+	NotProducts    []NamedProduct `json:"not_products,omitempty"`
+	NotProductPick string         `json:"not_product_pick,omitempty"` // the pick, when it was one of NotProducts
+	// Absent are products the answer mentions only as missing or not found: not named.
+	Absent     []string `json:"absent,omitempty"`
+	Recommends string   `json:"recommended_version_or_setup,omitempty"` // the version or setup the answer recommends
+	Outdated   bool     `json:"outdated,omitempty"`                     // the classifier found the recommendation outdated
+	// Currency is the recommendation's, for a pick of the product in a study with Current or
+	// Outdated: "current", "outdated" or "unknown".
+	Currency string        `json:"currency,omitempty"`
+	Judge    *PickJudgment `json:"judge,omitempty"`   // the classifier's answer as given
+	Matched  []string      `json:"matched,omitempty"` // listed products name, alias and domain matching found
+	// Cited are the pages the answer links to (Markdown links and autolinks): matching leaves
+	// their titles and URLs out.
+	Cited      []string `json:"cited,omitempty"`
+	Disagree   []string `json:"disagreements,omitempty"` // where the classifier and matching disagree, or why it wasn't classified
+	JudgeUsage Usage    `json:"judge_usage"`             // the classifier's tokens
+}
+
+// NamedProduct is a product the answer named (Classification.Named, NotProducts).
+type NamedProduct struct {
+	Name string `json:"name"` // the product's name, as listed or as the answer gives it
+	Kind string `json:"kind"` // product, sibling, peer, outside
+}
+
+// PickOutput is pick.json.
+type PickOutput struct {
+	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
+	// 0 in a file written before version 2, which isn't read.
+	SchemaVersion int        `json:"schema_version,omitempty"`
+	Cells         []PickCell `json:"cells"`           // each study, prompt, harness and mode's runs, aggregated
+	SpentUSD      float64    `json:"cost_usd"`        // spent_usd before schema version 2
+	Notes         []string   `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
+}
+
+// PickCell aggregates the runs of one study, prompt, harness and mode.
+type PickCell struct {
+	Study      string      `json:"study"`                // the study's name
+	Segment    string      `json:"segment,omitempty"`    // the study's segment, if it has segments
+	Prompt     string      `json:"prompt"`               // the prompt's ID
+	Harness    string      `json:"harness"`              // the harness that answered
+	Mode       string      `json:"mode"`                 // "plain", "research" or "memory"
+	WebSearch  string      `json:"web_search,omitempty"` // the harness's own web search: off, on, "" unknown
+	Models     []string    `json:"models,omitempty"`     // the models the runs used
+	Runs       int         `json:"runs"`                 // the cell's runs
+	Classified int         `json:"classified"`           // runs whose answer was classified
+	NoAnswer   int         `json:"no_answer"`            // incomplete or unclassified
+	Picks      []PickShare `json:"picks"`                // share of classified answers; "(none)" for no pick
+	NoAPIPicks Proportion  `json:"no_api_picks"`         // classified answers that picked a product with no public API
+	Named      []PickShare `json:"named"`                // share of classified answers naming each product
+	Outdated   Proportion  `json:"outdated"`             // of the product's picks with a Current list
+	// CurrencyUnknown counts the product's picks whose recommendation the classifier couldn't
+	// call current or outdated against the study's lists.
+	CurrencyUnknown int         `json:"currency_unknown,omitempty"`
+	Outside         []PickShare `json:"outside,omitempty"` // named, not listed: the peers to consider
+	Disagreements   int         `json:"disagreements"`     // runs where the classifier and matching disagreed
+	// Skills are the agent skills the cell's runs loaded: for each, the runs that loaded it, of
+	// all the cell's runs.
+	Skills   []SkillShare `json:"skills,omitempty"`
+	CostUSD  float64      `json:"cost_usd"`           // the agents' and the classifier's
+	AgentUSD float64      `json:"agent_usd"`          // AgentUSD and JudgeUSD split CostUSD
+	JudgeUSD float64      `json:"judge_usd"`          // the classifier's
+	Unpriced int          `json:"unpriced,omitempty"` // runs whose agent cost is unknown (counted as $0)
+	Judge    Usage        `json:"judge"`              // the classifier's calls and tokens
+	Stopped  string       `json:"stopped,omitempty"`  // why the cell stopped (pick's output only)
+}
+
+// SkillShare is the runs of a cell that loaded a skill.
+type SkillShare struct {
+	Name string `json:"name"` // the skill's name
+	Proportion
+}
+
+// PickShare is the share of a cell's classified answers that picked (or named) a product.
+type PickShare struct {
+	Name        string `json:"name"`                    // the product's listed name; "(none)" for no pick
+	Kind        string `json:"kind"`                    // product, sibling, peer, outside, none
+	NoPublicAPI bool   `json:"no_public_api,omitempty"` // the study lists the product as having no public API
+	Proportion
+}
