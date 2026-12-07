@@ -538,11 +538,11 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		if judgePriced {
 			// The classifier's prompt as it will be sent, the study's whole catalog included, with
 			// room for an answer of PickAnswerReserve bytes (and as much again for a follow-up's reply).
-			reserve := PickAnswerReserve
+			reserve, followup := PickAnswerReserve, ""
 			if c.st.Followup && c.mode != modeMemory {
-				reserve *= 2
+				reserve, followup = 2*reserve, " " // the follow-up's block, its text in the reserve
 			}
-			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), "", ""), reserve)
+			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), "", followup), reserve)
 		}
 		j.after = func() {
 			if skip {
