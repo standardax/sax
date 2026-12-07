@@ -114,7 +114,7 @@ func everyState() LiveReport {
 		{ID: "docs/question", State: LiveAccepted, Reason: "accepted run r1, 2026-12-03"},
 		failed,
 		{ID: "use/charge", State: LiveRefused, Reason: "its credentials billing are Live (real money or real data); validate -live runs such a case only with -allow-live"},
-		{ID: "use/broken", State: LiveError, Reason: "interrupted"},
+		{ID: "use/broken", State: LiveError, Reason: "saving the run: disk full", Record: &rec.Record{Case: "use/broken", JudgeUSD: 0.01}},
 		{ID: "a/no-ref", State: LiveUnverified, Reason: "no Reference and no accepted run (sax accept)"},
 		{ID: "b/skipped", State: LiveSkip, Reason: "draft"},
 	}}
@@ -181,7 +181,8 @@ func TestLiveStates(t *testing.T) {
 		"    unverified: no Reference and no accepted run (sax accept)",
 		"    skipped: draft",
 		"Failure — use/charge (refused)\n  its credentials billing are Live",
-		"Failure — use/broken (error)\n  interrupted",
+		"Failure — use/broken (error)\n  saving the run: disk full",
+		"Cost:   $0.01 judge", // a run that couldn't be saved still spent
 		"Failure — use/failed (failed)",
 		`  POST https://api.example.com/use/failed -> 422` + "\n" + `    {"error": "bad sku"}`,
 		"  branch only                                --",

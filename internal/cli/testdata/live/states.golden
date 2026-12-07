@@ -8,7 +8,7 @@ Verified                                     ❌ 2/5     ❌ 1/2         –    
     accepted run r1, 2026-12-03
   use/failed                                 ❌ 0/1     ❌ 0/1         –             1
   use/charge                                 ❌ 0/1     –              –             –
-  use/broken                                 ❌ 0/1     –              –             –
+  use/broken                                 ❌ 0/1     –              –             0
   a/no-ref                                   –          –              –             –
     unverified: no Reference and no accepted run (sax accept)
   b/skipped                                  –          –              –             –
@@ -28,8 +28,8 @@ Failure — use/charge (refused)
     with -allow-live
 
 Failure — use/broken (error)
-  interrupted
+  saving the run: disk full
 
-Cost:   $0.00 judge · $0.00 agent
-Sample: 2 reference runs · 1 accepted run · 2 not run · 1 unverified · 1 skipped · every checklist
-        and judge reason: validate -live -v
+Cost:   $0.01 judge · $0.00 agent
+Sample: 2 reference runs · 1 accepted run · 1 refused · 1 error · 1 unverified · 1 skipped · every
+        checklist and judge reason: validate -live -v

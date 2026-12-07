@@ -630,8 +630,11 @@ func (r LiveReport) sample(g textfmt.Glyphs, verbose bool) string {
 	if n := r.count(LiveAccepted); n > 0 {
 		parts = append(parts, plural(n, "accepted run"))
 	}
-	if n := r.count(LiveRefused, LiveError); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d not run", n))
+	if n := r.count(LiveRefused); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d refused", n))
+	}
+	if n := r.count(LiveError); n > 0 {
+		parts = append(parts, plural(n, "error"))
 	}
 	if n := r.count(LiveUnverified); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d unverified", n))

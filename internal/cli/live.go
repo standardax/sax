@@ -46,7 +46,13 @@ func ValidateLiveV(ctx context.Context, w io.Writer, s *suite.Suite, o RunOption
 			todo = append(todo, c)
 		}
 	}
-	for i, c := range todo {
+	runs, run := 0, 0 // the cases whose Reference runs, for the progress lines
+	for _, c := range todo {
+		if c.Skip == "" && c.Reference != "" && (len(c.Live) == 0 || o.Live) {
+			runs++
+		}
+	}
+	for _, c := range todo {
 		lc := LiveCase{ID: c.ID}
 		switch {
 		case c.Skip != "":
@@ -75,14 +81,18 @@ func ValidateLiveV(ctx context.Context, w io.Writer, s *suite.Suite, o RunOption
 			co := o
 			co.Case, co.Reference = c.ID, true
 			co.RunDir = filepath.Join(o.RunDir, strings.ReplaceAll(c.ID, "/", "_"))
-			fmt.Fprintf(os.Stderr, "validate -live: %s (%d/%d): running its Reference\n", c.ID, i+1, len(todo))
+			run++
+			fmt.Fprintf(os.Stderr, "validate -live: %s (%d/%d): running its Reference\n", c.ID, run, runs)
 			v, r, err := RunSuiteCase(ctx, s, co)
+			// A run that started and couldn't be saved still spent: its record and the judge's
+			// usage count in the cost.
+			lc.Record = r
+			lc.Usage, _ = llm.ReadUsage(co.RunDir)
 			if err != nil {
 				lc.State, lc.Reason = LiveError, err.Error()
 				break
 			}
-			lc.Verdict, lc.Record = &v, r
-			lc.Usage, _ = llm.ReadUsage(co.RunDir)
+			lc.Verdict = &v
 			lc.State = liveRunState(lc)
 		}
 		rep.Cases = append(rep.Cases, lc)
