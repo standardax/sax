@@ -69,6 +69,15 @@ func TestSummaryShared(t *testing.T) {
 	if strings.Contains(got, "Shared by") || !strings.Contains(got, "1 case | lock claude-code 2.1.336 | accepted 1a2b3c4") {
 		t.Errorf("one case:\n%s", got)
 	}
+
+	// A lock that can't be read says so, and why.
+	m.Pinned, m.Lock = "", "sax.lock: unexpected end of JSON input"
+	b.Reset()
+	PrintSummary(&b, m, false)
+	if got := b.String(); !strings.Contains(got, "· lock unreadable ·") ||
+		!strings.Contains(got, "  Lock          unreadable: sax.lock: unexpected end of JSON input\n") {
+		t.Errorf("an unreadable lock:\n%s", got)
+	}
 	for _, r := range got {
 		if r > 127 {
 			t.Fatalf("the plain summary holds %q:\n%s", r, got)

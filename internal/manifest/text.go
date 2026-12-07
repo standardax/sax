@@ -165,10 +165,10 @@ func headMeta(m Manifest) []string {
 	switch {
 	case m.Pinned != "":
 		meta = append(meta, "lock "+m.Pinned)
-	case m.Lock == "" || strings.HasPrefix(m.Lock, "none"):
+	case lockError(m) == "":
 		meta = append(meta, "unpinned")
 	default:
-		meta = append(meta, "lock unreadable (manifest -v)")
+		meta = append(meta, "lock unreadable")
 	}
 	if m.AcceptedRev != "" {
 		meta = append(meta, "accepted "+m.AcceptedRev)
@@ -179,6 +179,14 @@ func headMeta(m Manifest) []string {
 		meta = append(meta, "sax "+rev)
 	}
 	return meta
+}
+
+// lockError is why the suite's sax.lock couldn't be read; "" when it was, or there is none.
+func lockError(m Manifest) string {
+	if m.Pinned != "" || m.Lock == "" || strings.HasPrefix(m.Lock, "none") {
+		return ""
+	}
+	return m.Lock
 }
 
 // budgetLine is the footer's budget: each case's agent spend cap, the pick studies' caps and
@@ -370,6 +378,9 @@ func printScope(w io.Writer, m Manifest, g textfmt.Glyphs) {
 	rows(w, "Services", services.lines(n))
 	rows(w, "Also", other.lines(n))
 	rows(w, "Verified", perCase(ids, verified))
+	if e := lockError(m); e != "" {
+		rows(w, "Lock", []string{"unreadable: " + e})
+	}
 	if len(live) == 0 {
 		rows(w, "Live creds", []string{"none"})
 	} else {
