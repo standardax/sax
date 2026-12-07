@@ -207,40 +207,48 @@ prints the checklist at its end, and `run` with a selection or repeats the case 
 `saxtest.Manifest(w, s, cases, saxtest.ManifestOptions{SuiteDir, ReferenceRun, JSON, CasesOnly, Verbose, ASCII, Diff})` renders
 the suite for a person to approve. By default it prints a summary (`internal/manifest/text.go`, about 100 columns):
 
-- **The first line:** the suite, its cases and pick studies, and `suite rev <commit>[-dirty]` (the suite
-  directory's git commit) with `(accepted <rev>)`, the revision `sax.manifest.json` was written at, or `(none
-  accepted)`.
-- **What running it touches:** credentials (name, flow, `→` its scope `only`, when Drive doesn't give it at the
+- **The header:** `manifest — <suite>`, then its cases and pick studies, `suite rev <commit>[-dirty]` (the suite
+  directory's git commit), `lock <harness> <version>, …` (what `sax.lock` pins) or `unpinned`, `accepted <rev>`
+  (the revision `sax.manifest.json` was written at) or `not accepted`, and `sax <rev>` (the sax that printed it).
+- **Scope & safeguards:** credentials (name, flow, `→` its scope `only`, when Drive doesn't give it at the
   start; then what the agent sees: placeholders, real tokens or the real secret), Blocked (each guard in a line:
   its name, method and patterns, `except` its exceptions, written as paths when on the blocked host, and its
   conditions), Caps per run (turns, agent spend, time, vendor spend per run and per run folder, or `no vendor
-  spend`), Vendor prices, the suite's Budget, Host code (Reset, Cleanup), MCP servers, Services, Also (inboxes,
-  person, browser), Verified (a Reference, an accepted run, or unverified) and Live (or `LIVE` with the
+  spend`), Vendor prices, Host code (Reset, Cleanup), MCP servers, Services, Also (inboxes, person, browser),
+  Verified (a Reference, an accepted run, or unverified) and `Live creds` (`none`, or `LIVE` with the
   credentials). A line every case shares is printed once; the others name their cases, and values that differ
   (caps, verified) are listed per case.
-- **Each case:** `<id> — <summary>`, SKIPPED, the starting Workspace, the Wordings in full, each after the first
-  with `differs from <first>:` its word-level diff (`"GROUND" → "the cheapest ground shipping"`, `adds "…"`,
-  `drops "…"`; at most 4 differences of 8 words a side, then `and N more`; `reworded (they share K of N words)`
-  for texts that share under half their words, or under 70% with more differences than it shows), the checks by
-  name under the report's `Requirements` (deciding) and `Checks` (advising) headings with `☐`, `t.Run` groups
-  and Branch conditions as sub-headings and `AI` after a judged one (names as the report gives them:
-  `measure.RowNames`), Metrics on one line, Follow-up turns, Grading commands and `Review by hand` (custom
-  checks, what grading scripts check beyond their checks, Reset and Cleanup).
+- **Cases:** a table, one row per case: its wordings, how many requirements and checks (`(AI)` when all are
+  judged, `(k AI)` when some are) and how many assertions hold custom code. With 2 or more cases, `Shared by all
+  N cases` (`both` for 2) lists once the requirements and checks every case has (the same name, kind, text,
+  role, `t.Run` groups, Branch conditions, source and custom code) and the metrics every case has.
+- **Each case:** `<id> — <summary>`, SKIPPED, the starting Workspace, the Wordings in full, its own checks by
+  name under the report's `Requirements` (deciding) and `Checks` (advising) headings with `☐` and `(+ N
+  shared)`, `t.Run` groups and Branch conditions as sub-headings, `(AI)` after a judged one and `(custom code)`
+  after one the manifest can't word (names as the report gives them: `measure.RowNames`), its own Metrics on
+  one line (`(+ N shared)`), Follow-up turns, Grading commands and `Review by hand` (custom checks, what grading
+  scripts check beyond their checks, Reset and Cleanup).
 - **Follow-up turns** are read from the suite's source (`internal/srcscan/followups.go`): a branch in Drive or the suite code
   it calls that sends a turn (`Say`, `Hint`, `Ask`, `Handover`) is a follow-up. A plain `if <f>(…) { s.Hint("…") }`
   (no init or else, turns with constant text) whose condition calls a suite function documented `<f> holds
   when …` (or `is true when`, `returns true when`, `reports whether`), or its negation (`unless …`), prints as
   `Follow-up turn  if <the doc's words> → hint: "<text>"`; any other is counted: `Drive has N follow-up
   branches (manifest -v)`. Branches that send no turn (a helper's loops) aren't follow-ups.
-- **Pick studies:** each study's prompts × modes, runs per cell and cap, its peers (`*` for no public API; `the
-  same as <study>` when they are), prompts and current names.
+- **Pick studies:** a table, one row per study: prompts, modes, runs per cell and cap. With 2 or more studies,
+  the peers (`*` for no public API) and current names every study has print once (`Base peers`, `Current`);
+  then each study's segment, its other peers (`Extra peers (+N)`) and current names, and its prompts.
+- **The footer:** `Budget:` (the cases' agent spend caps per run, the pick studies' caps and their total, the
+  suite's budget) and `More:` (where the rest is).
 
 `-ascii` (or `NO_COLOR`, `TERM=dumb`) prints `[ ]`, `|`, `->`, `-` and `...` for `☐`, `·`, `→`, `—` and `…`, as
-report's checklist does. `-v` prints the full text below, unchanged; `-json` the same structure as `-v`, with
-structured fields beside the text ones (`suite_rev`, `accepted_rev`; per case `credential_specs`, `guard_specs`,
-`limit_spec`, `verified_by`, `follow_ups`, `drive_branches`, `unread_branches`, `source_read`; per study
-`min_runs`, `max_runs`, `max_usd`). The case's hash leaves the structured fields out, so acceptances made before
-them stay current.
+report's checklist does. `-v` prints the full text below; each wording after the first is followed by `differs
+from <first>:` and its word-level diff (`"GROUND" → "the cheapest ground shipping"`, `adds "…"`, `drops "…"`; at
+most 4 differences of 8 words a side, then `and N more`; `reworded (they share K of N words)` for texts that
+share under half their words, or under 70% with more differences than it shows). `-json` prints the same
+structure as `-v`, with structured fields beside the text ones (`suite_rev`, `accepted_rev`; per case
+`credential_specs`, `guard_specs`, `limit_spec`, `verified_by`, `follow_ups`, `drive_branches`,
+`unread_branches`, `source_read`; per study `min_runs`, `max_runs`, `max_usd`). The case's hash leaves the
+structured fields out, so acceptances made before them stay current.
 
 **`-diff <accepted|file|rev>`** prints what changed since an accepted version (`internal/manifest/diff.go`): `accepted` is
 the suite's `sax.manifest.json`, a file is a `manifest -json` output, anything else a git revision whose

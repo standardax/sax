@@ -64,7 +64,7 @@ func buildManifest(s *Suite, cases []Case, o manifest.Options) manifest.Manifest
 	case lock == nil:
 		m.Lock = "none (sax pin writes one)"
 	default:
-		m.Lock = lockText(lock)
+		m.Lock, m.Pinned = lockText(lock), lockShort(lock)
 	}
 	for _, c := range cases {
 		var ref *rec.Record
@@ -79,6 +79,28 @@ func buildManifest(s *Suite, cases []Case, o manifest.Options) manifest.Manifest
 		}
 	}
 	return m
+}
+
+// lockShort is the lock in short, for the summary's header: each harness with the version its
+// image reports ("claude-code 2.1.336"), or the judge when it pins no harness.
+func lockShort(l *saxlock.File) string {
+	var parts []string
+	names := make([]string, 0, len(l.Harnesses))
+	for n := range l.Harnesses {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		p := n
+		if v, _, _ := strings.Cut(l.Harnesses[n].Version, " "); v != "" {
+			p += " " + v
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) == 0 {
+		return strings.TrimSpace("judge " + l.Judge.Model)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func lockText(l *saxlock.File) string {

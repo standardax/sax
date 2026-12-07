@@ -31,8 +31,11 @@ type Manifest struct {
 	Baselines   []string `json:"baselines,omitempty"`
 	Source      string   `json:"source"`
 	Lock        string   `json:"lock"`
-	Cases       []Case   `json:"cases"`
-	Picks       []Pick   `json:"picks,omitempty"`
+	// Pinned is the lock's harnesses and their versions in short, for the summary's header
+	// ("claude-code 2.1.336"); "" without a lock. Not in the JSON: Lock carries it in full.
+	Pinned string `json:"-"`
+	Cases  []Case `json:"cases"`
+	Picks  []Pick `json:"picks,omitempty"`
 }
 
 // Case is one case in plain words: its fields, Check's assertions, Drive's turns and Grade's
@@ -259,7 +262,7 @@ func Render(w io.Writer, m Manifest, o Options) error {
 	case o.JSON:
 		return WriteJSON(w, m)
 	case o.Verbose:
-		PrintFull(w, m)
+		PrintFull(w, m, o.ASCII)
 	default:
 		PrintSummary(w, m, o.ASCII)
 	}

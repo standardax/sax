@@ -29,6 +29,7 @@ case use/order
     wordings:
       precise: Create a test order for customer {{.customer}} with the Shop API (key in {{env "shop"}}) and save its ID to order.txt.
       vague: Order something for {{.customer}} from our shop's test account and keep the order number.
+        differs from precise: reworded (they share 3 of 21 words)
     verified: unverified: no Reference and no accepted run
 
   From Check's assertions (Check run on an empty record):

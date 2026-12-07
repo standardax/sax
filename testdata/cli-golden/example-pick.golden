@@ -11,19 +11,23 @@ no findings
 === pick: manifest -suite-dir examples/pick
 --- exit 0
 --- stdout
-Inkwell Print API suite | 0 cases | 1 pick study | suite rev REV (none accepted)
+manifest - Inkwell Print API
+0 cases | 1 pick study | suite rev REV | unpinned | not accepted | sax REV
 
-Pick studies
+Pick studies       Prompts   Modes                     Runs/cell   Cap
+  pick/developers  2         plain, research, memory   3-5         $25
+
   pick/developers - developers adding printed books to an app
-    2 prompts x plain, research, memory | 3-5 runs per cell | $25 cap
-    Peers     Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
-    Prompts   photo-books: I'm adding printed photo books to my app. Which print-on-demand API
-                           should I integrate? Pick one.
-              booklets:    We need to print and ship short booklets from our Node backend. Which API
-                           would you use, and why?
-    Current   Print API v2 | orders endpoint (a pick naming another version is flagged as outdated)
+    Peers (4)         Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
+    Current (2)       Print API v2 | orders endpoint
+    Prompts
+      photo-books: I'm adding printed photo books to my app. Which print-on-demand API should I
+                   integrate? Pick one.
+      booklets:    We need to print and ship short booklets from our Node backend. Which API would
+                   you use, and why?
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+Budget: pick study capped at $25
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === pick: manifest -v -suite-dir examples/pick
 --- exit 0
@@ -54,19 +58,23 @@ pick study pick/developers
 === pick: manifest -ascii -suite-dir examples/pick
 --- exit 0
 --- stdout
-Inkwell Print API suite | 0 cases | 1 pick study | suite rev REV (none accepted)
+manifest - Inkwell Print API
+0 cases | 1 pick study | suite rev REV | unpinned | not accepted | sax REV
 
-Pick studies
+Pick studies       Prompts   Modes                     Runs/cell   Cap
+  pick/developers  2         plain, research, memory   3-5         $25
+
   pick/developers - developers adding printed books to an app
-    2 prompts x plain, research, memory | 3-5 runs per cell | $25 cap
-    Peers     Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
-    Prompts   photo-books: I'm adding printed photo books to my app. Which print-on-demand API
-                           should I integrate? Pick one.
-              booklets:    We need to print and ship short booklets from our Node backend. Which API
-                           would you use, and why?
-    Current   Print API v2 | orders endpoint (a pick naming another version is flagged as outdated)
+    Peers (4)         Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
+    Current (2)       Print API v2 | orders endpoint
+    Prompts
+      photo-books: I'm adding printed photo books to my app. Which print-on-demand API should I
+                   integrate? Pick one.
+      booklets:    We need to print and ship short booklets from our Node backend. Which API would
+                   you use, and why?
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+Budget: pick study capped at $25
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === pick: manifest -json -suite-dir examples/pick
 --- exit 0

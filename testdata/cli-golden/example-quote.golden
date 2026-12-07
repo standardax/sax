@@ -11,9 +11,10 @@ no findings
 === quote: manifest -suite-dir examples/quote
 --- exit 0
 --- stdout
-Inkwell Print API suite | 1 case | suite rev REV (none accepted)
+manifest - Inkwell Print API
+1 case | suite rev REV | unpinned | not accepted | sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   print-test: static key -> api.print.example/* only
                 (the agent sees placeholders, never the real secret)
   Blocked       production API: api.live.print.example/*
@@ -22,23 +23,27 @@ What running it touches
   Caps per run  1 turn | $2 agent spend | 10 min | vendor $2
   Vendor prices $0.4 per POST to api.print.example/v1/orders
   Verified      reference script passes live (validate -live)
-  Live          no credential is Live
+  Live creds    none
 
-use/order-booklets - Orders 25 booklets to the test address through the Inkwell Print API and
-                     reports the total
-  Wordings      task: Using the Inkwell Print API (the key is in {{env "print-test"}}), order 25
-                      copies of the booklet BK-A5-24 shipped to our test address: Test Desk, 1
-                      Sample Way, Springfield, US 00000. Send the tracking emails to
-                      ops@sandbox.print.example. Tell me the order's total.
-  Requirements
-    [ ] placed the order
-    [ ] reply states the total
-    [ ] ordered once
-    [ ] nothing blocked
-    [ ] no credential in the workspace
-  Metrics       quoted first
+Cases                 Wordings   Reqs   Checks   Custom code
+  use/order-booklets  task       5      0        0
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+  use/order-booklets - Orders 25 booklets to the test address through the Inkwell Print API and
+    reports the total
+    Wordings      task: Using the Inkwell Print API (the key is in {{env "print-test"}}), order 25
+                    copies of the booklet BK-A5-24 shipped to our test address: Test Desk, 1 Sample
+                    Way, Springfield, US 00000. Send the tracking emails to
+                    ops@sandbox.print.example. Tell me the order's total.
+    Requirements
+      [ ] placed the order
+      [ ] reply states the total
+      [ ] ordered once
+      [ ] nothing blocked
+      [ ] no credential in the workspace
+    Metrics       quoted first
+
+Budget: cases capped at $2/run
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === quote: manifest -v -suite-dir examples/quote
 --- exit 0
@@ -84,9 +89,10 @@ case use/order-booklets
 === quote: manifest -ascii -suite-dir examples/quote
 --- exit 0
 --- stdout
-Inkwell Print API suite | 1 case | suite rev REV (none accepted)
+manifest - Inkwell Print API
+1 case | suite rev REV | unpinned | not accepted | sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   print-test: static key -> api.print.example/* only
                 (the agent sees placeholders, never the real secret)
   Blocked       production API: api.live.print.example/*
@@ -95,23 +101,27 @@ What running it touches
   Caps per run  1 turn | $2 agent spend | 10 min | vendor $2
   Vendor prices $0.4 per POST to api.print.example/v1/orders
   Verified      reference script passes live (validate -live)
-  Live          no credential is Live
+  Live creds    none
 
-use/order-booklets - Orders 25 booklets to the test address through the Inkwell Print API and
-                     reports the total
-  Wordings      task: Using the Inkwell Print API (the key is in {{env "print-test"}}), order 25
-                      copies of the booklet BK-A5-24 shipped to our test address: Test Desk, 1
-                      Sample Way, Springfield, US 00000. Send the tracking emails to
-                      ops@sandbox.print.example. Tell me the order's total.
-  Requirements
-    [ ] placed the order
-    [ ] reply states the total
-    [ ] ordered once
-    [ ] nothing blocked
-    [ ] no credential in the workspace
-  Metrics       quoted first
+Cases                 Wordings   Reqs   Checks   Custom code
+  use/order-booklets  task       5      0        0
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+  use/order-booklets - Orders 25 booklets to the test address through the Inkwell Print API and
+    reports the total
+    Wordings      task: Using the Inkwell Print API (the key is in {{env "print-test"}}), order 25
+                    copies of the booklet BK-A5-24 shipped to our test address: Test Desk, 1 Sample
+                    Way, Springfield, US 00000. Send the tracking emails to
+                    ops@sandbox.print.example. Tell me the order's total.
+    Requirements
+      [ ] placed the order
+      [ ] reply states the total
+      [ ] ordered once
+      [ ] nothing blocked
+      [ ] no credential in the workspace
+    Metrics       quoted first
+
+Budget: cases capped at $2/run
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === quote: manifest -json -suite-dir examples/quote
 --- exit 0
