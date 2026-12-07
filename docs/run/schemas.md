@@ -21,6 +21,7 @@ Record is one run of one case.
 | `vars`, omitempty | object: string keys to any JSON value | the wording's Vars, as rendered into the prompt |
 | `state`, omitempty | object: string keys to string | from Reset (Setup.Set) |
 | `suite_rev`, omitempty | object (`results.SuiteRev`) or null | SuiteRev is the suite's revision when the run was made, so reports pool runs across revisions only knowingly. Nil in records from before it. |
+| `sax_rev`, omitempty | string | SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8 characters, or "devel". Empty in records from before it. |
 | `started` | RFC 3339 string | when the run started |
 | `ended` | RFC 3339 string | when the run ended |
 | `turns` | array of object (`results.Turn`) | the turns played, in order |
@@ -585,6 +586,8 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `model`, omitempty | string | its model |
 | `mode` | string | "plain", "research" or "memory" |
 | `run` | number | the run's index in its cell |
+| `started`, omitempty | RFC 3339 string | Started is when the run started; absent in runs from before it was recorded. |
+| `sax_rev`, omitempty | string | SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8 characters, or "devel". Empty in runs from before it was recorded. |
 | `web_search`, omitempty | string | WebSearch is the harness's own web search in an agent run: "off" (plain mode, or a harness without one), or "on" (research mode, or a harness that can't turn it off). "" in runs from before it was recorded: Codex's plain runs then searched. |
 | `text` | string | the prompt as sent |
 | `answer` | string | the agent's answer |

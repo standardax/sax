@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // The checklist's row names. A row shows the suite's name for an assertion where it gave one
@@ -306,11 +307,11 @@ func clip(s string, n int, ell string) string {
 	w := 0
 	cut := 0
 	for i, r := range s {
-		if w+runeWidth(r) > keep {
+		if w+textfmt.RuneWidth(r) > keep {
 			cut = i
 			break
 		}
-		w += runeWidth(r)
+		w += textfmt.RuneWidth(r)
 	}
 	return strings.TrimRight(s[:cut], " ,;") + ell
 }

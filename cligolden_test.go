@@ -322,7 +322,7 @@ func maskJSON(data []byte) string {
 }
 
 // maskedKeys are JSON keys whose values change run to run.
-var maskedKeys = regexp.MustCompile(`^(run_id|started|ended|start|end|at|duration|duration_ns|elapsed|date|time|commit|took|wall|seconds|ms|created|updated|written|line|dirty)$`)
+var maskedKeys = regexp.MustCompile(`^(run_id|started|ended|start|end|at|duration|duration_ns|elapsed|date|time|commit|took|wall|seconds|ms|created|updated|written|line|dirty|sax_rev)$`)
 
 func maskValue(key string, v any) any {
 	switch x := v.(type) {
@@ -356,6 +356,8 @@ var goldenMasks = []struct {
 	{regexp.MustCompile(`\b\d{4}-\d\d-\d\d\b`), "DATE"},
 	{regexp.MustCompile(`suite rev [0-9a-f]{7,}(-dirty)?`), "suite rev REV"},
 	{regexp.MustCompile(`"suite_rev": "[0-9a-f]{7,}(-dirty)?"`), `"suite_rev": "REV"`},
+	{regexp.MustCompile(`"sax_rev": "[^"]*"`), `"sax_rev": "REV"`},
+	{regexp.MustCompile(`\bsax (devel|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`), "sax REV"},
 	{regexp.MustCompile(`\b\d+(\.\d+)?(ns|µs|ms|s)\b`), "DUR"},
 	{regexp.MustCompile(`\b[0-9a-f]{12}\b`), "RUNID"},
 	{regexp.MustCompile(`cligolden_test\.go:\d+`), "cligolden_test.go:LINE"},
