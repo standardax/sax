@@ -8,7 +8,7 @@
 # auto-updater's manifest lists (linux_<amd64|arm64>.json, the latest version only). The Makefile
 # reads the manifest for the build platform and passes both here; the build fails unless the
 # download matches the SHA-512. No install script and no updater run.
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 
 ARG AGY_VERSION=1.5.24
 ARG AGY_URL
