@@ -201,6 +201,13 @@ func newBuilder(c *Config, mode string) *builder {
 		pickN: map[string]int{}, pickProduct: map[string]int{}, pickHarness: map[string]string{}}
 }
 
+// noAgents notes that no agent ran, and why: the gate's row for check (its text) and the reason
+// every agent check is "not run".
+func (b *builder) noAgents(check, why, text string) {
+	b.skip(why)
+	b.add(Finding{Stage: checkcatalog.StageGate, Check: check, Status: stUntested, Source: checkcatalog.SourceGate, Text: text})
+}
+
 // skip notes why no agent ran (the pick study included): the agent checks are "not run" with it.
 func (b *builder) skip(why string) {
 	b.skipped = why

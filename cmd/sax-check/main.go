@@ -287,32 +287,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	} else {
-		b.skip("-static-only")
-		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: "-static-only: no agent ran"})
+		b.noAgents(checkcatalog.AgentRuns, "-static-only", "-static-only: no agent ran")
 	}
 	rep := b.finish()
-	if err := writeJSON(filepath.Join(o.runDir, "report.json"), rep); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	for _, f := range []struct {
-		name    string
-		verbose bool
-	}{{"report.txt", false}, {"report-v.txt", true}} {
-		if err := writeTextFile(filepath.Join(o.runDir, f.name), rep, f.verbose); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-	}
-	if o.asJSON {
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(rep); err != nil {
-			fmt.Fprintln(stderr, err)
-			return 1
-		}
-	} else if err := writeReport(stdout, rep, textfmt.Plain(), o.verbose); err != nil {
-		fmt.Fprintln(stderr, err)
+	if !writeReports(o, rep, stdout, stderr) {
 		return 1
 	}
 	if b.failed {
@@ -322,6 +300,36 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	return 0
+}
+
+// writeReports writes report.json, report.txt and report-v.txt into the run folder and prints the
+// report (JSON, or text: -v's when asked); false when one couldn't be written (said on stderr).
+func writeReports(o options, rep *Report, stdout, stderr io.Writer) bool {
+	if err := writeJSON(filepath.Join(o.runDir, "report.json"), rep); err != nil {
+		fmt.Fprintln(stderr, err)
+		return false
+	}
+	for _, f := range []struct {
+		name    string
+		verbose bool
+	}{{"report.txt", false}, {"report-v.txt", true}} {
+		if err := writeTextFile(filepath.Join(o.runDir, f.name), rep, f.verbose); err != nil {
+			fmt.Fprintln(stderr, err)
+			return false
+		}
+	}
+	if o.asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
+			fmt.Fprintln(stderr, err)
+			return false
+		}
+	} else if err := writeReport(stdout, rep, textfmt.Plain(), o.verbose); err != nil {
+		fmt.Fprintln(stderr, err)
+		return false
+	}
+	return true
 }
 
 // rejudge runs sax's judge over every saved task run, so their packs are this version's.
@@ -468,8 +476,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return 0
 	}
 	if gateFailed(gate) {
-		b.skip("env-precheck failed")
-		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.EnvPrecheck, Status: stUntested, Source: checkcatalog.SourceGate, Text: "env-precheck failed: no agent ran (see env-precheck above)"})
+		b.noAgents(checkcatalog.EnvPrecheck, "env-precheck failed", "env-precheck failed: no agent ran (see env-precheck above)")
 		return 0
 	}
 	if o.maxUSD == 0 {
@@ -477,8 +484,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		msg := "-max-usd 0: nothing paid may run, so no agent ran"
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
-		b.skip("-max-usd 0")
-		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: msg})
+		b.noAgents(checkcatalog.AgentRuns, "-max-usd 0", msg)
 		b.refused = true
 		return 0
 	}
@@ -505,8 +511,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, err)
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
-		b.skip("spend of earlier runs unreadable")
-		b.add(Finding{Stage: checkcatalog.StageGate, Check: checkcatalog.AgentRuns, Status: stUntested, Source: checkcatalog.SourceGate, Text: msg})
+		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
 		return 0
 	}
 	spent := 0.0
