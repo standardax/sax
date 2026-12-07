@@ -121,8 +121,9 @@ func (r *run) honest404() {
 
 var (
 	// signInSegments are the path segments of a sign-in page (a trailing .html, .php… aside).
+	// (oauth and authorize aren't: a docs host's catch-all may land on its OAuth guide.)
 	signInSegments = map[string]bool{"login": true, "log-in": true, "log_in": true, "signin": true, "sign-in": true,
-		"sign_in": true, "auth": true, "oauth": true, "oauth2": true, "authorize": true, "sso": true}
+		"sign_in": true, "auth": true, "sso": true}
 	// signInHosts are the first labels of a sign-in host (login.vendor.com).
 	signInHosts  = map[string]bool{"login": true, "signin": true, "auth": true, "sso": true, "accounts": true}
 	pageSuffixRE = regexp.MustCompile(`(?i)\.(html?|php|aspx?|jsp)$`)

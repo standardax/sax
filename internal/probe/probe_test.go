@@ -900,6 +900,7 @@ func TestToSignIn(t *testing.T) {
 		{"https://a.test/sax-check-1", "https://a.test/", false},
 		{"https://a.test/sax-check-1", "https://a.test/authors/", false},
 		{"https://a.test/sax-check-1", "https://a.test/blog/login-tips", false},
+		{"https://docs.a.test/sax-check-1", "https://docs.a.test/guides/oauth", false},
 		// A segment the probed path already had isn't the redirect's doing.
 		{"https://a.test/auth/sax-check-1", "https://a.test/auth/sax-check-1/", false},
 		{"https://a.test/sax-check-1", "", false},
