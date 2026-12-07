@@ -14,7 +14,7 @@ sax-check -config vendor.json -v               # each check's ID, every finding'
 ```
 
 The config is in [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules
-live in [checks](checks.md), AgentReady coverage in [standards](standards.md), and the method in [method](../method.md).
+live in [checks](checks.md) and AgentReady coverage in [standards](standards.md).
 
 ## What it does, in order
 

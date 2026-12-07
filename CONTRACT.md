@@ -19,7 +19,6 @@ This file held sax's formats, flags and promises in one place. Each topic now ha
 | A shared test account's other runs, kept from the agent (`SetList`, `InState`) | [docs/author/vendor-state.md](docs/author/vendor-state.md) |
 | Record fields, the check pack, multi-valued paths, `In` | [docs/author/checks.md](docs/author/checks.md) |
 | `sax-check`, `vendor.json`, the static probe and its envelope | [docs/check](docs/check/README.md), [guarantees](docs/guarantees.md#the-static-probe-sax-check) |
-| Method v0.1, counts per agent and disputing a check | [docs/method.md](docs/method.md) |
 | Grade and offline Exec | [docs/author/grading.md](docs/author/grading.md) |
 | Judged assertions and verdict roles | [docs/author/judged.md](docs/author/judged.md) |
 | References and `validate -live` | [docs/author/references.md](docs/author/references.md) |

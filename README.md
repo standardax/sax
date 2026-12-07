@@ -173,17 +173,17 @@ In a suite, `fix` tests changes (docs, API shim, SDK, CLI wrapper or skill) befo
 ## Where to read
 
 - `sax-check` and `vendor.json`: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [standards](docs/check/standards.md)
-- Method and feedback: [docs/method.md](docs/method.md)
 - Suites and fixes: [docs/author](docs/author/README.md), [docs/improve](docs/improve/README.md)
 - Running and results: [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md)
 - Extending and internals: [docs/extend](docs/extend/README.md), [docs/internals](docs/internals/README.md), [ARCHITECTURE.md](ARCHITECTURE.md)
 - Examples: [`notes`](examples/notes/suite.go), [`quote`](examples/quote/suite.go), [`integration`](examples/integration/suite.go), [`pick`](examples/pick/suite.go), [`fix`](examples/fix/suite.go), [`persona`](examples/persona/suite.go), [`ci`](examples/ci/README.md) · API: `go doc github.com/standardax/sax`
 
-## The method
+## Standards and checks
 
-[Method v0.1](docs/method.md) covers how checks work, how `sax.lock` sets shared agent defaults, and how to report a
-misfiring check ([disputing a check](docs/method.md#disputing-a-check)). AgentReady 2.0.1 coverage is in
-[docs/check/standards.md](docs/check/standards.md).
+Specs like AgentReady define what to publish. Standard AX runs coding agents and checks what happens. Check rules live
+in [docs/check/checks.md](docs/check/checks.md), AgentReady 2.0.1 coverage in
+[docs/check/standards.md](docs/check/standards.md), and shared agent defaults in `sax.lock`
+([docs/run/lock.md](docs/run/lock.md)).
 
 ## Contributing, security and license
 
