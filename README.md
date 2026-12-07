@@ -142,7 +142,7 @@ Never print, echo or write a key, and never ask me to paste one into this chat: 
 | Getting findings from a `vendor.json` (`sax-check`) | [docs/check](docs/check/README.md) |
 | Running a suite and reading results | [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md) |
 | Adding a harness, sandbox backend, judge, secret source, store or inbox | [docs/extend](docs/extend/README.md) |
-| Maintaining sax | [docs/internals](docs/internals/README.md) and [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Maintaining sax | [docs/internals](docs/internals/README.md) and [docs/architecture.md](docs/architecture.md) |
 
 Examples, validated by `go test ./...`: [`notes`](examples/notes/suite.go) (smallest),
 [`quote`](examples/quote/suite.go) (guards, caps), [`integration`](examples/integration/suite.go) (a codebase;
@@ -153,7 +153,7 @@ grading scripts report with `sax-grade`), [`pick`](examples/pick/suite.go), [`fi
 
 ## Contributing, security, license
 
-Development: [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities as [SECURITY.md](SECURITY.md) says, never
+Development: [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities as [SECURITY.md](.github/SECURITY.md) says, never
 in a public issue.
 
 Licensed under the [Apache License 2.0](LICENSE); third-party notices are in [NOTICE](NOTICE).

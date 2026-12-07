@@ -27,15 +27,15 @@ unlinked one provides is refused with its import line.
 
 `cmd/sax-check` is a thin command over both halves: it builds a suite from a `vendor.json`, runs it through `sax.Main`
 as a child process, adds the static probe (`internal/probe`, its own HTTP client with a read-only envelope) and reports
-by stage ([docs/check](docs/check/README.md)).
+by stage ([docs/check](check/README.md)).
 
-Read next, in [docs/internals](docs/internals/README.md):
+Read next, in [docs/internals](internals/README.md):
 
-- [how a run flows](docs/internals/run-flow.md): `run -case` from `Main` to `record.json`, function by function;
-- [packages and files](docs/internals/packages.md): each package's job and what it may import, the root package file
+- [how a run flows](internals/run-flow.md): `run -case` from `Main` to `record.json`, function by function;
+- [packages and files](internals/packages.md): each package's job and what it may import, the root package file
   by file;
-- [rules the code keeps](docs/internals/rules.md) and [guarantees](docs/guarantees.md), with their tests;
-- [the proxy](docs/internals/proxy.md), [the sandbox](docs/internals/sandbox.md),
-  [the harness drivers](docs/internals/harnesses.md), [the runner](docs/internals/runner.md),
-  [the browser and the person](docs/internals/browser-and-person.md), [evaluation](docs/internals/evaluation.md);
-- [the extension points](docs/extend/README.md) and [history](docs/internals/history.md) (removed features).
+- [rules the code keeps](internals/rules.md) and [guarantees](guarantees.md), with their tests;
+- [the proxy](internals/proxy.md), [the sandbox](internals/sandbox.md),
+  [the harness drivers](internals/harnesses.md), [the runner](internals/runner.md),
+  [the browser and the person](internals/browser-and-person.md), [evaluation](internals/evaluation.md);
+- [the extension points](extend/README.md) and [history](internals/history.md) (removed features).

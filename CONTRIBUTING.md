@@ -1,7 +1,7 @@
 # Contributing to sax
 
-Thanks for helping. Read [ARCHITECTURE.md](ARCHITECTURE.md) first, then the part of
-[docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](SECURITY.md)
+Thanks for helping. Read [docs/architecture.md](docs/architecture.md) first, then the part of
+[docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](.github/SECURITY.md)
 says, never in a public issue.
 
 ## Set up
@@ -54,7 +54,7 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
 
 - **The internal packages never import `sax`.** `go list -deps ./internal/...` must not list
   `github.com/standardax/sax`. The I/O half writes `record.json`; the judging half reads it
-  ([ARCHITECTURE.md](ARCHITECTURE.md)).
+  ([docs/architecture.md](docs/architecture.md)).
 - **Every exported identifier has a doc comment** (`TestExportedIdentifiersDocumented`). A symbol's contract lives in
   its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
   place.
@@ -66,11 +66,11 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
   proxy, credentials, redaction or the sandbox's egress are security-sensitive: say so in the pull request.
 - **The docs are a router.** `TestDocs` checks every relative link and anchor, every API name they use, the commands
   they run, and the word budgets (1,300 for this repository's `README.md`, 1,500 for each section's `README.md`).
-  Update the docs and [ARCHITECTURE.md](ARCHITECTURE.md) in the same pull request as the behavior they describe.
+  Update the docs and [docs/architecture.md](docs/architecture.md) in the same pull request as the behavior they describe.
 - **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
   copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
   test at it with `SAX_PRIVATE_NAMES=<file>` in its CI; without the variable the test checks home folders only and
-  skips. The list's format is in `publishable_test.go`.
+  skips. The list's format is in `internal/repocheck/publishable_test.go`.
 - **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
   reported by `validate`, never silently skipped.
 
@@ -97,7 +97,7 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    (`images/secretscan`) and pushes every image in `PUSH_IMAGES` for linux/amd64 and linux/arm64 to
    `ghcr.io/standardax`. The images' tags are the Makefile's, which moved with their inputs (above), never the
    release's. A new package is made public once, by a person, in the organization's settings.
-3. Fixes go to the latest release only ([SECURITY.md](SECURITY.md)).
+3. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
 
 ## Issues and pull requests
 
@@ -118,7 +118,7 @@ files only, so apply the same boundary when writing on GitHub:
   findings from private runs. Use the made-up example vendors under `examples/` or describe behavior generically
   (documenting a public API's standard protocol or error format is fine).
 - **No secrets, real run IDs, or local paths.** Never paste keys, tokens, real session or run UUIDs, or local
-  home-directory paths. Report vulnerabilities as [SECURITY.md](SECURITY.md) says, never in a public issue or pull
+  home-directory paths. Report vulnerabilities as [SECURITY.md](.github/SECURITY.md) says, never in a public issue or pull
   request.
 
 Keep each pull request to one change. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)

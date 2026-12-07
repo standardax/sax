@@ -28,7 +28,7 @@ latest to have it.
   being measured.
 - **sax-check's static probe**: a request that sends a credential, writes, or ignores robots.txt.
 
-What each of these promises, and the test that holds it, is in [docs/guarantees.md](docs/guarantees.md). A break of
+What each of these promises, and the test that holds it, is in [docs/guarantees.md](../docs/guarantees.md). A break of
 any promise there is in scope.
 
 ## Out of scope
@@ -36,9 +36,9 @@ any promise there is in scope.
 - A harness's or model provider's own vulnerabilities (report them to the vendor), and Docker's or Modal's own
   isolation, except where sax configures them wrongly.
 - Whoever can use the Docker daemon a run uses can read the proxy's configuration, real values included, while the
-  run lasts ([remote Docker](docs/run/remote-docker.md)): that's by design.
+  run lasts ([remote Docker](../docs/run/remote-docker.md)): that's by design.
 - Whoever can use the local Docker daemon on Linux (the `docker` group) is root on the host: don't give its socket to a
   coding agent, including one that drives sax; use Docker in a local VM that shares no folders
-  ([local VM](docs/run/local-vm.md)) or a remote daemon
-  ([remote Docker](docs/run/remote-docker.md#keep-the-socket-from-coding-agents)). Podman isn't supported.
+  ([local VM](../docs/run/local-vm.md)) or a remote daemon
+  ([remote Docker](../docs/run/remote-docker.md#keep-the-socket-from-coding-agents)). Podman isn't supported.
 - What a suite's own code does on the host (`Reset`, `Cleanup`, reference scripts): a suite is trusted code you run.
