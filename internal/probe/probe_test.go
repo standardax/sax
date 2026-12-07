@@ -49,6 +49,7 @@ type site struct {
 	missingPricing bool // /pricing doesn't exist: 404, but python-httpx gets a firewall's 403
 	signInRedirect bool // unknown paths on the main host redirect to /auth/login/<path>/ (a SaaS root that reads them as account names)
 	unknown403     bool // unknown paths on the main host answer 403
+	specIndex      bool // the configured spec URL is an HTML page linking the specs
 	mu             sync.Mutex
 	requests       []*http.Request
 	credentialSeen bool
@@ -146,6 +147,11 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/quickstart":
 			fmt.Fprint(w, page("Quickstart. "+strings.Repeat("Call the API. ", 60)+s.stale))
 		case "/openapi.json":
+			if s.specIndex {
+				fmt.Fprint(w, `<!doctype html><html><head><link rel="manifest" href="/manifest.json"></head><body><h1>API specs</h1>`+
+					`<a href="/specs/orders.yaml">Orders</a> <a href="specs/openapi-tax.json">Tax</a> <a href="/guide">Guide</a></body></html>`)
+				return
+			}
 			fmt.Fprint(w, `{"openapi":"3.1.0","servers":[{"url":"http://api.vendor.test/v1"}],"paths":{"/widgets":{"post":{},"get":{}},"/widgets/{id}":{"get":{}}}}`)
 		default:
 			s.notFound(w, r)
@@ -663,6 +669,27 @@ func TestRequestCap(t *testing.T) {
 	}
 	if last.Refused == "" || len(s.requests) != 2 {
 		t.Errorf("cap: %d requests sent, last %+v", len(s.requests), last.Exchange)
+	}
+}
+
+// A configured spec that is an HTML index of specs says so and names the spec links on it, the
+// OpenAPI-named one first, without following any of them.
+func TestConfiguredSpecIsHTMLIndex(t *testing.T) {
+	s := &site{robots: "User-agent: *\nAllow: /\n", specIndex: true}
+	rs, _ := probeSite(t, s, false)
+	r := want(t, rs, "openapi-findable", Fact)
+	note := strings.Join(r.Details, "\n")
+	if !strings.Contains(note, "http://docs.vendor.test/openapi.json is an HTML page, not a spec; link the spec itself") ||
+		!strings.Contains(note, "(links on it that may be specs: http://docs.vendor.test/specs/openapi-tax.json, http://docs.vendor.test/specs/orders.yaml)") {
+		t.Errorf("details: %q", r.Details)
+	}
+	if strings.Contains(note, "doesn't parse") || strings.Contains(note, "manifest.json") || strings.Contains(note, "/guide") {
+		t.Errorf("details: %q", r.Details)
+	}
+	for _, q := range s.requests {
+		if strings.HasPrefix(q.URL.Path, "/specs/") {
+			t.Errorf("followed a spec link: %s", q.URL.Path)
+		}
 	}
 }
 

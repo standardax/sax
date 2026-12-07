@@ -267,7 +267,10 @@ func (r *run) openAPI() {
 		s := ParseSpec(cmp.Or(resp.FinalURL, cand), resp.Body)
 		switch {
 		case s == nil:
-			if configured {
+			switch {
+			case configured && looksHTML(resp.Body, resp.Header["content-type"]):
+				notes = append(notes, htmlSpecNote(cand, cmp.Or(resp.FinalURL, cand), string(resp.Body)))
+			case configured:
 				notes = append(notes, fmt.Sprintf("the configured spec %s doesn't parse as OpenAPI (JSON, or YAML by a line scan)", cand))
 			}
 			continue
@@ -291,6 +294,42 @@ func (r *run) openAPI() {
 	}
 	res.Details = notes
 	r.add(res)
+}
+
+// notSpecJSON are JSON and YAML files a page links that are never an API spec (a web app
+// manifest, a feed, an oEmbed answer, a framework's page data).
+var notSpecJSON = regexp.MustCompile(`(?i)(^|/)(manifest|site\.webmanifest|feed|oembed[^/]*|search[^/]*|package(-lock)?)\.json$|/_next/|/_nuxt/`)
+
+// htmlSpecNote is the note for a configured spec that is an HTML page (often an index of specs,
+// or a reference viewer): it names the spec-like links on the page, specLinkRE's first, at most
+// five, and never follows them.
+func htmlSpecNote(cand, final, page string) string {
+	note := fmt.Sprintf("the configured spec %s is an HTML page, not a spec; link the spec itself", cand)
+	base, _ := url.Parse(final)
+	var named, other []string
+	for _, l := range uniq(append(anyLinks(page, base), textLinks(page, base)...)...) {
+		u, err := url.Parse(l)
+		if err != nil {
+			continue
+		}
+		p := strings.ToLower(u.Path)
+		switch {
+		case specLinkRE.MatchString(u.Path):
+			named = append(named, l)
+		case (strings.HasSuffix(p, ".json") || strings.HasSuffix(p, ".yaml") || strings.HasSuffix(p, ".yml")) && !notSpecJSON.MatchString(p):
+			other = append(other, l)
+		}
+	}
+	links := append(named, other...)
+	if len(links) == 0 {
+		return note
+	}
+	more := ""
+	if len(links) > 5 {
+		more = fmt.Sprintf(" and %d more", len(links)-5)
+		links = links[:5]
+	}
+	return note + fmt.Sprintf(" (links on it that may be specs: %s%s)", strings.Join(links, ", "), more)
 }
 
 // blockingLayer: nothing refuses agents that robots.txt allows, on the home, docs and pricing pages.

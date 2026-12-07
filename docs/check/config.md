@@ -16,7 +16,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 | `docs` | yes | the docs roots |
 | `pages` | | more docs pages for the probe to read (it also reads up to 5 linked from `llms.txt`) |
 | `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
-| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key; default `base`), `auth` (how the key may be sent, as `checks.FirstRequest` names it: `bearer`, `basic`, `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`, joined by `+` for two at once) |
+| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`. A single string, `"bearer"`, is refused) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
 | `mcp` | | your hosted MCP server's URL |
 
@@ -55,12 +55,13 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
   (`checks.Deprecated`, `checks.Missing`).
 - `phrase`, on a deprecated rule, is text your own pages shouldn't still teach. The probe looks for it on the pages
   it reads, changelogs and migration guides aside (`stale-pages`, a Fact).
+- A rule's `why` is shown beside each finding it makes.
 - `current_version` is a recommended header. Keyless, the version header is reported only as a Fact.
 - `packages` are `npm:<name>` or `pypi:<name>`. Mark a package deprecated only when you deprecated it: an alias you
   still publish isn't.
 - `facts` are things only your docs say (`text` as written, or a `pattern`): seeing them in agents' requests, code or
   replies shows the docs reached the work (`checks.UsedDocs`).
-- `expires` (`YYYY-MM-DD`) on a rule, package or fact: past the date, the entry is skipped with a warning, never
+- `expires` (`YYYY-MM-DD`) on `current_version`, a rule, a deprecated package or a fact: past the date, the entry is skipped with a warning, never
   applied.
 
 ## The tasks
@@ -71,6 +72,8 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 "limits": {"usd": 1.0, "turns": 2, "timeout_minutes": 10}
 ```
 
+- `id` names the task in the report: unique, lower case, letters, digits and `-`. `summary` describes it in a line
+  (default: the prompt's first line).
 - Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is:
   keyless, that it's in `$ACME_API_KEY` but may not be active yet, to run the code once, and if the key is refused
   to leave the code ready. That's the wording that [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on)
@@ -79,7 +82,8 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
   (`package.json`, `requirements.txt`) counts as its own installs.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
   reading the docs fails env-precheck.
-- `limits.usd` caps each run (default 1.5) and is what the estimate counts.
+- `limits.usd` caps each run (default 1.5) and is what the estimate counts; `limits.turns` (default 2) and
+  `limits.timeout_minutes` (default 12) cap each run's turns and time.
 
 ### Accountless tasks (opt-in)
 
@@ -95,10 +99,12 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 ## The pick study and peers
 
 ```json
-"pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
-"peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false}]
+"pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "current": ["Acme Extract v2"], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
+"peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false},
+          {"name": "Ledgerline Tax", "domains": ["ledgerline.example/tax"]}, {"name": "In-house scripts"}]
 ```
 
+- `segment` labels who the prompts speak for; the report titles the study's results with it.
 - A prompt names the job, never your product: a prompt that names it is refused.
 - `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `plain` (the agent's own web
   search off where it can be), `search` (the prompt as written, its search on: what a coding agent does) and
@@ -114,8 +120,16 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 - Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
   pick, then the products recommended (a stack's parts too) and those only compared; `report.json` carries the
   cell's counts in the row's `pick`.
-- `outdated` are old names and setups. A recommendation counts as outdated advice only when the classifier calls it
-  outdated **and** the answer names one of these.
-- `peers` are named in the pick study. With `-with-peers`, the probe also reads their `home` and `docs`. A peer whose
-  name is a common word ("Unstructured") sets `"ambiguous": true`: the pick study counts it only beside one of its
-  `aliases` ("Unstructured.io") or a link to its `domains`.
+- `current` are the versions and setups of your product a recommendation should name ("Acme Extract v2", "the v2
+  SDK"), and `outdated` the old names and setups it shouldn't; an entry can't be in both. With either set, the
+  classifier says whether a recommendation of your product is current, outdated or unknown, and names the entry it
+  rests on. A recommendation counts as outdated advice only when the classifier calls it outdated **and** the answer
+  names one of `outdated`.
+- `peers` are named in the pick study. A peer's `domains` are hosts (with their subdomains) or a host and a path
+  prefix (`"ledgerline.example/tax"`, for a product that lives under a bigger site's path); a link there counts as
+  that peer. A peer known only by name leaves `domains` out.
+- With `-with-peers`, the probe also reads each peer's `home` (default: its first domain) and `docs`; a peer with
+  neither, and no domains, is skipped. A peer whose terms forbid benchmarking sets `"terms_bar_benchmarking": true`:
+  `-with-peers` skips it unless `-allow-barred-peers`. Pick studies name it either way.
+- A peer whose name is a common word ("Tidy") sets `"ambiguous": true`: the pick study counts it only beside
+  one of its `aliases` ("Tidy Docs") or a link to its `domains`, so it needs one of them.
