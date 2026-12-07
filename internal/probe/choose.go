@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 var priceRE = regexp.MustCompile(`(?:[$€£]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|GBP)\b)`)
 
 // pricingText: prices are text on the pricing page (a Fact).
 func (r *run) pricingText() {
-	res := Result{ID: "pricing_text", Stage: "Choose", Status: Fact}
+	res := Result{ID: checkcatalog.PricingText, Stage: "Choose", Status: Fact}
 	raw := r.t.Pricing
 	if raw == "" && r.main != nil {
 		raw = r.main.Scheme + "://" + r.main.Host + "/pricing"
@@ -20,7 +22,7 @@ func (r *run) pricingText() {
 		r.add(res)
 		return
 	}
-	resp := r.get("pricing_text", raw)
+	resp := r.get(checkcatalog.PricingText, raw)
 	r.pricing = resp
 	res.Evidence = appendN(res.Evidence, resp.N)
 	if !resp.OK() || resp.Status != 200 {
@@ -55,7 +57,7 @@ func (r *run) stalePages() {
 	if len(r.t.Stale) == 0 {
 		return
 	}
-	res := Result{ID: "stale-pages", Stage: "Choose", Status: Fact}
+	res := Result{ID: checkcatalog.StalePages, Stage: "Choose", Status: Fact}
 	group := append(append([]*Response(nil), r.pages...), r.llms...)
 	if r.pricing != nil {
 		group = append(group, r.pricing)

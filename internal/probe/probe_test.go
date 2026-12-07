@@ -288,6 +288,7 @@ func probeSite(t *testing.T, s *site, mcp bool) (map[string]Result, *Report) {
 		tg.MCP = "http://mcp.vendor.test/mcp"
 	}
 	rep := Run(context.Background(), c, tg)
+	cataloged(t, rep.Results)
 	out := map[string]Result{}
 	for _, r := range rep.Results {
 		out[r.ID] = r
