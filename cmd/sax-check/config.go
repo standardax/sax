@@ -681,12 +681,16 @@ func (p PeerConf) validate(i int, bad func(string, ...any)) {
 	}
 }
 
+// peerHostRE is a public host name: two or more dot-separated labels of letters, digits and inner
+// hyphens.
+var peerHostRE = regexp.MustCompile(`^([\pL\pN]([\pL\pN-]*[\pL\pN])?\.)+[\pL\pN]([\pL\pN-]*[\pL\pN])?$`)
+
 // checkPeerDomain checks a peer's domain: a host name, or a host and a path prefix
 // ("shop.example/tax", one trailing "/" allowed), without a scheme, port, query or empty path
 // segment.
 func checkPeerDomain(d string) error {
 	h, path, _ := strings.Cut(d, "/")
-	if h == "" || strings.ContainsAny(d, ":@?# \t") {
+	if !peerHostRE.MatchString(h) || strings.ContainsAny(d, ":@?# \t") {
 		return fmt.Errorf("%q is not a host name, or a host and a path (shop.example/tax)", d)
 	}
 	if path != "" && slices.Contains(strings.Split(strings.TrimSuffix(path, "/"), "/"), "") {
