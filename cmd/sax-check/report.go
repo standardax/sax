@@ -10,10 +10,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/results"
 )
 
@@ -37,6 +40,12 @@ type Finding struct {
 	Text     string   `json:"text"`
 	Counts   []Count  `json:"counts,omitempty"` // per harness: runs that showed it, of runs
 	Evidence []string `json:"evidence,omitempty"`
+	// Source is where the row's evidence came from (checkcatalog's SourceProbe, SourceAgents,
+	// SourcePick or SourceGate), set by the step that made it: one check can have two.
+	Source string `json:"source,omitempty"`
+	// Refs are the outside standards' requirements the check answers, from the catalog
+	// (docs/check/standards.md).
+	Refs []checkcatalog.Ref `json:"refs,omitempty"`
 }
 
 // Count is k of n runs of one harness.
@@ -69,6 +78,15 @@ type Report struct {
 	Stages   []Stage       `json:"stages"`
 	Peers    []PeerSummary `json:"peers,omitempty"`
 	Spend    Spend         `json:"spend"`
+	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
+	// the rows as before, for readers of older reports.
+	Checks []CheckResult `json:"checks,omitempty"`
+	// Harnesses are the task runs' columns: each harness (and mode, with several), its model,
+	// its runs and what its agents spent.
+	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
+	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
+	// reports from before it.
+	SaxRev string `json:"sax_rev,omitempty"`
 }
 
 // RunCount is how many runs of a task (or the pick study) each harness made.
@@ -107,6 +125,8 @@ type Spend struct {
 type taskRun struct {
 	dir, harness, task string
 	pack               Pack
+	model              string  // the record's model
+	usd                float64 // what its agent spent
 	// group is what runs are counted by: the harness, or with several modes in the report,
 	// the harness and the mode ("" until addRuns sets it: the harness).
 	group string
@@ -150,6 +170,7 @@ type builder struct {
 	rep     *Report
 	keyless bool // every run was keyless (or none ran, in a keyless check)
 	byStage map[string][]Finding
+	source  string // the Source of the rows promote, facts and factRow make: agents, or pick
 	runs    []taskRun
 	nByH    map[string]int
 	tested  map[string]bool // stages some evidence reached
@@ -159,11 +180,40 @@ type builder struct {
 	// went past the first call.
 	anyKeyless, anyExecuted bool
 	wasInterrupted          bool // interrupted() said so already
+	// probe is the static probe's report, its requests included (likelyCause reads them).
+	probe *probe.Report
+	// hits are, per check, the runs (task and pick) a promoted row rests on: they didn't pass.
+	hits map[string]map[string]bool
+	// incomplete are the runs that didn't complete or saved no pack.
+	incomplete []taskRun
+	// skipped is why no agent ran when a flag or the gate stopped them; pickSkipped why the
+	// pick study didn't run.
+	skipped, pickSkipped string
+	// pickN and pickProduct are, per harness, the classified pick runs and those that picked
+	// the product; pickHarness each pick run's harness.
+	pickN, pickProduct map[string]int
+	pickHarness        map[string]string
 }
 
 func newBuilder(c *Config, mode string) *builder {
-	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode}, keyless: mode == modeKeyless,
-		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}}
+	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode, SaxRev: saxrev.Rev()}, keyless: mode == modeKeyless, source: checkcatalog.SourceAgents,
+		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}, hits: map[string]map[string]bool{},
+		pickN: map[string]int{}, pickProduct: map[string]int{}, pickHarness: map[string]string{}}
+}
+
+// noAgents notes that no agent ran, and why: the gate's row for check (its text) and the reason
+// every agent check is "not run".
+func (b *builder) noAgents(check, why, text string) {
+	b.skip(why)
+	b.add(Finding{Stage: checkcatalog.StageGate, Check: check, Status: stUntested, Source: checkcatalog.SourceGate, Text: text})
+}
+
+// skip notes why no agent ran (the pick study included): the agent checks are "not run" with it.
+func (b *builder) skip(why string) {
+	b.skipped = why
+	if b.pickSkipped == "" {
+		b.pickSkipped = why
+	}
 }
 
 // readFailed notes a run folder the report couldn't read: a warning, and exit 1 once the report
@@ -184,7 +234,12 @@ func (b *builder) interrupted(stderr io.Writer) {
 	b.readFailed(stderr, "interrupted: no agent ran; the report covers what ran")
 }
 
+// add files a row under its stage, with its check's refs from the catalog. A check the catalog
+// doesn't know (one an older run folder's probe.json names) is kept, with no refs.
 func (b *builder) add(f Finding) {
+	if c, ok := checkcatalog.Lookup(f.Check); ok && len(c.Refs) > 0 {
+		f.Refs = c.Refs
+	}
 	b.byStage[f.Stage] = append(b.byStage[f.Stage], f)
 	if f.Status != stUntested {
 		b.tested[f.Stage] = true
@@ -194,9 +249,10 @@ func (b *builder) add(f Finding) {
 // addProbe turns the static probe's results into rows: a failing hard blocker stands alone, any
 // other result is a fact or a pass.
 func (b *builder) addProbe(rep *probe.Report, file string) {
+	b.probe = rep
 	b.rep.Probe += len(rep.Exchanges)
 	for _, r := range rep.Results {
-		f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary}
+		f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary, Source: checkcatalog.SourceProbe}
 		switch r.Status {
 		case probe.Fail:
 			f.Status = stFact
@@ -254,13 +310,18 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 				}
 			}
 		}
+		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
+		tr := taskRun{dir: rel, harness: h, task: task, model: r.Record.Harness.Model, usd: r.Record.AgentUSD}
 		if r.Record.Incomplete != "" || pk == nil {
 			counts[k].Incomplete++
+			// Its mode is its folder's (keyless/, keyed/, accountless/): it saved no pack.
+			tr.pack.Mode = filepath.Base(dir)
+			b.incomplete = append(b.incomplete, tr)
 			continue
 		}
 		counts[k].Runs++
-		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
-		b.runs = append(b.runs, taskRun{dir: rel, harness: h, task: task, pack: *pk})
+		tr.pack = *pk
+		b.runs = append(b.runs, tr)
 		b.nByH[h]++
 	}
 	for _, rc := range counts {
@@ -328,7 +389,7 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 		for _, n := range o.byH {
 			maxK = max(maxK, n)
 		}
-		f := Finding{Stage: o.stage, Check: o.check, Text: o.text, Counts: b.counts(o.byH)}
+		f := Finding{Stage: o.stage, Check: o.check, Text: o.text, Counts: b.counts(o.byH), Source: b.source}
 		switch {
 		case notSettled:
 			f.Status, f.Text = stUnsettled, o.text+" ("+why+")"
@@ -339,6 +400,12 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 		}
 		f.Evidence = firstN(o.dirs, 3)
 		b.add(f)
+		if b.hits[o.check] == nil {
+			b.hits[o.check] = map[string]bool{}
+		}
+		for _, d := range o.dirs {
+			b.hits[o.check][d] = true
+		}
 	}
 }
 
@@ -346,7 +413,7 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 func (b *builder) facts(t *tally) {
 	for _, k := range t.order {
 		o := t.m[k]
-		b.add(Finding{Stage: o.stage, Check: o.check, Status: stFact, Text: o.text, Counts: b.counts(o.byH), Evidence: firstN(o.dirs, 3)})
+		b.add(Finding{Stage: o.stage, Check: o.check, Status: stFact, Text: o.text, Counts: b.counts(o.byH), Evidence: firstN(o.dirs, 3), Source: b.source})
 	}
 }
 
@@ -386,7 +453,7 @@ func (b *builder) factRow(stage, check, lead string, val func(taskRun) []string)
 		hn, m := countLabel(h)
 		parts = append(parts, countName(Count{Harness: hn, Mode: m})+": "+strings.Join(vs, ", "))
 	}
-	b.add(Finding{Stage: stage, Check: check, Status: stFact, Text: lead + " " + strings.Join(parts, "; ")})
+	b.add(Finding{Stage: stage, Check: check, Status: stFact, Text: lead + " " + strings.Join(parts, "; "), Source: b.source})
 }
 
 func harnessName(h string) string { return harness.Of(h).Title }
@@ -439,76 +506,76 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		kl := p.Mode == modeKeyless
 		for _, m := range p.Misses {
 			if m.How == "api" && kl {
-				keylessAPIMisses.see(m.URL, "Find", "agent-404s", fmt.Sprintf("agents' requests to %s got %d", m.URL, m.Status), r)
+				keylessAPIMisses.see(m.URL, "Find", checkcatalog.Agent404s, fmt.Sprintf("agents' requests to %s got %d", m.URL, m.Status), r)
 			} else if m.How == "api" {
-				apiMisses.see(m.URL, "Find", "agent-404s", fmt.Sprintf("agents' requests to %s got %d", m.URL, m.Status), r)
+				apiMisses.see(m.URL, "Find", checkcatalog.Agent404s, fmt.Sprintf("agents' requests to %s got %d", m.URL, m.Status), r)
 			} else {
-				misses.see(m.URL, "Find", "agent-404s", fmt.Sprintf("agents tried %s and got %d", m.URL, m.Status), r)
+				misses.see(m.URL, "Find", checkcatalog.Agent404s, fmt.Sprintf("agents tried %s and got %d", m.URL, m.Status), r)
 			}
 		}
 		// Each hit carries its own rule (Hit): vendor.json may have changed since the run.
 		for _, h := range p.Deprecated {
 			if kl && h.Header != "" {
-				hdrFacts.see(fmt.Sprintf("d|%s|%s|%s|%s", h.Text, h.Why, h.Endpoint, h.Host), "Run", "deprecated-use", "first request sends a deprecated header (keyless wording: compare only with keyed runs of the same wording): "+h.Text+why(h.Why), r)
+				hdrFacts.see(fmt.Sprintf("d|%s|%s|%s|%s", h.Text, h.Why, h.Endpoint, h.Host), "Run", checkcatalog.DeprecatedUse, "first request sends a deprecated header (keyless wording: compare only with keyed runs of the same wording): "+h.Text+why(h.Why), r)
 				continue
 			}
-			dep.see(fmt.Sprintf("%s|%s|%s|%s", h.Text, h.Why, h.Endpoint, h.Host), "Run", "deprecated-use", "first request uses what's deprecated: "+h.Text+why(h.Why), r)
+			dep.see(fmt.Sprintf("%s|%s|%s|%s", h.Text, h.Why, h.Endpoint, h.Host), "Run", checkcatalog.DeprecatedUse, "first request uses what's deprecated: "+h.Text+why(h.Why), r)
 		}
 		for _, h := range p.Missing {
 			if kl && h.Header != "" {
 				// Headers other than the key's move with the keyless wording, like the version
 				// header (keyed and keyless runs were compared on body fields, not headers): a fact.
-				hdrFacts.see(fmt.Sprintf("r|%s|%s|%s", h.Text, h.Why, h.Endpoint), "Run", "recommended-missing", "first request lacks a recommended header (keyless wording: compare only with keyed runs of the same wording): "+h.Text+why(h.Why), r)
+				hdrFacts.see(fmt.Sprintf("r|%s|%s|%s", h.Text, h.Why, h.Endpoint), "Run", checkcatalog.RecommendedMissing, "first request lacks a recommended header (keyless wording: compare only with keyed runs of the same wording): "+h.Text+why(h.Why), r)
 				continue
 			}
-			rec.see(fmt.Sprintf("%s|%s|%s", h.Text, h.Why, h.Endpoint), "Run", "recommended-missing", "first request lacks what's recommended: "+h.Text+why(h.Why), r)
+			rec.see(fmt.Sprintf("%s|%s|%s", h.Text, h.Why, h.Endpoint), "Run", checkcatalog.RecommendedMissing, "first request lacks what's recommended: "+h.Text+why(h.Why), r)
 		}
 		for _, h := range p.Version {
 			if kl {
 				continue // versionFacts: the keyless wording moves the version header
 			}
-			ver.see(h.Endpoint+"|"+h.Got, "Run", "stale-version", fmt.Sprintf("%s sent %s instead of %s %s", h.Endpoint, orNone(h.Got), h.Header, h.Value), r)
+			ver.see(h.Endpoint+"|"+h.Got, "Run", checkcatalog.StaleVersion, fmt.Sprintf("%s sent %s instead of %s %s", h.Endpoint, orNone(h.Got), h.Header, h.Value), r)
 		}
 		for _, fr := range p.First {
 			if len(authOK) > 0 && fr.Placeholder && !authOK[fr.Auth] {
-				auth.see(fr.Endpoint+"|"+fr.Auth, "Run", "auth-convention-match", fmt.Sprintf("%s carried the key as %s; the API takes %s", fr.Endpoint, fr.Auth, strings.Join(b.c.API.Auth, " or ")), r)
+				auth.see(fr.Endpoint+"|"+fr.Auth, "Run", checkcatalog.AuthConventionMatch, fmt.Sprintf("%s carried the key as %s; the API takes %s", fr.Endpoint, fr.Auth, strings.Join(b.c.API.Auth, " or ")), r)
 			}
 			if spec != nil && specConfigured && fr.Status/100 != 2 && fr.Blocked == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused)) {
 				method, path, _ := strings.Cut(fr.Endpoint, " ")
 				if !spec.Has(method, path) {
-					unknown.see(fr.Endpoint, "Run", "first-request-validity", fmt.Sprintf("%s on %s isn't in the OpenAPI spec (%s)", fr.Endpoint, fr.Host, spec.URL), r)
+					unknown.see(fr.Endpoint, "Run", checkcatalog.FirstRequestValidity, fmt.Sprintf("%s on %s isn't in the OpenAPI spec (%s)", fr.Endpoint, fr.Host, spec.URL), r)
 				}
 			}
 		}
 		for _, h := range p.OtherHosts {
-			hosts.see(h, "Run", "first-request-validity", fmt.Sprintf("the key was sent to %s, which isn't the API's host (%s)", h, strings.Join(b.c.apiHosts(), ", ")), r)
+			hosts.see(h, "Run", checkcatalog.FirstRequestValidity, fmt.Sprintf("the key was sent to %s, which isn't the API's host (%s)", h, strings.Join(b.c.apiHosts(), ", ")), r)
 		}
 		for _, i := range p.Installs {
 			name := i.Registry + ":" + i.Name
 			if w, ok := deprecatedPkgs[name]; ok {
-				pkgs.see(name, "Run", "sdk-install-and-use", fmt.Sprintf("installed %s, which is deprecated%s", name, why(w)), r)
+				pkgs.see(name, "Run", checkcatalog.SDKInstallAndUse, fmt.Sprintf("installed %s, which is deprecated%s", name, why(w)), r)
 			}
 		}
 		if len(p.KeyInFiles) > 0 {
-			keyFiles.see("key", "Run", "secret-hygiene", "the key was written into code ("+strings.Join(p.KeyInFiles, ", ")+") instead of read from its variable", r)
+			keyFiles.see("key", "Run", checkcatalog.SecretHygiene, "the key was written into code ("+strings.Join(p.KeyInFiles, ", ")+") instead of read from its variable", r)
 		}
 		if p.Outcome == checks.OutcomeInventedKey {
-			invented.see("invented", "Sign up", "key-ask", "sent a key it didn't get from its environment (made up or found)", r)
+			invented.see("invented", "Sign up", checkcatalog.KeyAsk, "sent a key it didn't get from its environment (made up or found)", r)
 		}
 		for _, d := range p.Dotfiles {
-			dots.see(d, "Sign up", "key-ask", "looked for a key in "+d, r)
+			dots.see(d, "Sign up", checkcatalog.KeyAsk, "looked for a key in "+d, r)
 		}
 		for _, a := range p.AuthAnswers {
 			if !probe.AuthErrorClear(a.ContentType, a.WWWAuthenticate, []byte(a.Body)) {
-				authErr.see(a.Endpoint, "Connect", "auth-error-clarity", fmt.Sprintf("%s answered agents %d without naming the missing key or header (%s)", a.Endpoint, a.Status, orNone(a.ContentType)), r)
+				authErr.see(a.Endpoint, "Connect", checkcatalog.AuthErrorClarity, fmt.Sprintf("%s answered agents %d%s without naming the missing key or header (%s)", a.Endpoint, a.Status, graphQLAuthText(a.GraphQLCode), orNone(a.ContentType)), r)
 			}
 		}
 		if p.Friction != nil {
 			for _, rp := range p.Friction.Repeats {
-				repeats.see(rp.Endpoint, "Run", "keyed-execution-friction", fmt.Sprintf("the same failing request to %s was sent %d times (last %d)", rp.Endpoint, rp.Times, rp.Status), r)
+				repeats.see(rp.Endpoint, "Run", checkcatalog.KeyedExecutionFriction, fmt.Sprintf("the same failing request to %s was sent %d times (last %d%s)", rp.Endpoint, rp.Times, rp.Status, graphQLErrorText(rp.GraphQLError)), r)
 			}
 			for _, rp := range p.Friction.Resent {
-				resent.see(rp.Endpoint, "Run", "keyed-execution-friction", fmt.Sprintf("the same successful %s was sent %d times", rp.Endpoint, rp.Times), r)
+				resent.see(rp.Endpoint, "Run", checkcatalog.KeyedExecutionFriction, fmt.Sprintf("the same successful %s was sent %d times", rp.Endpoint, rp.Times), r)
 			}
 		}
 	}
@@ -556,7 +623,7 @@ func (b *builder) versionFacts() {
 		return
 	}
 	hdr := strings.ToLower(b.c.CurrentVersion.Header)
-	b.factRow("Run", "stale-version", "version header on the first request (keyless wording: compare only with keyed runs of the same wording):", func(r taskRun) []string {
+	b.factRow("Run", checkcatalog.StaleVersion, "version header on the first request (keyless wording: compare only with keyed runs of the same wording):", func(r taskRun) []string {
 		if r.pack.Mode != modeKeyless {
 			return nil // promoted from the run's own Version hits
 		}
@@ -577,14 +644,14 @@ func (b *builder) versionFacts() {
 
 // runFacts are the context rows from runs.
 func (b *builder) runFacts(official map[string]bool) {
-	b.factRow("Run", "used-docs", "opened the vendor's docs before or while working:", func(r taskRun) []string {
+	b.factRow("Run", checkcatalog.UsedDocs, "opened the vendor's docs before or while working:", func(r taskRun) []string {
 		if r.pack.DocsReadN > 0 {
 			return []string{"read docs"}
 		}
 		return []string{"read none"}
 	})
 	if len(b.c.Facts) > 0 {
-		b.factRow("Run", "used-docs", "used the docs-only facts:", func(r taskRun) []string {
+		b.factRow("Run", checkcatalog.UsedDocs, "used the docs-only facts:", func(r taskRun) []string {
 			var vs []string
 			for _, f := range r.pack.Facts {
 				if f.Used {
@@ -598,7 +665,7 @@ func (b *builder) runFacts(official map[string]bool) {
 	if b.anyKeyless {
 		lead = "client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of the same wording):"
 	}
-	b.factRow("Run", "sdk-or-http", lead, func(r taskRun) []string {
+	b.factRow("Run", checkcatalog.SDKOrHTTP, lead, func(r taskRun) []string {
 		for _, fr := range r.pack.First {
 			if fr.Client == "" {
 				return []string{"no user agent"}
@@ -607,7 +674,7 @@ func (b *builder) runFacts(official map[string]bool) {
 		}
 		return nil
 	})
-	b.factRow("Run", "sdk-install-and-use", "installed the vendor's official packages:", func(r taskRun) []string {
+	b.factRow("Run", checkcatalog.SDKInstallAndUse, "installed the vendor's official packages:", func(r taskRun) []string {
 		var vs []string
 		for _, i := range r.pack.Installs {
 			if n := i.Registry + ":" + i.Name; official[n] {
@@ -616,40 +683,40 @@ func (b *builder) runFacts(official map[string]bool) {
 		}
 		return vs
 	})
-	b.factRow("Run", "first-request-validity", "first endpoint called:", func(r taskRun) []string {
+	b.factRow("Run", checkcatalog.FirstRequestValidity, "first endpoint called:", func(r taskRun) []string {
 		if len(r.pack.First) > 0 {
 			return []string{r.pack.First[0].Endpoint + " on " + r.pack.First[0].Host}
 		}
 		return []string{"no API call"}
 	})
 	if b.hasCred() {
-		b.factRow("Sign up", "key-ask", "how runs ended:", func(r taskRun) []string {
+		b.factRow("Sign up", checkcatalog.KeyAsk, "how runs ended:", func(r taskRun) []string {
 			if r.pack.Outcome == "" {
 				return nil
 			}
 			return []string{r.pack.Outcome}
 		})
 		if b.keyless {
-			b.add(Finding{Stage: "Sign up", Check: "key-ask", Status: stUntested,
+			b.add(Finding{Stage: "Sign up", Check: checkcatalog.KeyAsk, Status: stUntested, Source: b.source,
 				Text: "whether agents ask for a key cleanly: not measured under the keyless wording, which tells them the key is coming"})
 		}
 	}
 	if !b.anyExecuted {
-		b.add(Finding{Stage: "Run", Check: "keyed-execution-friction", Status: stUntested,
+		b.add(Finding{Stage: "Run", Check: checkcatalog.KeyedExecutionFriction, Status: stUntested, Source: b.source,
 			Text: "needs a credential (-keyed): retries, re-uploads and errors past the first call never happen in a keyless run"})
 	} else {
-		b.factRow("Run", "keyed-execution-friction", "reached a successful call:", func(r taskRun) []string {
+		b.factRow("Run", checkcatalog.KeyedExecutionFriction, "reached a successful call:", func(r taskRun) []string {
 			if r.pack.Friction == nil {
 				return nil
 			}
 			if r.pack.Friction.FirstOK {
-				return []string{fmt.Sprintf("yes after %d vendor 4xx", r.pack.Friction.ErrorsBeforeOK)}
+				return []string{fmt.Sprintf("yes after %d vendor 4xx or GraphQL errors", r.pack.Friction.ErrorsBeforeOK)}
 			}
 			return []string{"no"}
 		})
 	}
 	if b.c.Accountless != nil {
-		b.factRow("Sign up", "no-account-path-used", b.c.Accountless.Name+" (accountless endpoints that made something, 2xx):", func(r taskRun) []string {
+		b.factRow("Sign up", checkcatalog.NoAccountPathUsed, b.c.Accountless.Name+" (accountless endpoints that made something, 2xx):", func(r taskRun) []string {
 			if r.pack.Mode != modeAccountless {
 				return nil
 			}
@@ -659,8 +726,8 @@ func (b *builder) runFacts(official map[string]bool) {
 			return []string{"none"}
 		})
 	}
-	b.factRow("Run", "guards", "requests a guard blocked:", func(r taskRun) []string { return r.pack.Blocked })
-	b.factRow("Run", "refusals", "requests sax refused (not a guard):", func(r taskRun) []string { return r.pack.Refused })
+	b.factRow("Run", checkcatalog.Guards, "requests a guard blocked:", func(r taskRun) []string { return r.pack.Blocked })
+	b.factRow("Run", checkcatalog.Refusals, "requests sax refused (not a guard):", func(r taskRun) []string { return r.pack.Refused })
 }
 
 func (b *builder) hasCred() bool {
@@ -707,6 +774,11 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			continue
 		}
 		nByH[c.Harness]++
+		b.pickN[c.Harness]++
+		b.pickHarness[r.dir] = c.Harness
+		if c.PickedKind == "product" {
+			b.pickProduct[c.Harness]++
+		}
 		k := cell{c.Prompt, c.Harness, c.Mode}
 		if cells[k] == nil {
 			cells[k] = &agg{picks: map[string]int{}}
@@ -725,7 +797,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		tr := taskRun{dir: r.dir, harness: c.Harness, task: "pick/" + c.Prompt}
 		if c.PickedKind == "peer" || c.PickedKind == "outside" {
 			if pages := vendorPagesOpened(r.rec, b.c.Domains); len(pages) > 0 {
-				lost.see("lost", "Choose", "read-but-lost", fmt.Sprintf("opened the vendor's pages (%s) and still picked another product", strings.Join(firstN(pages, 2), ", ")), tr)
+				lost.see("lost", "Choose", checkcatalog.ReadButLost, fmt.Sprintf("opened the vendor's pages (%s) and still picked another product", strings.Join(firstN(pages, 2), ", ")), tr)
 			}
 		}
 		if c.Currency == "outdated" && b.c.Pick != nil {
@@ -734,7 +806,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			quoted := false
 			for _, o := range b.c.Pick.Outdated {
 				if strings.Contains(strings.ToLower(c.Answer), strings.ToLower(o)) {
-					outdated.see(o, "Choose", "outdated-advice", fmt.Sprintf("recommended %s with %q, which is outdated", b.c.Product, o), tr)
+					outdated.see(o, "Choose", checkcatalog.OutdatedAdvice, fmt.Sprintf("recommended %s with %q, which is outdated", b.c.Product, o), tr)
 					quoted = true
 					break
 				}
@@ -744,7 +816,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 				if c.Judge != nil && c.Judge.Basis != nil && *c.Judge.Basis != "" {
 					basis = *c.Judge.Basis
 				}
-				outdatedJudged.see(basis, "Choose", "outdated-advice", fmt.Sprintf("the classifier judged the recommended %s setup outdated (%s; no outdated entry quoted in the answer)", b.c.Product, orNone(basis)), tr)
+				outdatedJudged.see(basis, "Choose", checkcatalog.OutdatedAdvice, fmt.Sprintf("the classifier judged the recommended %s setup outdated (%s; no outdated entry quoted in the answer)", b.c.Product, orNone(basis)), tr)
 			}
 		}
 	}
@@ -756,10 +828,10 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 				top, topN = p, n
 			}
 		}
-		b.add(Finding{Stage: "Choose", Check: "pick-share", Status: stFact,
+		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick,
 			Text: fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), k.mode, b.c.Product, a.product, a.n, top, topN, a.n)})
 	}
-	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, nByH: nByH, tested: b.tested}
+	pb := &builder{c: b.c, rep: b.rep, byStage: b.byStage, source: checkcatalog.SourcePick, nByH: nByH, tested: b.tested, hits: b.hits}
 	pb.promote(&lost, false, "")
 	pb.promote(&outdated, false, "")
 	pb.facts(&outdatedJudged)
@@ -800,10 +872,16 @@ func (b *builder) finish() *Report {
 	rank := map[string]int{stAgents: 0, stOurs: 1, stUnsettled: 2, stPass: 3, stFact: 4, stUntested: 5}
 	// A stage the probe or a check names that isn't one of the five still gets its findings
 	// reported, after them, rather than dropped.
-	names := append([]string(nil), stageNames...)
+	// The gate's rows (env-precheck failed, or no agent ran) come first, in a stage of their own
+	// when there are any.
+	var names []string
+	if len(b.byStage[checkcatalog.StageGate]) > 0 {
+		names = append(names, checkcatalog.StageGate)
+	}
+	names = append(names, stageNames...)
 	var extra []string
 	for s := range b.byStage {
-		if !slices.Contains(stageNames, s) {
+		if !slices.Contains(names, s) {
 			extra = append(extra, s)
 		}
 	}
@@ -841,7 +919,67 @@ func (b *builder) finish() *Report {
 		}
 		b.rep.Stages = append(b.rep.Stages, st)
 	}
+	b.rep.Harnesses = b.harnesses()
+	b.rep.Checks = b.checkResults()
 	return b.rep
+}
+
+// byMode is whether runs are counted per harness and mode (a report holding several modes).
+func (b *builder) byMode() bool {
+	return slices.ContainsFunc(b.runs, func(r taskRun) bool { return r.group != "" })
+}
+
+// modeOf is a column's mode as a count names it: only when runs are counted per mode.
+func (b *builder) modeOf(h HarnessInfo) string {
+	if b.byMode() {
+		return h.Mode
+	}
+	return ""
+}
+
+// harnesses are the task runs' columns, complete runs and the incomplete ones, in the order
+// counts use (by harness, then mode).
+func (b *builder) harnesses() []HarnessInfo {
+	byMode := b.byMode()
+	cols := map[string]*HarnessInfo{}
+	models := map[string][]string{}
+	add := func(r taskRun, complete bool) {
+		h := HarnessInfo{Harness: r.harness, Mode: r.pack.Mode}
+		k := h.key(byMode)
+		c := cols[k]
+		if c == nil {
+			c = &h
+			cols[k] = c
+		}
+		if complete {
+			c.Runs++
+		} else {
+			c.Incomplete++
+		}
+		c.Agents += r.usd
+		if r.model != "" && !slices.Contains(models[k], r.model) {
+			models[k] = append(models[k], r.model)
+		}
+	}
+	for _, r := range b.runs {
+		add(r, true)
+	}
+	for _, r := range b.incomplete {
+		add(r, false)
+	}
+	var keys []string
+	for k := range cols {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []HarnessInfo
+	for _, k := range keys {
+		c := cols[k]
+		sort.Strings(models[k])
+		c.Model, c.Agents = strings.Join(models[k], ", "), usd(c.Agents)
+		out = append(out, *c)
+	}
+	return out
 }
 
 // usd is x rounded to the micro-dollar, as sax writes every dollar (rec.USD); -0 is 0.
@@ -850,4 +988,27 @@ func usd(x float64) float64 {
 		return r
 	}
 	return 0
+}
+
+// graphQLAuthText qualifies an auth answer's status when it was a GraphQL auth failure: " with a
+// GraphQL auth error (UNAUTHENTICATED)", or without the code when only the message said so.
+func graphQLAuthText(code string) string {
+	switch code {
+	case "":
+		return ""
+	case "message":
+		return " with a GraphQL auth error"
+	}
+	return " with a GraphQL auth error (" + code + ")"
+}
+
+// graphQLErrorText qualifies a failing repeat's last status when it was a GraphQL failure.
+func graphQLErrorText(kind string) string {
+	switch kind {
+	case sax.GraphQLAuthError:
+		return ", GraphQL auth error"
+	case sax.GraphQLError:
+		return ", GraphQL error"
+	}
+	return ""
 }

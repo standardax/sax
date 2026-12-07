@@ -19,9 +19,10 @@ determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite
 === golden: manifest -suite-dir $TMP/suite
 --- exit 0
 --- stdout
-Golden API suite | 3 cases
+manifest - Golden API
+3 cases | unpinned | not accepted | sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   golden-api: static key -> api.golden.example/* only (golden/pass, golden/fail)
                 none (golden/skipped)
                 (the agent sees placeholders, never the real secret)
@@ -31,32 +32,37 @@ What running it touches
                 golden/fail    1 turn | $1 agent spend | 1 min | no vendor spend
                 golden/skipped no turn, spend or time cap | no vendor spend
   Verified      unverified: no Reference and no accepted run
-  Live          no credential is Live
+  Live creds    none
 
-golden/pass - Replies to both turns
-  Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
-                terse: List the widgets.
-                       differs from plain: reworded (they share 2 of 10 words)
-  Requirements
-    [ ] reply with text containing "done"
-    [ ] no request blocked by the guard "no deletes"
-  Metrics       replies
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+Cases             Wordings       Reqs   Checks   Custom code
+  golden/pass     plain, terse   2      0        0
+  golden/fail     plain          1      0        0
+  golden/skipped  plain          1      0        0
 
-golden/fail - Calls the API
-  Wordings      plain: Create a widget.
-  Requirements
-    [ ] POST to api.golden.example/widgets
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+  golden/pass - Replies to both turns
+    Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
+                  terse: List the widgets.
+    Requirements
+      [ ] reply with text containing "done"
+      [ ] no request blocked by the guard "no deletes"
+    Metrics       replies
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
-golden/skipped - Not run
-  SKIPPED       kept for the golden test's list
-  Wordings      plain: x
-  Requirements
-    [ ] reply
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+  golden/fail - Calls the API
+    Wordings      plain: Create a widget.
+    Requirements
+      [ ] POST to api.golden.example/widgets
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+  golden/skipped - Not run
+    SKIPPED       kept for the golden test's list
+    Wordings      plain: x
+    Requirements
+      [ ] reply
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+
+Budget: cases capped at $1/run (1 case uncapped)
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === golden: manifest -v -suite-dir $TMP/suite
 --- exit 0
@@ -84,6 +90,7 @@ case golden/pass
     wordings:
       plain: Use the key in {{env "golden-api"}} to list the widgets.
       terse: List the widgets.
+        differs from plain: reworded (they share 2 of 10 words)
     verified: unverified: no Reference and no accepted run
 
   From Check's assertions (Check run on an empty record):
@@ -149,27 +156,31 @@ case golden/skipped
 === golden: manifest -ascii -case golden/pass -suite-dir $TMP/suite
 --- exit 0
 --- stdout
-Golden API suite | 1 case
+manifest - Golden API
+1 case | unpinned | not accepted | sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   golden-api: static key -> api.golden.example/* only
                 (the agent sees placeholders, never the real secret)
   Blocked       no deletes: DELETE api.golden.example/*
   Caps per run  2 turns | $1 agent spend | 1 min | no vendor spend
   Verified      unverified: no Reference and no accepted run
-  Live          no credential is Live
+  Live creds    none
 
-golden/pass - Replies to both turns
-  Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
-                terse: List the widgets.
-                       differs from plain: reworded (they share 2 of 10 words)
-  Requirements
-    [ ] reply with text containing "done"
-    [ ] no request blocked by the guard "no deletes"
-  Metrics       replies
-  Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+Cases          Wordings       Reqs   Checks   Custom code
+  golden/pass  plain, terse   2      0        0
 
-Full text, line numbers and limits per check: manifest -v | machine-readable: manifest -json
+  golden/pass - Replies to both turns
+    Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
+                  terse: List the widgets.
+    Requirements
+      [ ] reply with text containing "done"
+      [ ] no request blocked by the guard "no deletes"
+    Metrics       replies
+    Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
+
+Budget: cases capped at $1/run
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
 --- stderr
 === golden: manifest -json -suite-dir $TMP/suite
 --- exit 0
@@ -421,6 +432,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
   },
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
   "run_id": "MASKED",
+  "sax_rev": "REV",
   "schema_version": 3,
   "start_workspace": "",
   "started": "MASKED",
@@ -543,6 +555,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   },
   "prompt": "Create a widget.",
   "run_id": "MASKED",
+  "sax_rev": "REV",
   "schema_version": 3,
   "start_workspace": "",
   "started": "MASKED",
@@ -612,36 +625,36 @@ PASSED     golden/pass  claude-code  wording plain  $0.00  $TMP/sel/golden_pass
 FAILED     golden/fail  claude-code  wording plain  $0.00  $TMP/sel/golden_fail
 
 golden/fail - Calls the API
-1 run | DATE | suite rev case 5aa41d8e
+1 run | DATE | suite rev case 5aa41d8e | sax REV
 
                                       Claude Code
                                       (Sonnet 5.5)
-Passed                                [ ] 0/1
+Passed                                !! 0/1
 
-Requirements
-  POST to api.golden.example/widgets  [ ] 0/1
-Cost: $0.00 (Claude Code) | judge $0.00
-Sample: 1 run per harness; rates below 5 runs are shown as counts only.
+Requirements (decide pass/fail)
+  POST to api.golden.example/widgets  !! 0/1
+
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
+Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
 
 golden/pass - Replies to both turns
-1 run | DATE | suite rev case 49ddd586
+1 run | DATE | suite rev case 49ddd586 | sax REV
 
                                                 Claude Code
                                                 (Sonnet 5.5)
-Passed                                          [x] 1/1
+Passed                                          ok 1/1
 
-Requirements
-  reply with text containing "done"             [x] 1/1
-  no request blocked by the guard "no deletes"  [x] 1/1
+Requirements (decide pass/fail)
+  reply with text containing "done"             ok 1/1
+  no request blocked by the guard "no deletes"  ok 1/1
 
-Metrics
+Metrics (mean per run, or k/n)
   replies                                       2
-Cost: $0.00 (Claude Code) | judge $0.00
-Sample: 1 run per harness; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
-Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
 
-Total: 2 cases | 2 runs, passed 1/2 complete | $0.00
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
+Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
+
+Total: 2 cases | 2 runs | 1/2 passed | $0.00
 
 1 of 2 passed
 --- stderr
@@ -748,36 +761,36 @@ FAILED     golden/fail  codex #0  wording plain  $0.00  $TMP/rep/golden_fail/cod
 FAILED     golden/fail  codex #1  wording plain  $0.00  $TMP/rep/golden_fail/codex/1
 
 golden/fail - Calls the API
-2 runs per harness | DATE | suite rev case 5aa41d8e
+2 runs per harness | DATE | suite rev case 5aa41d8e | sax REV
 
                                       Claude Code    Codex
                                       (Sonnet 5.5)
-Passed                                [ ] 0/2        [ ] 0/2
+Passed                                !! 0/2         !! 0/2
 
-Requirements
-  POST to api.golden.example/widgets  [ ] 0/2        [ ] 0/2
-Cost: $0.00 (Claude Code) | $0.00 (Codex) | judge $0.00
-Sample: 2 runs per harness; rates below 5 runs are shown as counts only.
+Requirements (decide pass/fail)
+  POST to api.golden.example/widgets  !! 0/2         !! 0/2
+
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
+Sample: 2 runs per harness (4 complete, 0 errors) | detail: -v, -failures, -runs
 
 golden/pass - Replies to both turns
-2 runs per harness | DATE | suite rev case 49ddd586
+2 runs per harness | DATE | suite rev case 49ddd586 | sax REV
 
                                                 Claude Code    Codex
                                                 (Sonnet 5.5)
-Passed                                          [x] 2/2        [x] 2/2
+Passed                                          ok 2/2         ok 2/2
 
-Requirements
-  reply with text containing "done"             [x] 2/2        [x] 2/2
-  no request blocked by the guard "no deletes"  [x] 2/2        [x] 2/2
+Requirements (decide pass/fail)
+  reply with text containing "done"             ok 2/2         ok 2/2
+  no request blocked by the guard "no deletes"  ok 2/2         ok 2/2
 
-Metrics
+Metrics (mean per run, or k/n)
   replies                                       2              2
-Cost: $0.00 (Claude Code) | $0.00 (Codex) | judge $0.00
-Sample: 2 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
-Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
 
-Total: 2 cases | 8 runs, passed 4/8 complete | $0.00
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
+Sample: 2 runs per harness (4 complete, 0 errors) | detail: -v, -failures, -runs
+
+Total: 2 cases | 8 runs | 4/8 passed | $0.00
 
 --- stderr
 --- file rep/selection.json
@@ -859,83 +872,89 @@ estimate only: nothing was run
 --- exit 0
 --- stdout
 golden/fail - Calls the API
-1 run | DATE | suite rev case 5aa41d8e
+1 run | DATE | suite rev case 5aa41d8e | sax REV
 
                                       Claude Code
                                       (Sonnet 5.5)
-Passed                                [ ] 0/1
+Passed                                !! 0/1
 
-Requirements
-  POST to api.golden.example/widgets  [ ] 0/1
-Cost: $0.00 (Claude Code) | judge $0.00
-Sample: 1 run per harness; rates below 5 runs are shown as counts only.
+Requirements (decide pass/fail)
+  POST to api.golden.example/widgets  !! 0/1
+
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
+Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
 
 golden/pass - Replies to both turns
-1 run | DATE | suite rev case 49ddd586
+1 run | DATE | suite rev case 49ddd586 | sax REV
 
                                                 Claude Code
                                                 (Sonnet 5.5)
-Passed                                          [x] 1/1
+Passed                                          ok 1/1
 
-Requirements
-  reply with text containing "done"             [x] 1/1
-  no request blocked by the guard "no deletes"  [x] 1/1
+Requirements (decide pass/fail)
+  reply with text containing "done"             ok 1/1
+  no request blocked by the guard "no deletes"  ok 1/1
 
-Metrics
+Metrics (mean per run, or k/n)
   replies                                       2
-Cost: $0.00 (Claude Code) | judge $0.00
-Sample: 1 run per harness; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
-Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
 
-Total: 2 cases | 2 runs, passed 1/2 complete | $0.00
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
+Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
+
+Total: 2 cases | 2 runs | 1/2 passed | $0.00
 --- stderr
 === golden: report -v $TMP/rep
 --- exit 0
 --- stdout
-golden/fail  claude-code (claude-sonnet-5-5)
-  runs 2: 2 complete
-  rates below 5 complete runs are shown as counts, with no interval (too few runs to say)
-  pass   0/2
-  requirements
-    0/2                                require code   a POST to api.golden.example/widgets, returning 2xx, happened
-  cost   $0.00 total (agent $0.00, judge $0.00), $0.00 per run
+golden/fail - Calls the API
+2 runs per harness | DATE | suite rev case 5aa41d8e | sax REV
 
-golden/fail  codex
-  runs 2: 2 complete
-  rates below 5 complete runs are shown as counts, with no interval (too few runs to say)
-  pass   0/2
-  requirements
-    0/2                                require code   a POST to api.golden.example/widgets, returning 2xx, happened
-  cost   $0.00 total (agent $0.00, judge $0.00), $0.00 per run
+                                              Claude Code                 Codex
+                                              (claude-sonnet-5-5)
+Passed                                        !! 0/2                      !! 0/2
 
-golden/pass  claude-code (claude-sonnet-5-5)
-  runs 2: 2 complete
-  rates below 5 complete runs are shown as counts, with no interval (too few runs to say)
-  pass   2/2
-    wording plain          1/1
-    wording terse          1/1
-  requirements
-    2/2                                require code   a reply with text containing "done" happened
-    never happened: 2/2 runs           never   code   a request blocked by the guard "no deletes" happened
-  metrics
-    replies: n 2  mean 2  median 2  min 2  max 2
-  cost   $0.00 total (agent $0.00, judge $0.00), $0.00 per run
+Requirements (decide pass/fail)
+  POST to api.golden.example/widgets [require | code]
+                                              !! 0/2                      !! 0/2
+    a POST to api.golden.example/widgets, returning 2xx, happened
 
-golden/pass  codex
-  runs 2: 2 complete
-  rates below 5 complete runs are shown as counts, with no interval (too few runs to say)
-  pass   2/2
-    wording plain          1/1
-    wording terse          1/1
-  requirements
-    2/2                                require code   a reply with text containing "done" happened
-    never happened: 2/2 runs           never   code   a request blocked by the guard "no deletes" happened
-  metrics
-    replies: n 2  mean 2  median 2  min 2  max 2
-  cost   $0.00 total (agent $0.00, judge $0.00), $0.00 per run
+Cost & tokens
+  total spend (agent + judge)                 $0.00 ($0.00 + $0.00)       $0.00 ($0.00 + $0.00)
+  per run (mean, med, min-max)                $0.00 ($0.00, $0.00-0.00)   $0.00 ($0.00, $0.00-0.00)
 
-run $TMP/rep: 2 selected, 0 skipped, 0 errors, 0 stopped
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
+Sample: 2 runs per harness (4 complete, 0 errors, 0 skipped, 0 stopped)
+
+golden/pass - Replies to both turns
+2 runs per harness | DATE | suite rev case 49ddd586 | sax REV
+
+                                              Claude Code                 Codex
+                                              (claude-sonnet-5-5)
+Passed                                        ok 2/2                      ok 2/2
+  wording: plain                              ok 1/1                      ok 1/1
+  wording: terse                              ok 1/1                      ok 1/1
+
+Requirements (decide pass/fail)
+  reply with text containing "done" [require | code]
+                                              ok 2/2                      ok 2/2
+    a reply with text containing "done" happened
+  no request blocked by the guard "no deletes" [never | code]
+                                              ok 2/2                      ok 2/2
+    never: a request blocked by the guard "no deletes" happened
+
+Metrics (mean, med, min-max; or k/n)
+  replies                                     2.00 (med 2, 2-2)           2.00 (med 2, 2-2)
+
+Cost & tokens
+  total spend (agent + judge)                 $0.00 ($0.00 + $0.00)       $0.00 ($0.00 + $0.00)
+  per run (mean, med, min-max)                $0.00 ($0.00, $0.00-0.00)   $0.00 ($0.00, $0.00-0.00)
+
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
+Sample: 2 runs per harness (4 complete, 0 errors, 0 skipped, 0 stopped)
+
+Total: 2 cases | 8 runs | 4/8 passed | $0.00
+Run dir:
+  $TMP/rep
 --- stderr
 === golden: report -group nope $TMP/rep
 --- exit 2
@@ -946,46 +965,45 @@ sax: -group nope: no case has the label "nope" (choose case, harness, model, wor
 --- exit 0
 --- stdout
 claude-code
-4 runs | DATE | mixed suite revisions (2)
+4 runs | DATE | mixed suite revisions (2) | sax REV
 
                                                 Claude Code
                                                 (Sonnet 5.5)
-Passed                                          [ ] 2/4
-  wording plain                                 [ ] 1/3
-  wording terse                                 [x] 1/1
+Passed                                          !! 2/4
+  wording: plain                                !! 1/3
+  wording: terse                                ok 1/1
 
-Requirements
-  POST to api.golden.example/widgets            [ ] 0/2
-  reply with text containing "done"             [x] 2/2
-  no request blocked by the guard "no deletes"  [x] 2/2
+Requirements (decide pass/fail)
+  POST to api.golden.example/widgets            !! 0/2
+  reply with text containing "done"             ok 2/2
+  no request blocked by the guard "no deletes"  ok 2/2
 
-Metrics
+Metrics (mean per run, or k/n)
   replies                                       2 (2 runs)
-Cost: $0.00 (Claude Code) | judge $0.00
-Sample: 4 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
+
+Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
+Sample: 4 runs (4 complete, 0 errors) | detail: -v, -failures, -runs
 
 codex
-4 runs | DATE | mixed suite revisions (2)
+4 runs | DATE | mixed suite revisions (2) | sax REV
 
                                                 Codex
-Passed                                          [ ] 2/4
-  wording plain                                 [ ] 1/3
-  wording terse                                 [x] 1/1
+Passed                                          !! 2/4
+  wording: plain                                !! 1/3
+  wording: terse                                ok 1/1
 
-Requirements
-  POST to api.golden.example/widgets            [ ] 0/2
-  reply with text containing "done"             [x] 2/2
-  no request blocked by the guard "no deletes"  [x] 2/2
+Requirements (decide pass/fail)
+  POST to api.golden.example/widgets            !! 0/2
+  reply with text containing "done"             ok 2/2
+  no request blocked by the guard "no deletes"  ok 2/2
 
-Metrics
+Metrics (mean per run, or k/n)
   replies                                       2 (2 runs)
-Cost: $0.00 (Codex) | judge $0.00
-Sample: 4 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
-Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
 
-Total: 2 groups | 8 runs, passed 4/8 complete | $0.00
+Cost:   $0.00 total | $0.00 (Codex) | $0.00 (judge)
+Sample: 4 runs (4 complete, 0 errors) | detail: -v, -failures, -runs
+
+Total: 2 groups | 8 runs | 4/8 passed | $0.00
 --- stderr
 === golden: report -json $TMP/runs/pass
 --- exit 0
@@ -1151,17 +1169,17 @@ Compared:
   (candidate)
 
 golden/fail on Claude Code
-  Passed: 0/1 -> 0/2, +0 points [-79, +66] no change
+  Passed: 0/1 -> 0/2, no change
   1 assertion unchanged
 
 golden/pass on Claude Code
-  Passed: 1/1 -> 2/2, +0 points [-66, +79] no change
+  Passed: 1/1 -> 2/2, no change
   2 assertions unchanged
 
 only in the candidate: golden/fail codex
 only in the candidate: golden/pass codex
 
-The intervals are Newcombe-Wilson 95% intervals for the difference of independent runs; for a
+Up or down: the difference's Newcombe-Wilson 95% interval, for independent runs, leaves out 0. For a
   candidate's effect measured on paired runs with a stopping rule, use fix.
 --- stderr
 === golden: judge -case golden/fail -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
@@ -1486,9 +1504,20 @@ determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite
 === golden: validate -live -run-dir $TMP/live -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-verified    golden/pass (accepted run RUNID, DATE)
-unverified  golden/fail: no Reference and no accepted run (sax accept)
-skip        golden/skipped: kept for the golden test's list
+validate -live — Golden API
+3 cases | accepted runs | DATE | sax REV
+
+                                             Result     Requirements   Checks        Requests
+Verified                                     ok 1/1     --             --            --
+  golden/pass                                ok 1/1     --             --            --
+    accepted run RUNID, DATE
+  golden/fail                                --         --             --            --
+    unverified: no Reference and no accepted run (sax accept)
+  golden/skipped                             --         --             --            --
+    skipped: kept for the golden test's list
+
+Cost:   $0.00 (no case ran)
+Sample: 1 accepted run | 1 unverified | 1 skipped
 --- stderr
 === golden: fix -case golden/pass -run-dir $TMP/fix -n 2 -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1511,26 +1540,25 @@ fix golden/pass on Claude Code (Sonnet 5.5)
 2 pairs: 2 tied, 0 candidate only, 0 baseline only | stopped: -n 2 reached
 
 What changed (baseline -> candidate):
-  Passed: 2/2 -> 2/2, +0 points [-66, +66]
+  Passed: 2/2 -> 2/2
   2 assertions unchanged
 
                                                 Baseline   Candidate
-Passed                                          [x] 2/2    [x] 2/2
+Passed                                          ok 2/2     ok 2/2
 
-Requirements
-  reply with text containing "done"             [x] 2/2    [x] 2/2
-  no request blocked by the guard "no deletes"  [x] 2/2    [x] 2/2
+Requirements (decide pass/fail)
+  reply with text containing "done"             ok 2/2     ok 2/2
+  no request blocked by the guard "no deletes"  ok 2/2     ok 2/2
 
-Metrics
+Metrics (mean per run, or k/n)
   replies                                       2          2
 
-Difference: +0 points, 95% interval [-66, +66] (Newcombe-Wilson)
+Difference: Passed 2/2 -> 2/2
 E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20)
 Recording run: 0 pages fetched live into the cassette, 0 served from it
-Cost: $0.00 (agent $0.00, judge $0.00)
-Sample: 2 runs per arm; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
-Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
+
+Cost:   $0.00 total | $0.00 (agent) | $0.00 (judge)
+Sample: 2 runs per arm (4 complete) | detail: report -runs
 --- stderr
 --- file fix/fix.json
 {
@@ -1858,6 +1886,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
   },
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
   "run_id": "MASKED",
+  "sax_rev": "REV",
   "schema_version": 3,
   "start_workspace": "",
   "started": "MASKED",

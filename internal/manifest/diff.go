@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // SnapshotName is the accepted manifest, in the suite's directory (JSON, 0644, committed).
@@ -250,7 +251,7 @@ func sameCase(a, b Case) bool {
 
 func diffCase(d *Diff, id string, o, c Case) {
 	if o.Summary != c.Summary {
-		d.add("~", "%s summary: %s", id, wordDiffText(o.Summary, c.Summary, marksFor(false)))
+		d.add("~", "%s summary: %s", id, wordDiffText(o.Summary, c.Summary, textfmt.For(false)))
 	}
 	if o.Skip != c.Skip {
 		d.add("~", "%s skip: %q %s %q", id, o.Skip, arrowText, c.Skip)
@@ -566,7 +567,7 @@ func diffWordings(d *Diff, what string, old, cur []Wording) {
 		ot, ok := byID[w.ID]
 		switch {
 		case ok && ot != w.Text:
-			d.add("~", "%s %s: %s", what, w.ID, wordDiffText(ot, w.Text, marksFor(false)))
+			d.add("~", "%s %s: %s", what, w.ID, wordDiffText(ot, w.Text, textfmt.For(false)))
 		case !ok:
 			renamed := ""
 			for _, o := range old {
@@ -665,7 +666,7 @@ func checkNames(as []Assertion) []string {
 func diffPick(d *Diff, o, p Pick) {
 	id := p.ID
 	if o.Segment != p.Segment {
-		d.add("~", "%s segment: %s", id, wordDiffText(o.Segment, p.Segment, marksFor(false)))
+		d.add("~", "%s segment: %s", id, wordDiffText(o.Segment, p.Segment, textfmt.For(false)))
 	}
 	listDiff(d, "peer", id+": ", o.Peers, p.Peers)
 	diffWordings(d, id+" prompt", o.Prompts, p.Prompts)
@@ -681,13 +682,13 @@ func diffPick(d *Diff, o, p Pick) {
 
 // PrintDiff writes a diff for a person: suite names the suite, from the version compared with.
 func PrintDiff(w io.Writer, d Diff, suite, from string, ascii bool) {
-	g := marksFor(ascii)
+	g := textfmt.For(ascii)
 	fmt.Fprintln(w, suite+" suite: changes since "+from)
 	if len(d.Flagged) == 0 && len(d.Changed) == 0 {
 		fmt.Fprintln(w, "  no changes")
 		return
 	}
-	text := func(s string) string { return strings.ReplaceAll(s, arrowText, g.arrow) }
+	text := func(s string) string { return strings.ReplaceAll(s, arrowText, g.Arrow) }
 	if len(d.Flagged) > 0 {
 		fmt.Fprintln(w, "\nFlagged: wider access or weaker guards")
 		for _, c := range d.Flagged {
@@ -778,7 +779,7 @@ const (
 // wordDiffText words the difference from a to b: `"GROUND" → "the cheapest ground shipping"`,
 // `adds "x"`, `drops "y"`; for texts that share under half their words (or under 70% and
 // differ in more places than it shows), how many they share.
-func wordDiffText(a, b string, g marks) string {
+func wordDiffText(a, b string, g textfmt.Glyphs) string {
 	hunks, kept := wordDiff(a, b)
 	if len(hunks) == 0 {
 		return "the same words (spacing differs)"
@@ -789,7 +790,7 @@ func wordDiffText(a, b string, g marks) string {
 	}
 	clipWords := func(ws []string) string {
 		if len(ws) > maxHunkWords {
-			return strings.Join(ws[:maxHunkWords], " ") + g.ell
+			return strings.Join(ws[:maxHunkWords], " ") + g.Ellipsis
 		}
 		return strings.Join(ws, " ")
 	}
@@ -806,7 +807,7 @@ func wordDiffText(a, b string, g marks) string {
 		case c == "":
 			parts = append(parts, `drops "`+o+`"`)
 		default:
-			parts = append(parts, `"`+o+`" `+g.arrow+` "`+c+`"`)
+			parts = append(parts, `"`+o+`" `+g.Arrow+` "`+c+`"`)
 		}
 	}
 	return strings.Join(parts, "; ")

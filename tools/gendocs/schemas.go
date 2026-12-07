@@ -241,7 +241,7 @@ func (w *schemaWriter) collect(t reflect.Type, st *ast.StructType, depth int) ([
 		}
 		for _, o := range strings.Split(opts, ",") {
 			switch o {
-			case "omitempty":
+			case "omitempty", "omitzero":
 				f.omitEmpty = true
 			case "string":
 				switch ft.Kind() {

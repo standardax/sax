@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -178,16 +179,15 @@ func TestReportAggregates(t *testing.T) {
 	}
 	out := b.String()
 	for _, want := range []string{
-		"use/quote  claude-code (claude-sonnet-5-5)",
-		"runs 7: 6 complete, 1 incomplete (timeout 1)",
-		"pass   4/6  67% [30%, 90%]",
-		"wording cheapest",
-		"shipping level: GROUND_HD 4 (67%), GROUND_BUS 1 (17%), none 1 (17%)",
-		"  checks\n",
-		"3/3",
-		tooFewNote,
-		"1 couldn't run (error: no verdict.json 1)",
-		"(3 runs' agent spend unknown, counted as $0); harness tokens 3000 input (600 cached)",
+		"use/quote\nruns: Claude Code 7, Codex 3 · not counted: Claude Code 1 incomplete (timeout 1)\n",
+		"Passed                                        ❌ 4/6                      ✅ 3/3\n",
+		"  wording: cheapest ",
+		"  shipping level                              GROUND_HD (4/6), +2 more    GROUND_BUS (3/3)\n",
+		"Checks (advisory)\n  explains the substitution (AI) [require · judged]\n",
+		"  searches                                    2.00 (med 2, 2–2)           2.00 (med 2, 2–2)\n    no value in 1 run (Codex)\n",
+		"Sample: 1 run (0 complete, 1 error)\n",
+		"(3 runs' agent spend\n        unknown, counted as $0)",
+		"  agent input tokens (cached)                 –                           3,000 (600 cached)\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report text lacks %q:\n%s", want, out)
@@ -218,8 +218,8 @@ func TestReportSplitsAgentAndJudgeSpend(t *testing.T) {
 		t.Fatalf("cost %+v", c)
 	}
 	var b strings.Builder
-	printReport(&b, rep)
-	if !strings.Contains(b.String(), "cost   $4.50 total (agent $4.00, judge $0.50)") || !strings.Contains(b.String(), "1 run's judging spend unknown, counted as $0") {
+	printChecklist(&b, rep, nil, checklistOpts{verbose: true})
+	if !strings.Contains(b.String(), "  total spend (agent + judge)   $4.50 ($4.00 + $0.50)") || !strings.Contains(b.String(), "Cost:   $4.50 total · $4.00 (Claude Code) · $0.50 (judge) (1 run's judging spend unknown, counted as\n") {
 		t.Fatalf("report:\n%s", b.String())
 	}
 }
@@ -227,21 +227,17 @@ func TestReportSplitsAgentAndJudgeSpend(t *testing.T) {
 // A passed never assertion reads as the event never happening, in report and fix.
 func TestNeverAssertionWording(t *testing.T) {
 	never := assertionReport{Kind: "never", Description: "production was called", Applied: 8, Pass: rateOf(8, 8)}
-	if got := assertionRateText(never); !strings.HasPrefix(got, "never happened: 8/8 runs") {
-		t.Fatalf("never: %q", got)
-	}
-	require := assertionReport{Kind: "require", Description: "a quote happened", Applied: 8, Pass: rateOf(8, 8)}
-	if got := assertionRateText(require); !strings.HasPrefix(got, "8/8") {
-		t.Fatalf("require: %q", got)
-	}
+	// report -v's description says it's a never assertion.
 	var b strings.Builder
-	printAssertionRates(&b, "requirements", []assertionReport{never})
-	if !strings.Contains(b.String(), "never happened: 8/8 runs") {
-		t.Fatalf("report:\n%s", b.String())
+	t1 := table{}
+	checkRows(&t1, textfmt.For(false), []column{{pass: rateOf(8, 8), deciding: []assertionReport{never}}}, true)
+	t1.print(&b, "…")
+	if !strings.Contains(b.String(), "  no production was called [never · code]  ✅ 8/8\n    never: production was called\n") {
+		t.Fatalf("report -v:\n%s", b.String())
 	}
 	// fix's checklist names it as the event not happening, passed in both arms.
 	b.Reset()
-	printFixReport(&b, FixOutput{Baseline: fixArmReport{Deciding: fileAssertions([]assertionReport{never})}, Cand: fixArmReport{Deciding: fileAssertions([]assertionReport{never})}}, glyphsFor(false))
+	printFixReport(&b, FixOutput{Baseline: fixArmReport{Deciding: fileAssertions([]assertionReport{never})}, Cand: fixArmReport{Deciding: fileAssertions([]assertionReport{never})}}, false)
 	if !regexp.MustCompile(`(?m)^  no production was called +✅ 8/8 +✅ 8/8$`).MatchString(b.String()) {
 		t.Fatalf("fix:\n%s", b.String())
 	}

@@ -237,6 +237,7 @@ func LoadConfig(path string) (*Config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	c.lowerHeaderNames()
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -254,6 +255,25 @@ var (
 	credNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 	authRE     = regexp.MustCompile(`^` + authPart + `(\+` + authPart + `)*$`)
 )
+
+// lowerHeaderNames lower-cases the header name in each api.auth form ("header:Api-Token" reads
+// as "header:api-token"): header names are case-insensitive, and checks.FirstRequest.Auth names
+// them in lower case, so every comparison uses that form. Only the name after "header:" changes:
+// "Bearer" stays as written, and Validate refuses it.
+func (c *Config) lowerHeaderNames() {
+	if c.API == nil {
+		return
+	}
+	for i, a := range c.API.Auth {
+		parts := strings.Split(a, "+")
+		for j, p := range parts {
+			if name, ok := strings.CutPrefix(p, "header:"); ok {
+				parts[j] = "header:" + strings.ToLower(name)
+			}
+		}
+		c.API.Auth[i] = strings.Join(parts, "+")
+	}
+}
 
 // Validate checks the config's every field, and returns every problem at once.
 func (c *Config) Validate() error {
@@ -304,7 +324,7 @@ func (c *Config) Validate() error {
 		hostName("api.hosts", c.API.Hosts)
 		for _, a := range c.API.Auth {
 			if !authRE.MatchString(a) {
-				bad("api.auth: %q isn't an auth form (bearer, basic, body, path, userinfo, header:<lowercase name>, query:<name>, joined by +)", a)
+				bad("api.auth: %q isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, joined by +)", a)
 			}
 		}
 	}

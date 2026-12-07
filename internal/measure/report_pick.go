@@ -131,7 +131,7 @@ func printPickStudy(w io.Writer, cells []pickCell, g glyphs) {
 	for _, p := range prompts {
 		pickPromptRows(&t, g, p, byPrompt[p], len(cols))
 	}
-	t.print(w, g)
+	t.print(w, g.ell)
 	var cost []string
 	for i, k := range cols {
 		cost = append(cost, fmt.Sprintf("$%.2f (%s %s)", usd[i], harnessName(k.harness), k.mode))

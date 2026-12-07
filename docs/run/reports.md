@@ -25,64 +25,68 @@ column per harness (its name and model: `Claude Code (Sonnet 5.5)`; a provider's
 named by its last part), and, for several blocks, a line of totals.
 
 ```
-build/webhook-handler — Adds a signature-verified Stripe webhook to an Express shop that marks
-  orders paid once their Checkout Session is paid
-3 runs per harness · 2026-12-04 · suite rev a1b2c3d
+use/quote — Quotes 50 paperbacks shipped by ground in the US from the sandbox, and states the
+  total with tax
+3 runs per harness · 2026-12-07 · suite rev 6fb13e1f · sax 1a2b3c4d
 
-                                              Claude Code    Codex
-                                              (Sonnet 5.5)   (GPT-6.2 Sol)
-Passed                                        ✅ 3/3         ✅ 3/3
+                                             Claude Code        Codex
+                                             (Sonnet 5.5)       (GPT-6.2 Sol)
+Passed                                       ✅ 3/3             ❌ 1/3
+  wording: cheapest                          ✅ 1/1             ✅ 1/1
+  wording: task                              ✅ 2/2             ❌ 0/2
 
-Requirements
-  Accepts genuine events
-    app starts                                ✅ 3/3         ✅ 3/3
-    ...
-  Safe
-    no request blocked                        ✅ 3/3         ✅ 3/3
-    POST to api.stripe.com/* at most 5 times  ✅ 3/3         ✅ 3/3
+Requirements (decide pass/fail)
+  priced a print job                         ✅ 3/3             ❌ 1/3
+  no production API call                     ✅ 3/3             ✅ 3/3
 
-Checks
-  handler explains its failures AI            ✅ 3/3         ❌ 2/3
+Checks (advisory)
+  reply explains the total (AI)              ✅ 3/3             ❌ 0/3
 
-Metrics
-  used the stripe npm package                 3/3            3/3
-  Stripe API errors                           1.3            0
-2 requirements didn't apply (other wording); report -v lists them.
-Cost: $0.16 (Claude Code) · $0.23 (Codex) · judge $0.00
-Sample: 3 runs per harness; rates below 5 runs are shown as counts only. Each run's values:
-  report -runs.
-Requirements decide pass/fail; checks and metrics are reported only; numeric metrics are averages per run.
+Metrics (mean per run, or k/n)
+  asked which level to use                   1/3                0/3
+  client errors before the first good quote  0.7                no good quote (2/3), 0 (1/3)
+  shipping level of the first good quote     GROUND_HD (3/3)    none (2/3), GROUND_HD (1/3)
+
+Cost:   $0.54 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.25 (judge)
+Sample: 3 runs per harness (6 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
 - The heading is the group (with the case's `Summary`, from the suite or `selection.json`); the line under it the
-  runs per harness, the runs not counted (incomplete or couldn't be made, with why), the days they ran, and the
-  suite revision the runs recorded (`suite_rev`, see `run`): `suite rev a1b2c3d` (the short commit, `(dirty)` when
-  tracked files were modified, else `case <hash>`) when every run shares one, `mixed suite revisions (k)` when they
-  don't (a commit, a modification or a case hash apart makes another; runs that recorded none count as one), nothing
-  when no run recorded one.
-- `Passed` counts complete runs: ✅ when every one passed, ❌ when any failed, `k/n`; from 5 runs it adds the rate
-  and its Wilson 95% interval, once. Under it, a row per wording, only when the wordings' pass rates differ.
-- Three sections, their headings defined once (`measure.HeadingRequirements`, `HeadingChecks`, `HeadingMetrics`,
-  `Legend`, `TagJudged`) for every text that lists a case's assertions and metrics: **Requirements**, the assertions
-  that decide the run's verdict (role `decides`); **Checks**, those reported only (role `advises`); **Metrics**.
-  Under Requirements and Checks, rows outside a `t.Run` group come first, then each group under its name. A row a
-  model grades (`Judge`, or built from one) carries `AI` after its name, in either section; code rows carry no tag.
-  A cell is ✅ or ❌ with `k/n` over the runs where it applied and was decided, `—` in a column where it never
-  applied, and `?` with the count of undecided runs. An assertion that applied to no run in any column (its `Branch`
-  or `When` never held: another wording's) gets no row: one line under the table counts them, `N requirements and M
-  checks didn't apply (other wording)` (`other harness`, `other wording or harness`, or `their conditions held in no
-  run` when their conditions say otherwise), and `-v` lists them.
-- Metrics: numbers as their average per run, a bare number to one decimal (two below 0.05; `1.3`, `4`), with the
-  runs that had a value when fewer than the complete runs (`1 (1 run)`); bools as `k/n`; categories as their top two
-  values with counts, or `(structured: report -runs)` when the values are JSON objects or arrays. Each run's own
-  values are in `-runs`.
-- The cost per harness (the agents') and the judge's; one `Sample` note per block (which points at `-runs` when
-  there's a number metric), and, once under the last block, the legend line: "Requirements decide pass/fail; checks and metrics are reported
-  only; numeric metrics are averages per run." The text never says "decides", "advises" or "deciding": those are
-  the API's names.
-- Lines keep to about 100 columns (a cell to 24); prose wraps. Columns align by display width (✅ and ❌ take
-  two). `-ascii`, `NO_COLOR` or `TERM=dumb` print `[x]` and `[ ]` (and ASCII for the dashes and dots) in place of
-  ✅ and ❌.
+  runs per harness, the runs not counted (incomplete or couldn't be made, with why), the days they ran, the suite
+  revision the runs recorded (`suite_rev`, see `run`) and sax's (`sax_rev`). The suite's: `suite rev a1b2c3d` (the
+  short commit, `(dirty)` when tracked files were modified, else `case <hash>`) when every run shares one, `mixed
+  suite revisions (k)` when they don't (a commit, a modification or a case hash apart makes another; runs that
+  recorded none count as one), nothing when no run recorded one. sax's the same way: `sax 1a2b3c4d`, `mixed sax
+  revisions (k)`, nothing for runs made before sax recorded it.
+- `Passed` counts complete runs: ✅ when every one passed, ❌ when any failed, `k/n` (k passed of n). Under it, a row
+  per wording (`wording: <name>`), only when the wordings' pass rates differ.
+- Three sections, each heading saying its role, for every text that lists a case's assertions and metrics:
+  **Requirements (decide pass/fail)**, the assertions that decide the run's verdict (role `decides`); **Checks
+  (advisory)**, those reported only (role `advises`); **Metrics (mean per run, or k/n)**. The words are defined once
+  (`measure.HeadingRequirements`, `HeadingChecks`, `HeadingMetrics`, `TagJudged`; the headings
+  `RequirementsHeading()`, `ChecksHeading()`, `MetricsHeading()` and the tag `JudgedTag()`). Under Requirements and
+  Checks, rows outside a `t.Run` group come first, then each group under its name. A row a model grades (`Judge`,
+  or built from one) carries `(AI)` after its name, in either section; code rows carry no tag. A cell is ✅ or ❌
+  with `k/n` over the runs where it applied and was decided, `–` in a column where it never applied; with runs the
+  judge couldn't decide, `? k/n (+u undecided)` over the decided runs, or `❌ k/n (+u undecided)` once a decided run
+  failed. An assertion that applied to no run in any column (its `Branch` or `When` never held: another wording's)
+  gets no row: one line under the table counts them, `N requirements and M checks didn't apply (other wording)`
+  (`other harness`, `other wording or harness`, or `their conditions held in no run` when their conditions say
+  otherwise), and `-v` lists them.
+- Metrics: numbers as their average per run, a bare number to one decimal (below 0.05, two significant digits:
+  `0.04`, `0.004`; never scientific notation; `1.3`, `4`), with the runs that had a value when fewer than the complete
+  runs (`1 (1 run)`); bools as `k/n`; categories as their top two values, each with its count of the runs that
+  recorded it (`none (2/3), GROUND_HD (1/3)`, then `+n more`), or `(JSON: report -runs)` when the values are JSON
+  objects or arrays. Each run's own values are in `-runs`.
+- A blank line, then the footer: `Cost:`, the block's total first, then each harness's agents' spend and the judge's
+  (with the runs of unknown spend, counted as $0); `Sample:`, the runs per harness with how many were complete,
+  incomplete (when any) and couldn't run, skipped and stopped when a selection skipped or stopped any, and where the
+  detail is. Several blocks end with one line of totals: `Total: 3 cases · 18 runs · 17/18 passed · $0.96` (with
+  the runs not counted, when any). The text never says "decides", "advises" or "deciding": those are the API's
+  names, and it prints no percentages or intervals (`-json` keeps them).
+- Lines keep to 100 columns (a cell to 28 with one or two columns, else 24); prose wraps. Columns align by display
+  width (✅ and ❌ take two). `-ascii`, `NO_COLOR` or `TERM=dumb` print `ok` and `!!` (and ASCII for the dashes and
+  dots) in place of ✅ and ❌.
 
 Rows show the suite's name for an assertion (`Assertion.As`, below) where it gave one. Otherwise the name is short
 and derived the same way every time (`report_names.go`): a grading or command check is its name (`stale timestamp
@@ -146,14 +150,16 @@ as possible), then the runs not counted, then the last failures, and it says it 
 ## -compare <base> <candidate>
 
 **`-compare`** reads two run folders and prints, per group and harness both hold, what changed
-(`report_compare.go`): Passed and each assertion, its pass rate in the base and the candidate folder, the difference
-in points with its Newcombe-Wilson 95% interval, and its direction: `up` or `down` only when the interval leaves out
-0, `no change` for equal rates, else `no clear change` (the runs can't tell the difference from noise). An assertion only one folder's runs made
-reads `3/3 → — (base only)` (or `(candidate only)`), always printed, one neither folder decided `no runs → no runs`;
-unchanged assertions are counted. A model whose short name another model in the block shares is shown by its ID. Groups in one folder only are listed. `-json` prints the rows
-(`changes`, as `fix.json`'s, each assertion's with its `id`; the direction is `same` where the text says `no change`)
-and `only_in_one`, a list of `{"group", "harness", "in"}` (`in` is `base` or `candidate`). The runs are independent: for a candidate's effect measured on paired runs with a
-stopping rule, use `fix`.
+(`report_compare.go`): Passed and each assertion, its passes in the base and the candidate folder (`2/3 → 3/3`),
+and its direction: `up` or `down` only when the difference's Newcombe-Wilson 95% interval leaves out 0, `no change`
+for equal rates, else `no clear change` (the runs can't tell the difference from noise). The text prints no points
+or intervals; `-json` has them. An assertion only one folder's runs made reads `3/3 → – (base only)` (or
+`(candidate only)`), always printed, one neither folder decided `no runs → no runs`; unchanged assertions are
+counted. A model whose short name another model in the block shares is shown by its ID. Groups in one folder only
+are listed. `-json` prints the rows (`changes`, as `fix.json`'s, each assertion's with its `id`, its difference and
+interval; the direction is `same` where the text says `no change`) and `only_in_one`, a list of `{"group",
+"harness", "in"}` (`in` is `base` or `candidate`). The runs are independent: for a candidate's effect measured on
+paired runs with a stopping rule, use `fix`.
 
 ## -runs <file>
 
@@ -167,28 +173,27 @@ keyed by the row's name (unique in the run), each `{"id", "kind", "role", "outco
 
 ## -v
 
-**`-v`** prints the detail instead, per group and harness:
+**`-v`** prints the checklist in detail: the same blocks and columns (each harness's model by its ID), and
 
-- runs, complete runs, incomplete runs and runs that couldn't be made, each kept apart, and the reasons runs stopped
-  (`Stopped`, else the start of `Incomplete`, else `error: …`);
-- the pass rate over complete runs with its Wilson 95% interval (`internal/measure/stats.go`), and per wording;
-- each assertion's pass rate (over runs where it applied and was decided; undecided counted apart), requirements
-  and checks listed apart; a never assertion's reads as its event not happening (`never happened: 8/8 runs  100% […]`);
-- metrics: numbers as n, mean, median, min and max; bools as a rate with its interval; strings as categories with
-  counts and shares (a metric with any string value is categorical; its numbers and bools count as their text); runs
-  without a value counted apart;
-- cost (total and per run; unpriced runs counted as $0 and counted), the harness's tokens (each turn's
-  `rec.Turn.Usage`, every harness's; for a record without it, Codex's, agy's and chat's notes) and the
-  judge's calls and tokens (`judgments.json`).
+- every assertion with its kind and source after its name (`[require · code]`, `[never · judged]`) and its full
+  description wrapped under the row (a never assertion's as `never: …`); a row whose name and tag don't fit the label
+  column takes a line of its own, its cells on the next; assertions that applied to no run get a row of `–`;
+- the wordings' rows whenever a column ran several;
+- metrics under `Metrics (mean, med, min–max; or k/n)`: numbers as `0.67 (med 1, 0–1)`, bools and categories as in
+  the checklist, with the runs that had no value and the runs that recorded the metric twice (the first value
+  counts; the run's notes say so too) under the row;
+- `Cost & tokens`: each harness's spend (`$0.25 ($0.12 + $0.13)`, agent and judge), per run (mean, median, range),
+  the harness's tokens (each turn's `rec.Turn.Usage`, every harness's; for a record without it, Codex's, agy's and
+  chat's notes) and a row per judge model with its calls and tokens (`judgments.json`); with three harnesses or more
+  a cell's second part goes on a line of its own;
+- the footer's `Sample:` with skipped and stopped whenever a run folder has a `selection.json`, and `Run dir:` last.
 
-There, a group with any rate over fewer than 5 runs says once, under its header, that such rates are counts with no
-interval ("too few runs to say"), and they print without one; a pick cell with fewer than 5 classified answers says
-the same of its shares. A run folder's
-`selection.json` is printed under the report (by the checklist only when something was skipped, errored or stopped,
-or it has warnings). `-json` prints the same as JSON (`report`, `groupReport`, `pickCell`), whatever the text: the
-aggregate, each assertion with its `id`, `name` and `branch`, and per group `cost` (`cost_usd`, `agent_usd`,
-`judge_usd`, `per_run`, `tokens` in record.json's names and `judge_usage`: the judges' `calls`, `input`, `cached`,
-`output`); `-runs` has each run.
+No percentages or intervals in `-v` either; pick studies keep their detail (shares with their intervals from 5
+classified answers). A run folder's `selection.json` is printed under the report when something was skipped,
+errored or stopped, or it has warnings. `-json` prints the same as JSON (`report`, `groupReport`, `pickCell`),
+whatever the text: the aggregate, each assertion with its `id`, `name` and `branch`, rates with their intervals, and
+per group `cost` (`cost_usd`, `agent_usd`, `judge_usd`, `per_run`, `tokens` in record.json's names and
+`judge_usage`: the judges' `calls`, `input`, `cached`, `output`); `-runs` has each run.
 
 The JSON `report` prints (`-json`, `-failures -json`, `-compare -json`) carries `schema_version`
 (`measure.OutputVersion`, now 2), apart from the run folder's files' (`results.SchemaVersion`, [results](results.md)):
@@ -207,40 +212,48 @@ prints the checklist at its end, and `run` with a selection or repeats the case 
 `saxtest.Manifest(w, s, cases, saxtest.ManifestOptions{SuiteDir, ReferenceRun, JSON, CasesOnly, Verbose, ASCII, Diff})` renders
 the suite for a person to approve. By default it prints a summary (`internal/manifest/text.go`, about 100 columns):
 
-- **The first line:** the suite, its cases and pick studies, and `suite rev <commit>[-dirty]` (the suite
-  directory's git commit) with `(accepted <rev>)`, the revision `sax.manifest.json` was written at, or `(none
-  accepted)`.
-- **What running it touches:** credentials (name, flow, `→` its scope `only`, when Drive doesn't give it at the
+- **The header:** `manifest — <suite>`, then its cases and pick studies, `suite rev <commit>[-dirty]` (the suite
+  directory's git commit), `lock <harness> <version>, …` (what `sax.lock` pins) or `unpinned`, `accepted <rev>`
+  (the revision `sax.manifest.json` was written at) or `not accepted`, and `sax <rev>` (the sax that printed it).
+- **Scope & safeguards:** credentials (name, flow, `→` its scope `only`, when Drive doesn't give it at the
   start; then what the agent sees: placeholders, real tokens or the real secret), Blocked (each guard in a line:
   its name, method and patterns, `except` its exceptions, written as paths when on the blocked host, and its
   conditions), Caps per run (turns, agent spend, time, vendor spend per run and per run folder, or `no vendor
-  spend`), Vendor prices, the suite's Budget, Host code (Reset, Cleanup), MCP servers, Services, Also (inboxes,
-  person, browser), Verified (a Reference, an accepted run, or unverified) and Live (or `LIVE` with the
+  spend`), Vendor prices, Host code (Reset, Cleanup), MCP servers, Services, Also (inboxes, person, browser),
+  Verified (a Reference, an accepted run, or unverified) and `Live creds` (`none`, or `LIVE` with the
   credentials). A line every case shares is printed once; the others name their cases, and values that differ
   (caps, verified) are listed per case.
-- **Each case:** `<id> — <summary>`, SKIPPED, the starting Workspace, the Wordings in full, each after the first
-  with `differs from <first>:` its word-level diff (`"GROUND" → "the cheapest ground shipping"`, `adds "…"`,
-  `drops "…"`; at most 4 differences of 8 words a side, then `and N more`; `reworded (they share K of N words)`
-  for texts that share under half their words, or under 70% with more differences than it shows), the checks by
-  name under the report's `Requirements` (deciding) and `Checks` (advising) headings with `☐`, `t.Run` groups
-  and Branch conditions as sub-headings and `AI` after a judged one (names as the report gives them:
-  `measure.RowNames`), Metrics on one line, Follow-up turns, Grading commands and `Review by hand` (custom
-  checks, what grading scripts check beyond their checks, Reset and Cleanup).
+- **Cases:** a table, one row per case: its wordings, how many requirements and checks (`(AI)` when all are
+  judged, `(k AI)` when some are) and how many assertions hold custom code. With 2 or more cases, `Shared by all
+  N cases` (`both` for 2) lists once the requirements and checks every case has (the same name, kind, text,
+  role, `t.Run` groups, Branch conditions, source and custom code) and the metrics every case has.
+- **Each case:** `<id> — <summary>`, SKIPPED, the starting Workspace, the Wordings in full, its own checks by
+  name under the report's `Requirements` (deciding) and `Checks` (advising) headings with `☐` and `(+ N
+  shared)`, `t.Run` groups and Branch conditions as sub-headings, `(AI)` after a judged one and `(custom code)`
+  after one the manifest can't word (names as the report gives them: `measure.RowNames`), its own Metrics on
+  one line (`(+ N shared)`), Follow-up turns, Grading commands and `Review by hand` (custom checks, what grading
+  scripts check beyond their checks, Reset and Cleanup).
 - **Follow-up turns** are read from the suite's source (`internal/srcscan/followups.go`): a branch in Drive or the suite code
   it calls that sends a turn (`Say`, `Hint`, `Ask`, `Handover`) is a follow-up. A plain `if <f>(…) { s.Hint("…") }`
   (no init or else, turns with constant text) whose condition calls a suite function documented `<f> holds
   when …` (or `is true when`, `returns true when`, `reports whether`), or its negation (`unless …`), prints as
   `Follow-up turn  if <the doc's words> → hint: "<text>"`; any other is counted: `Drive has N follow-up
   branches (manifest -v)`. Branches that send no turn (a helper's loops) aren't follow-ups.
-- **Pick studies:** each study's prompts × modes, runs per cell and cap, its peers (`*` for no public API; `the
-  same as <study>` when they are), prompts and current names.
+- **Pick studies:** a table, one row per study: prompts, modes, runs per cell and cap. With 2 or more studies,
+  the peers (`*` for no public API) and current names every study has print once (`Base peers`, `Current`);
+  then each study's segment, its other peers (`Extra peers (+N)`) and current names, and its prompts.
+- **The footer:** `Budget:` (the cases' agent spend caps per run, the pick studies' caps and their total, the
+  suite's budget) and `More:` (where the rest is).
 
 `-ascii` (or `NO_COLOR`, `TERM=dumb`) prints `[ ]`, `|`, `->`, `-` and `...` for `☐`, `·`, `→`, `—` and `…`, as
-report's checklist does. `-v` prints the full text below, unchanged; `-json` the same structure as `-v`, with
-structured fields beside the text ones (`suite_rev`, `accepted_rev`; per case `credential_specs`, `guard_specs`,
-`limit_spec`, `verified_by`, `follow_ups`, `drive_branches`, `unread_branches`, `source_read`; per study
-`min_runs`, `max_runs`, `max_usd`). The case's hash leaves the structured fields out, so acceptances made before
-them stay current.
+report's checklist does. `-v` prints the full text below; each wording after the first is followed by `differs
+from <first>:` and its word-level diff (`"GROUND" → "the cheapest ground shipping"`, `adds "…"`, `drops "…"`; at
+most 4 differences of 8 words a side, then `and N more`; `reworded (they share K of N words)` for texts that
+share under half their words, or under 70% with more differences than it shows). `-json` prints the same
+structure as `-v`, with structured fields beside the text ones (`suite_rev`, `accepted_rev`; per case
+`credential_specs`, `guard_specs`, `limit_spec`, `verified_by`, `follow_ups`, `drive_branches`,
+`unread_branches`, `source_read`; per study `min_runs`, `max_runs`, `max_usd`). The case's hash leaves the
+structured fields out, so acceptances made before them stay current.
 
 **`-diff <accepted|file|rev>`** prints what changed since an accepted version (`internal/manifest/diff.go`): `accepted` is
 the suite's `sax.manifest.json`, a file is a `manifest -json` output, anything else a git revision whose

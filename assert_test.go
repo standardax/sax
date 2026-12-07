@@ -98,6 +98,24 @@ func TestT(t *testing.T) {
 	}
 }
 
+// A metric recorded twice in one run keeps both entries (runs.jsonl numbers the second), and the
+// run notes it once: the report counts the first value.
+func TestMetricRecordedTwice(t *testing.T) {
+	run := judge(newRecord(nil, "", nil), Case{Check: func(t *T, r *Record) {
+		t.Metric("calls", 1)
+		t.Metric("calls", 2)
+		t.Metric("calls", 3)
+		t.Run("g", func(t *T) { t.Metric("calls", 4) }) // another group: another metric
+	}}, nil, 0, 0).verdict()
+	if len(run.Metrics) != 4 {
+		t.Errorf("metrics %+v", run.Metrics)
+	}
+	want := `metric "calls" recorded twice in this run; the first value counts`
+	if len(run.Notes) != 1 || run.Notes[0] != want {
+		t.Errorf("notes %q", run.Notes)
+	}
+}
+
 func TestCheckPanics(t *testing.T) {
 	run := judge(newRecord(nil, "", nil), Case{Check: func(t *T, r *Record) {
 		t.Require(r.Requests().Exists())

@@ -11,6 +11,7 @@ import (
 )
 
 func TestValidateLiveReportsUnverifiedAndSkipped(t *testing.T) {
+	t.Setenv("NO_COLOR", "1") // plain marks
 	s := NewSuite(Product{Name: "X"}, Cases(
 		Case{ID: "a/no-ref", Wordings: []Wording{{ID: "w", Text: "t"}}},
 		Case{ID: "b/skipped", Skip: "draft", Reference: "ref", Wordings: []Wording{{ID: "w", Text: "t"}}},
@@ -20,7 +21,9 @@ func TestValidateLiveReportsUnverifiedAndSkipped(t *testing.T) {
 		t.Fatalf("unverified and skipped cases aren't failures:\n%s", b.String())
 	}
 	out := b.String()
-	if !strings.Contains(out, "unverified  a/no-ref") || !strings.Contains(out, "skip        b/skipped: draft") {
+	if !strings.Contains(out, "  a/no-ref                                   --") ||
+		!strings.Contains(out, "    unverified: no Reference and no accepted run (sax accept)") ||
+		!strings.Contains(out, "  b/skipped                                  --") || !strings.Contains(out, "    skipped: draft") {
 		t.Fatalf("got:\n%s", out)
 	}
 }
@@ -32,7 +35,7 @@ func TestFailedRequests(t *testing.T) {
 		{Method: "POST", URL: "https://api.example.com/orders", Status: 422, RespBody: []byte(`{"error": "bad   sku"}`)},
 		{Method: "POST", URL: "https://api.anthropic.com/v1/messages", Status: 500, Harness: true},
 	}})
-	if out := b.String(); !strings.Contains(out, `POST https://api.example.com/orders -> 422: {"error": "bad sku"}`) ||
+	if out := b.String(); !strings.Contains(out, "  POST https://api.example.com/orders -> 422\n    {\"error\": \"bad sku\"}") ||
 		strings.Contains(out, "anthropic") || strings.Contains(out, "/ok") {
 		t.Fatalf("failed requests: %s", out)
 	}
@@ -62,7 +65,7 @@ func TestValidateLiveRefusesLiveCredentials(t *testing.T) {
 	}}
 	var b strings.Builder
 	if failed := validateLiveV(context.Background(), &b, s.lower(), runOptions{RunDir: t.TempDir(), Launcher: l}, false); !failed || started != 0 ||
-		!strings.Contains(b.String(), "refused     use/charge: its credentials billing are Live (real money or real data); validate -live runs such a case only with -allow-live") {
+		!strings.Contains(b.String(), "Failure — use/charge (refused)\n  its credentials billing are Live (real money or real data); validate -live runs such a case only") {
 		t.Fatalf("without -allow-live: failed, started %d:\n%s", started, b.String())
 	}
 	b.Reset()

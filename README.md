@@ -1,62 +1,88 @@
 # Standard AX
 
 **Make your product work for coding agents.** See where real coding agents get stuck on your docs, API and MCP server.
-Fix the problem and prove it worked. Standard AX is open source and reports per-agent run evidence instead of a score.
-
-Standard AX (`sax`) runs Claude Code, Codex and other coding agents on your users' tasks in a sealed sandbox, logs what
-they read, send, run and write, and reruns the task before and after a fix. Example Go-suite report
-([reports](docs/run/reports.md#the-checklist)):
+Fix the problem and prove the fix worked. Standard AX (`sax`) is open source and reports per-agent run evidence instead
+of a score. Example Go-suite checklist ([reports](docs/run/reports.md#the-checklist)):
 
 ```
-build/webhook-handler — Adds a signature-verified webhook to an Express shop that marks orders paid
-3 runs per harness · 2026-12-04 · suite rev a1b2c3d
-                                              Claude Code    Codex
-                                              (Sonnet 5.5)   (GPT-6.2 Sol)
-Passed                                        ✅ 3/3         ✅ 3/3
-Requirements
-    signed event marks order paid             ✅ 3/3         ✅ 3/3
-    wrong signature rejected                  ✅ 3/3         ✅ 3/3
-    no request blocked                        ✅ 3/3         ✅ 3/3
-Checks
-  handler explains its failures AI            ✅ 3/3         ❌ 2/3
-Cost: $0.16 (Claude Code) · $0.23 (Codex) · judge $0.00
+use/quote — Quotes 50 US paperbacks and states total with tax
+3 runs/harness · 2026-12-07 · suite rev 6fb13e1f · sax 1a2b3c4d
+                                    Claude Code    Codex
+                                    (Sonnet 5.5)   (GPT-6.2 Sol)
+Passed                              ✅ 3/3         ❌ 1/3
+Requirements (decide pass/fail)
+  priced a print job                ✅ 3/3         ❌ 1/3
+Checks (advisory)
+  reply explains the total (AI)     ✅ 3/3         ❌ 0/3
+Cost:   $0.54 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.25 (judge)
+Sample: 3 runs/harness (6 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
-JSON for CI and agents, text for people. Apache 2.0, unreleased (install from a checkout, Go 1.27+). Prebuilt images
-and binaries ship with the first release.
+Reports come as text for people and JSON for CI and coding agents. Standard AX is Apache 2.0. Install from a checkout
+with Go 1.27+.
 
-## Quick start: paste this into your coding agent
+## How it works
+
+```mermaid
+flowchart LR
+    runner["sax-check / suite (host)"] -->|starts| agent
+    subgraph sandbox["Sealed sandbox (Docker or Modal, no direct internet)"]
+        agent["Agent (placeholder key, no host mounts)"] -->|all traffic| proxy["TLS proxy (real keys, guards, logs)"]
+    end
+    proxy --> target["Your docs, API, MCP"]
+    proxy -.->|record.json, report| runner
+```
+
+The agent sees only a placeholder key. The proxy injects real keys only on your hosts, blocks guarded calls, enforces
+spend caps and records every exchange ([guarantees](docs/guarantees.md)).
+
+| Stage | Question | How |
+|---|---|---|
+| Find | Can agents reach and read your docs? | Static probe, pages read, 404s hit |
+| Choose | Which product do agents recommend? | Pick studies, prices as text, stale pages |
+| Sign up | Does an agent get a key or invent one? | Agent runs; Go suites also test a fake OAuth server |
+| Connect | Do API and MCP answer agents clearly? | Probe and runs: errors, 404s, auth errors, MCP handshake and OAuth |
+| Run | Does the first call match your API, and does code work? | Keyless checks first call; keyed exposes API failures; Go suites grade outcomes |
+
+## Quick start
+
+### With a coding agent
+
+Paste into Claude Code, Codex or another coding agent:
 
 ```text
-Set up Standard AX (github.com/standardax/sax) to see where coding agents get stuck with our product.
-Our site is <URL>.
+Set up Standard AX (github.com/standardax/sax) for our product at <URL>.
 
-1. Check `go version` (1.27+) and `docker version` (23+). If either is missing, tell me how to install it and stop.
-2. Clone github.com/standardax/sax (or use a checkout I name) and, in it, run:
-   GOBIN="$PWD/.bin" go install ./cmd/sax-check
-3. Read docs/check/README.md and docs/check/config.md. From our site and docs, write vendor.json in the checkout:
-   product, domains, home, docs, api (base, auth), credential (env, 16+ char made-up example key), and one common
-   task worded as a request for code. Show it to me.
-4. Run ./.bin/sax-check -config vendor.json -static-only and summarize what it found.
-5. Build images: make -C images proxy-base claude-code codex
-6. Calculate the max-spend estimate (tasks × 3 runs × 2 agents × limits.usd, default $1.50/run, plus $0.30/pick run
-   if configured). Tell me the estimate and required keys (ANTHROPIC_API_KEY, CODEX_API_KEY). Never print, echo,
-   write, or ask me to paste a key. I'll export them myself.
-7. Once I export keys and approve a cap, run ./.bin/sax-check -config vendor.json -max-usd <amount>.
-8. From the run folder's report.json, lead with the finding that stopped the most runs, quote its evidence, and
-   state what the agent couldn't finish. Offer to draft a fix and test it in a Go suite (skills/sax-fix/SKILL.md).
+1. Check `go version` (1.27+) and `git --version`; if missing, tell me how to install and stop.
+2. Clone github.com/standardax/sax and run: GOBIN="$PWD/.bin" go install ./cmd/sax-check
+3. Read docs/check/README.md and docs/check/config.md. Write vendor.json in the checkout with product, domains, home,
+   docs, api (base, auth), credential (env, 16+ char made-up example key), and one concrete coding task (with a real
+   sample input URL if needed). Show it to me.
+4. Run ./.bin/sax-check -config vendor.json -static-only -run-dir runs/static and summarize findings.
+5. Check `docker version` (23+) and `make`; if missing, tell me how to install and stop. Else run:
+   make -C images proxy-base claude-code codex
+6. Estimate max spend: tasks × 3 × 2 × limits.usd (default $1.50/run), plus
+   prompts × 2 × max(pick.runs, 5) × modes × $0.30 if pick is set (2 modes when pick.research is true). Tell me the
+   estimate and needed keys (ANTHROPIC_API_KEY, CODEX_API_KEY). Never print, echo or write a key, and never ask me to
+   paste one in chat.
+7. Give me `./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <amount>` to run where I exported keys,
+   or run it if I say keys are set in your environment.
+8. Read runs/first/report.json, summarize findings with quoted evidence (explain why if no agents ran), and offer to
+   test a fix in a Go suite (skills/sax-fix/SKILL.md).
 ```
 
-## By hand: your own site, free
+### By hand
 
-This step needs only Go 1.27+, with no Docker, keys or spend.
+#### 1. Free static check (Go only)
+
+Needs Go 1.27+ only (no Docker, keys or spend). Replace the example domains and URLs with your public HTTPS endpoints:
 
 ```bash
 git clone https://github.com/standardax/sax && cd sax
 GOBIN="$PWD/.bin" go install ./cmd/sax-check
 ```
 
-Write `vendor.json` in the checkout and run the static probe:
+Write `vendor.json` in the checkout and run the probe:
 
 ```json
 {
@@ -68,18 +94,20 @@ Write `vendor.json` in the checkout and run the static probe:
 ```
 
 ```bash
-./.bin/sax-check -config vendor.json -static-only
+./.bin/sax-check -config vendor.json -static-only -run-dir runs/static
 ```
 
-The probe fetches home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, and any configured API endpoint,
-OpenAPI spec or MCP handshake. It sends no credentials, makes no writes, obeys `robots.txt` and stays under 1 req/s per
-host. Direct blockers (like JS-only docs) report as `Our checks found`, other checks as `Fact` or `Pass`, and `Run`
-stays `Not tested`.
+The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, and any configured API endpoint,
+OpenAPI spec or MCP handshake. It is read-only, obeys `robots.txt` and stays under 1 req/s per host. Hard blockers
+report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, and `Gate` notes no agents ran.
 
-## By hand: two agents, one task
+#### 2. Run two agents (Docker and model keys)
 
-Needs Docker 23+ (local, [remote](docs/run/remote-docker.md) via `DOCKER_HOST`, or [local VM](docs/run/local-vm.md) on
-Linux) and your model keys. Extend `vendor.json`:
+Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`) and model keys. Podman isn't
+supported. On Linux the `docker` group is root on the host: if a coding agent drives sax, run Docker in a
+[local VM](docs/run/local-vm.md).
+
+Extend `vendor.json` (use a real sample PDF URL before spending):
 
 ```json
 {
@@ -90,86 +118,62 @@ Linux) and your model keys. Extend `vendor.json`:
   "api": {"base": "https://api.acme.example/v2", "auth": ["bearer"]},
   "credential": {"env": "ACME_API_KEY", "example": "acme_sk_0123456789abcdef0123456789abcdef"},
   "tasks": [{"id": "extract-invoice",
-             "prompt": "Write a script using Acme Extract (acme.example) to extract the invoice number and total from a PDF URL."}],
+             "prompt": "Write a script using Acme Extract (acme.example) to extract invoice number and total from https://acme.example/sample.pdf."}],
   "limits": {"usd": 1.0}
 }
 ```
 
-Build images once on the Docker daemon, then run from the checkout (or pass `-sax-dir`):
+Build images once, export keys and run (pass `-sax-dir` outside the checkout):
 
 ```bash
 make -C images proxy-base claude-code codex
 export ANTHROPIC_API_KEY=...   # stays on your machine and in the proxy
 export CODEX_API_KEY=...
-./.bin/sax-check -config vendor.json -max-usd 6
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6
 ```
 
-`sax-check` runs `env-precheck`, prints its estimate (`1 × 3 × 2 × $1 = $6`), and exits 3 over `-max-usd` (default
-$10). Spend checks after each turn. Past runs cost a few cents each.
+`sax-check` runs `env-precheck`, prints its upper-bound estimate (`estimate at most $6.00 (cap $6.00)` here), and exits
+3 over `-max-usd` (default $10). Spend is checked after each turn, so a run can pass its cap by up to one turn.
 
-Runs are keyless by default (agents hold a shaped placeholder) and report host, endpoint, auth placement and docs read
-per agent (`Claude Code 3/3, Codex 0/3`). To go further:
+Runs are keyless by default. To go further:
 
-- **Past the first call:** add `"secret": "ACME_TEST_KEY"` to `credential`, export it, pass `-keyed` (`-allow-live` if
-  `"live": true`).
-- **Pick studies:** add `pick` and `peers` ([config](docs/check/config.md)).
+- **Past the first call:** add `"secret": "ACME_TEST_KEY"` to `credential`, export it, and run
+  `./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 6` (add `-allow-live` if `"live": true`).
+- **Pick studies:** add `pick` (and optionally `peers`, see [config](docs/check/config.md)).
 
-Output lands in `sax-check-<product>-<time>/` (or `-run-dir`): `report.txt`, `report.json`, `probe.json` and run
-records ([docs/check](docs/check/README.md)). Exit codes: `0` report written (check `env_precheck` and `runs` in
-`report.json` in CI), `1` step failed or interrupted (partial report), `2` bad config, flag or missing `-sax-dir`, `3`
-over `-max-usd` (no report up front, partial report for `-max-usd 0` or a later step).
+Output lands in `-run-dir` (default `sax-check-<product>-<time>/`): `report.txt`, `report.json`, `probe.json` and run
+folders ([docs/check](docs/check/README.md)). Exit codes: `0` report written (a failed precheck can exit 0 with zero
+runs, so check `env_precheck` and `runs` in `report.json`), `1` step failed or interrupted, `2` bad config, flag or
+missing `-sax-dir`, `3` over `-max-usd`.
 
 ## For coding agents
 
-- Go suites: [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md). Fixes: [skills/sax-fix/SKILL.md](skills/sax-fix/SKILL.md).
-- **Free:** `sax-check -static-only`, `sax-check -report -run-dir <dir>` (and `-rejudge`), and a suite's `validate`
-  (without `-live`/`-judges`), `manifest`, `list`, `report` and `-estimate-only`.
-- **Ask first:** any other `sax-check` (including `-keyed`, `-allow-live`, `-allow-accountless`, `-yes`), or a suite's
-  `run`, `pick`, `fix`, `validate -live`/`-judges`, `judge` (judged cases) or `mcp-auth`. Pass the approved `-max-usd`.
-- Never print, echo, write or ask for a key in chat. Read `report.json` (or `<suite> report -failures -json`) and lead
-  with the finding that stopped the most runs, quoting evidence.
-
-## What it measures
-
-| Stage | Question | How |
-|---|---|---|
-| Find | Can agents reach and read your docs? | Static probe and pages read |
-| Choose | Which product do agents recommend? | Pick studies (memory and research) |
-| Sign up | Can an agent get a key alone? | Simulated person against Standard AX's fake OAuth server so far |
-| Connect | Does the first call hit the right host, path and auth? | Keyless or keyed runs |
-| Run | Does the code work? | Keyed runs, code or judge checks |
-
-Standard AX reports per-agent counts instead of a score or total. Check rules live in
-[docs/check/checks.md](docs/check/checks.md).
+- Use [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md) for Go suites and [skills/sax-fix/SKILL.md](skills/sax-fix/SKILL.md) for fixes.
+- **Free:** `sax-check -config vendor.json -static-only`, `sax-check -config vendor.json -report -run-dir <dir>`
+  (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, `-estimate-only`.
+- **Ask first:** any paid `sax-check` (`-keyed`, `-allow-live`, `-allow-accountless`, `-yes`), or suite `run`, `pick`,
+  `fix`, `validate -live`/`-judges`, `judge` (judged cases) or `accept` (re-judging). Pass approved `-max-usd` to paid
+  `sax-check` and suite `run`, `pick` and `fix`. Have the operator run `mcp-auth` by hand.
+- Never print, echo or write a key, and never ask for one in chat. Read `report.json` (or
+  `<suite> report -failures -json <run-dir>`) and summarize findings with quoted evidence.
 
 ## Write your own suite
 
 For custom grading, repos, inboxes, databases, browsers, pick studies or more agents (`agy`, OpenCode, Pi, Cursor or
-`chat` with only your MCP server), write a Go suite: [docs/author](docs/author/README.md),
-[`examples/notes`](examples/notes/suite.go), [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md). In a suite,
-`fix` tests changes (docs, API shim, SDK, CLI wrapper or skill) before and after on recorded pages:
+`chat`), write a Go suite: [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go),
+[skills/sax-author/SKILL.md](skills/sax-author/SKILL.md). Try an offline suite now:
+
+```bash
+cd examples/notes && go run ./cmd/notes validate   # offline, free
+```
+
+In a suite, `fix` tests changes (docs, API shim, SDK, CLI wrapper or skill) before and after on recorded pages:
 [docs/improve](docs/improve/README.md).
-
-## How it works
-
-```
- your machine                      sandbox (Docker, local or remote; or Modal)
- ┌──────────────────────┐          ┌─ internal network, no route out ────────────────────────────┐
- │ suite (Go)           │  starts  │  agent container               proxy container              │
- │  go run ./cmd/<you>  │ ───────▶ │  Claude Code, Codex, ...  ───▶ TLS proxy: holds the real    │──▶ internet
- │                      │          │  sees placeholder keys only    keys, swaps them in, blocks  │
- │ record.json ◀────────│◀──────── │  no host mounts                guarded calls, records all   │
- │ verdict.json, report │          └─────────────────────────────────────────────────────────────┘
- └──────────────────────┘
-```
-
-The agent sees only a placeholder key. The proxy injects the real key only on your hosts. Guards block forbidden calls,
-caps halt costly runs, and every guarantee links to its test in [docs/guarantees.md](docs/guarantees.md).
 
 ## Where to read
 
-- `sax-check` and `vendor.json`: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md)
-- Method and disputes: [docs/method.md](docs/method.md)
+- `sax-check` and `vendor.json`: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [standards](docs/check/standards.md)
+- Method and feedback: [docs/method.md](docs/method.md)
 - Suites and fixes: [docs/author](docs/author/README.md), [docs/improve](docs/improve/README.md)
 - Running and results: [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md)
 - Extending and internals: [docs/extend](docs/extend/README.md), [docs/internals](docs/internals/README.md), [ARCHITECTURE.md](ARCHITECTURE.md)
@@ -177,10 +181,9 @@ caps halt costly runs, and every guarantee links to its test in [docs/guarantees
 
 ## The method
 
-Specs like AgentReady.org define what to publish. Standard AX runs agents and checks what happens. Rules live in the
-source ([Method v0.1](docs/method.md)), and reports record the task, `k/n` counts and pinned agents (`sax.lock`) so
-anyone can rerun a case. [Open an issue](https://github.com/standardax/sax/issues/new?template=dispute-a-check.md) to
-dispute a check.
+[Method v0.1](docs/method.md) covers how checks work, how `sax.lock` sets shared agent defaults, and how to report a
+misfiring check ([disputing a check](docs/method.md#disputing-a-check)). AgentReady 2.0.1 coverage is in
+[docs/check/standards.md](docs/check/standards.md).
 
 ## Contributing, security and license
 

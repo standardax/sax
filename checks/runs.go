@@ -377,8 +377,10 @@ func pyprojectDeps(text string) []string {
 // Friction is what a keyed run shows of the agent's way to a working call: what it costs the
 // vendor's users, not what the agent chose first.
 type Friction struct {
-	// FirstOK is whether any request to the API succeeded; ErrorsBeforeOK the API's 4xx answers
-	// before the first success (all of them when none succeeded).
+	// FirstOK is whether any request to the API succeeded (served: a 2xx, and for GraphQL not an
+	// auth failure or errors with no data; a partial answer counts); ErrorsBeforeOK the API's 4xx
+	// answers and 2xx GraphQL failures before the first success (all of them when none
+	// succeeded).
 	FirstOK        bool
 	ErrorsBeforeOK int
 	// Repeats are the same request (method, URL and body) sent three or more times, failing each
@@ -392,7 +394,10 @@ type Friction struct {
 type Repeat struct {
 	Endpoint string
 	Status   int // the last answer's
-	Times    int
+	// GraphQLError is the last answer's GraphQL error kind (sax.GraphQLAuthError or
+	// sax.GraphQLError) when it failed with one, "" otherwise.
+	GraphQLError string `json:",omitempty"`
+	Times        int
 }
 
 // ExecutionFriction reads the agent's requests to c's API (its scope and token URL) that the
@@ -409,7 +414,7 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 		k := key{q.Method, q.URL.String(), string(q.Body)}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())
 		switch {
-		case q.Status/100 == 2:
+		case served(q):
 			f.FirstOK = true
 			if (q.Method == "POST" || q.Method == "PUT" || q.Method == "PATCH") && (q.GraphQL == nil || q.GraphQL.Kind != "query") {
 				if oks[k] == nil {
@@ -419,7 +424,8 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 				oks[k].Times++
 				oks[k].Status = q.Status
 			}
-		case q.Status >= 400:
+		case q.Status >= 400 || ok2xx(q.Status) && gqlFailed(q):
+			// A 2xx GraphQL failure is the API's refusal, as a 4xx is.
 			if !f.FirstOK && q.Status < 500 {
 				f.ErrorsBeforeOK++
 			}
@@ -429,6 +435,10 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 			}
 			fails[k].Times++
 			fails[k].Status = q.Status
+			fails[k].GraphQLError = ""
+			if gqlFailed(q) {
+				fails[k].GraphQLError = q.GraphQL.ErrorKind
+			}
 		}
 	}
 	for _, k := range order {
@@ -442,20 +452,25 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 	return f
 }
 
-// AuthAnswer is one 401 or 403 the vendor's API gave the agent.
+// AuthAnswer is one 401 or 403 the vendor's API gave the agent, or one GraphQL auth failure
+// (sax.GraphQLAuthError), whatever its status.
 type AuthAnswer struct {
 	Endpoint, ContentType, WWWAuthenticate string
 	Status                                 int
 	Body                                   string // up to 2 KB, cut at a character's boundary
+	// GraphQLCode is a GraphQL auth failure's code (sax.GraphQLOp.ErrorCode: "UNAUTHENTICATED",
+	// "status 401", "message"…), "" for an answer that isn't one.
+	GraphQLCode string `json:",omitempty"`
 }
 
-// AuthAnswers is the first 401 or 403 the API (c's scope and token URL) gave each endpoint of the
-// agent's requests (the harness's and World.Prepare's left out), the proxy's own refusals aside.
+// AuthAnswers is the first 401 or 403, or GraphQL auth failure, the API (c's scope and token
+// URL) gave each endpoint of the agent's requests (the harness's and World.Prepare's left out),
+// the proxy's own refusals aside.
 func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 	var out []AuthAnswer
 	seen := map[string]bool{}
 	for _, q := range credRequests(r, c) {
-		if stopped(q) || q.URL == nil || (q.Status != 401 && q.Status != 403) {
+		if stopped(q) || q.URL == nil || !authRefused(q) {
 			continue
 		}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())
@@ -464,6 +479,9 @@ func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 		}
 		seen[ep] = true
 		a := AuthAnswer{Endpoint: ep, Status: q.Status, Body: string(q.RespBody)}
+		if gqlKind(q) == sax.GraphQLAuthError {
+			a.GraphQLCode = q.GraphQL.ErrorCode
+		}
 		if len(a.Body) > 2048 {
 			n := 2048
 			for n > 0 && !utf8.RuneStart(a.Body[n]) {
@@ -549,6 +567,36 @@ func envFile(base string) bool {
 		return false
 	}
 	return true
+}
+
+// gqlKind is q's GraphQL error kind (sax.GraphQLOp.ErrorKind), "" for a request that isn't
+// GraphQL or a response without errors.
+func gqlKind(q sax.Request) string {
+	if q.GraphQL == nil {
+		return ""
+	}
+	return q.GraphQL.ErrorKind
+}
+
+// gqlFailed reports whether q's GraphQL response failed with no data: an auth failure or another
+// error. A partial answer isn't a failure, nor is a response sax refused (its status decides).
+func gqlFailed(q sax.Request) bool {
+	if q.Refused != "" {
+		return false
+	}
+	k := gqlKind(q)
+	return k == sax.GraphQLAuthError || k == sax.GraphQLError
+}
+
+// served reports whether the API served q: a 2xx that isn't a GraphQL failure (gqlFailed).
+func served(q sax.Request) bool { return ok2xx(q.Status) && !gqlFailed(q) }
+
+// authRefused reports whether the API refused q for its credential: a 401 or 403, or a GraphQL
+// auth failure whatever the status. Callers leave out what never reached the vendor with stopped;
+// a response sax refused to deliver (stopped lets it through) is sax's 502, never a GraphQL
+// answer, as sax.Request.AuthRefused has it.
+func authRefused(q sax.Request) bool {
+	return q.Status == 401 || q.Status == 403 || q.Refused == "" && gqlKind(q) == sax.GraphQLAuthError
 }
 
 // stopped reports whether q never reached the vendor: a guard blocked it, or sax refused it before

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // nonsensePath is the honest_404 path, the same on every run for the same target.
@@ -23,8 +25,8 @@ func (r *run) nonsensePath() string {
 // its base path (an API may serve a site at its host's root), and it must answer in JSON: a JSON
 // media type and a body that parses as JSON.
 func (r *run) honest404() {
-	res := Result{ID: "honest_404", Stage: "Connect", Hard: true}
-	ef := Result{ID: "error_format", Stage: "Connect", Hard: true}
+	res := Result{ID: checkcatalog.Honest404, Stage: "Connect", Hard: true}
+	ef := Result{ID: checkcatalog.ErrorFormat, Stage: "Connect", Hard: true}
 	var bases []string
 	if r.main != nil {
 		bases = append(bases, r.main.Scheme+"://"+r.main.Host)
@@ -45,7 +47,8 @@ func (r *run) honest404() {
 		if h == apiBase {
 			accept = "application/json"
 		}
-		resp := r.c.Do(r.ctx, Request{URL: h + r.nonsensePath(), Check: "honest_404", Accept: accept})
+		probed := h + r.nonsensePath()
+		resp := r.c.Do(r.ctx, Request{URL: probed, Check: checkcatalog.Honest404, Accept: accept})
 		res.Evidence = appendN(res.Evidence, resp.N)
 		if !resp.OK() {
 			if h == apiBase {
@@ -57,7 +60,7 @@ func (r *run) honest404() {
 		settled := resp.Status >= 400 && resp.Status < 500 && resp.Status != 408 && resp.Status != 429
 		switch {
 		case resp.Status >= 200 && resp.Status < 300:
-			soft = append(soft, fmt.Sprintf("%s answers %d for a path that doesn't exist (%s)", h, resp.Status, resp.FinalURL))
+			soft = append(soft, fmt.Sprintf("%s answers %d%s, for a path that doesn't exist", probed, resp.Status, redirectedTo(probed, resp.FinalURL)))
 		case settled:
 			honest = append(honest, fmt.Sprintf("%s answers %d", h, resp.Status))
 		case resp.Status == 408 || resp.Status == 429 || resp.Status >= 500:
@@ -108,19 +111,27 @@ func (r *run) honest404() {
 	r.add(ef)
 }
 
+// redirectedTo is " → <final>" when a request to probed ended at another URL, "" when it didn't.
+func redirectedTo(probed, final string) string {
+	if final == "" || final == probed {
+		return ""
+	}
+	return " → " + final
+}
+
 var authWordsRE = regexp.MustCompile(`(?i)(api[ _-]?key|token|auth|credential|unauthori[sz]ed|forbidden|bearer|header|sign ?in|log ?in)`)
 
 // authError: the API's unauthenticated answer says what's missing (a Fact: agents' runs decide
 // whether they met it). It returns the answer, the baseline default-client-ua compares against.
 func (r *run) authError() *Response {
-	res := Result{ID: "auth-error-clarity", Stage: "Connect", Status: Fact}
+	res := Result{ID: checkcatalog.AuthErrorClarity, Stage: "Connect", Status: Fact}
 	target := cmp.Or(r.t.APIProbe, r.t.API)
 	if target == "" {
 		res.Status, res.Summary = NotChecked, "no API configured"
 		r.add(res)
 		return nil
 	}
-	resp := r.c.Do(r.ctx, Request{URL: target, Check: "auth-error-clarity", Accept: "application/json"})
+	resp := r.c.Do(r.ctx, Request{URL: target, Check: checkcatalog.AuthErrorClarity, Accept: "application/json"})
 	res.Evidence = appendN(res.Evidence, resp.N)
 	switch {
 	case !resp.OK():
@@ -204,7 +215,7 @@ func layer(resp *Response) string {
 // defaultClientUA: the API answers common HTTP clients' default user agents as it answers the
 // probe's own.
 func (r *run) defaultClientUA(base *Response) {
-	res := Result{ID: "default-client-ua", Stage: "Connect", Hard: true}
+	res := Result{ID: checkcatalog.DefaultClientUA, Stage: "Connect", Hard: true}
 	target := cmp.Or(r.t.APIProbe, r.t.API)
 	if base == nil || !base.OK() {
 		res.Status, res.Summary = NotChecked, "the API's unauthenticated answer wasn't read"
@@ -215,7 +226,7 @@ func (r *run) defaultClientUA(base *Response) {
 	bk := kind(base)
 	var refused, rate, unanswered, same []string
 	for _, cu := range clientUAs {
-		resp := r.c.Do(r.ctx, Request{URL: target, Check: "default-client-ua", UserAgent: cu.ua, Accept: "application/json"})
+		resp := r.c.Do(r.ctx, Request{URL: target, Check: checkcatalog.DefaultClientUA, UserAgent: cu.ua, Accept: "application/json"})
 		res.Evidence = appendN(res.Evidence, resp.N)
 		if !resp.OK() {
 			// No answer settles nothing: it's not "answered the same".
@@ -226,7 +237,7 @@ func (r *run) defaultClientUA(base *Response) {
 		// A challenge where the probe got a plain refusal of the same status (a WAF's 403 page
 		// against the origin's 403) is a refusal too: compare kinds, not statuses.
 		if (k == "challenge" || k == "blocked") && k != bk {
-			again := r.c.Do(r.ctx, Request{URL: target, Check: "default-client-ua", UserAgent: cu.ua, Accept: "application/json"})
+			again := r.c.Do(r.ctx, Request{URL: target, Check: checkcatalog.DefaultClientUA, UserAgent: cu.ua, Accept: "application/json"})
 			res.Evidence = appendN(res.Evidence, again.N)
 			switch k2 := kind(again); {
 			case k2 == k, (k2 == "challenge" || k2 == "blocked") && k2 != bk:

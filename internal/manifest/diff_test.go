@@ -3,10 +3,12 @@ package manifest
 import (
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 func TestWordDiffText(t *testing.T) {
-	g := marksFor(false)
+	g := textfmt.For(false)
 	for _, tc := range []struct{ a, b, want string }{
 		{"shipped by GROUND to Ada", "shipped by the cheapest ground shipping to Ada", `"GROUND" → "the cheapest ground shipping"`},
 		{"send one email now please", "send one test email now please", `adds "test"`},
@@ -22,7 +24,7 @@ func TestWordDiffText(t *testing.T) {
 			t.Errorf("wordDiffText(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
 		}
 	}
-	if got := wordDiffText("by GROUND", "by AIR", marksFor(true)); got != `"GROUND" -> "AIR"` {
+	if got := wordDiffText("by GROUND", "by AIR", textfmt.For(true)); got != `"GROUND" -> "AIR"` {
 		t.Errorf("ASCII: %q", got)
 	}
 }

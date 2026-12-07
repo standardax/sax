@@ -8,10 +8,13 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/textfmt"
 )
 
-// PrintFull writes the full text (manifest -v).
-func PrintFull(w io.Writer, m Manifest) {
+// PrintFull writes the full text (manifest -v); ascii words the wordings' differences with ->
+// and ... .
+func PrintFull(w io.Writer, m Manifest, ascii bool) {
 	fmt.Fprintf(w, "suite %s\n", m.Suite)
 	fmt.Fprintf(w, "  verdicts: %s\n", m.Verdicts)
 	if m.BudgetUSD > 0 {
@@ -24,7 +27,7 @@ func PrintFull(w io.Writer, m Manifest) {
 	fmt.Fprintf(w, "  sax.lock: %s\n", m.Lock)
 	for _, c := range m.Cases {
 		fmt.Fprintln(w)
-		PrintCase(w, c)
+		printCase(w, c, ascii)
 	}
 	for _, p := range m.Picks {
 		fmt.Fprintln(w)
@@ -33,7 +36,9 @@ func PrintFull(w io.Writer, m Manifest) {
 }
 
 // PrintCase writes one case's full text.
-func PrintCase(w io.Writer, c Case) {
+func PrintCase(w io.Writer, c Case) { printCase(w, c, false) }
+
+func printCase(w io.Writer, c Case, ascii bool) {
 	fmt.Fprintf(w, "case %s\n", c.ID)
 	fmt.Fprintf(w, "  %s\n", c.Summary)
 	if c.Skip != "" {
@@ -97,8 +102,11 @@ func PrintCase(w io.Writer, c Case) {
 	}
 	fmt.Fprintf(w, "    limits: %s\n", c.Limits)
 	fmt.Fprintln(w, "    wordings:")
-	for _, wo := range c.Wordings {
+	for i, wo := range c.Wordings {
 		fmt.Fprintf(w, "      %s: %s\n", wo.ID, wo.Text)
+		if i > 0 {
+			fmt.Fprintf(w, "        differs from %s: %s\n", c.Wordings[0].ID, wordDiffText(c.Wordings[0].Text, wo.Text, textfmt.For(ascii)))
+		}
 	}
 	fmt.Fprintf(w, "    verified: %s\n", c.Verified)
 

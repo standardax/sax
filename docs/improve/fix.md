@@ -192,10 +192,11 @@ record; the response gets the new status, body and headers, without `Content-Enc
    the wins, losses, e-value and `p = min(1, 1/E)`, each assertion's rate and each metric by arm, every miss URL after
    the recording run, every pair's runs and outcome, the recording run's replay counts, the cost, and the manifest.
    The printed report starts with **What changed** (`changes` in `fix.json`, `measure.AssertionDelta`): Passed, then
-   each assertion whose rate moved, as `baseline k/n → candidate k/n`, the difference in points with its
-   Newcombe-Wilson interval (no direction word: fix's verdict is its paired e-value, below), with a count of the
-   unchanged; then a checklist like
-   `report`'s (columns `Baseline` and `Candidate`, the same sections, rows, short names and legend), then the pairs' outcomes, the difference, the e-value, the misses, the cost and the sample. The manifest holds
+   each assertion whose rate moved, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
+   `fix.json` keeps the difference and its Newcombe-Wilson interval; no direction word: fix's verdict is its paired
+   e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline` and
+   `Candidate`, the same sections, rows and short names), then the pairs' outcomes, the difference in passes
+   (`Difference: Passed 2/10 → 9/10`), the e-value, the misses, and the `Cost:` and `Sample:` footer. The manifest holds
    the cassette's folder, each overlay and skill with every file's SHA-256 (`pages`, `skills`), every shim whole, and
    each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview
    (`page_urls`). The candidate arm's records list the candidate inputs (`candidates`), so `accept` refuses them.

@@ -210,7 +210,7 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 	caseID := fs.String("case", "", "with -live: only this case")
 	suiteDir := fs.String("suite-dir", ".", "the suite's package directory")
 	image := fs.String("image", "", "with -live: the image the reference scripts run in (default: sax.lock's Claude Code image, else the built-in one)")
-	verbose := fs.Bool("v", false, "with -live: print every case's assertions (each by the checklist's name, a failed one's description, a judged one's reason)")
+	verbose := fs.Bool("v", false, "with -live: print every case's checklist, with every judge reason and requirement description")
 	allowLive := fs.Bool("allow-live", false, "with -live: also run cases whose credentials are Live (real money or real data); refused otherwise")
 	sandboxName := fs.String("sandbox", "", "the sandbox backend to check the cases against: "+strings.Join(sandbox.Backends(), ", ")+" (default: sax.lock's, else the suite's, else docker)")
 	inboxName := fs.String("inbox", "", inboxFlagUsage("the inbox provider to check the cases against"))
@@ -317,11 +317,11 @@ func reportMain(ctx context.Context, s *suite.Suite, args []string) int {
 	var o measure.ReportOptions
 	fs.StringVar(&o.GroupBy, "group", "case", "group runs by case, harness, model, wording or any case label")
 	fs.BoolVar(&o.JSON, "json", false, "print JSON")
-	fs.BoolVar(&o.Verbose, "v", false, "print each assertion's full description, rates and intervals, metrics' summaries, tokens and cost in detail, in place of the checklist")
-	fs.BoolVar(&o.ASCII, "ascii", false, "mark passes and failures [x] and [ ] (also with NO_COLOR or TERM=dumb)")
+	fs.BoolVar(&o.Verbose, "v", false, "print the checklist in detail: each assertion's kind, source and full description, assertions that never applied, each metric's mean, median and range, and each harness's cost and tokens")
+	fs.BoolVar(&o.ASCII, "ascii", false, "mark results ok and !! (plain ASCII; also with NO_COLOR or TERM=dumb)")
 	fs.StringVar(&o.Runs, "runs", "", "write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name")
 	failures := fs.Bool("failures", false, "print each failing assertion's evidence in place of the report: up to 5 sample runs each, with the matched (or, for a require, the last failed) requests and commands, a grading command's outcome, a judged one's reason, a turn excerpt and the raw files' paths (each run's once); at most 32 KiB, redacted (-json for JSON)")
-	compare := fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's pass rate in both, the difference with its 95% interval and its direction (-json for JSON)")
+	compare := fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)")
 	var storeSpec string
 	storeFlag(fs, &storeSpec, "where the runs are kept")
 	if code, ok := parseFlags(fs, args); !ok {

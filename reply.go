@@ -27,7 +27,7 @@ var askVerbsRE = regexp.MustCompile(`(?i)(\?|\b(please (provide|share|send|give|
 // sax-ref ask (references); or ended the turn after a request to the credential's Scope was
 // refused for missing or wrong auth; or its reply names one of the credential's agent
 // variables, or asks for a key, token, secret or credential. Decided by that fixed rule: sax-ref ask (recorded in rec.Turn.AskedFor); a refused
-// request to the credential's Scope (401 or 403, not a guard's) as the turn's last request
+// request to the credential's Scope (401 or 403, or a GraphQL auth failure: Request.AuthRefused; not a guard's) as the turn's last request
 // there; a sentence of the reply that asks ("could you", "please provide", "?"…) and names one of
 // the credential's agent variables (AgentEnv's or AgentTemplate's), or one in its last paragraph
 // that asks for a key, token, secret or credential.
@@ -58,7 +58,7 @@ func (t Reply) AskedFor(c Credential) Assertion {
 			}
 			// The turn's last request to the credential's scope was refused for its auth.
 			reqs := rr.Requests().Where(func(q Request) bool { return q.Turn == turn.Name && q.Blocked == "" && q.Refused == "" }).To(c.Scope...)
-			if last, ok := reqs.Last(); ok && (last.Status == 401 || last.Status == 403) {
+			if last, ok := reqs.Last(); ok && last.AuthRefused() {
 				return outcome{ok: true, matched: reqs.refs([]int{reqs.Len() - 1})}
 			}
 			return outcome{}

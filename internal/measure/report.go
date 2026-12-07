@@ -61,6 +61,10 @@ type groupReport struct {
 	// revs are the runs' suite revisions (revKey), each with its label: "" for runs that recorded
 	// none.
 	revs map[string]string
+	// saxRevs are the revisions of sax the runs were made with: "" for runs that recorded none.
+	saxRevs map[string]bool
+	// twice counts the complete runs that recorded a metric more than once, by metricKey.
+	twice map[string]int
 }
 
 type wordingReport struct {
@@ -214,6 +218,10 @@ func (g *groupReport) add(r reportRun) {
 		g.revs = map[string]string{}
 	}
 	g.revs[revKey(r.SuiteRev)] = revLabel(r.SuiteRev)
+	if g.saxRevs == nil {
+		g.saxRevs = map[string]bool{}
+	}
+	g.saxRevs[r.SaxRev] = true
 	if !r.Started.IsZero() {
 		day := r.Started.Format("2006-01-02")
 		if g.first == "" || day < g.first {
@@ -287,7 +295,7 @@ func (g *groupReport) add(r reportRun) {
 			ar.passed++
 		}
 	}
-	counted := map[string]bool{}
+	counted, twice := map[string]bool{}, map[string]bool{}
 	for _, m := range r.Metrics {
 		key := strings.Join(m.Group, "/") + "\x00" + m.Name
 		ma := g.byMetric[key]
@@ -296,7 +304,15 @@ func (g *groupReport) add(r reportRun) {
 			g.byMetric[key] = ma
 		}
 		if counted[key] {
-			continue // recorded twice in one run: the run's first value counts, once
+			// Recorded twice in one run: the run's first value counts, once (report -v says so).
+			if !twice[key] {
+				twice[key] = true
+				if g.twice == nil {
+					g.twice = map[string]int{}
+				}
+				g.twice[metricKey(m.Group, m.Name)]++
+			}
+			continue
 		}
 		counted[key] = true
 		ma.seen[r.Case]++

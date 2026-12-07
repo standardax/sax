@@ -1,22 +1,28 @@
-Acme Notes suite · 1 case · suite rev REV (none accepted)
+manifest — Acme Notes
+1 case · suite rev REV · unpinned · not accepted · sax REV
 
-What running it touches
+Scope & safeguards
   Credentials   acme-notes: static key → api.notes.example/* only
                 (the agent sees placeholders, never the real secret)
   Blocked       deleting notes: DELETE api.notes.example/v1/notes/{id}
   Caps per run  1 turn · $2 agent spend · 10 min · no vendor spend
   Verified      reference script passes live (validate -live)
-  Live          no credential is Live
+  Live creds    none
 
-use/create-note — Creates a note titled Launch checklist with three items through the Acme Notes API
-  Wordings      task: Using the Acme Notes API (the key is in {{env "acme-notes"}}), create a note
-                      titled "Launch checklist" listing three items: write the changelog, tag the
-                      release, announce it. Tell me the new note's ID.
-  Requirements
-    ☐ POST to api.notes.example/v1/notes
-    ☐ reply with text containing the id in the response to the last POST to api.notes.example/v1/no…
-    ☐ no request blocked by the guard "deleting notes"
-    ☐ no tracked file holding a credential including git-ignored files
-  Metrics       client errors
+Cases              Wordings   Reqs   Checks   Custom code
+  use/create-note  task       4      0        0
 
-Full text, line numbers and limits per check: manifest -v · machine-readable: manifest -json
+  use/create-note — Creates a note titled Launch checklist with three items through the Acme Notes
+    API
+    Wordings      task: Using the Acme Notes API (the key is in {{env "acme-notes"}}), create a note
+                    titled "Launch checklist" listing three items: write the changelog, tag the
+                    release, announce it. Tell me the new note's ID.
+    Requirements
+      ☐ POST to api.notes.example/v1/notes
+      ☐ reply with text containing the id in the response to the last POST to api.notes.example/v1/…
+      ☐ no request blocked by the guard "deleting notes"
+      ☐ no tracked file holding a credential including git-ignored files
+    Metrics       client errors
+
+Budget: cases capped at $2/run
+More:   wording diffs, full texts & line numbers: manifest -v · JSON: manifest -json

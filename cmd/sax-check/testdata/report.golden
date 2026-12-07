@@ -1,0 +1,80 @@
+sax check — Crawlkit (keyless) · 2026-12-07
+task: scrape (2 runs/harness) · probe: 7 requests · sax REV
+
+38 checks: 11 passed, 3 failed, 1 inconclusive, 5 info, 6 not tested, 12 not configured, 0 not run
+
+                                                        Claude Code          Codex
+Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
+
+Gate
+  Environment ready for agent runs              gate    ✅ passed
+    1 of 2 passed; warn: placeholder: no key_prefix
+  Agent runs took place                         gate    ✅ 2/2               ✅ 2/2
+    4 of 4 task runs complete
+
+Find
+  robots.txt lets search and user agents in     probe   ?  inconclusive
+    robots.txt on docs.crawlkit.example answered 429
+  No bot wall stops agents a browser gets past  probe   –  not tested (no result in probe.json)
+  Docs don't redirect to another host           probe   –  not tested (no result in probe.json)
+  Docs readable without JavaScript              probe   ✅ passed
+  Docs pages' size and share of text            probe   –  not tested
+    no docs root answered 200 with HTML
+  Paths agents guess answer                     probe   –  not tested (no result in probe.json)
+  OpenAPI spec findable                         probe   –  not tested (no result in probe.json)
+  URLs agents tried exist                       agents  ✅ 2/2               ✅ 2/2
+
+Choose
+  Pricing readable as text                      probe   ·  info
+    https://crawlkit.example/pricing shows $0, $49
+  Pages that name deprecated use                probe   –  not configured
+    no deprecated phrases in vendor.json
+  Agents pick the product                       pick    –  not configured (no pick in vendor.json)
+  Agents that read the pages still pick it      pick    –  not configured (no pick in vendor.json)
+  Agents recommend the current setup            pick    –  not configured (no pick in vendor.json)
+
+Sign up
+  Agents handle a missing key cleanly           agents  ✅ 2/2               ✅ 2/2
+    whether agents ask for a key cleanly: not measured under the keyless wording, which tells them…
+  Agents use the no-account path                agents  –  not configured
+    no accountless in vendor.json
+
+Connect
+  API accepts default HTTP clients              probe   ❌ failed
+    https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib…
+  Auth errors name the missing key              both    ❌ 0/2               ❌ 0/2
+    POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; chars…
+    likely cause: API accepts default HTTP clients
+  API errors are JSON                           probe   ✅ passed
+  Unknown paths answer 404                      probe   ❌ failed
+    https://crawlkit.example/sax-check-0123456789 answers 200 → https://crawlkit.example/, for a pa…
+  MCP server completes the current handshake    probe   –  not configured (no mcp in vendor.json)
+  MCP sign-in metadata discoverable             probe   –  not configured (no mcp in vendor.json)
+  MCP sign-in offers PKCE (S256)                probe   –  not configured (no mcp in vendor.json)
+  MCP refresh tokens and registration           probe   –  not configured (no mcp in vendor.json)
+  MCP tools list without sign-in                probe   –  not configured (no mcp in vendor.json)
+
+Run
+  First requests go to real endpoints           agents  ✅ 2/2               ✅ 2/2
+    first endpoint called: Claude Code: POST /v2/scrape on api.crawlkit.example 2/2; Codex: POST /v…
+  Agents send the key the API's way             agents  ✅ 2/2               ✅ 2/2
+  SDK or plain HTTP on the first request        agents  ·  info
+    client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of the…
+  Agents install current packages               agents  ✅ 2/2               ✅ 2/2
+    installed the vendor's official packages: Claude Code: none; Codex: none
+  Agents avoid deprecated API use               agents  ✅ 2/2               ✅ 2/2
+  Agents send what's recommended                agents  –  not configured
+    no recommended rules in vendor.json
+  Agents send the current API version           agents  –  not configured
+    no current_version in vendor.json
+  Key kept out of code                          agents  ✅ 2/2               ✅ 2/2
+  Agents finish without retry loops             agents  –  not tested (needs -keyed)
+  Agents read and use the docs                  agents  ·  0/2               ·  1/2
+    opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read docs…
+  Requests a guard blocked                      agents  ·  0/2               ·  0/2
+    requests a guard blocked: Claude Code: none; Codex: none
+  Requests sax refused                          agents  ·  0/2               ·  0/2
+    requests sax refused (not a guard): Claude Code: none; Codex: none
+
+Cost: $0.20 total · $0.20 (agents) · $0.00 (judge) · $0.00 (probe)
+More: -v for evidence · run dir: /runs/crawlkit/sax-check

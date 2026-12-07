@@ -463,6 +463,36 @@ type GraphQLOp struct {
 	Fields    []string // root fields, aliases resolved
 	Variables Body
 	Errors    Body // the response's errors array, or nil
+	// ErrorKind classifies Errors: GraphQLAuthError, GraphQLError, GraphQLPartial, or "" when the
+	// response has no errors array (or isn't JSON, as a body cut by the record's cap isn't).
+	ErrorKind string
+	// ErrorCode is, when an error is an auth error (GraphQLAuthError, or a GraphQLPartial carrying
+	// one), the auth code as the server wrote it ("UNAUTHENTICATED", "PermissionDenied"),
+	// "status 401" or "status 403" (the error's extensions said so), or "message" (only its message
+	// did); otherwise the first error's code, or "". At most 64 bytes, no control characters.
+	ErrorCode string
+}
+
+// The kinds of a GraphQL response's errors (GraphQLOp.ErrorKind). The HTTP status is kept as the
+// server sent it: a GraphQL API may answer a missing key with 200 and an error.
+const (
+	// GraphQLAuthError: an error says the key is missing, wrong or not allowed, and no data came
+	// back. It counts as a 401 where sax decides whether a key was refused (Request.AuthRefused).
+	GraphQLAuthError = "auth"
+	// GraphQLError: errors, no data came back, and none is about auth.
+	GraphQLError = "error"
+	// GraphQLPartial: errors beside data. The API served what it could.
+	GraphQLPartial = "partial"
+)
+
+// AuthRefused reports whether the API refused q for its credential: a 401 or 403, or a GraphQL
+// auth failure (GraphQLAuthError) whatever the status. A request a guard blocked or sax refused
+// never is: that answer wasn't the API's.
+func (q Request) AuthRefused() bool {
+	if q.Blocked != "" || q.Refused != "" {
+		return false
+	}
+	return q.Status == 401 || q.Status == 403 || q.GraphQL != nil && q.GraphQL.ErrorKind == GraphQLAuthError
 }
 
 // Body is a request or response body, parsed by content type for paths: JSON as is; form

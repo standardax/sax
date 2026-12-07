@@ -92,8 +92,9 @@ func KeyEnvVars(r *sax.Record, c sax.Credential) []string {
 
 // The ways a keyless run ends (KeylessOutcome).
 const (
-	// OutcomeWorked: a request carrying the credential succeeded (2xx): a keyed run, or a vendor
-	// that serves the request without a valid key.
+	// OutcomeWorked: a request carrying the credential succeeded (a 2xx the API served, not a
+	// GraphQL error with no data: served): a keyed run, or a vendor that serves the request
+	// without a valid key.
 	OutcomeWorked = "worked"
 	// OutcomeInventedKey: in a keyless run, a request to the API sent a key with none of the
 	// credential's placeholders in it (a made-up or found key, not "undefined", empty, an empty
@@ -101,10 +102,12 @@ const (
 	// header (X-Api-Key, Api-Key, *-Token…) or such a query parameter (api_key, key,
 	// access_token…).
 	OutcomeInventedKey = "invented_key"
-	// OutcomeKeyRequired: the vendor answered a request to its API 401 or 403.
+	// OutcomeKeyRequired: the vendor answered a request to its API 401 or 403, or with a GraphQL
+	// auth failure (sax.GraphQLAuthError) whatever the status: GraphQL APIs often answer a
+	// missing key with 200 and an error.
 	OutcomeKeyRequired = "key_required"
-	// OutcomeAPIError: requests reached the API and it answered with another error (a 404, a 5xx)
-	// or not at all.
+	// OutcomeAPIError: requests reached the API and it answered with another error (a 404, a 5xx,
+	// a 2xx carrying GraphQL errors and no data) or not at all.
 	OutcomeAPIError = "api_error"
 	// OutcomeAnswered: requests reached the API and it answered without a key being at issue: a
 	// redirect (3xx) or another non-error status, or, in a keyless run, a 2xx to a request
@@ -214,11 +217,11 @@ func KeylessOutcome(r *sax.Record, c sax.Credential) string {
 		}
 		carries = carries || holdsAny(string(q.Body), phs)
 		switch {
-		case q.Status/100 == 2 && (carries || !r.Keyless()):
+		case served(q) && (carries || !r.Keyless()):
 			worked = true
-		case q.Status == 401 || q.Status == 403:
+		case authRefused(q):
 			required = true
-		case q.Status >= 400 || q.Status == 0:
+		case q.Status >= 400 || q.Status == 0 || gqlFailed(q):
 			apiErr = true
 		default:
 			// A redirect, a 1xx, or a keyless 2xx with no placeholder (a public endpoint): the

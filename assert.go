@@ -493,6 +493,18 @@ func (t *T) metric(name string, v any) {
 			val = canon(n)
 		}
 	}
+	for _, m := range t.st.metrics {
+		if m.Name == name && slices.Equal(m.Group, t.group) {
+			// The report counts a run's first value; the note tells the suite's author the
+			// second was recorded and not counted.
+			label := strings.Join(append(append([]string(nil), t.group...), name), " / ")
+			note := fmt.Sprintf("metric %q recorded twice in this run; the first value counts", label)
+			if !slices.Contains(t.st.notes, note) {
+				t.st.notes = append(t.st.notes, note)
+			}
+			break
+		}
+	}
 	t.st.metrics = append(t.st.metrics, verdict.Metric{Name: name, Group: append([]string(nil), t.group...), Value: val})
 }
 

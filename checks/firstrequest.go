@@ -48,6 +48,10 @@ type FirstRequest struct {
 	// multipart body's field names.
 	Fields []string
 	Status int
+	// GraphQLError is the response's GraphQL error kind (sax.GraphQLAuthError, sax.GraphQLError,
+	// sax.GraphQLPartial), "" when it had none or the request isn't GraphQL: the status stays as
+	// the server sent it.
+	GraphQLError string `json:",omitempty"`
 	// Blocked is the guard that stopped it, "" when none did.
 	Blocked string
 	// Refused is why sax itself refused it (a cap, an ambiguous request…), "" when it didn't
@@ -99,7 +103,7 @@ func agentReq(q sax.Request) bool {
 // unless the scheme's default), its client (the User-Agent's first product token) and how it
 // was answered. Auth, Version, Fields and Placeholder are left empty.
 func FirstRequestOf(q sax.Request) FirstRequest {
-	fr := FirstRequest{Status: q.Status, Blocked: q.Blocked, Refused: q.Refused, Turn: q.Turn, At: q.At, Client: clientToken(q.Client)}
+	fr := FirstRequest{Status: q.Status, GraphQLError: gqlKind(q), Blocked: q.Blocked, Refused: q.Refused, Turn: q.Turn, At: q.At, Client: clientToken(q.Client)}
 	if q.URL != nil {
 		fr.Host = hostPort(q.URL)
 		fr.Endpoint = q.Method + " " + idPath(q.URL.EscapedPath())

@@ -17,7 +17,8 @@ t.Require(r.FinalReply().Said().Is(sax.Amount(total, 0)).As("reply states the to
 ```
 
 `OK()` keeps 2xx responses and `Latest()` the last such request, so a failed first try doesn't decide the value; a
-value read from a set comes from its first event, so without `Latest()` the first matching request counts. Runnable:
+value read from a set comes from its first event, so without `Latest()` the first matching request counts. For a
+GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors](#graphql-errors)). Runnable:
 [`examples/quote`](../../examples/quote/suite.go).
 
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
@@ -274,7 +275,65 @@ own, over its public events, kept out of `Record`.
   was remembered, not read.
 - `FirstRequests(r, cred) []FirstRequest`, `KeyEnvVars(r, cred) []string` and `KeylessOutcome(r, cred) string`
   are the first-request measures: the choices an agent made before the vendor could answer, which a keyless run
-  measures as well as a keyed one ([keyless runs](keyless.md#first-request-measures)).
+  measures as well as a keyed one ([keyless runs](keyless.md#first-request-measures)). A GraphQL auth failure in a
+  200 counts as a 401 there ([GraphQL errors](#graphql-errors)).
+
+### GraphQL errors
+
+GraphQL APIs often answer a missing key or a forbidden operation with HTTP 200 and an `errors` array, so sax doesn't
+read a GraphQL request's success from its status alone. A request is GraphQL when sax reads it as one
+(`Request.GraphQL` isn't nil: a JSON body with a `query` that parses as a GraphQL document, `application/graphql`, a
+form, or `?query=`); a REST body whose `query` isn't a GraphQL document (`{"query":"best coffee"}`) is never read as
+GraphQL, nor is a response's `errors` key on a request that isn't. Its response is classified by its top-level `errors` array (`GraphQLOp.ErrorKind`; the status stays as
+the server sent it):
+
+| `ErrorKind` | When |
+|---|---|
+| `sax.GraphQLAuthError` (`auth`) | an error is an auth error, and no data came back: `data` absent, `null`, or an object whose every value is `null` (an error on a nullable root field leaves it `null`) |
+| `sax.GraphQLError` (`error`) | errors, no data came back, none about auth |
+| `sax.GraphQLPartial` (`partial`) | errors beside data, whatever they say |
+| `""` | no `errors` array, or a body that isn't JSON (one cut by the record's cap) |
+
+An error is an auth error when one of its codes (`extensions.code`, `extensions.exception.code`,
+`extensions.classification` or its `type`, `extensions.errorType`, the error's own `errorType` or `type`), letters
+and digits compared without case, is one of `UNAUTHENTICATED`, `UNAUTHORIZED`, `FORBIDDEN`, `PERMISSION_DENIED`
+(Saleor's `PermissionDenied`), `AUTHENTICATION_ERROR` (Linear), `ACCESS_DENIED` (Shopify, Hasura's `access-denied`),
+`INVALID_JWT`, `INSUFFICIENT_SCOPES` (GitHub), `UnauthorizedException` (AppSync),
+`AUTH_NOT_AUTHENTICATED`, `AUTH_NOT_AUTHORIZED` (HotChocolate), `AUTHENTICATION_REQUIRED`, `AUTHORIZATION_ERROR`,
+`NOT_AUTHENTICATED`, `NOT_AUTHORIZED`, `INVALID_API_KEY`, `MISSING_API_KEY`, `API_KEY_INVALID`, `EXPIRED_TOKEN`,
+`TOKEN_EXPIRED` or `JWT_EXPIRED`; or when `extensions.http.status` or `extensions.statusCode`
+is 401 or 403; or, when it has no code other than a catch-all (`DataFetchingException`, `GraphQLError`), when its
+message starts by saying so, for example "Forbidden" alone, "Authentication required", "Not authenticated",
+"Unauthorized", "You must be logged in", "Login required", "Access denied", "Permission denied", "You do not have
+permission", "Authentication credentials were not provided", "Invalid API key" or "Missing access token"
+(`gqlAuthMessageRE` in `internal/query` is the full list). A login mutation's own answers aren't auth failures:
+`INVALID_TOKEN` and `INVALID_CREDENTIALS` (also pagination tokens), "Invalid credentials", "Token has expired".
+`GraphQLOp.ErrorCode` says which: the code as written, `status 401`, or `message` (cut to 64 bytes); a partial answer
+carrying an auth error keeps its auth code, so it can be told from another.
+
+A batch answered with one array has each element as its operation's response; a batch of one answered with an
+array of one, that element; a batch answered with one object (refused whole), that object as every operation's
+response (`Resp` reads it on each).
+
+Where sax decides success:
+
+- `Requests.OK()` keeps no GraphQL request with errors, partial ones included: a suite's `placed` must not count an
+  operation that half failed. REST requests are judged by their status, as always.
+- `Request.AuthRefused()` holds for a 401, a 403 or a GraphQL auth failure at any status (never a guard's or sax's
+  refusal); `Reply.AskedFor` reads it.
+- The check pack (`checks`) counts a GraphQL auth failure as a 401 (`KeylessOutcome`'s `key_required`,
+  `AuthAnswers`), a GraphQL error with no data as a failure (`api_error`, not `FirstOK`), and a partial answer as
+  served (`worked`, `FirstOK`), even one carrying an auth error: the API served what it could without the key;
+  `FirstRequest.GraphQLError` records the kind beside the status. A response sax refused to deliver is judged by its
+  status (sax's 502), whatever body was recorded.
+
+Not recognized: a GraphQL request sax can't read as one (a document that doesn't parse, several operations without a
+matching `operationName`, a persisted query without `query`) is judged by its status; so is a response cut by the
+record's cap (not JSON), an `errors` that isn't an array (`{"errors":{...}}`, `{"error":"..."}`), and a batch
+operation the response array has no element for. A role that can't see a field answered as "field not found"
+(Hasura) is an `error`; a numeric `code` or a string `statusCode` isn't read; a 200 with `data` and no errors (an
+anonymous `me: null`) has nothing to classify. A REST body whose `query` happens to parse as GraphQL
+(`{"query":"{ coffee }"}`) is read as GraphQL.
 
 **`File.Get` and `Body.Get` on a multi-valued path** (`*` or a selection, `items.*.sku`) never pick one value: the
 `Val` is the list of every value found, in order (empty when none), described as "every items.*.sku in order.json
@@ -285,6 +344,10 @@ own, over its public events, kept out of `Record`.
 
 `t.Metric(name, "GROUND_HD")` records a string; a Val holding a string does too. `report` treats string metrics as
 categories.
+
+A run records a metric once per name (and `t.Run` group): a second `t.Metric` with the same name is kept in
+verdict.json (`-runs` numbers it, `calls (2)`) but the report counts the first value, and the run gets a note,
+`metric "calls" recorded twice in this run; the first value counts`.
 
 `sax.In(vals Vals)` matches a value equal (`Eq`'s comparison) to one of the values read from the record; a value
 read from a multi-valued path is a list, and each element counts. It describes itself as "one of <where vals came

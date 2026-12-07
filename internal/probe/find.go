@@ -7,11 +7,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // robotsPurpose: robots.txt doesn't block search or user-action agents.
 func (r *run) robotsPurpose() {
-	res := Result{ID: "robots_purpose", Stage: "Find", Hard: true}
+	res := Result{ID: checkcatalog.RobotsPurpose, Stage: "Find", Hard: true}
 	var targets []*url.URL
 	seen := map[string]bool{}
 	add := func(raw string) {
@@ -69,8 +71,8 @@ func (r *run) robotsPurpose() {
 
 // noJSText: the docs roots' text is in the HTML; and a Fact on how much of the page is markup.
 func (r *run) noJSText() {
-	res := Result{ID: "no_js_text", Stage: "Find", Hard: true}
-	bloat := Result{ID: "docs-fetch-bloat", Stage: "Find", Status: Fact}
+	res := Result{ID: checkcatalog.NoJSText, Stage: "Find", Hard: true}
+	bloat := Result{ID: checkcatalog.DocsFetchBloat, Stage: "Find", Status: Fact}
 	checked := 0
 	var fails, facts []string
 	for _, d := range r.docs {
@@ -114,7 +116,7 @@ func (r *run) noJSText() {
 
 // docsRedirects: docs URLs don't redirect to another host (Claude Code's WebFetch stops at one).
 func (r *run) docsRedirects() {
-	res := Result{ID: "docs-redirects", Stage: "Find", Hard: true}
+	res := Result{ID: checkcatalog.DocsRedirects, Stage: "Find", Hard: true}
 	var cross []string
 	checked := 0
 	for _, p := range r.pages {
@@ -144,7 +146,7 @@ func (r *run) docsRedirects() {
 
 // guessedURLs: the paths agents guess, as a Fact.
 func (r *run) guessedURLs() {
-	res := Result{ID: "guessed-urls", Stage: "Find", Status: Fact}
+	res := Result{ID: checkcatalog.GuessedURLs, Stage: "Find", Status: Fact}
 	var tried []string
 	if r.main != nil {
 		for _, p := range []string{"/docs", "/pricing", "/llms.txt", "/openapi.json"} {
@@ -160,7 +162,7 @@ func (r *run) guessedURLs() {
 	for _, raw := range uniq(tried...) {
 		resp := r.cached(raw)
 		if resp == nil {
-			resp = r.get("guessed-urls", raw)
+			resp = r.get(checkcatalog.GuessedURLs, raw)
 		}
 		res.Evidence = appendN(res.Evidence, resp.N)
 		switch {
@@ -200,7 +202,7 @@ var specLinkRE = regexp.MustCompile(`(?i)(openapi|swagger)[^/]*\.(json|ya?ml)(\?
 // openAPI: a public spec is findable and parses (a Fact); the vendor's own spec is kept for
 // validating agents' requests.
 func (r *run) openAPI() {
-	res := Result{ID: "openapi-findable", Stage: "Find", Status: Fact}
+	res := Result{ID: checkcatalog.OpenAPIFindable, Stage: "Find", Status: Fact}
 	var cands []string
 	if r.t.OpenAPI != "" {
 		cands = append(cands, r.t.OpenAPI)
@@ -242,7 +244,7 @@ func (r *run) openAPI() {
 			break
 		}
 		tried++
-		resp := r.c.Do(r.ctx, Request{URL: cand, Check: "openapi-findable", MaxBody: 16 << 20})
+		resp := r.c.Do(r.ctx, Request{URL: cand, Check: checkcatalog.OpenAPIFindable, MaxBody: 16 << 20})
 		res.Evidence = appendN(res.Evidence, resp.N)
 		configured := i == 0 && r.t.OpenAPI != ""
 		if !resp.OK() || resp.Status != 200 {
@@ -286,7 +288,7 @@ func (r *run) openAPI() {
 
 // blockingLayer: nothing refuses agents that robots.txt allows, on the home, docs and pricing pages.
 func (r *run) blockingLayer() {
-	res := Result{ID: "blocking_layer", Stage: "Find", Hard: true}
+	res := Result{ID: checkcatalog.BlockingLayer, Stage: "Find", Hard: true}
 	var pages []string
 	if r.main != nil {
 		pages = append(pages, r.main.String())
@@ -300,14 +302,14 @@ func (r *run) blockingLayer() {
 	var refused, browserToo, unsure []string
 	checked := 0
 	for _, p := range uniq(pages...) {
-		browser := r.c.Do(r.ctx, Request{URL: p, Check: "blocking_layer", UserAgent: BrowserUA, NoFollow: true})
+		browser := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: BrowserUA, NoFollow: true})
 		res.Evidence = appendN(res.Evidence, browser.N)
 		if browser.Refused != "" {
 			continue
 		}
 		bk := kind(browser)
 		for _, a := range agentUAs {
-			resp := r.c.Do(r.ctx, Request{URL: p, Check: "blocking_layer", UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
+			resp := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
 			res.Evidence = appendN(res.Evidence, resp.N)
 			if resp.Refused != "" {
 				continue // robots.txt keeps this agent (or the probe) out: robots_purpose's to report
@@ -324,7 +326,7 @@ func (r *run) blockingLayer() {
 				browserToo = append(browserToo, fmt.Sprintf("%s refuses %s (%d) and a browser too (%s)", p, a.name, resp.Status, statusText(browser.Status, browser.Error)))
 				continue
 			}
-			again := r.c.Do(r.ctx, Request{URL: p, Check: "blocking_layer", UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
+			again := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
 			res.Evidence = appendN(res.Evidence, again.N)
 			switch k2 := kind(again); {
 			case k2 == "challenge" || k2 == "blocked":

@@ -39,6 +39,9 @@ type Record struct {
 	// SuiteRev is the suite's revision when the run was made, so reports pool runs across
 	// revisions only knowingly. Nil in records from before it.
 	SuiteRev *SuiteRev `json:"suite_rev,omitempty"`
+	// SaxRev is the revision of sax the run was made with (saxrev.Rev): a tag, a commit cut to 8
+	// characters, or "devel". Empty in records from before it.
+	SaxRev string `json:"sax_rev,omitempty"`
 
 	Started time.Time `json:"started"` // when the run started
 	Ended   time.Time `json:"ended"`   // when the run ended

@@ -16,8 +16,12 @@ import (
 	"github.com/standardax/sax/internal/srcscan"
 )
 
-// revRE is the suite's git revision in the summary's first line, which changes with every commit.
-var revRE = regexp.MustCompile(`suite rev [0-9a-f]+(-dirty)?`)
+// revRE is the suite's git revision in the summary's header, which changes with every commit;
+// saxRevRE, sax's own revision there.
+var (
+	revRE    = regexp.MustCompile(`suite rev [0-9a-f]+(-dirty)?`)
+	saxRevRE = regexp.MustCompile(`\bsax (devel|[0-9a-f]{8}(\+dirty)?|v\d+\.\d+\.\d+\S*)`)
+)
 
 func summaryOf(t *testing.T, s *Suite, o ManifestOptions) string {
 	t.Helper()
@@ -28,13 +32,13 @@ func summaryOf(t *testing.T, s *Suite, o ManifestOptions) string {
 	if err := Manifest(&b, s, nil, o); err != nil {
 		t.Fatal(err)
 	}
-	return revRE.ReplaceAllString(b.String(), "suite rev REV")
+	return saxRevRE.ReplaceAllString(revRE.ReplaceAllString(b.String(), "suite rev REV"), "sax REV")
 }
 
 func TestManifestSummaryFixture(t *testing.T) {
 	got := summaryOf(t, mfSuite(), ManifestOptions{})
 	golden(t, "manifest/fixture-summary.golden", got)
-	for _, want := range []string{"What running it touches", "  Requirements\n", "  Checks\n", "☐ ", " AI\n", "Metrics       orders"} {
+	for _, want := range []string{"Scope & safeguards", "    Requirements", "    Checks\n", "☐ ", " (AI)\n", "Metrics       orders"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the summary lacks %q", want)
 		}

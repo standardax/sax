@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // The protocol versions the handshake offers, newest first.
@@ -76,7 +78,7 @@ func (r *run) mcpConnect() {
 	if r.t.MCP == "" {
 		return
 	}
-	hs := Result{ID: "mcp-handshake", Stage: "Connect", Hard: true}
+	hs := Result{ID: checkcatalog.MCPHandshake, Stage: "Connect", Hard: true}
 	newA, oldA := r.initialize(MCPNew), r.initialize(MCPOld)
 	hs.Evidence = appendN(appendN(hs.Evidence, newA.resp.N), oldA.resp.N)
 	desc := fmt.Sprintf("%s: initialize offering %s → %s; offering %s → %s", r.t.MCP, MCPNew, describe(newA), MCPOld, describe(oldA))
@@ -96,7 +98,7 @@ func (r *run) mcpConnect() {
 	}
 	r.add(hs)
 
-	listing := Result{ID: "listing_keyless", Stage: "Connect", Status: Fact}
+	listing := Result{ID: checkcatalog.ListingKeyless, Stage: "Connect", Status: Fact}
 	switch {
 	case newA.kind == "auth" || oldA.kind == "auth":
 		listing.Summary = "the server asks for sign-in before listing its tools"
@@ -158,9 +160,9 @@ func (r *run) listTools(a mcpAnswer) (string, []int) {
 
 // oauth reads the protected-resource and authorization-server metadata behind an auth answer.
 func (r *run) oauth(a mcpAnswer) {
-	cm := Result{ID: "mcp-oauth-metadata", Stage: "Connect", Hard: true}
-	pk := Result{ID: "mcp-oauth-pkce", Stage: "Connect", Hard: true}
-	off := Result{ID: "offline_access", Stage: "Connect", Status: Fact}
+	cm := Result{ID: checkcatalog.MCPOAuthMetadata, Stage: "Connect", Hard: true}
+	pk := Result{ID: checkcatalog.MCPOAuthPKCE, Stage: "Connect", Hard: true}
+	off := Result{ID: checkcatalog.OfflineAccess, Stage: "Connect", Status: Fact}
 	www := a.resp.Header["www-authenticate"]
 	lw := strings.ToLower(www)
 	cm.Evidence = appendN(cm.Evidence, a.resp.N)

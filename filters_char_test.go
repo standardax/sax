@@ -804,3 +804,15 @@ func TestSynthesisHonorsEveryExcept(t *testing.T) {
 		t.Errorf("notes: %s", got)
 	}
 }
+
+// A whole file's value (Field with an empty path) reads "with" once: Len's words start with it.
+func TestFilesFieldWholeFile(t *testing.T) {
+	r := newFake("").record()
+	got := r.Workspace().Files("a.json").Field("", Len(Eq(3))).Exists().Describe()
+	if strings.Contains(got, "with with") || !strings.Contains(got, "a.json, with a number of elements equal to 3") {
+		t.Errorf("Field(\"\", Len(…)): %s", got)
+	}
+	if got := r.Workspace().Files("a.json").Field("n", Eq(1)).Exists().Describe(); !strings.Contains(got, "with n equal to 1") {
+		t.Errorf("Field(\"n\", …): %s", got)
+	}
+}

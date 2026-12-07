@@ -1247,11 +1247,21 @@ func (x Files) Content(m Matcher) Files {
 
 // Field keeps the JSON, YAML or TOML files whose field at path matches m.
 func (x Files) Field(path string, m Matcher) Files {
-	return Files{x.with(fileFilt(words(slotQual, "with"+pathText(path)+" "+describeM(m), m),
+	return Files{x.with(fileFilt(words(slotQual, fieldText(path, m), m),
 		pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() }),
 		func(s *synth, d *fileDraft) bool {
 			return s.exInto(m, func(v any) { d.fields = setPath(d.fields, path, v) })
 		}))}
+}
+
+// fieldText describes Files.Field: "with <path> <matcher>", or for the whole file (an empty path)
+// the matcher alone after "with", which a matcher such as Len already starts with.
+func fieldText(path string, m Matcher) string {
+	d := describeM(m)
+	if path == "" {
+		return "with " + strings.TrimPrefix(d, "with ")
+	}
+	return "with" + pathText(path) + " " + d
 }
 
 // Changed keeps the files that differ from the starting state (after Prepare); new files count.

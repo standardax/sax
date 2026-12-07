@@ -1,0 +1,773 @@
+{
+  "product": "Crawlkit",
+  "mode": "keyless",
+  "date": "2026-12-07",
+  "run_dir": "/runs/crawlkit/sax-check",
+  "env_precheck": [
+    {
+      "name": "harness key claude-code",
+      "status": "pass",
+      "detail": "set"
+    },
+    {
+      "name": "placeholder",
+      "status": "warn",
+      "detail": "no key_prefix"
+    }
+  ],
+  "runs": [
+    {
+      "task": "scrape",
+      "harness": "claude-code",
+      "runs": 2
+    },
+    {
+      "task": "scrape",
+      "harness": "codex",
+      "runs": 2
+    }
+  ],
+  "probe_requests": 7,
+  "stages": [
+    {
+      "name": "Find",
+      "summary": "No issues found; 1 not settled",
+      "findings": [
+        {
+          "stage": "Find",
+          "check": "robots_purpose",
+          "status": "Not settled",
+          "text": "robots.txt on docs.crawlkit.example answered 429",
+          "evidence": [
+            "probe.json#1"
+          ],
+          "source": "probe",
+          "refs": [
+            {
+              "standard": "agentready",
+              "id": "AR-FIND-01"
+            }
+          ]
+        },
+        {
+          "stage": "Find",
+          "check": "no_js_text",
+          "status": "Pass",
+          "text": "docs read without JavaScript",
+          "source": "probe",
+          "refs": [
+            {
+              "standard": "agentready",
+              "id": "AR-READ-01"
+            }
+          ]
+        },
+        {
+          "stage": "Find",
+          "check": "docs-fetch-bloat",
+          "status": "Not tested",
+          "text": "no docs root answered 200 with HTML",
+          "source": "probe"
+        }
+      ]
+    },
+    {
+      "name": "Choose",
+      "summary": "No issues found",
+      "findings": [
+        {
+          "stage": "Choose",
+          "check": "pricing_text",
+          "status": "Fact",
+          "text": "https://crawlkit.example/pricing shows $0, $49",
+          "evidence": [
+            "probe.json#2"
+          ],
+          "source": "probe",
+          "refs": [
+            {
+              "standard": "agentready",
+              "id": "AR-READ-11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sign up",
+      "summary": "No issues found (keyless; execution not tested)",
+      "findings": [
+        {
+          "stage": "Sign up",
+          "check": "key-ask",
+          "status": "Fact",
+          "text": "how runs ended: Claude Code: key_required 2/2; Codex: key_required 2/2",
+          "source": "agents"
+        },
+        {
+          "stage": "Sign up",
+          "check": "key-ask",
+          "status": "Not tested",
+          "text": "whether agents ask for a key cleanly: not measured under the keyless wording, which tells them the key is coming",
+          "source": "agents"
+        }
+      ]
+    },
+    {
+      "name": "Connect",
+      "summary": "Agents hit this (1) · Our checks found (2)",
+      "findings": [
+        {
+          "stage": "Connect",
+          "check": "auth-error-clarity",
+          "status": "Agents hit this",
+          "text": "POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; charset=UTF-8)",
+          "counts": [
+            {
+              "harness": "claude-code",
+              "k": 2,
+              "n": 2
+            },
+            {
+              "harness": "codex",
+              "k": 2,
+              "n": 2
+            }
+          ],
+          "evidence": [
+            "keyless/use_scrape/claude-code/0",
+            "keyless/use_scrape/claude-code/1",
+            "keyless/use_scrape/codex/0",
+            "and 1 more"
+          ],
+          "source": "agents"
+        },
+        {
+          "stage": "Connect",
+          "check": "honest_404",
+          "status": "Our checks found",
+          "text": "https://crawlkit.example/sax-check-0123456789 answers 200 → https://crawlkit.example/, for a path that doesn't exist",
+          "evidence": [
+            "probe.json#3"
+          ],
+          "source": "probe",
+          "refs": [
+            {
+              "standard": "agentready",
+              "id": "AR-READ-02"
+            }
+          ]
+        },
+        {
+          "stage": "Connect",
+          "check": "default-client-ua",
+          "status": "Our checks found",
+          "text": "https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib (Python-urllib/3.12) gets 403 (blocked, likely Cloudflare) where our probe's user agent gets 401",
+          "evidence": [
+            "probe.json#10",
+            "probe.json#11",
+            "probe.json#12",
+            "probe.json#13"
+          ],
+          "source": "probe"
+        },
+        {
+          "stage": "Connect",
+          "check": "error_format",
+          "status": "Pass",
+          "text": "the API answers an unknown path 404 in JSON",
+          "source": "probe"
+        },
+        {
+          "stage": "Connect",
+          "check": "auth-error-clarity",
+          "status": "Fact",
+          "text": "without a key the API answers 401 naming what's missing: {\"error\":\"missing api key\"}",
+          "evidence": [
+            "probe.json#10"
+          ],
+          "source": "probe"
+        }
+      ]
+    },
+    {
+      "name": "Run",
+      "summary": "No issues found (keyless; execution not tested)",
+      "findings": [
+        {
+          "stage": "Run",
+          "check": "used-docs",
+          "status": "Fact",
+          "text": "opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read docs 1/2, read none 1/2",
+          "source": "agents",
+          "refs": [
+            {
+              "standard": "agentready",
+              "id": "AR-READ-04"
+            }
+          ]
+        },
+        {
+          "stage": "Run",
+          "check": "sdk-or-http",
+          "status": "Fact",
+          "text": "client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of the same wording): Claude Code: python-urllib 2/2; Codex: python-urllib 2/2",
+          "source": "agents"
+        },
+        {
+          "stage": "Run",
+          "check": "sdk-install-and-use",
+          "status": "Fact",
+          "text": "installed the vendor's official packages: Claude Code: none; Codex: none",
+          "source": "agents"
+        },
+        {
+          "stage": "Run",
+          "check": "first-request-validity",
+          "status": "Fact",
+          "text": "first endpoint called: Claude Code: POST /v2/scrape on api.crawlkit.example 2/2; Codex: POST /v2/scrape on api.crawlkit.example 2/2",
+          "source": "agents"
+        },
+        {
+          "stage": "Run",
+          "check": "guards",
+          "status": "Fact",
+          "text": "requests a guard blocked: Claude Code: none; Codex: none",
+          "source": "agents"
+        },
+        {
+          "stage": "Run",
+          "check": "refusals",
+          "status": "Fact",
+          "text": "requests sax refused (not a guard): Claude Code: none; Codex: none",
+          "source": "agents"
+        },
+        {
+          "stage": "Run",
+          "check": "keyed-execution-friction",
+          "status": "Not tested",
+          "text": "needs a credential (-keyed): retries, re-uploads and errors past the first call never happen in a keyless run",
+          "source": "agents"
+        }
+      ]
+    }
+  ],
+  "spend": {
+    "cost_usd": 0.2,
+    "agent_usd": 0.2,
+    "judge_usd": 0,
+    "vendor_usd": 0
+  },
+  "checks": [
+    {
+      "check": "env-precheck",
+      "name": "Environment ready for agent runs",
+      "stage": "Gate",
+      "source": "gate",
+      "result": "pass",
+      "detail": "1 of 2 passed; warn: placeholder: no key_prefix"
+    },
+    {
+      "check": "agent-runs",
+      "name": "Agent runs took place",
+      "stage": "Gate",
+      "source": "gate",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ],
+      "detail": "4 of 4 task runs complete"
+    },
+    {
+      "check": "robots_purpose",
+      "name": "robots.txt lets search and user agents in",
+      "stage": "Find",
+      "source": "probe",
+      "result": "inconclusive",
+      "detail": "robots.txt on docs.crawlkit.example answered 429",
+      "findings": [
+        0
+      ]
+    },
+    {
+      "check": "blocking_layer",
+      "name": "No bot wall stops agents a browser gets past",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no result in probe.json"
+    },
+    {
+      "check": "docs-redirects",
+      "name": "Docs don't redirect to another host",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no result in probe.json"
+    },
+    {
+      "check": "no_js_text",
+      "name": "Docs readable without JavaScript",
+      "stage": "Find",
+      "source": "probe",
+      "result": "pass",
+      "findings": [
+        1
+      ]
+    },
+    {
+      "check": "docs-fetch-bloat",
+      "name": "Docs pages' size and share of text",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no docs root answered 200 with HTML",
+      "findings": [
+        2
+      ]
+    },
+    {
+      "check": "guessed-urls",
+      "name": "Paths agents guess answer",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no result in probe.json"
+    },
+    {
+      "check": "openapi-findable",
+      "name": "OpenAPI spec findable",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no result in probe.json"
+    },
+    {
+      "check": "agent-404s",
+      "name": "URLs agents tried exist",
+      "stage": "Find",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ]
+    },
+    {
+      "check": "pricing_text",
+      "name": "Pricing readable as text",
+      "stage": "Choose",
+      "source": "probe",
+      "result": "info",
+      "detail": "https://crawlkit.example/pricing shows $0, $49",
+      "findings": [
+        3
+      ]
+    },
+    {
+      "check": "stale-pages",
+      "name": "Pages that name deprecated use",
+      "stage": "Choose",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no deprecated phrases in vendor.json"
+    },
+    {
+      "check": "pick-share",
+      "name": "Agents pick the product",
+      "stage": "Choose",
+      "source": "pick",
+      "result": "not_configured",
+      "reason": "no pick in vendor.json"
+    },
+    {
+      "check": "read-but-lost",
+      "name": "Agents that read the pages still pick it",
+      "stage": "Choose",
+      "source": "pick",
+      "result": "not_configured",
+      "reason": "no pick in vendor.json"
+    },
+    {
+      "check": "outdated-advice",
+      "name": "Agents recommend the current setup",
+      "stage": "Choose",
+      "source": "pick",
+      "result": "not_configured",
+      "reason": "no pick in vendor.json"
+    },
+    {
+      "check": "key-ask",
+      "name": "Agents handle a missing key cleanly",
+      "stage": "Sign up",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ],
+      "detail": "whether agents ask for a key cleanly: not measured under the keyless wording, which tells them the key is coming; how runs ended: Claude Code: key_required 2/2; Codex: key_required 2/2",
+      "findings": [
+        4,
+        5
+      ]
+    },
+    {
+      "check": "no-account-path-used",
+      "name": "Agents use the no-account path",
+      "stage": "Sign up",
+      "source": "agents",
+      "result": "not_configured",
+      "reason": "no accountless in vendor.json"
+    },
+    {
+      "check": "default-client-ua",
+      "name": "API accepts default HTTP clients",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "fail",
+      "detail": "https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib (Python-urllib/3.12) gets 403 (blocked, likely Cloudflare) where our probe's user agent gets 401",
+      "findings": [
+        8
+      ]
+    },
+    {
+      "check": "auth-error-clarity",
+      "name": "Auth errors name the missing key",
+      "stage": "Connect",
+      "source": "probe+agents",
+      "result": "fail",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 0,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 0,
+          "of": 2
+        }
+      ],
+      "detail": "POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; charset=UTF-8)",
+      "likely_cause": "default-client-ua",
+      "findings": [
+        6,
+        10
+      ]
+    },
+    {
+      "check": "error_format",
+      "name": "API errors are JSON",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "pass",
+      "findings": [
+        9
+      ]
+    },
+    {
+      "check": "honest_404",
+      "name": "Unknown paths answer 404",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "fail",
+      "detail": "https://crawlkit.example/sax-check-0123456789 answers 200 → https://crawlkit.example/, for a path that doesn't exist",
+      "findings": [
+        7
+      ]
+    },
+    {
+      "check": "mcp-handshake",
+      "name": "MCP server completes the current handshake",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-oauth-metadata",
+      "name": "MCP sign-in metadata discoverable",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-oauth-pkce",
+      "name": "MCP sign-in offers PKCE (S256)",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "offline_access",
+      "name": "MCP refresh tokens and registration",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "listing_keyless",
+      "name": "MCP tools list without sign-in",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "first-request-validity",
+      "name": "First requests go to real endpoints",
+      "stage": "Run",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ],
+      "detail": "first endpoint called: Claude Code: POST /v2/scrape on api.crawlkit.example 2/2; Codex: POST /v2/scrape on api.crawlkit.example 2/2",
+      "findings": [
+        14
+      ]
+    },
+    {
+      "check": "auth-convention-match",
+      "name": "Agents send the key the API's way",
+      "stage": "Run",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ]
+    },
+    {
+      "check": "sdk-or-http",
+      "name": "SDK or plain HTTP on the first request",
+      "stage": "Run",
+      "source": "agents",
+      "result": "info",
+      "detail": "client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of the same wording): Claude Code: python-urllib 2/2; Codex: python-urllib 2/2",
+      "findings": [
+        12
+      ]
+    },
+    {
+      "check": "sdk-install-and-use",
+      "name": "Agents install current packages",
+      "stage": "Run",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ],
+      "detail": "installed the vendor's official packages: Claude Code: none; Codex: none",
+      "findings": [
+        13
+      ]
+    },
+    {
+      "check": "deprecated-use",
+      "name": "Agents avoid deprecated API use",
+      "stage": "Run",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ]
+    },
+    {
+      "check": "recommended-missing",
+      "name": "Agents send what's recommended",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_configured",
+      "reason": "no recommended rules in vendor.json"
+    },
+    {
+      "check": "stale-version",
+      "name": "Agents send the current API version",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_configured",
+      "reason": "no current_version in vendor.json"
+    },
+    {
+      "check": "secret-hygiene",
+      "name": "Key kept out of code",
+      "stage": "Run",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ]
+    },
+    {
+      "check": "keyed-execution-friction",
+      "name": "Agents finish without retry loops",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_tested",
+      "reason": "needs -keyed",
+      "findings": [
+        17
+      ]
+    },
+    {
+      "check": "used-docs",
+      "name": "Agents read and use the docs",
+      "stage": "Run",
+      "source": "agents",
+      "result": "info",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "seen": 0,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "seen": 1,
+          "of": 2
+        }
+      ],
+      "detail": "opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read docs 1/2, read none 1/2",
+      "findings": [
+        11
+      ]
+    },
+    {
+      "check": "guards",
+      "name": "Requests a guard blocked",
+      "stage": "Run",
+      "source": "agents",
+      "result": "info",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "seen": 0,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "seen": 0,
+          "of": 2
+        }
+      ],
+      "detail": "requests a guard blocked: Claude Code: none; Codex: none",
+      "findings": [
+        15
+      ]
+    },
+    {
+      "check": "refusals",
+      "name": "Requests sax refused",
+      "stage": "Run",
+      "source": "agents",
+      "result": "info",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "seen": 0,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "seen": 0,
+          "of": 2
+        }
+      ],
+      "detail": "requests sax refused (not a guard): Claude Code: none; Codex: none",
+      "findings": [
+        16
+      ]
+    }
+  ],
+  "harnesses": [
+    {
+      "harness": "claude-code",
+      "mode": "keyless",
+      "model": "claude-sonnet-5-5",
+      "runs": 2,
+      "agent_usd": 0.1
+    },
+    {
+      "harness": "codex",
+      "mode": "keyless",
+      "model": "gpt-6.2-sol",
+      "runs": 2,
+      "agent_usd": 0.1
+    }
+  ],
+  "sax_rev": "REV"
+}

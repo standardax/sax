@@ -262,7 +262,7 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 
 	fmt.Fprintln(w)
 	rep := buildReport(results, nil, group)
-	printChecklist(w, rep, caseSummaries(s, rep), glyphsFor(PlainTerminal()))
+	printChecklist(w, rep, caseSummaries(s, rep), checklistOpts{plain: PlainTerminal()})
 	fmt.Fprintln(w)
 	ok := src.summarize(w, file, refused) && failures == 0 // summarized whatever failed
 	if err := WriteSelection(runDir, file); err != nil {
