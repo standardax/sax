@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -88,7 +89,10 @@ func ValidateLiveV(ctx context.Context, w io.Writer, s *suite.Suite, o RunOption
 			// usage count in the cost.
 			lc.Record = r
 			lc.Usage, _ = llm.ReadUsage(co.RunDir)
-			if err != nil {
+			if err == nil && r == nil {
+				err = errors.New("the run left no record") // never verified without one
+			}
+			if err != nil { // a refusal too (runner.Refusal): the case didn't run
 				lc.State, lc.Reason = LiveError, err.Error()
 				break
 			}
