@@ -3,6 +3,7 @@ package probe
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -43,6 +44,11 @@ type site struct {
 	mcp            string // "ok", "old-only", "oauth", "oauth-no-meta", "oauth-no-s256"
 	stale          string // a phrase the docs page names
 	noPrice        bool
+	docsHead       int  // bytes of inline script before the docs root's text (PostHog's is ~1 MiB)
+	pricingHead    int  // the same for the pricing page
+	missingPricing bool // /pricing doesn't exist: 404, but python-httpx gets a firewall's 403
+	signInRedirect bool // unknown paths on the main host redirect to /auth/login/<path>/ (Sentry's)
+	unknown403     bool // unknown paths on the main host answer 403
 	mu             sync.Mutex
 	requests       []*http.Request
 	credentialSeen bool
@@ -95,6 +101,20 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/":
 			fmt.Fprint(w, page("Vendor: the API for widgets. "+strings.Repeat("Widgets for everyone. ", 40)))
 		case "/pricing":
+			if s.missingPricing {
+				if strings.Contains(ua, "python-httpx") {
+					w.Header().Set("Server", "cloudflare")
+					w.WriteHeader(403)
+					fmt.Fprint(w, "<html>Forbidden</html>")
+					return
+				}
+				http.NotFound(w, r)
+				return
+			}
+			if s.pricingHead > 0 {
+				fmt.Fprint(w, bigPage(s.pricingHead, "Hobby $0 a month, Pro $49 a month. "+strings.Repeat("Plans. ", 50)))
+				return
+			}
 			if s.noPrice {
 				fmt.Fprint(w, page("Contact sales for pricing. "+strings.Repeat("Enterprise. ", 50)))
 			} else {
@@ -110,6 +130,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "/":
 			if s.crossRedirect {
 				http.Redirect(w, r, "http://help.othervendor.test/", http.StatusMovedPermanently)
+				return
+			}
+			if s.docsHead > 0 {
+				fmt.Fprint(w, bigPage(s.docsHead, "Docs. "+strings.Repeat("Send a POST to /v1/widgets with your key. ", 30)))
 				return
 			}
 			if s.jsDocs {
@@ -199,6 +223,20 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *site) notFound(w http.ResponseWriter, r *http.Request) {
+	if host := strings.Split(r.Host, ":")[0]; host == "vendor.test" {
+		switch {
+		case s.signInRedirect && strings.HasPrefix(r.URL.Path, "/auth/login/"):
+			fmt.Fprint(w, page("Sign in to Vendor. "+strings.Repeat("Email. Password. ", 30)))
+			return
+		case s.signInRedirect:
+			http.Redirect(w, r, "/auth/login"+r.URL.Path+"/", http.StatusFound)
+			return
+		case s.unknown403:
+			w.WriteHeader(403)
+			fmt.Fprint(w, "<html>Forbidden</html>")
+			return
+		}
+	}
 	if s.soft404Home && r.URL.Path != "/" {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -275,6 +313,13 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(202)
 	}
+}
+
+// bigPage is a server-rendered page whose head carries n bytes of inline script (JavaScript with a
+// price literal in it) before its body's text, as PostHog's does.
+func bigPage(n int, text string) string {
+	js := strings.Repeat("window.__data.push({price:'$10',label:'Pro plan',n:1});\n", n/56+1)[:n]
+	return "<!doctype html><html><head><title>Vendor</title><script>" + js + "</script></head><body><main>" + text + "</main></body></html>"
 }
 
 func page(text string) string {
@@ -769,5 +814,116 @@ func TestSameOriginFoldsDefaultPorts(t *testing.T) {
 		if got := sameOrigin(a, b); got != c.want {
 			t.Errorf("sameOrigin(%s, %s) = %v", c.a, c.b, got)
 		}
+	}
+}
+
+// no_js_text and pricing_text read the docs root and the pricing page up to PageMaxBody: PostHog's
+// docs root carries about 1 MiB of inline script before its text, and passes. A page cut off at
+// the cap before its text (here, inside a <script> holding JavaScript and a "$10") settles
+// nothing: never a failure, a pass or a price.
+func TestBigPagesReadPastTheirScripts(t *testing.T) {
+	rs, _ := probeSite(t, &site{docsHead: 1_100_000, pricingHead: 1_100_000, mcp: "ok"}, false)
+	want(t, rs, "no_js_text", Pass)
+	if r := want(t, rs, "pricing_text", Fact); !strings.Contains(r.Summary, "$49") || strings.Contains(r.Summary, "$10") {
+		t.Errorf("pricing_text: %s", r.Summary)
+	}
+
+	rs, _ = probeSite(t, &site{docsHead: PageMaxBody + 100_000, pricingHead: PageMaxBody + 100_000, mcp: "ok"}, false)
+	if r := want(t, rs, "no_js_text", NotSettled); !strings.Contains(r.Summary, "cut off at the probe's 4 MiB read cap") {
+		t.Errorf("no_js_text: %s", r.Summary)
+	}
+	if r := want(t, rs, "docs-fetch-bloat", Fact); !strings.Contains(r.Summary, "cut off at the 4 MiB read cap") {
+		t.Errorf("docs-fetch-bloat: %s", r.Summary)
+	}
+	if r := want(t, rs, "pricing_text", NotSettled); strings.Contains(r.Summary, "$10") || !strings.Contains(r.Summary, "before any price") {
+		t.Errorf("pricing_text: %s", r.Summary)
+	}
+
+	// An empty client-rendered shell that fits in the cap still fails.
+	rs, _ = probeSite(t, &site{jsDocs: true, mcp: "ok"}, false)
+	want(t, rs, "no_js_text", Fail)
+}
+
+// blocking_layer compares agents with the browser stand-in only where it got a page: a /pricing
+// that doesn't exist (the browser 404, python-httpx a firewall's 403) is no finding.
+func TestBlockingLayerSkipsPagesTheBrowserDidntGet(t *testing.T) {
+	rs, _ := probeSite(t, &site{missingPricing: true, mcp: "ok"}, false)
+	r := want(t, rs, "blocking_layer", Pass)
+	if len(r.Details) != 1 || !strings.Contains(r.Details[0], "/pricing not compared: the browser stand-in got 404") {
+		t.Errorf("blocking_layer details: %q", r.Details)
+	}
+	want(t, rs, "pricing_text", NotChecked)
+}
+
+// A firewall that refuses the browser stand-in too is Not settled, and says why it may differ from
+// a real browser: Go's TLS.
+func TestBlockingLayerNamesTheTLSFingerprint(t *testing.T) {
+	rs, _ := probeSite(t, &site{blockUA: "Mozilla"}, false)
+	r := want(t, rs, "blocking_layer", NotSettled)
+	if !strings.Contains(r.Summary, "and the browser stand-in too (403)") || !strings.Contains(r.Summary, "over Go's TLS, which some firewalls (Cloudflare) refuse") {
+		t.Errorf("blocking_layer: %s", r.Summary)
+	}
+	// A rate limit isn't a firewall refusing the browser: no TLS note.
+	rs, _ = probeSite(t, &site{flipUA: "Claude-User", mcp: "ok"}, false)
+	if r := want(t, rs, "blocking_layer", NotSettled); strings.Contains(r.Summary, "TLS") {
+		t.Errorf("blocking_layer: %s", r.Summary)
+	}
+}
+
+// honest_404 on a SaaS root that takes unknown paths for an account (Sentry's: a redirect to
+// /auth/login/<path>/, 200) can't tell; nor can a 403. A plain catch-all 200 still fails.
+func TestHonest404SignInRedirect(t *testing.T) {
+	rs, _ := probeSite(t, &site{signInRedirect: true, mcp: "ok"}, true)
+	r := want(t, rs, "honest_404", Pass) // the docs and API hosts answer 404
+	if !strings.Contains(r.Summary, "redirected to sign-in; can't tell") {
+		t.Errorf("honest_404: %s", r.Summary)
+	}
+	rs, _ = probeSite(t, &site{unknown403: true, mcp: "ok"}, true)
+	if r := want(t, rs, "honest_404", Pass); !strings.Contains(r.Summary, "answered 403: sign-in or a firewall; can't tell") {
+		t.Errorf("honest_404: %s", r.Summary)
+	}
+	rs, _ = probeSite(t, &site{soft404: true, mcp: "ok"}, true)
+	want(t, rs, "honest_404", Fail)
+}
+
+func TestToSignIn(t *testing.T) {
+	cases := []struct {
+		probed, final string
+		want          bool
+	}{
+		{"https://sentry.io/sax-check-1", "https://sentry.io/auth/login/sax-check-1/", true},
+		{"https://a.test/sax-check-1", "https://a.test/users/sign_in", true},
+		{"https://a.test/sax-check-1", "https://a.test/login.html?next=x", true},
+		{"https://a.test/sax-check-1", "https://login.a.test/", true},
+		{"https://a.test/sax-check-1", "https://a.test/sso/start", true},
+		{"https://a.test/sax-check-1", "https://a.test/sax-check-1", false},
+		{"https://a.test/sax-check-1", "https://a.test/", false},
+		{"https://a.test/sax-check-1", "https://a.test/authors/", false},
+		{"https://a.test/sax-check-1", "https://a.test/blog/login-tips", false},
+		// A segment the probed path already had isn't the redirect's doing.
+		{"https://a.test/auth/sax-check-1", "https://a.test/auth/sax-check-1/", false},
+		{"https://a.test/sax-check-1", "", false},
+	}
+	for _, c := range cases {
+		if got := toSignIn(c.probed, c.final); got != c.want {
+			t.Errorf("toSignIn(%q, %q) = %v, want %v", c.probed, c.final, got, c.want)
+		}
+	}
+}
+
+// The report's lists are [] when empty, never null; null still reads.
+func TestEmptyListsMarshalAsArrays(t *testing.T) {
+	raw, err := json.Marshal(Report{Spec: &Spec{URL: "u", Version: "3.1.0"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{`"results":[]`, `"exchanges":[]`, `"operations":[]`} {
+		if !strings.Contains(string(raw), k) {
+			t.Errorf("no %s in %s", k, raw)
+		}
+	}
+	var old Report
+	if err := json.Unmarshal([]byte(`{"results":null,"exchanges":null,"spec":{"url":"u","operations":null}}`), &old); err != nil || old.Results != nil {
+		t.Errorf("an old probe.json: %v %+v", err, old)
 	}
 }

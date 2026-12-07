@@ -21,7 +21,8 @@ func (r *run) nonsensePath() string {
 }
 
 // honest404: an unknown path answers an error, never 2xx (main, docs and API hosts): 404 or 410,
-// or another 4xx; 429, 5xx and anything else settle nothing. The API's unknown path is under
+// or another 4xx; 401, 403, 408, 429, 5xx, a main or docs host's redirect to sign-in, and anything
+// else settle nothing. The API's unknown path is under
 // its base path (an API may serve a site at its host's root), and it must answer in JSON: a JSON
 // media type and a body that parses as JSON.
 func (r *run) honest404() {
@@ -59,8 +60,15 @@ func (r *run) honest404() {
 		}
 		settled := resp.Status >= 400 && resp.Status < 500 && resp.Status != 408 && resp.Status != 429
 		switch {
+		case resp.Status >= 200 && resp.Status < 300 && h != apiBase && toSignIn(probed, resp.FinalURL):
+			// A SaaS root that takes unknown paths for an account's name sends them to sign-in:
+			// whether the path exists can't be told from outside.
+			unsettled = append(unsettled, fmt.Sprintf("%s answers %d%s: redirected to sign-in; can't tell", probed, resp.Status, redirectedTo(probed, resp.FinalURL)))
 		case resp.Status >= 200 && resp.Status < 300:
 			soft = append(soft, fmt.Sprintf("%s answers %d%s, for a path that doesn't exist", probed, resp.Status, redirectedTo(probed, resp.FinalURL)))
+		case resp.Status == 401 || resp.Status == 403:
+			// Sign-in, or a firewall, answered: it says nothing of whether the path exists.
+			unsettled = append(unsettled, fmt.Sprintf("%s answered %d%s: sign-in or a firewall; can't tell", h, resp.Status, redirectedTo(probed, resp.FinalURL)))
 		case settled:
 			honest = append(honest, fmt.Sprintf("%s answers %d", h, resp.Status))
 		case resp.Status == 408 || resp.Status == 429 || resp.Status >= 500:
@@ -109,6 +117,44 @@ func (r *run) honest404() {
 	}
 	r.add(res)
 	r.add(ef)
+}
+
+var (
+	// signInSegments are the path segments of a sign-in page (a trailing .html, .php… aside).
+	signInSegments = map[string]bool{"login": true, "log-in": true, "log_in": true, "signin": true, "sign-in": true,
+		"sign_in": true, "auth": true, "oauth": true, "oauth2": true, "authorize": true, "sso": true}
+	// signInHosts are the first labels of a sign-in host (login.vendor.com).
+	signInHosts  = map[string]bool{"login": true, "signin": true, "auth": true, "sso": true, "accounts": true}
+	pageSuffixRE = regexp.MustCompile(`(?i)\.(html?|php|aspx?|jsp)$`)
+)
+
+// toSignIn reports whether a request to probed was redirected to a sign-in page: final is another
+// URL, and its path has a sign-in segment probed's didn't, or its host is another, sign-in, host.
+func toSignIn(probed, final string) bool {
+	if final == "" || final == probed {
+		return false
+	}
+	pu, err1 := url.Parse(probed)
+	fu, err2 := url.Parse(final)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if !strings.EqualFold(pu.Hostname(), fu.Hostname()) {
+		if label, _, _ := strings.Cut(strings.ToLower(fu.Hostname()), "."); signInHosts[label] {
+			return true
+		}
+	}
+	had := map[string]bool{}
+	for _, seg := range strings.Split(strings.ToLower(pu.Path), "/") {
+		had[pageSuffixRE.ReplaceAllString(seg, "")] = true
+	}
+	for _, seg := range strings.Split(strings.ToLower(fu.Path), "/") {
+		seg = pageSuffixRE.ReplaceAllString(seg, "")
+		if signInSegments[seg] && !had[seg] {
+			return true
+		}
+	}
+	return false
 }
 
 // redirectedTo is " → <final>" when a request to probed ended at another URL, "" when it didn't.

@@ -74,7 +74,7 @@ func (r *run) noJSText() {
 	res := Result{ID: checkcatalog.NoJSText, Stage: "Find", Hard: true}
 	bloat := Result{ID: checkcatalog.DocsFetchBloat, Stage: "Find", Status: Fact}
 	checked := 0
-	var fails, facts []string
+	var fails, cut, facts []string
 	for _, d := range r.docs {
 		if !d.OK() || d.Status != 200 || !looksHTML(d.Body, d.Header["content-type"]) {
 			continue
@@ -85,7 +85,12 @@ func (r *run) noJSText() {
 		text := visibleText(string(d.Body))
 		ratio := float64(len(text)) / float64(max(len(d.Body), 1))
 		empty := emptyRootRE.MatchString(string(d.Body)) && len(text) < 300
-		if len(text) < 500 && (empty || ratio < 0.02) {
+		switch {
+		case len(text) < 500 && d.Truncated:
+			// The text may be past the cut (a server-rendered page with a megabyte of inline
+			// script first): never a failure.
+			cut = append(cut, fmt.Sprintf("%s was cut off at the probe's %s read cap before 500 characters of text appeared (%d so far)", d.FinalURL, capText(len(d.Body)), len(text)))
+		case len(text) < 500 && (empty || ratio < 0.02):
 			why := fmt.Sprintf("%s has %d characters of text without JavaScript (%.1f%% of %d bytes of HTML)", d.FinalURL, len(text), ratio*100, len(d.Body))
 			if empty {
 				why += ", and an empty app root"
@@ -94,7 +99,7 @@ func (r *run) noJSText() {
 		}
 		trunc := ""
 		if d.Truncated {
-			trunc = " (read up to the cap)"
+			trunc = fmt.Sprintf(" (cut off at the %s read cap)", capText(len(d.Body)))
 		}
 		facts = append(facts, fmt.Sprintf("%s: %d bytes of HTML%s, %d characters of text (%.1f%%)", d.FinalURL, len(d.Body), trunc, len(text), ratio*100))
 	}
@@ -104,6 +109,8 @@ func (r *run) noJSText() {
 		bloat.Status, bloat.Summary = NotChecked, res.Summary
 	case len(fails) > 0:
 		res.Status, res.Summary = Fail, "docs need JavaScript to show their text: "+strings.Join(fails, "; ")
+	case len(cut) > 0:
+		res.Status, res.Summary = NotSettled, strings.Join(cut, "; ")+"; can't tell"
 	default:
 		res.Status, res.Summary = Pass, "the docs roots' text is in their HTML"
 	}
@@ -290,7 +297,12 @@ func (r *run) openAPI() {
 func (r *run) blockingLayer() {
 	res := Result{ID: checkcatalog.BlockingLayer, Stage: "Find", Hard: true}
 	var pages []string
-	if r.main != nil {
+	switch {
+	case r.home != nil && r.home.OK():
+		// The home page where it landed, whatever the probe got there: a redirect in front of a
+		// bot wall is read past, not compared as the page.
+		pages = append(pages, cmp.Or(r.home.FinalURL, r.home.URL))
+	case r.main != nil:
 		pages = append(pages, r.main.String())
 	}
 	if len(r.docs) > 0 && r.docs[0].OK() {
@@ -299,8 +311,8 @@ func (r *run) blockingLayer() {
 	if r.pricing != nil && r.pricing.OK() {
 		pages = append(pages, cmp.Or(r.pricing.FinalURL, r.pricing.URL))
 	}
-	var refused, browserToo, unsure []string
-	checked := 0
+	var refused, browserToo, unsure, skipped []string
+	checked, walled := 0, false
 	for _, p := range uniq(pages...) {
 		browser := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: BrowserUA, NoFollow: true})
 		res.Evidence = appendN(res.Evidence, browser.N)
@@ -308,6 +320,12 @@ func (r *run) blockingLayer() {
 			continue
 		}
 		bk := kind(browser)
+		if bk == "ok" && (browser.Status < 200 || browser.Status > 299) {
+			// The browser stand-in didn't get a page (a 404, a redirect): there's nothing an
+			// agent could be kept from, so the page isn't compared.
+			skipped = append(skipped, fmt.Sprintf("%s not compared: the browser stand-in got %d", p, browser.Status))
+			continue
+		}
 		for _, a := range agentUAs {
 			resp := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
 			res.Evidence = appendN(res.Evidence, resp.N)
@@ -323,14 +341,15 @@ func (r *run) blockingLayer() {
 				continue
 			}
 			if bk != "ok" {
-				browserToo = append(browserToo, fmt.Sprintf("%s refuses %s (%d) and a browser too (%s)", p, a.name, resp.Status, statusText(browser.Status, browser.Error)))
+				browserToo = append(browserToo, fmt.Sprintf("%s refuses %s (%d) and the browser stand-in too (%s)", p, a.name, resp.Status, statusText(browser.Status, browser.Error)))
+				walled = walled || bk == "blocked" || bk == "challenge"
 				continue
 			}
 			again := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
 			res.Evidence = appendN(res.Evidence, again.N)
 			switch k2 := kind(again); {
 			case k2 == "challenge" || k2 == "blocked":
-				refused = append(refused, fmt.Sprintf("%s gives %s %d (%s, likely %s) while a browser gets %d", p, a.name, resp.Status, k, layer(resp), browser.Status))
+				refused = append(refused, fmt.Sprintf("%s gives %s %d (%s, likely %s) while the browser stand-in gets %d", p, a.name, resp.Status, k, layer(resp), browser.Status))
 			case k2 == "rate" || k2 == "error":
 				// The retry neither confirms nor clears the refusal.
 				unsure = append(unsure, fmt.Sprintf("%s as %s: %d, then %s", p, a.name, resp.Status, statusText(again.Status, again.Error)))
@@ -342,11 +361,17 @@ func (r *run) blockingLayer() {
 		res.Status, res.Summary = Fail, "a firewall or bot manager refuses agents robots.txt allows: "+strings.Join(refused, "; ")
 	case len(browserToo) > 0 || len(unsure) > 0:
 		res.Status, res.Summary = NotSettled, strings.Join(append(browserToo, unsure...), "; ")
+		if walled {
+			res.Summary += ". The browser stand-in sends a browser's user agent over Go's TLS, which some firewalls (Cloudflare) refuse whatever the user agent, so a real browser may get through where agents don't"
+		}
+	case checked == 0 && len(skipped) > 0:
+		res.Status, res.Summary = NotChecked, "no page answered the browser stand-in with a page (2xx) to compare agents against"
 	case checked == 0:
 		res.Status, res.Summary = NotChecked, "no page could be read as an agent"
 	default:
 		res.Status, res.Summary = Pass, fmt.Sprintf("%d page reads as Claude-User, ChatGPT-User, python-httpx and curl; none refused", checked)
 	}
+	res.Details = skipped
 	r.add(res)
 }
 

@@ -22,7 +22,7 @@ func (r *run) pricingText() {
 		r.add(res)
 		return
 	}
-	resp := r.get(checkcatalog.PricingText, raw)
+	resp := r.c.Do(r.ctx, Request{URL: raw, Check: checkcatalog.PricingText, MaxBody: PageMaxBody})
 	r.pricing = resp
 	res.Evidence = appendN(res.Evidence, resp.N)
 	if !resp.OK() || resp.Status != 200 {
@@ -39,9 +39,14 @@ func (r *run) pricingText() {
 		found = append(found, strings.ReplaceAll(p, " ", ""))
 	}
 	prices := uniq(found...)
-	if len(prices) == 0 {
+	switch {
+	case len(prices) == 0 && resp.Truncated:
+		// The prices may be past the cut: a page read in part settles nothing.
+		res.Status = NotSettled
+		res.Summary = fmt.Sprintf("%s was cut off at the probe's %s read cap before any price appeared; can't tell whether it shows prices as text", resp.FinalURL, capText(len(resp.Body)))
+	case len(prices) == 0:
 		res.Summary = fmt.Sprintf("%s shows no price as text without JavaScript", resp.FinalURL)
-	} else {
+	default:
 		if len(prices) > 6 {
 			prices = prices[:6]
 		}

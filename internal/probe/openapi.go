@@ -23,6 +23,15 @@ type Spec struct {
 	Ops     []Op     `json:"operations"`
 }
 
+// MarshalJSON writes no operations as [], never null (decoding takes either).
+func (s Spec) MarshalJSON() ([]byte, error) {
+	type plain Spec
+	if s.Ops == nil {
+		s.Ops = []Op{}
+	}
+	return json.Marshal(plain(s))
+}
+
 var httpMethods = map[string]bool{"get": true, "put": true, "post": true, "delete": true, "options": true,
 	"head": true, "patch": true, "trace": true, "query": true}
 
