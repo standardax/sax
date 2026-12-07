@@ -155,13 +155,13 @@ func TestCassetteSkipsUndecodableResponses(t *testing.T) {
 // leniently, and every condition reading the absent value would let it through. Bodies that
 // parse, and plain text, are read as before.
 func TestBodyGuardRefusesUnparsedStructuredBodies(t *testing.T) {
-	outside := m("not", nil, m("only_addresses", nil, m("suffix", "@resend.dev")))
+	outside := m("not", nil, m("only_addresses", nil, m("suffix", "@mail.example")))
 	cfg := viaJSON(t, Config{Guards: []Guard{
-		{Name: "outside", Method: "POST", To: []pattern.Spec{spec("api.resend.test", "/emails")}, Body: []Cond{{Path: "to", Match: outside}}},
-		{Name: "no mutations", Method: "POST", To: []pattern.Spec{spec("api.resend.test", "/graphql")}, GraphQL: &GraphQLCond{Kind: "mutation"}},
-		{Name: "deletes", Method: "POST", To: []pattern.Spec{spec("api.resend.test", "/actions")}, Body: []Cond{{Path: "action", Match: m("eq", "delete")}}},
+		{Name: "outside", Method: "POST", To: []pattern.Spec{spec("api.mail.test", "/emails")}, Body: []Cond{{Path: "to", Match: outside}}},
+		{Name: "no mutations", Method: "POST", To: []pattern.Spec{spec("api.mail.test", "/graphql")}, GraphQL: &GraphQLCond{Kind: "mutation"}},
+		{Name: "deletes", Method: "POST", To: []pattern.Spec{spec("api.mail.test", "/actions")}, Body: []Cond{{Path: "action", Match: m("eq", "delete")}}},
 	}})
-	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.resend.test": echo})
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.mail.test": echo})
 	for _, c := range []struct {
 		name, path, ct, body string
 		blocked              bool
@@ -174,8 +174,8 @@ func TestBodyGuardRefusesUnparsedStructuredBodies(t *testing.T) {
 		{"JSON as text", "/actions", "text/plain", `{"action":"delete",}`, true},
 		{"bad multipart", "/emails", "multipart/form-data; boundary=xyz", "--abc\r\nnot a part", true},
 		{"+json", "/actions", "application/vnd.api+json", `{"action":"delete",}`, true},
-		{"allowed", "/emails", "application/json", `{"to":"a@resend.dev"}`, false},
-		{"an allowed batch", "/emails", "application/json", `[{"to":"a@resend.dev"}]`, false},
+		{"allowed", "/emails", "application/json", `{"to":"a@mail.example"}`, false},
+		{"an allowed batch", "/emails", "application/json", `[{"to":"a@mail.example"}]`, false},
 		{"a form", "/actions", "application/x-www-form-urlencoded", `action=list`, false},
 		{"plain text", "/actions", "text/plain", `hello`, false},
 		{"an empty body", "/actions", "application/json", ``, false},
@@ -183,7 +183,7 @@ func TestBodyGuardRefusesUnparsedStructuredBodies(t *testing.T) {
 		{"GraphQL behind a BOM", "/graphql", "application/json", "\xEF\xBB\xBF{\"query\":\"mutation { deleteProject }\"}", true},
 		{"a GraphQL query", "/graphql", "application/json", `{"query":"query { projects }"}`, false},
 	} {
-		req, _ := http.NewRequest("POST", "https://api.resend.test"+c.path, strings.NewReader(c.body))
+		req, _ := http.NewRequest("POST", "https://api.mail.test"+c.path, strings.NewReader(c.body))
 		if c.ct != "" {
 			req.Header.Set("Content-Type", c.ct)
 		}

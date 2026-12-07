@@ -106,7 +106,7 @@ func TestOnePasswordFailureSaysWhy(t *testing.T) {
 func TestOnePasswordWrite(t *testing.T) {
 	dir := t.TempDir()
 	args, stdin := filepath.Join(dir, "args"), filepath.Join(dir, "stdin")
-	item := `{"id":"abc123","title":"Linear MCP","fields":[{"id":"f1","label":"token","value":"old-value-0123456"},{"id":"f2","label":"backup","section":{"id":"s1","label":"other"},"value":"untouched-0123"}]}`
+	item := `{"id":"abc123","title":"Trackwell MCP","fields":[{"id":"f1","label":"token","value":"old-value-0123456"},{"id":"f2","label":"backup","section":{"id":"s1","label":"other"},"value":"untouched-0123"}]}`
 	// Each call's arguments, one per line, then whether its standard input was a pipe.
 	script := "#!/bin/sh\necho \"$@\" >> " + args + "\n" +
 		"if [ -p /dev/stdin ]; then echo stdin=pipe >> " + args + "; else echo stdin=none >> " + args + "; fi\n" +
@@ -115,14 +115,14 @@ func TestOnePasswordWrite(t *testing.T) {
 	bin := filepath.Join(dir, "op")
 	os.WriteFile(bin, []byte(script), 0o755)
 	r := secrets.NewResolver(&OnePassword{Bin: bin})
-	if err := r.Write(context.Background(), "op://Private/Linear MCP/token", "new-value-0123456"); err != nil {
+	if err := r.Write(context.Background(), "op://Private/Trackwell MCP/token", "new-value-0123456"); err != nil {
 		t.Fatal(err)
 	}
 	// Exactly these two calls: op refuses piped input combined with --template, so the
 	// item goes on the edit's standard input alone; the get has no pipe, from which op item get
 	// would read item specifiers.
 	a, _ := os.ReadFile(args)
-	want := "item get --vault=Private --format=json -- Linear MCP\nstdin=none\n" +
+	want := "item get --vault=Private --format=json -- Trackwell MCP\nstdin=none\n" +
 		"item edit --vault=Private -- abc123\nstdin=pipe\n"
 	if string(a) != want {
 		t.Fatalf("op's arguments:\n%s\nwant:\n%s", a, want)
@@ -134,13 +134,13 @@ func TestOnePasswordWrite(t *testing.T) {
 	if err := json.Unmarshal(in, &got); err != nil || got.Fields[0].Value != "new-value-0123456" || got.Fields[1].Value != "untouched-0123" {
 		t.Fatalf("the item op edit got: %s", in)
 	}
-	if err := r.Write(context.Background(), "op://Private/Linear MCP/nofield", "new-value-0123456"); err == nil {
+	if err := r.Write(context.Background(), "op://Private/Trackwell MCP/nofield", "new-value-0123456"); err == nil {
 		t.Error("a missing field was written")
 	}
 	// The field's label without its section names two fields: refused.
 	twice := `{"id":"abc123","fields":[{"id":"f1","label":"token","value":"a-value-0123456"},{"id":"f2","label":"token","value":"b-value-0123456"}]}`
 	os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$2\" = get ]; then echo '"+twice+"'; exit 0; fi\nexit 3\n"), 0o755)
-	if err := r.Write(context.Background(), "op://Private/Linear MCP/token", "new-value-0123456"); err == nil || !strings.Contains(err.Error(), "more than one field") {
+	if err := r.Write(context.Background(), "op://Private/Trackwell MCP/token", "new-value-0123456"); err == nil || !strings.Contains(err.Error(), "more than one field") {
 		t.Errorf("an ambiguous field: %v", err)
 	}
 }
@@ -153,7 +153,7 @@ func TestOnePasswordReferencesCantCarryFlags(t *testing.T) {
 			t.Errorf("%q accepted", ref)
 		}
 	}
-	if err := secrets.Check("op://Private/Linear MCP/token"); err != nil {
+	if err := secrets.Check("op://Private/Trackwell MCP/token"); err != nil {
 		t.Error(err)
 	}
 }
@@ -175,7 +175,7 @@ func TestWriteErrorNeverQuotesTheValue(t *testing.T) {
 	bin := filepath.Join(dir, "op")
 	item := `{"id":"abc123","fields":[{"id":"f1","label":"token","value":"old-value-0123456"}]}`
 	os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$2\" = get ]; then echo '"+item+"'; exit 0; fi\ncat >&2; exit 1\n"), 0o755)
-	err := secrets.NewResolver(&OnePassword{Bin: bin}).Write(context.Background(), "op://Private/Linear MCP/token", "secret-value-0123456789")
+	err := secrets.NewResolver(&OnePassword{Bin: bin}).Write(context.Background(), "op://Private/Trackwell MCP/token", "secret-value-0123456789")
 	if err == nil || strings.Contains(err.Error(), "secret-value-0123456789") || strings.Contains(err.Error(), "old-value-0123456") {
 		t.Errorf("op's error: %v", err)
 	}
@@ -190,10 +190,10 @@ func TestPreflight(t *testing.T) {
 	bin := filepath.Join(dir, "op")
 	os.WriteFile(bin, []byte("#!/bin/sh\necho \"$@\" >> "+args+"\nif [ \"$2\" = get ]; then echo '"+item+"'; exit 0; fi\nexit 3\n"), 0o755)
 	op := secrets.NewResolver(&OnePassword{Bin: bin})
-	if err := op.Preflight(ctx, "op://Private/Linear MCP/token"); err != nil {
+	if err := op.Preflight(ctx, "op://Private/Trackwell MCP/token"); err != nil {
 		t.Errorf("an existing field: %v", err)
 	}
-	if err := op.Preflight(ctx, "op://Private/Linear MCP/nofield"); err == nil || !strings.Contains(err.Error(), "no such field") {
+	if err := op.Preflight(ctx, "op://Private/Trackwell MCP/nofield"); err == nil || !strings.Contains(err.Error(), "no such field") {
 		t.Errorf("a missing field: %v", err)
 	}
 	if a, _ := os.ReadFile(args); strings.Contains(string(a), "edit") {

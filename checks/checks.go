@@ -58,7 +58,7 @@ type Page struct {
 //
 // Pass the docs hosts: every 2xx page on them counts (a home or pricing page too), apart from
 // /robots.txt and /sitemap*.xml. An API host is recognized only by its first label, "api" or
-// "api-…" (api.resend.com, api-m.paypal.com), and counts only for a path under a docs folder (a path segment holding "doc": api.acmeprint.example/docs/), and then
+// "api-…" (api.mail.example, api-m.acmepay.example), and counts only for a path under a docs folder (a path segment holding "doc": api.acmeprint.example/docs/), and then
 // only when what came back was a page. A fetch tool's page is classified by its response where
 // the proxy saw it (Claude Code fetches from the client, so its WebFetch is also a request
 // labelled FromHarness, which is never counted on its own); otherwise by its URL. The same page

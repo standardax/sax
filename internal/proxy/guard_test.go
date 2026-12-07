@@ -190,35 +190,35 @@ func TestGuardConfigRefusesBadMatchers(t *testing.T) {
 // of allowed recipients and refuses any shape holding another address: strings, comma-separated
 // lists, display names, arrays, nested arrays, case, and cc and bcc beside to.
 func TestOnlyAddressesGuard(t *testing.T) {
-	outside := m("not", nil, m("only_addresses", nil, m("suffix", "@resend.dev")))
+	outside := m("not", nil, m("only_addresses", nil, m("suffix", "@mail.example")))
 	var gs []Guard
 	for _, f := range []string{"to", "cc", "bcc"} {
-		gs = append(gs, Guard{Name: "outside the test domain: " + f, Method: "POST", To: []pattern.Spec{spec("api.resend.test", "/emails")},
+		gs = append(gs, Guard{Name: "outside the test domain: " + f, Method: "POST", To: []pattern.Spec{spec("api.mail.test", "/emails")},
 			Body: []Cond{{Path: f, Match: outside}}})
 	}
-	e := newEnv(t, viaJSON(t, Config{Guards: gs}), map[string]http.HandlerFunc{"api.resend.test": echo})
+	e := newEnv(t, viaJSON(t, Config{Guards: gs}), map[string]http.HandlerFunc{"api.mail.test": echo})
 	for _, c := range []struct {
 		body    string
 		blocked bool
 	}{
-		{`{"to":["delivered@resend.dev"]}`, false},
-		{`{"to":"delivered@resend.dev"}`, false},
-		{`{"to":"Jo <delivered@resend.dev>"}`, false},
-		{`{"to":"delivered@RESEND.dev, bounced@resend.dev"}`, false},
-		{`{"to":["delivered@resend.dev"],"cc":["Jo <a@resend.dev>"],"bcc":"b@resend.dev"}`, false},
-		{`{"to":["delivered@resend.dev"],"cc":[],"bcc":null}`, false},
+		{`{"to":["delivered@mail.example"]}`, false},
+		{`{"to":"delivered@mail.example"}`, false},
+		{`{"to":"Jo <delivered@mail.example>"}`, false},
+		{`{"to":"delivered@MAIL.example, bounced@mail.example"}`, false},
+		{`{"to":["delivered@mail.example"],"cc":["Jo <a@mail.example>"],"bcc":"b@mail.example"}`, false},
+		{`{"to":["delivered@mail.example"],"cc":[],"bcc":null}`, false},
 		{`{"to":"x@gmail.com"}`, true},
-		{`{"to":["delivered@resend.dev","x@gmail.com"]}`, true},
-		{`{"to":"delivered@resend.dev, x@gmail.com"}`, true},
-		{`{"to":"Jo <x@gmail.com>, <delivered@resend.dev>"}`, true},
-		{`{"to":"x@gmail.com <delivered@resend.dev>"}`, true},
-		{`{"to":"delivered@resend.dev.gmail.com"}`, true},
+		{`{"to":["delivered@mail.example","x@gmail.com"]}`, true},
+		{`{"to":"delivered@mail.example, x@gmail.com"}`, true},
+		{`{"to":"Jo <x@gmail.com>, <delivered@mail.example>"}`, true},
+		{`{"to":"x@gmail.com <delivered@mail.example>"}`, true},
+		{`{"to":"delivered@mail.example.gmail.com"}`, true},
 		{`{"to":[["x@gmail.com"]]}`, true},
 		{`{"to":[{"email":"x@gmail.com"}]}`, true},
-		{`{"to":["delivered@resend.dev"],"cc":"x@gmail.com"}`, true},
-		{`{"to":["delivered@resend.dev"],"bcc":["x@gmail.com"]}`, true},
+		{`{"to":["delivered@mail.example"],"cc":"x@gmail.com"}`, true},
+		{`{"to":["delivered@mail.example"],"bcc":["x@gmail.com"]}`, true},
 	} {
-		req, _ := http.NewRequest("POST", "https://api.resend.test/emails", strings.NewReader(c.body))
+		req, _ := http.NewRequest("POST", "https://api.mail.test/emails", strings.NewReader(c.body))
 		req.Header.Set("Content-Type", "application/json")
 		resp, body := e.do(req)
 		if got := resp.StatusCode == 403; got != c.blocked {

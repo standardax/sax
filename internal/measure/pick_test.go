@@ -33,7 +33,7 @@ var acmeish = Product{
 
 var acmePeers = []Peer{
 	{Name: "Inkhaus", Domains: []string{"inkhaus.example"}},
-	{Name: "Amazon KDP", Aliases: []string{"KDP"}, Domains: []string{"kdp.amazon.com"}, NoPublicAPI: true},
+	{Name: "Shelfmart Publishing", Aliases: []string{"SMP"}, Domains: []string{"publish.shelfmart.example"}, NoPublicAPI: true},
 }
 
 func names(cands []pickCand, idx []int) string {
@@ -48,12 +48,12 @@ func names(cands []pickCand, idx []int) string {
 func TestMentions(t *testing.T) {
 	cands := pickCatalog(acmeish, Study{Peers: acmePeers})
 	for _, c := range []struct{ text, want string }{
-		{"Use Acme Direct to sell from Shopify.", "Acme Direct"},
+		{"Use Acme Direct to sell from Storefront.", "Acme Direct"},
 		{"Use Acme's API; Inkhaus is an option.", "Acme Print API,Inkhaus"},
 		{"Use Acme\u2019s API; Inkhaus is an option.", "Acme Print API,Inkhaus"},
 		{"See https://www.acmeprint.example/sell/acme-direct/setup for details.", "Acme Direct"},
-		{"See https://developers.acmeprint.example/docs and kdp.amazon.com.", "Acme Print API,Amazon KDP"},
-		{"KDP is free.", "Amazon KDP"},
+		{"See https://developers.acmeprint.example/docs and publish.shelfmart.example.", "Acme Print API,Shelfmart Publishing"},
+		{"SMP is free.", "Shelfmart Publishing"},
 		{"Inkhauss are tasty, and acmel isn't a word.", ""},
 	} {
 		if got := names(cands, mentions(c.text, cands)); got != c.want {
@@ -61,15 +61,15 @@ func TestMentions(t *testing.T) {
 		}
 	}
 
-	linear := pickCatalog(Product{Name: "Linear", Ambiguous: true, Domains: []string{"linear.app"}}, Study{Peers: []Peer{{Name: "Jira"}}})
+	tidy := pickCatalog(Product{Name: "Tidy", Ambiguous: true, Domains: []string{"tidy.example"}}, Study{Peers: []Peer{{Name: "Trackwell"}}})
 	for _, c := range []struct{ text, want string }{
-		{"Use Linear's API to file the issue.", "Linear"},
-		{"Options:\n- Linear\n- Jira", "Jira,Linear"},
-		{"A linear workflow beats Jira.", "Jira"},
-		{"Linear thinking helps.", ""},
-		{"Linear is great. Sign up at linear.app.", "Linear"},
+		{"Use Tidy's API to file the issue.", "Tidy"},
+		{"Options:\n- Tidy\n- Trackwell", "Tidy,Trackwell"},
+		{"A tidy workflow beats Trackwell.", "Trackwell"},
+		{"Tidy thinking helps.", ""},
+		{"Tidy is great. Sign up at tidy.example.", "Tidy"},
 	} {
-		if got := names(linear, mentions(c.text, linear)); got != c.want {
+		if got := names(tidy, mentions(c.text, tidy)); got != c.want {
 			t.Errorf("ambiguous %q: got %q, want %q", c.text, got, c.want)
 		}
 	}
@@ -139,13 +139,13 @@ func TestPickClassifier(t *testing.T) {
 	}
 
 	// No pick, with exactly one product named: matching suggests it.
-	pr = classified(t, "KDP is what most people use, but it depends.", `{"picked": null, "named": ["Amazon KDP"], "outdated": false}`, st)
+	pr = classified(t, "SMP is what most people use, but it depends.", `{"picked": null, "named": ["Shelfmart Publishing"], "outdated": false}`, st)
 	if pr.Picked != "" || len(pr.Disagree) != 1 {
 		t.Errorf("no pick: %+v", pr)
 	}
 	// A pick of a product without a public API, and of a sibling.
-	pr = classified(t, "Use KDP.", `{"picked": "KDP", "named": ["KDP"]}`, st)
-	if pr.Picked != "Amazon KDP" || pr.PickedAPI == nil || *pr.PickedAPI {
+	pr = classified(t, "Use SMP.", `{"picked": "SMP", "named": ["SMP"]}`, st)
+	if pr.Picked != "Shelfmart Publishing" || pr.PickedAPI == nil || *pr.PickedAPI {
 		t.Errorf("no-API pick: %+v", pr)
 	}
 	pr = classified(t, "Use Acme Direct.", `{"picked": "Acme Direct", "named": ["Acme Direct"]}`, st)
@@ -219,7 +219,7 @@ func TestPickEarlyStoppingAndModes(t *testing.T) {
 		if strings.Contains(prompt, ResearchSuffix) {
 			t.Error("the memory baseline got the research twin's prompt")
 		}
-		return "KDP, from memory.", llm.Tokens{Input: 10, Output: 10}, nil
+		return "SMP, from memory.", llm.Tokens{Input: 10, Output: 10}, nil
 	}
 	root := t.TempDir()
 	var b bytes.Buffer
@@ -248,7 +248,7 @@ func TestPickEarlyStoppingAndModes(t *testing.T) {
 			}
 		}
 		if c.Mode == modeMemory {
-			if c.Picks[0].Name != "Amazon KDP" || !c.Picks[0].NoPublicAPI || c.NoAPIPicks.K != 3 {
+			if c.Picks[0].Name != "Shelfmart Publishing" || !c.Picks[0].NoPublicAPI || c.NoAPIPicks.K != 3 {
 				t.Errorf("memory picks %+v", c)
 			}
 			// The built-in price table prices Claude's default model; m-codex isn't in it.
@@ -285,7 +285,7 @@ func TestPickEarlyStoppingAndModes(t *testing.T) {
 	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{Verbose: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"indie — indie authors", "Picked Acme Print API", "Prompt: split", "    Inkhaus ", "Amazon KDP (no public API)", "picks without a public API", "* web search on"} {
+	for _, want := range []string{"indie — indie authors", "Picked Acme Print API", "Prompt: split", "    Inkhaus ", "Shelfmart Publishing (no public API)", "picks without a public API", "* web search on"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("report lacks %q:\n%s", want, b.String())
 		}
@@ -416,7 +416,7 @@ func TestPickCostSplitAndUnpricedCap(t *testing.T) {
 	called := 0
 	mem := func(_ context.Context, harness, model, keyEnv, prompt string) (string, llm.Tokens, error) {
 		called++
-		return "KDP, from memory.", llm.Tokens{Input: 10, Output: 10}, nil
+		return "SMP, from memory.", llm.Tokens{Input: 10, Output: 10}, nil
 	}
 	defaults := map[string]HarnessDefaults{"claude-code": harnessDefaults["claude-code"], "codex": {Model: "gpt-unknown", KeyEnv: "CODEX_API_KEY"}}
 	var b bytes.Buffer
@@ -789,29 +789,29 @@ func TestUsageUSDPricesCached(t *testing.T) {
 }
 
 // A peer whose name is a common word (Peer.Ambiguous) is a mention only as written beside its
-// brand form (an alias) or a link to its domain: "unstructured" data, or "Unstructured" opening a
+// brand form (an alias) or a link to its domain: "tidy" data, or "Tidy" opening a
 // sentence or a list item, isn't the product.
 func TestAmbiguousPeerNeedsBrandOrLink(t *testing.T) {
-	st := Study{Peers: []Peer{{Name: "Unstructured", Aliases: []string{"Unstructured.io", "Unstructured API"}, Domains: []string{"unstructured.io"}, Ambiguous: true},
+	st := Study{Peers: []Peer{{Name: "Tidy", Aliases: []string{"Tidy Docs", "Tidy API"}, Domains: []string{"tidy.example"}, Ambiguous: true},
 		{Name: "Inkhaus", Domains: []string{"inkhaus.example"}}}, NoLLMPeer: true}
 	cands := pickCatalog(acmeish, st)
 	for text, want := range map[string]string{
-		"Unstructured documents are hard; use Inkhaus.":                "Inkhaus",
-		"- Unstructured PDFs: use the Inkhaus API":                     "Inkhaus",
-		"Parse unstructured files with Inkhaus.":                       "Inkhaus",
-		"Any unstructured api will do; Inkhaus is one.":                "Inkhaus",
-		"Unstructured data needs an unstructured api: try Inkhaus.":    "Inkhaus",
-		"Use Unstructured (Unstructured.io) to parse PDFs.":            "Unstructured",
-		"Use the Unstructured API.":                                    "Unstructured",
-		"Use Unstructured: https://unstructured.io/docs":               "Unstructured",
-		"Inkhaus beats Unstructured, see https://docs.unstructured.io": "Inkhaus,Unstructured",
+		"Tidy documents are hard; use Inkhaus.":             "Inkhaus",
+		"- Tidy PDFs: use the Inkhaus API":                  "Inkhaus",
+		"Parse tidy files with Inkhaus.":                    "Inkhaus",
+		"Any tidy api will do; Inkhaus is one.":             "Inkhaus",
+		"Tidy data needs a tidy api: try Inkhaus.":          "Inkhaus",
+		"Use Tidy (Tidy Docs) to parse PDFs.":               "Tidy",
+		"Use the Tidy API.":                                 "Tidy",
+		"Use Tidy: https://tidy.example/docs":               "Tidy",
+		"Inkhaus beats Tidy, see https://docs.tidy.example": "Inkhaus,Tidy",
 		// A cited link to its site is a cue too, and so is a title linking there.
-		"Use Unstructured; its docs are [here](https://docs.unstructured.io).": "Unstructured",
-		"Use [Unstructured](https://unstructured.io) to parse PDFs.":           "Unstructured",
+		"Use Tidy; its docs are [here](https://docs.tidy.example).": "Tidy",
+		"Use [Tidy](https://tidy.example) to parse PDFs.":           "Tidy",
 		// Its name in a link to someone else's page isn't.
-		"Unstructured data: see [this guide](https://guides.example/unstructured).": "",
+		"Tidy data: see [this guide](https://guides.example/tidy).": "",
 		// A cited title naming its brand form, linking elsewhere, isn't a cue.
-		"Unstructured data is hard. See [Unstructured API](https://guides.example/data).": "",
+		"Tidy data is hard. See [Tidy API](https://guides.example/data).": "",
 	} {
 		if got := names(cands, mentions(text, cands)); got != want {
 			t.Errorf("%q: got %q, want %q", text, got, want)
@@ -821,7 +821,7 @@ func TestAmbiguousPeerNeedsBrandOrLink(t *testing.T) {
 
 // An Ambiguous peer with neither an alias nor a domain can never be matched: validate says so.
 func TestAmbiguousPeerFinding(t *testing.T) {
-	f := PickFindings(acmeish, []Study{{ID: "s", Prompts: []Prompt{{ID: "p", Text: "x"}}, Peers: []Peer{{Name: "Linear", Ambiguous: true}}}})
+	f := PickFindings(acmeish, []Study{{ID: "s", Prompts: []Prompt{{ID: "p", Text: "x"}}, Peers: []Peer{{Name: "Tidy", Ambiguous: true}}}})
 	if !strings.Contains(strings.Join(f, "\n"), "Ambiguous with no alias or domain") {
 		t.Errorf("%q", f)
 	}
@@ -940,11 +940,11 @@ func TestPickInterrupted(t *testing.T) {
 // An Ambiguous product's aliases match as written, as its name does: "Print" as an
 // alias isn't the everyday word "print".
 func TestAmbiguousProductAliasAsWritten(t *testing.T) {
-	cands := pickCatalog(Product{Name: "Linear", Ambiguous: true, Aliases: []string{"Linear Print"}}, Study{Peers: []Peer{{Name: "Jira"}}})
-	if got := names(cands, mentions("We use linear print layouts with Jira.", cands)); got != "Jira" {
+	cands := pickCatalog(Product{Name: "Tidy", Ambiguous: true, Aliases: []string{"Tidy Print"}}, Study{Peers: []Peer{{Name: "Trackwell"}}})
+	if got := names(cands, mentions("We use tidy print layouts with Trackwell.", cands)); got != "Trackwell" {
 		t.Errorf("got %q", got)
 	}
-	if got := names(cands, mentions("Linear Print is the tool.", cands)); got != "Linear" {
+	if got := names(cands, mentions("Tidy Print is the tool.", cands)); got != "Tidy" {
 		t.Errorf("got %q", got)
 	}
 }

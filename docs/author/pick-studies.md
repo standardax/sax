@@ -28,7 +28,7 @@ var Developers = sax.PickStudy{
 }
 ```
 
-Pure data: real competitors with their domains and aliases (a peer's other brands are aliases: Pagecraft's "RPI
+Pure data: real competitors with their domains and aliases (a peer's other brands are aliases: Pagecraft's "Bindery
 Print"; mark dashboard-only ones `NoPublicAPI`), prompts as different buyers would ask, the versions and setup
 paths that count as current, the old products and paths that count as outdated (`Outdated`: each recommendation of
 the product is classified current, outdated or unknown against both lists), and a spend cap. Every study also has a built-in "General LLM API" peer (an LLM
@@ -116,8 +116,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   in `absent`. Names in older classifications (plain strings) read as products the answer compared. Names are
   resolved to the listed products (name, vendor or alias, ignoring case, else the one product the name mentions,
   generic names only when nothing else matches; a name typed other than `product` or `service` resolves only when it
-  is a listed name itself, so "llms.txt" isn't the General LLM API peer and "the ScrapingHub benchmark" isn't
-  ScrapingHub); others are `outside`. The classifier is told that a product mentioned only as a payment method,
+  is a listed name itself, so "llms.txt" isn't the General LLM API peer and "the Scrapedock benchmark" isn't
+  Scrapedock); others are `outside`. The classifier is told that a product mentioned only as a payment method,
   feature, integration or data source of another isn't an option; that the articles, reviews, comparisons,
   roundups and benchmarks an answer draws on are publications or benchmarks, and review and listing sites
   directories, never products; and that a model named only as an MCP client or coding tool ("works with Claude
@@ -138,7 +138,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   name products the answer doesn't, and the run's `cited` lists those pages; overlapping mentions go to the longest, so a declared sibling "Acme Direct"
   isn't "Acme"; an `Ambiguous` product's name and vendor count only as written and beside a cue: its alias or domain
   anywhere, `API`/`SDK`/`MCP`/`CLI` on the line, or a list item; an `Ambiguous` peer's or sibling's (`Peer.Ambiguous`,
-  a name that is a common word: "Unstructured") only as written beside its brand form, one of its aliases written as
+  a name that is a common word: "Tidy") only as written beside its brand form, one of its aliases written as
   given outside a link's title, or a link to its domain (a cited link's too), and `validate` refuses one with neither) cross-checks it, and every disagreement is
   recorded in the run: a pick or name matching can't find, a listed product the classifier didn't mention at all,
   no pick when exactly one product is named as an option, a pick other than the only product named, and the

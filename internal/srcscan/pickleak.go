@@ -59,7 +59,7 @@ type mentionMatcher struct {
 }
 
 // productMatcher is p's matcher, nil when p names nothing to look for. An Ambiguous name (an
-// everyday word) matches only as written, so "linear" in a sentence isn't Linear.
+// everyday word) matches only as written, so "tidy" in a sentence isn't Tidy.
 func productMatcher(p Product) *mentionMatcher {
 	m := &mentionMatcher{}
 	word := func(w string, fold bool) {

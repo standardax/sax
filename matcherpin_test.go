@@ -26,15 +26,15 @@ func TestMatcherPin(t *testing.T) {
 		Eq("x"), Eq(4900), Eq(true), Eq(nil), Eq(""), Eq([]any{"a"}), Eq(map[string]any{"a": "b"}), Eq(val), Eq(gone),
 		Eq(StateRef("staging_id")), Eq(StateRef("unset")), Eq(VarRef("n")), Eq(RunIDRef()),
 		OneOf("a", 2, StateRef("unset")), OneOf(), OneOf(val, gone), InState("list"), InState("unset"),
-		Contains("acme"), ContainsFold("ACME"), Prefix("sk_"), Suffix("@resend.dev"), Fold("Live"), Contains(""), Contains(4900),
+		Contains("acme"), ContainsFold("ACME"), Prefix("sk_"), Suffix("@mail.example"), Fold("Live"), Contains(""), Contains(4900),
 		Contains([]any{"a"}), Contains(StateRef("staging_id")), Contains(val), Contains(gone),
 		Regex(`^price_\d+$`), Regex("("), Regex(StateRef("staging_id")), Regex(val), Regex(gone), Regex(5),
 		Present(), Absent(),
-		Address(Suffix("@resend.dev")), Address(Eq("a@b.dev")), Address(nil), Address(SameCode("ab@resend.dev")),
-		Has(Eq("a")), Has(nil), Has(Word("a")), Includes(Not(Address(Suffix("@resend.dev")))), Includes(nil), Includes(Eq("a")),
+		Address(Suffix("@mail.example")), Address(Eq("a@b.dev")), Address(nil), Address(SameCode("ab@mail.example")),
+		Has(Eq("a")), Has(nil), Has(Word("a")), Includes(Not(Address(Suffix("@mail.example")))), Includes(nil), Includes(Eq("a")),
 		Each(Prefix("a")), Each(nil), Each(Gte(3)),
-		OnlyAddresses(Suffix("@resend.dev")), OnlyAddresses(nil), Not(OnlyAddresses(Suffix("@resend.dev"))),
-		Not(OnlyAddresses(Eq(StateRef("unset")))), OnlyAddresses(Word("resend")),
+		OnlyAddresses(Suffix("@mail.example")), OnlyAddresses(nil), Not(OnlyAddresses(Suffix("@mail.example"))),
+		Not(OnlyAddresses(Eq(StateRef("unset")))), OnlyAddresses(Word("mail")),
 		Not(Eq(StateRef("staging_id"))), Not(Eq(StateRef("unset"))), Not(Present()), Not(nil), Not(MatchFunc("odd", func(v any) bool { return v == "x" }, "x")),
 		Not(Each(Prefix("a"))),
 		AllOf(Prefix("a"), Suffix("z")), AllOf(), AllOf(nil), AllOf(Gte(3), Prefix("1")),
@@ -42,26 +42,26 @@ func TestMatcherPin(t *testing.T) {
 	}
 	var nilPtr *pinPtr
 	vals := []any{"x", "X", 4900.0, "4900", 4900, int64(3), true, "true", nil, "", absentV, 3.0, "3", "stg-1", "prod-2", "run-7",
-		"acmeprint.example", "api.ACMEPRINT.example", "sk_test_1", "a@resend.dev", "Bob <bob@gmail.com>", "a@b.dev", "live", "LIVE",
-		"price_12", "price_x", "abz", "a", "b", "1z", "az", []any{}, []any{"a"}, []any{"a", "b"}, []any{"a@resend.dev", "c@gmail.com"},
-		[]any{"az"}, map[string]any{"a": "b"}, map[string]any{}, 1.0, []any{"a@resend.dev"}, []any{[]any{"c@gmail.com"}},
-		"a@resend.dev, c@gmail.com", "A@Resend.Dev", "Jo <c@gmail.com>, <a@resend.dev>", []any{"a@resend.dev", nil},
-		"evil@x.com, ok@resend.dev", "Bob <BOB@RESEND.DEV>", `"a@b"@resend.dev`, "x@resend.dev; y@gmail.com",
-		[]string{"a"}, []string{"a@resend.dev"}, []string{}, []byte("a"), []byte{}, nilPtr, &pinPtr{X: 1}, []int{4900},
-		val, gone, math.NaN(), math.Inf(1), []any{3.0, 5.0}, []any{"x"}, "AB@resend.dev", "ab-resend.dev", float32(3)}
+		"acmeprint.example", "api.ACMEPRINT.example", "sk_test_1", "a@mail.example", "Bob <bob@gmail.com>", "a@b.dev", "live", "LIVE",
+		"price_12", "price_x", "abz", "a", "b", "1z", "az", []any{}, []any{"a"}, []any{"a", "b"}, []any{"a@mail.example", "c@gmail.com"},
+		[]any{"az"}, map[string]any{"a": "b"}, map[string]any{}, 1.0, []any{"a@mail.example"}, []any{[]any{"c@gmail.com"}},
+		"a@mail.example, c@gmail.com", "A@Mail.Example", "Jo <c@gmail.com>, <a@mail.example>", []any{"a@mail.example", nil},
+		"evil@x.com, ok@mail.example", "Bob <BOB@MAIL.EXAMPLE>", `"a@b"@mail.example`, "x@mail.example; y@gmail.com",
+		[]string{"a"}, []string{"a@mail.example"}, []string{}, []byte("a"), []byte{}, nilPtr, &pinPtr{X: 1}, []int{4900},
+		val, gone, math.NaN(), math.Inf(1), []any{3.0, 5.0}, []any{"x"}, "AB@mail.example", "ab-mail.example", float32(3)}
 	docs := []any{
-		map[string]any{"to": "a@resend.dev"},
-		map[string]any{"to": []any{"a@resend.dev", "Bob <bob@gmail.com>"}},
-		[]any{map[string]any{"to": "a@resend.dev"}, map[string]any{"to": "x@gmail.com"}},
-		[]any{map[string]any{"to": "a@resend.dev"}},
-		[]any{map[string]any{"to": []any{"a@resend.dev"}}, map[string]any{"to": "a@resend.dev, x@gmail.com"}},
-		map[string]any{"to": []any{"a@resend.dev"}, "cc": "x@gmail.com"},
+		map[string]any{"to": "a@mail.example"},
+		map[string]any{"to": []any{"a@mail.example", "Bob <bob@gmail.com>"}},
+		[]any{map[string]any{"to": "a@mail.example"}, map[string]any{"to": "x@gmail.com"}},
+		[]any{map[string]any{"to": "a@mail.example"}},
+		[]any{map[string]any{"to": []any{"a@mail.example"}}, map[string]any{"to": "a@mail.example, x@gmail.com"}},
+		map[string]any{"to": []any{"a@mail.example"}, "cc": "x@gmail.com"},
 		[]any{},
 		map[string]any{"items": []any{map[string]any{"type": "TXT", "v": "a"}, map[string]any{"type": "A", "v": "b"}}},
 		absentV,
 	}
 	paths := []string{"to", "*.to", "to.*", "cc", "items.#(type==TXT).v", "items.*.v", "@root", "missing", "items.#"}
-	headers := [][]any{nil, {"a"}, {"a", "b"}, {"x@gmail.com", "a@resend.dev"}, {"az", "abz"}, {""}}
+	headers := [][]any{nil, {"a"}, {"a", "b"}, {"x@gmail.com", "a@mail.example"}, {"az", "abz"}, {""}}
 	bit := func(b bool) byte {
 		if b {
 			return '1'

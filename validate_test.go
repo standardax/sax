@@ -115,7 +115,7 @@ func TestSetPathBoundsIndexes(t *testing.T) {
 // A matcher's example that the matcher itself doesn't accept isn't used: Address(Contains("@"))
 // synthesizes an address, and a MatchFunc whose example its function refuses gives none.
 func TestExamplesMatchTheirMatcher(t *testing.T) {
-	for _, m := range []Matcher{Address(Contains("@")), Address(Suffix("@resend.dev")), Address(Eq("a@b.dev"))} {
+	for _, m := range []Matcher{Address(Contains("@")), Address(Suffix("@mail.example")), Address(Eq("a@b.dev"))} {
 		ex, ok := m.Example()
 		if !ok || !m.Match(ex) {
 			t.Errorf("%s: example %v, %v", describeM(m), ex, ok)

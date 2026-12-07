@@ -59,7 +59,7 @@ func fakeTLS(t *testing.T) (*fakeoauth.Server, *httptest.Server) {
 func TestMCPAuthCommandStoresTheToken(t *testing.T) {
 	_, srv := fakeTLS(t)
 	dir := outsideRepo(t)
-	file := filepath.Join(dir, "linear.json")
+	file := filepath.Join(dir, "trackwell.json")
 	var opened []string
 	deps := mcpAuthDeps{Http: srv.Client(), Getenv: func(string) string { return "" }, Open: func(u string) error {
 		opened = append(opened, u)
@@ -113,7 +113,7 @@ func TestMCPAuthCommandRefusals(t *testing.T) {
 		want string
 	}{
 		{"inside a run", []string{"-out", filepath.Join(outsideRepo(t), "x.json"), srv.URL + "/mcp"}, map[string]string{"SAX_RUN_ID": "r1"}, "never inside a run"},
-		{"a variable", []string{"-out", "LINEAR_TOKEN", srv.URL + "/mcp"}, nil, "can't be written"},
+		{"a variable", []string{"-out", "TRACKWELL_TOKEN", srv.URL + "/mcp"}, nil, "can't be written"},
 		{"inside a repository", []string{"-out", filepath.Join(repo, "x.json"), srv.URL + "/mcp"}, nil, "git working tree"},
 		{"no -out", []string{srv.URL + "/mcp"}, nil, "usage"},
 		{"plain http", []string{"-out", filepath.Join(outsideRepo(t), "y.json"), "http://mcp.example/mcp"}, nil, "HTTPS"},
@@ -371,8 +371,8 @@ func TestMCPAuthRefusesAMissingFolder(t *testing.T) {
 func TestManifestShowsAServersOnlyCredential(t *testing.T) {
 	t.Setenv("SAX_TEST_MANIFEST_BUNDLE", mcpauth.Bundle{Kind: mcpauth.Kind, Resource: "https://mcp.example/mcp", TokenURL: "https://auth.example/token",
 		ClientID: "c", AuthMethod: mcpauth.AuthNone, AccessToken: "fo_at_MANIFEST0123456789abcdef"}.Marshal())
-	cred := Credential{Name: "linear", Flow: MCPOAuth{}, Live: true, Secrets: map[string]string{"token": "SAX_TEST_MANIFEST_BUNDLE"}}
-	c := Case{ID: "m/x", Wordings: []Wording{{ID: "w", Text: "go"}}, World: World{MCP: []MCPServer{{Name: "linear", URL: "https://mcp.example/mcp",
+	cred := Credential{Name: "trackwell", Flow: MCPOAuth{}, Live: true, Secrets: map[string]string{"token": "SAX_TEST_MANIFEST_BUNDLE"}}
+	c := Case{ID: "m/x", Wordings: []Wording{{ID: "w", Text: "go"}}, World: World{MCP: []MCPServer{{Name: "trackwell", URL: "https://mcp.example/mcp",
 		Credential: &cred, Header: map[string]string{"Authorization": "Bearer {{.token}}"}}}},
 		Drive: func(d *Driver) { d.Start() }, Check: func(t *T, r *Record) {}}
 	var out bytes.Buffer
@@ -398,7 +398,7 @@ func TestMCPAuthPreflightsTheStore(t *testing.T) {
 	deps := mcpAuthDeps{Http: srv.Client(), Getenv: func(string) string { return "" }, Resolver: secrets.NewResolver(&onepassword.OnePassword{Bin: bin}),
 		Open: func(string) error { t.Error("the browser opened"); return nil }}
 	var out, errOut bytes.Buffer
-	if code := mcpAuthMain(context.Background(), &out, &errOut, []string{"-out", "op://Private/Linear/token", srv.URL + "/mcp"}, deps); code != 2 || !strings.Contains(errOut.String(), "no such field") {
+	if code := mcpAuthMain(context.Background(), &out, &errOut, []string{"-out", "op://Private/Trackwell/token", srv.URL + "/mcp"}, deps); code != 2 || !strings.Contains(errOut.String(), "no such field") {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 }
@@ -421,11 +421,11 @@ func TestMCPAuthCommandUsage(t *testing.T) {
 // A credential's suggested name is the host's name, not a public suffix's label.
 func TestCredName(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://mcp.linear.app/mcp":      "linear",
-		"https://mcp.example.co.uk/mcp":   "example",
-		"https://api.example.com.au:8443": "example",
-		"https://localhost:8443/mcp":      "localhost",
-		"https://example.com":             "example",
+		"https://mcp.trackwell.example/mcp": "trackwell",
+		"https://mcp.example.co.uk/mcp":     "example",
+		"https://api.example.com.au:8443":   "example",
+		"https://localhost:8443/mcp":        "localhost",
+		"https://example.com":               "example",
 	} {
 		if got := credName(in); got != want {
 			t.Errorf("credName(%q) = %q, want %q", in, got, want)

@@ -216,7 +216,7 @@ func mentions(text string, cands []pickCand) []int {
 }
 
 // linksAsURLs is text with each Markdown link left as its URL: a link to a product's domain cues
-// its Ambiguous name, a cited title naming it ("[Unstructured](https://guides.example/data)")
+// its Ambiguous name, a cited title naming it ("[Tidy](https://guides.example/data)")
 // doesn't.
 func linksAsURLs(text string) string {
 	return mdLink.ReplaceAllString(text, " $2 ")
@@ -341,7 +341,7 @@ func findMentionsIn(text, cues string, cands []pickCand, generic bool) []int {
 					continue
 				}
 				if inDottedToken(text, a, a+len(term)) {
-					continue // a host or file name ("llms.txt", "blog.apify.com"), not the name
+					continue // a host or file name ("llms.txt", "blog.scrapewell.example"), not the name
 				}
 				if inURL(a, a+len(term)) {
 					continue // a URL's path ("dev.to/inkhaus/review"), someone else's page
@@ -434,7 +434,7 @@ func lowerInPlace(s string) string {
 }
 
 // inDottedToken says whether text[start:end] is part of a dotted token: a dot joins it to a
-// letter or digit on either side ("llms.txt", "blog.apify.com"). A listed domain is matched as
+// letter or digit on either side ("llms.txt", "blog.scrapewell.example"). A listed domain is matched as
 // a host, apart from names.
 func inDottedToken(text string, start, end int) bool {
 	alnum := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

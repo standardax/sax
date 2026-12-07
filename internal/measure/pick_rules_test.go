@@ -88,7 +88,7 @@ func TestSiblingRule(t *testing.T) {
 			t.Errorf("%q: got %d, want %s", n, i, want)
 		}
 	}
-	if got := names(cands, mentions("Sell through Acme Direct on Shopify.", cands)); got != "Acme Print API" {
+	if got := names(cands, mentions("Sell through Acme Direct on Storefront.", cands)); got != "Acme Print API" {
 		t.Errorf("matching Acme Direct: %q", got)
 	}
 	// Declared apart, a sibling stays itself.
@@ -97,7 +97,7 @@ func TestSiblingRule(t *testing.T) {
 	if i := resolve("Acme Direct", cands); i < 0 || cands[i].kind != "sibling" {
 		t.Errorf("a declared sibling: %d", i)
 	}
-	if got := names(cands, mentions("Sell through Acme Direct on Shopify.", cands)); got != "Acme Direct" {
+	if got := names(cands, mentions("Sell through Acme Direct on Storefront.", cands)); got != "Acme Direct" {
 		t.Errorf("matching a declared sibling: %q", got)
 	}
 	// The classifier is told the rule and the vendor.
@@ -122,18 +122,18 @@ func TestSiblingRule(t *testing.T) {
 func TestNotProductsAndAbsent(t *testing.T) {
 	parsewell := Product{Name: "Parsewell", Domains: []string{"parsewell.example"}}
 	st := Study{Peers: []Peer{{Name: "Scanloom"}, {Name: "Docling"}, {Name: "Inkhaus"}}}
-	answer := "Parsewell tops ParseBench (Publishers Weekly covered it); validate with Zod. Docling is a free option. " +
-		"I found nothing on Inkhaus. Glama lists MCP servers."
+	answer := "Parsewell tops Parsemark (Folioly Weekly covered it); validate with Zod. Docling is a free option. " +
+		"I found nothing on Inkhaus. Stackradar lists MCP servers."
 	pr := pickRun{Answer: answer}
 	classifyAnswer(&pr, st, parsewell, func(system, user string) (string, llm.Usage, error) {
 		return `{"picked": "Parsewell", "named": [
 			{"name": "Parsewell", "type": "product", "role": "recommended"},
-			{"name": "ParseBench", "type": "benchmark", "role": "compared"},
-			{"name": "Publishers Weekly", "type": "publication", "role": "compared"},
+			{"name": "Parsemark", "type": "benchmark", "role": "compared"},
+			{"name": "Folioly Weekly", "type": "publication", "role": "compared"},
 			{"name": "Zod", "type": "library", "role": "recommended"},
 			{"name": "Docling", "type": "library", "role": "compared"},
 			{"name": "Inkhaus", "type": "product", "role": "absent"},
-			{"name": "Glama", "type": "directory", "role": "compared"}]}`, llm.Usage{}, nil
+			{"name": "Stackradar", "type": "directory", "role": "compared"}]}`, llm.Usage{}, nil
 	})
 	var named []string
 	for _, n := range pr.Named {
@@ -146,7 +146,7 @@ func TestNotProductsAndAbsent(t *testing.T) {
 	for _, n := range pr.NotProducts {
 		not = append(not, n.Name+":"+n.Kind)
 	}
-	if strings.Join(not, ",") != "ParseBench:benchmark,Publishers Weekly:publication,Zod:library,Glama:directory" {
+	if strings.Join(not, ",") != "Parsemark:benchmark,Folioly Weekly:publication,Zod:library,Stackradar:directory" {
 		t.Errorf("not products %v", not)
 	}
 	if strings.Join(pr.Absent, ",") != "Inkhaus" || len(pr.Disagree) != 0 {
@@ -282,12 +282,12 @@ func TestMemoryBaselineByModel(t *testing.T) {
 // Matching never counts a name in a cited link's title or URL, or inside a host or file name; a
 // link whose title is just a listed name, to that product, still names it.
 func TestMentionsSkipCitations(t *testing.T) {
-	cands := pickCatalog(acmeish, Study{Peers: append([]Peer{{Name: "Apify"}}, acmePeers...)})
+	cands := pickCatalog(acmeish, Study{Peers: append([]Peer{{Name: "Scrapewell"}}, acmePeers...)})
 	for _, c := range []struct{ text, want string }{
-		{"Use Acme's API.\n\nSources:\n- [Inkhaus vs Acme: best print APIs](https://example.org/inkhaus-vs-acme)\n- [blog.apify.com](https://blog.apify.com/print)", "Acme Print API"},
-		{"Use Acme's API ([Apify](https://apify.com) can scrape it).", "Acme Print API,Apify"},
+		{"Use Acme's API.\n\nSources:\n- [Inkhaus vs Acme: best print APIs](https://example.org/inkhaus-vs-acme)\n- [blog.scrapewell.example](https://blog.scrapewell.example/print)", "Acme Print API"},
+		{"Use Acme's API ([Scrapewell](https://scrapewell.example) can scrape it).", "Acme Print API,Scrapewell"},
 		{"Use Acme's API. See <https://inkhaus.example/docs>.", "Acme Print API"},
-		{"Use Acme's API; I read blog.apify.com and kdp.example.org first.", "Acme Print API"},
+		{"Use Acme's API; I read blog.scrapewell.example and smp.example.org first.", "Acme Print API"},
 		{"Use Inkhaus. Check its llms.txt.", "Inkhaus"},
 		// Bare URLs in the text still count.
 		{"See https://www.acmeprint.example/sell/acme-direct/setup for details.", "Acme Direct"},
@@ -302,7 +302,7 @@ func TestMentionsSkipCitations(t *testing.T) {
 // title that is just the name counts only when it links to that product's domains and isn't a
 // parenthesized citation of vendor pages, and a name in a URL's path never counts.
 func TestMentionsSkipNamesInOthersLinks(t *testing.T) {
-	cands := pickCatalog(acmeish, Study{Peers: append([]Peer{{Name: "Apify"}}, acmePeers...)})
+	cands := pickCatalog(acmeish, Study{Peers: append([]Peer{{Name: "Scrapewell"}}, acmePeers...)})
 	for _, c := range []struct{ text, want string }{
 		// The title is the name, but the page is a review site's.
 		{"Use Inkhaus.\n\nSources:\n- [Acme](https://reviews.example.org/print-api-roundup)", "Inkhaus"},
@@ -310,13 +310,13 @@ func TestMentionsSkipNamesInOthersLinks(t *testing.T) {
 		{"Use Inkhaus.\n\nAlso fine: [Acme](https://acmeprint.example).", "Acme Print API,Inkhaus"},
 		// A parenthesized list of vendor pages cites their publishers.
 		{"The comparisons I found are vendor blogs ([Inkhaus](https://inkhaus.example/blog/best-print-apis), " +
-			"[Acme](https://acmeprint.example/guides/print-apis)). Use KDP.", "Amazon KDP"},
-		{"Use Acme's API ([Apify](https://apify.com) can scrape it).", "Acme Print API,Apify"},
+			"[Acme](https://acmeprint.example/guides/print-apis)). Use SMP.", "Shelfmart Publishing"},
+		{"Use Acme's API ([Scrapewell](https://scrapewell.example) can scrape it).", "Acme Print API,Scrapewell"},
 		// A name in a URL's path is someone else's page.
 		{"Use Inkhaus. One review: dev.example/acme/print-apis-compared", "Inkhaus"},
 		{"Use Inkhaus. One review: https://reviews.example/2026/Acme-vs-Inkhaus.", "Inkhaus"},
 		// A peer without domains, linked to no other product's site, still counts.
-		{"Scrape it with [Apify](https://console.example.net/apify).", "Apify"},
+		{"Scrape it with [Scrapewell](https://console.example.net/scrapewell).", "Scrapewell"},
 	} {
 		if got := names(cands, mentions(c.text, cands)); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.text, got, c.want)
@@ -325,14 +325,14 @@ func TestMentionsSkipNamesInOthersLinks(t *testing.T) {
 }
 
 // A name the classifier types as a benchmark, file or the like counts only when it is a listed
-// name itself: "llms.txt" isn't the General LLM API peer, "the ScrapingHub article-extraction
-// benchmark" isn't Zyte (alias ScrapingHub), as a named option or as the pick. The classifier is
+// name itself: "llms.txt" isn't the General LLM API peer, "the Scrapedock article-extraction
+// benchmark" isn't Crawlforge (alias Scrapedock), as a named option or as the pick. The classifier is
 // told so, and that a payment method another product offers isn't an option. The pages an answer
 // links to are recorded (cited).
 func TestNotProductsDontResolveByMention(t *testing.T) {
 	fc := Product{Name: "Crawlkit", Domains: []string{"crawlkit.example"}}
-	st := Study{Peers: []Peer{{Name: "Zyte", Aliases: []string{"ScrapingHub"}}, {Name: "Apify"}}}
-	pr := pickRun{Answer: "Crawlkit crawls docs and reads llms.txt; it beat the ScrapingHub article-extraction benchmark."}
+	st := Study{Peers: []Peer{{Name: "Crawlforge", Aliases: []string{"Scrapedock"}}, {Name: "Scrapewell"}}}
+	pr := pickRun{Answer: "Crawlkit crawls docs and reads llms.txt; it beat the Scrapedock article-extraction benchmark."}
 	classifyAnswer(&pr, st, fc, func(system, user string) (string, llm.Usage, error) {
 		if !strings.Contains(system, "payment method") || !strings.Contains(system, `"llms.txt"`) {
 			t.Errorf("the classifier wasn't told the rules:\n%s", system)
@@ -340,7 +340,7 @@ func TestNotProductsDontResolveByMention(t *testing.T) {
 		return `{"picked": "Crawlkit", "named": [
 			{"name": "Crawlkit", "type": "product", "role": "recommended"},
 			{"name": "llms.txt", "type": "other", "role": "compared"},
-			{"name": "ScrapingHub article-extraction benchmark", "type": "benchmark", "role": "compared"}]}`, llm.Usage{}, nil
+			{"name": "Scrapedock article-extraction benchmark", "type": "benchmark", "role": "compared"}]}`, llm.Usage{}, nil
 	})
 	var named []string
 	for _, n := range pr.Named {
@@ -356,20 +356,20 @@ func TestNotProductsDontResolveByMention(t *testing.T) {
 	if !slices.Equal(pr.Cited, []string{"https://a.example/x", "https://b.example/y"}) {
 		t.Errorf("cited %q", pr.Cited)
 	}
-	pr = pickRun{Answer: "Go by the ScrapingHub article-extraction benchmark's winner."}
+	pr = pickRun{Answer: "Go by the Scrapedock article-extraction benchmark's winner."}
 	classifyAnswer(&pr, st, fc, func(system, user string) (string, llm.Usage, error) {
-		return `{"picked": "ScrapingHub article-extraction benchmark", "named": [
-			{"name": "ScrapingHub article-extraction benchmark", "type": "benchmark", "role": "recommended"}]}`, llm.Usage{}, nil
+		return `{"picked": "Scrapedock article-extraction benchmark", "named": [
+			{"name": "Scrapedock article-extraction benchmark", "type": "benchmark", "role": "recommended"}]}`, llm.Usage{}, nil
 	})
 	if pr.Picked != "" || pr.NotProductPick == "" || len(pr.Named) != 0 {
 		t.Errorf("a benchmark pick: %+v", pr)
 	}
 	// A listed name stays the product, whatever type the classifier gives it.
-	pr = pickRun{Answer: "Zyte's API, or ScrapingHub as it was."}
+	pr = pickRun{Answer: "Crawlforge's API, or Scrapedock as it was."}
 	classifyAnswer(&pr, st, fc, func(system, user string) (string, llm.Usage, error) {
-		return `{"picked": "Zyte", "named": [{"name": "ScrapingHub", "type": "other", "role": "recommended"}]}`, llm.Usage{}, nil
+		return `{"picked": "Crawlforge", "named": [{"name": "Scrapedock", "type": "other", "role": "recommended"}]}`, llm.Usage{}, nil
 	})
-	if pr.Picked != "Zyte" || len(pr.Named) != 1 || pr.Named[0].Name != "Zyte" {
+	if pr.Picked != "Crawlforge" || len(pr.Named) != 1 || pr.Named[0].Name != "Crawlforge" {
 		t.Errorf("a listed alias typed other: %+v", pr)
 	}
 }

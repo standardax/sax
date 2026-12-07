@@ -21,7 +21,7 @@ func TestPaths(t *testing.T) {
 		"items": [{"to": "x@a.com", "quantity": 10}, {"to": ["y@b.com", "z@c.com"], "quantity": 2.5}],
 		"records": [{"type": "TXT", "value": "v=spf1"}, {"type": "MX", "value": "mx.a.com"}, {"type": "TXT", "value": "google"}],
 		"mcpServers": {"acme": {"url": "https://mcp.acmeprint.example"}, "other": {"url": "https://x.dev"}},
-		"dependencies": {"@prisma/client": "^7.1.0", "lodash.get": "4.4.2"},
+		"dependencies": {"@ormkit/client": "^7.1.0", "lodash.get": "4.4.2"},
 		"lines": [{"quantity": "10"}, {"quantity": "3"}],
 		"empty": []
 	}`)
@@ -48,7 +48,7 @@ func TestPaths(t *testing.T) {
 		{"items.#(quantity>3).to", []any{"x@a.com"}, true},
 		{"lines.#(quantity==10).quantity", []any{"10"}, true},
 		{"records.#(type==\"MX\").value", []any{"mx.a.com"}, true},
-		{"dependencies.@prisma/client", []any{"^7.1.0"}, false},
+		{"dependencies.@ormkit/client", []any{"^7.1.0"}, false},
 		{`dependencies.lodash\.get`, []any{"4.4.2"}, false},
 		{"dependencies.lodash.get", nil, false},
 		{"", []any{doc}, false},
@@ -66,16 +66,16 @@ func TestPaths(t *testing.T) {
 }
 
 func TestMatchPath(t *testing.T) {
-	doc := mustParse(t, `{"items": [{"to": "a@resend.dev"}, {"to": "b@gmail.com"}], "n": "4900"}`)
+	doc := mustParse(t, `{"items": [{"to": "a@mail.example"}, {"to": "b@gmail.com"}], "n": "4900"}`)
 	cases := []struct {
 		path string
 		m    Matcher
 		want bool
 	}{
-		{"items.*.to", Suffix("@gmail.com"), true},         // any value
-		{"items.*.to", Each(Suffix("@resend.dev")), false}, // every value
-		{"items.*.to", Each(Contains("@")), true},          // every value
-		{"items.*.to", Includes(Not(Address(Suffix("@resend.dev")))), true},
+		{"items.*.to", Suffix("@gmail.com"), true},           // any value
+		{"items.*.to", Each(Suffix("@mail.example")), false}, // every value
+		{"items.*.to", Each(Contains("@")), true},            // every value
+		{"items.*.to", Includes(Not(Address(Suffix("@mail.example")))), true},
 		{"items.*.nope", Absent(), true},
 		{"items.*.nope", Each(Absent()), false}, // Each needs a value
 		{"n", Eq(4900), true},

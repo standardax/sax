@@ -161,21 +161,21 @@ swaps it only on that server's own requests, where its parts are placed. A remot
 
 ## A real MCP server's OAuth token (mcp-auth)
 
-**To give the agent a real remote MCP server that signs in with OAuth (Linear's, PostHog's…):** authorize once on
+**To give the agent a real remote MCP server that signs in with OAuth (a vendor's hosted MCP server):** authorize once on
 your machine with `mcp-auth`, then declare an `MCPOAuth` credential that names where it stored the token.
 
 ```sh
-go run ./cmd/<suite> mcp-auth -out op://Private/Linear\ MCP/token https://mcp.linear.app/mcp
+go run ./cmd/<suite> mcp-auth -out op://Private/Trackwell\ MCP/token https://mcp.trackwell.example/mcp
 ```
 
 It opens your browser on the server's sign-in page; you sign in and approve, and it stores the token. Then:
 
 ```go
-var linear = sax.Credential{Name: "linear", Flow: sax.MCPOAuth{},
-	Secrets: map[string]string{"token": "op://Private/Linear MCP/token"}}
+var trackwell = sax.Credential{Name: "trackwell", Flow: sax.MCPOAuth{},
+	Secrets: map[string]string{"token": "op://Private/Trackwell MCP/token"}}
 
 // in World:
-MCP: []sax.MCPServer{{Name: "linear", URL: "https://mcp.linear.app/mcp", Credential: &linear,
+MCP: []sax.MCPServer{{Name: "trackwell", URL: "https://mcp.trackwell.example/mcp", Credential: &trackwell,
 	Header: map[string]string{"Authorization": "Bearer {{.token}}"}}},
 ```
 

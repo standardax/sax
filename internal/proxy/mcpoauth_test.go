@@ -59,7 +59,7 @@ func oauthEnvCred(t *testing.T, mutate func(b *mcpauth.Bundle), mutateCred func(
 		h = wrap(h)
 	}
 	hosts := map[string]http.HandlerFunc{"auth.vendor.test": h, "auth.vendor.test:80": h, "evil.vendor.test": echo}
-	cfg := Config{Credentials: []Credential{{Name: "linear", Flow: FlowMCPOAuth, OAuth: &b,
+	cfg := Config{Credentials: []Credential{{Name: "trackwell", Flow: FlowMCPOAuth, OAuth: &b,
 		Parts: map[string]Part{"token": {Placeholder: oaPH, Real: b.AccessToken}},
 		Scope: []pattern.Spec{{Host: "auth.vendor.test", Path: "/mcp"}}}}}
 	if mutateCred != nil {
@@ -179,7 +179,7 @@ func TestMCPOAuthRefreshOnExpiry(t *testing.T) {
 		t.Errorf("the MCP server got %q, not the new token", got)
 	}
 	rs := readRotated(t, e.dir)
-	if len(rs) != 1 || rs[0].Credential != "linear" || rs[0].Pending || rs[0].RefreshToken == oaRefresh || rs[0].RefreshToken == "" ||
+	if len(rs) != 1 || rs[0].Credential != "trackwell" || rs[0].Pending || rs[0].RefreshToken == oaRefresh || rs[0].RefreshToken == "" ||
 		"Bearer "+rs[0].AccessToken != r.Header.Get("Authorization") || rs[0].ExpiresAt.Before(time.Now().Add(50*time.Minute)) {
 		t.Fatalf("rotated %+v", rs)
 	}

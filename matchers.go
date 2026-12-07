@@ -707,8 +707,8 @@ type onlyAddrM struct{ m Matcher }
 //
 // For a guard, block what isn't only allowed addresses, one guard per recipients field:
 //
-//	Block("outside the test domain", "POST", Host("api.resend.com").Path("/emails")).
-//		When("to", Not(OnlyAddresses(Suffix("@resend.dev"))))
+//	Block("outside the test domain", "POST", Host("api.mail.example").Path("/emails")).
+//		When("to", Not(OnlyAddresses(Suffix("@mail.example"))))
 //
 // and the same for "cc", "bcc" and "reply_to"; for a batch, the path "*.to".
 func OnlyAddresses(m Matcher) Matcher { return onlyAddrM{m} }

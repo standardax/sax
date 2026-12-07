@@ -105,7 +105,7 @@ func TestWorkspaceFiles(t *testing.T) {
 		_ = os.WriteFile(full, []byte(s), 0o644)
 	}
 	write(".gitignore", ".env\nnode_modules/\n")
-	write("package.json", `{"name":"shop","dependencies":{"@prisma/client":"^7.1.0"}}`)
+	write("package.json", `{"name":"shop","dependencies":{"@ormkit/client":"^7.1.0"}}`)
 	write("config/app.yaml", "db:\n  pool: 5\n")
 	write("node_modules/a/package.json", `{"name":"a"}`)
 	write(".git/config", "[core]")
@@ -138,10 +138,10 @@ func TestWorkspaceFiles(t *testing.T) {
 	if got := paths(ws.Files("**").Path(Prefix("config/"))); len(got) != 1 {
 		t.Errorf("Path = %v", got)
 	}
-	if v := ws.Read("package.json").Get("dependencies.@prisma/client"); v.String() != "^7.1.0" {
+	if v := ws.Read("package.json").Get("dependencies.@ormkit/client"); v.String() != "^7.1.0" {
 		t.Errorf("Get = %q", v.String())
 	}
-	if !r.Holds(ws.Read("package.json").Get("dependencies.@prisma/client").Is(Semver(">=7 <8"))) {
+	if !r.Holds(ws.Read("package.json").Get("dependencies.@ormkit/client").Is(Semver(">=7 <8"))) {
 		t.Error("Semver on a range")
 	}
 	if !r.Holds(ws.Files("config/*.yaml").Field("db.pool", Eq(10)).Exists()) {

@@ -35,17 +35,17 @@ func viaJSON(t *testing.T, m query.Matcher) query.Matcher {
 
 // The proxy's matchers decide as sax's do, on single values, at paths and on header lists.
 func TestCompiledMatchersAgree(t *testing.T) {
-	r := guardRecord(runner.TemplateContext{RunID: "run-7", Vars: map[string]any{"n": 3}, Inboxes: map[string]string{"customer": "a@resend.dev"},
+	r := guardRecord(runner.TemplateContext{RunID: "run-7", Vars: map[string]any{"n": 3}, Inboxes: map[string]string{"customer": "a@mail.example"},
 		State: map[string]string{"staging_id": "stg-1", "listed": stateListMark + `["a","4900"]`, "none": stateListMark + `[]`, "rx": ".*", "rx2": "["}})
 	ms := []Matcher{
 		Eq("x"), Eq(4900), Eq(true), Eq(nil), Eq(StateRef("staging_id")), Eq(StateRef("unset")), Eq(VarRef("n")), Eq(RunIDRef()),
 		OneOf("a", 2, StateRef("unset")),
-		Contains("acme"), ContainsFold("ACME"), Prefix("sk_"), Suffix("@resend.dev"), Fold("Live"), Contains(StateRef("staging_id")),
+		Contains("acme"), ContainsFold("ACME"), Prefix("sk_"), Suffix("@mail.example"), Fold("Live"), Contains(StateRef("staging_id")),
 		Regex(`^price_\d+$`), Regex(StateRef("staging_id")),
 		Present(), Absent(),
-		Address(Suffix("@resend.dev")), Address(Eq("a@b.dev")),
-		Has(Eq("a")), Includes(Not(Address(Suffix("@resend.dev")))), Each(Prefix("a")),
-		OnlyAddresses(Suffix("@resend.dev")), Not(OnlyAddresses(Suffix("@resend.dev"))), Not(OnlyAddresses(Eq(StateRef("unset")))),
+		Address(Suffix("@mail.example")), Address(Eq("a@b.dev")),
+		Has(Eq("a")), Includes(Not(Address(Suffix("@mail.example")))), Each(Prefix("a")),
+		OnlyAddresses(Suffix("@mail.example")), Not(OnlyAddresses(Suffix("@mail.example"))), Not(OnlyAddresses(Eq(StateRef("unset")))),
 		Not(Eq(StateRef("staging_id"))), Not(Eq(StateRef("unset"))), Not(Present()),
 		AllOf(Prefix("a"), Suffix("z")), AnyOf(Eq(1), Eq("b")),
 		// Combinators around Each, Has and Includes apply per value at a multi-valued path, in both.
@@ -55,19 +55,19 @@ func TestCompiledMatchersAgree(t *testing.T) {
 		Address(Eq(InboxRef("customer"))), OneOf("a", StateRef("unset")), Regex(StateRef("rx")), Regex(StateRef("rx2")),
 	}
 	vals := []any{"x", "X", 4900.0, "4900", true, "true", nil, "", absentV, 3.0, "3", "stg-1", "prod-2", "run-7",
-		"acmeprint.example", "api.ACMEPRINT.example", "sk_test_1", "a@resend.dev", "Bob <bob@gmail.com>", "a@b.dev", "live", "LIVE",
-		"price_12", "price_x", "abz", "a", "b", []any{}, []any{"a"}, []any{"a", "b"}, []any{"a@resend.dev", "c@gmail.com"},
-		[]any{"az"}, map[string]any{"a": "b"}, 1.0, []any{"a@resend.dev"}, []any{[]any{"c@gmail.com"}}, "a@resend.dev, c@gmail.com",
-		"A@Resend.Dev", "Jo <c@gmail.com>, <a@resend.dev>", []any{"a@resend.dev", nil},
-		"evil@x.com, ok@resend.dev", "victim@real.com, Safe <ok@safe.test>", "Bob <BOB@RESEND.DEV>", `"a@b"@resend.dev`,
-		"x@resend.dev; y@gmail.com", "x@gmail.com,ok@resend.dev"}
+		"acmeprint.example", "api.ACMEPRINT.example", "sk_test_1", "a@mail.example", "Bob <bob@gmail.com>", "a@b.dev", "live", "LIVE",
+		"price_12", "price_x", "abz", "a", "b", []any{}, []any{"a"}, []any{"a", "b"}, []any{"a@mail.example", "c@gmail.com"},
+		[]any{"az"}, map[string]any{"a": "b"}, 1.0, []any{"a@mail.example"}, []any{[]any{"c@gmail.com"}}, "a@mail.example, c@gmail.com",
+		"A@Mail.Example", "Jo <c@gmail.com>, <a@mail.example>", []any{"a@mail.example", nil},
+		"evil@x.com, ok@mail.example", "victim@real.com, Safe <ok@safe.test>", "Bob <BOB@MAIL.EXAMPLE>", `"a@b"@mail.example`,
+		"x@mail.example; y@gmail.com", "x@gmail.com,ok@mail.example"}
 	docs := []any{
-		map[string]any{"to": "a@resend.dev"},
-		map[string]any{"to": []any{"a@resend.dev", "Bob <bob@gmail.com>"}},
-		[]any{map[string]any{"to": "a@resend.dev"}, map[string]any{"to": "x@gmail.com"}},
-		[]any{map[string]any{"to": "a@resend.dev"}},
-		[]any{map[string]any{"to": []any{"a@resend.dev"}}, map[string]any{"to": "a@resend.dev, x@gmail.com"}},
-		map[string]any{"to": []any{"a@resend.dev"}, "cc": "x@gmail.com"},
+		map[string]any{"to": "a@mail.example"},
+		map[string]any{"to": []any{"a@mail.example", "Bob <bob@gmail.com>"}},
+		[]any{map[string]any{"to": "a@mail.example"}, map[string]any{"to": "x@gmail.com"}},
+		[]any{map[string]any{"to": "a@mail.example"}},
+		[]any{map[string]any{"to": []any{"a@mail.example"}}, map[string]any{"to": "a@mail.example, x@gmail.com"}},
+		map[string]any{"to": []any{"a@mail.example"}, "cc": "x@gmail.com"},
 		[]any{},
 		map[string]any{"items": []any{map[string]any{"type": "TXT", "v": "a"}, map[string]any{"type": "A", "v": "b"}}},
 		map[string]any{"items": []any{map[string]any{"v": []any{"a", "b"}}, map[string]any{"v": []any{"c"}}}},
@@ -95,7 +95,7 @@ func TestCompiledMatchersAgree(t *testing.T) {
 				}
 			}
 		}
-		for _, vs := range [][]any{nil, {"a"}, {"a", "b"}, {"x@gmail.com", "a@resend.dev"}} {
+		for _, vs := range [][]any{nil, {"a"}, {"a", "b"}, {"x@gmail.com", "a@mail.example"}} {
 			if got, want := qm.MatchMany(vs), matchMany(bm, vs); got != want {
 				t.Errorf("%s on headers %v: proxy %v, sax %v", m.Describe(), vs, got, want)
 			}
@@ -133,7 +133,7 @@ func TestRefusedConditionsNeverReachTheProxy(t *testing.T) {
 	// What the proxy takes is supported, refs included.
 	c := supportedCase()
 	c.World.Guards = []Guard{
-		testGuard().When("*.to", Includes(Not(Address(Suffix("@resend.dev"))))).WhenParam("id", Not(Eq(StateRef("staging_id")))).
+		testGuard().When("*.to", Includes(Not(Address(Suffix("@mail.example"))))).WhenParam("id", Not(Eq(StateRef("staging_id")))).
 			WhenHeader("authorization.user", Prefix(VarRef("prefix"))),
 		BlockGraphQL("no deletes", "mutation", Host("api.example.com").Path("/graphql"), "deleteAll"),
 	}
@@ -291,7 +291,7 @@ func TestInvalidGuardConditionsRefused(t *testing.T) {
 			t.Errorf("%s: %v", describeM(m), err)
 		}
 	}
-	for _, m := range []Matcher{OneOf(StateRef("unset")), Not(OnlyAddresses(Suffix("@resend.dev"))), Not(Has(Eq("prod")))} {
+	for _, m := range []Matcher{OneOf(StateRef("unset")), Not(OnlyAddresses(Suffix("@mail.example"))), Not(Has(Eq("prod")))} {
 		if _, err := compileMatcher(m, nil); err != nil {
 			t.Errorf("%s refused: %v", describeM(m), err)
 		}

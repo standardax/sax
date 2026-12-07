@@ -175,7 +175,7 @@ func MatchList(op string, v any, f func(any) bool) bool {
 	case "includes":
 		if !isArr {
 			// An array is matched by its elements alone: Includes(Not(Address(...))) must not
-			// match ["a@resend.dev"] because the array itself isn't an address.
+			// match ["a@mail.example"] because the array itself isn't an address.
 			return f(v)
 		}
 	case "has":

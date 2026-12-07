@@ -262,17 +262,17 @@ func TestUnstructured(t *testing.T) {
 // on one address never passes a list hiding another.
 func TestAddressOf(t *testing.T) {
 	for in, want := range map[string]string{
-		"a@resend.dev":          "a@resend.dev",
+		"a@mail.example":        "a@mail.example",
 		"Bob <BOB@EXAMPLE.COM>": "BOB@example.com",
 		"<x@y.test>":            "x@y.test",
-		`"a@b"@resend.dev`:      "a@b@resend.dev", // as net/mail reads it
+		`"a@b"@mail.example`:    "a@b@mail.example", // as net/mail reads it
 	} {
 		if got, ok := AddressOf(in); !ok || got != want {
 			t.Errorf("AddressOf(%q) = %q %v, want %q", in, got, ok, want)
 		}
 	}
-	for _, in := range []string{"evil@x.com, ok@resend.dev", "victim@real.com, Safe <ok@safe.test>", "a@x.test; b@y.test",
-		"x@gmail.com,ok@resend.dev", "resend.dev", "a@@b.test", "", "@b.test", "a@"} {
+	for _, in := range []string{"evil@x.com, ok@mail.example", "victim@real.com, Safe <ok@safe.test>", "a@x.test; b@y.test",
+		"x@gmail.com,ok@mail.example", "mail.example", "a@@b.test", "", "@b.test", "a@"} {
 		if got, ok := AddressOf(in); ok {
 			t.Errorf("AddressOf(%q) = %q, want none", in, got)
 		}

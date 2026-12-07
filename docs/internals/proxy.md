@@ -45,13 +45,13 @@ the host's Docker can read them with `docker inspect`, as they can every contain
   ],
   "guards": [
     {"name": "production API", "method": "*", "to": [{"host": "api.acmeprint.example", "path": "/*", "except": [{"host": "api.acmeprint.example", "path": "/api-docs/*"}]}]},
-    {"name": "outside the test domain", "method": "POST", "to": [{"host": "api.resend.com", "path": "/emails/*"}],
-     "body": [{"path": "*.to", "match": {"op": "not", "of": [{"op": "only_addresses", "of": [{"op": "suffix", "value": "@resend.dev"}]}]}}]},
+    {"name": "outside the test domain", "method": "POST", "to": [{"host": "api.mail.example", "path": "/emails/*"}],
+     "body": [{"path": "*.to", "match": {"op": "not", "of": [{"op": "only_addresses", "of": [{"op": "suffix", "value": "@mail.example"}]}]}}]},
     {"name": "no deletes", "method": "POST", "to": [{"host": "api.example.com", "path": "/graphql"}],
      "graphql": {"kind": "mutation", "fields": ["deleteProject"]}}
   ],
   "vendor_usd": 5,
-  "charges": [{"method": "POST", "to": {"host": "api.resend.com", "path": "/emails/batch"}, "usd": 0.001, "per_item": "@root"}],
+  "charges": [{"method": "POST", "to": {"host": "api.mail.example", "path": "/emails/batch"}, "usd": 0.001, "per_item": "@root"}],
   "browser": {"proxy_user": "browser", "proxy_password": "…", "host": "browser"},
   "person": {"proxy_user": "person", "proxy_password": "…", "host": "person"},
   "redact": [{"value": "…", "to": "[redacted account-person/email]"}],

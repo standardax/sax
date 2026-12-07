@@ -45,7 +45,7 @@ when no `HEAD` was recorded. Redirects are recorded and replayed hop
 ## Packages
 
 `-package npm:<name>@<version or tarball>` or `pip:<name>@<version or wheel or sdist>` (a scoped npm
-name keeps its `@`: `npm:@clerk/nextjs@6.1.0`). What follows the last `@` is a file when it holds a `/` or ends in
+name keeps its `@`: `npm:@acme/sdk@6.1.0`). What follows the last `@` is a file when it holds a `/` or ends in
 `.tgz`, `.tar.gz`, `.whl`, `.zip` or `.tar.bz2` (it must exist), else a version or tag (letters, digits, `.`, `_`,
 `+`, `-`). In the candidate arm, after Prepare and before the start snapshot (so the change isn't the agent's), each is
 installed in order in the agent's working folder, as the agent's user: `npm install --no-audit --no-fund

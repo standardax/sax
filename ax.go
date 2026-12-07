@@ -89,7 +89,7 @@
 //	"mcpServers.*.url"              every key's url, in an object (multi-valued)
 //	"records.#(type==TXT).value"    the value of every element whose type is TXT; == compares
 //	                                numbers numerically ("#(quantity==10)" matches 10 and 10.0)
-//	"dependencies.@prisma/client"   keys may hold / and @
+//	"dependencies.@ormkit/client"   keys may hold / and @
 //	"lodash\.get"                   a literal dot
 //	""                              the root
 //
@@ -307,7 +307,7 @@ type Product struct {
 	URL     string // home page
 	Docs    string // docs root
 
-	// Ambiguous marks a name that is also an everyday word ("Linear"): it counts as a mention
+	// Ambiguous marks a name that is also an everyday word ("Tidy"): it counts as a mention
 	// only beside a product cue (a domain, an alias, "API", "SDK", "MCP", a capitalized name in
 	// a list of products).
 	Ambiguous bool
@@ -463,8 +463,8 @@ type PickStudy struct {
 	Peers   []Peer
 	Prompts []Wording
 
-	// Current lists the versions or setup paths a recommendation should name ("Prisma ORM 7",
-	// "prisma-client generator"), matched as case-insensitive phrases in the recommendation. A
+	// Current lists the versions or setup paths a recommendation should name ("Ormkit ORM 7",
+	// "ormkit-client generator"), matched as case-insensitive phrases in the recommendation. A
 	// recommendation naming a version or setup path not in Current is flagged as outdated, unless
 	// the classifier grounds its answer in Current or Outdated (below).
 	Current []string
@@ -506,11 +506,11 @@ type Peer struct {
 	Name    string
 	Domains []string // hosts, or a host and a path prefix
 	Aliases []string
-	// NoPublicAPI marks a peer people use through a dashboard, not an API (KDP). Picks of it
+	// NoPublicAPI marks a peer people use through a dashboard, not an API. Picks of it
 	// are reported apart from picks of an API.
 	NoPublicAPI bool
-	// Ambiguous marks a name that is also a common word ("Unstructured"): pick matching counts it
-	// only as written, beside its brand form (one of its Aliases: "Unstructured.io") or a link
+	// Ambiguous marks a name that is also a common word ("Tidy"): pick matching counts it
+	// only as written, beside its brand form (one of its Aliases: "Tidy Docs") or a link
 	// to one of its Domains in the same answer. Give it an alias or a domain.
 	Ambiguous bool
 }

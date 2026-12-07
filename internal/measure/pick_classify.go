@@ -488,7 +488,7 @@ func sortNames(pr *pickRun, names []namedJudgment, cands []pickCand, inText map[
 		}
 		if i >= 0 && !isProduct(n) && resolveExact(name, cands) < 0 {
 			// A benchmark, publication, library or "other" that only mentions a listed product
-			// ("the ScrapingHub article-extraction benchmark", "llms.txt") isn't that product,
+			// ("the Scrapedock article-extraction benchmark", "llms.txt") isn't that product,
 			// but the classifier saw the name: matching finding it is no disagreement.
 			jn.saw[i] = true
 			i = -1
