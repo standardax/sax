@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 )
 
@@ -80,7 +81,7 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 		dash = "-"
 	}
 	textfmt.Header(w, g, fmt.Sprintf("sax check %s %s (%s) %s %s", dash, oneLine(r.Product), r.Mode, g.Sep, r.Date),
-		sampleLine(r), fmt.Sprintf("probe: %d requests", r.Probe), revLine(r.SaxRev))
+		sampleLine(r), fmt.Sprintf("probe: %d requests", r.Probe), saxrev.Label(r.SaxRev))
 	for _, wn := range r.Warnings {
 		textfmt.Say(w, "warning: "+oneLine(wn))
 	}
@@ -198,13 +199,6 @@ func sampleLine(r *Report) string {
 		}
 	}
 	return out
-}
-
-func revLine(rev string) string {
-	if rev == "" {
-		return ""
-	}
-	return "sax " + rev
 }
 
 // summaryLine counts every check once, by its result.
