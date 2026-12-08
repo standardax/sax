@@ -97,9 +97,10 @@ func TestLastCallsCountsErrors(t *testing.T) {
 }
 
 // LastCallsConfirmingDeletes: a GET answered 404 or 410 on the exact URL a served DELETE just
-// removed is neutral, and an endpoint of only such calls AfterDelete, not an error: across a
-// trailing slash and the host's case, after a double DELETE; never for another ID or query, after
-// a failed DELETE, or once something was served there again. LastCalls never marks one.
+// removed is neutral, and an endpoint of only such calls AfterDelete, not an error: across the
+// host's case, after a double DELETE; never for another ID or query, a path that differs by a
+// trailing slash (a server may route the two apart), after a failed DELETE, or once something was
+// served there again. LastCalls never marks one.
 func TestLastCallsAfterDelete(t *testing.T) {
 	const agent = "https://api.vendor.test/v1/agents/agt_7f3a9c21"
 	for _, c := range []struct {
@@ -108,9 +109,21 @@ func TestLastCallsAfterDelete(t *testing.T) {
 		after bool
 	}{
 		{"get after delete", func(f *sax.Fake) {
-			f.Request("DELETE", agent+"/", 200, "")
+			f.Request("DELETE", agent, 200, "")
 			f.Request("GET", "https://API.vendor.test/v1/agents/agt_7f3a9c21", 404, "")
 		}, true},
+		{"both with a trailing slash", func(f *sax.Fake) {
+			f.Request("DELETE", agent+"/", 200, "")
+			f.Request("GET", agent+"/", 404, "")
+		}, true},
+		{"delete with a trailing slash, get without", func(f *sax.Fake) {
+			f.Request("DELETE", agent+"/", 200, "")
+			f.Request("GET", agent, 404, "")
+		}, false},
+		{"delete without a trailing slash, get with", func(f *sax.Fake) {
+			f.Request("DELETE", agent, 200, "")
+			f.Request("GET", agent+"/", 404, "")
+		}, false},
 		{"410 after a double delete", func(f *sax.Fake) {
 			f.Request("DELETE", agent, 204, "")
 			f.Request("DELETE", agent, 204, "")
