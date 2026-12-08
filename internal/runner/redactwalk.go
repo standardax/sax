@@ -23,49 +23,97 @@ import (
 // rule (a KeyPattern) can't cut into an encoding; a field's name and a time are never touched.
 // Unexported fields are copied as they are.
 func redactValue[T any](red *redact.Redactor, v T) T {
-	out := redactReflect(red, reflect.ValueOf(&v).Elem(), nil)
+	out := redactReflect(red, reflect.ValueOf(&v).Elem(), nil, "")
 	return out.Interface().(T)
 }
 
 var timeType = reflect.TypeOf(time.Time{})
 
-// walkedBytes are the redacted []byte values a walk wrote, each by the SHA-256 of its standard
-// base64 (how JSON writes it): redactedJSON's backstop leaves those strings alone.
-type walkedBytes map[[sha256.Size]byte]bool
+// walkedBytes is what a walk wrote that redactedJSON's backstop must treat apart, each string by
+// the SHA-256 of how JSON writes it (between its quotes): the redacted []byte values (their
+// standard base64), which it never cuts into, and the names and URLs (sax:"name", sax:"url"
+// fields), which it redacts with Structural only, so a learned value doesn't rewrite them there.
+type walkedBytes map[[sha256.Size]byte]walkedKind
+
+type walkedKind int
+
+const (
+	walkedBase64 walkedKind = iota + 1
+	walkedStructural
+)
 
 func (w walkedBytes) add(b []byte) {
 	if w != nil && len(b) > 0 {
-		w[sha256.Sum256([]byte(base64.StdEncoding.EncodeToString(b)))] = true
+		w[sha256.Sum256([]byte(base64.StdEncoding.EncodeToString(b)))] = walkedBase64
 	}
 }
 
-func (w walkedBytes) has(s []byte) bool {
-	return len(w) > 0 && len(s) > 0 && w[sha256.Sum256(s)]
+// addString notes a name's or URL's redacted string s, as json.Marshal writes it.
+func (w walkedBytes) addString(s string) {
+	if w == nil || s == "" {
+		return
+	}
+	q, err := json.Marshal(s)
+	if err != nil || len(q) < 2 {
+		return
+	}
+	k := sha256.Sum256(q[1 : len(q)-1])
+	if w[k] == 0 {
+		w[k] = walkedStructural
+	}
 }
 
-func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes) reflect.Value {
+func (w walkedBytes) has(s []byte) bool { return w.kind(s) == walkedBase64 }
+
+func (w walkedBytes) kind(s []byte) walkedKind {
+	if len(w) == 0 || len(s) == 0 {
+		return 0
+	}
+	return w[sha256.Sum256(s)]
+}
+
+// redactReflect is redactValue's walk. tag is the sax tag of the field v is (or is an element of):
+// "name" and "url" are redacted so a learned value never rewrites them (redact.Redactor.Structural,
+// URL), "json" as JSON (redact.Redactor.JSON: a key pattern never breaks a tool call's arguments).
+func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, tag string) reflect.Value {
 	t := v.Type()
 	switch v.Kind() {
 	case reflect.String:
-		return reflect.ValueOf(red.String(v.String())).Convert(t)
+		var s string
+		switch tag {
+		case "name":
+			s = red.Structural().String(v.String())
+			walked.addString(s)
+		case "url":
+			s = red.URL(v.String())
+			walked.addString(s)
+		default:
+			s = red.String(v.String())
+		}
+		return reflect.ValueOf(s).Convert(t)
 	case reflect.Slice:
 		if v.IsNil() {
 			return v
 		}
 		if t.Elem().Kind() == reflect.Uint8 {
-			b := append([]byte(nil), red.Bytes(v.Bytes())...)
+			var b []byte
+			if tag == "json" {
+				b = append([]byte(nil), red.JSON(v.Bytes())...)
+			} else {
+				b = append([]byte(nil), red.Bytes(v.Bytes())...)
+			}
 			walked.add(b)
 			return reflect.ValueOf(b).Convert(t)
 		}
 		out := reflect.MakeSlice(t, v.Len(), v.Len())
 		for i := range v.Len() {
-			out.Index(i).Set(redactReflect(red, v.Index(i), walked))
+			out.Index(i).Set(redactReflect(red, v.Index(i), walked, tag))
 		}
 		return out
 	case reflect.Array:
 		out := reflect.New(t).Elem()
 		for i := range v.Len() {
-			out.Index(i).Set(redactReflect(red, v.Index(i), walked))
+			out.Index(i).Set(redactReflect(red, v.Index(i), walked, tag))
 		}
 		return out
 	case reflect.Map:
@@ -75,7 +123,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes) re
 		out := reflect.MakeMapWithSize(t, v.Len())
 		it := v.MapRange()
 		for it.Next() {
-			out.SetMapIndex(redactReflect(red, it.Key(), walked), redactReflect(red, it.Value(), walked))
+			out.SetMapIndex(redactReflect(red, it.Key(), walked, ""), redactReflect(red, it.Value(), walked, ""))
 		}
 		return out
 	case reflect.Pointer:
@@ -83,14 +131,14 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes) re
 			return v
 		}
 		out := reflect.New(t.Elem())
-		out.Elem().Set(redactReflect(red, v.Elem(), walked))
+		out.Elem().Set(redactReflect(red, v.Elem(), walked, tag))
 		return out
 	case reflect.Interface:
 		if v.IsNil() {
 			return v
 		}
 		out := reflect.New(t).Elem()
-		out.Set(redactReflect(red, v.Elem(), walked))
+		out.Set(redactReflect(red, v.Elem(), walked, ""))
 		return out
 	case reflect.Struct:
 		out := reflect.New(t).Elem()
@@ -99,8 +147,8 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes) re
 			return out
 		}
 		for i := range t.NumField() {
-			if t.Field(i).IsExported() {
-				out.Field(i).Set(redactReflect(red, v.Field(i), walked))
+			if f := t.Field(i); f.IsExported() {
+				out.Field(i).Set(redactReflect(red, v.Field(i), walked, f.Tag.Get("sax")))
 			}
 		}
 		return out
@@ -127,7 +175,7 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 		return nil, errors.New("redacting: nothing to write")
 	}
 	walked := walkedBytes{}
-	v = redactReflect(red, reflect.ValueOf(&v).Elem(), walked).Interface()
+	v = redactReflect(red, reflect.ValueOf(&v).Elem(), walked, "").Interface()
 	var b []byte
 	if indent {
 		b, err = json.MarshalIndent(v, "", "  ")
@@ -139,8 +187,9 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 	}
 	vals := red.ValuesOnly()
 	out := backstopJSON(vals, b, walked)
-	if !bytes.Equal(vals.Bytes(out), out) {
-		// A form the pieces missed (one across a string's quotes): nothing is written.
+	// A form the pieces missed (a configured value's across a string's quotes, a learned value's
+	// outside a name or URL): nothing is written.
+	if !bytes.Equal(vals.Structural().Bytes(out), out) || !bytes.Equal(backstopJSON(vals, out, walked), out) {
 		return nil, errors.New("the redacted JSON still holds a form of a value")
 	}
 	if !json.Valid(out) {
@@ -156,8 +205,8 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 }
 
 // backstopJSON is red applied to the JSON b (valid, as json.Marshal writes it), except that a
-// string walked holds (the base64 of a []byte the walk redacted) is scrubbed (scrubBase64), never
-// cut into.
+// string walked holds as the base64 of a []byte the walk redacted is scrubbed (scrubBase64),
+// never cut into, and one it holds as a name or a URL gets red.Structural() only.
 func backstopJSON(red *redact.Redactor, b []byte, walked walkedBytes) []byte {
 	if len(walked) == 0 {
 		return red.Bytes(b)
@@ -178,9 +227,14 @@ func backstopJSON(red *redact.Redactor, b []byte, walked walkedBytes) []byte {
 		if end >= len(b) {
 			break
 		}
-		if walked.has(b[i+1 : end]) {
+		switch walked.kind(b[i+1 : end]) {
+		case walkedBase64:
 			out = append(out, red.Bytes(b[from:i+1])...)
 			out = append(out, scrubBase64(red, string(b[i+1:end]))...)
+			from = end
+		case walkedStructural:
+			out = append(out, red.Bytes(b[from:i+1])...)
+			out = append(out, red.Structural().Bytes(b[i+1:end])...)
 			from = end
 		}
 		i = end

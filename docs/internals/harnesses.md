@@ -649,12 +649,15 @@ to serve over the socket: it is never written to disk. serve then takes connecti
 server per connection, as `agent` in its own process group (so with no capabilities), its stdio relayed line by line
 as JSON-RPC (a message or a batch; other lines pass through): a `tools/call` a guard names never reaches the server
 (the client gets the same JSON-RPC error as from the proxy; a batch refused whole), and every call is recorded, as
-the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700), its stderr in the
+the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700), each session's record
+ending with an end line (`{"t", "end": {"lost", "error"}}`, `mcp.SessionEnd`) however the session ends (a session
+that never got its ready frame leaves no record), its stderr in the
 sidecar's log (kept as `snap/services/mcp-<name>.log`), at most 32 sessions at once. At `collect`, once the agent's
 processes are stopped, `mcp-host stop` sends the servers SIGTERM, then SIGKILL (and every process of their user)
 after 2 s, and takes no more sessions; `mcp-host records` prints the records framed (`WriteHostRecords`, at most 64
 MiB; `ReadHostRecords`), which the runner reads (also at `Now`) and redacts. A read that fails, or is cut, makes the
-run incomplete. The proxy attributes the sidecar's traffic to `mcp:<name>` by its address, on the explicit and the
+run incomplete, as does, at `collect` (`mcp.ParseLines`), a record line that doesn't read, a last line with no
+newline, a session record with no end line, or an end line counting lines it couldn't write. The proxy attributes the sidecar's traffic to `mcp:<name>` by its address, on the explicit and the
 transparent side, and never dials it ([the proxy](proxy.md)).
 
 **A test's stand-in** for the sandbox (`Launcher.Start`) runs the same sidecars through `Launcher.Sidecars`:

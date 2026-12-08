@@ -235,6 +235,9 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 func (p *Proxy) writeToolCall(l mcp.Line) {
 	b, err := json.Marshal(l)
 	if err != nil {
+		// Never lost silently: the record says so, as for a failed write.
+		p.logf("writing %s: %v", mcp.ToolCallsFile, err)
+		p.rec.fail(err)
 		return
 	}
 	s := &p.mcp

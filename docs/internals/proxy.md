@@ -162,7 +162,9 @@ their responses, read as they stream to the client (decoded first when gzip or d
 `text/event-stream`, the older SSE transport's stream included; a `Content-Encoding` isn't read), and each call is a
 line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `source` `mcp:<name>`, its arguments, its
 result (structured content, or `{"text"}` joining its text blocks, or a JSON-RPC error's message), `is_error` and
-`blocked`, arguments and results redacted. A call never answered is written, with no result, at shutdown. Calls are
+`blocked`, arguments and results redacted string by string where they're JSON (`redact.JSONStrings`: a key pattern
+that can match past a quote never breaks them). A line that can't be marshalled or written counts against
+`record-status.json`, as a lost `requests.jsonl` line does. A call never answered is written, with no result, at shutdown. Calls are
 matched to responses by id per server.
 
 **MCP OAuth tokens** (`internal/proxy/mcpoauth.go`, `internal/mcpauth`). An `mcp_oauth` credential carries `"oauth"`,

@@ -88,7 +88,7 @@ func TestRegistryBodiesLeftOut(t *testing.T) {
 		{"https://docs.vendor.test/guide?n=40000", "", 40000, false},
 	}
 	for i, c := range cases {
-		pw := fmt.Sprintf("examplepass%04d", i)
+		pw := fmt.Sprintf("regpass%04dQz", i)
 		u := c.url + "&pw=" + pw
 		var hdr []string
 		if c.hdr != "" {

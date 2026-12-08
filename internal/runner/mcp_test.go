@@ -400,7 +400,8 @@ func TestMCPRecordsOnlyFromSidecars(t *testing.T) {
 		os.WriteFile(filepath.Join(out, "notes-9.tool-calls.jsonl"), []byte(line(rec.ToolCall{Server: "notes", Tool: "forged-in-run-folder"})), 0o600)
 		dir := sidecars.Records(mcp.SidecarName("notes"))
 		os.MkdirAll(dir, 0o700)
-		os.WriteFile(filepath.Join(dir, "notes-1.tool-calls.jsonl"), []byte(line(rec.ToolCall{Server: "notes", Tool: "add"})), 0o600)
+		end, _ := json.Marshal(mcp.Line{T: time.Now(), End: &mcp.SessionEnd{}})
+		os.WriteFile(filepath.Join(dir, "notes-1.tool-calls.jsonl"), []byte(line(rec.ToolCall{Server: "notes", Tool: "add"})+string(end)+"\n"), 0o600)
 		time.Sleep(5 * time.Millisecond)
 		return harnessapi.TurnResult{Reply: "ok"}
 	})
@@ -512,5 +513,38 @@ func TestEnvOwnedProxyVariables(t *testing.T) {
 	}
 	if envOwned("DATABASE_URL", nil) != "" || envOwned("PATH", nil) != "" {
 		t.Error("an ordinary variable is the runner's")
+	}
+}
+
+// A local server's session record that stopped before its end line, or whose end line counts
+// lines it couldn't write, makes the run incomplete: a Never over tool calls can't pass on calls
+// that are missing. The calls it could read are kept.
+func TestLostToolCallsAreIncomplete(t *testing.T) {
+	for _, c := range []struct{ name, end, want string }{
+		{"no end line", "", "has no end"},
+		{"lost lines", `{"t":"2026-12-08T00:00:00Z","call":{"source":"","turn":"","at":0,"server":"","tool":"","is_error":false},"end":{"lost":1,"error":"no space left on device"}}` + "\n", "lost 1 line"},
+	} {
+		spec := mcpSpec(t, "claude-code")
+		inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{"ca.pem": []byte("the run's CA")}}
+		sidecars := mcptest.New(t, nil)
+		sess := sessFunc(func(name string) harnessapi.TurnResult {
+			b, _ := json.Marshal(mcp.Line{T: time.Now().Add(time.Millisecond), Call: rec.ToolCall{Event: rec.Event{Source: mcp.Source("notes")}, Server: "notes", Tool: "add"}})
+			dir := sidecars.Records(mcp.SidecarName("notes"))
+			os.MkdirAll(dir, 0o700)
+			os.WriteFile(filepath.Join(dir, "notes-1.tool-calls.jsonl"), []byte(string(b)+"\n"+c.end), 0o600)
+			time.Sleep(5 * time.Millisecond)
+			return harnessapi.TurnResult{Reply: "ok"}
+		})
+		spec.Launcher = starting(func(Launch) (Started, error) {
+			return Started{Session: sess, Instance: mcptest.WithAgentAddr(inst)}, nil
+		})
+		spec.Launcher.Sidecars = sidecars.Start
+		res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Record.ToolCalls) != 1 || !strings.Contains(res.Record.Incomplete, c.want) {
+			t.Errorf("%s: %d calls, incomplete %q", c.name, len(res.Record.ToolCalls), res.Record.Incomplete)
+		}
 	}
 }

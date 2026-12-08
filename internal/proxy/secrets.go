@@ -224,7 +224,7 @@ func (s *secrets) learn(field, v string) (obtained, fresh bool) {
 	if s.knownLocked(v) {
 		return false, false
 	}
-	s.obtained = append(s.obtained, redact.Secret{Value: v, To: redact.Marker(ObtainedCredential, field)})
+	s.obtained = append(s.obtained, redact.Secret{Value: v, To: redact.Marker(ObtainedCredential, field), Learned: true})
 	s.stale = true // only the record's redactor holds them: rebuilt when next asked for
 	return true, true
 }
@@ -282,6 +282,10 @@ func (s *secrets) redactor() *redact.Redactor {
 func (s *secrets) redact(v string) string { return s.redactor().String(v) }
 
 func (s *secrets) redactBytes(b []byte) []byte { return s.redactor().Bytes(b) }
+
+// redactURL is redact for a URL the record keeps (redact.Redactor.URL): a secret the agent
+// obtained never rewrites its scheme, host or path, so it can't hide a request from a check.
+func (s *secrets) redactURL(v string) string { return s.redactor().URL(v) }
 
 // redactHeader returns a copy of h with real values replaced, Basic credentials decoded first.
 func (s *secrets) redactHeader(h http.Header) http.Header {

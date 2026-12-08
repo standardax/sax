@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/redact"
@@ -34,8 +35,11 @@ var envNameRE = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$`)
 //   - the password of every URI's userinfo (scheme://user:password@host), anywhere;
 //   - every match of Config.KeyPatterns, anywhere.
 //
-// A value shorter than redact.MinLen, holding whitespace, or a stand-in ("YOUR_API_KEY",
-// "<token>", "****") isn't learned; the record's own patterns still catch URIs and KeyPatterns.
+// A value shorter than redact.MinLen, holding whitespace, a stand-in ("YOUR_API_KEY",
+// "<token>", "****"), a trivial value (trivial: "password", "12345678") or a bearer token outside
+// bearerRE isn't learned; the record's own patterns still catch URIs and KeyPatterns. What is
+// learned is redacted.Secret.Learned: it never rewrites a URL's scheme, host or path, nor a name,
+// in anything the run keeps, so an agent can't hide a request by sending its path as a bearer.
 func (p *Proxy) learnObtained(rawURL string, reqHeader, respHeader http.Header, reqBody, respBody, liveBody []byte, inScope bool) {
 	var texts []string
 	texts = append(texts, rawURL)
@@ -46,7 +50,7 @@ func (p *Proxy) learnObtained(rawURL string, reqHeader, respHeader http.Header, 
 		for _, v := range vs {
 			texts = append(texts, v)
 			if strings.EqualFold(k, "Authorization") {
-				if f := strings.Fields(v); len(f) == 2 && strings.EqualFold(f[0], "bearer") {
+				if f := strings.Fields(v); len(f) == 2 && strings.EqualFold(f[0], "bearer") && bearerRE.MatchString(f[1]) {
 					p.obtain("bearer", f[1])
 				}
 			}
@@ -94,10 +98,65 @@ func (p *Proxy) obtain(field, v string) {
 			return
 		}
 	}
-	if len(v) < redact.MinLen || strings.ContainsAny(v, " \t\r\n") || envNameRE.MatchString(v) || redact.StandIn(v) {
+	if len(v) < redact.MinLen || strings.ContainsAny(v, " \t\r\n") || envNameRE.MatchString(v) || redact.StandIn(v) || trivial(field, v) {
 		return
 	}
 	p.learnObtainedValue(field, v)
+}
+
+// bearerRE is what a bearer token the agent sent must be to be learned: RFC 6750's b64token, with
+// the ':' and '|' and inner '=' tokens in use carry, never a quote, a backslash, a brace, a bracket,
+// a comma or an angle bracket, so a learned one can't stand for a piece of JSON's structure.
+var bearerRE = regexp.MustCompile(`^[A-Za-z0-9\-._~+/=:|]+$`)
+
+// trivialValues are passwords documentation and examples use, never learned: a docs page showing
+// {"password":"password"} would otherwise have the word redacted from every later line.
+var trivialValues = map[string]bool{
+	"password": true, "password1": true, "password12": true, "password123": true, "passw0rd": true, "p@ssw0rd": true,
+	"changeme": true, "changeit": true, "letmein1": true, "qwertyui": true, "qwerty123": true, "admin123": true,
+	"welcome1": true, "secret12": true, "secret123": true, "example1": true, "testtest": true, "test1234": true,
+	"iloveyou": true, "sunshine": true, "trustno1": true, "superman": true, "football": true, "baseball": true,
+	"abc12345": true, "pass1234": true, "default1": true, "mypassword": true, "yourpassword": true,
+}
+
+// secretFieldNames are the names a learned value is refused as (trivial): a field's own name
+// ("secret": "secret"), any other secret field's, or the kind of thing it is.
+var secretFieldNames = []string{"password", "secret", "client_secret", "api_key", "apikey", "access_token", "refresh_token",
+	"id_token", "private_key", "smtp_password", "bearer", "token", "apitoken", "api_token"}
+
+// trivial reports whether v, learned as field, is a value no one keeps secret: a field's name, one
+// character repeated, an ascending or descending run of characters, a well-known example password
+// (trivialValues), or, at 64 bytes or fewer, one that says it's an example ("example",
+// "placeholder", "your_", "your-", five x's). A PEM key's lines and KeyPatterns' matches are the
+// author's shapes, never refused.
+func trivial(field, v string) bool {
+	if field == "key" || field == "private_key_line" {
+		return false
+	}
+	lv := strings.ToLower(v)
+	if trivialValues[lv] || slices.Contains(secretFieldNames, lv) || strings.EqualFold(field, v) {
+		return true
+	}
+	up, down, same := true, true, true
+	for i := 1; i < len(v); i++ {
+		up = up && v[i] == v[i-1]+1
+		down = down && v[i] == v[i-1]-1
+		same = same && v[i] == v[0]
+	}
+	if up || down || same {
+		return true
+	}
+	if len(v) <= 64 {
+		for _, w := range []string{"example", "placeholder", "your_", "your-"} {
+			if strings.Contains(lv, w) {
+				return true
+			}
+		}
+		if strings.Contains(v, "xxxxx") || strings.Contains(v, "XXXXX") {
+			return true
+		}
+	}
+	return false
 }
 
 // learnObtainedValue learns v and lists it for the runner.
@@ -116,8 +175,8 @@ func (p *Proxy) learnObtainedValue(field, v string) {
 // bodies aren't recorded, but its headers are, and a harness that exchanges its key for a session
 // token (Cursor) sends that token as a bearer on every later request. It's learned as the agent's
 // bearer tokens are (redacted from this line and every later one, listed for the runner), and the
-// URL and header recorded when the request came are returned redacted again.
-func (p *Proxy) learnHarness(rawURL string, reqHeader http.Header, recURL string, recHeader map[string][]string) (string, map[string][]string) {
+// URL (from the request as it came) and the header recorded then are returned redacted again.
+func (p *Proxy) learnHarness(rawURL string, reqHeader http.Header, recHeader map[string][]string) (string, map[string][]string) {
 	p.learnObtained(rawURL, reqHeader, nil, nil, nil, nil, false)
-	return p.sec.redact(recURL), p.sec.redactHeader(recHeader)
+	return p.sec.redactURL(rawURL), p.sec.redactHeader(recHeader)
 }

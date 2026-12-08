@@ -137,6 +137,8 @@ func newRecorder(dir string) (*recorder, error) {
 func (r *recorder) line(l Line) error {
 	b, err := json.Marshal(l)
 	if err != nil {
+		// A line lost, counted as a failed write is.
+		r.fail(err)
 		return err
 	}
 	b = append(b, '\n')
