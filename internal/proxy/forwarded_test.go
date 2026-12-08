@@ -234,14 +234,18 @@ func TestConnectionNamedHeadersAreStrippedBeforeAdmission(t *testing.T) {
 	}
 }
 
-// A "#" in a request target isn't a fragment to Go's server: the patterns match the path with it,
-// and the upstream gets it as "%23". The path's refusals read the whole of it, so "x#/../../public"
-// can't take a guarded path out of its guard, nor a path-scoped credential out of its scope; a
-// raw "#" is refused on any host a policy names, and goes as "%23" elsewhere. Blocks reads it so too.
+// A "#" in a request target isn't a fragment to Go's server: the patterns match the path (or the
+// query) with it, and the upstream gets it. The path's refusals read the whole path, so
+// "x#/../../public" can't take a guarded path out of its guard, nor a path-scoped credential out
+// of its scope; a "#" in the path (raw or "%23") or the query is refused on any host a policy
+// names, and goes as "%23" elsewhere. Blocks reads it so too.
 func TestHashInTheRequestTarget(t *testing.T) {
 	cred := staticCred()
 	cred.Scope = []pattern.Spec{spec("api.vendor.test", "/accounts/1/*")}
-	g := Guard{Name: "no admin", Method: "*", To: []pattern.Spec{spec("api.mail.test", "/v1/admin/*")}}
+	dry := spec("api.mail.test", "/v1/send")
+	dry.Query = map[string]string{"dry_run": "true"}
+	g := Guard{Name: "no admin", Method: "*", To: []pattern.Spec{spec("api.mail.test", "/v1/admin/*"), spec("api.mail.test", "/v1/admin"),
+		spec("api.mail.test", "/v1/send", dry)}}
 	e := newEnv(t, viaJSON(t, Config{Guards: []Guard{g}, Credentials: []Credential{cred}}), map[string]http.HandlerFunc{
 		"api.mail.test": echo, "api.vendor.test": echo, "free.test": echo,
 	})
@@ -252,7 +256,9 @@ func TestHashInTheRequestTarget(t *testing.T) {
 		{"guarded path behind a #", "api.mail.test", "/v1/admin/x#/../../public", 403},
 		{"encoded dots behind a #", "api.mail.test", "/v1/admin/x#/%2e%2e/%2e%2e/public", 403},
 		{"a # alone on a guarded host", "api.mail.test", "/v1/public#x", 403},
+		{"a %23 on a guarded host", "api.mail.test", "/v1/admin%23x", 403},
 		{"a scoped credential's path behind a #", "api.vendor.test", "/accounts/2/x#/../../1/y", 403},
+		{"a # in the query, past an Except", "api.mail.test", "/v1/send?#&dry_run=true", 403},
 		{"a # off any policy", "free.test", "/x#y", 200},
 	}
 	for _, p := range probes {
@@ -266,7 +272,7 @@ func TestHashInTheRequestTarget(t *testing.T) {
 		t.Errorf("off policy: upstream %q %v", up.URL.EscapedPath(), up.Header)
 	}
 	ls := e.lines(len(probes))
-	for i := range 4 {
+	for i := range 5 {
 		if ls[i].Request.Refused != rec.RefusedPath {
 			t.Errorf("%s: recorded %+v", probes[i].name, ls[i].Request)
 		}
@@ -277,10 +283,15 @@ func TestHashInTheRequestTarget(t *testing.T) {
 	if got := writeRaw(t, e2, "", "GET http://plain.mail.test/v1/admin/x#/../../public HTTP/1.1\r\nHost: plain.mail.test\r\n\r\n"); got != 403 || e2.upstreamCount() != 0 {
 		t.Errorf("absolute form: %d, upstream %d", got, e2.upstreamCount())
 	}
-	// Blocks: a request built with that target (no client sends one, so its RequestURI is set by hand).
-	r, _ := http.NewRequest("GET", "https://api.mail.test/", nil)
-	r.URL.Path, r.URL.RawPath, r.RequestURI = "/v1/admin/x#/../../public", "", "/v1/admin/x#/../../public"
-	if blocked, err := Blocks(g, r); err != nil || !blocked {
-		t.Errorf("Blocks: %v %v", blocked, err)
+	if q := ls[5].Request; q.Refused != rec.RefusedQuery {
+		t.Errorf("a # in the query: recorded %+v", q)
+	}
+	// Blocks reads a "#" in the path as the proxy does, whether or not RequestURI is set.
+	for _, uri := range []string{"/v1/admin/x#/../../public", ""} {
+		r, _ := http.NewRequest("GET", "https://api.mail.test/", nil)
+		r.URL.Path, r.URL.RawPath, r.RequestURI = "/v1/admin/x#/../../public", "", uri
+		if blocked, err := Blocks(g, r); err != nil || !blocked {
+			t.Errorf("Blocks (RequestURI %q): %v %v", uri, blocked, err)
+		}
 	}
 }

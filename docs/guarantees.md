@@ -747,9 +747,9 @@ not that it's measured.
   any: an unreachable host's or a lookup's failure, an upstream body that broke while the proxy read it (each a 502),
   a bad port's 400 and a busy proxy's 503.
 - Patterns match a request's canonical host and path, and a path servers disagree on is refused with "ambiguous
-  path" rather than guessed: a `..` segment or an encoded `.` one, or a raw `#` (which Go's server keeps in the path
-  and the upstream gets as `%23`), on a host any guard, charge, MCP endpoint, scope or token URL names
-  (`TestHashInTheRequestTarget`); an encoded `/` or `\`, a `\`, a `;` path parameter or an encoded NUL on a host where a guard (or
+  path" rather than guessed: a `..` segment or an encoded `.` one, or a `#` (raw, which Go's server keeps in the path,
+  or `%23`), on a host any guard, charge, MCP endpoint, scope or token URL names, and a raw `#` in the query there is
+  refused with "ambiguous query" (`TestHashInTheRequestTarget`); an encoded `/` or `\`, a `\`, a `;` path parameter or an encoded NUL on a host where a guard (or
   its `except`), a charge, an MCP endpoint, a keyless entry, a harness path entry or an `auth_code`/`device_code`
   credential's scope names a path. A credential's scope or token URL alone draws no such boundary: npm's scoped
   packages (`/@scope%2fname`) pass, and on a host where a credential's scope or token URL names a path such a request
