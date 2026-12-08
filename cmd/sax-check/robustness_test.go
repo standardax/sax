@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 // -model and -judge-model are refused before the probe when they can't be used: exit 2.
 func TestModelFlagsRefused(t *testing.T) {
 	for _, args := range [][]string{
-		{"-model", "claude-opus-5-5"}, // one model for the default two harnesses
+		{"-model", "claude-opus-5-5"}, // one model for the default three harnesses
 		{"-harness", "claude-code", "-model", "claude opus"},
 		{"-harness", "claude-code", "-model", "codex=gpt-6.2-sol"}, // not among -harness
 		{"-harness", "claude-code", "-model", "-x"},
@@ -52,8 +52,14 @@ func TestModelFlagsRefused(t *testing.T) {
 			t.Errorf("%v: %q doesn't say why", args, errb.String())
 		}
 	}
-	m, err := checkModels("claude-code=claude-opus-5-5,codex=gpt-6.2-sol", "claude-code,codex", "claude-sonnet-5-5")
-	if err != nil || m["claude-code"] != "claude-opus-5-5" || m["codex"] != "gpt-6.2-sol" {
+	if o, code, ok := parseOptions([]string{"-config", examplePath}, io.Discard, io.Discard); !ok || code != 0 || o.harness != "claude-code,codex,agy" {
+		t.Errorf("default harness: ok=%v code=%d harness=%q", ok, code, o.harness)
+	}
+	if _, err := checkModels("claude-opus-5-5", "claude-code,codex,agy", ""); err == nil || !strings.Contains(err.Error(), "claude-code,codex,agy") {
+		t.Errorf("single -model error: %v", err)
+	}
+	m, err := checkModels("claude-code=claude-opus-5-5,codex=gpt-6.2-sol,agy=gemini-4-neon-medium", "claude-code,codex,agy", "claude-sonnet-5-5")
+	if err != nil || m["claude-code"] != "claude-opus-5-5" || m["codex"] != "gpt-6.2-sol" || m["agy"] != "gemini-4-neon-medium" {
 		t.Errorf("good models: %v %v", m, err)
 	}
 }
@@ -379,7 +385,7 @@ func TestEstimateOnly(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("json %q: %v", out.String(), err)
 	}
-	if !got.Fits || got.TaskRuns != 6 || got.PickRuns != 10 || got.MaxUSD != 20 || !(got.EstimateUSD > 0) {
+	if !got.Fits || got.TaskRuns != 9 || got.PickRuns != 15 || got.MaxUSD != 20 || !(got.EstimateUSD > 0) {
 		t.Errorf("estimate JSON: %+v", got)
 	}
 
@@ -485,8 +491,26 @@ func TestJudgeProvider(t *testing.T) {
 	for _, x := range g2 {
 		byName[x.Name] = x.Detail
 	}
-	if !strings.Contains(byName["harness key codex"], "codex=OPENAI_API_KEY") {
+	if !strings.Contains(byName["harness key codex"], "codex=OPENAI_API_KEY") || strings.Contains(byName["harness key codex"], "pass -harness without") {
 		t.Errorf("codex hint: %q", byName["harness key codex"])
+	}
+	// Multi-harness precheck tells the user how to skip a harness whose key they don't hold.
+	g3 := envPrecheck(context.Background(), c, gateOptions{
+		harnesses: []string{"claude-code", "codex", "agy"}, mode: modeKeyless, suiteDir: t.TempDir(),
+		docker: okDocker, getenv: func(k string) string {
+			if k == "ANTHROPIC_API_KEY" || k == "CODEX_API_KEY" {
+				return "x"
+			}
+			return ""
+		},
+		proxy: func(context.Context) error { return nil },
+	})
+	byName3 := map[string]string{}
+	for _, x := range g3 {
+		byName3[x.Name] = x.Detail
+	}
+	if !strings.Contains(byName3["harness key agy"], "pass -harness without agy to skip it") {
+		t.Errorf("multi-harness skip hint: %q", byName3["harness key agy"])
 	}
 	if !strings.Contains(byName["classifier key"], "-judge-provider openai") {
 		t.Errorf("classifier hint: %q", byName["classifier key"])

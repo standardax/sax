@@ -17,9 +17,12 @@ checking keys (exits 0 whether the estimate fits `-max-usd` or not; `-json` prin
   price (`-model`, else `sax.lock`'s, else the harness's default), plus a typical classification (one call on a 6 KB
   answer) at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured Claude Code
   pick runs: plain about 20k cached input, 6k fresh and 1k output; search 130k, 19k and 5k; research 90k, 12k and
-  4.5k. A follow-up adds a turn of 45k, 1.5k and 1.4k, and half a classification. At Sonnet 5.5's prices a search run
-  is about $0.11 and a plain one $0.03; at Opus 5.5's, a search run is about $0.20. An agent that writes code spends
-  more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run folder's history.
+  4.5k. A follow-up adds a turn of 45k, 1.5k and 1.4k, and half a classification. At Sonnet 5.5's and GPT-6.2 Sol's
+  prices a search run is about $0.10 and a plain one $0.02; at Gemini 4 Hydrogen's ($1.50 / $0.075 / $7.50) about $0.08
+  and $0.02; at Opus 5.5's, a search run is about $0.20. `sax-check` runs three harnesses by default
+  (`claude-code,codex,agy`); pass `-harness` for a subset to spend less or when you hold fewer keys. An agent that
+  writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run
+  folder's history.
   A model the price table lacks counts at a flat $0.07 an agent run, and the line says so. The cap holds either way.
 
 The line says which parts are which: `estimate about $1.00 (10 pick runs $1.00 (agents $0.70, classifier $0.30); cap

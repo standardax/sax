@@ -39,8 +39,9 @@ and no Go suite. It builds `sax-check` from a pinned sax (`SAX_REF`) and runs tw
    (`-static-only`: free, no keys, no Docker). It posts `report.txt` as the job's summary, keeps the report for 14
    days, and fails the job on a failing hard blocker (below);
 2. **full**, on Mondays and by hand (`full`): the probe, keyless agent runs and the pick study under `MAX_USD`
-   (`-max-usd`, never `-yes`). It needs Docker (the runner has it) and the model keys `ANTHROPIC_API_KEY` and
-   `CODEX_API_KEY` as repository secrets; keyless runs need no key of yours. It posts the report and fails only when
+   (`-max-usd`, never `-yes`). It needs Docker (the runner has it) and the model keys `ANTHROPIC_API_KEY`,
+   `CODEX_API_KEY` and `GEMINI_API_KEY` as repository secrets (pass `-harness` for a subset with fewer keys); keyless
+   runs need no key of yours. It posts the report and fails only when
    sax-check couldn't make it (exit 1, the reason in the report's warnings); exit 3, refused or stopped for cost, is a
    warning. It keeps sax-check's report files (`sax-check-full-report`) for 14 days, and the runs' JSON files
    (`sax-check-full-runs`) only when sax-check exited 0 or 3, as `sax.yml` does. Delete the job to stay free.

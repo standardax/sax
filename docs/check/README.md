@@ -24,12 +24,12 @@ live in [checks](checks.md), AgentReady coverage in [standards](standards.md), a
    handshake. It never sends a credential, never writes, reads one page a second per host, obeys robots.txt and saves
    every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
    fails or refuses paid runs. It's free and keyless.
-2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that the harnesses' keys are set and
-   their models priced, that the sandbox image has `python3` (with `requests`), `node`, `npm` and `curl`, that sax's
-   proxy builds (a broken `go` on `PATH` fails here, with go's message), that no guard blocks the docs, and that the
+2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that each selected harness's key is set
+   (pass `-harness` for a subset when holding fewer keys) and its model priced, that the sandbox image has `python3`
+   (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
    key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
-   says why. The models are `-model` and `-judge-model`'s, else those of a `sax.lock` beside `vendor.json` (which
-   also supplies default harness images), else the defaults: env-precheck checks those, and the runs use them.
+   says why. Models come from `-model`/`-judge-model`, else `sax.lock` beside `vendor.json` (which also pins default
+   images), else built-in defaults.
 3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each task run at its cap
    and each pick run as a typical run at its model's price. Over `-max-usd` (default $10), sax-check exits 3
    before any run unless `-yes` ([spend and exit codes](spend.md#the-estimate)).
@@ -37,9 +37,9 @@ live in [checks](checks.md), AgentReady coverage in [standards](standards.md), a
    a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs
    nothing paid.
 5. **The tasks** run keyless, through sax's own `run` (`-keyless`): the agent holds a placeholder shaped like your key,
-   and your API answers it with its own 401. `-n 3` per harness, Claude Code and Codex by default. Accountless tasks
-   run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed` runs keyed tasks with the real
-   key instead.
+   and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default (pass `-harness`
+   for a subset). Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
+   runs keyed tasks with the real key instead.
 6. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
 7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
    the runs' own folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
@@ -120,7 +120,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
 | `-with-peers`, `-allow-barred-peers` | probe the peers too |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
-| `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex`), runs per task and agent (3), runs at once |
+| `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex,agy`; pass a subset with fewer keys), runs per task and agent (3), runs at once |
 | `-model`, `-judge-provider`, `-judge-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |
 | `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline (exit 0) |

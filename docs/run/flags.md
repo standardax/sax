@@ -319,7 +319,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -max-usd value
     	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one
   -model string
-    	the harness's model (default: sax.lock's, else claude-sonnet-5-5 for claude-code, Codex's own choice for codex, gemini-4-neon-medium for agy, anthropic/claude-sonnet-5-5 for opencode and pi, Cursor's own choice for cursor and claude-sonnet-5-5 for chat; opencode's and pi's is provider/model, e.g. openrouter/qwen/qwen3-coder-next; chat's provider follows the name: claude-, gpt-, gemini-, or provider:model)
+    	the harness's model (default: sax.lock's, else claude-sonnet-5-5 for claude-code, Codex's own choice for codex, gemini-4-hydrogen-medium for agy, anthropic/claude-sonnet-5-5 for opencode and pi, Cursor's own choice for cursor and claude-sonnet-5-5 for chat; opencode's and pi's is provider/model, e.g. openrouter/qwen/qwen3-coder-next; chat's provider follows the name: claude-, gpt-, gemini-, or provider:model)
   -n int
     	run each case this many times per harness, rotating wordings, in <run-dir>/<case>/<harness>/<i> (given at all, even -n 1) (default 1)
   -package value

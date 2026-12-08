@@ -12,6 +12,7 @@ baseline calls Claude models directly and needs their prices, and a run's judgin
 | gpt-6.1-sol | 2.00 | 0.10 | 10.00 | – | priced as gpt-6.2-sol, not checked separately |
 | claude-sonnet-5-5 | 2.00 | 0.10 | 10.00 | 2.50 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-08 |
 | claude-opus-5-5 | 4.00 | 0.20 | 20.00 | 5.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-08 |
+| gemini-4-hydrogen, and agy's -low, -medium, -high, -xhigh | 1.50 | 0.075 | 7.50 | – | Google AI Studio pricing (aistudio.google.com/docs/pricing), Gemini API paid tier, Standard; output includes thinking; cached is implicit caching; checked 2026-12-08 |
 | gemini-4-neon, and agy's -low, -medium, -high, -xhigh, -max | 3.00 | 0.15 | 15.00 | – | Google AI Studio pricing (aistudio.google.com/docs/pricing), Gemini API paid tier, Standard; output includes thinking; cached is implicit caching; checked 2026-12-03 |
 | gpt-6-luna | 0.10 | 0.10 | 0.00 | – | the OpenAI Decisions judge's default: input only, cached input included, as docs/extend/judges.md states; not checked against a pricing page |
 | openrouter/qwen/qwen3-coder-next | 0.12 | 0.07 | 0.80 | – | OpenRouter's hosts for the model (openrouter.ai/api/v1/models/<id>/endpoints), checked 2026-12-06: one host |

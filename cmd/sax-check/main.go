@@ -160,7 +160,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data)")
 	fs.BoolVar(&o.accountless, "allow-accountless", false, "run accountless tasks: agents use the vendor's accountless flow, making real resources on its own hosts")
 	fs.BoolVar(&o.noPick, "no-pick", false, "skip the pick study")
-	fs.StringVar(&o.harness, "harness", "claude-code,codex", "the agents, comma-separated")
+	fs.StringVar(&o.harness, "harness", "claude-code,codex,agy", "the agents, comma-separated")
 	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
 	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate's most is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
@@ -169,7 +169,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.BoolVar(&o.reportOnly, "report", false, "write the report again from -run-dir's probe.json and runs: no request, no run, no spend")
 	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code only: free)")
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
-	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY)")
+	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY)")
 	fs.StringVar(&o.judgeKeyEnv, "judge-key-env", "", "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
 	fs.StringVar(&o.judgeProvider, "judge-provider", "", "the pick classifier's model provider: "+strings.Join(cli.TextProviders(), ", ")+" (default: sax.lock's, else anthropic)")
@@ -983,7 +983,7 @@ var modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]*$`)
 func checkModels(v, harnesses, judgeModel string) (map[string]string, error) {
 	models, err := measure.PerHarness("model", v, splitHarnesses(harnesses))
 	if err != nil {
-		return nil, fmt.Errorf("-model: %w (sax-check runs claude-code,codex unless -harness says otherwise)", err)
+		return nil, fmt.Errorf("-model: %w (sax-check runs claude-code,codex,agy unless -harness says otherwise)", err)
 	}
 	for h, m := range models {
 		if !modelRE.MatchString(m) {

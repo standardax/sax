@@ -1,12 +1,13 @@
 # Harnesses, keys, models and prices
 
-`-harness` picks the agent a run drives (default `claude-code`; several, comma-separated, run each case on each):
+`-harness` picks the agent a run drives (default `claude-code` in Go suites, `claude-code,codex,agy` in `sax-check`;
+several, comma-separated, run each case on each, and a subset skips harnesses whose keys you don't hold):
 
 | Harness | What it is | Key variable (default) | Model (default) |
 |---|---|---|---|
 | `claude-code` | Claude Code CLI in the sandbox | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
 | `codex` | OpenAI's Codex CLI in the sandbox | `CODEX_API_KEY` | Codex's own (`gpt-6.2-sol` for the pinned 0.173.0) |
-| `agy` | Google's Antigravity CLI on the Gemini API | `GEMINI_API_KEY` | `gemini-4-neon-medium` |
+| `agy` | Google's Antigravity CLI on the Gemini API | `GEMINI_API_KEY` | `gemini-4-hydrogen-medium` |
 | `opencode` | OpenCode (npm's `opencode-ai`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
 | `pi` | Pi (npm's `@earendil-works/pi-coding-agent`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
 | `cursor` | the Cursor CLI (`cursor-agent`) in the sandbox | `CURSOR_API_KEY` | Cursor's own (the account's default) |
@@ -28,7 +29,8 @@ variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to 
 ## Models
 
 `-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-5`, OpenCode and Pi
-`anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium`, Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
+`anthropic/claude-sonnet-5-5`, agy `gemini-4-hydrogen-medium` (`gemini-4-hydrogen` and `gemini-4-neon` thinking
+variants are both in the built-in price table), Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
 prices it as that; give `-model` to choose). The judge is `claude-opus-5-5` unless `-judge-model` says otherwise.
 
 ## Prices

@@ -7,15 +7,15 @@ of a score. Example Go-suite checklist ([reports](docs/run/reports.md#the-checkl
 ```
 use/quote — Quotes 50 US paperbacks and states total with tax
 3 runs/harness · 2026-12-07 · suite rev 6fb13e1f · sax 1a2b3c4d
-                                    Claude Code    Codex
-                                    (Sonnet 5.5)   (GPT-6.2 Sol)
-Passed                              ✅ 3/3         ❌ 1/3
+                                    Claude Code    Codex          agy
+                                    (Sonnet 5.5)   (GPT-6.2 Sol)  (Gemini 4 Hydrogen Medium)
+Passed                              ✅ 3/3         ❌ 1/3         ✅ 3/3
 Requirements (decide pass/fail)
-  priced a print job                ✅ 3/3         ❌ 1/3
+  priced a print job                ✅ 3/3         ❌ 1/3         ✅ 3/3
 Checks (advisory)
-  reply explains the total (AI)     ✅ 3/3         ❌ 0/3
-Cost:   $0.54 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.25 (judge)
-Sample: 3 runs/harness (6 complete, 0 errors) · detail: -v, -failures, -runs
+  reply explains the total (AI)     ✅ 3/3         ❌ 0/3         ✅ 2/3
+Cost:   $0.63 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.09 (agy) · $0.25 (judge)
+Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
 Reports come as text for people and JSON for CI and coding agents. Standard AX is Apache 2.0. Install from a checkout
@@ -102,11 +102,11 @@ The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path,
 OpenAPI spec or MCP handshake. It is read-only, obeys `robots.txt` and stays under 1 req/s per host. Hard blockers
 report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, and `Gate` notes no agents ran.
 
-#### 2. Run two agents (Docker and model keys)
+#### 2. Run three agents (Docker and model keys)
 
-Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`) and model keys. Podman isn't
-supported. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says
-"permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
+Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model
+keys. On Linux the `docker` group is root on the host: point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md)
+instead of joining it.
 
 Extend `vendor.json` (use a real sample PDF URL before spending; `probe` answers 401/403 without a key):
 
@@ -124,23 +124,23 @@ Extend `vendor.json` (use a real sample PDF URL before spending; `probe` answers
 }
 ```
 
-Build images once, export keys and run (pass `-sax-dir` outside the checkout):
+Build images once, export keys and run (pass `-sax-dir` outside the checkout; pass `-harness` for a subset with fewer keys):
 
 ```bash
-make -C images proxy-base claude-code codex
+make -C images proxy-base claude-code codex agy
 export ANTHROPIC_API_KEY=...   # stays on your machine and in the proxy
 export CODEX_API_KEY=...
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6
+export GEMINI_API_KEY=...
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 9
 ```
 
-`sax-check` runs `env-precheck`, prints its estimate (`estimate about $6.00 (6 task runs $6.00; cap $6.00)` here), and exits
-3 over `-max-usd` (default $10). A pick run starts only when what's left covers its expected cost; spend is checked
-after each turn, so a run can pass its cap by one turn.
+`sax-check` runs `env-precheck`, prints its estimate (`estimate about $9.00 (9 task runs $9.00; cap $9.00)`), and exits
+3 over `-max-usd` (default $10). Spend is checked after each turn, so a run can pass its cap by one turn.
 
 Runs are keyless by default. To go further:
 
 - **Past the first call:** add `"secret": "ACME_TEST_KEY"` to `credential`, export it, and run
-  `./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 6` (add `-allow-live` if `"live": true`).
+  `./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 9` (add `-allow-live` if `"live": true`).
 - **Pick studies:** add `pick` (and optionally `peers`, see [config](docs/check/config.md)).
 
 Output lands in `-run-dir` (default `sax-check-<product>-<time>/`): `report.txt`, `report.json`, `probe.json` and run
@@ -161,7 +161,7 @@ the network failed, or interrupted (the report's `warnings` say which), `2` bad 
 
 ## Write your own suite
 
-For custom grading, repos, inboxes, databases, browsers, pick studies or more agents (`agy`, OpenCode, Pi, Cursor or
+For custom grading, repos, inboxes, databases, browsers, pick studies or more agents (OpenCode, Pi, Cursor or
 `chat`), write a Go suite: [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go),
 [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md). Try an offline suite now:
 
