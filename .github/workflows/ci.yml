@@ -135,7 +135,9 @@ jobs:
     # a job of its own so no other step's code runs beside the list. The list is written to a file only the
     # runner's user can read, removed when the step ends and never printed; the test's messages mask each name.
     # Only a pull request may lack the secret (a fork's, Dependabot's): its step passes with a notice, and
-    # fast-test's shard still checks home folders. Anywhere else in this repository a missing secret fails.
+    # fast-test's shard still checks home folders. Anywhere else in this repository a missing secret fails. The
+    # step runs the checked-out revision's test with the list: only someone who can push to this repository gets
+    # such a run (a fork's pull request gets no secret), and they could read any of its secrets with a workflow.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
