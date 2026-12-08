@@ -75,6 +75,7 @@ func everyRunPack() (keyless, keyed, accountless Pack) {
 	keyed = keyless
 	keyed.Mode = modeKeyed
 	keyed.Version = []Hit{{Endpoint: "POST /v2/scrape", Got: "2025", Header: "X-Version", Value: "2026"}}
+	keyed.API = &APICalls{Unresolved: []Unresolved{{Call: checks.Call{Method: "POST", Path: "/v2/scrape", Host: "api.crawlkit.example", Status: 400, Calls: 1}, Want: "2xx"}}}
 	keyed.Friction = &checks.Friction{FirstOK: true, Repeats: []checks.Repeat{{Endpoint: "POST /v2/scrapez", Status: 404, Times: 3}},
 		Resent: []checks.Repeat{{Endpoint: "POST /v2/scrape", Status: 200, Times: 2}}}
 	accountless = Pack{Mode: modeAccountless, Accountless: []string{"POST /2026-09-01/db"}, Friction: &checks.Friction{FirstOK: true}}

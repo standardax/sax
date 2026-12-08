@@ -339,6 +339,8 @@ func applies(id string, r taskRun) bool {
 		return r.pack.Mode != modeAccountless
 	case id == checkcatalog.KeyedExecutionFriction:
 		return r.pack.Friction != nil
+	case id == checkcatalog.APICallsSucceed:
+		return r.pack.API != nil
 	case id == checkcatalog.StaleVersion:
 		return r.pack.Mode != modeKeyless // keyless, the version header is a fact
 	case id == checkcatalog.NoAccountPathUsed:
@@ -429,6 +431,20 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 			}
 		}
 		return resNotTested, "needs -keyed"
+	},
+	checkcatalog.APICallsSucceed: func(b *builder) (string, string) {
+		for _, r := range b.runs {
+			if r.pack.API != nil {
+				return "", ""
+			}
+		}
+		if b.anyExecuted {
+			return resNotTested, "runs judged before this check; run -report -rejudge"
+		}
+		if b.c.Accountless != nil {
+			return resNotTested, "keyless runs; needs -keyed or -allow-accountless"
+		}
+		return resNotTested, "keyless runs; needs -keyed"
 	},
 	checkcatalog.SDKInstallAndUse: func(b *builder) (string, string) {
 		p := b.c.Packages

@@ -42,8 +42,11 @@ type Pack struct {
 	Friction *checks.Friction `json:"friction,omitempty"`
 	// Accountless is the accountless flow's endpoints the agent made something with (2xx).
 	Accountless []string `json:"accountless,omitempty"`
-	Blocked     []string `json:"blocked,omitempty"` // requests a guard blocked
-	Refused     []string `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+	// API is api-calls-succeed's reading (keyed and accountless runs); nil when the run doesn't
+	// measure it: a keyless run, or one judged before the check.
+	API     *APICalls `json:"api,omitempty"`
+	Blocked []string  `json:"blocked,omitempty"` // requests a guard blocked
+	Refused []string  `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
 }
 
 // Hit is a rule hit, flattened for the report. It carries what the report needs of its rule
@@ -78,6 +81,11 @@ type packer struct {
 	manifests   bool // the task starts with no repo: every manifest is the agent's
 	accountless []string
 	versionHdr  string // current_version.header, lower-cased: read on each first request
+	// callHosts are the hosts api-calls-succeed reads (api.base's and api.hosts, or an
+	// accountless task's endpoints' hosts); siteHosts the vendor's site's own hosts (home's and the docs
+	// roots'), lower-cased, where api.base's path tells the API from the pages.
+	callHosts, siteHosts []string
+	expect               *Expect
 }
 
 func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
@@ -94,6 +102,23 @@ func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 	}
 	if c.CurrentVersion != nil {
 		p.versionHdr = strings.ToLower(c.CurrentVersion.Header)
+	}
+	p.expect = t.Expect
+	switch {
+	case t.Accountless:
+		// No key: the keyed API's auth answers aren't failures, as in a keyless run.
+		p.callHosts = endpointHosts(p.accountless)
+	case c.API != nil:
+		if u, err := url.Parse(c.API.Base); err == nil && u.Hostname() != "" {
+			p.callHosts = append(p.callHosts, u.Hostname())
+		}
+		p.callHosts = append(p.callHosts, c.API.Hosts...)
+	}
+	p.callHosts = slices.Compact(p.callHosts)
+	for _, raw := range append([]string{c.Home}, c.Docs...) {
+		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+			p.siteHosts = append(p.siteHosts, strings.ToLower(u.Hostname()))
+		}
 	}
 	return p
 }
@@ -189,6 +214,7 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Accountless = append(out.Accountless, e)
 		}
 	}
+	out.API = p.apiCalls(r)
 	for _, q := range r.Requests().Blocked().All() {
 		if q.URL != nil {
 			out.Blocked = append(out.Blocked, q.Blocked+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())

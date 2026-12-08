@@ -1,7 +1,7 @@
 sax check - Crawlkit (keyless) | 2026-12-07
 task: scrape (2 runs/harness) | probe: 7 requests | sax REV
 
-39 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 6 not tested, 12 not configured, 0 not run
+40 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 7 not tested, 12 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -69,6 +69,7 @@ Run
   Agents send the current API version           agents  -- not configured
     no current_version in vendor.json
   Key kept out of code                          agents  ok 2/2               ok 2/2
+  Agents' API calls succeed                     agents  -- not tested (keyless runs; needs -keyed)
   Agents finish without retry loops             agents  -- not tested (needs -keyed)
   Agents read and use the docs                  agents  .. 0/2               .. 1/2
     opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read doc...

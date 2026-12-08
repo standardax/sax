@@ -118,6 +118,7 @@ const (
 	RecommendedMissing     = "recommended-missing"
 	StaleVersion           = "stale-version"
 	SecretHygiene          = "secret-hygiene"
+	APICallsSucceed        = "api-calls-succeed"
 	KeyedExecutionFriction = "keyed-execution-friction"
 	UsedDocs               = "used-docs"
 	Guards                 = "guards"
@@ -182,6 +183,7 @@ var All = []Check{
 	{RecommendedMissing, "Agents send what's recommended", StageRun, agentsOnly, Finding, nil},
 	{StaleVersion, "Agents send the current API version", StageRun, agentsOnly, Finding, nil},
 	{SecretHygiene, "Key kept out of code", StageRun, agentsOnly, Finding, nil},
+	{APICallsSucceed, "Agents' API calls succeed", StageRun, agentsOnly, Finding, nil},
 	{KeyedExecutionFriction, "Agents finish without retry loops", StageRun, agentsOnly, Finding, nil},
 	{UsedDocs, "Agents read and use the docs", StageRun, agentsOnly, Fact, ar("AR-READ-04")},
 	{Guards, "Requests a guard blocked", StageRun, agentsOnly, Fact, nil},

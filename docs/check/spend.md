@@ -61,3 +61,9 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 A warning that isn't an exit code: when robots.txt on the API's host keeps the probe off the API's paths, the
 report names the checks the probe left Not tested because of it (`auth-error-clarity`, `default-client-ua`,
 `error_format`…). Allow the `sax-check` token there, or read those rows as untested.
+
+## Interrupting
+
+Ctrl-C (or SIGTERM) stops sax-check after the step in flight: that step's runs get SIGTERM and up to three minutes to
+tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax-check at
+once; the step in flight still finishes its teardown (on Windows, it's killed).

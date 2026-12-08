@@ -802,6 +802,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&invented, false, "")
 	b.promote(&dots, false, "")
 	b.promote(&authErr, false, "")
+	b.addUnresolved()
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")
 	b.runFacts(official)
@@ -823,6 +824,51 @@ func (b *builder) addRedirects() {
 		}
 	}
 	b.promote(&t, false, "")
+}
+
+// addUnresolved promotes the API endpoints whose last call didn't end as the task expects
+// (api-calls-succeed), one row per endpoint, host and expectation.
+func (b *builder) addUnresolved() {
+	var t tally
+	for _, r := range b.runs {
+		if r.pack.API == nil {
+			continue
+		}
+		for _, u := range r.pack.API.Unresolved {
+			t.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed, unresolvedText(u), r)
+		}
+	}
+	b.promote(&t, false, "")
+}
+
+// unresolvedText is an endpoint whose last call didn't end as expected, in a line: "POST
+// /v1/agents on api.acme.example ended 400 (expected 2xx) after 2 calls: {\"error\":…}".
+func unresolvedText(u Unresolved) string {
+	var how string
+	switch {
+	case u.Status == 0:
+		how = "got no answer (expected " + u.Want + ")"
+	case u.GraphQLError != "":
+		kind := "a GraphQL error"
+		if u.GraphQLError == sax.GraphQLAuthError {
+			kind = "a GraphQL auth error"
+		}
+		how = fmt.Sprintf("ended %d with %s", u.Status, kind)
+	default:
+		how = fmt.Sprintf("ended %d (expected %s)", u.Status, u.Want)
+	}
+	s := u.Endpoint() + " on " + u.Host + " " + how
+	if u.Calls > 1 {
+		s += fmt.Sprintf(" after %d calls", u.Calls)
+	}
+	if u.Body != "" {
+		b := []rune(u.Body)
+		if len(b) > 120 {
+			b = append(b[:120], '…')
+		}
+		s += ": " + string(b)
+	}
+	return s
 }
 
 func why(w string) string {
