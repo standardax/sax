@@ -272,7 +272,7 @@ func (r *Record) build() {
 			if r.ask[t.Turn] {
 				continue
 			}
-			e := ToolCall{Server: t.Server, Tool: t.Tool, Args: t.Args, Result: t.Result, IsError: t.IsError, Blocked: t.Blocked, Refused: t.Refused,
+			e := ToolCall{Server: t.Server, Tool: t.Tool, Args: t.Args, Result: t.Result, IsError: t.IsError, Unanswered: t.Unanswered, Blocked: t.Blocked, Refused: t.Refused,
 				Source: srcOf(t.Source, FromHarness), Turn: t.Turn, At: t.At}
 			r.tools.items = append(r.tools.items, e)
 			r.tools.meta = append(r.tools.meta, evMeta{ref: verdict.Event{Kind: "tool_call", Index: i}, at: t.At, turn: t.Turn, src: e.Source})

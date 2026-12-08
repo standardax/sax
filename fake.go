@@ -632,6 +632,17 @@ func (e *FakeEvent) Refused(kind string) *FakeEvent {
 	return e
 }
 
+// unanswered marks a tool call as the MCP recorders write one no JSON-RPC answer ended
+// (synthesis): an error, Unanswered, with the no-response result.
+func (e *FakeEvent) unanswered() *FakeEvent {
+	if e.kind == "tool_call" {
+		c := &e.f.r.ToolCalls[e.i]
+		c.Unanswered, c.IsError = true, true
+		c.Result = toolText(mcp.NoResponseResult)
+	}
+	return e
+}
+
 // using marks a request as carrying a credential (synthesis).
 func (e *FakeEvent) using(names ...string) *FakeEvent {
 	if e.kind == "request" {

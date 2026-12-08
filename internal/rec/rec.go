@@ -376,13 +376,14 @@ type Frame struct {
 // ToolCall is one MCP tool call.
 type ToolCall struct {
 	Event
-	Server  string `json:"server" sax:"name"`            // the MCP server's name, as the world declares it
-	Tool    string `json:"tool" sax:"name"`              // the tool's name
-	Args    []byte `json:"args,omitempty" sax:"json"`    // the tool's arguments
-	Result  []byte `json:"result,omitempty" sax:"json"`  // structured content, or {"text": ...}
-	IsError bool   `json:"is_error"`                     // the server answered with an error result
-	Blocked string `json:"blocked,omitempty" sax:"name"` // the tool guard that refused it
-	Refused string `json:"refused,omitempty" sax:"name"` // why sax itself refused it, not a guard: a Refused* kind
+	Server     string `json:"server" sax:"name"`            // the MCP server's name, as the world declares it
+	Tool       string `json:"tool" sax:"name"`              // the tool's name
+	Args       []byte `json:"args,omitempty" sax:"json"`    // the tool's arguments
+	Result     []byte `json:"result,omitempty" sax:"json"`  // structured content, or {"text": ...}
+	IsError    bool   `json:"is_error"`                     // the server answered with an error result, or never answered (Unanswered)
+	Unanswered bool   `json:"unanswered,omitempty"`         // the request ended without a JSON-RPC answer (dropped, an HTTP error, timed out, the server exited); IsError too
+	Blocked    string `json:"blocked,omitempty" sax:"name"` // the tool guard that refused it
+	Refused    string `json:"refused,omitempty" sax:"name"` // why sax itself refused it, not a guard: a Refused* kind
 }
 
 // Command is one process.

@@ -23,11 +23,20 @@ func answer(id any, text string) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%v,"result":{"content":[{"type":"text","text":%q}]}}`, id, text)
 }
 
-// recorded is each line's tool and result, in emit order.
+// recorded is each line's tool and result, in emit order: "(unanswered)" for a call recorded as
+// no JSON-RPC answer ended (an error, Unanswered, with NoResponseResult), and its flags after a
+// result otherwise when it's an error or unanswered.
 func recorded(lines []Line) string {
 	var out []string
 	for _, l := range lines {
-		out = append(out, fmt.Sprintf("%s=%s", l.Call.Tool, l.Call.Result))
+		switch {
+		case unanswered(l):
+			out = append(out, l.Call.Tool+"=(unanswered)")
+		case l.Call.IsError || l.Call.Unanswered:
+			out = append(out, fmt.Sprintf("%s=%s(is_error %v, unanswered %v)", l.Call.Tool, l.Call.Result, l.Call.IsError, l.Call.Unanswered))
+		default:
+			out = append(out, fmt.Sprintf("%s=%s", l.Call.Tool, l.Call.Result))
+		}
 	}
 	return strings.Join(out, " ")
 }
@@ -57,7 +66,7 @@ func TestTrackerAnswerStaysInItsExchange(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	tr.ReceivedIn(Scope{Exchange: 2, Asked: true}, parsed(t, answer(1, "the tools")))
 	tr.Close()
-	if got, want := recorded(lines), `delete=`; got != want {
+	if got, want := recorded(lines), `delete=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -74,7 +83,7 @@ func TestTrackerReusedIDEmittedOnce(t *testing.T) {
 		}
 	}
 	tr.Close()
-	if got, want := recorded(lines), `c0={"text":"ok"} c1={"text":"ok"} c2=`; got != want {
+	if got, want := recorded(lines), `c0={"text":"ok"} c1={"text":"ok"} c2=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -91,13 +100,13 @@ func TestTrackerStreamAnswers(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 3, Asked: true}, parsed(t, `{"jsonrpc":"2.0","id":2,"method":"ping"}`))
 	tr.ReceivedIn(stream, parsed(t, `{"jsonrpc":"2.0","id":2,"result":{}}`))
 	tr.Close()
-	if got, want := recorded(lines), `one={"text":"first"} two=`; got != want {
+	if got, want := recorded(lines), `one={"text":"first"} two=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
 
 // A payload using one id twice can't have its answers told apart: its calls under that id are
-// recorded at once, unanswered, and no answer completes them.
+// recorded at once, with no result (their outcome unknown), and no answer completes them.
 func TestTrackerBatchReusingAnID(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
@@ -122,7 +131,7 @@ func TestTrackerBatchReuseBlocksStreamAnswers(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "read")+`]`))
 	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(1, "ok")))
 	tr.Close()
-	if got, want := recorded(lines), `read= delete=`; got != want {
+	if got, want := recorded(lines), `read= delete=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -143,8 +152,9 @@ func TestTrackerDoneDropsPlaceholders(t *testing.T) {
 	}
 }
 
-// Past MaxHeld nothing more is held: a call is recorded at once, and a stream's answers complete
-// nothing, since they can't be told apart from answers to requests not held.
+// Past MaxHeld nothing more is held: a call is recorded at once, with no result (its outcome
+// unknown), and a stream's answers complete nothing, since they can't be told apart from answers
+// to requests not held: a call held before then is recorded unanswered.
 func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
@@ -165,14 +175,15 @@ func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	}
 	tr.ReceivedIn(Scope{Exchange: 4}, parsed(t, answer(`"x"`, "ok")))
 	tr.Close()
-	if got, want := recorded(lines), `over= held=`; got != want {
+	if got, want := recorded(lines), `over= held=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
 
 // Not covered, pinned: answers on a stream are paired by session and id alone. Two sessions of
-// the older SSE transport (no session header) with one id held leave both calls unanswered, and an
-// answer to a request the proxy didn't read completes a held call with that id.
+// the older SSE transport (no session header) with one id held leave both calls recorded as
+// unanswered errors, and an answer to a request the proxy didn't read completes a held call with
+// that id.
 func TestStreamAnswersPairedByIDAlone(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
@@ -183,7 +194,7 @@ func TestStreamAnswersPairedByIDAlone(t *testing.T) {
 	// Exchange 5's body wasn't read: its answer, id 2, comes on the stream.
 	tr.ReceivedIn(Scope{Exchange: 6}, parsed(t, answer(2, "not c's")))
 	tr.Close()
-	if got, want := recorded(lines), `c={"text":"not c's"} a= b=`; got != want {
+	if got, want := recorded(lines), `c={"text":"not c's"} a=(unanswered) b=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }

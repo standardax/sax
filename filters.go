@@ -723,14 +723,27 @@ func (x ToolCalls) Tool(names ...string) ToolCalls {
 		}))}
 }
 
-// OK keeps the calls that succeeded: not blocked by a guard, nor refused by sax.
+// OK keeps the calls that succeeded: not an error, nor unanswered, nor blocked by a guard, nor
+// refused by sax.
 func (x ToolCalls) OK() ToolCalls {
 	return ToolCalls{x.with(toolFilt(words(slotQual, "that succeeded"),
-		predEval(func(e *ToolCall, _ *evMeta) bool { return !e.IsError && e.Blocked == "" && e.Refused == "" }),
+		predEval(func(e *ToolCall, _ *evMeta) bool {
+			return !e.IsError && !e.Unanswered && e.Blocked == "" && e.Refused == ""
+		}),
 		func(_ *synth, d *toolDraft) bool { d.isError = false; return true }))}
 }
 
-// Errors keeps the calls that returned an error.
+// Unanswered keeps the calls whose request ended without a JSON-RPC answer: the connection
+// dropped, the server answered an HTTP error with no JSON-RPC, the client gave up waiting, or the
+// server exited. Errors keeps them too. Drive's and Grade's views lack a remote server's: they're
+// recorded as the proxy stops.
+func (x ToolCalls) Unanswered() ToolCalls {
+	return ToolCalls{x.with(toolFilt(words(slotQual, "that got no answer"),
+		predEval(func(e *ToolCall, _ *evMeta) bool { return e.Unanswered }),
+		func(_ *synth, d *toolDraft) bool { d.unanswered = true; return true }))}
+}
+
+// Errors keeps the calls that returned an error, and those that got no answer (Unanswered).
 func (x ToolCalls) Errors() ToolCalls {
 	return ToolCalls{x.with(toolFilt(words(slotQual, "that returned an error"),
 		predEval(func(e *ToolCall, _ *evMeta) bool { return e.IsError }),

@@ -644,6 +644,14 @@ tool_calls.Errors: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
   tool_calls: [{"args":{},"at":1000000000,"is_error":true,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Unanswered: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response: the request ended without a JSON-RPC answer"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start","unanswered":true}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Unanswered WithResult: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response"},"server":"ax","source":"harness","tool":"create_map","turn":"start","unanswered":true}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 tool_calls.WithArg: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
   tool_calls: [{"args":{"job":{"id":"j1"}},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
@@ -924,6 +932,11 @@ interact.tool OK after Errors: synthesized, holds false
   ended: "2026-01-01T00:00:02Z"
   tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.tool OK after Unanswered: synthesized, holds false
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response: the request ended without a JSON-RPC answer"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start","unanswered":true}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fail.tool Unanswered and BlockedBy: not synthesized: a tool call that got no answer can't also be blocked or refused
 interact.Within+In: synthesized, holds true
   emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"x","source":"","subject":"ax subject","text":"ax text","to":["x@example.test"],"turn":"start"}]
   ended: "2026-01-01T00:00:06Z"

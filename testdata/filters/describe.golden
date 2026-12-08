@@ -155,6 +155,8 @@ tool_calls.Server: a tool call on the MCP server "acme" happened
 tool_calls.Tool: a call of the tool "create_job" or "update_job" happened
 tool_calls.OK: a tool call that succeeded happened
 tool_calls.Errors: a tool call that returned an error happened
+tool_calls.Unanswered: a tool call that got no answer happened
+tool_calls.Unanswered WithResult: a call of the tool "create_map" that got no answer, with result text containing "no response", happened
 tool_calls.WithArg: a tool call with argument job.id equal to "j1" happened
 tool_calls.WithArg(root): a tool call with arguments present happened
 tool_calls.WithResult: a tool call with result ok equal to true happened
@@ -233,6 +235,8 @@ interact.env IncludeIgnored+Field: a file matching .env, including git-ignored f
 interact.files Path+Content: a file matching src/*.go, with a path equal to "src/x.go", with content containing "package", exists
 interact.Program+Line: a run of "npm" exiting with equal to 1 happened
 interact.tool OK after Errors: a tool call that returned an error, that succeeded, happened
+interact.tool OK after Unanswered: a tool call that got no answer, that succeeded, happened
+fail.tool Unanswered and BlockedBy: a tool call that got no answer, blocked by the guard "no deletes", happened
 interact.Within+In: a reply within 10s of the first email received at the inbox "x", with text containing "got it", happened
 count.requests MoreThan: a POST happened more than twice
 count.requests rate: a request happened more than 4 times within 1s

@@ -161,13 +161,14 @@ answering it as an invalid request (JSON-RPC `-32600`). Tool guards are checked 
 their responses, read as they stream to the client (decoded first when gzip or deflate, and passed on decoded; an `application/json` body, or each event of a
 `text/event-stream`, the older SSE transport's stream included; a `Content-Encoding` isn't read), and each call is a
 line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `source` `mcp:<name>`, its arguments, its
-result (structured content, or `{"text"}` joining its text blocks, or a JSON-RPC error's message), `is_error` and
-`blocked`, arguments and results redacted string by string where they're JSON (`redact.JSONStrings`: a key pattern
+result (structured content, or `{"text"}` joining its text blocks, or a JSON-RPC error's message), `is_error`,
+`unanswered`, `blocked` and `refused`, arguments and results redacted string by string where they're JSON (`redact.JSONStrings`: a key pattern
 that can match past a quote never breaks them; one matching across members makes them `redact.UnreadJSON`, which the
 runner counts as unread, making the run incomplete). An event-stream line past 32 MiB makes its event unread, as an
 event past 32 MiB does. A line that can't be marshalled or written counts against
-`record-status.json`, as a lost `requests.jsonl` line does. A call never answered is written, with no result, at shutdown,
-once each, in the order sent; the record then ends with an end line (`mcp.SessionEnd`, counting the lines it couldn't
+`record-status.json`, as a lost `requests.jsonl` line does. A call never answered (the stream cut, an HTTP error with no
+JSON-RPC, the client gone, any answer the proxy couldn't read) is written at shutdown as an error, `unanswered`, with
+the result `{"text": mcp.NoResponseResult}`, once each, in the order sent, as is a call sent after the trackers closed; the record then ends with an end line (`mcp.SessionEnd`, counting the lines it couldn't
 write), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
 (a tracker made after the trackers were taken to close is closed already).
 Calls are matched to responses by id within a scope (`mcp.Scope`): the session (the request's `Mcp-Session-Id`, only
@@ -175,8 +176,9 @@ when the server issued it on a response) and the HTTP exchange. A POST's answers
 stream that sent nothing (a GET, the older SSE transport's) completes a call only when it's the one request pending
 under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart; a request other
 than a call is let go when its exchange's JSON or event-stream response ends, `Tracker.Done`). A payload using one id
-twice has its calls under it written at once, unanswered, with placeholders held under the id. A tracker holds at most
-`mcp.MaxHeld` requests: past it a call is written at once and stream answers complete nothing; the proxy keeps at most
+twice has its calls under it written at once, with no result and not as errors (their outcome is unknown), with
+placeholders held under the id. A tracker holds at most `mcp.MaxHeld` requests: past it a call is written at once, the
+same way, and stream answers complete nothing; the proxy keeps at most
 4096 issued session ids a server.
 
 **MCP OAuth tokens** (`internal/proxy/mcpoauth.go`, `internal/mcpauth`). An `mcp_oauth` credential carries `"oauth"`,

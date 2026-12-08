@@ -222,12 +222,12 @@ func TestTrackerAndResponses(t *testing.T) {
 		}
 	}
 
-	// A call never answered is recorded when the tracker closes, with no result.
+	// A call never answered is recorded when the tracker closes, as an error, unanswered.
 	lines = nil
 	one, _, _ := Parse([]byte(`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"slow"}}`))
 	tr.Sent(one)
 	tr.Close()
-	if len(lines) != 1 || lines[0].Call.Tool != "slow" || lines[0].Call.Result != nil {
+	if len(lines) != 1 || lines[0].Call.Tool != "slow" || !unanswered(lines[0]) {
 		t.Errorf("unanswered: %+v", lines)
 	}
 }
@@ -344,14 +344,14 @@ func TestTapRefusesABadGuard(t *testing.T) {
 	}
 }
 
-// A call sent after the tracker closed is recorded at once, unanswered.
+// A call sent after the tracker closed is recorded at once, as an error, unanswered.
 func TestTrackerAfterClose(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
 	tr.Close()
 	m, _, _ := Parse([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"late"}}`))
 	tr.Sent(m)
-	if len(lines) != 1 || lines[0].Call.Tool != "late" || lines[0].Call.Result != nil {
+	if len(lines) != 1 || lines[0].Call.Tool != "late" || !unanswered(lines[0]) {
 		t.Errorf("%+v", lines)
 	}
 }

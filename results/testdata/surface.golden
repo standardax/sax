@@ -633,6 +633,7 @@ type ToolCall (not comparable) struct
 	Args []byte `json:"args,omitempty" sax:"json"`
 	Result []byte `json:"result,omitempty" sax:"json"`
 	IsError bool `json:"is_error"`
+	Unanswered bool `json:"unanswered,omitempty"`
 	Blocked string `json:"blocked,omitempty" sax:"name"`
 	Refused string `json:"refused,omitempty" sax:"name"`
 	method (T) MarshalJSON() ([]byte, error)

@@ -83,6 +83,8 @@ type pendingCall struct {
 	args     json.RawMessage
 	exchange uint64
 	seq      uint64 // send order, for Close
+	// unanswered: a late call (SentIn) the record can't have an answer for (sent after Close).
+	unanswered bool
 }
 
 func (t *Tracker) now() time.Time {
@@ -134,6 +136,12 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 	defer func() {
 		t.mu.Unlock()
 		for _, p := range late {
+			if p.unanswered {
+				t.emit(p.t, unansweredCall(p.tool, p.args))
+				continue
+			}
+			// Its answer can't be paired: its outcome is unknown, so it's neither an error nor
+			// unanswered (docs/guarantees.md, "Not covered").
 			t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
 		}
 	}()
@@ -145,7 +153,8 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 		dup := m.HasID() && uses[m.Key()] > 1
 		full := t.held >= MaxHeld
 		if isCall && (t.closed || !m.HasID() || dup || full) {
-			late = append(late, pendingCall{t: at, tool: tool, args: args})
+			// Sent after Close, with an id: nothing will read its answer, so the record has none.
+			late = append(late, pendingCall{t: at, tool: tool, args: args, unanswered: t.closed && m.HasID()})
 			if !dup {
 				continue
 			}
@@ -173,7 +182,8 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 }
 
 // MaxHeld is the most requests a tracker holds waiting for their answers: past it, a tools/call
-// is recorded at once, unanswered, and answers on a stream complete no call.
+// is recorded at once, with no result (its outcome unknown), and answers on a stream complete no
+// call.
 const MaxHeld = 1 << 14
 
 // Done notes that exchange s's response has ended: an answer to its requests can no longer come
@@ -295,8 +305,19 @@ func (t *Tracker) Refused(msgs []Message, kind string) {
 // RefusedResult is the recorded result of a tools/call sax refused.
 const RefusedResult = "request refused"
 
-// Close emits the calls still waiting, once each and in the order they were sent, with no result:
-// the server never answered them.
+// NoResponseResult is the recorded result of a tools/call whose request ended without a JSON-RPC
+// answer (Close): it's recorded as an error, Unanswered.
+const NoResponseResult = "no response: the request ended without a JSON-RPC answer"
+
+// unansweredCall is the record of a tools/call no JSON-RPC answer ended: an error, Unanswered,
+// with NoResponseResult.
+func unansweredCall(tool string, args json.RawMessage) rec.ToolCall {
+	res, _ := json.Marshal(map[string]string{"text": NoResponseResult})
+	return rec.ToolCall{Tool: tool, Args: args, Result: res, IsError: true, Unanswered: true}
+}
+
+// Close emits the calls still waiting, once each and in the order they were sent, as errors,
+// Unanswered, with NoResponseResult: no answer to them was read.
 func (t *Tracker) Close() {
 	t.mu.Lock()
 	var left []*pendingCall
@@ -311,7 +332,7 @@ func (t *Tracker) Close() {
 	t.mu.Unlock()
 	sort.Slice(left, func(i, j int) bool { return left[i].seq < left[j].seq })
 	for _, p := range left {
-		t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
+		t.emit(p.t, unansweredCall(p.tool, p.args))
 	}
 }
 
