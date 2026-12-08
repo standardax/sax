@@ -86,6 +86,11 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 	}
 	body = tokenText(body)
 	ct := resp.Header.Get("Content-Type")
+	if unreadableNamingToken(body) {
+		// A JSON document the proxy can't read whole (cut short, nested past what it decodes) that
+		// names a token: the readings below would find none in it and pass it, real token and all.
+		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
+	}
 	tokens, _, conflict := responseTokens(ct, body)
 	delete(tokens, "token_type")
 	// Before deciding it names no token, as substituteTokens does: a body a client could read two
@@ -96,6 +101,22 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 		return nil
 	}
 	return p.substituteTokens(resp, c)
+}
+
+// unreadableNamingToken reports whether body starts as a JSON document (an object or an array) that
+// jsonDoc can't read, and names a token in its text: one of the names tokenField reads (a token
+// field or token_type), once case is folded and "_" and "-" are dropped, anywhere in it, values
+// included; or holds a "\u" escape, which could spell one.
+func unreadableNamingToken(body []byte) bool {
+	body = tokenText(body) // as the callers read it: whitespace or a byte order mark before it doesn't hide it
+	if len(body) == 0 || (body[0] != '{' && body[0] != '[') || jsonDoc(body) != nil {
+		return false
+	}
+	if bytes.Contains(body, []byte(`\u`)) {
+		return true
+	}
+	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(string(body)))
+	return slices.ContainsFunc(foldedTokenSuffixes, func(s string) bool { return strings.Contains(n, s) })
 }
 
 // nonStringWhy is why a token response with a token field holding an array, an object, a number
@@ -471,10 +492,17 @@ func ambiguousTokens(ct string, body []byte) bool {
 	return (!jsonType(ct) || jsonDoc(body) == nil) && repeatedTokenField(body, true)
 }
 
-// jsonDoc is body decoded when it's a JSON object or array, else nil.
+// jsonDoc is body decoded when it's a JSON object or array, else nil. Numbers are json.Numbers:
+// one too large for a float64 (1e400), which every client reads, doesn't make the document
+// unreadable.
 func jsonDoc(body []byte) any {
+	if !json.Valid(body) {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
 	var v any
-	if json.Unmarshal(body, &v) != nil {
+	if dec.Decode(&v) != nil {
 		return nil
 	}
 	switch v.(type) {
@@ -639,6 +667,12 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 	for _, f := range tokenFields {
 		named = named || bytes.Contains(body, []byte(f)) || bytes.Contains(raw, []byte(f))
 	}
+	// A token field holding what could be a token (heldToken), as the response with one
+	// Content-Type is read: under OAuth's own names in any spelling, and under any token name
+	// beside a token_type.
+	named = named || heldToken(body, oauthTokenName) || givesTokenType(body) && heldToken(body, anyTokenName)
+	// And one that starts as JSON the proxy can't read whole (cut short) naming a token.
+	named = named || unreadableNamingToken(body)
 	if named {
 		rest.Close()
 		return fmt.Errorf("%w: several Content-Types on a response with a token field", errTokenSub)
@@ -1043,10 +1077,14 @@ func tokensReadable(body string, form bool, pairs [][2]string) bool {
 	}
 	// Every string token, keys and values, repeated keys included (a map would keep one).
 	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber() // a number too large for a float64 (1e400) is read on past, not an end
 	for {
 		t, err := dec.Token()
-		if err != nil {
+		if err == io.EOF {
 			return false
+		}
+		if err != nil {
+			return true // the rest couldn't be read: a token could be in it
 		}
 		if s, ok := t.(string); ok && has(s) {
 			return true

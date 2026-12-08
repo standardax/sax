@@ -179,3 +179,29 @@ func TestRootPricedChargeWithAQuery(t *testing.T) {
 		}
 	}
 }
+
+// Grader.Client's meter charges a streamed upload (a body past what the meter reads) the vendor
+// gave up on partway: once its headers are written, the vendor may act on its start, as the
+// proxy's own meter counts it.
+func TestMeterChargesAnAbandonedStreamedUpload(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.CopyN(io.Discard, r.Body, 1<<20)
+		panic(http.ErrAbortHandler)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	m := NewMeter([]Charge{{Method: "POST", To: pattern.Spec{Host: u.Host, Path: "/upload"}, USD: 0.5}}, 2)
+	c := &http.Client{Transport: &SwapTransport{Creds: func() []Credential { return nil }, Meter: m}}
+	body := io.LimitReader(zeros{}, swapLimit+(4<<20))
+	if _, err := c.Post(srv.URL+"/upload", "application/octet-stream", body); err == nil {
+		t.Fatal("the abandoned upload was answered")
+	}
+	if s := m.Spend(); s.Charged != 1 || s.USD != 0.5 {
+		t.Errorf("after an abandoned streamed upload: %+v", s)
+	}
+}
+
+// zeros reads as an endless run of zero bytes.
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
