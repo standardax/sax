@@ -99,8 +99,8 @@ func mean(xs []float64) float64 {
 // (limits.usd), else at its cap. A pick run is priced at the mean of what its harness's earlier
 // pick runs of its mode spent (agent and classifier), else at a typical run of its mode at its
 // harness's model's price (measure.PickRunTypicalUSD; models[h], else the harness's default)
-// plus classifyUSD (a typical classification at the classifier's price, PickClassifierFollowup
-// times it with a follow-up), or pickAgentUSD for the agent when the model has no price.
+// plus classifyUSD (a typical classification at the classifier's price, the follow-up's call
+// included: classifierRunUSD), or pickAgentUSD for the agent when the model has no price.
 func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, h history, classifyUSD float64, models map[string]string) estimate {
 	var e estimate
 	limit := c.limits().USD
@@ -135,7 +135,7 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 				}
 				agent, classify := pickAgentUSD, classifyUSD
 				if c.Pick.Followup {
-					agent, classify = 2*agent, measure.PickClassifierFollowup*classify
+					agent = 2 * agent
 				}
 				if priced {
 					agent = measure.PickRunTypicalUSD(p, pm, c.Pick.Followup)
@@ -179,7 +179,7 @@ func agentPrice(h, model string) (price.Price, bool) {
 const pickAgentUSD = 0.07
 
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
-// mean length), 0 without a pick study or a price for its model (refuseBeforeProbe and envPrecheck refuse that).
+// mean length; with pick.followup, the follow-up's own call too), 0 without a pick study or a price for its model (refuseBeforeProbe and envPrecheck refuse that).
 func classifierRunUSD(c *Config, suiteDir, judgeProvider, judgeModel string) float64 {
 	if c.Pick == nil || len(c.Pick.Prompts) == 0 {
 		return 0
@@ -191,7 +191,7 @@ func classifierRunUSD(c *Config, suiteDir, judgeProvider, judgeModel string) flo
 	}
 	t := 0.0
 	for _, pr := range c.Pick.Prompts {
-		t += measure.ClassifierTypicalUSD(p, pr.Text)
+		t += measure.ClassifierTypicalUSD(p, pr.Text, c.Pick.Followup)
 	}
 	return t / float64(len(c.Pick.Prompts))
 }

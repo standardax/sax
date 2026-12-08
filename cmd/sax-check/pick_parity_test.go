@@ -128,7 +128,8 @@ func TestPickShareRecommended(t *testing.T) {
 }
 
 // pick.followup asks the follow-up turn, and the estimate adds a typical follow-up turn at the
-// agent's model's price, and half a classification more (its reply rides in the classifier's prompt).
+// agent's model's price, and the follow-up's own classifier call (in classifierRunUSD's figure,
+// counted once: estimate doesn't scale it again).
 func TestPickFollowupConfig(t *testing.T) {
 	c, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["pick"].(map[string]any)["followup"] = true }))
 	if err != nil {
@@ -137,13 +138,25 @@ func TestPickFollowupConfig(t *testing.T) {
 	if !c.pickStudy(".", ".").Followup {
 		t.Error("the study has no follow-up")
 	}
-	with := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0.01, nil)
+	suite := t.TempDir()
+	classifyWith := classifierRunUSD(c, suite, "anthropic", "claude-sonnet-5-5")
+	with := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, classifyWith, nil)
 	c.Pick.Followup = false
-	without := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0.01, nil)
-	p := price.Default()["claude-sonnet-5-5"] // Claude Code's default model
+	classifyWithout := classifierRunUSD(c, suite, "anthropic", "claude-sonnet-5-5")
+	without := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, classifyWithout, nil)
+	p := price.Default()["claude-sonnet-5-5"] // Claude Code's default model, and the classifier's here
+	var want, wantWith float64
+	for _, pr := range c.Pick.Prompts {
+		want += measure.ClassifierTypicalUSD(p, pr.Text, false)
+		wantWith += measure.ClassifierTypicalUSD(p, pr.Text, true)
+	}
+	n := float64(len(c.Pick.Prompts))
+	if math.Abs(classifyWith-wantWith/n) > 1e-12 || math.Abs(classifyWithout-want/n) > 1e-12 || classifyWith <= 2*classifyWithout {
+		t.Errorf("a classification $%v with the follow-up, $%v without", classifyWith, classifyWithout)
+	}
 	var more float64
 	for _, m := range c.Pick.pickModes() {
-		more += measure.PickRunTypicalUSD(p, m, true) - measure.PickRunTypicalUSD(p, m, false) + 0.005
+		more += measure.PickRunTypicalUSD(p, m, true) - measure.PickRunTypicalUSD(p, m, false) + classifyWith - classifyWithout
 	}
 	if k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5)); math.Abs(with.total()-without.total()-k*more) > 1e-9 {
 		t.Errorf("estimate $%.4f with the follow-up, $%.4f without", with.total(), without.total())

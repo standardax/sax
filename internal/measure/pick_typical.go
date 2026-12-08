@@ -23,10 +23,6 @@ var pickProfiles = map[string]pickProfile{
 // short comparison.
 var pickFollowupProfile = pickProfile{cached: 45_000, fresh: 1_500, output: 1_400}
 
-// PickClassifierFollowup is how much more a classification costs when the run has a follow-up:
-// its reply rides in the classifier's prompt (measured: about 1.5 times).
-const PickClassifierFollowup = 1.5
-
 // PickRunTypicalUSD is what a typical pick agent run in mode (plain, search, research; another
 // mode is priced as search) costs at p, with a follow-up turn when followup: an expected figure
 // for estimates and for admitting a run under a cap, not a bound. Cached input a price lacks is
