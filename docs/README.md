@@ -29,7 +29,7 @@ Stages (**Find, Choose, Sign up, Connect, Run**) are how `sax-check` groups find
 | **Measure** (keyless + pick) | See first-call choices and which product agents pick over peers | `sax-check -config sax/vendor.json` | Docker + model keys | Paid (default $10 cap), minutes | [docs/check](check/README.md), [spend](check/spend.md) |
 | **Measure** (keyed) | See retries, execution friction, and post-first-call failures | `sax-check -config sax/vendor.json -keyed` (or Go suite `run`) | Docker, model keys, test API key | Paid (capped), minutes | [docs/check](check/README.md), [docs/run](run/README.md) |
 | **Fix and prove** | Test a docs, error shim, SDK, CLI, or skill change before shipping | `sax-check suite -config sax/vendor.json -mode keyed -- fix` (or Go suite `fix`) | Docker, model keys, test API key, clean committed `sax/`, candidate flag | Paid (paired A/B until settled) | [docs/check/fix.md](check/fix.md), [docs/improve](improve/README.md) |
-| **Repeat and guard** | Re-check on releases or watch PRs touching docs and suite | Re-run `sax-check` on releases; Go suite `validate` + `run -changed` in CI | Optional `sax.lock` (+ CI secrets for Go suite) | $0 `validate` on PR; capped paid runs | [examples/ci](../examples/ci/README.md), [lock](run/lock.md) |
+| **Repeat and guard** | Re-check after deployments and releases, or watch PRs touching docs and suite | Scheduled `sax-check` ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)); Go suite `validate` + `run -changed` in PR CI | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | [examples/ci](../examples/ci/README.md), [lock](run/lock.md) |
 
 ## Integrating sax into your repo
 
@@ -47,13 +47,13 @@ Standard AX has no tagged release yet. Install `sax-check` from a separate check
 Start locally, then move execution off laptops when runs grow:
 
 1. **Go only:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
-2. **Local Docker (or VM):** agent runs need Docker 23+ (Podman isn't supported). On Linux, if a coding agent drives sax, run Docker inside a [local VM](run/local-vm.md) so the agent never holds host-root Docker access.
+2. **Local Docker (or VM):** agent runs need Docker 23+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
 3. **Remote Docker or Modal:** point `DOCKER_HOST` at a [remote Docker host](run/remote-docker.md) for parallel runs, or use [Modal](run/modal.md) (Go suites) for cloud sandboxes.
 
 ### CI and release cadence
 
-- **Go suites in PR CI:** [`examples/ci/sax.yml`](../examples/ci/README.md) triggers on PRs matching its `paths` filter (`docs/**`, `sax/**`). It runs `validate` offline ($0, fails the PR on suite errors) and `run -changed origin/<base>` under a spend cap, posting the checklist as the job summary. Runtime or cap failures (exit 1) and partly unknown estimates fail the job, while completed agent runs exit `0` and report failures in the summary because individual runs are stochastic.
-- **`vendor.json` today:** run `sax-check -static-only` ($0) and `sax-check` on demand or before releases. Findings never change the exit code: `0` means the report was written, `1` means precheck or a step failed (the report is still written with the reason in `warnings`), `2` means a bad config or flag, and `3` means the estimate exceeded `-max-usd` or a step was refused for cost ([exit codes](check/spend.md#exit-codes)). Pin models and images in `sax/sax.lock` with `sax-check suite -config sax/vendor.json -mode keyed -- pin` ([lock](run/lock.md)) so release-to-release runs stay comparable.
+- **Go suites in PR CI:** [`examples/ci/sax.yml`](../examples/ci/README.md#a-go-suite-saxyml) triggers on PRs matching its `paths` filter (`docs/**`, `sax/**`). It runs `validate` offline ($0, fails the PR on suite errors) and `run -changed origin/<base>` under a spend cap, posting the checklist as the job summary. An estimate over the cap is a warning; a partly unknown estimate, or a run sax couldn't finish (exit 1), fails the job. Completed runs exit `0` and report failures in the summary, because individual runs are stochastic.
+- **`vendor.json` on a schedule:** [`examples/ci/sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check) runs the free `-static-only` probe after deployments and daily, failing the job only on a failing hard blocker (a `jq` gate on `report.json`), and the capped full check weekly (`-max-usd`, never `-yes`), failing only on exit 1. Findings never change sax-check's exit code: `0` means the report was written, `1` means precheck or a step failed (the report is still written with the reason in `warnings`), `2` means a bad config or flag, and `3` means the estimate exceeded `-max-usd` or a step was refused for cost ([exit codes](check/spend.md#exit-codes)). Pin models and images in `sax/sax.lock` with `sax-check suite -config sax/vendor.json -mode keyed -- pin` ([lock](run/lock.md)) so release-to-release runs stay comparable.
 
 ## Humans and coding agents
 
@@ -67,7 +67,7 @@ Stay on `vendor.json` until you need any of these:
 1. **Outcome grading:** keyed `sax-check` checks HTTP status (`api-calls-succeed`), execution friction, and request rules, not whether the agent's final answer or generated artifact is right. A 200 with wrong content passes. Custom `Grade` scripts and `Check` assertions live in a Go suite.
 2. **MCP tool calls or OAuth:** `vendor.json`'s `mcp` field checks only the static handshake and tool metadata. Running agents against an MCP server or testing a fake OAuth flow requires a Go suite.
 3. **Stateful fixtures or multi-turn personas:** custom seed repos with live graders, inboxes, databases, browsers, or simulated user follow-ups (`PersonaReply`).
-4. **PR-scoped CI (`validate` and `run -changed`):** selecting only the cases whose docs or source files changed in a PR ([`examples/ci`](../examples/ci/README.md)).
+4. **PR-scoped CI (`validate` and `run -changed`):** selecting only the cases whose docs or source files changed in a PR ([`sax.yml`](../examples/ci/README.md#a-go-suite-saxyml)). Scheduled checks of a `vendor.json` don't need one ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)).
 5. **Modal sandboxes or custom extensions:** running on [Modal](run/modal.md) or adding custom harnesses, judges, inboxes, or secret backends ([docs/extend](extend/README.md)).
 
 When you hit one of those, follow [docs/author](author/README.md) or [skills/sax-author/SKILL.md](../skills/sax-author/SKILL.md).

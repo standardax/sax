@@ -51,7 +51,7 @@ Four modes, from free to paid. Run any one on its own. The [workflow guide](docs
 | **Probe** | `sax-check -static-only` | Go 1.27+ | $0, seconds | Agent or human runs the free check |
 | **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (default $10 cap), minutes | Human approves the cap; agent summarizes findings |
 | **Fix and prove** | `sax-check suite ... -- fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
-| **Repeat and guard** | Re-run `sax-check`, or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for Go suite) | $0 `validate` on PR; capped paid runs | CI posts the PR checklist; human reviews |
+| **Repeat and guard** | Scheduled `sax-check` ([CI](examples/ci/README.md)), or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | CI posts the report or PR checklist; human reviews |
 
 ## Quick start
 
