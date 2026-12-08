@@ -108,6 +108,7 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 // field or token_type), once case is folded and "_" and "-" are dropped, anywhere in it, values
 // included; or holds a "\u" escape, which could spell one.
 func unreadableNamingToken(body []byte) bool {
+	body = tokenText(body) // the callers' bodies are already; whitespace or a mark before it isn't read past
 	if len(body) == 0 || (body[0] != '{' && body[0] != '[') || jsonDoc(body) != nil {
 		return false
 	}
