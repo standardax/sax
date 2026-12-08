@@ -103,7 +103,9 @@ func TestLostLockStopsTheRun(t *testing.T) {
 	spec = testSpec(t, "ex/kept")
 	spec.Exclusive = []string{"shared-account"}
 	spec.Locks = losingLocker{after: time.Hour}
-	if _, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies}); err != nil {
-		t.Fatalf("a run that kept its lock: %v", err)
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: &fakeSess{}}, nil })
+	res, err = Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil || res.Record.Incomplete != "" {
+		t.Fatalf("a run that kept its lock: %v, incomplete %q", err, res.Record.Incomplete)
 	}
 }
