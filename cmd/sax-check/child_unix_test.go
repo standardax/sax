@@ -242,9 +242,11 @@ func TestAbnormalStepStops(t *testing.T) {
 		{"", 3, 3, false, false, true},
 		{"kill -9 $$", 0, 1, true, false, false},
 		{"", 1, 1, true, false, false},
+		{writeRun("RUNDIR", "r1", `{"schema_version":3,"case":"use/x","agent_usd":0.1}`), 2, 1, true, false, false},
 	} {
 		scratch, runDir := t.TempDir(), t.TempDir()
-		fakeChildDoing(t, scratch, tc.do, tc.code)
+		// An exit 2 after a run folder appeared is a crash, not a refusal.
+		fakeChildDoing(t, scratch, strings.ReplaceAll(tc.do, "RUNDIR", runDir), tc.code)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
 		b := newBuilder(c, modeKeyless)
 		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)

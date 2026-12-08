@@ -614,11 +614,19 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 				b.failed = true
 			}
 		}
+		madeRuns := false // the step left a run folder this invocation hadn't seen
 		for _, r := range rs {
+			madeRuns = madeRuns || !seen[r.Dir]
 			seen[r.Dir] = true
 		}
 		if ctx.Err() == nil {
 			out := stepExit(err, label, left)
+			if out.badConfig && madeRuns {
+				// A refusal makes no run. Exit 2 after runs started is Go's own exit for a crash
+				// (a panic off the main goroutine, a fatal runtime error): what runs in flight
+				// spent is unknown.
+				out = stepOutcome{msg: fmt.Sprintf("%s runs ended abnormally (%v) after runs started: what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
+			}
 			if out.msg != "" {
 				warn(out.msg)
 			}
