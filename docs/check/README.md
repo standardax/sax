@@ -5,12 +5,12 @@ Read this to measure a product (yours, or one you're assessing with its owner's 
 ```bash
 GOBIN="$PWD/.bin" go install ./cmd/sax-check      # from a checkout; github.com/standardax/sax/cmd/sax-check@latest once released
 ./.bin/sax-check -config vendor.json -static-only # free probe (Go 1.27+ only)
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6  # probe, keyless runs, pick
-./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 6  # with credential.secret
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10  # probe, keyless runs, pick
+./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 10  # with credential.secret
 ./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
 ```
 
-For agent runs, build images once (`make -C images proxy-base claude-code codex`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`), and pass `-sax-dir <sax>` when running outside the checkout. On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Proving fixes: [fix](fix.md).
+For agent runs, build images once (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; pass `-harness` for a subset with fewer keys), and pass `-sax-dir <sax>` when running outside the checkout. On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Proving fixes: [fix](fix.md).
 
 ## What it does, in order
 

@@ -115,7 +115,7 @@ make -C images proxy-base claude-code codex agy
 export ANTHROPIC_API_KEY=...   # stays on your machine and in the proxy
 export CODEX_API_KEY=...
 export GEMINI_API_KEY=...
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 9
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10
 ```
 
 `sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live` if `"live": true`), or use `sax-check suite` to prove fixes. Full walkthrough, output files, and exit codes live in [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).

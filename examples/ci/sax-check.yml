@@ -144,7 +144,7 @@ jobs:
         run: |
           set +e
           "$RUNNER_TEMP/bin/sax-check" -config "$VENDOR_JSON" -run-dir "$RUNNER_TEMP/full" \
-            -max-usd "$MAX_USD" -sax-dir "$GITHUB_WORKSPACE/.sax" 2> "$RUNNER_TEMP/check.err"
+            -harness claude-code,codex,agy -max-usd "$MAX_USD" -sax-dir "$GITHUB_WORKSPACE/.sax" 2> "$RUNNER_TEMP/check.err"
           code=$?
           cat "$RUNNER_TEMP/check.err" >&2
           echo "exit=$code" >> "$GITHUB_OUTPUT"
