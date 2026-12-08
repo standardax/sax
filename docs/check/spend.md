@@ -85,4 +85,4 @@ them. Allow the `sax-check` token there, or read the rest as untested.
 
 Ctrl-C (or SIGTERM) stops sax-check after the step in flight: that step's runs get SIGTERM and up to three minutes to
 tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax-check at
-once; the step in flight still finishes its teardown (on Windows, it's killed).
+once; the step in flight still finishes its teardown.

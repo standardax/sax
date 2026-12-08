@@ -13,8 +13,8 @@
 ```
 
 - **Image digests (Modal):** a harness's `image` may carry the registry's digest,
-  `sax/claude-code:2.1.336-r7@sha256:<64 hex>` (read it with `docker buildx imagetools inspect
-  ghcr.io/standardax/sax-claude-code:2.1.336-r7`): the Modal backend then pulls exactly that image, never what the tag
+  `sax/codex:0.173.0-r7@sha256:<64 hex>` (read it with `docker buildx imagetools inspect
+  ghcr.io/standardax/sax-codex:0.173.0-r7`, or from your own registry): the Modal backend then pulls exactly that image, never what the tag
   has moved to. Docker runs the local build of the tag, which has no registry digest, so a lock with digests is for
   Modal (`"sandbox": "modal"`).
 - **Extension points:** `judge` may also hold `"provider"` (omitted for anthropic) and `"escalate": {"provider",

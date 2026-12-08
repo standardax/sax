@@ -25,11 +25,21 @@ and [guarantees](../guarantees.md#on-modal).
    variable's name (`MY_MODAL_TOKEN_ID`), `op://…` or `gcpsm://…`, resolved on the host only. With neither set,
    Modal's own `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` or `~/.modal.toml` is used. The token never enters a sandbox.
 3. **Make the images pullable.** Modal pulls sax's images, built for linux/amd64, from `SAX_MODAL_REGISTRY` (default
-   `ghcr.io/standardax`): `sax/claude-code:2.1.336-r7` becomes `ghcr.io/standardax/sax-claude-code:2.1.336-r7`.
+   `ghcr.io/standardax`): `sax/codex:0.173.0-r7` becomes `ghcr.io/standardax/sax-codex:0.173.0-r7`.
    `make -C images push` builds, scans and pushes every image a run on Modal uses (the harnesses, `proxy-base`,
    `fake-oauth`); `REGISTRY=…` pushes to your own. sax's releases publish the default registry's images, for
    linux/amd64 and linux/arm64, through `.github/workflows/release-images.yml`, which a maintainer starts by hand on
-   a release tag. The packages must be public, or Modal can't pull them. Images
+   a release tag. The packages must be public, or Modal can't pull them. Releases publish `codex`, `opencode`, `pi`,
+   `chat`, `proxy-base` and `fake-oauth` only: Claude Code's, Cursor's and agy's images carry their vendors'
+   proprietary CLIs and aren't published. To run those on Modal, build and push every image to a registry of your
+   own and point sax at it, since one registry serves them all:
+
+   ```
+   make -C images push REGISTRY=ghcr.io/<you>
+   export SAX_MODAL_REGISTRY=ghcr.io/<you>
+   ```
+
+   Images
    that aren't sax's (Mailpit, a service's) are pulled as named. A tag a sax release published is never published
    again with another build; a third party's tag, or one you push yourself, can move. To pull exactly one build,
    pin its registry digest in `sax.lock` ([image digests](lock.md)).
@@ -72,8 +82,10 @@ with `SAX_MODAL_UNRELEASED=1` (drop it once the first release's second commit is
 ## Run
 
 ```
-go run ./cmd/notes run -suite-dir ../../examples/notes -case use/create-note -sandbox modal -n 1 -run-dir runs/modal-first
+go run ./cmd/notes run -suite-dir ../../examples/notes -case use/create-note -sandbox modal -harness codex -n 1 -run-dir runs/modal-first
 ```
+
+`-harness codex` runs on a published image; the default harness, Claude Code, needs your own registry (step 3).
 
 `-sandbox modal`, `sax.SandboxBackend("modal")` or `sax.lock` (`pin -sandbox modal`) chooses it; everything else
 (flags, the run folder, reports) is as on Docker. `pin` itself still reads each harness's version with a local
