@@ -18,8 +18,12 @@ module, here `sax/`, with its command at `sax/cmd/acme`). On each pull request t
    Its actions are pinned by commit SHA. The
    suite's own `sax.Budget` and each case's `Limits` still apply during the runs;
 4. **posts the report** as the job's summary: the checklist (`report -ascii`) with `report -json` under it, and keeps
-   the run folders and `report.json` as an artifact for 14 days (they hold no real values: sax redacts every run
-   folder).
+   `report.json` as an artifact (`sax-report`) for 14 days. The runs' JSON files (`record.json`, `verdict.json`,
+   `judgments.json` and the rest sax writes redacted) are kept too (`sax-runs`), but only when sax exited 0 or 3,
+   every run torn down: a job killed part way, or a sax that failed or crashed, can leave a run with files its
+   teardown would have removed. No snapshot, workspace or proxy file is kept: a file redaction couldn't clean stays
+   in the run folder (only a run storage leaves it out), and the upload would follow an agent's symlink. For whole
+   run folders, store the runs (`-store`, [storage](../../docs/extend/storage.md)).
 
 To use it: copy it to `.github/workflows/sax.yml`; change `paths`, `SUITE_DIR`, `SUITE_CMD`; add each key the suite's
 credentials name as a repository secret (a test account's, never production's) and map it to the variable the
@@ -38,7 +42,8 @@ and no Go suite. It builds `sax-check` from a pinned sax (`SAX_REF`) and runs tw
    (`-max-usd`, never `-yes`). It needs Docker (the runner has it) and the model keys `ANTHROPIC_API_KEY` and
    `CODEX_API_KEY` as repository secrets; keyless runs need no key of yours. It posts the report and fails only when
    sax-check couldn't make it (exit 1, the reason in the report's warnings); exit 3, refused or stopped for cost, is a
-   warning. Delete the job to stay free.
+   warning. It keeps sax-check's report files (`sax-check-full-report`) for 14 days, and the runs' JSON files
+   (`sax-check-full-runs`) only when sax-check exited 0 or 3, as `sax.yml` does. Delete the job to stay free.
 
 To use it: copy it to `.github/workflows/sax-check.yml` and change `VENDOR_JSON`, `SAX_REF` (a release tag or a
 commit) and `GATE_CHECKS`.

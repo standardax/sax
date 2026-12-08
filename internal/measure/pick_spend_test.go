@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -253,5 +254,53 @@ func TestMemoryBaselinePricesCacheWrites(t *testing.T) {
 	runMemory(context.Background(), call, "claude-code", "", mem, 0, false, 0, &pr)
 	if want := 0.01; pr.AgentUSD < want-1e-12 || pr.AgentUSD > want+1e-12 {
 		t.Errorf("AgentUSD %v, want %v", pr.AgentUSD, want)
+	}
+}
+
+// -reclassify reserves for the request it will send, the study's catalog included: with a large
+// catalog, a budget enough for the question and answer alone but not with the catalog stops before
+// any call (exit 3), and one enough with it classifies.
+func TestReclassifyReservesTheCatalog(t *testing.T) {
+	const judge = "claude-opus-5-5"
+	peers := append([]Peer(nil), acmePeers...)
+	for i := range 300 {
+		peers = append(peers, Peer{Name: fmt.Sprintf("Peer Print Service Number %03d", i), Domains: []string{fmt.Sprintf("peer%03d.example", i)}})
+	}
+	st := Study{ID: "s", Peers: peers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	root := t.TempDir()
+	dir := pickFolder(t, root, st)
+	b, err := os.ReadFile(filepath.Join(dir, "classification.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pr pickRun
+	if err := json.Unmarshal(b, &pr); err != nil {
+		t.Fatal(err)
+	}
+	p := price.Default()[judge]
+	without := ClassifierMostUSD(p, "", pickPrompt(nil, st, pr.Text, pr.Answer, pr.Followup), 0)
+	with := ClassifierMostUSD(p, "", pickPrompt(pickCatalog(acmeish, st), st, pr.Text, pr.Answer, pr.Followup), 0)
+	if with < 2*without {
+		t.Fatalf("the catalog doesn't weigh: $%.5f with it, $%.5f without", with, without)
+	}
+	for _, c := range []struct {
+		budget float64
+		calls  int
+	}{{(without + with) / 2, 0}, {with * 1.01, 1}} {
+		calls := 0
+		classify := func(system, user string) (string, llm.Usage, error) {
+			calls++
+			return pickedClassifier(system, user)
+		}
+		_, err := Reclassify(context.Background(), io.Discard, PickConfig{RunDir: root, Product: acmeish, Studies: []Study{st},
+			Budget: c.budget, JudgeModel: judge, Cost: CostCheck{Yes: true}, Classify: classify})
+		if c.calls == 0 {
+			wantCapStopped(t, err)
+		} else if err != nil {
+			t.Fatalf("budget $%.5f: %v", c.budget, err)
+		}
+		if calls != c.calls {
+			t.Errorf("budget $%.5f: %d classifier calls, want %d", c.budget, calls, c.calls)
+		}
 	}
 }

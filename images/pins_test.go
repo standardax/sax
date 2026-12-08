@@ -143,6 +143,13 @@ func TestReleaseWorkflow(t *testing.T) {
 		!strings.Contains(manifest, `[[ "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]]`) {
 		t.Error("the version's tag isn't made from the pushed digests alone")
 	}
+	// Each platform's image is checked built for that platform, read by its digest, before the
+	// version's tag is made from it.
+	cfg := strings.Index(manifest, `docker buildx imagetools inspect --format '{{json .Image}}' "$repo@$image" > "config-$arch.json"`)
+	chk := strings.Index(manifest, `go run ./tools/imageindex config "linux/$arch" < "config-$arch.json"`)
+	if cfg < 0 || chk < cfg || chk > strings.Index(manifest, "imagetools create") {
+		t.Error("an image's platform isn't checked from its configuration before the version's tag is made")
+	}
 	if !strings.Contains(manifest, "go run ./tools/imageindex verify -source \"$SOURCE\" < index.json") ||
 		!strings.Contains(manifest, "go run ./tools/imageindex verify -source \"$SOURCE\" -revision \"$GITHUB_SHA\" -version \"$GITHUB_REF_NAME\" -want \"$want\" < index.json") {
 		t.Error("a published version isn't checked before reuse, or a new one after it's made")

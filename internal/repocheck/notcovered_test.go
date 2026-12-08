@@ -91,6 +91,10 @@ func notCoveredFindings(text string) []string {
 			i = 0
 		}
 		if i < 0 {
+			if strings.Contains(s.body, "**Not covered") {
+				// The block is there but not at a paragraph's start: the pattern above missed it.
+				out = append(out, s.title+": a Not covered block that doesn't start its own paragraph")
+			}
 			continue
 		}
 		gapped = append(gapped, slug(s.title))
@@ -103,9 +107,6 @@ func notCoveredFindings(text string) []string {
 				out = append(out, s.title+": a Not covered sentence names a test that doesn't pin a gap (a promise's test goes in its bullet): "+trim(sentence))
 			}
 		}
-	}
-	if len(gapped) < 8 {
-		out = append(out, "only a few sections with a Not covered block found: is the pattern right?")
 	}
 	if !slices.Equal(linked, gapped) {
 		out = append(out, "the summary's items link "+strings.Join(linked, ", ")+"; the sections with a Not covered block, in order, are "+strings.Join(gapped, ", "))
@@ -126,7 +127,7 @@ func TestNotCoveredFindings(t *testing.T) {
 		return "# G\n\n## Threat model\n\n**Not covered, in one place.** The list.\n\n" + summary + "\n\n**Release bar.**\n\n" + sections
 	}
 	var many, manySummary strings.Builder
-	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+	for _, n := range []string{"a", "b", "c"} {
 		many.WriteString("## " + n + "\n\n- A promise (`TestP`).\n\n**Not covered:** a gap (`TestG` pins it).\n\n")
 		manySummary.WriteString("1. [" + n + "](#" + n + "): a gap.\n")
 	}
@@ -134,8 +135,13 @@ func TestNotCoveredFindings(t *testing.T) {
 	if f := notCoveredFindings(good); len(f) != 0 {
 		t.Fatalf("a good document: %v", f)
 	}
+	// No gaps left anywhere is a good document too: no floor on how many sections have one.
+	if f := notCoveredFindings(doc("", "## a\n\n- A promise (`TestP`).\n")); len(f) != 0 {
+		t.Errorf("a document with no gap left: %v", f)
+	}
 	for name, bad := range map[string]string{
-		"a section missing from the summary": doc(strings.TrimSuffix(manySummary.String(), "1. [h](#h): a gap.\n"), many.String()),
+		"a section missing from the summary": doc(strings.TrimSuffix(manySummary.String(), "1. [c](#c): a gap.\n"), many.String()),
+		"a block the pattern misses":         strings.Replace(good, "\n\n**Not covered:** a gap (`TestG` pins it).\n\n## b", " **Not covered:** a gap (`TestG` pins it).\n\n## b", 1),
 		"a closed gap citing its test":       strings.Replace(good, "a gap (`TestG` pins it)", "a gap. Now closed (`TestG`)", 1),
 		"a gap in a bullet":                  strings.Replace(good, "- A promise (`TestP`).", "- A promise (`TestP`). Not covered: x.", 1),
 		"a bullet after the gaps":            strings.Replace(good, "pins it).\n\n## b", "pins it).\n\n- Late (`TestL`).\n\n## b", 1),

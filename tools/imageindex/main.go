@@ -6,6 +6,9 @@
 //	    prints the digest of the platform's image in what was pushed: the pushed digest itself for
 //	    an image manifest, or, for an index (an image store that adds attestations), its one entry
 //	    for the platform
+//	imageindex config linux/arm64
+//	    checks an image's configuration (docker buildx imagetools inspect --format '{{json .Image}}'
+//	    <repo>@<image digest>) is for the platform: its os, architecture and variant
 //	imageindex verify -source <url> [-revision <sha>] [-version <tag>] [-want linux/amd64=sha256:…,linux/arm64=sha256:…]
 //	    checks an index is one the workflow made: an index (OCI or Docker's list) whose images are
 //	    exactly linux/amd64 and linux/arm64 (attestations aside), annotated with the repository as
@@ -88,7 +91,7 @@ func (u usageError) Error() string { return u.msg }
 
 func run(args []string, stdin io.Reader) (string, error) {
 	if len(args) == 0 {
-		return "", usageError{"usage: imageindex platform <os/arch> <pushed digest> | verify -source <url> [-revision <sha>] [-version <tag>] [-want <platform>=<digest>,...]"}
+		return "", usageError{"usage: imageindex platform <os/arch> <pushed digest> | config <os/arch> | verify -source <url> [-revision <sha>] [-version <tag>] [-want <platform>=<digest>,...]"}
 	}
 	// stdin is read only once the command and its arguments are good.
 	read := func() (document, error) {
@@ -112,6 +115,15 @@ func run(args []string, stdin io.Reader) (string, error) {
 			return "", err
 		}
 		return platformDigest(doc, args[1], args[2])
+	case "config":
+		if len(args) != 2 || !slices.Contains(platforms, args[1]) {
+			return "", usageError{"usage: imageindex config linux/amd64|linux/arm64"}
+		}
+		raw, err := io.ReadAll(stdin)
+		if err != nil {
+			return "", err
+		}
+		return "", checkConfig(raw, args[1])
 	case "verify":
 		fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
@@ -169,9 +181,8 @@ func images(doc document) (map[string]string, error) {
 			return nil, fmt.Errorf("an entry with no platform: %s", d.Digest)
 		}
 		p := d.Platform.OS + "/" + d.Platform.Architecture
-		v := d.Platform.Variant
-		if !slices.Contains(platforms, p) || v != "" && !(p == "linux/arm64" && v == "v8") {
-			return nil, fmt.Errorf("an image for %s%s, not one a release publishes", p, map[bool]string{true: "/" + v}[v != ""])
+		if err := published(p, d.Platform.Variant); err != nil {
+			return nil, err
 		}
 		if d.MediaType != ociManifest && d.MediaType != dockerImage {
 			return nil, fmt.Errorf("the %s entry is a %q, not an image manifest", p, d.MediaType)
@@ -185,6 +196,39 @@ func images(doc document) (map[string]string, error) {
 		out[p] = d.Digest
 	}
 	return out, nil
+}
+
+// published checks the platform p (os/arch) with variant v is one a release publishes: arm64's
+// only variant is v8, amd64 has none.
+func published(p, v string) error {
+	if !slices.Contains(platforms, p) || v != "" && !(p == "linux/arm64" && v == "v8") {
+		return fmt.Errorf("an image for %s%s, not one a release publishes", p, map[bool]string{true: "/" + v}[v != ""])
+	}
+	return nil
+}
+
+// checkConfig checks raw, an image's configuration, is for platform: an object with its os,
+// architecture and variant (none, or v8 for arm64), as the build for that platform makes it.
+func checkConfig(raw []byte, platform string) error {
+	var c *struct {
+		OS           string `json:"os"`
+		Architecture string `json:"architecture"`
+		Variant      string `json:"variant"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil || c == nil {
+		return fmt.Errorf("not an image's configuration: %v", err)
+	}
+	if c.OS == "" || c.Architecture == "" {
+		return fmt.Errorf("the image's configuration names no os or architecture (os %q, architecture %q)", c.OS, c.Architecture)
+	}
+	p := c.OS + "/" + c.Architecture
+	if err := published(p, c.Variant); err != nil {
+		return err
+	}
+	if p != platform {
+		return fmt.Errorf("the image is built for %s, not %s", p, platform)
+	}
+	return nil
 }
 
 // platformDigest is the digest of platform's image in what was pushed as pushed.
