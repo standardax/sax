@@ -18,6 +18,8 @@ import (
 
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/textfmt"
 )
@@ -85,6 +87,20 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	o = base
 	o.judgeModel = "no-such-classifier"
 	failed(o, "pricing classifier", "no-such-classifier")
+	// OpenCode's and Pi's models name their provider; the table prices Anthropic's and OpenAI's
+	// under the model ID alone, as the runs do. Their defaults (anthropic/claude-sonnet-5-5) pass.
+	o = base
+	o.harnesses = []string{"opencode", "pi"}
+	env["OPENAI_API_KEY"] = "z"
+	if g := envPrecheck(context.Background(), c, o); gateFailed(g) {
+		t.Errorf("OpenCode's and Pi's default models failed: %+v", g)
+	}
+	o.models = map[string]string{"opencode": "openai/gpt-6.2-sol"}
+	if g := envPrecheck(context.Background(), c, o); gateFailed(g) {
+		t.Errorf("opencode on openai/gpt-6.2-sol failed: %+v", g)
+	}
+	o.models = map[string]string{"opencode": "anthropic/no-such-model"}
+	failed(o, "pricing opencode", "anthropic/no-such-model")
 	// -judge-model overrides sax.lock's judge model.
 	o = base
 	o.suiteDir = t.TempDir()
@@ -554,5 +570,20 @@ func TestMaxUSDZeroSkipsClassifierPrice(t *testing.T) {
 	o.maxUSD, o.judgeModel = 0, "gpt-6.2-sol"
 	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
 		t.Errorf("-max-usd 0, another provider's model: exit %d, want 2", code)
+	}
+}
+
+// Every agent harness's default model is priced, or the harness reports its own cost: a capped
+// run on the defaults never fails env-precheck for want of a price.
+func TestEveryDefaultModelPriced(t *testing.T) {
+	for _, d := range harness.All() {
+		// Self-priced, or naming no model (Cursor chooses its own: a capped run needs -model).
+		if !d.Agent || d.SelfPriced || harness.PriceModel(d.Name, "") == "" {
+			continue
+		}
+		name := d.PriceName("", price.Default())
+		if _, ok := price.Default()[name]; name == "" || !ok {
+			t.Errorf("%s's default model %q has no price (looked up as %q)", d.Name, harness.PriceModel(d.Name, ""), name)
+		}
 	}
 }

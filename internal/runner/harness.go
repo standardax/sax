@@ -10,7 +10,6 @@ import (
 	_ "github.com/standardax/sax/internal/harness/builtin"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/pattern"
-	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
@@ -54,19 +53,6 @@ func (h *harness) fetches(header map[string][]string) bool {
 		}
 	}
 	return false
-}
-
-// priceName is model as the price table names it before a run, for a harness whose model names
-// its provider: the table's entry for provider/model, else for the model ID alone (Anthropic's and
-// OpenAI's models are priced under their own names, for every harness).
-func (h *harness) priceName(model string, prices map[string]price.Price) string {
-	if h.Providers == nil {
-		return model
-	}
-	if _, ok := prices[model]; ok {
-		return model
-	}
-	return harnessapi.ModelID(model)
 }
 
 // lookupHarness is the registered harness named name (internal/harness/builtin), nil for none.

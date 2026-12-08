@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -300,18 +299,7 @@ func (r *run) refuseUnpriced() error {
 	return nil
 }
 
-// priceModel is the model the run's turns are priced by, as far as it's known before they run:
-// the one asked for, else the harness's default or the one it's known to choose (Codex's).
-func (r *run) priceModel() string {
-	model := r.spec.Model
-	if model == "" {
-		model = r.h.Defaults.Model
-	}
-	if model == "" {
-		model = r.h.PriceModel
-	}
-	if r.h.ToolsOnly {
-		_, model = llm.ProviderOf(model)
-	}
-	return r.h.priceName(model, r.prices)
-}
+// priceModel is the name the run's turns are priced under, as far as it's known before they run
+// (harness.Def.PriceName): the model asked for, else the harness's default or the one it's known
+// to choose (Codex's).
+func (r *run) priceModel() string { return r.h.PriceName(r.spec.Model, r.prices) }

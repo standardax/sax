@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/query"
 )
 
@@ -130,5 +131,36 @@ func TestProviderModelAndKeyChecked(t *testing.T) {
 	}
 	if err := check(Def{Name: "nokey", Providers: map[string]Provider{"p": {}}}); err == nil || !strings.Contains(err.Error(), "no key variable") {
 		t.Errorf("a provider with no key variable: %v", err)
+	}
+}
+
+// PriceName names a run's model as the price table does before the run: provider/model under the
+// model ID when the table has only that, a tools-only harness's model without its provider
+// prefix, and never a model stripped to nothing.
+func TestDefPriceName(t *testing.T) {
+	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2}, "openrouter/qwen/qwen3-coder-next": {Input: 1}}
+	multi := Def{Agent: true, Defaults: Defaults{Model: "anthropic/claude-sonnet-5-5"}, Providers: map[string]Provider{"anthropic": {}, "openrouter": {}}}
+	tools := Def{Agent: true, ToolsOnly: true, Defaults: Defaults{Model: "claude-sonnet-5-5"}}
+	plain := Def{Agent: true, PriceModel: "gpt-6.2-sol"}
+	for _, c := range []struct {
+		d           Def
+		model, want string
+	}{
+		{multi, "", "claude-sonnet-5-5"},                                                             // the default, under its model ID
+		{multi, "anthropic/claude-sonnet-5-5", "claude-sonnet-5-5"},                                  // asked for
+		{multi, "openrouter/qwen/qwen3-coder-next", "openrouter/qwen/qwen3-coder-next"},              // the table has provider/model
+		{multi, "anthropic/no-such-model", "no-such-model"},                                          // unpriced, still named
+		{multi, "no-such-model", "no-such-model"},                                                    // no provider: kept
+		{multi, "anthropic/", "anthropic/"},                                                          // never stripped to nothing
+		{tools, "anthropic:claude-sonnet-5-5", "claude-sonnet-5-5"},                                  // provider prefix dropped
+		{tools, "", "claude-sonnet-5-5"},                                                             // its default
+		{plain, "", "gpt-6.2-sol"},                                                                   // the model it's known to choose
+		{plain, "anthropic/claude-sonnet-5-5", "anthropic/claude-sonnet-5-5"},                        // no providers: as given
+		{Def{Agent: true, SelfPriced: true, Defaults: Defaults{Model: "claude-sonnet-5-5"}}, "", ""}, // reports its own cost
+		{Def{Defaults: Defaults{Model: "claude-sonnet-5-5"}}, "", ""},                                // not an agent
+	} {
+		if got := c.d.PriceName(c.model, prices); got != c.want {
+			t.Errorf("PriceName(%q) = %q, want %q", c.model, got, c.want)
+		}
 	}
 }
