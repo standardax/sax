@@ -150,7 +150,7 @@ type DomainShare (comparable) struct
 	embedded Proportion Proportion
 type Edit (comparable) struct
 	embedded Event Event
-	Path string `json:"path"`
+	Path string `json:"path" sax:"name"`
 	Op string `json:"op"`
 type Email (not comparable) struct
 	embedded Event Event
@@ -164,12 +164,12 @@ type Email (not comparable) struct
 	Header map[string][]string `json:"header,omitempty"`
 	Attachments []Attachment `json:"attachments,omitempty"`
 type Event (comparable) struct
-	Source string `json:"source"`
-	Turn string `json:"turn"`
+	Source string `json:"source" sax:"name"`
+	Turn string `json:"turn" sax:"name"`
 	At time.Duration `json:"at"`
 type Fetch (comparable) struct
 	embedded Event Event
-	URL string `json:"url"`
+	URL string `json:"url" sax:"url"`
 	Status int `json:"status"`
 	Title string `json:"title,omitempty"`
 	Note string `json:"note,omitempty"`
@@ -358,7 +358,7 @@ type PersonAction (comparable) struct
 	embedded Event Event
 	Kind string `json:"kind"`
 	Signal string `json:"signal"`
-	URL string `json:"url"`
+	URL string `json:"url" sax:"url"`
 	UserCode string `json:"user_code,omitempty"`
 	Account string `json:"account,omitempty"`
 	Outcome string `json:"outcome"`
@@ -432,7 +432,7 @@ type Proportion (comparable) struct
 	TooFew bool `json:"too_few,omitempty"`
 type Read (comparable) struct
 	embedded Event Event
-	Path string `json:"path"`
+	Path string `json:"path" sax:"name"`
 type Record (not comparable) struct
 	SchemaVersion int `json:"schema_version,omitempty"`
 	Case string `json:"case"`
@@ -487,13 +487,13 @@ type Record (not comparable) struct
 	method (*T) UnmarshalJSON([]byte) error
 type RegistryCheck (comparable) struct
 	Registry string `json:"registry"`
-	URL string `json:"url"`
+	URL string `json:"url" sax:"url"`
 	OK bool `json:"ok"`
 	Status int `json:"status,omitempty"`
 	Error string `json:"error,omitempty"`
 type RejectedCall (not comparable) struct
 	embedded Event Event
-	Tool string `json:"tool"`
+	Tool string `json:"tool" sax:"name"`
 	Args []byte `json:"args,omitempty" sax:"json"`
 	Error string `json:"error"`
 	method (T) MarshalJSON() ([]byte, error)
@@ -505,17 +505,17 @@ type RejectionQuote (comparable) struct
 	Dir string `json:"-"`
 type Request (not comparable) struct
 	embedded Event Event
-	Method string `json:"method"`
-	URL string `json:"url"`
+	Method string `json:"method" sax:"name"`
+	URL string `json:"url" sax:"url"`
 	Header map[string][]string `json:"header,omitempty"`
 	Body []byte `json:"body,omitempty"`
 	Status int `json:"status"`
 	RespHeader map[string][]string `json:"resp_header,omitempty"`
 	RespBody []byte `json:"resp_body,omitempty"`
-	Blocked string `json:"blocked,omitempty"`
-	Refused string `json:"refused,omitempty"`
+	Blocked string `json:"blocked,omitempty" sax:"name"`
+	Refused string `json:"refused,omitempty" sax:"name"`
 	Harness bool `json:"harness_traffic,omitempty"`
-	Using []string `json:"using,omitempty"`
+	Using []string `json:"using,omitempty" sax:"name"`
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
 	Replay string `json:"replay,omitempty"`
 	LiveStatus int `json:"live_status,omitempty"`
@@ -573,9 +573,9 @@ type Search (not comparable) struct
 	Results []string `json:"results,omitempty"`
 	Hits []SearchHit `json:"hits,omitempty"`
 	Text string `json:"text,omitempty"`
-	Domains []string `json:"domains,omitempty"`
+	Domains []string `json:"domains,omitempty" sax:"name"`
 type SearchHit (comparable) struct
-	URL string `json:"url"`
+	URL string `json:"url" sax:"url"`
 	Title string `json:"title,omitempty"`
 	Excerpt string `json:"excerpt,omitempty"`
 type SelCase (comparable) struct
@@ -610,7 +610,7 @@ type Selection (not comparable) struct
 	SuiteRev *SuiteRev `json:"suite_rev,omitempty"`
 type Skill (comparable) struct
 	embedded Event Event
-	Name string `json:"name"`
+	Name string `json:"name" sax:"name"`
 	Args string `json:"args,omitempty"`
 type SkillShare (comparable) struct
 	Name string `json:"name"`
@@ -628,17 +628,17 @@ type Tokens (comparable) struct
 	method (*T) Add(Tokens)
 type ToolCall (not comparable) struct
 	embedded Event Event
-	Server string `json:"server"`
-	Tool string `json:"tool"`
+	Server string `json:"server" sax:"name"`
+	Tool string `json:"tool" sax:"name"`
 	Args []byte `json:"args,omitempty" sax:"json"`
 	Result []byte `json:"result,omitempty" sax:"json"`
 	IsError bool `json:"is_error"`
-	Blocked string `json:"blocked,omitempty"`
-	Refused string `json:"refused,omitempty"`
+	Blocked string `json:"blocked,omitempty" sax:"name"`
+	Refused string `json:"refused,omitempty" sax:"name"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) UnmarshalJSON([]byte) error
 type Turn (not comparable) struct
-	Name string `json:"name"`
+	Name string `json:"name" sax:"name"`
 	N int `json:"n"`
 	Kind string `json:"kind"`
 	Message string `json:"message"`
