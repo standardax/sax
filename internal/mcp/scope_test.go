@@ -1,0 +1,114 @@
+package mcp
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func parsed(t *testing.T, s string) []Message {
+	t.Helper()
+	msgs, _, ok := Parse([]byte(s))
+	if !ok {
+		t.Fatalf("not parsed: %s", s)
+	}
+	return msgs
+}
+
+func call(id any, tool string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%v,"method":"tools/call","params":{"name":%q}}`, id, tool)
+}
+
+func answer(id any, text string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%v,"result":{"content":[{"type":"text","text":%q}]}}`, id, text)
+}
+
+// recorded is each line's tool and result, in emit order.
+func recorded(lines []Line) string {
+	var out []string
+	for _, l := range lines {
+		out = append(out, fmt.Sprintf("%s=%s", l.Call.Tool, l.Call.Result))
+	}
+	return strings.Join(out, " ")
+}
+
+// Two sessions to one server both using id 1, answered in the other order: each result lands on
+// its own call.
+func TestTrackerPairsPerSession(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	a := Scope{Session: "A", Exchange: 1, Asked: true}
+	b := Scope{Session: "B", Exchange: 2, Asked: true}
+	tr.SentIn(a, parsed(t, call(1, "read")))
+	tr.SentIn(b, parsed(t, call(1, "delete")))
+	tr.ReceivedIn(b, parsed(t, answer(1, "deleted")))
+	tr.ReceivedIn(a, parsed(t, answer(1, "read it")))
+	tr.Close()
+	if got, want := recorded(lines), `delete={"text":"deleted"} read={"text":"read it"}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// One exchange's tools/list answer, id 1, never completes another exchange's tools/call id 1.
+func TestTrackerAnswerStaysInItsExchange(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, call(1, "delete")))
+	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	tr.ReceivedIn(Scope{Exchange: 2, Asked: true}, parsed(t, answer(1, "the tools")))
+	tr.Close()
+	if got, want := recorded(lines), `delete=`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// An id reused across exchanges, the first use answered and the second never: Close emits the
+// second once.
+func TestTrackerReusedIDEmittedOnce(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	for i := range 3 {
+		tr.Sent(parsed(t, call(1, fmt.Sprintf("c%d", i))))
+		if i < 2 {
+			tr.Received(parsed(t, answer(1, "ok")))
+		}
+	}
+	tr.Close()
+	if got, want := recorded(lines), `c0={"text":"ok"} c1={"text":"ok"} c2=`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// A stream that sent no request (a GET, the older SSE transport's) completes the one call pending
+// under its session and id; with two pending under them, it completes neither.
+func TestTrackerStreamAnswers(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	stream := Scope{Exchange: 9}
+	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, call(1, "one")))
+	tr.ReceivedIn(stream, parsed(t, answer(1, "first")))
+	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, call(2, "two")))
+	tr.SentIn(Scope{Exchange: 3, Asked: true}, parsed(t, `{"jsonrpc":"2.0","id":2,"method":"ping"}`))
+	tr.ReceivedIn(stream, parsed(t, `{"jsonrpc":"2.0","id":2,"result":{}}`))
+	tr.Close()
+	if got, want := recorded(lines), `one={"text":"first"} two=`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// A payload using one id twice can't have its answers told apart: its calls under that id are
+// recorded at once, unanswered, and no answer completes them.
+func TestTrackerBatchReusingAnID(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	x := Scope{Exchange: 1, Asked: true}
+	tr.SentIn(x, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "a")+`,`+call(2, "b")+`]`))
+	if got, want := recorded(lines), `a=`; got != want {
+		t.Fatalf("at once: got %s, want %s", got, want)
+	}
+	tr.ReceivedIn(x, parsed(t, `[{"jsonrpc":"2.0","id":1,"result":{}},`+answer(1, "a's")+`,`+answer(2, "b's")+`]`))
+	tr.Close()
+	if got, want := recorded(lines), `a= b={"text":"b's"}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

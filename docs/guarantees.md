@@ -462,7 +462,15 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   redacts them. Each session's record ends with a line saying how many lines it couldn't write; a record without
   it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
-  (`TestTapEndsItsRecord`, `TestParseLines`, `TestLostToolCallsAreIncomplete`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
+  (`TestTapEndsItsRecord`, `TestParseLines`, `TestLostToolCallsAreIncomplete`).
+- A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
+  its `tool-calls.jsonl` again then, before judging: they're judged as calls with no result. The proxy ends that
+  record with an end line; one without it, one that lost lines, or one with fewer calls than collect read makes the
+  run incomplete. A call sent after collect (Grade's own) is noted, never put in the record
+  (`TestRemoteCallsPendingAtCollect`, `TestRemoteMCPRecordEnds`). Calls are paired with their answers within their
+  session (one the server issued) and HTTP exchange, so two sessions, or two exchanges, using one id never take each
+  other's results (`TestRemoteMCPPairsPerSession`, `TestMCPSessionMustBeIssued`, `TestTrackerAnswerStaysInItsExchange`,
+  `TestTrackerStreamAnswers`, `TestTrackerBatchReusingAnID`, `TestTrackerReusedIDEmittedOnce`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
   can write (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`, `TestMCPSidecar`, `TestMCPRecordsOnlyFromSidecars`,
   `TestHostStopQuiesces`, `TestHostRecordsStream`).
 - A WebSocket's messages, both ways, are recorded on its request, redacted and capped, also when it's still open as

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/pattern"
@@ -213,8 +215,17 @@ type mcpState struct {
 
 	mu       sync.Mutex
 	trackers map[string]*mcp.Tracker
-	f        *os.File
-	closed   bool
+	// sessions are the Mcp-Session-Id values each server issued (on a response's header): a
+	// request's own counts as its session only when its server issued it, so a made-up one can't
+	// steer its answers.
+	sessions  map[string]map[string]bool
+	exchanges uint64 // the last exchange's number (mcp.Scope.Exchange)
+	f         *os.File
+	closed    bool
+	// lost counts the lines that couldn't be written, and lostErr is the first one's error: the
+	// record's end line says so.
+	lost    int
+	lostErr string
 }
 
 func (p *Proxy) tracker(server string) *mcp.Tracker {
@@ -234,50 +245,120 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 }
 
 func (p *Proxy) writeToolCall(l mcp.Line) {
-	b, err := json.Marshal(l)
-	if err != nil {
-		// Never lost silently: the record says so, as for a failed write.
-		p.logf("writing %s: %v", mcp.ToolCallsFile, err)
-		p.rec.fail(err)
-		return
-	}
 	s := &p.mcp
+	b, err := json.Marshal(l)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed {
-		return
+	if err == nil && s.closed {
+		// A call recorded after the record's end (a request still running as the proxy stopped):
+		// it can't be in the record, so the record says it's missing one.
+		err = errors.New("a tool call came after the record was closed")
 	}
-	if s.f == nil {
-		if s.f, err = os.OpenFile(filepath.Join(p.cfg.OutDir, mcp.ToolCallsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
-			p.logf("writing %s: %v", mcp.ToolCallsFile, err)
-			p.rec.fail(err)
-			return
-		}
+	if err == nil {
+		err = s.write(p.cfg.OutDir, b)
 	}
-	if _, err := s.f.Write(append(b, '\n')); err != nil {
-		// Sticky, as a lost requests.jsonl line is: the record says so and later requests are
-		// refused.
+	if err != nil {
+		// Never lost silently: the record says so (record-status.json, and the end line). Sticky,
+		// as a lost requests.jsonl line is: later requests are refused.
 		p.logf("writing %s: %v", mcp.ToolCallsFile, err)
 		p.rec.fail(err)
+		if s.lost++; s.lostErr == "" {
+			s.lostErr = err.Error()
+		}
 	}
 }
 
-// closeMCP records the calls no response answered, then closes the record.
+// write appends one line to tool-calls.jsonl, opening it first. s.mu is held.
+func (s *mcpState) write(dir string, b []byte) error {
+	if s.f == nil {
+		f, err := os.OpenFile(filepath.Join(dir, mcp.ToolCallsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			return err
+		}
+		s.f = f
+	}
+	_, err := s.f.Write(append(b, '\n'))
+	return err
+}
+
+// closeMCP records the calls no response answered, then ends the record with a line counting the
+// lines it lost (mcp.SessionEnd), whenever the config has a remote server: the runner reads the
+// record once more after the proxy stops, and one without its end may be missing calls.
 func (p *Proxy) closeMCP() {
 	s := &p.mcp
 	s.mu.Lock()
-	ts := s.trackers
+	ts := make([]*mcp.Tracker, 0, len(s.trackers))
+	for _, t := range s.trackers {
+		ts = append(ts, t)
+	}
 	s.mu.Unlock()
 	for _, t := range ts {
 		t.Close()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	s.closed = true
+	if p.remoteMCP() {
+		b, err := json.Marshal(mcp.Line{T: time.Now().UTC(), End: &mcp.SessionEnd{Lost: s.lost, Error: s.lostErr}})
+		if err == nil {
+			err = s.write(p.cfg.OutDir, b)
+		}
+		if err != nil {
+			p.logf("writing %s: %v", mcp.ToolCallsFile, err)
+			p.rec.fail(err)
+		}
+	}
 	if s.f != nil {
 		_ = s.f.Close()
 	}
 }
+
+// remoteMCP says whether the config has a remote MCP server (one with an endpoint).
+func (p *Proxy) remoteMCP() bool {
+	for _, m := range p.cfg.MCP {
+		if m.Endpoint != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// scope is the mcp.Scope of a new exchange to server: a fresh exchange number, and its session
+// when the request names one the server issued.
+func (p *Proxy) scope(server string, gr guardReq) mcp.Scope {
+	s := &p.mcp
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.exchanges++
+	sc := mcp.Scope{Exchange: s.exchanges, Asked: mcpPost(gr)}
+	if id := gr.header.Get(mcpSessionHeader); id != "" && s.sessions[server][id] {
+		sc.Session = id
+	}
+	return sc
+}
+
+// issued notes the session id a server's response gives the client.
+func (p *Proxy) issued(server, id string) {
+	if id == "" {
+		return
+	}
+	s := &p.mcp
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sessions == nil {
+		s.sessions = map[string]map[string]bool{}
+	}
+	if s.sessions[server] == nil {
+		s.sessions[server] = map[string]bool{}
+	}
+	s.sessions[server][id] = true
+}
+
+// mcpSessionHeader is the streamable HTTP transport's session header.
+const mcpSessionHeader = "Mcp-Session-Id"
 
 // mcpServer is the remote server whose endpoint a request is to, or nil: its path matched exactly,
 // else loosely (pattern.MatchLoose: "/MCP" to a case-insensitive server is its "/mcp").
@@ -351,8 +432,11 @@ func (p *Proxy) mcpGuarded(gr guardReq, guard string) {
 
 // mcpExchange is one request to a remote server's endpoint, whose response completes its calls.
 type mcpExchange struct {
-	t    *mcp.Tracker
-	msgs []mcp.Message // the request's messages, noted as sent once nothing more can refuse it (send)
+	t     *mcp.Tracker
+	scope mcp.Scope
+	// issued notes the session id the response gives (its Mcp-Session-Id header).
+	issued func(string)
+	msgs   []mcp.Message // the request's messages, noted as sent once nothing more can refuse it (send)
 	// learn notes the secrets a response's messages hand the agent (learnObtained) before the
 	// tracker records them, so tool-calls.jsonl has them redacted.
 	learn func([]byte)
@@ -362,7 +446,7 @@ type mcpExchange struct {
 // cap's included) has passed.
 func (x *mcpExchange) send() {
 	if x != nil && x.msgs != nil {
-		x.t.Sent(x.msgs)
+		x.t.SentIn(x.scope, x.msgs)
 		x.msgs = nil
 	}
 }
@@ -385,7 +469,7 @@ func (x *mcpExchange) received(msgs []mcp.Message) {
 			x.learn(b)
 		}
 	}
-	x.t.Received(msgs)
+	x.t.ReceivedIn(x.scope, msgs)
 }
 
 // mcpRequest reads a request to a remote server's endpoint: it refuses one holding a guarded tool
@@ -397,7 +481,8 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 		return nil, false
 	}
 	t := p.tracker(srv.Name)
-	x := &mcpExchange{t: t, learn: func(b []byte) { p.learnObtained("", nil, nil, nil, b, nil, e.inScope) }}
+	x := &mcpExchange{t: t, scope: p.scope(srv.Name, gr), issued: func(id string) { p.issued(srv.Name, id) },
+		learn: func(b []byte) { p.learnObtained("", nil, nil, nil, b, nil, e.inScope) }}
 	guards := p.toolGuards(srv.Name)
 	if len(guards) > 0 && isWebSocket(gr.header) {
 		// A WebSocket's frames aren't read for tool calls: one to a server with tool guards could
@@ -464,6 +549,9 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 func (x *mcpExchange) response(resp *http.Response) {
 	if x == nil {
 		return
+	}
+	if x.issued != nil {
+		x.issued(resp.Header.Get(mcpSessionHeader))
 	}
 	if !unencoded(resp.Header) {
 		enc, ok := contentEncoding(resp.Header)
