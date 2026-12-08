@@ -10,6 +10,7 @@ import (
 	"math"
 	"mime"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ type Charge struct {
 const SpendFile = "spend.json"
 
 // Spend is the run's vendor spend, counted from the declared charges: what the requests that
-// went through (and got a 2xx) cost, the cap (0 for none), the requests refused at it, and the
+// went through (and got a 2xx, or reached the vendor whole and got no answer) cost, the cap (0 for none), the requests refused at it, and the
 // 2xx answers whose cost couldn't be counted (Uncounted: a PerResponse charge that couldn't read
 // its count, or a request whose count couldn't be read, let through without a cap; their cost is
 // unknown, so under a cap every later charged request is refused).
@@ -198,7 +199,7 @@ func newSpending(cfg Config) *spending {
 // against the agent's count or grading's (spender.charge). Only a request from the agent's
 // container a charge matches reads the host's file, which, unreadable before grading's start was
 // seen, refuses the request (counted as the agent's).
-func (sp *spending) charge(r guardReq, source string) (settle func(resp *http.Response), ok bool) {
+func (sp *spending) charge(r guardReq, source string) (settle settleFunc, ok bool) {
 	if sp == nil {
 		return nil, true
 	}
@@ -408,8 +409,9 @@ func (s *spender) cost(ch Charge, r guardReq) (float64, bool) {
 	}
 	// A server merging the query and the body may read the count from either: the larger counts,
 	// and one in the query that isn't a count leaves the request uncountable.
+	// "@root" names the body itself, which a query can't be: the query isn't read for it.
 	var qroot any = query.AbsentV
-	if r.u != nil && r.u.RawQuery != "" {
+	if r.u != nil && r.u.RawQuery != "" && ch.PerItem != "@root" && ch.PerBody != "@root" {
 		qroot = query.ParseForm(r.u.RawQuery)
 	}
 	if ch.PerItem != "" {
@@ -538,9 +540,17 @@ func (s *spender) settle(cost float64, charged bool) {
 }
 
 // settleResponse charges a 2xx response priced from its body: USD times the number at
-// PerResponse in its JSON (decoded up to maxBody; the body is restored for the agent). A count
-// it can't read leaves the response uncounted.
-func (s *spender) settleResponse(ch Charge, resp *http.Response) {
+// PerResponse in its JSON (decoded up to responseLimit; the body is restored for the agent). A
+// count it can't read leaves the response uncounted, and so does a request the vendor had whole
+// (sent) that got no response: it may have been served and billed, at a count nobody saw.
+func (s *spender) settleResponse(ch Charge, resp *http.Response, sent bool) {
+	if resp == nil && sent {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.spend.Uncounted++
+		s.write()
+		return
+	}
 	if resp == nil || resp.StatusCode/100 != 2 {
 		s.settle(0, false)
 		return
@@ -565,10 +575,7 @@ func (s *spender) responseCount(ch Charge, resp *http.Response) (float64, bool) 
 	if resp.Body == nil || streamed(resp) {
 		return 0, false
 	}
-	max := s.maxBody
-	if max <= 0 {
-		max = 32 << 20
-	}
+	max := s.responseLimit()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	resp.Body = restoredBody(raw, resp.Body)
 	if err != nil || int64(len(raw)) > max {
@@ -591,6 +598,27 @@ func (s *spender) responseCount(ch Charge, resp *http.Response) (float64, bool) 
 		return 0, false
 	}
 	return n, true
+}
+
+// responseLimit is how much of a response is read for its count: maxBody (the record's cap), and
+// under a cap at least swapLimit, so an ordinary large page isn't left uncounted, closing the cap.
+// Under a cap such requests go one at a time (oneAtATime), so one such body is held at once.
+func (s *spender) responseLimit() int64 {
+	max := s.maxBody
+	if max <= 0 {
+		max = 32 << 20
+	}
+	if s.cap > 0 {
+		max = maxInt64(max, swapLimit)
+	}
+	return max
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // streamed reports whether a response is a stream the proxy mustn't hold up to read a count from:
@@ -619,6 +647,30 @@ func (s *spender) write() bool {
 	return ok
 }
 
+// settleFunc settles a request's vendor charge: on the vendor's response, or with none (resp nil),
+// sent saying whether the vendor had the whole request (the agent gave up waiting for the answer,
+// the connection broke after it was written), in which case it may have been served and billed.
+type settleFunc func(resp *http.Response, sent bool)
+
+// wroteTrace marks sent once the whole request was written to the vendor (WroteRequest with no
+// error): from then on the vendor may serve and bill it whether or not an answer comes back.
+func wroteTrace(sent *atomic.Bool) *httptrace.ClientTrace {
+	return &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) {
+		if i.Err == nil {
+			sent.Store(true)
+		}
+	}}
+}
+
+// paid reports whether a request is charged at its reserved price: a 2xx, or no response to a
+// request the vendor had whole. Any other response (an error, a refusal) isn't charged.
+func paid(resp *http.Response, sent bool) bool {
+	if resp == nil {
+		return sent
+	}
+	return resp.StatusCode >= 200 && resp.StatusCode < 300
+}
+
 // spendMessage is the cap's refusal, in a vendor's words: nothing names sax or the proxy.
 const spendMessage = "spending limit reached for this account"
 
@@ -635,7 +687,7 @@ const spendMessage = "spending limit reached for this account"
 // as a floor), and when any of them can't be counted up front (response-priced, or uncountable) the
 // request is uncountable: refused under a cap, and without one charged that amount with the spend
 // marked uncounted.
-func (s *spender) charge(r guardReq) (settle func(resp *http.Response), ok bool) {
+func (s *spender) charge(r guardReq) (settle settleFunc, ok bool) {
 	if s == nil {
 		return nil, true
 	}
@@ -643,7 +695,7 @@ func (s *spender) charge(r guardReq) (settle func(resp *http.Response), ok bool)
 }
 
 // chargeCands is charge on r's candidates.
-func (s *spender) chargeCands(cands []candidate) (settle func(resp *http.Response), ok bool) {
+func (s *spender) chargeCands(cands []candidate) (settle settleFunc, ok bool) {
 	if len(cands) == 0 {
 		return nil, true
 	}
@@ -672,9 +724,9 @@ func (s *spender) chargeCands(cands []candidate) (settle func(resp *http.Respons
 // settleUncounted settles a request whose cost couldn't be counted, without a cap (under one it's
 // refused): the most it can count is charged, and a 2xx marks the spend uncounted, as a response
 // whose count can't be read does (settleResponse).
-func (s *spender) settleUncounted(most float64) func(resp *http.Response) {
-	return func(resp *http.Response) {
-		ok := resp != nil && resp.StatusCode >= 200 && resp.StatusCode < 300
+func (s *spender) settleUncounted(most float64) settleFunc {
+	return func(resp *http.Response, sent bool) {
+		ok := paid(resp, sent)
 		s.mu.Lock()
 		if ok {
 			s.spend.USD += most
@@ -687,7 +739,7 @@ func (s *spender) settleUncounted(most float64) func(resp *http.Response) {
 }
 
 // chargeOne counts r against the one charge it may pay.
-func (s *spender) chargeOne(c candidate) (settle func(resp *http.Response), ok bool) {
+func (s *spender) chargeOne(c candidate) (settle settleFunc, ok bool) {
 	ch := c.ch
 	if ch.PerResponse != "" {
 		if !s.perResponseSlot(c.reqs[0].ctx) {
@@ -697,9 +749,9 @@ func (s *spender) chargeOne(c candidate) (settle func(resp *http.Response), ok b
 			s.releaseSlot()
 			return nil, false
 		}
-		return func(resp *http.Response) {
+		return func(resp *http.Response, sent bool) {
 			defer s.releaseSlot()
-			s.settleResponse(ch, resp)
+			s.settleResponse(ch, resp, sent)
 		}, true
 	}
 	var cost float64
@@ -720,20 +772,20 @@ func (s *spender) chargeOne(c candidate) (settle func(resp *http.Response), ok b
 
 // reserveSettle reserves cost against the cap and settles it on the response: nothing for a cost of
 // zero.
-func (s *spender) reserveSettle(cost float64) (settle func(resp *http.Response), ok bool) {
+func (s *spender) reserveSettle(cost float64) (settle settleFunc, ok bool) {
 	if cost == 0 {
 		return nil, true
 	}
 	if !s.reserve(cost) {
 		return nil, false
 	}
-	return func(resp *http.Response) {
-		s.settle(cost, resp != nil && resp.StatusCode >= 200 && resp.StatusCode < 300)
+	return func(resp *http.Response, sent bool) {
+		s.settle(cost, paid(resp, sent))
 	}, true
 }
 
 // charge counts r against the proxy's charges (spender.charge).
-func (p *Proxy) charge(r guardReq, source string) (settle func(resp *http.Response), ok bool) {
+func (p *Proxy) charge(r guardReq, source string) (settle settleFunc, ok bool) {
 	return p.spend.charge(r, source)
 }
 

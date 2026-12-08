@@ -8,10 +8,12 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // SwapTransport is the credential swap outside the proxy, for code on the host (Reset, Grade and
@@ -48,7 +50,12 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if path == "" {
 		path = "/"
 	}
-	var settle func(*http.Response)
+	var settle settleFunc
+	defer func() {
+		if settle != nil {
+			settle(nil, false) // returned before it was sent: nothing charged, its reservation and turn given back
+		}
+	}()
 	if t.Meter != nil {
 		var refused *http.Response
 		var err error
@@ -111,16 +118,23 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			out.Header.Del("Content-Length")
 		}
 	}
+	// Whether the vendor had the whole request: one it had and never answered is charged (settleFunc).
+	var sent atomic.Bool
+	if settle != nil {
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&sent)))
+	}
 	resp, err := base.RoundTrip(out)
 	if err != nil {
 		if settle != nil {
-			settle(nil)
+			settle(nil, sent.Load())
+			settle = nil
 		}
 		var ne net.Error
 		return nil, redactedError{msg: sec.redact(err.Error()), timeout: errors.As(err, &ne) && ne.Timeout()}
 	}
 	if settle != nil {
-		settle(resp)
+		settle(resp, true)
+		settle = nil
 	}
 	resp.Request = req
 	return resp, nil
@@ -135,7 +149,7 @@ func closeBody(req *http.Request) {
 
 // meter prices req against the meter's charges before it's swapped and sent (its body read and
 // put back): how to settle it, or the proxy's 402 when it's refused at the cap.
-func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (func(*http.Response), *http.Response, error) {
+func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (settleFunc, *http.Response, error) {
 	head, rest, err := readHead(req.Body, swapLimit)
 	if err != nil {
 		return nil, nil, err

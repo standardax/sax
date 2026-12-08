@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"net/netip"
 	"net/textproto"
@@ -292,10 +293,11 @@ type entry struct {
 	liveBody   []byte      // a live body a shim replaced, decoded, for learnObtained and the record
 	liveHeader http.Header // that live response's headers, as they came
 
-	settle  func(resp *http.Response) // settles the request's vendor charge, if it has one
-	ws      *wsTap                    // the WebSocket it upgraded to, recording its messages
-	missKey string                    // a cassette miss fetched live, to record (replay.go)
-	preview *urlTarget                // a -pages-url overlay's preview, fetched in place of the origin (replay.go)
+	settle  settleFunc  // settles the request's vendor charge, if it has one
+	sent    atomic.Bool // the vendor had the whole request (wroteTrace), for settling it with no response
+	ws      *wsTap      // the WebSocket it upgraded to, recording its messages
+	missKey string      // a cassette miss fetched live, to record (replay.go)
+	preview *urlTarget  // a -pages-url overlay's preview, fetched in place of the origin (replay.go)
 
 	noCookies   bool // the source's cookies stay out of the record (noCookies)
 	unrecorded  bool // refused because the record is broken: no line is written
@@ -642,6 +644,9 @@ func (p *Proxy) reserveSpend(w http.ResponseWriter, r *http.Request, e *entry) b
 func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	host, u, head, rest, scoped := e.host, e.u, e.head, e.rest, e.scoped
 	out := r.Clone(r.Context())
+	if e.settle != nil {
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&e.sent)))
+	}
 	ou := *u
 	out.URL = &ou
 	out.Host = host
@@ -785,7 +790,7 @@ func (p *Proxy) upstreamHeaders(e *entry, resp *http.Response) error {
 // sees it, so the count is current when it does.
 func (p *Proxy) settleSpend(e *entry, resp *http.Response) {
 	if e.settle != nil {
-		e.settle(resp)
+		e.settle(resp, true)
 		e.settle = nil
 	}
 }
@@ -934,13 +939,16 @@ func (p *Proxy) respondBody(w http.ResponseWriter, e *entry, status int, b []byt
 func (p *Proxy) finish(e *entry) {
 	e.once.Do(func() {
 		if e.settle != nil {
-			// No upstream response came to settle it: the proxy answered itself (an error, never
-			// charged; a recorded page is settled uncharged as it's served, serveStored).
+			// No upstream response came to settle it: the proxy answered itself. An error is never
+			// charged, unless the vendor had the whole request (e.sent) and its answer never came
+			// (the agent gave up, the connection broke, a response the proxy refused before
+			// settling): it may have been served and billed (settleFunc). A recorded page is settled
+			// uncharged as it's served (serveStored).
 			var resp *http.Response
 			if e.status/100 == 2 {
 				resp = &http.Response{StatusCode: e.status, Header: e.respHeader.Clone(), Body: io.NopCloser(bytes.NewReader(e.respBody))}
 			}
-			e.settle(resp)
+			e.settle(resp, resp == nil && e.sent.Load())
 		}
 		rq := &e.line.Request
 		rq.Status = e.status
