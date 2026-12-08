@@ -173,7 +173,7 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 	webs := map[string]*pickWeb{}
 	local := st.Name() == "local"
 	read := map[string]bool{} // the runs read, by folderKey, across every folder given
-	for _, root := range dirs {
+	for _, root := range uniqueFolders(st, dirs) {
 		files, err := st.RunFiles(ctx, root)
 		if err != nil {
 			return nil, nil, nil, err
