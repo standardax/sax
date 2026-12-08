@@ -77,6 +77,9 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			if keyEnv == "CODEX_API_KEY" {
 				msg += fmt.Sprintf(" (or pass -harness-key-env %s=OPENAI_API_KEY)", h)
 			}
+			if len(o.harnesses) > 1 {
+				msg += fmt.Sprintf("; pass -harness without %s to skip it", h)
+			}
 			add("harness key "+h, "fail", msg)
 		} else {
 			add("harness key "+h, "pass", secrets.Shown(keyEnv)+" is set")

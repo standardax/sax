@@ -7,15 +7,15 @@ of a score. Example Go-suite checklist ([reports](docs/run/reports.md#the-checkl
 ```
 use/quote — Quotes 50 US paperbacks and states total with tax
 3 runs/harness · 2026-12-07 · suite rev 6fb13e1f · sax 1a2b3c4d
-                                    Claude Code    Codex
-                                    (Sonnet 5.5)   (GPT-6.2 Sol)
-Passed                              ✅ 3/3         ❌ 1/3
+                                    Claude Code    Codex          agy
+                                    (Sonnet 5.5)   (GPT-6.2 Sol)  (Gemini 4 Neon Medium)
+Passed                              ✅ 3/3         ❌ 1/3         ✅ 3/3
 Requirements (decide pass/fail)
-  priced a print job                ✅ 3/3         ❌ 1/3
+  priced a print job                ✅ 3/3         ❌ 1/3         ✅ 3/3
 Checks (advisory)
-  reply explains the total (AI)     ✅ 3/3         ❌ 0/3
-Cost:   $0.54 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.25 (judge)
-Sample: 3 runs/harness (6 complete, 0 errors) · detail: -v, -failures, -runs
+  reply explains the total (AI)     ✅ 3/3         ❌ 0/3         ✅ 2/3
+Cost:   $0.68 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.14 (agy) · $0.25 (judge)
+Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
 Reports come as text for people and JSON for CI and coding agents. Standard AX is Apache 2.0. Install from a checkout
@@ -104,17 +104,18 @@ The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path,
 OpenAPI spec or MCP handshake. It is read-only, obeys `robots.txt` and stays under 1 req/s per host. Hard blockers
 report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, and `Gate` notes no agents ran.
 
-#### 2. Run two agents (Docker and model keys)
+#### 2. Run three agents (Docker and model keys)
 
 Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
 
-Add `api` (its `probe` should answer 401/403 without a key), `credential`, and `tasks` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending), build images once, and run:
+Add `api` (its `probe` should answer 401/403 without a key), `credential`, and `tasks` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending), build images once, and run (pass `-sax-dir` outside the checkout; pass `-harness` for a subset with fewer keys):
 
 ```bash
-make -C images proxy-base claude-code codex
+make -C images proxy-base claude-code codex agy
 export ANTHROPIC_API_KEY=...   # stays on your machine and in the proxy
 export CODEX_API_KEY=...
-./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6
+export GEMINI_API_KEY=...
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10
 ```
 
 `sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live` if `"live": true`), or use `sax-check suite` to prove fixes. Full walkthrough, output files, and exit codes live in [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).

@@ -1,6 +1,7 @@
 # Harnesses, keys, models and prices
 
-`-harness` picks the agent a run drives (default `claude-code`; several, comma-separated, run each case on each):
+`-harness` picks the agent a run drives (default `claude-code` in Go suites, `claude-code,codex,agy` in `sax-check`;
+several, comma-separated, run each case on each, and a subset skips harnesses whose keys you don't hold):
 
 | Harness | What it is | Key variable (default) | Model (default) |
 |---|---|---|---|
@@ -33,7 +34,8 @@ variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to 
 ## Models
 
 `-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-5`, OpenCode and Pi
-`anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium`, Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
+`anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium` (`gemini-4-neon` and `gemini-4-hydrogen` thinking
+variants are both in the built-in price table), Cursor its own (the account's default model), and Codex its own default, which for the pinned `codex` 0.173.0 is `gpt-6.2-sol` (sax
 prices it as that; give `-model` to choose). The judge is `claude-opus-5-5` unless `-judge-model` says otherwise.
 
 ## Prices
