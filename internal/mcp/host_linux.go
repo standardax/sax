@@ -80,6 +80,10 @@ func userPIDs(uid int) ([]int, error) {
 	return out, nil
 }
 
+// groupGone reports a signal's error that says its process (group) has gone: ESRCH alone. In the
+// sidecar, EPERM means mcp-host can't signal the server (no CAP_KILL): a host fault.
+func groupGone(err error) bool { return errors.Is(err, syscall.ESRCH) }
+
 // gone reports an error reading /proc that says the process or task has gone (only that may
 // be skipped: any other leaves it possibly running).
 func gone(err error) bool {
