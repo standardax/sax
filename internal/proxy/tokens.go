@@ -141,12 +141,15 @@ func nonStringToken(body []byte) bool {
 func heldToken(body []byte, named func(k string) bool) bool {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
-	var doc any
-	if dec.Decode(&doc) != nil {
-		return false
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return true // text after the document (ambiguousTokens refuses it first): never read as none
+	// Every document in the body, not only the first: text after one (ambiguousTokens refuses it
+	// first when it names a token) or JSON lines is read through.
+	var docs []any
+	for {
+		var doc any
+		if dec.Decode(&doc) != nil {
+			break
+		}
+		docs = append(docs, doc)
 	}
 	var holds func(v any) bool
 	holds = func(v any) bool {
@@ -191,7 +194,7 @@ func heldToken(body []byte, named func(k string) bool) bool {
 		}
 		return false
 	}
-	return walk(doc)
+	return slices.ContainsFunc(docs, walk)
 }
 
 // anyTokenName is tokenField's reading of a token field's name, token_type aside.
