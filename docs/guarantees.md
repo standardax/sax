@@ -94,6 +94,10 @@ index, a line a section.
 3. "Not covered" names every known gap, in its section and in the list above.
 4. No strictness refusal fires on ordinary traffic: replaying recorded runs' requests through the current refusal
    rules refuses none of them.
+5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
+   release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
+   (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). Open: that review.
 
 ## Credential isolation: what the agent never sees
 
@@ -370,8 +374,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   every real value in its environment) on whatever daemon the docker CLI reaches, a remote one included, found by
   their labels: one this machine started goes as soon as the process that started it is gone (its owner's lock file
   is free), another machine's once its deadline (time limit, collect and two hours) has passed, one with neither
-  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except on a host without file locks
-  (Windows), where a run carries no owner and one with no time limit goes at 12 hours like another machine's; when
+  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except when
   two sax processes on one machine keep their owners in different state folders (`XDG_STATE_HOME`), each reads the
   other's runs as another machine's, swept at their deadline; and after a laptop slept, a run still inside its time
   limit may be past its deadline label. The

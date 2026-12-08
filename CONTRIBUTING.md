@@ -6,6 +6,7 @@ says, never in a public issue.
 
 ## Set up
 
+- macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
 - Go 1.27 or later. The module (`go.mod`) has no dependencies, and keeps none: the Modal backend's SDK lives in its
   own nested module, `backends/modal`.
 - Docker, for the Docker-tagged tests and real runs. Build the images the tests need with
@@ -27,7 +28,7 @@ go test ./...         # offline: no Docker, no keys, no network
 
 `.github/workflows/ci.yml` runs on every pull request, on main and nightly, in two tiers. The **fast** jobs (the
 `fast` check is the one a merge waits for; about two minutes) run gofmt, `go vet` with and without the docker tag,
-the API golden, actionlint, and `go test -short ./...` in parallel shards. A test may skip under `-short` only for
+the API golden, actionlint, `go test -short ./...` in parallel shards, and `TestNoPrivateNames` with the private list. A test may skip under `-short` only for
 waiting out real time, saying so in its skip; a test `docs/guarantees.md` names never does
 (`TestGuaranteeTestsDontSkipShort`). The **full** jobs run every test under the race detector, govulncheck for
 both modules and the Modal backend's module's tests, and build every image to run the Docker tests (failing if
@@ -69,8 +70,10 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
   Update the docs and [docs/architecture.md](docs/architecture.md) in the same pull request as the behavior they describe.
 - **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
   copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
-  test at it with `SAX_PRIVATE_NAMES=<file>` in its CI; without the variable the test checks home folders only and
-  skips. The list's format is in `internal/repocheck/publishable_test.go`.
+  test at it with `SAX_PRIVATE_NAMES=<file>`; without the variable the test checks home folders only and skips. CI's
+  `fast-names` job writes the list from the `SAX_PRIVATE_NAMES_LIST` secret to a file and runs the test with it; without
+  the secret (a fork's pull request) that step passes with a notice. The list's format is in
+  `internal/repocheck/publishable_test.go`.
 - **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
   reported by `validate`, never silently skipped.
 
@@ -94,8 +97,11 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    `release-guard.yml` checks when the backend's tag is pushed, are in [running on Modal](docs/run/modal.md#releasing).
 2. Push both tags, then start `release-images` by hand on the `vX.Y.Z` tag (Actions, release-images, Run workflow).
    It runs `ci.yml` on the tag's commit first and builds nothing unless that passes; then it builds, scans
-   (`images/secretscan`) and pushes every image in `PUSH_IMAGES` for linux/amd64 and linux/arm64 to
-   `ghcr.io/standardax`. The images' tags are the Makefile's, which moved with their inputs (above), never the
+   (`images/secretscan`) and pushes every image in `PUBLISH_IMAGES` for linux/amd64 and linux/arm64 to
+   `ghcr.io/standardax`: `PUSH_IMAGES` but Claude Code's, Cursor's and agy's, whose CLIs are proprietary and which
+   users build (`make -C images claude-code cursor agy`, or `make -C images push REGISTRY=…` for Modal) until a
+   license review allows publishing them ([release bar](docs/guarantees.md)). A lookup the registry denies stops the
+   release: only not found reads as unpublished. The images' tags are the Makefile's, which moved with their inputs (above), never the
    release's, and each is published once: a tag already in the registry is checked (`tools/imageindex`: both
    platforms, annotated with this repository as its source, which anyone with write access to the package could
    also write: a shape check, not a signature) and reused, never rebuilt, and a new one is made from the

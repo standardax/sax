@@ -1,4 +1,6 @@
-# Publishes sax's images to ghcr.io/standardax/sax-<name>:<tag>, for linux/amd64 and linux/arm64, from a release tag.
+# Publishes sax's images to ghcr.io/standardax/sax-<name>:<tag>, for linux/amd64 and linux/arm64, from a release tag:
+# images/Makefile's PUBLISH_IMAGES, which leaves out the images carrying a proprietary agent CLI (claude-code, agy,
+# cursor) until a license review allows redistributing them. Users build those from images/.
 #
 # Inert until the repository is public: it runs only when a person starts it by hand (workflow_dispatch) on a
 # release tag (vMAJOR.MINOR.PATCH) in the public repository, standardax/sax. Nothing triggers it on a push, a tag
@@ -38,6 +40,8 @@ jobs:
   ci:
     if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ci.yml
+    secrets:
+      SAX_PRIVATE_NAMES_LIST: ${{ secrets.SAX_PRIVATE_NAMES_LIST }}
 
   build:
     needs: ci
@@ -45,8 +49,9 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        # images/Makefile's PUSH_IMAGES (images/pins_test.go keeps the two equal).
-        image: [claude-code, codex, agy, opencode, pi, cursor, chat, proxy-base, fake-oauth]
+        # images/Makefile's PUBLISH_IMAGES (images/pins_test.go keeps the two equal): not claude-code, agy or
+        # cursor, whose agent CLIs are proprietary; users build those (docs/guarantees.md, "Release bar").
+        image: [codex, opencode, pi, chat, proxy-base, fake-oauth]
         platform: [linux/amd64, linux/arm64]
         include:
           - platform: linux/amd64
@@ -73,9 +78,9 @@ jobs:
       - name: Is this version published already?
         id: published
         # Logged in for this step alone (a package not yet public needs it), so no token is on disk while the
-        # image builds. "Absent" is the registry saying not found or unknown, or denied (GHCR answers a package
-        # never pushed with 403): a denial from missing access can't republish anything, since the push needs
-        # write access to the same package. Any other error stops the job.
+        # image builds. "Absent" is only the registry saying not found or unknown: GHCR answers this job's token
+        # with not found for a package never pushed, as for a tag never pushed. A denial (401, 403, DENIED) or
+        # any other error stops the job, so a lookup that failed can never read as absent and republish a tag.
         run: |
           ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -87,7 +92,7 @@ jobs:
           if [ "$code" -eq 0 ]; then
             echo "$ref is published: reused, not built again"
             echo "published=true" >> "$GITHUB_OUTPUT"
-          elif grep -qE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|DENIED|denied:|manifest unknown|name unknown|: not found$|403 Forbidden|\b403\b' inspect.err; then
+          elif grep -qE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|manifest unknown|name unknown|: not found$' inspect.err; then
             echo "published=false" >> "$GITHUB_OUTPUT"
           else
             cat inspect.err >&2
@@ -126,7 +131,7 @@ jobs:
     if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
     strategy:
       matrix:
-        image: [claude-code, codex, agy, opencode, pi, cursor, chat, proxy-base, fake-oauth]
+        image: [codex, opencode, pi, chat, proxy-base, fake-oauth]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -146,7 +151,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Is this version published already?
         id: published
-        # A published version is checked, never written: both platforms, annotated with this repository.
+        # A published version is checked, never written: both platforms, annotated with this repository. Absent
+        # is only not found or unknown, as in the build job; a denial or any other error stops the job.
         run: |
           ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
           set +e
@@ -157,7 +163,7 @@ jobs:
             go run ./tools/imageindex verify -source "$SOURCE" < index.json
             echo "$ref is published and checked: reused"
             echo "published=true" >> "$GITHUB_OUTPUT"
-          elif grep -qE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|DENIED|denied:|manifest unknown|name unknown|: not found$|403 Forbidden|\b403\b' inspect.err; then
+          elif grep -qE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|manifest unknown|name unknown|: not found$' inspect.err; then
             echo "published=false" >> "$GITHUB_OUTPUT"
           else
             cat inspect.err >&2
