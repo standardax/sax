@@ -274,16 +274,17 @@ type pickRun struct {
 
 // builder assembles a report.
 type builder struct {
-	c       *Config
-	rep     *Report
-	keyless bool // every run was keyless (or none ran, in a keyless check)
-	byStage map[string][]Finding
-	source  string // the Source of the rows promote, facts and factRow make: agents, or pick
-	runs    []taskRun
-	nByH    map[string]int
-	tested  map[string]bool // stages some evidence reached
-	refused bool            // a step was refused for cost (exit 3 once the report is written)
-	failed  bool            // a step failed or was interrupted (exit 1 once the report is written)
+	c         *Config
+	rep       *Report
+	keyless   bool // every run was keyless (or none ran, in a keyless check)
+	byStage   map[string][]Finding
+	source    string // the Source of the rows promote, facts and factRow make: agents, or pick
+	runs      []taskRun
+	nByH      map[string]int
+	tested    map[string]bool // stages some evidence reached
+	refused   bool            // a step was refused for cost (exit 3 once the report is written)
+	failed    bool            // a step failed or was interrupted (exit 1 once the report is written)
+	badConfig bool            // a step refused its arguments or configuration (exit 2 once the report is written)
 	// anyKeyless and anyExecuted: some run was keyless; some was keyed or accountless, so it
 	// went past the first call.
 	anyKeyless, anyExecuted bool

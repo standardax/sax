@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -125,5 +126,27 @@ func TestReleasedBuildModule(t *testing.T) {
 	sum = "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	if _, err := buildModule(ctx, t.TempDir(), "", t.TempDir()); err == nil || !strings.Contains(err.Error(), "isn't the one this binary was built from") {
 		t.Fatalf("a different zip was accepted: %v", err)
+	}
+}
+
+// A sax-check built from a checkout isn't a released build, though Go stamps it with a
+// pseudo-version from the checkout's commit: only a build from the module cache has its zip's sum.
+func TestReleasedFrom(t *testing.T) {
+	const sum = "h1:abc="
+	for _, tc := range []struct {
+		name           string
+		bi             *debug.BuildInfo
+		version, wantS string
+	}{
+		{"released", &debug.BuildInfo{Main: debug.Module{Path: saxModule, Version: "v0.1.0", Sum: sum}}, "v0.1.0", sum},
+		{"a checkout's pseudo-version", &debug.BuildInfo{Main: debug.Module{Path: saxModule, Version: "v0.0.0-20261208155628-27b9d6873b7a"}}, "", ""},
+		{"a dirty checkout", &debug.BuildInfo{Main: debug.Module{Path: saxModule, Version: "v0.0.0-20261208155628-27b9d6873b7a+dirty"}}, "", ""},
+		{"devel", &debug.BuildInfo{Main: debug.Module{Path: saxModule, Version: "(devel)"}}, "", ""},
+		{"another module", &debug.BuildInfo{Main: debug.Module{Path: "example.com/other", Version: "v1.0.0", Sum: sum}}, "", ""},
+		{"no build info", nil, "", ""},
+	} {
+		if v, s := releasedFrom(tc.bi); v != tc.version || s != tc.wantS {
+			t.Errorf("%s: %q %q, want %q %q", tc.name, v, s, tc.version, tc.wantS)
+		}
 	}
 }

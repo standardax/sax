@@ -44,7 +44,8 @@ $10.00)`.
   one turn (a pick run's first turn, or its follow-up), and an answer over 24 KB can cost its classifier more than
   was held.
 - A run whose agent, judge or classifier model has no price spent an unknown amount, so no later step starts after
-  it; nor after a step that ended abnormally (killed or crashed), whose runs in flight saved nothing.
+  it; nor after a step that failed (its exit 1: a run that couldn't be made or saved, among others), whose spend may
+  not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing.
 - A step skipped because `-max-usd` is spent, or stopped short by it (a run stopped at its share, a run not started),
   is a warning, and sax-check exits 3. `-max-usd 0` runs nothing paid.
 
@@ -58,12 +59,14 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   text provider or has no default model without `-judge-model`, a `-judge-model` of another provider than the
   classifier's (`-judge-provider`, else `sax.lock`'s judge provider, else Anthropic), a classifier model with no price
   (unless `-max-usd` is 0), `-keyed` without
-  `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`).
+  `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`). Or, the report
+  written, a step that refused its flags, a key or its configuration before running (the step's own exit 2: nothing
+  ran or spent, and the steps after it still run).
 - **3:** the estimate is over `-max-usd` (nothing runs and no report is written), or a step was refused or stopped
   short for cost: what was left of `-max-usd` ran out, with every spend known (the report is written).
-- **1:** anything else, the report still written:
+- **1:** anything else, the report still written (when several codes apply, 1 wins over 2, and 2 over 3):
   - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
-  - a step failed or was interrupted;
+  - a step failed (no later step runs: what it spent may not all be saved) or was interrupted;
   - every run of a step, or of one harness in the pick study, ended incomplete or unclassified, so none has a result (the warning
     gives the first run's reason);
   - the probe couldn't reach the network: every request it sent got no answer (no network, no DNS, a proxy it can't

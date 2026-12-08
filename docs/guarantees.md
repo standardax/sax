@@ -1030,8 +1030,10 @@ envelope ([sax-check](check/README.md)):
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
   nothing paid (`TestMaxUSDZeroRunsNothing`), and a step whose spend can't be read, or is unknown because a model had
-  no price or the step ended abnormally, stops the steps after it (`TestUnreadableSpendStops`,
-  `TestUnpricedSpendStops`, `TestAbnormalStepStops`).
+  no price, the step failed (exit 1: a run may not have been saved) or it ended abnormally (an exit 2 after runs
+  started included), stops the steps after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`,
+  `TestAbnormalStepStops`). A step's own refusal (exit 2, no run made) is sax-check's exit 2, never 3
+  (`TestStepExitCodes`).
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
