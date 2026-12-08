@@ -146,7 +146,8 @@ live inside the agent's sandbox (Modal's);
 `Sidecars` has `Exec(ctx, name, argv, opt)` and `Stop(ctx)`, and optionally `SidecarLogger.Logs(ctx, name)`
 (services' logs); Docker's has it. A `Sidecar` is `{Name, Image, Env, Args, Health, HealthTimeout, Memory, CapAdd,
 User, Files}`: `Name` is its host name on the run's private network (lowercase letters, digits, `-`; not `proxy`),
-`CapAdd` gives back capabilities of `SidecarCaps` only, `User` (numeric `uid` or `uid:gid`) replaces the image's
+`CapAdd` gives back capabilities of `SidecarCaps` only (and `SidecarKill`, `KILL`, to a sidecar whose `User` is `0`: a
+local MCP server's mcp-host, which signals its server's processes; never a service's), `User` (numeric `uid` or `uid:gid`) replaces the image's
 `USER`, and `Files` (`{Host, Path, Mode, UID, GID}`, permission bits only) are host files put in place before its
 command starts. `User` and `Files` need `IsolatedSidecars`.
 The lifecycle, in the runner (`internal/runner/inboxes.go`):

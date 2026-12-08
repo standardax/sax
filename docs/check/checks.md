@@ -124,12 +124,28 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `mcp-oauth-pkce` | probe: the authorization server's RFC 8414 or OpenID metadata | it doesn't list `S256` in `code_challenge_methods_supported` | yes | `AR-ACT-01`, `AR-ACT-03` |
 | `offline_access` | probe: the authorization server's metadata | never: a Fact (refresh tokens, and dynamic client registration or client ID metadata documents) | | |
 | `listing_keyless` | probe: `tools/list` after the handshake, without a credential: statelessly on 2026-07-28 (with `_meta`), otherwise on the handshake's session after `notifications/initialized`; every page by `nextCursor`, at most 10 pages, 4 MiB a page and 8 MiB in all, stopping on a cursor sent again, over 2 KiB or holding control characters; at most 16 MCP requests in a run | never: a Fact (the tools listed, that listing needs sign-in, or why there's no list). A 401 to `tools/list` after a handshake without sign-in reads as sign-in, and the OAuth checks read it | | |
-| `mcp-resulttype` | probe: `server/discover`'s result and each `tools/list` page's, on a server whose `server/discover` lists 2026-07-28 | a result whose `resultType` isn't `"complete"`: the official 2.x client SDKs refuse a 2026-07-28 result without it, and load no tools. Not tested on a server that doesn't answer `server/discover` on 2026-07-28 without sign-in; with `tools/list` behind sign-in, `server/discover`'s alone decides | yes | |
-| `mcp-tool-schema` | probe: the tools listed without sign-in | a tool that isn't an object; has no string `name`; has no `inputSchema`, or one (or an `outputSchema`) that isn't a JSON object with `"type": "object"`, `properties` an object and `required` an array of strings; or a `title`, `description`, `annotations`, `annotations.title` or hint of the wrong JSON type. These are the spec's required fields and types, which clients validate, refusing the list. An explicit `null` on an optional field reads as absent. On a partial list (the page cap, sign-in on a later page) nothing failed is Not settled. | yes | |
+| `mcp-resulttype` | probe: `server/discover`'s result and each `tools/list` page's, on a server whose `server/discover` lists 2026-07-28 | a result whose `resultType` isn't `"complete"`: the official 2.x client SDKs refuse a 2026-07-28 result without it, and load no tools. Not tested on a server that doesn't answer `server/discover` on 2026-07-28 without sign-in; with `tools/list` behind sign-in, `server/discover`'s alone decides, unless a keyed run's `tools/list` pages were asked on 2026-07-28 ([keyed answers](#keyed-tool-lists)) | yes | |
+| `mcp-tool-schema` | probe: the tools listed without sign-in, else a keyed run's ([keyed answers](#keyed-tool-lists)) | a tool that isn't an object; has no string `name`; has no `inputSchema`, or one (or an `outputSchema`) that isn't a JSON object with `"type": "object"`, `properties` an object and `required` an array of strings; or a `title`, `description`, `annotations`, `annotations.title` or hint of the wrong JSON type. These are the spec's required fields and types, which clients validate, refusing the list. An explicit `null` on an optional field reads as absent. On a partial list (the page cap, sign-in on a later page) nothing failed is Not settled. | yes | |
 | `mcp-tool-metadata` | probe: the same tools | never: a Fact (names outside the spec's recommended form, 1 to 128 of `A-Z a-z 0-9 _ - .` (an empty one included), over 64 characters or listed twice; no description or a placeholder; parameters without one; no title; no `readOnlyHint`; not read-only with no `destructiveHint`, which reads as destructive; both hints true). The spec makes the name rules recommendations, so none fails | | |
-| `mcp-tool-list` | probe: the same tools, and the first page listed again | never: a Fact (the tool count, pages, bytes and tokens, about bytes ÷ 4; past 40 tools or 25,000 tokens; the list truncated and why; whether the first page lists again in the same order) | | |
+| `mcp-tool-list` | probe: the same tools, and the first page listed again | never: a Fact (the tool count, pages, bytes and tokens, about bytes ÷ 4; past 40 tools or 25,000 tokens; the list truncated and why; whether the first page lists again in the same order; from a keyed run, only when it listed the first page again) | | |
 | `mcp-tool-catch-all` | probe: the same tools | never: a Fact (a parameter named for code, a script, SQL or a query whose own description says it's run or executed; wording such as "any endpoint" or "arbitrary API request"; or an HTTP method of 3+ verbs beside a URL or path), quoting the tool and what matched | | |
 | `mcp-tool-injection` | probe: the tools' and their parameters' descriptions and titles, nested ones too | never: a Fact, each phrase quoted: overriding instructions ("ignore previous instructions"), hiding from the user ("don't tell the user"), forcing its own use ("always use this tool"), ordering other tools ("before using any other tool"), hidden markup (`<important>`, `<system>`, `<instructions>`) | | |
+
+
+### Keyed tool lists
+
+The probe never sends a credential, so a server that asks for sign-in before `tools/list` leaves the tool checks
+Not tested. With keyed runs in the run folder's `keyed/` (this run's under `-keyed`, or an earlier one's), they're run on a
+keyed run's own `tools/list` answer instead, read from its `record.json`: a POST to `mcp` exactly (scheme, host,
+port, path and query), answered 2xx with the request's id and a `tools` array, its params only a cursor and `_meta` (never a filter). Pages follow `nextCursor` through
+the same run's later requests, within the probe's bounds; a page the run didn't ask for leaves the list partial.
+The first whole list in folder order is used, else the first partial one. Each row starts "from a keyed run's own
+`tools/list` answer" and names the requests (`keyed/…/record.json#requests[i]`), the check's detail too. The
+order check needs the run to have listed the first page twice. `mcp-resulttype` reads the pages only when the
+probe's `server/discover` already confirmed 2026-07-28 and every page was asked as a 2026-07-28 client asks (one
+`MCP-Protocol-Version` header, the same version in `_meta`, no session). With no keyed answer the
+checks stay Not tested, and the reason says no keyed run listed the tools. Records keep bodies up to 1 MiB, so a
+larger answer is cut and isn't read.
 
 ## Run
 
@@ -148,6 +164,8 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `keyed-execution-friction` | run, keyed only: `checks.ExecutionFriction` | the same failing request sent 3+ times, or the same successful write sent twice. A GraphQL error with no data in a 200 is a failure, as a 4xx is; a partial answer is a success. Its Fact counts the vendor 4xx and GraphQL errors before each run's first 2xx call only (a run with no 2xx whose every call ended as the task expects says so); `api-calls-succeed` counts every one. Keyless: Not tested. | |
 | `guards` | run | never: a Fact (the runs in which a config guard blocked each request, counted once per run) | |
 | `refusals` | run | never: a Fact (the runs in which sax itself refused each request, counted once per run, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
+
+A rule hit keeps the rule it matched when the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check saved the rule with the hit report it without its reason until `-rejudge`.
 
 ## Published standards
 

@@ -61,7 +61,8 @@ index, a line a section.
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
-   and Grade's view lacking the calls read after the proxy stops; a candidate file's secret inside an archive; a run folder given
+   and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
+   forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
 4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
@@ -218,7 +219,8 @@ index, a line a section.
   model hosts) is refused, and any other harness host the world reaches is the world's in that run, read like any
   other (`TestHarnessWebSocketUnchanged`).
 - A local MCP server's credential and proxy identity, from the agent: the server runs in a container of its own (the
-  agent's image, `mcp-host` started as root and the server as the image's user with no capabilities), which alone
+  agent's image, `mcp-host` started as root, keeping `KILL` among the few capabilities it gets back, and the server as
+  the image's user with no capabilities), which alone
   holds its placeholder and proxy password, handed over on `mcp-host init`'s stdin, never in the container's
   environment or on disk. The agent's container holds only the server's address, and no process or file of its
   holds either value, on every backend and in a test's stand-in alike (its `relay.json` holds each server's address
@@ -466,7 +468,22 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   redacts them. Each session's record ends with a line saying how many lines it couldn't write; a record without
   it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
-  (`TestTapEndsItsRecord`, `TestParseLines`, `TestLostToolCallsAreIncomplete`).
+  (`TestTapEndsItsRecord`, `TestParseLines`, `TestParseSessionStarted`, `TestLostToolCallsAreIncomplete`).
+- `mcp-host` can end what it started: its sidecar alone gets `KILL` back (only a sidecar run as root may; a service,
+  the browser or the person never does), so a server that ignores SIGTERM, and what it left outside its process
+  group, is killed; a session whose client goes has its server's group killed after a grace. A signal that fails, or
+  a session still running after stop, is a host fault: stop fails, the session's record is ended saying so, and the
+  run is incomplete (`TestSidecarKillOnlyAsRoot`, `TestHostStopFailsOnASessionItCantEnd`,
+  `TestMCPStopFailedIsIncomplete`, `TestMCPSidecarClientGaveUpDocker`, `TestMCPSidecarSlowServerDocker`).
+- A local MCP server that never started fails the run, by name: each session's record says whether the server
+  started (it answered `initialize` or took a `tools/call`) and how the session ended, and a server none of whose
+  sessions started or made a call, each ended saying how, adds a failed, deciding assertion whatever the Check found
+  ("MCP server <name> didn't start before the client gave up (31s)"), shown by `report -failures`; only sessions whose
+  client sent `initialize` count. A session `mcp-host` couldn't end, one it couldn't start when no other session of the
+  server served (else a note), or a request of the server's own the proxy refused or a guard blocked, makes it
+  incomplete instead; a client that closes at once ends its session as closed, never as one `mcp-host` couldn't start
+  (`TestSessionRecordSaysHowItEnded`, `TestTapStartFailedOnlyWhenItCouldntStart`, `TestLocalServerThatNeverStarted`,
+  `TestRecordFailuresFailTheRun`, `TestFailuresShowCodeReasons`).
 - A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
   its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or none. The
   proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
@@ -576,7 +593,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 server's answers on a stream are paired by session and id alone: the older SSE transport's sessions carry no session
 header, so two of its sessions with one id held leave both calls unanswered, and an answer to a request the proxy
 didn't read (a body it can't parse, on a server with no tool guards) can complete a held call with the same id
-(pinned by `TestStreamAnswersPairedByIDAlone`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
+(pinned by `TestStreamAnswersPairedByIDAlone`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
+MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
+a server still starting keeps the run from failing as "didn't start" (a check on the call's result still fails); and
+an agent that opens enough sessions to exhaust the sidecar's processes, before any session served, makes a start
+fail, and the run incomplete. A candidate
 file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
 run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
 and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it
@@ -1085,7 +1106,15 @@ envelope ([sax-check](check/README.md)):
   is never a pass (`TestMCPToolsSignIn`).
 - It never sends a credential: a request can't carry an `Authorization`, `Cookie` or API-key header (the client has
   no field for one), and a URL with credentials in it is refused (`TestEnvelopeRefuses`; every probe test fails on a
-  credential header reaching the fake site, `TestProbeFindsEachDefect`).
+  credential header reaching the fake site, `TestProbeFindsEachDefect`). That holds under `-keyed` too, with the key's
+  secret set: the probe takes nothing from the mode (`TestProbeKeyedSendsNoCredential`). When the probe was asked to
+  sign in before listing an MCP server's tools, the tool checks read a keyed run's own `tools/list` answer from its
+  redacted `record.json` instead, never by sending the key: only an answer to a POST to the configured `mcp` URL
+  exactly (scheme, host, port, path and query), answered 2xx with the request's own id, by a request no guard
+  blocked or sax refused, the harness's own and a fix run's candidate answers aside; each row says it came from a
+  keyed run and names the requests; and `mcp-resulttype` reads its pages only when the probe's own
+  `server/discover` confirmed 2026-07-28, and only for pages asked as a 2026-07-28 client asks (one version header, the same version in `_meta`, no session), never on a version header alone (`TestKeyedToolList`,
+  `TestKeyedToolListIgnores`, `TestKeyedToolListPages`, `TestRPCResult`).
 - It reaches only public addresses over HTTPS on port 443: loopback, private, link-local, CGNAT and other
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,

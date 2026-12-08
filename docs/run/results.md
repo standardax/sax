@@ -95,8 +95,8 @@ neither record.json nor classification.json), `Walk(root)` every committed run f
 inside a run folder counts, and a run that crashed before its record.json, or was killed while its workspace was seeded, is skipped: [storage](../extend/storage.md)), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
 A file that is JSON `null` is an error, not an empty run. Every file of a run folder (record.json, verdict.json,
 selection.json, classification.json, pick.json, fix.json, vendor-spend.json) carries `schema_version`
-(`results.SchemaVersion`, now 3), and is always written in this sax's: one with 2 was written before version 3 and
-reads as it was written; a file without one, or with one below 2, was written by a sax before schema version 2 and
+(`results.SchemaVersion`, now 4), and is always written in this sax's: one with 2 or 3 was written before version 4
+and reads as it was written; a file without one, or with one below 2, was written by a sax before schema version 2 and
 is refused ("written by a sax before schema version 2"), and so is a newer one: an error rather than a misread, and
 sax never writes over one. Version 2: verdict.json's `passed` (the run passed: complete,
 and every deciding assertion passed; left out where a verdict is written without its record) and each assertion's
@@ -112,7 +112,11 @@ and repeats no key (`rec.JSONValue`), else as base64 as before. Version 3: recor
 keep sax's own refusals in `refused` (`ambiguous path`, `vendor spend cap`, `unreadable response`…: `rec.RefusedKinds`)
 and `blocked` a guard's name alone; a record before version 3 wrote those refusals in `blocked`, and reads with them
 moved to `refused` (its requests', tool calls' and Grade commands' requests'), so a reader sees one meaning in every
-version. A reader of version 2 would take a refusal for a request no one stopped. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
+version. A reader of version 2 would take a refusal for a request no one stopped. Version 4: record.json's
+`failures` (`results.Failure`: `what` should have held, `why` it didn't in this run), what sax saw fail the run
+whatever its Check found: a local MCP server that never started. Judging makes each a failed, deciding assertion in
+the group `the run` (its description `what`, its reason `why`, shown by `report -failures`); a record before version
+4 has none. A reader of version 3 would judge such a run on its Check alone. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
 readers (`report`, `-failures`, `judge`, `pick -reclassify`) check the files the same way. `Run.Passed` is a judged, complete run whose deciding assertions passed. The command's exit code says whether runs
 could be made (1 for an error, 2 for a refusal before anything ran, 3 for a spend cap's stop or refusal: [exit codes](README.md#exit-codes)); a
 failed run is a result, read from its folder. `TestRealFilesRoundTrip` reads saved runs' files (redacted) with every field known and writes them back

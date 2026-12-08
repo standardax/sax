@@ -38,7 +38,7 @@ type rpcMsg struct {
 // (each event's data lines joined). Only a response counts: a message with no method, a result
 // or an error, and the same numeric id. Notifications and the server's own requests are skipped.
 func rpcResponse(b []byte, id int) *rpcMsg {
-	try := func(data []byte) *rpcMsg {
+	return rpcFind(b, func(data []byte) *rpcMsg {
 		var m map[string]json.RawMessage
 		if json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
 			return nil
@@ -70,7 +70,12 @@ func rpcResponse(b []byte, id int) *rpcMsg {
 			return msg
 		}
 		return nil
-	}
+	})
+}
+
+// rpcFind is the first message try accepts in a body: the body as one JSON message, or an SSE
+// stream's events (each event's data lines joined).
+func rpcFind(b []byte, try func(data []byte) *rpcMsg) *rpcMsg {
 	if m := try(b); m != nil {
 		return m
 	}
@@ -260,7 +265,7 @@ func (r *run) mcpTools(a mcpAnswer, disc mcpAnswer) (string, []int) {
 		if l.authAt.Status == 401 || l.authAt.Status == 403 || l.authAt.Status == 400 {
 			r.oauth(auth)
 		}
-		return "the handshake completed without sign-in, and tools/list asks for sign-in: the tools list requires sign-in", ev
+		return listingSignInList, ev
 	case l.none != "":
 		return "the handshake completed without sign-in; " + l.none, ev
 	}
@@ -300,7 +305,7 @@ func (r *run) resultType(disc mcpAnswer, l *listedTools) {
 		res.Status, res.Summary = Fail, l.badType+fmt.Sprintf(", not \"complete\": the official 2.x clients refuse a %s result without it, and load no tools", MCPNew)
 		res.Evidence = append(res.Evidence, l.ev...)
 	case l == nil || l.signIn:
-		res.Status, res.Summary = Pass, "server/discover's result says resultType \"complete\"; tools/list asks for sign-in, so only server/discover was read"
+		res.Status, res.Summary = Pass, resultTypeDiscoverOnly
 	case l.pages == 0:
 		res.Status, res.Summary = Pass, "server/discover's result says resultType \"complete\"; tools/list gave no list to read"
 	default:

@@ -41,8 +41,10 @@ type Run struct {
 // passed, and each assertion's id and outcome; one spelling for tokens (input, cached, output…)
 // and dollars (cost_usd…); tool calls' JSON embedded rather than base64. Version 3: record.json's
 // requests and tool calls hold sax's own refusals in refused, and blocked a guard's name alone (a
-// record read in an older version has its refusals moved from blocked).
-const SchemaVersion = 3
+// record read in an older version has its refusals moved from blocked). Version 4: record.json's
+// failures, each a failed deciding assertion whatever Check finds (an older reader would judge
+// the run on its Check alone).
+const SchemaVersion = 4
 
 // MarshalJSON writes r in the current version: schema_version is always this sax's (a file read
 // in an older version is written in this one), and each assertion carries its ID and Outcome.
