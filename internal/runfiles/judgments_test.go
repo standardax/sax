@@ -27,3 +27,31 @@ func TestOldUsageNamesRefused(t *testing.T) {
 		t.Errorf("this version's usage: %+v %v", jf.Usage, err)
 	}
 }
+
+// Cache writes add and subtract like the other kinds, top level and by model; a model whose cache
+// writes alone changed is in Since's result; a zero count is left out of the JSON.
+func TestUsageCacheWrites(t *testing.T) {
+	var u Usage
+	u.Add(Usage{Calls: 1, InputTokens: 100, CacheWriteTokens: 40, ByModel: map[string]Usage{"a/m": {Calls: 1, InputTokens: 100, CacheWriteTokens: 40}}})
+	before := u.Clone()
+	u.Add(Usage{CacheWriteTokens: 5, ByModel: map[string]Usage{"a/m": {CacheWriteTokens: 5}}})
+	if u.CacheWriteTokens != 45 || u.ByModel["a/m"].CacheWriteTokens != 45 {
+		t.Fatalf("added: %+v", u)
+	}
+	d := u.Since(before)
+	if d.CacheWriteTokens != 5 || d.ByModel["a/m"].CacheWriteTokens != 5 {
+		t.Errorf("since: %+v", d)
+	}
+	b, _ := json.Marshal(Usage{Calls: 1, InputTokens: 3})
+	if strings.Contains(string(b), "cache_write") {
+		t.Errorf("zero cache writes written: %s", b)
+	}
+	b, _ = json.Marshal(Usage{Calls: 1, InputTokens: 3, CacheWriteTokens: 2})
+	if !strings.Contains(string(b), `"cache_write":2`) {
+		t.Errorf("cache writes not written: %s", b)
+	}
+	var back Usage
+	if err := json.Unmarshal(b, &back); err != nil || back.CacheWriteTokens != 2 {
+		t.Errorf("read back %+v (%v)", back, err)
+	}
+}

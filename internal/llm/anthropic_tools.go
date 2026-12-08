@@ -184,8 +184,8 @@ func (a *anthropicTools) Chat(ctx context.Context, req ChatRequest) (ChatRespons
 	// Anthropic's input_tokens leaves out cache reads and writes; Tokens.Input includes them.
 	out.Usage = Tokens{Input: u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens, Cached: u.CacheReadInputTokens,
 		CacheWrite: u.CacheCreationInputTokens, Output: u.OutputTokens}
-	// ReportUsage counts for the judge's engine (judgments.json), which prices no cache writes:
-	// the chat harness's calls never carry it; their turn's cost is priced from out.Usage.
-	ReportUsage(ctx, Anthropic, a.model, out.Usage.Input, out.Usage.Cached, out.Usage.Output)
+	// ReportUsage counts for a judge's engine (judgments.json), cache writes included; the chat
+	// harness's calls carry no WithUsage function: their turn's cost is priced from out.Usage.
+	ReportUsage(ctx, Anthropic, a.model, out.Usage)
 	return out, nil
 }

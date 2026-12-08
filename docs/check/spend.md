@@ -17,7 +17,8 @@ checking keys (exits 0 whether the estimate fits `-max-usd` or not; `-json` prin
   price (`-model`, else `sax.lock`'s, else the harness's default), plus a typical classification (one call on a 6 KB
   answer) at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured Claude Code
   pick runs: plain about 20k cached input, 6k fresh and 1k output; search 130k, 19k and 5k; research 90k, 12k and
-  4.5k. A follow-up adds a turn of 45k, 1.5k and 1.4k, and half a classification. At Sonnet 5.5's prices a search run
+  4.5k. A follow-up adds a turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the
+  follow-up. At Sonnet 5.5's prices a search run
   is about $0.11 and a plain one $0.03; at Opus 5.5's, a search run is about $0.20. An agent that writes code spends
   more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run folder's history.
   A model the price table lacks counts at a flat $0.07 an agent run, and the line says so. The cap holds either way.
@@ -33,7 +34,8 @@ $10.00)`.
   Budget. What's left counts this invocation's runs only: runs already in a reused `-run-dir` don't count against it.
 - The pick classifier's spend counts against it before it happens. A pick run starts only when what's left is more
   than its classifier's most (two calls, the second a retry, each the classifier's prompt with the study's catalog
-  and an answer of up to 24 KB, at the classifier's price), and its agent may spend what's left less that. With
+  and an answer of up to 24 KB, and with a follow-up two more with 48 KB for the answer and the follow-up, at the
+  classifier's price), and its agent may spend what's left less that. With
   `-parallel`, the last runs run fewer at once, each with a share of at least twice that where it can, rather than
   stop with money left. A classifier model with no price is refused under a cap (env-precheck refuses it first).
 - A pick run also starts only when its share covers what its agent is expected to spend (the mean of its cell's runs

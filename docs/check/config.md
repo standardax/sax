@@ -136,8 +136,9 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
   works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
   refused: the working folder must not tell the agent which company is measured.
 - `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use
-  (never why it picked); the reply and its spend are kept in the run, the pick stays the answer's, and the estimate
-  counts each run twice (once `-run-dir` holds pick runs, their own cost is the estimate, whether or not they had
+  (never why it picked); the reply and its spend are kept in the run, the pick is classified from the answer alone
+  (the follow-up is classified apart, for the products it compares), and the estimate counts each agent run twice
+  and its classification as two calls (once `-run-dir` holds pick runs, their own cost is the estimate, whether or not they had
   a follow-up).
 - Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
   pick, then the products recommended (a stack's parts too) and those only compared, then, when the runs have
