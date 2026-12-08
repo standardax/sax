@@ -301,8 +301,21 @@ func (r *run) startSnapshot() error {
 		// The proxy's requests up to now are Prepare's and the pre-flight's, not the first turn's.
 		r.prepareEnd = time.Since(r.rec.Started)
 	}
-	if err := r.snapshot(r.ctx, sandbox.AgentWork, filepath.Join(r.runDir, "start"), "start", "start snapshot of /work"); err != nil {
+	start := filepath.Join(r.runDir, "start")
+	if err := r.snapshot(r.ctx, sandbox.AgentWork, start, "start", "start snapshot of /work", nil); err != nil {
 		return err
+	}
+	if !r.spec.KeepDependencies {
+		// The target beside each Cargo.toml the start has is left out, here and in every later copy
+		// of /work, and no other (targetRule).
+		targets, err := cargoTargets(start)
+		if err != nil {
+			return fmt.Errorf("deciding which target folders the snapshots leave out: %w", err)
+		}
+		for _, rel := range pruneDependencies(start, targets) {
+			r.omitted.add("start/" + rel)
+		}
+		r.startTargets = targets
 	}
 	r.rec.StartWorkspace = "start"
 	return nil

@@ -24,11 +24,20 @@ func answer(id any, text string) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%v,"result":{"content":[{"type":"text","text":%q}]}}`, id, text)
 }
 
-// recorded is each line's tool and result, in emit order.
+// recorded is each line's tool and result, in emit order: "(unanswered)" for a call recorded as
+// no JSON-RPC answer ended (an error, Unanswered, with NoResponseResult), and its flags after a
+// result otherwise when it's an error or unanswered.
 func recorded(lines []Line) string {
 	var out []string
 	for _, l := range lines {
-		out = append(out, fmt.Sprintf("%s=%s", l.Call.Tool, l.Call.Result))
+		switch {
+		case unanswered(l):
+			out = append(out, l.Call.Tool+"=(unanswered)")
+		case l.Call.IsError || l.Call.Unanswered:
+			out = append(out, fmt.Sprintf("%s=%s(is_error %v, unanswered %v)", l.Call.Tool, l.Call.Result, l.Call.IsError, l.Call.Unanswered))
+		default:
+			out = append(out, fmt.Sprintf("%s=%s", l.Call.Tool, l.Call.Result))
+		}
 	}
 	return strings.Join(out, " ")
 }
@@ -58,7 +67,7 @@ func TestTrackerAnswerStaysInItsExchange(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	tr.ReceivedIn(Scope{Exchange: 2, Asked: true}, parsed(t, answer(1, "the tools")))
 	tr.Close()
-	if got, want := recorded(lines), `delete=`; got != want {
+	if got, want := recorded(lines), `delete=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -75,7 +84,7 @@ func TestTrackerReusedIDEmittedOnce(t *testing.T) {
 		}
 	}
 	tr.Close()
-	if got, want := recorded(lines), `c0={"text":"ok"} c1={"text":"ok"} c2=`; got != want {
+	if got, want := recorded(lines), `c0={"text":"ok"} c1={"text":"ok"} c2=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -92,7 +101,7 @@ func TestTrackerStreamAnswers(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 3, Asked: true}, parsed(t, `{"jsonrpc":"2.0","id":2,"method":"ping"}`))
 	tr.ReceivedIn(stream, parsed(t, `{"jsonrpc":"2.0","id":2,"result":{}}`))
 	tr.Close()
-	if got, want := recorded(lines), `one={"text":"first"} two=`; got != want {
+	if got, want := recorded(lines), `one={"text":"first"} two=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -104,12 +113,12 @@ func TestTrackerBatchReusingAnID(t *testing.T) {
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
 	x := Scope{Exchange: 1, Asked: true}
 	tr.SentIn(x, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "a")+`,`+call(2, "b")+`]`))
-	if got, want := recorded(lines), `a=`; got != want {
+	if got, want := recorded(lines), `a=(unanswered)`; got != want {
 		t.Fatalf("at once: got %s, want %s", got, want)
 	}
 	tr.ReceivedIn(x, parsed(t, `[{"jsonrpc":"2.0","id":1,"result":{}},`+answer(1, "a's")+`,`+answer(2, "b's")+`]`))
 	tr.Close()
-	if got, want := recorded(lines), `a= b={"text":"b's"}`; got != want {
+	if got, want := recorded(lines), `a=(unanswered) b={"text":"b's"}`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -123,7 +132,7 @@ func TestTrackerBatchReuseBlocksStreamAnswers(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "read")+`]`))
 	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(1, "ok")))
 	tr.Close()
-	if got, want := recorded(lines), `read= delete=`; got != want {
+	if got, want := recorded(lines), `read=(unanswered) delete=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -144,8 +153,9 @@ func TestTrackerDoneDropsPlaceholders(t *testing.T) {
 	}
 }
 
-// Past MaxHeld nothing more is held: a call is recorded at once, and a stream's answers complete
-// nothing, since they can't be told apart from answers to requests not held.
+// Past MaxHeld nothing more is held: a call is recorded at once, unanswered, and a stream's
+// answers complete nothing, since they can't be told apart from answers
+// to requests not held: a call held before then is recorded unanswered.
 func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
@@ -161,20 +171,20 @@ func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	b.WriteString("]")
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, b.String()))
 	tr.SentIn(Scope{Exchange: 3, Asked: true}, parsed(t, call(`"y"`, "over")))
-	if got, want := recorded(lines), `over=`; got != want {
+	if got, want := recorded(lines), `over=(unanswered)`; got != want {
 		t.Fatalf("at once: got %s, want %s", got, want)
 	}
 	tr.ReceivedIn(Scope{Exchange: 4}, parsed(t, answer(`"x"`, "ok")))
 	tr.Close()
-	if got, want := recorded(lines), `over= held=`; got != want {
+	if got, want := recorded(lines), `over=(unanswered) held=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
 
 // Answers on a stream are paired by session and id: two older-SSE-transport sessions (named by
 // their endpoints) with a call each under one id each get their own answer. Not covered, pinned:
-// with no session (an SSE server whose endpoint names none), two calls under one id leave both
-// unanswered, and an answer to a request the proxy didn't read completes a held call with that id.
+// with no session (an SSE server whose endpoint names none), two calls under one id are both
+// recorded as unanswered errors, and an answer to a request the proxy didn't read completes a held call with that id.
 func TestStreamAnswersPairedBySessionAndID(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
@@ -195,7 +205,7 @@ func TestStreamAnswersPairedBySessionAndID(t *testing.T) {
 	// Exchange 5's body wasn't read: its answer, id 2, comes on the stream.
 	tr.ReceivedIn(Scope{Exchange: 6}, parsed(t, answer(2, "not c's")))
 	tr.Close()
-	if got, want := recorded(lines), `c={"text":"not c's"} a= b=`; got != want {
+	if got, want := recorded(lines), `c={"text":"not c's"} a=(unanswered) b=(unanswered)`; got != want {
 		t.Errorf("no session: got %s, want %s", got, want)
 	}
 }

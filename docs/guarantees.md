@@ -61,6 +61,7 @@ index, a line a section.
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
+   answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
@@ -81,7 +82,8 @@ index, a line a section.
 9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
    its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
-   file without `IncludeIgnored()`.
+   file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
+   write `verdict.json` leaves the earlier one.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -417,7 +419,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
   `"passed": false`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
   files couldn't be saved"), never the zero verdict, which would pass (`TestFailedRecordSaveNeverPasses`,
-  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`).
+  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`). `record.json` and `verdict.json` are
+  replaced whole, through a temporary file renamed into place: a save replaces an older file, a read-only one
+  included, and a failed one leaves it untouched, never half-written; `judge -run-dir` then says the older
+  `verdict.json` is left as it was (`TestWriteRedactedJSONReplacesAtomically`, `TestJudgeRunReplacesAReadOnlyVerdict`,
+  `TestJudgeRunFailedWriteSaysVerdictKept`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -491,8 +497,16 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   incomplete instead; a client that closes at once ends its session as closed, never as one `mcp-host` couldn't start
   (`TestSessionRecordSaysHowItEnded`, `TestTapStartFailedOnlyWhenItCouldntStart`, `TestLocalServerThatNeverStarted`,
   `TestRecordFailuresFailTheRun`, `TestFailuresShowCodeReasons`).
+- A tool call whose request ended without a JSON-RPC answer (a local server that exited first; a remote one whose
+  connection dropped, that answered an HTTP error with no JSON-RPC, or that the client gave up waiting on) is recorded
+  as an error, `unanswered`, with the result "no response: the request ended without a JSON-RPC answer", so
+  `ToolCalls().OK()` never counts it and `Errors()` and `Unanswered()` do (`TestTapUnansweredCallIsError`,
+  `TestUnansweredRemoteCallsAreErrors`, `TestTrackerCloseMarksUnanswered`, `TestUnansweredToolCalls`). So is a call
+  whose answer can't be paired (a `tools/call` sent as a notification, one in a payload using its id twice, one past
+  `mcp.MaxHeld`), so a client can't make a call count as OK by sending it unpairable
+  (`TestTrackerUnpairableCallsAreUnanswered`).
 - A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
-  its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or none. The
+  its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or as unanswered errors. The
   proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
   against `record-error.json`), or one with fewer calls than collect read makes the run incomplete. A call sent after
   collect (Grade's own) is noted, never put in the record (`TestRemoteCallsPendingAtCollect`, `TestRemoteMCPRecordEnds`,
@@ -612,8 +626,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
 its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
 sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
-leave both calls unanswered, and an answer to a request the proxy didn't read (a body it can't parse, on a server
-with no tool guards) can complete a held call with the same id (pinned by `TestStreamAnswersPairedBySessionAndID`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
+leave both calls recorded as unanswered errors, and an answer to a request the proxy didn't read (a body it can't
+parse, on a server with no tool guards) can complete a held call with the same id (pinned by
+`TestStreamAnswersPairedBySessionAndID`). A call that was answered, but whose answer the recorder couldn't read (an
+encoding the proxy didn't ask for, a body or event past its cap, a content type other than JSON or an event stream, a
+stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
+is recorded as an unanswered error. A record written before sax recorded unanswered calls has them with no result and
+`is_error` false, and is read as it is: judged again, `OK()` counts them; Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
 MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
 a server still starting keeps the run from failing as "didn't start" (a check on the call's result still fails); and
 an agent that opens enough sessions to exhaust the sidecar's processes, before any session served, makes a start
@@ -786,6 +805,9 @@ pages.
   (`TestExtractRefusesFoldedNames`, `TestExtractRefusesWritesThroughALink`, `TestExtractFoldedLinksAndExistingNames`).
 - The snapshots leave out dependency and cache folders (`node_modules`, `.npm`, `.cache`…) unless the world keeps
   them, and the record lists what was left out (`TestSnapshotsLeaveOutDependencies`, `TestExtractTreeOmitting`).
+  Which `target` folders are left out is decided at the start snapshot of /work, the one beside each `Cargo.toml` it
+  has: a `Cargo.toml` the agent adds or deletes doesn't change what a later copy leaves out, so a Repo's own `target`
+  folder is kept and compared (`TestRustTargetDecidedAtStart`).
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
@@ -1134,9 +1156,11 @@ deciding assertions reads as advising only, so a run that meets that condition p
 under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
 filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
 git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
-same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot,
-so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
-its files read as deleted: `Changed()` still sees that, `Edited()` doesn't. A file over 256 MiB or unreadable counts as
+same content is unchanged. What the agent writes inside a `target` folder left out at the start (beside a
+`Cargo.toml` the start has) is unseen by every file check all run, even once it deletes that `Cargo.toml`
+(`TestRustTargetDecidedAtStart` pins it). A `judge -run-dir` whose new `verdict.json` can't be written at all leaves the
+earlier one, which may say passed: the command fails and says the file is left as it was
+(`TestJudgeRunFailedWriteSaysVerdictKept` pins it). A file over 256 MiB or unreadable counts as
 changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
 
 Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,

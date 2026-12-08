@@ -135,6 +135,10 @@ func singleFilterCases() []charCase {
 		ex("tool_calls.Tool", func(r *Record) Assertion { return r.ToolCalls().Tool("create_job", "update_job").Exists() }),
 		ex("tool_calls.OK", func(r *Record) Assertion { return r.ToolCalls().OK().Exists() }),
 		ex("tool_calls.Errors", func(r *Record) Assertion { return r.ToolCalls().Errors().Exists() }),
+		ex("tool_calls.Unanswered", func(r *Record) Assertion { return r.ToolCalls().Unanswered().Exists() }),
+		ex("tool_calls.Unanswered WithResult", func(r *Record) Assertion {
+			return r.ToolCalls().Tool("create_map").Unanswered().WithResult("text", Contains("no response")).Exists()
+		}),
 		ex("tool_calls.WithArg", func(r *Record) Assertion { return r.ToolCalls().WithArg("job.id", Eq("j1")).Exists() }),
 		ex("tool_calls.WithArg(root)", func(r *Record) Assertion { return r.ToolCalls().WithArg("", Present()).Exists() }),
 		ex("tool_calls.WithResult", func(r *Record) Assertion { return r.ToolCalls().WithResult("ok", Eq(true)).Exists() }),
@@ -300,6 +304,10 @@ func interactionCases() []charCase {
 			return r.Commands().Program("npm", Eq("test")).Exit(Eq(1)).Exists()
 		}),
 		ex("interact.tool OK after Errors", func(r *Record) Assertion { return r.ToolCalls().Errors().OK().Exists() }),
+		ex("interact.tool OK after Unanswered", func(r *Record) Assertion { return r.ToolCalls().Unanswered().OK().Exists() }),
+		ex("fail.tool Unanswered and BlockedBy", func(r *Record) Assertion {
+			return r.ToolCalls().Unanswered().BlockedBy(Guard{name: "no deletes"}).Exists()
+		}),
 		ex("interact.Within+In", func(r *Record) Assertion {
 			return r.Replies().Within(10*time.Second, r.Emails("x").AtFirst()).Text(Contains("got it")).Exists()
 		}),
@@ -420,17 +428,18 @@ func failureCases() []charCase {
 // knownGaps are cases whose synthesized record doesn't satisfy them (or that don't synthesize
 // though they could), today.
 var knownGaps = map[string]string{
-	"requests.WithParam":            "WithParam without a To pattern naming the parameter can't hold",
-	"composite.two quals":           "WithParam without a To pattern naming the parameter can't hold",
-	"composite.Exactly":             "WithParam without a To pattern naming the parameter can't hold",
-	"replies.By(shell)":             "a reply is always made by the harness",
-	"replies.By(mcp)":               "a reply is always made by the harness",
-	"count.replies In MoreThan":     "a turn has one reply",
-	"count.edits MoreThan":          "later edits' paths get a suffix after the extension",
-	"count.edits fixed MoreThan":    "later edits' paths get a suffix",
-	"interact.GraphQL GET":          "GraphQL is synthesized as a POST",
-	"interact.tool OK after Errors": "contradictory filters synthesize a record that doesn't match",
-	"val.In(RespAll)":               "TODO",
+	"requests.WithParam":                "WithParam without a To pattern naming the parameter can't hold",
+	"composite.two quals":               "WithParam without a To pattern naming the parameter can't hold",
+	"composite.Exactly":                 "WithParam without a To pattern naming the parameter can't hold",
+	"replies.By(shell)":                 "a reply is always made by the harness",
+	"replies.By(mcp)":                   "a reply is always made by the harness",
+	"count.replies In MoreThan":         "a turn has one reply",
+	"count.edits MoreThan":              "later edits' paths get a suffix after the extension",
+	"count.edits fixed MoreThan":        "later edits' paths get a suffix",
+	"interact.GraphQL GET":              "GraphQL is synthesized as a POST",
+	"interact.tool OK after Errors":     "contradictory filters synthesize a record that doesn't match",
+	"interact.tool OK after Unanswered": "contradictory filters synthesize a record that doesn't match",
+	"val.In(RespAll)":                   "TODO",
 }
 
 // expectedFailures are the failureCases: each must fail to synthesize.

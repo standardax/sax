@@ -479,8 +479,12 @@ func indexOf(ss []string, s string) int {
 }
 
 func TestAPIModel(t *testing.T) {
-	for in, want := range map[string]string{"gemini-4-neon-medium": "gemini-4-neon", "gemini-4-neon-xhigh": "gemini-4-neon",
-		"gemini-4-neon": "gemini-4-neon", "gemini-3.6-flash": "gemini-3.6-flash", "-low": "-low"} {
+	for in, want := range map[string]string{
+		"gemini-4-hydrogen-medium": "gemini-4-hydrogen", "gemini-4-hydrogen-xhigh": "gemini-4-hydrogen",
+		"gemini-4-hydrogen":    "gemini-4-hydrogen",
+		"gemini-4-neon-medium": "gemini-4-neon", "gemini-4-neon-xhigh": "gemini-4-neon",
+		"gemini-4-neon": "gemini-4-neon", "gemini-3.6-flash": "gemini-3.6-flash", "-low": "-low",
+	} {
 		if got := APIModel(in); got != want {
 			t.Errorf("%s: %s", in, got)
 		}

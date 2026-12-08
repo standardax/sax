@@ -325,3 +325,51 @@ func TestFailedVerdictSaveNeverPasses(t *testing.T) {
 		t.Errorf("the unsaved verdict is returned as saved: %+v", res.Verdict)
 	}
 }
+
+// A save replaces the file whole (a temporary file in the same folder, renamed into place): an
+// older verdict.json that says passed is replaced even when it's read-only, and a symlink is
+// replaced, never written through; no temporary file is left.
+func TestWriteRedactedJSONReplacesAtomically(t *testing.T) {
+	r := secretRun(t)
+	vp := filepath.Join(r.runDir, "verdict.json")
+	if err := os.WriteFile(vp, []byte(`{"passed": true}`), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "elsewhere.json")
+	if err := os.WriteFile(outside, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(r.runDir, "record.json")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.save(r.runDir, verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: false}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verdict.Passed() {
+		t.Error("a failing verdict passes")
+	}
+	b, err := os.ReadFile(vp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v verdict.Run
+	if err := json.Unmarshal(b, &v); err != nil || v.RunPassed == nil || *v.RunPassed {
+		t.Errorf("verdict.json on disk = %s (%v): the older passing one wasn't replaced", b, err)
+	}
+	for _, f := range []string{"verdict.json", "record.json"} {
+		fi, err := os.Lstat(filepath.Join(r.runDir, f))
+		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v, want a regular 0600 file", f, fi.Mode(), err)
+		}
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "{}" {
+		t.Errorf("the save wrote through a symlink: %s", b)
+	}
+	ents, _ := os.ReadDir(r.runDir)
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Errorf("left %s", e.Name())
+		}
+	}
+}

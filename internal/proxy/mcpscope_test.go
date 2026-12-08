@@ -176,7 +176,7 @@ func TestSessionsCapped(t *testing.T) {
 	}
 }
 
-// At shutdown the calls still unanswered are written, then the record's end line.
+// At shutdown the calls still unanswered are written, as unanswered errors, then the record's end line.
 func TestRemoteMCPRecordEnds(t *testing.T) {
 	ep := spec("mcp.vendor.test", "/mcp")
 	accepted := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusAccepted) } // answered elsewhere, never
@@ -190,7 +190,8 @@ func TestRemoteMCPRecordEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	ls, err := mcp.ParseLines(b, true, true)
-	if err != nil || len(ls) != 1 || ls[0].Call.Tool != "wipe" || ls[0].Call.Result != nil {
+	if err != nil || len(ls) != 1 || ls[0].Call.Tool != "wipe" || !ls[0].Call.IsError || !ls[0].Call.Unanswered ||
+		string(ls[0].Call.Result) != `{"text":"`+mcp.NoResponseResult+`"}` {
 		t.Errorf("%v: %s", err, b)
 	}
 }

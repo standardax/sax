@@ -515,8 +515,9 @@ func (b Body) Text() string { return string(b) }
 type ToolCall struct {
 	Server, Tool string
 	Args         Body
-	Result       Body // structured content, or {"text": ...}
-	IsError      bool
+	Result       Body   // structured content, or {"text": ...}
+	IsError      bool   // the server answered with an error result, or never answered (Unanswered)
+	Unanswered   bool   // the request ended without a JSON-RPC answer (dropped, timed out, the server exited)
 	Blocked      string // the tool guard that refused it, or ""
 	Refused      string // why sax itself refused it (no guard did): "vendor spend cap"…, or ""
 	Source       Source
