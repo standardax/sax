@@ -1108,12 +1108,12 @@ func pickLine(pr pickRun) string {
 
 // memoryMaxCost is the most a memory baseline's call of model (the name sent: memoryTarget reads its
 // API) can cost at p: prompt in, a token per byte (no tokenizer makes a token of less than a byte)
-// and 64 for the message's framing, and memoryMaxTokens out with the room its API adds for
-// thinking.
+// and 64 for the message's framing, at p's highest input rate (price.Ceiling), and memoryMaxTokens
+// out with the room its API adds for thinking.
 func memoryMaxCost(p price.Price, harness, model, prompt string) float64 {
 	provider, _ := memoryTarget(harness, model)
 	out := llm.MaxOutputTokens(provider, memoryMaxTokens)
-	return p.Cost(price.Tokens{Input: int64(len(prompt) + 64), Output: int64(out)})
+	return p.Ceiling().Cost(price.Tokens{Input: int64(len(prompt) + 64), Output: int64(out)})
 }
 
 // pickNotes are pick.json's notes on its runs: spend that's unknown and counts as $0 (agents',
@@ -1188,7 +1188,7 @@ func runMemory(ctx context.Context, call MemoryCaller, harness, keyEnv string, m
 	}
 	pr.Answer = ans
 	if mem.priced {
-		pr.AgentUSD = mem.price.Cost(price.Tokens{Input: int64(tok.Input), Cached: int64(tok.Cached), Output: int64(tok.Output)})
+		pr.AgentUSD = mem.price.Cost(price.Tokens{Input: int64(tok.Input), Cached: int64(tok.Cached), CacheWrite: int64(tok.CacheWrite), Output: int64(tok.Output)})
 	} else {
 		pr.Unpriced = true // counted as $0: see docs/author/pick-studies.md
 	}

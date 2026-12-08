@@ -221,3 +221,37 @@ func TestLongAnswerOverTheCapReclassifiedLater(t *testing.T) {
 		t.Errorf("reclassified %+v", pr)
 	}
 }
+
+// A reserve bounds the call whatever the table's input rates: one whose cached input or cache
+// writes cost more than uncached input (a custom table) is reserved at the highest.
+func TestReservesBoundAnyInputRate(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	prompt := pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", "an answer", "")
+	in := int64(len(pickSystem) + len(prompt))
+	out := int64(llm.MaxOutputTokens("", classifierMaxTokens))
+	for _, p := range []price.Price{{Input: 1, CachedInput: 10, CacheWrite: 1, Output: 2}, {Input: 1, CachedInput: 0.1, CacheWrite: 10, Output: 2}} {
+		for _, sent := range []price.Tokens{{Input: in, Cached: in, Output: out}, {Input: in, CacheWrite: in, Output: out}} {
+			if most, cost := ClassifierMostUSD(p, "", prompt, 0), p.Cost(sent); most < 2*cost {
+				t.Errorf("%+v, %+v: classifier reserve $%.5f for two calls of $%.5f", p, sent, most, cost)
+			}
+			mem := price.Tokens{Input: int64(len(prompt)), Output: int64(llm.MaxOutputTokens(llm.Anthropic, memoryMaxTokens))}
+			mem.Cached, mem.CacheWrite = sent.Cached/in*mem.Input, sent.CacheWrite/in*mem.Input
+			if most, cost := memoryMaxCost(p, "claude-code", "claude-x", prompt), p.Cost(mem); most < cost {
+				t.Errorf("%+v, %+v: memory reserve $%.5f for a call of $%.5f", p, mem, most, cost)
+			}
+		}
+	}
+}
+
+// A memory baseline's dollars price its cache writes at the table's write price.
+func TestMemoryBaselinePricesCacheWrites(t *testing.T) {
+	call := func(context.Context, string, string, string, string) (string, llm.Tokens, error) {
+		return "an answer", llm.Tokens{Input: 1000, CacheWrite: 1000}, nil
+	}
+	mem := memoryCall{model: "m", callModel: "m", priced: true, price: price.Price{Input: 1, CachedInput: 1, CacheWrite: 10, Output: 1}}
+	pr := pickRun{}
+	runMemory(context.Background(), call, "claude-code", "", mem, 0, false, 0, &pr)
+	if want := 0.01; pr.AgentUSD < want-1e-12 || pr.AgentUSD > want+1e-12 {
+		t.Errorf("AgentUSD %v, want %v", pr.AgentUSD, want)
+	}
+}

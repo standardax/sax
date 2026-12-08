@@ -1098,6 +1098,9 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
+  The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
+  cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
+  `TestMemoryBaselinePricesCacheWrites`).
   A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
   else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
   `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).

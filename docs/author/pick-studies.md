@@ -162,7 +162,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 - **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
   repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
   a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, 48 KB
-  with a follow-up, at a token per byte and the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
+  with a follow-up, at a token per byte and the classifier's highest input price) before it starts: it starts only when what's left is more than that, and its agent's cap
   is what's left less it; nor unless what's left also covers what its agent is expected to spend (its cell's runs so
   far, else a typical run of its mode at its model's price), or its cell stops (a cell that costs less runs on). A
   study a cap alone stopped short exits 3. Once the answer is in, its classifying is priced from the request as sent:
