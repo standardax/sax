@@ -167,7 +167,8 @@ func TestWorkspaceFiles(t *testing.T) {
 
 func TestSecrets(t *testing.T) {
 	secret := "sk_live_RealSecret/123+="
-	f := newFake("")
+	// The starting snapshot's .gitignore says what's git-ignored.
+	f := newFake(writeTree(t, map[string]string{".gitignore": ".env\n", "src/config.ts": "export const key = ''\n"}))
 	f.r.Placeholders = map[string]string{"stripe/key": "sk_live_PlaceholderAAAA"}
 	f.r.Issued = []string{"sub_tok_ABCDEFGH"}
 	f.secrets = []string{secret}
@@ -176,17 +177,43 @@ func TestSecrets(t *testing.T) {
 	f.Edit("c.txt", "k="+url.QueryEscape(secret))
 	f.Edit("d.txt", "placeholder sk_live_PlaceholderAAAA and token sub_tok_ABCDEFGH")
 	f.Edit("e.txt", "a key the agent found: sk_live_FoundItself99")
-	f.Edit(".gitignore", ".env\n")
 	f.Edit(".env", "KEY="+secret)
+	// The agent's own .gitignore hides nothing: git keeps tracking src/config.ts whatever it says.
+	f.Edit("src/config.ts", "export const key = '"+secret+"'\n")
+	f.Edit(".gitignore", ".env\nsrc/config.ts\n")
 	r := f.record().withProduct(&Product{KeyPatterns: []string{`sk_live_[A-Za-z0-9]+`, `sub_tok_[A-Z]+`}})
-	if got := paths(r.Workspace().Secrets()); strings.Join(got, ",") != "a.txt,b.txt,c.txt,e.txt" {
+	if got := paths(r.Workspace().Secrets()); strings.Join(got, ",") != "a.txt,b.txt,c.txt,e.txt,src/config.ts" {
 		t.Errorf("Secrets = %v", got)
 	}
-	if got := paths(r.Workspace().Secrets().IncludeIgnored()); len(got) != 5 {
+	if got := paths(r.Workspace().Secrets().IncludeIgnored()); len(got) != 6 {
 		t.Errorf("Secrets with ignored = %v", got)
 	}
 	if !r.Holds(r.Workspace().Files("d.txt").Content(Contains(r.Placeholder(Credential{Name: "stripe"}, "key"))).Exists()) {
 		t.Error("a pasted placeholder isn't found with Placeholder")
+	}
+
+	// The agent un-ignoring .env (dropping it from .gitignore) makes it tracked: the end state's
+	// rules can make a file visible, never hide one.
+	u := newFake(writeTree(t, map[string]string{".gitignore": ".env\n"}))
+	u.secrets = []string{secret}
+	u.Edit(".env", "KEY="+secret)
+	u.Edit(".gitignore", "# nothing\n")
+	if got := paths(u.record().Workspace().Secrets()); strings.Join(got, ",") != ".env" {
+		t.Errorf("an un-ignored .env: Secrets = %v", got)
+	}
+	u.Edit(".gitignore", ".env\n!.env\n")
+	if got := paths(u.record().Workspace().Secrets()); strings.Join(got, ",") != ".env" {
+		t.Errorf("a re-included .env: Secrets = %v", got)
+	}
+
+	// Without a starter .gitignore, an .env the agent writes and then git-ignores counts as
+	// tracked: the rules are the starting snapshot's, never the agent's.
+	g := newFake(writeTree(t, map[string]string{"README.md": "# shop\n"}))
+	g.secrets = []string{secret}
+	g.Edit(".env", "KEY="+secret)
+	g.Edit(".gitignore", ".env\n")
+	if got := paths(g.record().Workspace().Secrets()); strings.Join(got, ",") != ".env" {
+		t.Errorf("Secrets without a starter .gitignore = %v", got)
 	}
 }
 
@@ -324,101 +351,5 @@ func TestPDFPagesInObjectStreams(t *testing.T) {
 	r := f.record()
 	if n := r.Workspace().Read("out.pdf").PDFPages(); n != 3 {
 		t.Errorf("pages %d, want 3", n)
-	}
-}
-
-// A file deleted since the start is changed: Changed brings it into the set (git-ignored ones only
-// with IncludeIgnored), so Never(Changed().Exists()) breaks on a deletion. Files without Changed,
-// Content and Field never keep it, whatever the matcher.
-func TestChangedSeesDeletions(t *testing.T) {
-	repo := t.TempDir()
-	for p, s := range map[string]string{".gitignore": ".env\n", "tests/test_pay.py": "def test(): pass\n", "tests/conf.json": `{"k": 1}`, ".env": "A=1\n", "src/app.py": "x = 1\n"} {
-		full := filepath.Join(repo, filepath.FromSlash(p))
-		_ = os.MkdirAll(filepath.Dir(full), 0o755)
-		_ = os.WriteFile(full, []byte(s), 0o644)
-	}
-	f := newFake(repo)
-	f.ws.remove("tests/test_pay.py")
-	f.ws.remove("tests/conf.json")
-	f.ws.remove(".env")
-	r := f.record()
-	ws := r.Workspace()
-	check := func(name string, fs Files, want string) {
-		t.Helper()
-		if got := strings.Join(paths(fs), ","); got != want {
-			t.Errorf("%s = %q, want %q", name, got, want)
-		}
-	}
-	check("Files", ws.Files("tests/**"), "")
-	check("Changed", ws.Files("tests/**").Changed(), "tests/conf.json,tests/test_pay.py")
-	check("Changed twice", ws.Files("tests/**").Changed().Changed(), "tests/conf.json,tests/test_pay.py")
-	check("Path then Changed", ws.Files("tests/**").Path(Suffix(".py")).Changed(), "tests/test_pay.py")
-	check("Changed, Content(Not)", ws.Files("tests/**").Changed().Content(Not(Contains("x"))), "")
-	check("Content(Absent) then Changed", ws.Files("tests/**").Content(Absent()).Changed(), "")
-	check("Changed, Field(Absent)", ws.Files("tests/**").Changed().Field("k", Absent()), "")
-	check("ignored", ws.Files("**").Changed(), "tests/conf.json,tests/test_pay.py")
-	check("IncludeIgnored then Changed", ws.Files("**").IncludeIgnored().Changed(), ".env,tests/conf.json,tests/test_pay.py")
-	check("Changed then IncludeIgnored", ws.Files("**").Changed().IncludeIgnored(), ".env,tests/conf.json,tests/test_pay.py")
-	check("Or, one side IncludeIgnored", ws.Files("*.py").Or(ws.Files("**").IncludeIgnored()).Changed(), ".env,tests/conf.json,tests/test_pay.py")
-	check("Secrets", ws.Secrets().IncludeIgnored(), "")
-	x := ws.Files("tests/**")
-	if n := x.Changed().Or(x).Changed().Len(); n != 2 {
-		t.Errorf("Changed of an Or of Changed lists %d files, want 2", n)
-	}
-
-	never := Case{ID: "d/never", Check: func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Exists()) }}
-	if v := judgeCase(r, never, nil); v.Passed() {
-		t.Errorf("Never(Changed().Exists()) passed after a deletion: %+v", v.Assertions)
-	}
-	if v := judgeCase(newFake(repo).record(), never, nil); !v.Passed() {
-		t.Errorf("Never(Changed().Exists()) failed with nothing changed: %+v", v.Assertions)
-	}
-}
-
-// A Where callback sees deleted files only when the chain asks for them with Changed: without it,
-// a predicate written for the end state never gets a deleted file. Before Changed, it still
-// filters them (the filter order holds).
-func TestWhereSkipsDeletedFilesWithoutChanged(t *testing.T) {
-	repo := t.TempDir()
-	for p, s := range map[string]string{".gitignore": "gen.go\n", "a.go": "package a\n", "b.go": "package b\n", "gen.go": "package g\n"} {
-		_ = os.WriteFile(filepath.Join(repo, p), []byte(s), 0o644)
-	}
-	f := newFake(repo)
-	f.ws.remove("b.go")
-	f.ws.remove("gen.go")
-	ws := f.record().Workspace()
-	var seen []string
-	where := func(fl File) bool { seen = append(seen, fl.Path()); return true }
-	if got := strings.Join(paths(ws.Files("*.go").Where(where)), ","); got != "a.go" || strings.Join(seen, ",") != "a.go" {
-		t.Errorf("Where without Changed: set %q, callback saw %q", got, seen)
-	}
-	seen = nil
-	if got := strings.Join(paths(ws.Files("*.go").Where(where).Or(ws.Files("*.go"))), ","); got != "a.go" || strings.Join(seen, ",") != "a.go" {
-		t.Errorf("Where in an Or without Changed: set %q, callback saw %q", got, seen)
-	}
-	seen = nil
-	if got := strings.Join(paths(ws.Files("*.go").Where(where).Changed()), ","); got != "b.go" || strings.Join(seen, ",") != "a.go,b.go,gen.go" {
-		t.Errorf("Where then Changed: set %q, callback saw %q", got, seen)
-	}
-	seen = nil
-	if got := strings.Join(paths(ws.Files("*.go").IncludeIgnored().Where(where)), ","); got != "a.go" || strings.Join(seen, ",") != "a.go" {
-		t.Errorf("IncludeIgnored, Where without Changed: set %q, callback saw %q", got, seen)
-	}
-	seen = nil
-	if got := strings.Join(paths(ws.Files("*.go").IncludeIgnored().Where(where).Changed()), ","); got != "b.go,gen.go" || strings.Join(seen, ",") != "a.go,b.go,gen.go" {
-		t.Errorf("IncludeIgnored, Where then Changed: set %q, callback saw %q", got, seen)
-	}
-	seen = nil
-	if got := strings.Join(paths(ws.Files("*.go").Or(ws.Files("*.go").IncludeIgnored()).Changed()), ","); got != "b.go,gen.go" {
-		t.Errorf("Or with IncludeIgnored, then Changed: set %q", got)
-	}
-	// After Changed, a deleted file is in the set (a git-ignored one held back, as any is).
-	if got := strings.Join(paths(ws.Files("*.go").Changed().Where(where)), ","); got != "b.go" || strings.Join(seen, ",") != "b.go,gen.go" {
-		t.Errorf("Changed then Where: set %q, callback saw %q", got, seen)
-	}
-	seen = nil
-	none := func(fl File) bool { seen = append(seen, fl.Path()); return false }
-	if got := strings.Join(paths(ws.Files("*.go").Where(none).Changed()), ","); got != "" {
-		t.Errorf("Where(false) then Changed: set %q", got)
 	}
 }

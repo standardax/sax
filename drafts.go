@@ -494,7 +494,8 @@ func (d *replyDraft) finish(s *synth, i int) (*FakeEvent, bool) {
 // ---- files ----
 
 // fileDraft is a file to write: in the workspace or the home directory, at a path matching the
-// glob (or holding a credential, for Secrets).
+// glob (or holding a credential, for Secrets); or, for Deleted, a file of the starting snapshot
+// to delete.
 type fileDraft struct {
 	draftMeta
 	glob       string
@@ -502,10 +503,13 @@ type fileDraft struct {
 	secret     bool
 	except     []string
 	path       string
+	pathM      []Matcher // every Path filter's matcher, which a deleted file's path must match
 	fields     any
 	content    string
 	hasContent bool
 	changed    bool
+	deleted    bool
+	ignored    bool // IncludeIgnored: a git-ignored file counts
 }
 
 func newFileDraft() eventDraft { return &fileDraft{draftMeta: newDraftMeta()} }
@@ -514,8 +518,11 @@ func fileFilt(ph phrase, eval evalFn[File], syn func(s *synth, d *fileDraft) boo
 	return draftFilt(ph, eval, syn)
 }
 
-// finish writes the i-th file the draft describes.
+// finish writes the i-th file the draft describes, or for Deleted deletes it.
 func (d *fileDraft) finish(s *synth, i int) (*FakeEvent, bool) {
+	if d.deleted {
+		return d.delete(s)
+	}
 	ws := s.f.ws
 	if d.home {
 		ws = s.f.home
@@ -561,4 +568,47 @@ func (d *fileDraft) finish(s *synth, i int) (*FakeEvent, bool) {
 	}
 	ws.write(p, content)
 	return nil, true
+}
+
+// delete deletes a file of the starting snapshot the draft describes, one not deleted yet (so a
+// count of n deletes n files), git-ignored only under IncludeIgnored.
+func (d *fileDraft) delete(s *synth) (*FakeEvent, bool) {
+	switch {
+	case d.changed, d.hasContent, d.fields != nil, d.secret:
+		return nil, s.fail("a deleted file isn't changed and has no content: Changed, Content, Field and Secrets never keep one")
+	case d.home:
+		return nil, s.fail("Deleted on the home directory: it has no starting snapshot")
+	}
+	glob := strings.TrimPrefix(d.glob, "./")
+	if s.f.start == nil {
+		return nil, s.fail("Deleted needs a file of the case's Repo matching %s: the case has no Repo", glob)
+	}
+	gi := loadGitignore(s.f.start)
+	rec := s.f.record()
+	var pathM []Matcher
+	for _, m := range d.pathM {
+		pathM = append(pathM, bindM(m, rec))
+	}
+next:
+	for _, p := range s.f.start.list() {
+		if !globMatch(glob, p) || (!d.ignored && gi.ignored(p)) {
+			continue
+		}
+		if _, there := s.f.ws.read(p); !there {
+			continue // deleted already
+		}
+		for _, g := range d.except {
+			if globMatch(g, p) {
+				continue next
+			}
+		}
+		for _, m := range pathM {
+			if m == nil || !m.Match(p) {
+				continue next
+			}
+		}
+		s.f.ws.remove(p)
+		return nil, true
+	}
+	return nil, s.fail("Deleted needs a file of the case's Repo matching %s that the set keeps and isn't deleted yet (git-ignored ones count only under IncludeIgnored)", glob)
 }

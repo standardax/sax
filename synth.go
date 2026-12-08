@@ -154,9 +154,10 @@ func (s *synth) events(spec *setSpec, n int, per time.Duration) bool {
 	return ok
 }
 
-// writeFile and deleteFile change a file of the workspace, or of the home directory.
+// writeFile, deleteFile and restoreFile change a file of the workspace, or of the home directory.
 func (s *synth) writeFile(p, text string, home bool) { s.fsOf(home).write(p, []byte(text)) }
 func (s *synth) deleteFile(p string, home bool)      { s.fsOf(home).remove(p) }
+func (s *synth) restoreFile(p string, home bool)     { s.fsOf(home).restore(p) }
 
 func (s *synth) fsOf(home bool) *memFS {
 	if home {
