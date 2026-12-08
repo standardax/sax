@@ -566,6 +566,7 @@ type Sample (not comparable) struct
 	Undecided bool `json:"undecided,omitempty"`
 	Reason string `json:"reason"`
 	Evidence []string `json:"evidence,omitempty"`
+	Sections []string `json:"sections,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	Model string `json:"model,omitempty"`
 	Confidence *float64 `json:"confidence,omitempty"`
