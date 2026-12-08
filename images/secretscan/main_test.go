@@ -155,7 +155,7 @@ func TestCutSecretsMatchesTheScan(t *testing.T) {
 	}
 }
 
-// Every shape is cut whole from a path: none of a credential's body is printed (N73), and a second
+// Every shape is cut whole from a path: none of a credential's body is printed, and a second
 // credential right after the first is cut too.
 func TestCutSecretsLeavesNoBody(t *testing.T) {
 	body := strings.Repeat("Ab1x", 12)
