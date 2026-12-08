@@ -6,9 +6,11 @@ description: Improve a vendor's surface for coding agents with sax, in a loop - 
 # Improving a product for agents with sax
 
 You drive sax as a tool: sax runs the agents, records them and does the statistics; you diagnose, edit the
-vendor's real files and decide. Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax`; every
-path below is relative to it. Read `docs/improve/README.md` once before you start. Below, `<suite>` is short for
-the suite's command, `go run ./cmd/<suite>`.
+vendor's real files and decide. Locate sax and `<suite>`:
+- **Go suite module:** find sax with `go list -m -f '{{.Dir}}' github.com/standardax/sax`; `<suite>` is `go run ./cmd/<suite>`.
+- **`vendor.json` (no Go suite):** `<sax>` is the local clone of `github.com/standardax/sax`, case IDs are `use/<task-id>`, and `<suite>` is `<sax>/.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> --` (pass `-assert <id>` before `--` to choose the deciding check; see `docs/check/fix.md`). Prefix every run folder below with `sax/` (for example `sax/runs/before`) so runs stay gitignored, and pass only keyed runs to `-history`.
+
+Every doc path below is relative to sax's folder. Read `docs/improve/README.md` once before you start.
 
 ## The loop
 
@@ -70,7 +72,7 @@ runs/after`.
 
 ## Rules
 
-- Never loosen the case, its checks or its limits to make a candidate win, and never edit `suite.go` in the loop.
+- Never loosen the case, its checks or its limits to make a candidate win, and never edit `suite.go` (or `vendor.json`) in the loop.
 - Stay under the cap the person gave you: pass `-max-usd`; a refusal (exit 3) means ask, not `-yes`.
 - Never print a key, and never paste a real value into a file the candidate ships.
 - One cause per candidate: a fix that changes two things can't say which helped.
