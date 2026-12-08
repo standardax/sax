@@ -7,7 +7,7 @@ Pick the skill that matches the user's goal, run the free command first, and ask
 | User intent | Skill | First free step ($0) |
 |---|---|---|
 | Set up `sax`, run a free static check, or run a first keyless, pick, or keyed report | [sax-setup](sax-setup/SKILL.md) | `<sax>/.bin/sax-check -config sax/vendor.json -static-only -run-dir sax/runs/static` |
-| Diagnose failing runs, edit product docs/API/SDK/skill, and prove a fix with `fix` | [sax-fix](sax-fix/SKILL.md) | `<suite> report -failures -json <keyed-run-dir>` (e.g. `sax/runs/first/keyed`; pass the `-mode` that produced the runs) |
+| Diagnose failing runs, edit product docs/API/SDK/skill, and prove a fix with `fix` | [sax-fix](sax-fix/SKILL.md) | `<suite> report -failures -json <keyed-run-dir>` (`<suite>` below; e.g. `sax/runs/first/keyed`, with the `-mode` that produced the runs). No keyed runs yet: start with sax-setup |
 | Write or extend a Go suite (`Grade`, MCP tool calls, OAuth, Modal, PR CI) | [sax-author](sax-author/SKILL.md) | New suite: copy `examples/notes`; existing suite: `go run ./cmd/<suite> validate` |
 
 `sax-fix` works on both `vendor.json` (`sax-check suite`) and Go suites (`./cmd/<suite>`); see [sax-fix](sax-fix/SKILL.md) for `<suite>` setup and run-folder paths.
