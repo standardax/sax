@@ -107,11 +107,11 @@ func TestReleaseWorkflow(t *testing.T) {
 	// package never pushed with not found, to the release job's token; a denial (403, DENIED) means
 	// something else and stops the job, so it can never read as absent and republish a tag.
 	absent := regexp.MustCompile(`elif grep -qE '([^']*)' inspect.err; then\n\s*echo "published=false"`).FindAllStringSubmatch(wf, -1)
-	if len(absent) != 2 {
-		t.Errorf("want each job's not-published pattern, found %d", len(absent))
+	if len(absent) != 2 || strings.Count(wf, "published=false") != 2 {
+		t.Errorf("want each job's not-published pattern, and no other way to read a lookup as not published (%d patterns, %d writes)", len(absent), strings.Count(wf, "published=false"))
 	}
 	for _, m := range absent {
-		if p := strings.ToLower(m[1]); strings.Contains(p, "denied") || strings.Contains(p, "403") || strings.Contains(p, "forbidden") || strings.Contains(p, "401") {
+		if p := strings.ToLower(m[1]); strings.Contains(p, "denied") || strings.Contains(p, "403") || strings.Contains(p, "forbidden") || strings.Contains(p, "401") || strings.Contains(p, "unauthorized") {
 			t.Errorf("a denied lookup reads as not published: %q", m[1])
 		}
 	}
@@ -689,6 +689,29 @@ func TestImageInputsMoveTheTag(t *testing.T) {
 			t.Error("inputs.sum is out of date (a tag moved): go test ./images -run TestImageInputsMoveTheTag -update")
 		} else if err := os.WriteFile("inputs.sum", []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// `make push` never sends an image outside PUBLISH_IMAGES to sax's own registry (the Makefile's default),
+// so a maintainer's push by hand can't publish a proprietary agent CLI; to another registry it goes.
+func TestPushKeepsUnpublishedImagesOffSaxRegistry(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"-n", "push-claude-code"}, false},
+		{[]string{"-n", "push-cursor", "REGISTRY=ghcr.io/standardax/"}, false},
+		{[]string{"-n", "push"}, false},
+		{[]string{"-n", "push-claude-code", "REGISTRY=ghcr.io/example"}, true},
+		{[]string{"-n", "push-codex"}, true},
+	} {
+		out, err := makeCmd(t, c.args...).CombinedOutput()
+		if (err == nil) != c.ok {
+			t.Errorf("make %q: err %v, want ok=%v:\n%s", c.args, err, c.ok, out)
+		}
+		if !c.ok && !strings.Contains(string(out), "isn't published to ghcr.io/standardax") {
+			t.Errorf("make %q: no refusal:\n%s", c.args, out)
 		}
 	}
 }

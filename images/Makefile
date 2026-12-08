@@ -239,15 +239,21 @@ TAG_fake-oauth = fake-oauth:$(FAKE_OAUTH_TAG)
 push: $(addprefix push-,$(PUSH_IMAGES))
 
 # scan-<image> makes no file: make mustn't treat it as an intermediate one to remove.
-.PRECIOUS: scan-%
+.PRECIOUS: scan-% push-allowed-%
 
 # tag-<image> prints the image's name and tag after its prefix (the release workflow reads it).
 tag-%:
 	@test -n "$(TAG_$*)" || { echo "no image $*" >&2; exit 1; }
 	@echo $(TAG_$*)
 
-push-%: scan-%
+# An image outside PUBLISH_IMAGES is never pushed to sax's own registry, by hand or otherwise: push it to yours
+# (REGISTRY=…). Checked before anything is built.
+push-%: push-allowed-% scan-%
 	docker push $(REGISTRY)/sax-$(TAG_$*)
+
+push-allowed-%:
+	$(if $(and $(filter ghcr.io/standardax,$(patsubst %/,%,$(REGISTRY))),$(filter-out $(PUBLISH_IMAGES),$*)),$(error $* isn't published to ghcr.io/standardax (its agent CLI is proprietary): push it to your own registry with REGISTRY=…))
+	@:
 
 scan-%:
 	@test -n "$(TAG_$*)" || { echo "no image $*" >&2; exit 1; }

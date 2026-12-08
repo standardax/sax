@@ -193,7 +193,7 @@ func TestCIChecksPrivateNames(t *testing.T) {
 			t.Errorf("the private-names step doesn't have %q", want)
 		}
 	}
-	for _, never := range []string{"cat ", "echo \"$LIST", "echo $LIST", "set -x", "set -v", "printenv", "upload-artifact", "tee ", " env "} {
+	for _, never := range []string{"cat ", "echo \"$LIST", "echo $LIST", "set -x", "set -v", "printenv", "upload-artifact", "tee ", " env ", "GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", " -v"} {
 		if strings.Contains(step, never) {
 			t.Errorf("the private-names step has %q, which could show the list", never)
 		}

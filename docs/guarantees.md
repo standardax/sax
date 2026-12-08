@@ -94,7 +94,8 @@ index, a line a section.
    rules refuses none of them.
 5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
    release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
-   (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`). Open: that review.
+   (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). Open: that review.
 
 ## Credential isolation: what the agent never sees
 

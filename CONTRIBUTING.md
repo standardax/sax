@@ -71,7 +71,7 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
 - **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
   copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
   test at it with `SAX_PRIVATE_NAMES=<file>`; without the variable the test checks home folders only and skips. CI's
-  `fast-lint` writes the list from the `SAX_PRIVATE_NAMES_LIST` secret to a file and runs the test with it; without
+  `fast-names` job writes the list from the `SAX_PRIVATE_NAMES_LIST` secret to a file and runs the test with it; without
   the secret (a fork's pull request) that step passes with a notice. The list's format is in
   `internal/repocheck/publishable_test.go`.
 - **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
