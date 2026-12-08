@@ -181,24 +181,32 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the runs
-        # Only once sax-check exited 0 or 3: every step ended normally, its runs torn down and
-        # redacted. A job killed part way (a timeout, a cancel), a step that crashed (exit 1) or a
-        # refusal (2) keeps the report alone: a run cut short can hold files teardown would have
-        # removed. The paths the store never uploads are left out even so.
+        # Only once sax-check exited 0 or 3: every step ended normally, its runs torn down. A job
+        # killed part way (a timeout, a cancel), a step that crashed (exit 1) or a refusal (2) keeps
+        # the report alone. Even then only the JSON files sax writes redacted are kept, from the run
+        # folders' own level: never a snapshot, a workspace, a file redaction couldn't clean (the
+        # store leaves those out; a glob can't), the proxy's files or anything else inside a run's
+        # own folders.
         if: always() && (steps.check.outputs.exit == '0' || steps.check.outputs.exit == '3')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sax-check-full-runs
           path: |
-            ${{ runner.temp }}/full
-            !**/proxy/proxy.json
-            !**/proxy/out/passed-tokens.json
-            !**/proxy/out/rotated-tokens.json
-            !**/mcp/**
-            !**/person/**
-            !**/.exec-*/**
-            !**/sax-ref/context.json
-            !**/.git/objects/**
-            !**/*.git/objects/**
+            ${{ runner.temp }}/full/**/record.json
+            ${{ runner.temp }}/full/**/verdict.json
+            ${{ runner.temp }}/full/**/judgments.json
+            ${{ runner.temp }}/full/**/classification.json
+            ${{ runner.temp }}/full/**/selection.json
+            ${{ runner.temp }}/full/**/pick.json
+            ${{ runner.temp }}/full/**/fix.json
+            ${{ runner.temp }}/full/**/vendor-spend.json
+            !${{ runner.temp }}/full/**/work/**
+            !${{ runner.temp }}/full/**/home/**
+            !${{ runner.temp }}/full/**/snap/**
+            !${{ runner.temp }}/full/**/start/**
+            !${{ runner.temp }}/full/**/proxy/**
+            !${{ runner.temp }}/full/**/mcp/**
+            !${{ runner.temp }}/full/**/person/**
+            !${{ runner.temp }}/full/**/sax-ref/**
           if-no-files-found: ignore
           retention-days: 14

@@ -360,15 +360,25 @@ func TestCheckWorkflowGate(t *testing.T) {
 	}
 }
 
-// runExclusions are the paths a run folder's artifact leaves out, anywhere in it, as the store never
-// uploads them (store.Skipped): what a run's teardown removes (real values: the proxy's config and
-// tokens, the MCP servers' and the person's folders, a reference run's context, offline Exec's
-// scratch copies) and what redaction can't read (git object stores). The live work/ and home/ stay:
-// a glob can't tell them from snap/work/, the agent's end state.
-var runExclusions = []string{
-	"!**/proxy/proxy.json", "!**/proxy/out/passed-tokens.json", "!**/proxy/out/rotated-tokens.json",
-	"!**/mcp/**", "!**/person/**", "!**/.exec-*/**", "!**/sax-ref/context.json",
-	"!**/.git/objects/**", "!**/*.git/objects/**",
+// runFiles are the files a run folder's artifact keeps: the JSON files sax writes redacted. A run's
+// own folders are left out (runSkipped): its snapshots, workspace and home (the agent's files,
+// symlinks included, which the upload would follow), the proxy's files, the MCP servers' and the
+// person's, a reference run's. A glob can't leave out what redaction couldn't clean, as the store
+// does (Result.Unredacted), so no snapshot is kept at all.
+var runFiles = []string{"record.json", "verdict.json", "judgments.json", "classification.json", "selection.json", "pick.json", "fix.json", "vendor-spend.json"}
+
+var runSkipped = []string{"work", "home", "snap", "start", "proxy", "mcp", "person", "sax-ref"}
+
+// runPaths is the path: block a run folder's upload under root (runner.temp's runs or full) has.
+func runPaths(root string) []string {
+	var out []string
+	for _, f := range runFiles {
+		out = append(out, "${{ runner.temp }}/"+root+"/**/"+f)
+	}
+	for _, d := range runSkipped {
+		out = append(out, "!${{ runner.temp }}/"+root+"/**/"+d+"/**") // rooted: a relative pattern is the workspace's
+	}
+	return out
 }
 
 // uploadStep is an upload-artifact step of a workflow: its if:, artifact name and paths.
@@ -418,12 +428,12 @@ func uploadSteps(t *testing.T, workflow string) map[uploadStep][]string {
 }
 
 // A run folder is kept as an artifact only once sax (or sax-check) exited 0 or 3, every run torn
-// down and redacted: a job killed part way (a timeout, a cancel past the grace) or a crash can
-// leave real values that teardown would have removed. Even then the paths the store never uploads
-// are left out. The reports are kept on their own, whatever happened, under a name of their own.
+// down: a job killed part way (a timeout, a cancel past the grace) or a crash can leave real values
+// that teardown would have removed. Even then only the JSON files sax writes redacted are kept
+// (runPaths), never a folder whole. The reports are kept on their own, whatever happened, under a
+// name of their own, and no checkout leaves its token in .git/config.
 func TestRunFoldersUploadedOnlyAfterACleanExit(t *testing.T) {
-	runFolder := regexp.MustCompile(`^\$\{\{ runner\.temp \}\}/(runs|full)/?$`)
-	for w, step := range map[string]string{workflow: "run", checkWorkflow: "check"} {
+	for w, c := range map[string]struct{ step, root string }{workflow: {"run", "runs"}, checkWorkflow: {"check", "full"}} {
 		names := map[string]bool{}
 		runUploads := 0
 		for u, paths := range uploadSteps(t, w) {
@@ -431,26 +441,34 @@ func TestRunFoldersUploadedOnlyAfterACleanExit(t *testing.T) {
 				t.Errorf("%s: two artifacts named %s", w, u.name)
 			}
 			names[u.name] = true
-			folder := false
+			run := false
 			for _, p := range paths {
-				folder = folder || runFolder.MatchString(p)
+				if p == "${{ runner.temp }}/"+c.root || p == "${{ runner.temp }}/"+c.root+"/" {
+					t.Errorf("%s: %s uploads the run folder whole", w, u.name)
+				}
+				run = run || strings.HasPrefix(p, "${{ runner.temp }}/"+c.root+"/**")
 			}
-			if !folder {
+			if !run {
 				continue
 			}
 			runUploads++
-			want := "always() && (steps." + step + ".outputs.exit == '0' || steps." + step + ".outputs.exit == '3')"
+			want := "always() && (steps." + c.step + ".outputs.exit == '0' || steps." + c.step + ".outputs.exit == '3')"
 			if u.cond != want {
-				t.Errorf("%s: %s uploads a run folder if %q, want %q", w, u.name, u.cond, want)
+				t.Errorf("%s: %s uploads runs if %q, want %q", w, u.name, u.cond, want)
 			}
-			for _, x := range runExclusions {
-				if !slices.Contains(paths, x) {
-					t.Errorf("%s: %s doesn't leave out %s", w, u.name, x)
-				}
+			if !slices.Equal(paths, runPaths(c.root)) {
+				t.Errorf("%s: %s keeps\n%s\nwant\n%s", w, u.name, strings.Join(paths, "\n"), strings.Join(runPaths(c.root), "\n"))
 			}
 		}
 		if runUploads != 1 {
-			t.Errorf("%s: %d run folder uploads, want 1", w, runUploads)
+			t.Errorf("%s: %d run uploads, want 1", w, runUploads)
+		}
+		b, err := os.ReadFile(w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, m := strings.Count(string(b), "uses: actions/checkout@"), strings.Count(string(b), "persist-credentials: false"); n != m {
+			t.Errorf("%s: %d checkouts, %d without their token kept", w, n, m)
 		}
 	}
 }
