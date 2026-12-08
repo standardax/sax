@@ -3,7 +3,7 @@
 // Integration tests against a real Docker daemon: go test -tags docker ./internal/sandbox
 //
 // They need the agent image (SAX_TEST_IMAGE, default sax/claude-code:2.1.336-r7) and the proxy
-// base image (sax/proxy-base:2), both built by `make -C images`, and run one sandbox at a time.
+// base image (sax/proxy-base:3), both built by `make -C images`, and run one sandbox at a time.
 // The proxy is testdata/testproxy, a plain forward proxy built for the daemon's architecture.
 package sandbox
 

@@ -28,7 +28,7 @@ func TestRunnerCommandsIgnoreTheAgentsPath(t *testing.T) {
 	if image == "" {
 		image = "sax/claude-code:2.1.336-r7"
 	}
-	for _, img := range []string{image, "sax/proxy-base:2"} {
+	for _, img := range []string{image, "sax/proxy-base:3"} {
 		if err := exec.Command("docker", "image", "inspect", img).Run(); err != nil {
 			t.Skipf("image %s isn't built (make -C images)", img)
 		}
@@ -91,7 +91,7 @@ func trustedSpec(t *testing.T, plant string) Spec {
 	if image == "" {
 		image = "sax/claude-code:2.1.336-r7"
 	}
-	for _, img := range []string{image, "sax/proxy-base:2"} {
+	for _, img := range []string{image, "sax/proxy-base:3"} {
 		if err := exec.Command("docker", "image", "inspect", img).Run(); err != nil {
 			t.Skipf("image %s isn't built (make -C images)", img)
 		}

@@ -123,7 +123,7 @@ them. The run folder's `work/` and `home/` are the starting copies: `Driver`'s a
 
 Images (`images/`, `make -C images`): `sax/claude-code:<version>-r7` (`node:22-bookworm-slim`, the common tools
 below, user `agent`, WORKDIR `/work`, `@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION` installed globally,
-autoupdater off) and `sax/proxy-base:2` (`debian:bookworm-slim` plus ca-certificates; the proxy binary is copied in,
+autoupdater off) and `sax/proxy-base:3` (`debian:bookworm-slim` plus ca-certificates; the proxy binary is copied in,
 not baked in). A harness image's tag is the harness's version and the images' revision (`IMAGE_REV` in the
 Makefile, `r7`; the chat image's is `CHAT_TAG`, `7`), bumped with the defaults in each driver's `register.go` (`internal/harness/<name>`)
 whenever the images change, so a rebuild never takes a tag an older build has (`images/pins_test.go`

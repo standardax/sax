@@ -133,7 +133,7 @@ func TestFakeOAuthByDigest(t *testing.T) {
 		runner.FakeOAuthImage + "@sha256:" + d:       true,
 		runner.FakeOAuthImage + "@sha256:" + d[:10]:  false,
 		runner.FakeOAuthImage + "@sha256:" + d + "x": false,
-		"evil/fake-oauth:5@sha256:" + d:              false,
+		"evil/fake-oauth:6@sha256:" + d:              false,
 		runner.FakeOAuthImage + "x@sha256:" + d:      false,
 	} {
 		w := World{Services: []Service{{Name: "oauth", Image: img, Port: 8080}}}

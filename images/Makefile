@@ -30,7 +30,7 @@ AGY_SHA512_arm64 = 5349ccec3d7bafc36cbdd06237a190717c24df57288cbcc26636fec4b9d2f
 AGY_MANIFESTS ?= https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests
 AGY_ARCH ?= $(shell case "$$(docker info --format '{{.Architecture}}' 2>/dev/null)" in \
 	(x86_64|amd64) echo amd64 ;; (aarch64|arm64) echo arm64 ;; esac)
-PROXY_BASE_TAG ?= 2
+PROXY_BASE_TAG ?= 3
 # The browser sidecar (World.Browser): its tag is internal/runner's BrowserImage; bump both when
 # Chromium or Playwright moves.
 BROWSER_TAG ?= 4
@@ -42,7 +42,7 @@ PLAYWRIGHT_VERSION ?= 1.65.2
 # The chat harness's image has no harness CLI to version; its tag moves when its Dockerfile or common/ does.
 CHAT_TAG ?= 7
 # The fake OAuth server (cmd/fake-oauth): its tag is internal/runner's FakeOAuthImage.
-FAKE_OAUTH_TAG ?= 5
+FAKE_OAUTH_TAG ?= 6
 # The agent's ids in the harness images. The sandbox copies the workspace and home in (nothing is
 # bind-mounted), so the defaults work on any host.
 AGENT_UID ?= 1000
