@@ -552,11 +552,12 @@ func SSESession(endpoint string) (key, value string) {
 // it names a session more than once or by two keys, an empty value counting as one.
 //
 // Any other key that may name a session to a server (SessionLikeKey) makes it uncertain too, as
-// does a query that doesn't parse and holds "session" in any case.
+// does a query that doesn't parse (a bad escape, a ";"), which a server may still read leniently.
 func SSESessionQuery(rawQuery string) (key, value string, ok bool) {
 	q, err := url.ParseQuery(rawQuery)
 	if err != nil || strings.Contains(rawQuery, ";") {
-		return "", "", !strings.Contains(strings.ToLower(rawQuery), "session")
+		// A server may still read a key in it leniently (%73essionId=A beside a bad escape).
+		return "", "", false
 	}
 	n := 0
 	for k, vs := range q {

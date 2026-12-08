@@ -131,9 +131,11 @@ func TestSSESessionScope(t *testing.T) {
 	if s, ok := p.scope("vendor", get); !ok || s.Session != "" {
 		t.Errorf("a GET naming a session: %+v %v", s, ok)
 	}
-	// An unparsable query that names no session isn't refused.
-	if _, ok := p.scope("vendor", post("x=%ZZ", nil)); !ok {
-		t.Error("an unparsable query naming no session was refused")
+	// An unparsable query is refused whatever it names: a server may read a key in it leniently.
+	for _, q := range []string{"x=%ZZ", "%73essionId=A&x=%ZZ"} {
+		if _, ok := p.scope("vendor", post(q, nil)); ok {
+			t.Errorf("%s: not refused", q)
+		}
 	}
 	p.issued("vendor", headerSession("H"))
 	for name, gr := range map[string]guardReq{

@@ -177,8 +177,11 @@ server's `endpoint` event named on a 2xx stream with no session of its own, whic
 answers (a stream's own request never names its session); the two kinds never name each other. On a server that
 issued an SSE session, a POST naming a session the server never issued as given, or whose session can't be read for
 certain (`mcp.SSESessionQuery`: a session key twice or two of them, a key a server's parser may read as one, such as
-`sessionId[]` (`mcp.SessionLikeKey`), a query `url.ParseQuery` refuses or with a `;` that names a session), or beside
-an issued `Mcp-Session-Id`, is refused (403, `ambiguous query`), its calls recorded as refused. An event stream's
+`sessionId[]` (`mcp.SessionLikeKey`), a query `url.ParseQuery` refuses or with a `;`), or beside an issued
+`Mcp-Session-Id`, is refused (403, `ambiguous query`), its calls recorded as refused; a session past the 4096 held
+a server, or one an endpoint event named in a form `mcp.SSESession` doesn't read, is never issued, so a POST naming
+it is refused too. An endpoint event on a stream an issued `Mcp-Session-Id` scoped leaves it in a session of its
+own, completing no call. An event stream's
 `endpoint` events are never read as JSON-RPC, and events named other than `message` are ignored. A POST's answers complete only the calls it sent; a
 stream that sent nothing (a GET, the older SSE transport's) completes a call only when it's the one request pending
 under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart; a request other

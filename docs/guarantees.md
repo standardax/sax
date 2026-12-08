@@ -497,8 +497,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   transport's `sessionId`, `session_id` or `sessionid` its endpoint event names, which no header can name, and which
   only a POST's query, never a stream's request, claims) and id; on a server that issued SSE sessions, a POST naming a
   session it never issued as given, one whose session can't be read for certain (a session key twice, two of them, a
-  key a server may read as one such as `sessionId[]`, an unparsable query naming a session) or beside an issued
-  `Mcp-Session-Id` is refused (`ambiguous query`); a payload using one id twice, or a
+  key a server may read as one such as `sessionId[]`, a query that doesn't parse) or beside an issued
+  `Mcp-Session-Id` is refused (`ambiguous query`), as is one naming a session past the 4096 held a server, or one its
+  endpoint event named in a form sax doesn't read (over 256 bytes, a control character); a stream an issued
+  `Mcp-Session-Id` scoped whose endpoint event names an SSE session completes no call; a payload using one id twice, or a
   tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestRemoteMCPSSEPairsPerSession`,
   `TestRemoteMCPSSEAmbiguousSessionRefused`, `TestSSESessionScope`, `TestSSESession`, `TestSSEReaderEvents`,
   `TestSessionsCapped`, `TestMCPSessionMustBeIssued`,

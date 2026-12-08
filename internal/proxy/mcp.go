@@ -347,9 +347,10 @@ func sseSession(key, value string) string { return "sse:" + key + "=" + value }
 // when the request names one the server issued: its Mcp-Session-Id header, or a POST's older SSE
 // transport session query. On a server that issued SSE sessions, ok is false for a POST whose
 // session can't be read for certain (mcp.SSESessionQuery: a session key given twice or two of
-// them, a session-like key, an unparsable query naming "session"), that names an SSE session the
-// server never issued, or names both an issued header and an SSE session: the server might run
-// it in a session whose answers would then complete another call, so it's refused.
+// them, a session-like key, a query that doesn't parse), that names an SSE session the server
+// never issued as held (past maxSessions, or an endpoint event SSESession couldn't read, too),
+// or names both an issued header and an SSE session: the server might run it in a session whose
+// answers would then complete another call, so it's refused.
 func (p *Proxy) scope(server string, gr guardReq) (sc mcp.Scope, ok bool) {
 	s := &p.mcp
 	s.mu.Lock()
@@ -655,9 +656,15 @@ func (x *mcpExchange) response(resp *http.Response) {
 	// older SSE transport does (its endpoint event), which the reader alone changes and reads.
 	sc := x.scope
 	var onEndpoint func(string)
-	if !sc.Asked && sc.Session == "" && resp.StatusCode/100 == 2 && x.issued != nil {
+	if !sc.Asked && resp.StatusCode/100 == 2 && x.issued != nil {
 		onEndpoint = func(data string) {
-			if key, value := mcp.SSESession(data); key != "" && sc.Session == "" && x.issued(sseSession(key, value)) {
+			switch key, value := mcp.SSESession(data); {
+			case sc.Session != "":
+				// A stream its request's Mcp-Session-Id scoped that turns out to be an SSE session's
+				// (a host serving both transports): its answers aren't that session's, so they
+				// complete no call.
+				sc.Session = fmt.Sprintf("none:%d", sc.Exchange)
+			case key != "" && x.issued(sseSession(key, value)):
 				sc.Session = sseSession(key, value)
 			}
 		}
