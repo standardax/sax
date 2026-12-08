@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -23,6 +22,7 @@ import (
 	"sync"
 
 	"github.com/standardax/sax/internal/optin"
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // Store keeps run folders. A run ID is a clean relative path (CheckRunID); a missing run or file
@@ -38,13 +38,15 @@ type Store interface {
 	// List lists the files under prefix (a run ID, or a folder of runs), as slash-separated
 	// paths from the root.
 	List(ctx context.Context, prefix string) ([]string, error)
-	// RunFiles lists, under prefix, only the files that mark a run folder (record.json,
-	// classification.json), without listing every snapshot file: how report finds runs.
+	// RunFiles lists, under prefix, the markers (record.json, classification.json) of the
+	// committed runs, by runfiles.CommittedRuns' rule, without listing every snapshot file: how
+	// report finds runs. A run not finished, or not wholly stored, isn't listed, nor anything
+	// inside a run's folder.
 	RunFiles(ctx context.Context, prefix string) ([]string, error)
 	// ReadFile reads one of a run's files (name is relative to the run, slash-separated).
 	ReadFile(ctx context.Context, runID, name string) ([]byte, error)
-	// FetchRun makes localDir a copy of the run, readable by its owner only, and refuses an
-	// object whose path would land outside localDir.
+	// FetchRun makes localDir a copy of the run, readable by its owner only, and refuses a run
+	// not wholly stored and an object whose path would land outside localDir.
 	FetchRun(ctx context.Context, runID, localDir string) error
 	// PutFile writes one of a run's files (a re-judge's verdict.json and judgments.json).
 	PutFile(ctx context.Context, runID, name string, data []byte) error
@@ -178,17 +180,15 @@ func Skipped(rel string) bool {
 
 // gitObjects reports whether rel is in a git object store: an objects folder anywhere inside a
 // .git folder, so a submodule's (.git/modules/<name>/objects) as well as the repository's own, or
-// inside a bare repository's folder (any name ending in .git: foo.git/objects).
+// inside a bare repository's folder (any name ending in .git: foo.git/objects). Only folders are
+// read as git folders: a file named .git (a submodule's pointer to its git folder) or foo.git is
+// an ordinary file.
 func gitObjects(rel string) bool {
 	parts := strings.Split(rel, "/")
-	for i, p := range parts {
-		if !strings.HasSuffix(p, ".git") {
-			continue
-		}
-		for _, q := range parts[i+1 : len(parts)-1] {
-			if q == "objects" {
-				return true
-			}
+	dirs := parts[:len(parts)-1]
+	for i, p := range dirs {
+		if strings.HasSuffix(p, ".git") && slices.Contains(dirs[i+1:], "objects") {
+			return true
 		}
 	}
 	return false
@@ -251,30 +251,11 @@ func (Local) List(ctx context.Context, prefix string) ([]string, error) {
 	return out, err
 }
 
-// RunFiles lists, under prefix, only the files that mark a run folder (record.json,
-// classification.json), never walking below one: a run's snapshots can hold thousands of files.
+// RunFiles lists, under prefix, the committed runs' markers (runfiles.CommittedRuns: a run's
+// folder is never walked below, and one whose run hasn't finished is skipped whole): a run's
+// snapshots can hold thousands of files, and any name.
 func (Local) RunFiles(ctx context.Context, prefix string) ([]string, error) {
-	var out []string
-	err := filepath.WalkDir(prefix, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			return nil
-		}
-		found := false
-		for _, marker := range []string{"classification.json", "record.json"} {
-			if fi, err := os.Lstat(filepath.Join(p, marker)); err == nil && fi.Mode().IsRegular() {
-				out = append(out, filepath.ToSlash(filepath.Join(p, marker)))
-				found = true
-			}
-		}
-		if found {
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	return out, err
+	return runfiles.LocalRunFiles(prefix)
 }
 
 // ReadFile reads name in the folder runID, through an os.Root on runID, as writes are: a regular
@@ -295,38 +276,9 @@ func (Local) ReadFile(ctx context.Context, runID, name string) ([]byte, error) {
 	return b, nil
 }
 
-// errNotRegular is a run's file that isn't a regular file (a symlink, a FIFO, a folder).
-var errNotRegular = errors.New("not a regular file")
-
-// ReadRegular reads name inside dir (a store integration's run folder too): Lstat'ed as a regular file, opened without following a
-// symlink or blocking (openNoFollow), and the same file as the one Lstat'ed.
-func ReadRegular(dir, name string) ([]byte, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	fi, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, errNotRegular
-	}
-	f, err := openNoFollow(root, name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	fi2, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !fi2.Mode().IsRegular() || !os.SameFile(fi, fi2) {
-		return nil, errNotRegular
-	}
-	return io.ReadAll(f)
-}
+// ReadRegular reads name inside dir (a store integration's run folder too): a regular file only,
+// never through a symlink at its name nor blocking on a FIFO (runfiles.ReadRegular).
+func ReadRegular(dir, name string) ([]byte, error) { return runfiles.ReadRegular(dir, name) }
 
 // FetchRun does nothing when localDir is the run's folder, else copies it, through an os.Root on
 // localDir. A localDir inside the run's folder, or holding it, is refused: the copy would walk
@@ -386,7 +338,7 @@ func copyLocal(src, dst string) error {
 			return nil
 		}
 		b, err := ReadRegular(src, rel)
-		if errors.Is(err, errNotRegular) {
+		if errors.Is(err, runfiles.ErrNotRegular) {
 			return nil // swapped for something else since the walk saw it
 		}
 		if err != nil {
@@ -397,5 +349,6 @@ func copyLocal(src, dst string) error {
 }
 
 // ClaimFile is the object an upload holds in a run's folder while it writes it (gcs.GCS.PutRun):
-// never a run's file, never uploaded or fetched.
-const ClaimFile = ".sax-upload"
+// never a run's file, never uploaded or fetched. Its folder isn't a stored run until it's gone
+// (runfiles.CommittedRuns).
+const ClaimFile = runfiles.ClaimFile

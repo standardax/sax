@@ -300,3 +300,43 @@ func TestRunFilesCheckedAsResultsDoes(t *testing.T) {
 		}
 	}
 }
+
+// report and -reclassify find runs as every reader does (runfiles.CommittedRuns): a pick study
+// saved in an agent's workspace (its snapshot, or the live workspace of a run that crashed) is
+// never read, counted, charged for or rewritten.
+func TestNestedPickRunsUnread(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const cl = `{"schema_version":3,"study":"s","prompt":"p","harness":"memory","mode":"memory","classified":true}`
+	write("s/p/memory/0/classification.json", cl)
+	write("s/p/claude-code/0/record.json", `{"case":"pick/s","schema_version":3}`)
+	write("s/p/claude-code/0/classification.json", cl)
+	write("s/p/claude-code/0/snap/work/saved/0/classification.json", cl)
+	write("s/p/claude-code/1/proxy/out/ca.pem", "ca")
+	write("s/p/claude-code/1/work/saved/0/classification.json", cl)
+	runs, _, err := readPickRuns(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dirs []string
+	for _, r := range runs {
+		rel, _ := filepath.Rel(root, r.Dir)
+		dirs = append(dirs, filepath.ToSlash(rel))
+	}
+	if strings.Join(dirs, ",") != "s/p/claude-code/0,s/p/memory/0" {
+		t.Errorf("read %v", dirs)
+	}
+	_, picks, err := loadRuns([]string{root}, nil)
+	if err != nil || len(picks) != 2 {
+		t.Errorf("report read %d pick runs: %v", len(picks), err)
+	}
+}

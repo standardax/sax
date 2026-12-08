@@ -337,6 +337,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 
 ## Recording: what a run keeps
 
+- A record the agent wrote is never read as a run: every reader (`report`, `-reclassify`, `results.Walk`, local or
+  Cloud Storage) takes a folder for a run's when it holds `record.json`, `classification.json`, the run's proxy CA
+  (`proxy/out/ca.pem`, written before the agent's first command) or an upload's claim, never reads below it, and reads
+  it only once it's committed: a marker there and no claim. A run that crashed before its `record.json`, and an upload
+  that's going on or died at any point, list nothing, the agent's `record.json` in its workspace or snapshot included;
+  a run's files are read without following a symlink at their name or waiting on a FIFO (`TestCommittedRuns`,
+  `TestLocalRunFiles`, `TestGCSFailedUploadListsNoRun`, `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`,
+  `TestNestedPickRunsUnread`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
