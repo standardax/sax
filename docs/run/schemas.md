@@ -51,6 +51,7 @@ Record is one run of one case.
 | `handovers`, omitempty | array of object (`results.Handover`) | Handovers are the credentials Session.Handover gave the agent mid-session. |
 | `help_level` | number | how many hint turns the agent was given |
 | `incomplete`, omitempty | string | why sax couldn't observe the run, if it couldn't |
+| `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
 | `grade_vendor_usd`, omitempty | number | GradeVendorUSD is the part of VendorUSD counted as grading's, set only when the case gives grading its own allowance (Limits.GradeVendorUSD): Grader.Client's, and the agent container's requests after Grade began (Grade's commands, and any code of the agent's they ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't count them apart, and it's 0. |
@@ -327,6 +328,15 @@ Handover is credentials given to the agent from a turn on (Session.Handover).
 | --- | --- | --- |
 | `credentials` | array of string | the credentials handed over |
 | `from_turn` | number | the first turn that had them (Turn.N) |
+
+### `results.Failure`
+
+Failure is one thing sax saw fail a run (Record.Failures).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `what` | string | what should have held, the same in every run of the case: the assertion's description |
+| `why` | string | what happened in this run: the assertion's reason |
 
 ### `results.Unswapped`
 

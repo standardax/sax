@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,23 @@ func TestSidecarCapAdd(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "isn't one a sidecar may get") {
 			t.Errorf("%s: %v", cp, err)
 		}
+	}
+}
+
+// KILL goes only to a sidecar run as root that drops to its own user (a local MCP server's
+// mcp-host, which must signal its server's processes): never a service, the browser or the person.
+func TestSidecarKillOnlyAsRoot(t *testing.T) {
+	if err := CheckSidecars([]Sidecar{{Name: "mcp-notes", Image: "img:1", User: "0", CapAdd: append(slices.Clone(SidecarCaps), SidecarKill)}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"", "1000", "0:0"} {
+		err := CheckSidecars([]Sidecar{{Name: "db", Image: "postgres:17", User: user, CapAdd: []string{SidecarKill}}})
+		if err == nil || !strings.Contains(err.Error(), "only for a sidecar run as root") {
+			t.Errorf("user %q: %v", user, err)
+		}
+	}
+	if slices.Contains(SidecarCaps, SidecarKill) {
+		t.Error("SidecarCaps, which services get, holds KILL")
 	}
 }
 

@@ -29,4 +29,4 @@ In `-mode keyed`, each task checks that no real key was left in the workspace (`
 
 Keep `vendor.json` in its own folder (such as `sax/vendor.json`) with `runs/` in `.gitignore`. Before `sax-check suite` creates `runs/.build/`, it checks that `runs/.build/` is gitignored inside git repositories. Before `fix` starts, it checks git status and diff against `-base` (default `main`, else `master`) on `vendor.json`'s folder and any task `repo` folders, refusing uncommitted or branch changes and refusing `-base HEAD`. Commit `sax/` clean before editing your product, and pass that commit as `-base` when working on a feature branch. Outside git, it warns that the frozen-cases check was skipped.
 
-For custom `Grade` scripts, MCP tool calls, OAuth or Modal, write a Go suite ([author](../author/README.md)).
+For custom outcome grading, MCP tool calls, OAuth, stateful fixtures, Modal or PR CI, write a Go suite ([when to graduate](../README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [author](../author/README.md)).

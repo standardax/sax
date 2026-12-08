@@ -42,7 +42,8 @@ type Sidecar struct {
 	// with the agent and the proxy.
 	Memory int64
 	// CapAdd gives back capabilities of SidecarCaps the image's entrypoint needs to drop to its
-	// own user (a service's: chown its data directory, then setuid); every other is dropped.
+	// own user (a service's: chown its data directory, then setuid), and SidecarKill to a sidecar
+	// whose User is "0"; every other is dropped.
 	CapAdd []string
 	// User, if set, is the numeric user (uid or uid:gid) the sidecar's command runs as, in place
 	// of the image's USER: "0" for a sidecar that starts as root and drops to the image's own
@@ -69,6 +70,12 @@ type SidecarFile struct {
 // SidecarCaps are the capabilities a sidecar may get back (Sidecar.CapAdd): what an official
 // image's entrypoint needs to hand its data to its own user and switch to it (gosu, su-exec).
 var SidecarCaps = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}
+
+// SidecarKill is the one capability beyond SidecarCaps a sidecar may get, and only one whose User
+// is "0": one that starts as root and drops to the image's own user itself (a local MCP server's
+// mcp-host), which must signal what it started as that user. A service, the browser or the
+// person never gets it; the agent's container isn't a sidecar.
+const SidecarKill = "KILL"
 
 // Sidecars are a run's running sidecars and the private network they share with the sandbox.
 // Pass them in Spec.Sidecars so the sandbox joins that network.
@@ -108,7 +115,7 @@ var (
 )
 
 // CheckSidecars refuses sidecars a backend shouldn't start: a bad or repeated name, no image, a
-// capability that isn't one of SidecarCaps, a user that isn't numeric, or a file that isn't at a
+// capability that isn't one of SidecarCaps (or SidecarKill, on a sidecar whose User is "0"), a user that isn't numeric, or a file that isn't at a
 // clean absolute path, once, with permission bits only.
 func CheckSidecars(cs []Sidecar) error {
 	seen := map[string]bool{}
@@ -124,7 +131,10 @@ func CheckSidecars(cs []Sidecar) error {
 			return fmt.Errorf("sandbox: sidecar %s has no image", c.Name)
 		}
 		for _, cp := range c.CapAdd {
-			if !slices.Contains(SidecarCaps, cp) {
+			if cp == SidecarKill && c.User != "0" {
+				return fmt.Errorf("sandbox: sidecar %s: the capability %s is only for a sidecar run as root (User \"0\") that drops to its own user", c.Name, SidecarKill)
+			}
+			if cp != SidecarKill && !slices.Contains(SidecarCaps, cp) {
 				return fmt.Errorf("sandbox: sidecar %s: the capability %q isn't one a sidecar may get (%s)", c.Name, cp, strings.Join(SidecarCaps, ", "))
 			}
 		}

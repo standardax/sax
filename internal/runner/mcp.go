@@ -215,7 +215,8 @@ func (r *run) stopMCP(ctx context.Context) {
 			err = fmt.Errorf("exit %d: %s", res.ExitCode, tailN(res.Stderr, 512))
 		}
 		if err != nil {
-			r.notes = append(r.notes, fmt.Sprintf("MCP server %s: its sessions couldn't be ended before the record was read, so a call may have landed after it: %v", s.Name, err))
+			// A host fault: a server may still run, and a call may land after the record is read.
+			r.toolCallsUnread(fmt.Sprintf("MCP server %s: its sessions couldn't be ended before the record was read, so a call may have landed after it: %v", s.Name, err))
 			r.sidecarLeftRunning(fmt.Sprintf("MCP server %s's sessions couldn't be ended: %v", s.Name, err))
 		}
 	}
@@ -223,9 +224,9 @@ func (r *run) stopMCP(ctx context.Context) {
 
 // hostRecords reads a local server's records out of its sidecar (mcp-host records), streamed.
 // final says every session has ended (collect): a session record cut short or without its end
-// line is then an error (mcp.ParseLines), as is one that counts lost lines, at any time. The calls
-// it could read are returned with the first error.
-func (r *run) hostRecords(ctx context.Context, server string, final bool) ([]mcp.Line, error) {
+// line is then an error (mcp.ParseSession), as is one that counts lost lines, at any time. The
+// calls it could read, and each session's record, are returned with the first error.
+func (r *run) hostRecords(ctx context.Context, server string, final bool) ([]mcp.Line, []mcp.Session, error) {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
@@ -237,10 +238,12 @@ func (r *run) hostRecords(ctx context.Context, server string, final bool) ([]mcp
 		done <- err
 	}()
 	var lines []mcp.Line
+	var sessions []mcp.Session
 	var perr error
 	cut, err := mcp.ReadHostRecords(pr, mcp.MaxHostRecords, func(name string, b []byte) error {
-		ls, err := mcp.ParseLines(b, final, true)
-		for _, l := range ls {
+		sess, err := mcp.ParseSession(b, final, true)
+		sessions = append(sessions, sess)
+		for _, l := range sess.Calls {
 			if l.Call.Server != server || l.Call.Source != mcp.Source(server) {
 				// A line in this server's own record naming another: never taken for that one's.
 				if err == nil {
@@ -266,7 +269,7 @@ func (r *run) hostRecords(ctx context.Context, server string, final bool) ([]mcp
 	if err == nil {
 		err = perr
 	}
-	return lines, err
+	return lines, sessions, err
 }
 
 // Where the MCP pieces live in the agent's container.
@@ -500,9 +503,15 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 			if !s.Local() {
 				continue
 			}
-			ls, err := r.hostRecords(ctx, s.Name, final)
+			ls, sessions, err := r.hostRecords(ctx, s.Name, final)
 			if err != nil {
 				r.toolCallsUnread(fmt.Sprintf("MCP server %s: its tool calls couldn't be read from its container: %v", s.Name, err))
+			}
+			if final {
+				if r.mcpSessions == nil {
+					r.mcpSessions = map[string][]mcp.Session{}
+				}
+				r.mcpSessions[s.Name] = sessions
 			}
 			redacted(ls)
 		}
@@ -550,6 +559,115 @@ func (r *run) checkUnreadToolCalls() {
 			return
 		}
 	}
+}
+
+// mcpStarts judges, at collect, the local servers' sessions that never started (no started
+// line, no call, every one ended with how it ended), once the run is otherwise complete:
+//   - a session mcp-host couldn't end makes the run incomplete, as does one it couldn't start when
+//     no other session of the server served (then only a note);
+//   - a server that never started, whose own traffic the proxy refused or a guard blocked (sax, or
+//     the suite, may be why), makes it incomplete;
+//   - else a server that never started fails the run (rec.Record.Failures), saying how its
+//     longest session whose client sent initialize ended (with none, no rule: the client never
+//     asked it to start).
+//
+// A record whose end doesn't say how (written before SessionEnd.How) is read as before: no rule.
+func (r *run) mcpStarts() {
+	for _, s := range r.spec.MCP {
+		if r.rec.Incomplete != "" {
+			return
+		}
+		sessions := r.mcpSessions[s.Name]
+		if !s.Local() || len(sessions) == 0 {
+			continue
+		}
+		started, calls, known := false, 0, true
+		var asked []mcp.Session // the sessions whose client sent initialize
+		var startFailed *mcp.SessionEnd
+		for _, ss := range sessions {
+			if ss.End != nil && ss.End.How == mcp.EndKillFailed {
+				// A server still running: a call may land after the record is read.
+				r.toolCallsUnread(fmt.Sprintf("MCP server %s: its container couldn't end it: %s", s.Name, ss.End.Error))
+				return
+			}
+			if ss.End != nil && ss.End.How == mcp.EndStartFailed && startFailed == nil {
+				startFailed = ss.End
+			}
+			started = started || ss.Started != ""
+			calls += len(ss.Calls)
+			known = known && ss.End != nil && ss.End.How != ""
+			if ss.End != nil && ss.End.Asked {
+				asked = append(asked, ss)
+			}
+		}
+		if started || calls > 0 {
+			if startFailed != nil {
+				// Another session served: a session it couldn't start (the sidecar out of processes,
+				// which the agent can cause) is noted, never the run's verdict.
+				r.noteOnce(fmt.Sprintf("MCP server %s: its container couldn't start a session: %s", s.Name, startFailed.Error))
+			}
+			continue
+		}
+		if startFailed != nil {
+			r.toolCallsUnread(fmt.Sprintf("MCP server %s: its container couldn't start it: %s", s.Name, startFailed.Error))
+			return
+		}
+		if !known || len(asked) == 0 {
+			continue // an older record, or no client asked it to start
+		}
+		for _, q := range r.rec.Requests {
+			if q.Source == mcp.Source(s.Name) && (q.Blocked != "" || q.Refused != "") {
+				why := "the guard " + strconv.Quote(q.Blocked)
+				if q.Refused != "" {
+					why = "sax (" + q.Refused + ")"
+				}
+				r.toolCallsUnread(fmt.Sprintf("MCP server %s didn't start, and %s refused a request of its own, which may be why", s.Name, why))
+				return
+			}
+		}
+		f := rec.Failure{What: fmt.Sprintf("the MCP server %q started (it answered initialize or took a tool call)", s.Name),
+			Why: notStarted(s.Name, asked)}
+		r.rec.Failures = append(r.rec.Failures, f)
+		r.noteOnce(f.Why)
+	}
+}
+
+// notStarted says how a server that never started ended, by its longest session (the last of
+// equals): its how and its time from beginning to its cancel, or its end.
+func notStarted(server string, sessions []mcp.Session) string {
+	var best mcp.Session
+	var long time.Duration = -1
+	for _, ss := range sessions {
+		if d := sessionTime(ss); d >= long {
+			best, long = ss, d
+		}
+	}
+	took := ""
+	if !best.End.Began.IsZero() {
+		took = fmt.Sprintf(" (%ds)", int(long.Round(time.Second)/time.Second))
+	}
+	switch e := best.End; {
+	case e.How == mcp.EndClientClosed:
+		return fmt.Sprintf("MCP server %s didn't start before the client gave up%s", server, took)
+	case e.How == mcp.EndExited && e.Code != nil:
+		return fmt.Sprintf("MCP server %s exited with code %d before it started%s", server, *e.Code, took)
+	case e.How == mcp.EndExited:
+		return fmt.Sprintf("MCP server %s exited abnormally before it started%s", server, took)
+	}
+	return fmt.Sprintf("MCP server %s hadn't started when its session was stopped%s", server, took)
+}
+
+// sessionTime is how long a session ran before its client went or sax stopped it, else before it
+// ended; 0 when it doesn't say when it began.
+func sessionTime(ss mcp.Session) time.Duration {
+	if ss.End == nil || ss.End.Began.IsZero() {
+		return 0
+	}
+	end := ss.EndAt
+	if !ss.End.Canceled.IsZero() {
+		end = ss.End.Canceled
+	}
+	return max(end.Sub(ss.End.Began), 0)
 }
 
 // mcpRemote reports whether the world has a remote server (reached by URL, through the proxy).

@@ -329,10 +329,10 @@ func TestLedgerVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, VendorLedgerFile))
-	if !strings.Contains(string(b), `"vendor_usd": 2`) || !strings.Contains(string(b), `"schema_version": 3`) || strings.Contains(string(b), "total_usd") {
+	if !strings.Contains(string(b), `"vendor_usd": 2`) || !strings.Contains(string(b), `"schema_version": 4`) || strings.Contains(string(b), "total_usd") {
 		t.Errorf("the ledger is written as %s", b)
 	}
-	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 4, "vendor_usd": 1, "cases": {}}`), 0o600)
+	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 99, "vendor_usd": 1, "cases": {}}`), 0o600)
 	if _, err := loadLedger(dir); err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Errorf("a newer ledger: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestLedgerVersions(t *testing.T) {
 // A newer sax's selection.json is refused and never overwritten.
 func TestSelectionNewerRefused(t *testing.T) {
 	dir := t.TempDir()
-	newer := `{"schema_version": 4, "command": "run", "selected": []}`
+	newer := `{"schema_version": 99, "command": "run", "selected": []}`
 	os.WriteFile(filepath.Join(dir, SelectionFileName), []byte(newer), 0o600)
 	if err := WriteSelection(dir, &SelectionDraft{SelectionFile: SelectionFile{Command: "run"}}); err == nil {
 		t.Error("written over a newer selection.json")

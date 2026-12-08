@@ -9,7 +9,7 @@ const PickFile untyped string = "pick.json"
 const RecordFile untyped string = "record.json"
 const RoleAdvises untyped string = "advises"
 const RoleDecides untyped string = "decides"
-const SchemaVersion untyped int = 3
+const SchemaVersion untyped int = 4
 const SelectionFile untyped string = "selection.json"
 const SkipBudget untyped string = "budget"
 const SkipCase untyped string = "skip"
@@ -167,6 +167,9 @@ type Event (comparable) struct
 	Source string `json:"source" sax:"name"`
 	Turn string `json:"turn" sax:"name"`
 	At time.Duration `json:"at"`
+type Failure (comparable) struct
+	What string `json:"what"`
+	Why string `json:"why"`
 type Fetch (comparable) struct
 	embedded Event Event
 	URL string `json:"url" sax:"url"`
@@ -473,6 +476,7 @@ type Record (not comparable) struct
 	Handovers []Handover `json:"handovers,omitempty"`
 	HelpLevel int `json:"help_level"`
 	Incomplete string `json:"incomplete,omitempty"`
+	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
