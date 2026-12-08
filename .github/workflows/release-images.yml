@@ -5,11 +5,19 @@
 # or a schedule, and in any other repository, or while standardax/sax is private (its visibility isn't "public"),
 # every job is skipped.
 #
+# An image's tag is its own version (images/Makefile), which moves only when what it's built from moves, so most
+# releases find most tags published already. A version is published once: a tag already in the registry is never
+# rebuilt or pushed again; it's checked to be shaped as this workflow makes one (tools/imageindex verify: both platforms,
+# annotated with this repository as its source; an annotation, not a signature) and reused. Only the tags not in the registry are built.
+#
 # It first runs ci.yml on the tag's commit (both its jobs, the Docker tests included) and builds nothing unless
-# that passes. Each image is built per platform on a runner of that platform, loaded and scanned for credentials
+# that passes. Each new image is built per platform on a runner of that platform, loaded and scanned for credentials
 # (images/secretscan, through `make -C images scan-<image>`), and only then pushed under a per-platform tag;
-# what's pushed is what was scanned. A last job joins the two into one multi-platform tag. The packages are made
-# public in the organization's package settings once, by a person: this workflow never changes visibility.
+# what's pushed is what was scanned. The digest that push printed is handed to the last job, which makes the
+# version's tag from the two platforms' digests (each image's configuration checked built for its platform; never from the per-platform tags, which a later run could move),
+# annotated with this repository, the commit and the release, and checks the result. Releases run one at a time.
+# The packages are made public in the organization's package settings once, by a person: this workflow never
+# changes visibility.
 name: release-images
 
 on:
@@ -19,7 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-images-${{ github.ref }}
+  # One release at a time, whatever its tag: two can't both find a version missing and both publish it.
+  group: release-images
   cancel-in-progress: false
 
 env:
@@ -61,17 +70,56 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Is this version published already?
+        id: published
+        # Logged in for this step alone (a package not yet public needs it), so no token is on disk while the
+        # image builds. "Absent" is the registry saying not found or unknown, or denied (GHCR answers a package
+        # never pushed with 403): a denial from missing access can't republish anything, since the push needs
+        # write access to the same package. Any other error stops the job.
+        run: |
+          ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          set +e
+          docker buildx imagetools inspect --raw "$ref" > /dev/null 2> inspect.err
+          code=$?
+          set -e
+          docker logout ghcr.io
+          if [ "$code" -eq 0 ]; then
+            echo "$ref is published: reused, not built again"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif grep -qE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|DENIED|denied:|manifest unknown|name unknown|: not found$|403 Forbidden|\b403\b' inspect.err; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            cat inspect.err >&2
+            exit 1
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and scan
+        if: steps.published.outputs.published == 'false'
         run: make -C images scan-${{ matrix.image }} PLATFORM=${{ matrix.platform }} REGISTRY="$REGISTRY"
       - name: Log in to GHCR
+        if: steps.published.outputs.published == 'false'
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push the scanned image under its platform's tag
+      - name: Push the scanned image under its platform's tag, and keep its digest
+        if: steps.published.outputs.published == 'false'
         run: |
+          set -o pipefail
           ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
           docker tag "$ref" "$ref-${{ matrix.arch }}"
-          docker push "$ref-${{ matrix.arch }}"
+          docker push "$ref-${{ matrix.arch }}" | tee push.log
+          digests=$(grep -oE 'digest: sha256:[0-9a-f]{64}' push.log | cut -d' ' -f2 | sort -u)
+          [ "$(echo "$digests" | grep -c .)" -eq 1 ] || { echo "docker push printed no single digest" >&2; exit 1; }
+          echo "$digests" > digest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.published.outputs.published == 'false'
+        with:
+          name: digest-${{ matrix.image }}-${{ matrix.arch }}
+          path: digest
+          retention-days: 7
+          if-no-files-found: error
 
   manifest:
     needs: build
@@ -88,12 +136,76 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GHCR
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Join the platforms into one tag
+      - name: Is this version published already?
+        id: published
+        # A published version is checked, never written: both platforms, annotated with this repository.
         run: |
           ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
-          docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
+          set +e
+          docker buildx imagetools inspect --raw "$ref" > index.json 2> inspect.err
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            go run ./tools/imageindex verify -source "$SOURCE" < index.json
+            echo "$ref is published and checked: reused"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif grep -qE 'MANIFEST_UNKNOWN|NAME_UNKNOWN|DENIED|denied:|manifest unknown|name unknown|: not found$|403 Forbidden|\b403\b' inspect.err; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            cat inspect.err >&2
+            exit 1
+          fi
+        env:
+          SOURCE: https://github.com/${{ github.repository }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.published.outputs.published == 'false'
+        with:
+          name: digest-${{ matrix.image }}-amd64
+          path: digests/amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.published.outputs.published == 'false'
+        with:
+          name: digest-${{ matrix.image }}-arm64
+          path: digests/arm64
+      - name: Make the version's tag from the platforms' digests
+        if: steps.published.outputs.published == 'false'
+        run: |
+          ref="$REGISTRY/sax-$(make -s -C images tag-${{ matrix.image }})"
+          repo="${ref%:*}"
+          want=""
+          sources=()
+          for arch in amd64 arm64; do
+            pushed=$(cat "digests/$arch/digest")
+            [[ "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "$arch: not a digest: $pushed" >&2; exit 1; }
+            # What was pushed is the platform's image, or an index holding it (an image store that adds
+            # attestations): either way the image is read by its digest, never by a tag.
+            docker buildx imagetools inspect --raw "$repo@$pushed" > "pushed-$arch.json"
+            image=$(go run ./tools/imageindex platform "linux/$arch" "$pushed" < "pushed-$arch.json")
+            # The image's own configuration, read by its digest, says it's built for this platform:
+            # a mislabeled build is never published under the wrong one.
+            docker buildx imagetools inspect --format '{{json .Image}}' "$repo@$image" > "config-$arch.json"
+            go run ./tools/imageindex config "linux/$arch" < "config-$arch.json"
+            want="$want${want:+,}linux/$arch=$image"
+            sources+=("$repo@$pushed")
+          done
+          docker buildx imagetools create -t "$ref" \
+            --annotation "index:org.opencontainers.image.source=$SOURCE" \
+            --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+            --annotation "index:org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            "${sources[@]}"
+          for try in 1 2 3; do
+            if docker buildx imagetools inspect --raw "$ref" > index.json; then break; fi
+            [ "$try" -lt 3 ] || exit 1
+            sleep 2
+          done
+          go run ./tools/imageindex verify -source "$SOURCE" -revision "$GITHUB_SHA" -version "$GITHUB_REF_NAME" -want "$want" < index.json
+        env:
+          SOURCE: https://github.com/${{ github.repository }}

@@ -75,7 +75,7 @@ var ptrs = []*sax.Case{{ID: "s3/b", Check: func(t *sax.T, r *sax.Record) {
 }}}
 `
 
-// The analyzer's sweep-3 scope.
+// The analyzer's scope: what it follows and what it leaves to the case hash.
 func TestAnalyzerScope(t *testing.T) {
 	p := loadSrc(t, analyzerScopeSuite)
 	ids, all := p.LiteralIDs()

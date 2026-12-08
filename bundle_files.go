@@ -62,7 +62,7 @@ func workspaceDiff(r *Record, limit int) string {
 		case !inEnd:
 			state = "deleted"
 		}
-		name := r.lbl(p)
+		name := r.lblName(p)
 		ignored := ign != nil && ign.ignored(p)
 		switch {
 		case ignored && (len(before) > diffIgnoredMax || len(after) > diffIgnoredMax || shownIgnored >= diffIgnoredShow):
@@ -111,6 +111,9 @@ func workspaceDiff(r *Record, limit int) string {
 	}
 	if len(hunks) == 0 {
 		b.WriteString("(none)\n")
+	}
+	if len(left) > 0 || len(list.String()) > limit/2 {
+		r.bundleOmitted = true // a file's diff, or files of the list, left out to fit
 	}
 	if len(left) > 0 {
 		fmt.Fprintf(&b, "(the diff of %d files isn't shown, over the section's limit: %s)\n", len(left), clip(strings.Join(left, ", "), 400))
@@ -359,7 +362,7 @@ func rubricFiles(r *Record, rubric string) string {
 	b.WriteString("\n# Files for this rubric: final content, with line numbers\n<files>\n")
 	var left []string
 	for _, f := range show {
-		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.redactText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
+		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.nameText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
 		var entry string
 		content, err := ws.fs.readMax(f.path, fileReadMax)
 		switch {

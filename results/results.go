@@ -12,7 +12,7 @@
 // reads the folder:
 //
 //	cmd := exec.Command("./acme", "run", "-case", "use/quote", "-n", "3", "-run-dir", dir)
-//	err := cmd.Run() // exit 1: a run couldn't be made or a cap stopped runs; failed runs are results
+//	err := cmd.Run() // exit 1: a run couldn't be made; 3: a spend cap stopped runs; failed runs are results
 //	sel, _ := results.LoadSelection(dir)
 //	runs, _ := results.Walk(dir)
 //	for _, r := range runs {
@@ -31,7 +31,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 
@@ -169,6 +168,14 @@ type (
 	SkillShare = runfiles.SkillShare
 	// Proportion is a count out of a total, with its Wilson 95% interval.
 	Proportion = runfiles.Proportion
+	// PickEvidence is what a cell's runs show of the product beyond its picks (PickCell.Evidence).
+	PickEvidence = runfiles.PickEvidence
+	// DomainShare is the runs of a cell that fetched a site or linked to it
+	// (PickEvidence.TopDomains).
+	DomainShare = runfiles.DomainShare
+	// RejectionQuote is a sentence in which an answer that names the product but doesn't pick it
+	// says what it lacks (PickEvidence.Rejections).
+	RejectionQuote = runfiles.RejectionQuote
 )
 
 // fix.json's parts (Fix's fields).
@@ -251,8 +258,8 @@ type Run struct {
 	Classification *Classification
 }
 
-// Passed reports whether a case run passed: it was judged, every deciding assertion passed and
-// sax could observe the whole run.
+// Passed reports whether a case run passed: it was judged, its verdict decided (Verdict.Incomplete
+// empty), every applied deciding assertion passed, and sax could observe the whole run.
 func (r Run) Passed() bool {
 	return r.Record != nil && r.Verdict != nil && r.Record.Incomplete == "" && r.Verdict.Passed()
 }
@@ -285,32 +292,27 @@ func LoadSelection(dir string) (*Selection, error) {
 }
 
 // Walk reads every run folder under root (root included), in lexical path order ("run/10" comes
-// before "run/2"): each folder holding a regular file record.json or classification.json (a
-// directory with that name isn't a run). Nothing inside a run folder (its snapshots, the agent's
-// files) is taken for a run. An error (a folder or file it can't read, a file Load refuses) ends
-// the walk: the runs read before it are returned with it.
+// before "run/2"): each committed run's folder, by the rule sax's own readers use (a folder holding
+// a regular file record.json or classification.json, never a symlink, and no upload's claim).
+// Nothing inside a run's folder (its snapshots, the agent's files) is taken for a run, and a run's
+// folder whose run hasn't finished (it holds the run's proxy CA, proxy/out/ca.pem, or its run
+// folder file, .sax-run, but no record.json yet, as a crashed run leaves it) is skipped whole. An error (a folder or file it
+// can't read, a file Load refuses) ends the walk: the runs read before it are returned with it.
 func Walk(root string) ([]Run, error) {
-	var dirs []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() {
-			return nil
-		}
-		for _, f := range []string{RecordFile, ClassificationFile} {
-			fi, err := os.Stat(filepath.Join(p, f))
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err // a run that can't be checked isn't skipped silently
-			}
-			if err == nil && fi.Mode().IsRegular() {
-				dirs = append(dirs, p)
-				return filepath.SkipDir // a run's own folders (snapshots, the agent's files) hold no run
-			}
-		}
-		return nil
-	})
+	files, err := runfiles.LocalRunFiles(root)
 	// A walk that stopped still returns the runs it found before the error.
+	seen := map[string]bool{}
+	var dirs []string
+	for _, f := range files {
+		d := filepath.Dir(filepath.FromSlash(f))
+		if d == filepath.Clean(root) {
+			d = root // a run at root keeps the folder as given
+		}
+		if !seen[d] {
+			seen[d] = true
+			dirs = append(dirs, d)
+		}
+	}
 	sort.Strings(dirs)
 	out := make([]Run, 0, len(dirs))
 	for _, d := range dirs {
@@ -323,18 +325,19 @@ func Walk(root string) ([]Run, error) {
 	return out, err
 }
 
-// read decodes dir/name: nil, with no error, when the file isn't there. A file that is JSON null
-// is an error (decoding it would leave an empty value, which reads as a passed run), and so is a
-// record.json or verdict.json whose schema_version is newer than SchemaVersion, below 2 or absent
-// (verdict.CheckFile).
+// read decodes dir/name: nil, with no error, when the file isn't there. It reads as sax's own
+// readers do: a regular file only, never through a symlink at its name nor blocking on a FIFO
+// (either is an error). A file that is JSON null is an error (decoding it would leave an empty
+// value, which reads as a passed run), and so is a record.json or verdict.json whose
+// schema_version is newer than SchemaVersion, below 2 or absent (verdict.CheckFile).
 func read[T any](dir, name string) (*T, error) {
 	path := filepath.Join(dir, name)
-	b, err := os.ReadFile(path)
+	b, err := runfiles.ReadRegular(dir, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	// Every file of a run folder is versioned (from version 2): a newer one is refused.
 	if err := verdict.CheckFile(path, b, true); err != nil {

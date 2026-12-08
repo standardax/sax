@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -214,15 +215,27 @@ func parsePickJudgment(text string) (pickJudgment, error) {
 	return pickJudgment{}, fmt.Errorf("no JSON object with a \"named\" array in %q", snippet)
 }
 
+// notClassifiedCap starts the Incomplete of a run whose answer wasn't classified because a spend
+// cap couldn't hold its classifier's most: pick -reclassify classifies it later.
+const notClassifiedCap = "not classified for cost:"
+
 // classifyAnswer classifies one answer: the classifier's judgment (asked twice at most, when the
-// first answer can't be read), cross-checked against name, alias and domain matching.
-func classifyAnswer(pr *pickRun, st Study, p Product, classify Classifier) {
+// first answer can't be read, or it gave none), cross-checked against name, alias and domain
+// matching. Every call's usage counts, a failed one's too. It returns the classifier's error when the
+// last call failed (the classifier couldn't be reached, not an answer it couldn't read or an
+// llm.NoAnswerError, which leave the run unclassified, a note saying why): the run isn't classified.
+func classifyAnswer(pr *pickRun, st Study, p Product, classify Classifier) error {
 	cands := pickCatalog(p, st)
 	var j pickJudgment
-	var lastErr error
+	var lastErr, callErr error
 	for attempt := 0; attempt < 2; attempt++ {
 		text, u, err := classify(pickSystem, pickPrompt(cands, st, pr.Text, pr.Answer, pr.Followup))
 		pr.JudgeUsage.Add(u)
+		callErr = err
+		var na *llm.NoAnswerError
+		if errors.As(err, &na) {
+			callErr = nil // the classifier answered, with nothing to read: as an unreadable answer
+		}
 		if err != nil {
 			lastErr = err
 			continue
@@ -233,9 +246,10 @@ func classifyAnswer(pr *pickRun, st Study, p Product, classify Classifier) {
 	}
 	if lastErr != nil {
 		pr.Disagree = append(pr.Disagree, "not classified: "+lastErr.Error())
-		return
+		return callErr
 	}
 	applyJudgment(pr, j, st, p, cands)
+	return nil
 }
 
 // applyJudgment sets a run's classification from the classifier's judgment, and records where
@@ -300,7 +314,12 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 		if i >= 0 && notProduct[strings.ToLower(picked)] != "" && resolveExact(picked, cands) < 0 {
 			i = -1 // the classifier typed it a benchmark, publication or the like: never a pick
 		}
+		followupOnlyPick := notProduct[strings.ToLower(picked)] == "" && (i >= 0 && !inAnswer[i] && inFollowup[i] || i < 0 && onlyInFollowup(pr, picked))
 		switch {
+		case followupOnlyPick:
+			// The pick is the first answer's: a product only the follow-up names (asked to
+			// compare) isn't it, so the run has no pick.
+			pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked %s, which only the follow-up names: the pick is the answer's, so none", picked))
 		case i >= 0:
 			c := cands[i]
 			pr.Picked, pr.PickedKind = c.name, c.kind
@@ -314,9 +333,6 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 			pr.NotProductPick = picked
 		default:
 			pr.Picked, pr.PickedKind = picked, "outside"
-			if onlyInFollowup(pr, picked) {
-				pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked %s, which only the follow-up names", picked))
-			}
 		}
 	} else if len(options) == 1 {
 		pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked nothing; the answer names only %s", cands[options[0]].name))
@@ -537,13 +553,14 @@ const classifierMaxTokens = 1024
 const PickAnswerReserve = 24000
 
 // ClassifierMostUSD is the most classifying one answer can cost at p: two calls (one retry), each
-// the classifier's instructions, prompt and an answer of answerBytes in (a token per three bytes,
-// and 2,000 for the product list) and classifierMaxTokens out, with the room provider adds for
-// thinking.
+// the classifier's instructions, prompt (the rendered request: catalog, question, answer and
+// follow-up) and answerBytes more of answer not yet in it, in, at a token per byte (no tokenizer
+// makes a token of less than a byte) and 256 for the messages' framing, and classifierMaxTokens
+// out, with the room provider adds for thinking; input at p's highest input rate (price.Ceiling).
 func ClassifierMostUSD(p price.Price, provider, prompt string, answerBytes int) float64 {
-	in := int64((len(pickSystem)+len(prompt)+answerBytes)/3 + 2000)
+	in := int64(len(pickSystem) + len(prompt) + answerBytes + 256)
 	out := int64(llm.MaxOutputTokens(provider, classifierMaxTokens))
-	return 2 * p.Cost(price.Tokens{Input: in, Output: out})
+	return 2 * p.Ceiling().Cost(price.Tokens{Input: in, Output: out})
 }
 
 // pickTypicalAnswer is the answer length, in bytes, of a typical pick answer (a few hundred words
@@ -604,12 +621,21 @@ func editorialType(name string, cands []pickCand, i int) string {
 func textClassifier(ctx context.Context, tm llm.TextModel) Classifier {
 	return func(system, user string) (string, llm.Usage, error) {
 		text, tok, err := tm.Complete(ctx, system, user, classifierMaxTokens)
-		if err != nil {
-			return "", llm.Usage{}, fmt.Errorf("the classifier couldn't be reached: %v", err)
+		// By model, as the judge's usage is: that's what prices it (UsageUSD). A call that failed
+		// with tokens counted (an answer cut short while it reasoned) was billed: its usage counts.
+		// One that failed with none (no answer, an error status) counts nothing.
+		var u llm.Usage
+		if err == nil || tok != (llm.Tokens{}) {
+			u = llm.Usage{Calls: 1, InputTokens: tok.Input, CachedTokens: tok.Cached, OutputTokens: tok.Output}
+			u.ByModel = map[string]llm.Usage{tm.Name() + "/" + tm.Model(): u}
 		}
-		// By model, as the judge's usage is: that's what prices it (UsageUSD).
-		u := llm.Usage{Calls: 1, InputTokens: tok.Input, CachedTokens: tok.Cached, OutputTokens: tok.Output}
-		u.ByModel = map[string]llm.Usage{tm.Name() + "/" + tm.Model(): u}
+		var na *llm.NoAnswerError
+		switch {
+		case errors.As(err, &na):
+			return "", u, fmt.Errorf("the classifier gave no answer: %w", err) // the provider answered
+		case err != nil:
+			return "", u, fmt.Errorf("the classifier couldn't be reached: %w", err)
+		}
 		return text, u, nil
 	}
 }

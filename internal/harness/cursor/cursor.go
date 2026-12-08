@@ -213,7 +213,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.Model = tr.displayName
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" && tr.hasUsage {
-		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, Output: tr.usage.Output}), true
+		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output}), true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"cursor-agent", "--version"}, common.LastFieldNoV) // "2026.12.04-3564be9"

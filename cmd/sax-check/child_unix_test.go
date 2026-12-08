@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -200,6 +201,33 @@ func writeRun(runDir, name, record string) string {
 	return "mkdir -p '" + d + "' && printf '%s' '" + record + "' > '" + d + "/record.json'"
 }
 
+// startRun is a child's shell command leaving the run folder name started and not finished: its
+// proxy's CA, no record.json.
+func startRun(runDir, name string) string {
+	d := filepath.Join(runDir, modeKeyless, name)
+	return "mkdir -p '" + d + "/proxy/out' && printf ca > '" + d + "/proxy/out/ca.pem'"
+}
+
+// A run started and left unfinished by an earlier invocation isn't this one's: a step's exit 2
+// with nothing new started is still a refusal, and the steps after it run.
+func TestEarlierStartedRunIsntACrash(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	if out, err := exec.Command("sh", "-c", startRun(runDir, "old")).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	fakeChildDoing(t, scratch, "", 2)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 3 || b.failed || !b.badConfig {
+		t.Errorf("%d steps ran (failed %v, bad config %v)", len(got), b.failed, b.badConfig)
+	}
+}
+
 // An unpriced run's spend is unknown, not $0: no later step starts.
 func TestUnpricedSpendStops(t *testing.T) {
 	c, err := LoadConfig(examplePath)
@@ -222,26 +250,67 @@ func TestUnpricedSpendStops(t *testing.T) {
 }
 
 // A step that ends abnormally (killed, crashed: not 0, 1, 2 or 3) may have left runs in flight
-// unsaved: no later step starts. One whose runs failed (exit 1) goes on to the other harness and
-// the pick study; so does one refused before it ran (exit 2: nothing spent).
+// unsaved, and one whose runs failed (exit 1) may not have saved every run: no later step starts
+// after either. One refused before it ran (exit 2: a bad flag, key or configuration, nothing
+// spent) goes on to the other harness and the pick study, and is said as a configuration's
+// refusal (exit 2), not a cost stop (exit 3); so does one stopped for cost (exit 3), its spend
+// known.
 func TestAbnormalStepStops(t *testing.T) {
 	c, err := LoadConfig(examplePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		do    string
-		code  int
-		steps int
-	}{{"", 2, 3}, {"kill -9 $$", 0, 1}, {"", 1, 3}} {
+		do                         string
+		code                       int
+		steps                      int
+		failed, badConfig, refused bool
+	}{
+		{"", 2, 3, false, true, false},
+		{"", 3, 3, false, false, true},
+		{"kill -9 $$", 0, 1, true, false, false},
+		{"", 1, 1, true, false, false},
+		{writeRun("RUNDIR", "r1", `{"schema_version":3,"case":"use/x","agent_usd":0.1}`), 2, 1, true, false, false},
+		// A crash (exit 2) before the first run's record.json: its proxy's CA says it started.
+		{startRun("RUNDIR", "r1"), 2, 1, true, false, false},
+		// A run killed while seeding (the run folder file alone) started no agent: a refusal.
+		{"mkdir -p 'RUNDIR/" + modeKeyless + "/r1/work' && : > 'RUNDIR/" + modeKeyless + "/r1/.sax-run'", 2, 3, false, true, false},
+	} {
 		scratch, runDir := t.TempDir(), t.TempDir()
-		fakeChildDoing(t, scratch, tc.do, tc.code)
+		// An exit 2 after a run folder appeared is a crash, not a refusal.
+		fakeChildDoing(t, scratch, strings.ReplaceAll(tc.do, "RUNDIR", runDir), tc.code)
 		o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
 		b := newBuilder(c, modeKeyless)
 		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
-		wantFailed := tc.code != 2 // a refusal is said (refused), not a failure
-		if got := stepArgs(t, scratch); len(got) != tc.steps || b.failed != wantFailed || (tc.code == 2 && !b.refused) {
-			t.Errorf("%+v: %d steps ran, want %d (failed %v, refused %v)", tc, len(got), tc.steps, b.failed, b.refused)
+		if got := stepArgs(t, scratch); len(got) != tc.steps || b.failed != tc.failed || b.badConfig != tc.badConfig || b.refused != tc.refused {
+			t.Errorf("%+v: %d steps ran (failed %v, bad config %v, refused %v)", tc, len(got), b.failed, b.badConfig, b.refused)
+		}
+	}
+}
+
+// sax-check's own exit after its steps: a step's exit 2 is sax-check's exit 2 (a configuration
+// to fix), never 3, which says -max-usd stopped it; a failure (1) wins over both, and 2 over 3.
+func TestStepExitCodes(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ child, want int }{{2, 2}, {3, 3}, {1, 1}, {0, 0}} {
+		scratch, runDir := t.TempDir(), t.TempDir()
+		fakeChild(t, scratch, tc.child)
+		o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
+		b := newBuilder(c, modeKeyless)
+		agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+		if got := b.exitCode(); got != tc.want {
+			t.Errorf("a step's exit %d: sax-check's %d, want %d", tc.child, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		b    builder
+		want int
+	}{{builder{failed: true, badConfig: true, refused: true}, 1}, {builder{badConfig: true, refused: true}, 2}, {builder{refused: true}, 3}} {
+		if got := tc.b.exitCode(); got != tc.want {
+			t.Errorf("%+v: exit %d, want %d", tc, got, tc.want)
 		}
 	}
 }

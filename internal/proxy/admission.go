@@ -6,6 +6,7 @@ package proxy
 import (
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
@@ -113,6 +114,8 @@ type admitIn struct {
 	header   http.Header
 	head     []byte
 	complete bool
+	// hold, when set (the live proxy), is the budget the body is decoded against (bodyHold).
+	hold *bodyHold
 }
 
 // admitted is admission's answer. gr is the request as the guards read it (built: once the path
@@ -149,25 +152,32 @@ func (pol *policy) admission(in admitIn) admitted {
 	}
 	raw := rawPath(in.r)
 	a.encodedSep = encodedSeparator(raw, in.u.Path)
-	if (dotSegment(raw) && pol.policyHost(in.host)) || (a.encodedSep && pol.boundaryHost(in.host)) {
+	if ((dotSegment(raw) || strings.Contains(in.u.Path, "#")) && pol.policyHost(in.host)) || (a.encodedSep && pol.boundaryHost(in.host)) {
 		// Servers disagree on what "..", "\", ";" and an encoded "/" or "." mean, so a path holding one
 		// could reach a different resource than the one the guards, charges, MCP endpoints and
 		// scopes matched: a ".." segment (or an encoded "." or ".." segment) is refused on a host
 		// any of them names, an encoded "/" or "\" (or a "\") on a host where a boundary names a
 		// path. A credential's scope alone draws no boundary: there the path goes, but a credential
-		// whose scope names a path isn't swapped in it (withheld), and it's read as in scope.
+		// whose scope names a path isn't swapped in it (withheld), and it's read as in scope. A "#"
+		// in the path, raw or as "%23", is refused where a ".." is: the patterns read it as part of
+		// the path, and a server that decodes the path and reads a fragment there serves the path
+		// before it.
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedPath}
 		return a
 	}
-	if ambiguousQuery(in.u.RawQuery, pol.queryKeys(in.host)) || (unparsableQuery(in.u.RawQuery) && pol.queryReadHost(in.host)) {
+	if ambiguousQuery(in.u.RawQuery, pol.queryKeys(in.host)) || (unparsableQuery(in.u.RawQuery) && pol.queryReadHost(in.host)) ||
+		(strings.Contains(in.u.RawQuery, "#") && pol.policyHost(in.host)) {
 		// A key a pattern names, given twice (or a ";" beside one): the patterns would read one
 		// value and the server perhaps another, so the request is refused rather than guessed. So is
 		// a query Go can't parse (a bad "%" escape, a ";") on a host a guard or a query pattern reads:
 		// the pairs Go drops (a GraphQL ?query= among them) are what a lenient server still reads.
+		// And a raw "#" in the query on a host any policy names: Go keeps it and what follows in the
+		// query the patterns read (and forwards it so), where servers that read it as a fragment
+		// drop the rest ("?#&dry_run=true" would match an Except the server never sees).
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedQuery}
 		return a
 	}
-	a.gr, a.built = newGuardReq(in.r, in.host, in.u, in.q, in.header, in.head, in.complete), true
+	a.gr, a.built = newGuardReq(in.r, in.host, in.u, in.q, in.header, in.head, in.complete, in.hold), true
 	if pol.ambiguousBody(in.host, in.header, a.gr) {
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedBody}
 		return a

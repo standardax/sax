@@ -6,11 +6,13 @@
 //
 //	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-model m] [-json] [-v] [-run-dir dir]
 //
-// Exit codes: 0 done (findings are results, not failures); 2 a bad config or flag; 3 refused
-// because the estimate is over -max-usd (pass -yes or raise it), or a step refused or stopped
-// short for cost (what was left of -max-usd ran out); 1
-// anything else: env-precheck failed, a step failed or was interrupted, every run of a step ended
-// incomplete, or the probe couldn't reach the network.
+// Exit codes: 0 done (findings are results, not failures); 2 a bad config or flag, sax-check's own
+// or a step's (a step refused its flags, a key or its configuration before running: the steps
+// after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
+// a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
+// env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
+// not all be saved), every run of a step ended incomplete, or the probe couldn't reach the network.
+// When several apply, 1 wins over 2, and 2 over 3.
 package main
 
 import (
@@ -45,6 +47,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
@@ -190,7 +193,12 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		}
 		h, v, ok := strings.Cut(kv, "=")
 		if !ok || !envRE.MatchString(v) {
-			fmt.Fprintf(stderr, "-harness-key-env: %q must be harness=VARIABLE\n", kv)
+			// Never the entry itself: it's most often the key, pasted where its variable belongs.
+			who := "an entry"
+			if _, known := harness.Lookup(h); ok && known {
+				who = "the entry for " + h
+			}
+			fmt.Fprintf(stderr, "-harness-key-env: %s (%d characters, not shown) must be harness=VARIABLE, naming the variable that holds the key\n", who, len(kv))
 			return o, 2, false
 		}
 		o.harnessKeys[h] = v
@@ -328,10 +336,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if !writeReports(o, rep, stdout, stderr) {
 		return 1
 	}
-	if b.failed {
+	return b.exitCode()
+}
+
+// exitCode is sax-check's exit once the report is written: 1 for a failure, 2 for a step that
+// refused its flags, a key or its configuration, 3 for a cost stop, in that order of precedence.
+func (b *builder) exitCode() int {
+	switch {
+	case b.failed:
 		return 1
-	}
-	if b.refused {
+	case b.badConfig:
+		return 2
+	case b.refused:
 		return 3
 	}
 	return 0
@@ -529,10 +545,11 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	// What runs already in -run-dir spent (a folder used before) isn't this invocation's, but what
 	// they cost a run is the estimate's history.
 	prior, walkErr := walkRuns(o.runDir)
+	priorStarted, startErr := startedRuns(o.runDir)
 	before, err := spentOf(prior)
-	if walkErr != nil || err != nil {
+	if walkErr != nil || err != nil || startErr != nil {
 		b.failed = true
-		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, cmp.Or(walkErr, err))
+		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, cmp.Or(walkErr, err, startErr))
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
 		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
@@ -549,10 +566,8 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	seen := map[string]bool{}
-	for _, r := range prior {
-		seen[r.Dir] = true
-	}
+	seen := runsSeen{committed: map[string]bool{}, started: map[string]bool{}}
+	seen.add(prior, priorStarted)
 	spent := 0.0
 	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
 	warn := func(msg string) {
@@ -586,10 +601,9 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		cmd.Env = childEnv(c)
 		err := cmd.Run()
 		rs, werr := walkRuns(o.runDir)
+		started, lerr := startedRuns(o.runDir) // a run listing that fails: whether it started one is unknown
 		s, serr := spentOf(rs)
-		if werr == nil {
-			werr = serr
-		}
+		werr = cmp.Or(werr, lerr, serr)
 		if werr != nil {
 			// What's spent is unknown: running on could spend past -max-usd.
 			stopped, b.failed = true, true
@@ -599,20 +613,26 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 		if ctx.Err() == nil {
 			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
-			for _, msg := range allIncomplete(rs, seen, label, m == modePick) {
+			for _, msg := range allIncomplete(rs, seen.committed, label, m == modePick) {
 				warn(msg)
 				b.failed = true
 			}
 		}
-		for _, r := range rs {
-			seen[r.Dir] = true
-		}
+		madeRuns := seen.add(rs, started) // the step left a run folder this invocation hadn't seen
 		if ctx.Err() == nil {
-			msg, refused, failed, stop := stepExit(err, label, left)
-			if msg != "" {
-				warn(msg)
+			out := stepExit(err, label, left)
+			if out.badConfig && (madeRuns || lerr != nil) {
+				// A refusal starts no run. Exit 2 after a run started (its proxy's CA or its
+				// record.json appeared) is Go's own exit for a crash (a panic off the main
+				// goroutine, a fatal runtime error): what runs in flight spent is unknown. So is
+				// an exit 2 when the runs couldn't be listed.
+				out = stepOutcome{msg: fmt.Sprintf("%s runs ended abnormally (%v) after runs started: what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
 			}
-			b.refused, b.failed, stopped = b.refused || refused, b.failed || failed, stopped || stop
+			if out.msg != "" {
+				warn(out.msg)
+			}
+			b.refused, b.badConfig, b.failed = b.refused || out.refused, b.badConfig || out.badConfig, b.failed || out.failed
+			stopped = stopped || out.stop
 		}
 	}
 	for _, m := range modes {
@@ -630,27 +650,58 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	return 0
 }
 
-// stepExit reads a step's exit (its context not ended: the next step reports an interruption):
-// the warning, and whether the step was refused (exit 3 once the report is written), failed (exit
-// 1), or stops the steps after it.
-func stepExit(err error, label string, left float64) (msg string, refused, failed, stop bool) {
+// runsSeen is the run folders an invocation has seen: committed runs by their Dir, and the folders
+// of runs that started, finished or not (startedRuns: a run's proxy CA is there before its
+// record.json).
+type runsSeen struct{ committed, started map[string]bool }
+
+// add notes runs and started folders, and reports whether any is new: a run a step started.
+func (s runsSeen) add(rs []results.Run, started []string) (made bool) {
+	for _, r := range rs {
+		made = made || !s.committed[r.Dir]
+		s.committed[r.Dir] = true
+	}
+	for _, d := range started {
+		made = made || !s.started[d]
+		s.started[d] = true
+	}
+	return made
+}
+
+// stepOutcome is how a step ended, for sax-check's exit and the steps after it.
+type stepOutcome struct {
+	msg       string // the warning, "" for none
+	refused   bool   // refused or stopped for cost (exit 3 once the report is written)
+	badConfig bool   // refused its arguments or configuration before running (exit 2)
+	failed    bool   // failed or ended abnormally (exit 1)
+	stop      bool   // no later step may run: what this one spent may not all be saved
+}
+
+// stepExit reads a step's exit (its context not ended: the next step reports an interruption).
+// Exit 0 and 3 promise every run saved and its spend known, and exit 2 spent nothing, so the steps
+// after them run; after exit 1 (a run that couldn't be made or saved, among other failures) or an
+// abnormal end, what the step spent may not all be on disk, so no later step runs: it could spend
+// past -max-usd.
+func stepExit(err error, label string, left float64) stepOutcome {
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
-		return "", false, false, false
+		return stepOutcome{}
 	case errors.As(err, &ee) && ee.ExitCode() == 2:
-		// Refused before any run started (sax said why above): nothing was spent.
-		return fmt.Sprintf("%s runs refused before running (see above); the report covers what ran", label), true, false, false
+		// A bad flag, a key that isn't set, a folder that holds a run (sax said why above):
+		// refused before any run started, so nothing was spent. Not a cost stop.
+		return stepOutcome{msg: fmt.Sprintf("%s runs refused before running: a flag, key or configuration sax couldn't use (see above); the report covers what ran", label), badConfig: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 3:
-		// Refused before running, or stopped short by the cap (sax said which above).
-		return fmt.Sprintf("%s runs refused or stopped for cost at what was left of -max-usd ($%.2f) (see above); the report covers what ran", label, left), true, false, false
+		// Refused before running, or stopped short by the cap (sax said which above), every
+		// spend known.
+		return stepOutcome{msg: fmt.Sprintf("%s runs refused or stopped for cost at what was left of -max-usd ($%.2f) (see above); the report covers what ran", label, left), refused: true}
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
-		// A run not made, or a cap that stopped runs (failed runs exit 0): each folder is saved.
-		return fmt.Sprintf("%s runs failed (%v); the report covers what ran", label, err), false, true, false
+		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
+		// closed by a spend that isn't known, or a file that couldn't be written.
+		return stepOutcome{msg: fmt.Sprintf("%s runs failed (%v): what they spent may not all be saved, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
 	}
-	// Killed, crashed or never started: runs in flight saved nothing, so what they spent is
-	// unknown and running on could spend past -max-usd.
-	return fmt.Sprintf("%s runs ended abnormally (%v): what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), false, true, true
+	// Killed, crashed or never started: runs in flight saved nothing.
+	return stepOutcome{msg: fmt.Sprintf("%s runs ended abnormally (%v): what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
 }
 
 // runStepArgs are a run step's arguments: mode m's tasks on harness h.
@@ -736,7 +787,7 @@ func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick 
 				}
 			}
 		case !pick && r.Record != nil && r.Classification == nil:
-			why = r.Record.Incomplete
+			why = measure.Incomplete(r.Record, r.Verdict)
 		default:
 			continue
 		}
@@ -888,6 +939,16 @@ func walkRuns(dir string) ([]results.Run, error) {
 		return nil, nil
 	}
 	return rs, err
+}
+
+// startedRuns lists the folders of the runs that started under dir, committed or not
+// (runfiles.LocalStartedRuns): none when there's no dir.
+func startedRuns(dir string) ([]string, error) {
+	ds, err := runfiles.LocalStartedRuns(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return ds, err
 }
 
 // spentOf is what runs spent, agents and judges. A run whose agent, judge or classifier had no

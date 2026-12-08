@@ -25,7 +25,7 @@ Give the suite its own module first, so `go list` can find sax (with a checkout 
 `go mod edit -replace github.com/standardax/sax=<checkout>` before `go get`):
 
 ```bash
-mkdir -p sax && cd sax && go mod init example.com/<product>/sax && go get github.com/standardax/sax
+mkdir -p sax && cd sax && go mod init example.com/acme/sax && go get github.com/standardax/sax
 cp -R "$(go list -m -f '{{.Dir}}' github.com/standardax/sax)/examples/notes/." . && chmod -R u+w .
 ```
 

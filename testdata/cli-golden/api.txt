@@ -516,7 +516,7 @@ type Credential struct {
 	// an Authorization: Basic value), "query:<key>" (the whole value of that query key) and
 	// "body:<field>" (the whole value of that top-level field of a form, JSON object or multipart
 	// text part). A placeholder anywhere else goes out as it is, and the record lists it
-	// (Request.Unswapped). Every part Secrets, AgentEnv, AgentTemplate or a remote MCP server's
+	// (results.Request.Unswapped). Every part Secrets, AgentEnv, AgentTemplate or a remote MCP server's
 	// Header names needs one (a part only the grader's client sends too: Grader.Client and
 	// Setup.Client swap by it); a Signing or MCPOAuth credential has none (an MCP server's Header
 	// is its), and neither does one whose parts only Setup.Issue sets and no Header names, which
@@ -534,7 +534,8 @@ type Credential struct {
     the agent and its code never hold real values: they get placeholders, and
     the proxy swaps each placeholder for the real value on requests to Scope,
     only where its part's Placement says it goes. A placeholder sent anywhere
-    else is useless, and the record lists it (Request.Unswapped).
+    else is useless, and the record lists it (results.Request.Unswapped,
+    in record.json).
 
     Two credentials may name the same secret with different flows, scopes
     and agent variables (Acme's client secret: ClientCredentials on the API,
@@ -963,17 +964,21 @@ type Files struct{ Set[File] }
     Git-ignored files are left out unless IncludeIgnored is used.
 
 func (x Files) Changed() Files
-    Changed keeps the files that differ from the starting state (after Prepare);
-    new files count.
+    Changed keeps the files that differ from the starting state (after Prepare):
+    new files count, and so do deleted ones (in the starting snapshot,
+    not at the end), which only Changed brings into a set. A deleted file has no
+    content: Content and Field never keep one.
 
 func (x Files) Content(m Matcher) Files
-    Content keeps the files that exist and whose content matches m.
+    Content keeps the files that exist and whose content matches m (never a
+    deleted file, whatever m).
 
 func (x Files) Except(globs ...string) Files
     Except drops the files matching any of globs.
 
 func (x Files) Field(path string, m Matcher) Files
-    Field keeps the JSON, YAML or TOML files whose field at path matches m.
+    Field keeps the JSON, YAML or TOML files whose field at path matches m
+    (never a deleted file, whatever m).
 
 func (x Files) IncludeIgnored() Files
     IncludeIgnored brings back the git-ignored files the set leaves out.
@@ -1409,7 +1414,9 @@ func Baseline(name string, check func(t *T, r *Record)) Option
     tracked files), run after the case's own Check.
 
 func Budget(usd float64) Option
-    Budget caps the whole suite's model spend per sax run, in US dollars.
+    Budget caps the whole suite's model spend per sax run, in US dollars;
+    0 is none. A negative or non-finite budget (as any spend limit) is refused:
+    run, fix and pick exit 2, validate finds it.
 
 func Cases(cs ...Case) Option
     Cases adds cases.
@@ -2430,7 +2437,8 @@ func (t *T) Run(name string, body func(t *T))
 func (t *T) Switch(arms ...Arm)
     Switch applies the first arm whose condition holds; arms may overlap,
     and the first wins. Validation reports a Switch without Otherwise;
-    Otherwise(nil) says "no requirement".
+    Otherwise(nil) says "no requirement" (a run that takes it, with no other
+    deciding assertion of the Check applied, decides nothing: incomplete).
 
 type ToolCall struct {
 	Server, Tool string

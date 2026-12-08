@@ -278,7 +278,8 @@ func Verdicts(code, judged Role) Option {
 	return func(s *Suite) { s.verdictsSet, s.codeRole, s.judgeRole = true, code, judged }
 }
 
-// Budget caps the whole suite's model spend per sax run, in US dollars.
+// Budget caps the whole suite's model spend per sax run, in US dollars; 0 is none. A negative or
+// non-finite budget (as any spend limit) is refused: run, fix and pick exit 2, validate finds it.
 func Budget(usd float64) Option { return func(s *Suite) { s.budget = usd } }
 
 // VendorBudget caps the product spend (each case's Charges, US dollars) of all the suite's runs in

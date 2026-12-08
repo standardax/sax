@@ -43,14 +43,14 @@ func TestReadErrorsAfterTheSessionAreIncomplete(t *testing.T) {
 	// The remote MCP servers' tool calls.
 	r := &run{ctx: context.Background(), sb: newReadFailing(mcp.ToolCallsFile), rec: &rec.Record{},
 		spec: Spec{MCP: []MCPServerSpec{{Name: "notes", URL: "https://mcp.notes.test/mcp"}}}}
-	r.readToolCalls()
+	r.readToolCalls(true)
 	if !strings.Contains(r.rec.Incomplete, "tool calls couldn't be read") {
 		t.Errorf("tool calls: incomplete %q", r.rec.Incomplete)
 	}
 	// Not written yet is no error.
 	r = &run{ctx: context.Background(), sb: newReadFailing(), rec: &rec.Record{},
 		spec: Spec{MCP: []MCPServerSpec{{Name: "notes", URL: "https://mcp.notes.test/mcp"}}}}
-	r.readToolCalls()
+	r.readToolCalls(true)
 	if r.rec.Incomplete != "" {
 		t.Errorf("no tool calls yet: incomplete %q", r.rec.Incomplete)
 	}

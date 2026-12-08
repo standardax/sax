@@ -534,7 +534,13 @@ the transcript (`iteration_cap`) and the notes say it was hit. A response that s
 limit, a refusal) ends the turn with a note. Each response's output limit is 8192 tokens (Gemini's plus its
 thinking room, as `Complete`'s). The conversation is kept across turns; each provider's own form of an assistant
 message (Anthropic's content blocks, OpenAI's output items with their reasoning, Gemini's content with its thought
-signatures) is sent back as it came.
+signatures) is sent back as it came. On Anthropic, each request marks three prompt-caching breakpoints (`cache_control`
+`ephemeral`, the 5-minute cache): the system prompt (which caches the tools before it; the last tool when there's no
+system prompt) and the last block of the last two user messages (never a blank text block, an empty tool result or
+replayed assistant content), so each request reads what the previous one sent and writes only what it adds, even
+after a turn of many parallel tool calls. OpenAI and Gemini cache on their own. The turn's usage counts cache reads
+(`cached`) and writes (`cache_write`), and its cost prices writes at the table's `cache_write`
+([prices](../../internal/price/PRICES.md)).
 
 **Tools.** On the first turn each server's session starts (`initialize` at protocol `2025-06-18`, client
 `sax-chat`, no client capabilities; `notifications/initialized`; every page of `tools/list`, at most 100: a server still paging is refused), in parallel. Each tool
@@ -643,12 +649,15 @@ to serve over the socket: it is never written to disk. serve then takes connecti
 server per connection, as `agent` in its own process group (so with no capabilities), its stdio relayed line by line
 as JSON-RPC (a message or a batch; other lines pass through): a `tools/call` a guard names never reaches the server
 (the client gets the same JSON-RPC error as from the proxy; a batch refused whole), and every call is recorded, as
-the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700), its stderr in the
+the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700), each session's record
+ending with an end line (`{"t", "end": {"lost", "error"}}`, `mcp.SessionEnd`) however the session ends (a session
+that never got its ready frame leaves no record), its stderr in the
 sidecar's log (kept as `snap/services/mcp-<name>.log`), at most 32 sessions at once. At `collect`, once the agent's
 processes are stopped, `mcp-host stop` sends the servers SIGTERM, then SIGKILL (and every process of their user)
 after 2 s, and takes no more sessions; `mcp-host records` prints the records framed (`WriteHostRecords`, at most 64
 MiB; `ReadHostRecords`), which the runner reads (also at `Now`) and redacts. A read that fails, or is cut, makes the
-run incomplete. The proxy attributes the sidecar's traffic to `mcp:<name>` by its address, on the explicit and the
+run incomplete, as does, at `collect` (`mcp.ParseLines`), a record line that doesn't read, a last line with no
+newline, a session record with no end line, or an end line counting lines it couldn't write. The proxy attributes the sidecar's traffic to `mcp:<name>` by its address, on the explicit and the
 transparent side, and never dials it ([the proxy](proxy.md)).
 
 **A test's stand-in** for the sandbox (`Launcher.Start`) runs the same sidecars through `Launcher.Sidecars`:

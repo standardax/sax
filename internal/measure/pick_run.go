@@ -170,6 +170,11 @@ type PickConfig struct {
 	History []string
 	// Cost refuses to start past a spending cap (CostCheck).
 	Cost CostCheck
+	// LockDir claims the run folder for the command, once its estimate is allowed (nothing is
+	// claimed for a refusal or -estimate-only), so a second pick or -reclassify on it is refused
+	// rather than pick the same run numbers or rewrite the same classifications; create makes the
+	// folder first (pick; -reclassify's must exist). nil claims nothing (tests).
+	LockDir func(dir string, create bool) (release func(), err error)
 }
 
 // evidenceIn is what the cells' evidence reads: the suite's product, studies and KeyPatterns, and
@@ -273,12 +278,7 @@ type memoryAPI struct {
 }
 
 func (m memoryAPI) call(ctx context.Context, harness, model, keyEnv, prompt string) (string, llm.Tokens, error) {
-	p, name := memoryProvider(harness, model), model
-	if prov, id, ok := slashModel(model); ok {
-		p, name = prov, id // OpenCode's and Pi's "anthropic/claude-…"
-	} else if harnessapi.Of(harness).ModelProvider == "" {
-		_, name = llm.ProviderOf(model) // chat's "openai:gpt-…" is gpt-…
-	}
+	p, name := memoryTarget(harness, model)
 	c := llm.Config{Provider: p, Model: name, KeyRef: keyEnv, Endpoint: m.anthropicURL}
 	switch p {
 	case llm.OpenAI:
@@ -296,17 +296,63 @@ func (m memoryAPI) call(ctx context.Context, harness, model, keyEnv, prompt stri
 	return tm.Complete(ctx, "", prompt, memoryMaxTokens)
 }
 
-// memoryPriceModel is the price table's name for a memory baseline's model: OpenCode's and Pi's
-// "anthropic/claude-…" and chat's "openai:gpt-…" without their provider, as UsageUSD reads them.
-func memoryPriceModel(harness, model string) string {
-	if _, id, ok := slashModel(model); ok {
-		return id
+// memoryTarget is the API a memory baseline's call goes to and the model's name there: OpenCode's
+// and Pi's "anthropic/claude-…" and chat's "openai:gpt-…" without their provider. The call and
+// its reserve (memoryMaxCost) both read it, so what's held is priced for the API called.
+func memoryTarget(harness, model string) (provider, name string) {
+	if prov, id, ok := slashModel(model); ok {
+		return prov, id
 	}
+	name = model
 	if harnessapi.Of(harness).ModelProvider == "" {
-		_, name := llm.ProviderOf(model)
-		return name
+		_, name = llm.ProviderOf(model)
 	}
-	return model
+	return memoryProvider(harness, model), name
+}
+
+// memoryPriceModel is the price table's name for a memory baseline's model, as UsageUSD reads it:
+// memoryTarget's name.
+func memoryPriceModel(harness, model string) string {
+	_, name := memoryTarget(harness, model)
+	return name
+}
+
+// memoryCall is a memory baseline's call as RunPicks resolves it before the cell's runs start.
+type memoryCall struct {
+	model     string // the harness's model (the price table's, the run's Model)
+	callModel string // the name sent to the API (HarnessDefaults.APIModel when set)
+	why       string // why it can't be made ("" when it can): no model, a model it can't call
+	// noBaseline: the harness has no memory baseline (no API to ask its models alone, Cursor's):
+	// the cell has no answer, which is a result, not a failure.
+	noBaseline bool
+	price      price.Price // model's price, when priced
+	priced     bool
+	most       float64 // the most the call can cost (memoryMaxCost), when priced
+}
+
+// resolveMemory is harness's memory baseline call of prompt: its defaults' model, else (a harness
+// that chooses its own) the model its agent runs used most (chosen, guarded by mu).
+func resolveMemory(harness, prompt string, def HarnessDefaults, prices map[string]price.Price, mu *sync.Mutex, chosen map[string]map[string]int) memoryCall {
+	m := memoryCall{model: def.Model}
+	if harnessapi.Of(harness).ChoosesModel && m.model == "" {
+		mu.Lock()
+		m.model = topKey(chosen[harness])
+		mu.Unlock()
+	}
+	m.callModel = m.model
+	if def.APIModel != "" && m.model == def.Model {
+		m.callModel = def.APIModel // the API's name for the harness's model
+	}
+	if why := memoryUncallable(harness, m.model); why != "" {
+		m.why, m.noBaseline = "memory baseline: "+why, harnessapi.Of(harness).NoMemoryBaseline != ""
+	} else if m.model == "" {
+		m.why = fmt.Sprintf("no model for %s's memory baseline: give -model %s=<model>, or run the study's agent modes first", harness, harness)
+	}
+	m.price, m.priced = prices[memoryPriceModel(harness, m.model)]
+	if m.priced && m.model != "" {
+		m.most = memoryMaxCost(m.price, harness, m.callModel, prompt)
+	}
+	return m
 }
 
 // memoryUncallable says why the memory baseline can't call model ("" when it can): a harness
@@ -438,6 +484,13 @@ func jobExpect(c *pickCellRun, model string, prices map[string]price.Price, rese
 		return agent + reserve
 	}
 	return 0
+}
+
+// stopOnce stops the cell for why, unless it's stopped already.
+func (c *pickCellRun) stopOnce(why string) {
+	if c.stopped == "" {
+		c.stopped = why
+	}
 }
 
 func (c *pickCellRun) bounds() (min, max int) {
@@ -616,6 +669,8 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	saveFailures := 0
 	refusedMem := 0      // memory-baseline calls refused before they were made (no model, no price under a cap, over it)
 	notMade := 0         // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
+	unreached := 0       // answers not classified because the classifier couldn't be reached
+	noBaseline := 0      // memory cells of a harness that has no memory baseline
 	otherIncomplete := 0 // runs incomplete but not by a cap's stop (counted in after): no CapStopped then
 	// chosenModels count, by harness, the models a harness that chooses its own (Codex) used in
 	// its agent runs: its memory baseline asks the one it chose most.
@@ -626,8 +681,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		var pr pickRun
 		// skip: the run never started (the invocation was interrupted first), so nothing of it is
 		// saved; failed: its agent or memory call failed, so it wasn't made.
-		var skip, failed, refused bool
+		var skip, failed, refused, unreachable bool
 		capRun := false // its record says a spend cap stopped it, its spend known
+		// capStop: a spend cap stopped this cell at this run, its spend known (the memory call's
+		// or the classifier's most was more than what's left); costRefused: and nothing of the run
+		// was made, so nothing is saved.
+		capStop, costRefused := "", false
 		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
 		if judgePriced {
 			// The classifier's prompt as it will be sent, the study's whole catalog included, with
@@ -639,18 +698,41 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), "", followup), reserve)
 		}
 		j.expect = jobExpect(c, o.Defaults[c.harness].Model, prices, j.reserve, &mu, chosenModels)
+		// A memory call, resolved once (after the agent modes: a chosen model is known); its most and
+		// its classifier's are its expected cost, so the gate skips a cell whose call it can't hold.
+		var mem memoryCall
+		if c.mode == modeMemory {
+			mem = resolveMemory(c.harness, pickText(c), o.Defaults[c.harness], prices, &mu, chosenModels)
+			if mem.priced && mem.why == "" {
+				j.expect = mem.most + j.reserve
+			}
+		}
 		j.after = func() {
 			if skip {
 				return
 			}
+			if capStop != "" && c.stopped == "" {
+				c.stopped, c.capped = capStop, true
+			}
+			if costRefused {
+				return // nothing made or saved: not a run
+			}
 			if failed {
 				notMade++
 			}
-			if pr.Incomplete != "" && !capRun {
+			if unreachable {
+				unreached++
+				c.stopOnce("the classifier couldn't be reached") // its next answers couldn't be classified either
+			}
+			if pr.Incomplete != "" && !capRun && !mem.noBaseline {
 				otherIncomplete++
 			}
+			if refused && mem.noBaseline {
+				noBaseline++ // the harness has none: a result, said in pick.json's notes
+			}
 			if refused {
-				refusedMem++
+				refusedMem += b2i(!mem.noBaseline) // fails the command: a model, a callable one, a price
+				c.stopOnce(pr.Incomplete)          // every run of the cell would be refused alike
 			}
 			c.runs = append(c.runs, pr)
 		}
@@ -661,62 +743,23 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			}
 			pr = pickRun{Dir: dir, Study: c.st.ID, Segment: c.st.Segment, Prompt: c.prompt.ID, Harness: c.harness, Mode: c.mode, Run: i, Started: time.Now().UTC(), SaxRev: saxrev.Rev()}
 			pr.Text = pickText(c)
+			held := capUSD // the run's share of the cap, its classifier's most included
 			if capSet {
 				capUSD -= j.reserve // what the agent may spend: the classifier's most stays held
 			}
 			unpriced := ""
 			def := o.Defaults[c.harness]
 			if c.mode == modeMemory {
-				model := def.Model
-				if harnessapi.Of(c.harness).ChoosesModel && model == "" {
-					mu.Lock()
-					model = topKey(chosenModels[c.harness])
-					mu.Unlock()
+				m := runMemory(ctx, o.Memory, c.harness, def.KeyEnv, mem, capUSD, capSet, j.reserve, &pr)
+				if m.skip {
+					skip = true
+					return 0, ""
 				}
-				pr.Model = model
-				priced := memoryPriceModel(c.harness, model) // the table's name: no provider prefix
-				p, hasPrice := prices[priced]
-				most := 0.0 // the most the call can cost
-				if hasPrice && model != "" {
-					most = memoryMaxCost(p, c.harness, model, pr.Text)
+				if m.capStop != "" {
+					capStop, costRefused = m.capStop, true
+					return 0, ""
 				}
-				refused = true // until the call is made below
-				if why := memoryUncallable(c.harness, model); why != "" {
-					pr.Incomplete = "memory baseline: " + why
-				} else if model == "" {
-					pr.Incomplete = fmt.Sprintf("no model for %s's memory baseline: give -model %s=<model>, or run the study's agent modes first", c.harness, c.harness)
-				} else if !hasPrice && capSet {
-					// Its spend couldn't be counted against the cap: refused, not counted as $0.
-					pr.Incomplete = fmt.Sprintf("memory baseline: no price for model %s, so its spend can't be counted against the cap (give it in -prices)", model)
-				} else if capSet && most > capUSD {
-					// Reserve the call's most it could cost before making it, so a cap holds.
-					pr.Incomplete = fmt.Sprintf("memory baseline: its maximum cost ($%.4f) is more than what's left under the cap ($%.4f)", most, capUSD)
-					if j.reserve > 0 {
-						pr.Incomplete += fmt.Sprintf(" once its classifier's most ($%.4f) is held", j.reserve)
-					}
-				} else {
-					refused = false
-					callModel := model
-					if def.APIModel != "" && model == def.Model {
-						callModel = def.APIModel // the API's name for the harness's model
-					}
-					ans, tok, err := o.Memory(ctx, c.harness, callModel, def.KeyEnv, pr.Text)
-					if err != nil && ctx.Err() != nil && tok == (llm.Tokens{}) {
-						skip = true // interrupted before it answered: not a run
-						return 0, ""
-					}
-					pr.Tokens = &tok
-					if err != nil {
-						pr.Incomplete = "memory baseline: " + err.Error()
-						failed = true
-					}
-					pr.Answer = ans
-					if hasPrice {
-						pr.AgentUSD = p.Cost(price.Tokens{Input: int64(tok.Input), Cached: int64(tok.Cached), Output: int64(tok.Output)})
-					} else {
-						pr.Unpriced = true // counted as $0: see docs/author/pick-studies.md
-					}
-				}
+				refused, failed = m.refused, m.failed
 			} else {
 				q := AgentReq{ID: "pick/" + c.st.ID + "/" + c.prompt.ID + "/" + c.mode, Summary: "pick study " + c.st.ID,
 					Repo: c.st.Repo, Prompt: Prompt{ID: c.prompt.ID, Text: pr.Text}, Followup: followupOf(c.st), Timeout: pickRunTimeout,
@@ -762,8 +805,15 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			if pr.Incomplete == "" && strings.TrimSpace(pr.Answer) == "" {
 				pr.Incomplete = "the answer is empty"
 			}
+			if pr.Incomplete == "" && capSet && judgePriced {
+				if capStop = overClassifying(judgePrice, o.JudgeProvider, pickCatalog(o.Product, c.st), c.st, &pr, held); capStop != "" {
+					pr.Incomplete, capRun = capStop+"; pick -reclassify can classify it later", true
+				}
+			}
 			if pr.Incomplete == "" {
-				classifyAnswer(&pr, c.st, o.Product, o.Classify)
+				if err := classifyAnswer(&pr, c.st, o.Product, o.Classify); err != nil {
+					unreachable = true
+				}
 			}
 			pr.JudgeUSD, pr.JudgeUnpriced = UsageUSD(pr.JudgeUsage, prices)
 			pr.CostUSD = pr.AgentUSD + pr.JudgeUSD
@@ -799,11 +849,11 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return j
 	}
 
-	agentCells, memCells := pickCells(runDir, studies, o.Harnesses, o.Modes)
-	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
-	if err := o.Cost.Allow(w, est, unknown); err != nil {
+	agentCells, memCells, release, err := allowPicks(w, o, runDir, studies)
+	if err != nil {
 		return out, err
 	}
+	defer release()
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
@@ -834,7 +884,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.Mode)]
 	}
 	out.SpentUSD = gate.spent["budget"]
-	out.Notes = pickNotes(all, refusedMem)
+	out.Notes = pickNotes(all, refusedMem+noBaseline)
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writePickFile(runDir, out); err != nil {
 		return out, Failed(err)
@@ -847,6 +897,10 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return out, Failed(fmt.Errorf("%s couldn't be made (an error from the agent or the memory baseline): see their lines above", plural(notMade, "pick run")))
 	case ctx.Err() != nil:
 		return out, Failed(errors.New("interrupted: the runs not started aren't in pick.json"))
+	case refusedMem > 0:
+		return out, Failed(fmt.Errorf("%s refused before it was made (no model for it, or no price under a cap): see their lines above", plural(refusedMem, "memory-baseline call")))
+	case unreached > 0:
+		return out, Failed(fmt.Errorf("%s not classified: the classifier couldn't be reached (pick -reclassify classifies them)", plural(unreached, "answer")))
 	}
 	return out, cappedCells(append(agentCells, memCells...), gate.capsOnly() && otherIncomplete == 0)
 }
@@ -1052,12 +1106,14 @@ func pickLine(pr pickRun) string {
 	return line
 }
 
-// memoryMaxCost is the most a memory-baseline call can cost: the prompt (estimated at one token per
-// three bytes, generously) as uncached input, and memoryMaxTokens of output (with the thinking room
-// the harness's provider adds: agy's Gemini).
+// memoryMaxCost is the most a memory baseline's call of model (the name sent: memoryTarget reads its
+// API) can cost at p: prompt in, a token per byte (no tokenizer makes a token of less than a byte)
+// and 64 for the message's framing, at p's highest input rate (price.Ceiling), and memoryMaxTokens
+// out with the room its API adds for thinking.
 func memoryMaxCost(p price.Price, harness, model, prompt string) float64 {
-	out := llm.MaxOutputTokens(memoryProvider(harness, model), memoryMaxTokens)
-	return p.Cost(price.Tokens{Input: int64(len(prompt)/3 + 64), Output: int64(out)})
+	provider, _ := memoryTarget(harness, model)
+	out := llm.MaxOutputTokens(provider, memoryMaxTokens)
+	return p.Ceiling().Cost(price.Tokens{Input: int64(len(prompt) + 64), Output: int64(out)})
 }
 
 // pickNotes are pick.json's notes on its runs: spend that's unknown and counts as $0 (agents',
@@ -1089,4 +1145,90 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", plural(refusedMem, "memory-baseline call")))
 	}
 	return notes
+}
+
+// memoryOutcome is how runMemory's call went: refused before it was made (no model, an
+// uncallable model, no price under a cap), failed, interrupted before it answered (skip), or not
+// made because the cap can't hold its most (capStop says why).
+type memoryOutcome struct {
+	refused, failed, skip bool
+	capStop               string
+}
+
+// runMemory makes a memory-baseline run's call into pr, with capUSD what it may spend (capSet: a
+// cap applies) after its classifier's most, reserve, is held.
+func runMemory(ctx context.Context, call MemoryCaller, harness, keyEnv string, mem memoryCall, capUSD float64, capSet bool, reserve float64, pr *pickRun) memoryOutcome {
+	pr.Model = mem.model
+	switch {
+	case mem.why != "":
+		pr.Incomplete = mem.why
+		return memoryOutcome{refused: true}
+	case !mem.priced && capSet:
+		// Its spend couldn't be counted against the cap: refused, not counted as $0.
+		pr.Incomplete = fmt.Sprintf("memory baseline: no price for model %s, so its spend can't be counted against the cap (give it in -prices)", mem.model)
+		return memoryOutcome{refused: true}
+	case capSet && mem.most > capUSD+1e-9:
+		// The scheduler admits a memory run only with room for its most; a share cut finer than
+		// that (runs in flight) stops the cell as a cap's stop, with nothing made.
+		why := fmt.Sprintf("memory baseline: its maximum cost ($%.4f) is more than what's left under the cap ($%.4f)", mem.most, max(capUSD, 0))
+		if reserve > 0 {
+			why += fmt.Sprintf(" once its classifier's most ($%.4f) is held", reserve)
+		}
+		return memoryOutcome{capStop: why}
+	}
+	ans, tok, err := call(ctx, harness, mem.callModel, keyEnv, pr.Text)
+	if err != nil && ctx.Err() != nil && tok == (llm.Tokens{}) {
+		return memoryOutcome{skip: true} // interrupted before it answered: not a run
+	}
+	var out memoryOutcome
+	pr.Tokens = &tok
+	if err != nil {
+		pr.Incomplete = "memory baseline: " + err.Error()
+		out.failed = true
+	}
+	pr.Answer = ans
+	if mem.priced {
+		pr.AgentUSD = mem.price.Cost(price.Tokens{Input: int64(tok.Input), Cached: int64(tok.Cached), CacheWrite: int64(tok.CacheWrite), Output: int64(tok.Output)})
+	} else {
+		pr.Unpriced = true // counted as $0: see docs/author/pick-studies.md
+	}
+	return out
+}
+
+// overClassifying says why pr's answer can't be classified under the cap ("" when it can): the
+// reserve assumed an answer of PickAnswerReserve bytes, and the request as it will be sent, the
+// answer in it, may cost more than the run has left of its share (held, less its agent's spend).
+func overClassifying(p price.Price, provider string, cands []pickCand, st Study, pr *pickRun, held float64) string {
+	most := ClassifierMostUSD(p, provider, pickPrompt(cands, st, pr.Text, pr.Answer, pr.Followup), 0)
+	if left := held - pr.AgentUSD; most > left+1e-9 {
+		return fmt.Sprintf("%s classifying an answer may cost $%.4f, more than is left of the run's share of the cap ($%.4f)", notClassifiedCap, most, max(left, 0))
+	}
+	return ""
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// allowPicks is the studies' cells once their estimate is allowed (o.Cost), and the claim on the
+// run folder (o.LockDir) taken then, nothing claimed for a refusal: the cells' run numbers are read
+// again under it (another pick may have added runs while the estimate waited).
+func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study) (agentCells, memCells []*pickCellRun, release func(), err error) {
+	release = func() {}
+	agentCells, memCells = pickCells(runDir, studies, o.Harnesses, o.Modes)
+	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
+	if err := o.Cost.Allow(w, est, unknown); err != nil {
+		return nil, nil, release, err
+	}
+	if o.LockDir == nil {
+		return agentCells, memCells, release, nil
+	}
+	if release, err = o.LockDir(runDir, true); err != nil {
+		return nil, nil, func() {}, err
+	}
+	agentCells, memCells = pickCells(runDir, studies, o.Harnesses, o.Modes)
+	return agentCells, memCells, release, nil
 }

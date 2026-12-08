@@ -22,8 +22,8 @@ Each harness reads its API key from a variable on the host: `ANTHROPIC_API_KEY` 
 for Codex, `GEMINI_API_KEY` for agy, the model's provider's for chat, OpenCode and Pi (`ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`), `CURSOR_API_KEY` for Cursor (a Cursor user API key). `-harness-key-env <var>` names another (or a
 secret reference, `op://…`, `gcpsm://…`); with several harnesses, `harness=VAR,…`. The judge's key is
-`-judge-key-env` (default: the harness key for Claude Code, else `ANTHROPIC_API_KEY`: a Codex or agy key never goes
-to Anthropic). Keys stay on the host and in the proxy; the agent and the run folder only ever see placeholders.
+`-judge-key-env` (default: the harness key for an Anthropic judge of Claude Code, else the judge provider's own
+variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to another provider). Keys stay on the host and in the proxy; the agent and the run folder only ever see placeholders.
 
 ## Models
 
@@ -69,8 +69,8 @@ What each records, and what neither has:
 - **Skills:** both load `World.Skills` (and `fix -skill`) from `~/.claude/skills`. OpenCode's `skill` tool is a skill
   load; Pi loads a skill by reading its `SKILL.md`, recorded as a read and a skill load.
 - **MCP servers:** both take the world's servers (stdio and streamable HTTP; Pi refuses an SSE server). Pi's agent
-  calls them from `codemode` scripts, its default; the calls are recorded by the tap and the proxy, as for any
-  harness.
+  calls them from `codemode` scripts, its default; the calls are recorded by the server's `mcp-host` (a local server) or the proxy (a remote one),
+  as for any harness.
 - **Cost:** tokens per model response, priced from the table. A first turn's cache writes are priced at the input
   price (the table has no cache-write price; Anthropic charges 1.25 times input), and OpenCode's title for a new
   session (one short request on the provider's small model, `claude-haiku-5-5` for Anthropic) isn't in its output,

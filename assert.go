@@ -259,26 +259,28 @@ type judgeState struct {
 }
 
 type aRes struct {
-	kind    string
-	a       Assertion
-	out     outcome
-	group   []string
-	arms    []int
-	applied bool
-	file    string
-	line    int
+	kind     string
+	a        Assertion
+	out      outcome
+	group    []string
+	arms     []int
+	applied  bool
+	file     string
+	line     int
+	baseline bool // made by a baseline, not the Check (whatever its group's name)
 }
 
 type armInfo struct {
-	cond    Assertion
-	def     bool // Otherwise
-	parents []int
-	sw      int // the Switch, or -1 for a Branch
-	held    bool
-	taken   bool
-	file    string
-	line    int
-	group   []string
+	cond     Assertion
+	def      bool // Otherwise
+	parents  []int
+	sw       int // the Switch, or -1 for a Branch
+	held     bool
+	taken    bool
+	file     string
+	line     int
+	group    []string
+	baseline bool
 
 	// undecided: the condition, reached where it applies, has no verdict (notJudged: no judge),
 	// so which requirements apply isn't known; the verdict adds an undecided assertion for it.
@@ -298,6 +300,7 @@ type switchInfo struct {
 	hasOtherwise bool
 	file         string
 	line         int
+	baseline     bool
 }
 
 func newT(r *Record) *T {
@@ -348,7 +351,7 @@ func (t *T) record(kind string, a Assertion) {
 	}
 	t.st.results = append(t.st.results, aRes{
 		kind: kind, a: a, out: o, group: append([]string(nil), t.group...),
-		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line,
+		arms: append([]int(nil), t.arms...), applied: t.applied, file: file, line: line, baseline: t.baseline,
 	})
 }
 
@@ -387,7 +390,7 @@ func (t *T) condition(cond Assertion, file string, line int, reached bool) outco
 	o := t.st.rec.evalSafe(cond)
 	t.st.rec.stakes = llm.Stakes{}
 	if o.panicked != "" {
-		t.st.results = append(t.st.results, aRes{kind: "require", applied: reached, file: file, line: line,
+		t.st.results = append(t.st.results, aRes{kind: "require", applied: reached, file: file, line: line, baseline: t.baseline,
 			group: append([]string(nil), t.group...), arms: append([]int(nil), t.arms...), out: outcome{panicked: o.panicked},
 			a: Assertion{desc: fmt.Sprintf("the condition %q finishes without panicking (it panicked: %s)", cond.desc, o.panicked), role: Decide}})
 	}
@@ -400,9 +403,9 @@ func (t *T) branch(cond Assertion, body func(t *T)) {
 	held := o.ok
 	id := len(t.st.arms)
 	t.st.arms = append(t.st.arms, armInfo{cond: cond, parents: append([]int(nil), t.arms...), sw: -1, held: held,
-		taken: t.applied && held, file: file, line: line, group: append([]string(nil), t.group...)})
+		taken: t.applied && held, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline})
 	t.st.arms[id].undecidedIn(t.applied, o)
-	sub := &T{st: t.st, group: t.group, arms: append(append([]int(nil), t.arms...), id), applied: t.applied && held}
+	sub := &T{st: t.st, group: t.group, arms: append(append([]int(nil), t.arms...), id), applied: t.applied && held, baseline: t.baseline}
 	if body != nil {
 		body(sub)
 	}
@@ -410,7 +413,7 @@ func (t *T) branch(cond Assertion, body func(t *T)) {
 
 func (t *T) switchArms(arms []Arm) {
 	file, line := t.caller()
-	sw := switchInfo{file: file, line: line}
+	sw := switchInfo{file: file, line: line, baseline: t.baseline}
 	swID := len(t.st.switches)
 	t.st.switches = append(t.st.switches, sw)
 	chosen := false
@@ -440,7 +443,7 @@ func (t *T) switchArms(arms []Arm) {
 		}
 		id := len(t.st.arms)
 		t.st.arms = append(t.st.arms, armInfo{cond: a.cond, def: a.def, parents: append([]int(nil), t.arms...), sw: swID,
-			held: held, taken: t.applied && taken, file: file, line: line, group: append([]string(nil), t.group...)})
+			held: held, taken: t.applied && taken, file: file, line: line, group: append([]string(nil), t.group...), baseline: t.baseline})
 		if !a.def {
 			t.st.arms[id].undecidedIn(t.applied && reached, o)
 		}
@@ -452,7 +455,7 @@ func (t *T) switchArms(arms []Arm) {
 	}
 	// Every arm's body is reached on every record, so the same assertions are made.
 	for _, p := range todo {
-		sub := &T{st: t.st, group: t.group, arms: append(append([]int(nil), t.arms...), p.id), applied: t.applied && p.ok}
+		sub := &T{st: t.st, group: t.group, arms: append(append([]int(nil), t.arms...), p.id), applied: t.applied && p.ok, baseline: t.baseline}
 		if p.body != nil {
 			p.body(sub)
 		}
@@ -550,9 +553,13 @@ func (st *judgeState) roleOf(a Assertion) Role {
 	return role
 }
 
+// verdict is the run's verdict, Incomplete included (nothingDecided, from where each assertion
+// was made: the Check or a baseline).
 func (st *judgeState) verdict() verdict.Run {
 	var run verdict.Run
+	var fromBaseline []bool // parallel to run.Assertions
 	for _, r := range st.results {
+		fromBaseline = append(fromBaseline, r.baseline)
 		holds := r.out.ok
 		pass := holds
 		if r.kind == "never" {
@@ -608,8 +615,11 @@ func (st *judgeState) verdict() verdict.Run {
 		}
 		run.Assertions = append(run.Assertions, va)
 	}
-	run.Assertions = append(run.Assertions, st.undecidedConditions()...)
+	conds, condBaseline := st.undecidedConditions()
+	run.Assertions = append(run.Assertions, conds...)
+	fromBaseline = append(fromBaseline, condBaseline...)
 	run.Metrics = st.metrics
+	run.Incomplete = nothingDecided(run.Assertions, fromBaseline, st.codeRole == Advise && st.judgeRole == Advise && len(run.Metrics) > 0)
 	run.Notes = append(append([]string(nil), st.notes...), disagreements(run.Assertions)...)
 	run.CheckNotes = len(run.Notes)
 	return run
@@ -618,8 +628,8 @@ func (st *judgeState) verdict() verdict.Run {
 // undecidedConditions are an assertion for each Branch or When condition that was reached and
 // left undecided: which requirements apply isn't known, so the run doesn't pass when one decides
 // (a deciding assertion sits under its arm, or under any arm of its Switch).
-func (st *judgeState) undecidedConditions() []verdict.Assertion {
-	var out []verdict.Assertion
+// fromBaseline says, for each, whether a baseline made it.
+func (st *judgeState) undecidedConditions() (out []verdict.Assertion, fromBaseline []bool) {
 	for id, a := range st.arms {
 		if !a.undecided {
 			continue
@@ -644,8 +654,9 @@ func (st *judgeState) undecidedConditions() []verdict.Assertion {
 			va.Judge = &verdict.JudgeRun{Model: j.Model, Samples: j.Samples, Cached: j.Cached}
 		}
 		out = append(out, va)
+		fromBaseline = append(fromBaseline, a.baseline)
 	}
-	return out
+	return out, fromBaseline
 }
 
 // disagreements notes where, in one t.Run group, a judged assertion's verdict differs from the
@@ -886,10 +897,10 @@ func suiteOf(c Case) (s *Suite, ambiguous bool) {
 func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeState {
 	t := newT(r)
 	t.st.codeRole, t.st.judgeRole = codeRole, judgeRole
-	run := func(name string, f func(*T, *Record)) {
+	run := func(name string, baseline bool, f func(*T, *Record)) {
 		defer func() {
 			if p := recover(); p != nil {
-				t.st.results = append(t.st.results, aRes{kind: "require", applied: true, out: outcome{panicked: panicText(p)},
+				t.st.results = append(t.st.results, aRes{kind: "require", applied: true, out: outcome{panicked: panicText(p)}, baseline: baseline,
 					a: Assertion{desc: fmt.Sprintf("%s finishes without panicking (it panicked: %s)", name, panicText(p)), role: Decide}})
 			}
 		}()
@@ -897,11 +908,11 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 			f(t, r)
 		}
 	}
-	run("Check", c.Check)
+	run("Check", false, c.Check)
 	for _, b := range bls {
 		sub := *t
-		sub.group = []string{"baseline " + b.name}
-		run("baseline "+b.name, func(_ *T, r *Record) { b.check(&sub, r) })
+		sub.group, sub.baseline = []string{"baseline " + b.name}, true
+		run("baseline "+b.name, true, func(_ *T, r *Record) { b.check(&sub, r) })
 	}
 	return t.st
 }
@@ -920,13 +931,35 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 		r.withProduct(&s.product)
 	}
 	codeRole, judgeRole := s.roles()
-	v := judge(r, c, s.baselineChecks(), codeRole, judgeRole).verdict()
-	decided := false
-	for _, a := range v.Assertions {
-		decided = decided || (a.Applied && a.Role == verdict.RoleDecides)
+	return judge(r, c, s.baselineChecks(), codeRole, judgeRole).verdict()
+}
+
+// nothingDecided says why a verdict decided nothing ("" when it decided): no assertion of the
+// Check's own (fromBaseline, parallel to as, marks a baseline's, as validate's checkReaches reads
+// them; a group's name doesn't make one) that decides applied to
+// the run. A failed deciding assertion, a baseline's too, decides (the run fails, not incomplete).
+// A case that can't decide isn't incomplete: every assertion its Check made advises (advisory
+// only), or it made none and recorded a metric in a suite whose Verdicts are both Advise
+// (measured: measurement only).
+func nothingDecided(as []verdict.Assertion, fromBaseline []bool, measured bool) string {
+	made, decides := false, false
+	for i, a := range as {
+		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
+			return ""
+		}
+		if fromBaseline[i] {
+			continue
+		}
+		made = true
+		if a.Decides() {
+			if a.Applied {
+				return ""
+			}
+			decides = true
+		}
 	}
-	if !decided {
-		v.Notes = append(v.Notes, "no deciding assertion applied to this run, so its verdict passes on nothing: see whether the Check returns before its assertions")
+	if !decides && (made || measured) {
+		return ""
 	}
-	return v
+	return "nothing decided: no deciding assertion of the Check applied to this run (did the Check return before its assertions, or take a Branch without Otherwise, or an Otherwise(nil)?), so it neither passes nor fails"
 }

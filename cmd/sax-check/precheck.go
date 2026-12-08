@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // Gate is one item of env-precheck: the gate that runs before any agent run and blocks the runs
@@ -72,13 +73,13 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			keyEnv = v
 		}
 		if o.getenv(keyEnv) == "" {
-			msg := fmt.Sprintf("%s isn't set: the %s runs need it (its value is never printed)", keyEnv, h)
+			msg := fmt.Sprintf("%s isn't set: the %s runs need it (its value is never printed)", secrets.Shown(keyEnv), h)
 			if keyEnv == "CODEX_API_KEY" {
 				msg += fmt.Sprintf(" (or pass -harness-key-env %s=OPENAI_API_KEY)", h)
 			}
 			add("harness key "+h, "fail", msg)
 		} else {
-			add("harness key "+h, "pass", keyEnv+" is set")
+			add("harness key "+h, "pass", secrets.Shown(keyEnv)+" is set")
 		}
 		// Priced as the runner prices it (harness.Def.PriceName): OpenCode's and Pi's
 		// provider/model under the model ID when the table names only that.
@@ -100,7 +101,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		}
 		jk := cmp.Or(o.judgeKey, llm.DefaultKeyEnv(provider))
 		if o.getenv(jk) == "" {
-			msg := jk + " isn't set: the pick study's classifier needs it"
+			msg := secrets.Shown(jk) + " isn't set: the pick study's classifier needs it"
 			if provider == llm.Anthropic {
 				msg += " (or pass -judge-provider openai -judge-model <model> with OPENAI_API_KEY, or -judge-provider gemini -judge-model <model> with GEMINI_API_KEY)"
 			}
@@ -122,7 +123,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		case cr.Secret == "":
 			add("keyed secret", "fail", "-keyed needs credential.secret (a variable name or a secret reference)")
 		case envRE.MatchString(cr.Secret) && o.getenv(cr.Secret) == "":
-			add("keyed secret", "fail", cr.Secret+" isn't set")
+			add("keyed secret", "fail", secrets.Shown(cr.Secret)+" isn't set")
 		default:
 			add("keyed secret", "pass", "the key's reference is set (read by sax, never printed)")
 		}

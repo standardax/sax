@@ -3,6 +3,7 @@ package measure
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 )
@@ -124,10 +125,19 @@ type jobStopper interface {
 // (a scope's cap is reached or can't be checked; scope names it).
 func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD float64, capSet bool, scope, reason string) {
 	capUSD = j.perRun
+	if !(capUSD >= 0) || math.IsInf(capUSD, 0) {
+		g.unknown["run"] = "its per-run limit isn't a number of dollars"
+		return gateStop, 0, false, "budget", fmt.Sprintf("a run's spend limit ($%v) isn't zero or more dollars", capUSD)
+	}
 	for _, sc := range j.scopes {
 		c := g.caps[sc]
-		if c <= 0 {
+		if c == 0 {
 			continue
+		}
+		if !(c > 0) || math.IsInf(c, 0) {
+			// A negative or NaN cap would read as none: stop, never as a cap's stop (exit 1).
+			g.unknown[sc] = "its cap isn't a number of dollars"
+			return gateStop, 0, false, sc, fmt.Sprintf("the %s ($%v) isn't zero or more dollars", scopeName(sc), c)
 		}
 		if why := g.unknown[sc]; why != "" {
 			return gateStop, 0, false, sc, fmt.Sprintf("the %s can't be checked: %s, so the spend so far is unknown", scopeName(sc), why)
@@ -176,8 +186,12 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 	j.vendorCap, j.vendorSet = 0, false
 	for _, sc := range j.vscopes {
 		c := g.vcaps[sc]
-		if c <= 0 {
+		if c == 0 {
 			continue
+		}
+		if !(c > 0) || math.IsInf(c, 0) {
+			g.unknown[sc] = "its cap isn't a number of dollars"
+			return gateStop, 0, false, sc, fmt.Sprintf("the %s ($%v) isn't zero or more dollars", scopeName(sc), c)
 		}
 		if n := g.vuncounted[sc]; n > 0 {
 			return gateStop, 0, false, sc, vendorUnknown(sc, n)

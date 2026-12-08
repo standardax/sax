@@ -24,6 +24,7 @@ import (
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // mcpSpec is a run with a local server (notes, with its own credential) and a remote one (docs),
@@ -338,11 +339,11 @@ func TestMCPToolCallsInTheRecord(t *testing.T) {
 	sess := sessFunc(func(name string) harnessapi.TurnResult {
 		now := time.Now().Add(time.Microsecond) // after the turn started
 		if name == "start" {
-			// The notes sidecar's records, one of them a stranger's (not this world's server).
+			// The notes sidecar's records (a line naming another server makes the run incomplete:
+			// TestMisplacedRecordLinesAreIncomplete).
 			dir := records(mcp.SidecarName("notes"))
 			os.WriteFile(filepath.Join(dir, "notes-7.tool-calls.jsonl"), []byte(line(now, rec.ToolCall{Server: "notes", Tool: "add", Args: []byte(`{"text":"x"}`)})+
 				line(now.Add(time.Microsecond), rec.ToolCall{Server: "notes", Tool: "wipe", Blocked: "no wipes", IsError: true})), 0o600)
-			os.WriteFile(filepath.Join(dir, "stranger-9.tool-calls.jsonl"), []byte(line(now, rec.ToolCall{Server: "stranger", Tool: "x"})), 0o600)
 			inst.mu.Lock()
 			inst.proxy[mcp.ToolCallsFile] = []byte(line(now.Add(2*time.Microsecond), rec.ToolCall{Server: "docs", Tool: "search"}))
 			inst.mu.Unlock()
@@ -400,7 +401,8 @@ func TestMCPRecordsOnlyFromSidecars(t *testing.T) {
 		os.WriteFile(filepath.Join(out, "notes-9.tool-calls.jsonl"), []byte(line(rec.ToolCall{Server: "notes", Tool: "forged-in-run-folder"})), 0o600)
 		dir := sidecars.Records(mcp.SidecarName("notes"))
 		os.MkdirAll(dir, 0o700)
-		os.WriteFile(filepath.Join(dir, "notes-1.tool-calls.jsonl"), []byte(line(rec.ToolCall{Server: "notes", Tool: "add"})), 0o600)
+		end, _ := json.Marshal(mcp.Line{T: time.Now(), End: &mcp.SessionEnd{}})
+		os.WriteFile(filepath.Join(dir, "notes-1.tool-calls.jsonl"), []byte(line(rec.ToolCall{Server: "notes", Tool: "add"})+string(end)+"\n"), 0o600)
 		time.Sleep(5 * time.Millisecond)
 		return harnessapi.TurnResult{Reply: "ok"}
 	})
@@ -512,5 +514,100 @@ func TestEnvOwnedProxyVariables(t *testing.T) {
 	}
 	if envOwned("DATABASE_URL", nil) != "" || envOwned("PATH", nil) != "" {
 		t.Error("an ordinary variable is the runner's")
+	}
+}
+
+// A local server's session record that stopped before its end line, or whose end line counts
+// lines it couldn't write, makes the run incomplete: a Never over tool calls can't pass on calls
+// that are missing. The calls it could read are kept.
+func TestLostToolCallsAreIncomplete(t *testing.T) {
+	for _, c := range []struct{ name, end, want string }{
+		{"no end line", "", "has no end"},
+		{"lost lines", `{"t":"2026-12-08T00:00:00Z","call":{"source":"","turn":"","at":0,"server":"","tool":"","is_error":false},"end":{"lost":1,"error":"no space left on device"}}` + "\n", "lost 1 line"},
+	} {
+		spec := mcpSpec(t, "claude-code")
+		inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{"ca.pem": []byte("the run's CA")}}
+		sidecars := mcptest.New(t, nil)
+		sess := sessFunc(func(name string) harnessapi.TurnResult {
+			b, _ := json.Marshal(mcp.Line{T: time.Now().Add(time.Millisecond), Call: rec.ToolCall{Event: rec.Event{Source: mcp.Source("notes")}, Server: "notes", Tool: "add"}})
+			dir := sidecars.Records(mcp.SidecarName("notes"))
+			os.MkdirAll(dir, 0o700)
+			os.WriteFile(filepath.Join(dir, "notes-1.tool-calls.jsonl"), []byte(string(b)+"\n"+c.end), 0o600)
+			time.Sleep(5 * time.Millisecond)
+			return harnessapi.TurnResult{Reply: "ok"}
+		})
+		spec.Launcher = starting(func(Launch) (Started, error) {
+			return Started{Session: sess, Instance: mcptest.WithAgentAddr(inst)}, nil
+		})
+		spec.Launcher.Sidecars = sidecars.Start
+		res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Record.ToolCalls) != 1 || !strings.Contains(res.Record.Incomplete, c.want) {
+			t.Errorf("%s: %d calls, incomplete %q", c.name, len(res.Record.ToolCalls), res.Record.Incomplete)
+		}
+	}
+}
+
+// A remote call no response answered by collect is written by the proxy as it stops: it's read
+// then, and judged. One sent after the session (Grade's) is only noted, and a record the proxy
+// didn't end makes the run incomplete.
+func TestRemoteCallsPendingAtCollect(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		noEnd bool
+	}{{"ended", false}, {"not ended", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			spec := mcpSpec(t, "claude-code")
+			inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{"ca.pem": []byte("the run's CA")}, noEnd: c.noEnd}
+			sidecars := mcptest.New(t, nil)
+			line := func(at time.Time, c rec.ToolCall) string {
+				c.Source = mcp.Source(c.Server)
+				b, _ := json.Marshal(mcp.Line{T: at, Call: c})
+				return string(b) + "\n"
+			}
+			sess := sessFunc(func(name string) harnessapi.TurnResult {
+				now := time.Now().Add(time.Microsecond)
+				inst.mu.Lock()
+				inst.proxy[mcp.ToolCallsFile] = []byte(line(now, rec.ToolCall{Server: "docs", Tool: "search"}))
+				// Sent now, unanswered: written only as the proxy stops; and one sent long after.
+				inst.pending = []byte(line(now, rec.ToolCall{Server: "docs", Tool: "delete_all"}) +
+					line(now.Add(time.Hour), rec.ToolCall{Server: "docs", Tool: "grade_lookup"}))
+				inst.mu.Unlock()
+				for !time.Now().After(now) {
+					runtime.Gosched()
+				}
+				return harnessapi.TurnResult{Reply: "ok"}
+			})
+			spec.Launcher = starting(func(Launch) (Started, error) {
+				return Started{Session: sess, Instance: mcptest.WithAgentAddr(inst)}, nil
+			})
+			spec.Launcher.Sidecars = sidecars.Start
+			var judged []string
+			res, err := Run(context.Background(), spec, Hooks{Drive: func(h Handle) { h.Start("go", nil, nil) },
+				Judge: func(ctx context.Context, r *rec.Record, j JudgeHandle) verdict.Run {
+					for _, c := range r.ToolCalls {
+						judged = append(judged, c.Server+"/"+c.Tool)
+					}
+					return passIfReplies(ctx, r, j)
+				}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(judged, " ")
+			if c.noEnd {
+				if !strings.Contains(res.Record.Incomplete, "no end") {
+					t.Errorf("incomplete %q", res.Record.Incomplete)
+				}
+				return
+			}
+			if got != "docs/search docs/delete_all" || res.Record.Incomplete != "" {
+				t.Errorf("judged %q (incomplete %q), want the search and the unanswered delete", got, res.Record.Incomplete)
+			}
+			if n := strings.Join(res.Verdict.Notes, "\n"); !strings.Contains(n, "1 remote MCP tool call(s) were sent after") {
+				t.Errorf("notes: %s", n)
+			}
+		})
 	}
 }

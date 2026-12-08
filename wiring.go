@@ -11,6 +11,7 @@ import (
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/suite"
 )
 
 // What sax hands internal/runner: the world as plain data, and offline Exec wired into the record
@@ -59,8 +60,8 @@ func proxyCharges(cs []Charge) []proxy.Charge {
 // chargeFindings are what's wrong with a case's vendor spend cap and charges.
 func chargeFindings(c Case) []string {
 	var out []string
-	if c.Limits.VendorUSD < 0 {
-		out = append(out, c.ID+": Limits.VendorUSD is negative")
+	if !suite.ValidUSD(c.Limits.VendorUSD) {
+		out = append(out, c.ID+": Limits.VendorUSD must be zero or more")
 	}
 	if c.Limits.VendorUSD > 0 && len(c.Limits.Charges) == 0 {
 		out = append(out, c.ID+": Limits.VendorUSD caps spend counted with Charges, and the case declares none")
@@ -73,8 +74,9 @@ func chargeFindings(c Case) []string {
 	case g > 0 && c.Grade == nil:
 		out = append(out, c.ID+": Limits.GradeVendorUSD is grading's allowance, and the case has no Grade to spend it")
 	}
-	if c.Limits.CaseVendorUSD < 0 {
-		out = append(out, c.ID+": Limits.CaseVendorUSD is negative")
+
+	if !suite.ValidUSD(c.Limits.CaseVendorUSD) {
+		out = append(out, c.ID+": Limits.CaseVendorUSD must be zero (none) or more")
 	}
 	if c.Limits.CaseVendorUSD > 0 && len(c.Limits.Charges) == 0 {
 		out = append(out, c.ID+": Limits.CaseVendorUSD caps spend counted with Charges, and the case declares none")
@@ -83,8 +85,8 @@ func chargeFindings(c Case) []string {
 		if ch.To.host == "" {
 			out = append(out, fmt.Sprintf("%s: Limits.Charges[%d] has no pattern (To)", c.ID, i))
 		}
-		if ch.USD < 0 {
-			out = append(out, fmt.Sprintf("%s: Limits.Charges[%d] costs less than nothing", c.ID, i))
+		if !suite.ValidUSD(ch.USD) {
+			out = append(out, fmt.Sprintf("%s: Limits.Charges[%d] must cost zero or more dollars", c.ID, i))
 		}
 		if n := countSet(ch.PerItem, ch.PerBody, ch.PerResponse); n > 1 {
 			out = append(out, fmt.Sprintf("%s: Limits.Charges[%d] gives more than one of PerItem, PerBody and PerResponse: a charge is priced one way", c.ID, i))

@@ -123,25 +123,32 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 	// an echo spelled with escapes isn't caught as it streams (heldType). A stream, and anything
 	// past scanLimit, is redacted as it streams.
 	held := resp.ContentLength < 0 && inScope && !harness && heldType(resp.Header.Values("Content-Type"))
+	var failErr error // the body's read failed partway with it (below): it streams, ending in it
 	if (resp.ContentLength >= 0 && resp.ContentLength <= scanLimit) || held {
 		br := &budgetReader{r: resp.Body, used: &p.heldBytes, max: p.headBudget}
 		raw, err := io.ReadAll(io.LimitReader(br, scanLimit+1))
 		br.done = true
 		*taken = br.taken
 		busy := errors.Is(err, errBusy)
-		if err != nil && !busy {
-			resp.Body = restoredBody(raw, resp.Body)
+		failed := err != nil && !busy
+		if failed {
+			failErr = err
+			// The body broke off: what was read, then the same error, never a second read of a
+			// body that already failed (which could read as its end). Where that isn't refused,
+			// it streams below through the redaction, never raw.
+			resp.Body = failedBody(raw, err, resp.Body)
 			if rerr := refuse("reading: " + err.Error()); rerr != nil {
 				return fmt.Errorf("%w (%w)", rerr, errUpstreamBody)
 			}
-			return nil
 		}
-		if busy && (held || inScope) && !harness && !p.sec.agentRedactor().Empty() {
+		if !failed && busy && (held || inScope) && !harness && !p.sec.agentRedactor().Empty() {
 			// Past the budget of bodies held: one in scope can't be checked whole.
 			resp.Body = restoredBody(raw, resp.Body)
 			return fmt.Errorf("%w: too many bodies held at once", errUnreadableResponse)
 		}
-		if busy {
+		if failed {
+			// streams, below: resp.Body is failedBody's
+		} else if busy {
 			resp.Body = restoredBody(raw, resp.Body) // streams, below
 		} else if len(raw) <= scanLimit {
 			// Read to its end: the trailers (HTTP/2's, announced or not) have arrived. The values
@@ -210,6 +217,14 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 			resp.Body = restoredBody(raw, resp.Body) // longer than it said: stream it
 		}
 	}
+	return p.streamShielded(resp, enc, failErr, harness, refuse)
+}
+
+// streamShielded is shieldBody's streaming end: the body decoded (enc, when encoded) and redacted
+// as it streams with the values current at each read (redact.LiveReader), its trailers checked
+// at its end. failErr is the error its read already failed with partway (a failedBody), if it did.
+func (p *Proxy) streamShielded(resp *http.Response, enc string, failErr error, harness bool, refuse func(string) error) error {
+	encoded := enc != "" && enc != "identity"
 	body := io.Reader(resp.Body)
 	closer := io.Closer(resp.Body)
 	orig := resp.Body
@@ -217,6 +232,12 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 		head := &headRecorder{r: resp.Body}
 		dec, err := decoder(enc, head)
 		if err != nil {
+			if failErr != nil {
+				// The body broke off before its encoding's header ended: those few bytes (a gzip
+				// name or comment could hold the start of a value) go nowhere, only the error.
+				resp.Body = failedBody(nil, failErr, resp.Body)
+				return refuse(enc + ": " + err.Error())
+			}
 			resp.Body = restoredBody(head.buf, resp.Body)
 			return refuse(enc + ": " + err.Error())
 		}
@@ -231,14 +252,17 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 	// resp.Trailer is read at the end: a transport may only allocate it then (unannounced
 	// trailers), after this returns.
 	resp.Body = &shieldBody{Reader: redact.LiveReader(body, p.sec.agentRedactor), c: closer,
-		eof: func() {
+		eof: func() error {
+			var err error
 			if encoded {
 				// A decoder can end before the body it reads does (deflate's end), and the
 				// trailers arrive only at the body's own end: read to it first, however far, so
-				// none can arrive after they're checked.
-				io.Copy(io.Discard, orig)
+				// none can arrive after they're checked. A source that fails on the way ends the
+				// body with its error, not a clean end.
+				_, err = io.Copy(io.Discard, orig)
 			}
 			p.dropUnsafeTrailers(resp.Trailer, harness)
+			return err
 		}}
 	return nil
 }
@@ -425,16 +449,23 @@ func (h *headRecorder) Read(p []byte) (int, error) {
 // original, and at the end of the body the trailers (which arrive with it) are redacted too.
 type shieldBody struct {
 	io.Reader
-	c    io.Closer
-	eof  func()
-	once bool
+	c      io.Closer
+	eof    func() error // at the decoded end: an error there ends the body in place of io.EOF
+	once   bool
+	endErr error
 }
 
 func (b *shieldBody) Read(p []byte) (int, error) {
+	if b.endErr != nil {
+		return 0, b.endErr
+	}
 	n, err := b.Reader.Read(p)
 	if err == io.EOF && !b.once {
 		b.once = true
-		b.eof()
+		if e := b.eof(); e != nil && e != io.EOF {
+			b.endErr = e
+			return n, e
+		}
 	}
 	return n, err
 }
@@ -500,3 +531,17 @@ func heldType(cts []string) bool {
 	}
 	return jsonType(cts[0]) || strings.HasPrefix(mt, "text/") || strings.HasSuffix(mt, "javascript") || strings.HasSuffix(mt, "+xml")
 }
+
+// failedBody is a body whose read failed with err after read: read, then err on every later
+// read, closing rest (the body that failed) on Close.
+func failedBody(read []byte, err error, rest io.ReadCloser) io.ReadCloser {
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(read), &errReader{err: err}), rest}
+}
+
+// errReader returns err on every read.
+type errReader struct{ err error }
+
+func (r *errReader) Read([]byte) (int, error) { return 0, r.err }

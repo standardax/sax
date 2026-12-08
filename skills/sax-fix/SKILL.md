@@ -18,8 +18,8 @@ Every doc path below is relative to sax's folder. Read `docs/improve/README.md` 
    Every paid command prints an estimate first and exits 3, starting nothing, when it's over `-max-usd` (default:
    the suite's Budget) or partly unknown under it; `-estimate-only` prints it and runs nothing. Never pass `-yes`
    unless the person agreed to the amount it printed. A failed run is a result: `run` exits 0 for it, and for a run
-   its case's limits stopped; read `report` for pass or fail. Exit 1 means a run couldn't be made or a cap stopped
-   runs, 2 a refusal or usage error (a `Live` credential asks for `-allow-live`: ask the person first).
+   its case's limits stopped; read `report` for pass or fail. Exit 1 means a run couldn't be made, 3 that a spend
+   cap stopped runs or refused them, 2 a refusal or usage error (a `Live` credential asks for `-allow-live`: ask the person first).
 2. **Read the failure view:** `<suite> report -failures -json runs/before`. Per failing assertion it gives sample
    runs with what matched (or, for a requirement that matched nothing, the run's last failed requests and
    commands), a grading command's outcome for an assertion on one (`grading`: its exit code, the check's detail,

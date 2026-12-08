@@ -1,10 +1,12 @@
 package measure
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -40,5 +42,36 @@ func TestReportRunWithoutVerdict(t *testing.T) {
 	}
 	if runs[1].Error != "no verdict.json" {
 		t.Errorf("complete run without a verdict: %+v", runs[1])
+	}
+}
+
+// Folders given to report that overlap (a study and one of its subfolders, the same folder twice
+// or by another path) count each run once, case runs and pick runs alike, in a walk's order.
+func TestReportOverlappingFoldersCountOnce(t *testing.T) {
+	root := t.TempDir()
+	v := &verdict.Run{}
+	writeRun(t, filepath.Join(root, "a", "0"), rec.Record{Case: "a", Harness: rec.Harness{Name: "codex"}}, v)
+	writeRun(t, filepath.Join(root, "b", "0"), rec.Record{Case: "b", Harness: rec.Harness{Name: "codex"}}, v)
+	const cl = `{"schema_version":3,"study":"s","prompt":"p","harness":"memory","mode":"memory","classified":true}`
+	if err := os.MkdirAll(filepath.Join(root, "s", "p", "memory", "0"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "s", "p", "memory", "0", "classification.json"), []byte(cl), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	for _, dirs := range [][]string{
+		{root, filepath.Join(root, "a")},
+		{filepath.Join(root, "a"), root},
+		{root, root + string(filepath.Separator)},
+		{".", root, "a/0", "./s/p"},
+	} {
+		runs, picks, err := loadRuns(dirs, nil)
+		if err != nil || len(runs) != 2 || len(picks) != 1 {
+			t.Errorf("%v: %d runs, %d pick runs, %v", dirs, len(runs), len(picks), err)
+		}
+	}
+	if got := uniqueFolders(store.Local{}, []string{root, root + "/", ".", "a"}); len(got) != 2 {
+		t.Errorf("unique folders %v", got)
 	}
 }

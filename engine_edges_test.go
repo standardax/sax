@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"testing"
@@ -8,11 +9,12 @@ import (
 
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/suite"
 )
 
 // findingsOf validates one case's Check.
 func findingsOf(check func(t *T, r *Record)) string {
-	c := Case{ID: "s3/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
 	return strings.Join(validateWith(NewSuite(Product{}, Cases(c)), nil).findings, "\n")
 }
 
@@ -200,7 +202,7 @@ func TestJSONRPCIDsExact(t *testing.T) {
 
 // validateCaseOf validates one case in a suite with the given options.
 func validateCaseOf(check func(t *T, r *Record), opts ...Option) validation {
-	c := Case{ID: "s3/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
 	return validateWith(NewSuite(Product{}, append([]Option{Cases(c)}, opts...)...), nil)
 }
 
@@ -218,10 +220,94 @@ func TestEmptyCheckIsAFinding(t *testing.T) {
 			t.Errorf("no finding (%d options):\n%s", len(opts), f)
 		}
 	}
-	c := Case{ID: "s3/case", Check: early}
+	c := Case{ID: "edge/case", Check: early}
 	v := judgeCase(newFake("").record(), c, NewSuite(Product{}, Cases(c)))
-	if !strings.Contains(strings.Join(v.Notes, "\n"), "no deciding assertion applied") {
-		t.Errorf("no note: %q", v.Notes)
+	if v.Passed() || !strings.Contains(v.Incomplete, "no deciding assertion of the Check applied") {
+		t.Errorf("a run that decided nothing: passed %v, incomplete %q", v.Passed(), v.Incomplete)
+	}
+}
+
+// A run decides nothing when no deciding assertion of the Check's own applied: it doesn't pass
+// and is incomplete. A failed deciding assertion (a baseline's too) is a failure, not nothing; a
+// case that can't decide (every assertion of its Check advises, or a Check of metrics alone in a
+// suite whose Verdicts are both Advise) passes as before.
+func TestNothingDecidedIsIncomplete(t *testing.T) {
+	cmd := func(r *Record) Assertion { return r.Commands().Exists() }
+	baseline := func(fails bool) Option {
+		return Baseline("b", func(t *T, r *Record) {
+			if fails {
+				t.Require(r.Commands().Exists()) // the record has no command
+				return
+			}
+			t.Never(r.Commands().Exists())
+		})
+	}
+	for _, tc := range []struct {
+		name      string
+		check     func(t *T, r *Record)
+		opts      []Option
+		pass, inc bool
+	}{
+		{"early return", func(t *T, r *Record) {
+			if r.Replies().Len() == 0 {
+				return
+			}
+			t.Require(cmd(r))
+		}, nil, false, true},
+		{"branch not taken", func(t *T, r *Record) { t.Branch(cmd(r), func(t *T) { t.Require(cmd(r)) }) }, nil, false, true},
+		{"otherwise(nil) taken", func(t *T, r *Record) { t.Switch(When(cmd(r), func(t *T) { t.Require(cmd(r)) }), Otherwise(nil)) }, nil, false, true},
+		{"a requirement that applies", func(t *T, r *Record) { t.Never(cmd(r)) }, nil, true, false},
+		{"a requirement that fails", func(t *T, r *Record) { t.Require(cmd(r)) }, nil, false, false},
+		{"advisory only", func(t *T, r *Record) { t.Require(cmd(r).Advises()) }, nil, true, false},
+		{"advisory, under a branch not taken", func(t *T, r *Record) {
+			t.Branch(cmd(r), func(t *T) { t.Require(cmd(r).Advises()) })
+		}, nil, true, false},
+		{"metrics alone", func(t *T, r *Record) { t.Metric("n", 1) }, nil, false, true},
+		{"metrics alone, nothing decides", func(t *T, r *Record) { t.Metric("n", 1) }, []Option{Verdicts(Advise, Advise)}, true, false},
+		{"nothing at all, nothing decides", func(t *T, r *Record) {}, []Option{Verdicts(Advise, Advise)}, false, true},
+		{"a Decides not taken, nothing decides", func(t *T, r *Record) {
+			t.Metric("n", 1)
+			t.Branch(cmd(r), func(t *T) { t.Require(cmd(r).Decides()) })
+		}, []Option{Verdicts(Advise, Advise)}, false, true},
+		{"a baseline applies, the Check returned", func(t *T, r *Record) {}, []Option{baseline(false)}, false, true},
+		{"a baseline fails, the Check returned", func(t *T, r *Record) {}, []Option{baseline(true)}, false, false},
+		// An author's own group named like a baseline's is the Check's own.
+		{"the Check's group named baseline", func(t *T, r *Record) {
+			t.Run("baseline latency", func(t *T) { t.Never(cmd(r)) })
+		}, nil, true, false},
+		{"the Check's group named baseline, under a branch taken", func(t *T, r *Record) {
+			t.Run("baseline latency", func(t *T) { t.Branch(r.Commands().Exactly(0), func(t *T) { t.Never(cmd(r)) }) })
+		}, nil, true, false},
+		{"the Check's group named baseline, a Switch in it", func(t *T, r *Record) {
+			t.Run("baseline latency", func(t *T) { t.Switch(When(cmd(r), nil), Otherwise(func(t *T) { t.Never(cmd(r)) })) })
+		}, nil, true, false},
+		{"a baseline's group, the Check's own named baseline returned", func(t *T, r *Record) {
+			t.Run("baseline b", func(t *T) {})
+		}, []Option{baseline(false)}, false, true},
+	} {
+		c := Case{ID: "d/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: tc.check}
+		v := judgeCase(newFake("").record(), c, NewSuite(Product{}, append([]Option{Cases(c)}, tc.opts...)...))
+		if v.Passed() != tc.pass || (v.Incomplete != "") != tc.inc {
+			t.Errorf("%s: passed %v, incomplete %q; want pass %v, incomplete %v", tc.name, v.Passed(), v.Incomplete, tc.pass, tc.inc)
+		}
+	}
+	// validate reads an author's group named like a baseline's as the Check's own.
+	c0 := Case{ID: "d/group", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) {
+		t.Run("baseline latency", func(t *T) { t.Never(cmd(r)) })
+	}}
+	if f := strings.Join(validateWith(NewSuite(Product{}, Cases(c0)), nil).findings, "\n"); strings.Contains(f, "reaches no assertion") {
+		t.Errorf("a Check whose group is named baseline is a finding:\n%s", f)
+	}
+	// A baseline's Switch isn't the Check reaching one.
+	c1 := Case{ID: "d/empty", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) {}}
+	bs := Baseline("b", func(t *T, r *Record) { t.Switch(When(cmd(r), nil), Otherwise(func(t *T) { t.Never(cmd(r)) })) })
+	if f := strings.Join(validateWith(NewSuite(Product{}, Cases(c1), bs), nil).findings, "\n"); !strings.Contains(f, "reaches no assertion") {
+		t.Errorf("an empty Check beside a baseline's Switch isn't a finding:\n%s", f)
+	}
+	// A suite where nothing decides validates a Check of metrics alone.
+	c := Case{ID: "d/metrics", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) { t.Metric("n", 1) }}
+	if f := strings.Join(validateWith(NewSuite(Product{}, Cases(c), Verdicts(Advise, Advise)), nil).findings, "\n"); strings.Contains(f, "reaches no assertion") {
+		t.Errorf("a measurement-only suite's Check is a finding:\n%s", f)
 	}
 }
 
@@ -281,7 +367,7 @@ func TestHoldsJudgeNeedsTheJudge(t *testing.T) {
 // turning the analyzer off with a warning; a data-driven suite whose IDs aren't constants isn't
 // held to a literal per ID.
 func TestValidateWithoutTheSource(t *testing.T) {
-	c := Case{ID: "s3/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) { t.Require(r.Commands().Exists()) }}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) { t.Require(r.Commands().Exists()) }}
 	s := NewSuite(Product{}, Cases(c))
 	f, _ := toolChecks(s, t.TempDir(), "")
 	if !strings.Contains(strings.Join(f, "\n"), "determinism: no Go source") {
@@ -292,7 +378,16 @@ func TestValidateWithoutTheSource(t *testing.T) {
 		t.Errorf("a data-driven suite is held to a literal per ID: %q", f)
 	}
 	f, _ = toolChecks(s, "testdata/analyze/clean", "")
-	if !strings.Contains(strings.Join(f, "\n"), `no case literal with the ID "s3/case"`) {
+	if !strings.Contains(strings.Join(f, "\n"), `no case literal with the ID "edge/case"`) {
 		t.Errorf("a suite validated against another suite's source: %q", f)
+	}
+}
+
+// A verdict for a case the suite doesn't have decides nothing: it doesn't pass.
+func TestUnknownCaseDecidesNothing(t *testing.T) {
+	s := NewSuite(Product{})
+	v := s.lower().Engine.Judge(context.Background(), suite.CaseRef{ID: "no/such"}, &rec.Record{}, suite.JudgeEnv{})
+	if v.Passed() || v.Incomplete == "" {
+		t.Errorf("an unknown case's verdict: passed %v, incomplete %q", v.Passed(), v.Incomplete)
 	}
 }

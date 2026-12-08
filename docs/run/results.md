@@ -12,9 +12,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 
 ## A run's outcome, cost and stop
 
-- **Passed** (`results.Run.Passed`): judged, complete, and every applied deciding assertion passed.
+- **Passed** (`results.Run.Passed`): judged, complete, decided, and every applied deciding assertion passed.
 - **Incomplete:** `record.json`'s `incomplete` says why sax couldn't observe or finish the whole run (a timeout, an
-  interrupt, a refused Give in chat, a person that met a CAPTCHA, a package registry that didn't answer before the first turn, `environment: …`). Incomplete runs are left out of pass rates. A run whose agent never ran (its sandbox didn't start, or Drive never started it) isn't judged: its `verdict.json` has no assertions, only a note saying so.
+  interrupt, a refused Give in chat, a person that met a CAPTCHA, a package registry that didn't answer before the first turn, `environment: …`). A run is incomplete too when its verdict decided nothing: `verdict.json`'s `incomplete` says why (no deciding assertion of the Check applied; [checks](../author/checks.md#the-rules-that-matter)). Incomplete runs are left out of pass rates. A run whose agent never ran (its sandbox didn't start, or Drive never started it) isn't judged: its `verdict.json` has no assertions, only a note saying so.
 - **Stopped:** `stopped` names the limit that ended it: `timeout`, `turn limit`, `usd limit` (`Limits.USD`),
   `suite budget` (`sax.Budget`'s share) or `vendor budget` (`CaseVendorUSD`, `VendorBudget`). A stopped run is
   incomplete, not failed: the agent was cut off, not wrong. `fix` is the exception for the case's own limits: there
@@ -91,8 +91,8 @@ signals and returns an exit code for `os.Exit`, and there is no hook after a run
 writes them (aliases of `rec`, `verdict` and `runfiles`', which link nothing else of sax): `Record` (record.json) and its events, `Verdict`
 (verdict.json), `Selection` (selection.json) and `Classification` (a pick run's classification.json). `Load(dir)`
 reads one run folder (`Run{Dir, Record, Verdict, Classification}`, a file it lacks nil; `ErrNoRun` when it has
-neither record.json nor classification.json), `Walk(root)` every run folder under root in path order (nothing
-inside a run folder counts), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
+neither record.json nor classification.json), `Walk(root)` every committed run folder under root in path order (nothing
+inside a run folder counts, and a run that crashed before its record.json, or was killed while its workspace was seeded, is skipped: [storage](../extend/storage.md)), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
 A file that is JSON `null` is an error, not an empty run. Every file of a run folder (record.json, verdict.json,
 selection.json, classification.json, pick.json, fix.json, vendor-spend.json) carries `schema_version`
 (`results.SchemaVersion`, now 3), and is always written in this sax's: one with 2 was written before version 3 and
@@ -114,6 +114,6 @@ and `blocked` a guard's name alone; a record before version 3 wrote those refusa
 moved to `refused` (its requests', tool calls' and Grade commands' requests'), so a reader sees one meaning in every
 version. A reader of version 2 would take a refusal for a request no one stopped. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
 readers (`report`, `-failures`, `judge`, `pick -reclassify`) check the files the same way. `Run.Passed` is a judged, complete run whose deciding assertions passed. The command's exit code says whether runs
-could be made (1 for an error or a cap's stop, 2 for a refusal before anything ran: [exit codes](README.md#exit-codes)); a
+could be made (1 for an error, 2 for a refusal before anything ran, 3 for a spend cap's stop or refusal: [exit codes](README.md#exit-codes)); a
 failed run is a result, read from its folder. `TestRealFilesRoundTrip` reads saved runs' files (redacted) with every field known and writes them back
-unchanged; `TestVersion1FilesRead` reads the same files as version 1 wrote them into the same values.
+unchanged; `TestVersion1FilesRefused` checks the same files as version 1 wrote them are refused, not misread.

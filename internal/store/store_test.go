@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,6 +93,45 @@ func TestStoreRefusesPathsOutsideTheRun(t *testing.T) {
 	}
 	if b, _ := os.ReadFile("secret.txt"); string(b) != "outside" {
 		t.Fatalf("a file outside the run was overwritten: %q", b)
+	}
+}
+
+// Local.FetchRun refuses a folder that isn't a committed run (no record.json or classification.json
+// at its root, as regular files, or an upload's claim), even into itself, and makes nothing; a
+// memory pick run (classification.json alone) fetches.
+func TestLocalFetchRunNeedsACommittedRun(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeTree(t, ".", map[string]string{
+		"runs/crashed/proxy/out/ca.pem": "ca", "runs/crashed/work/record.json": "{}",
+		"runs/claimed/record.json": "{}", "runs/claimed/.sax-upload": "",
+		"runs/linked/target.json": "{}", "runs/memory/classification.json": "{}",
+		"runs/ok/record.json": "{}",
+	})
+	if err := os.Symlink("target.json", filepath.Join("runs", "linked", "record.json")); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, id := range []string{"runs/crashed", "runs/linked", "runs/absent", "runs"} {
+		for _, dst := range []string{id, "copy-" + filepath.Base(id)} {
+			err := (Local{}).FetchRun(ctx, id, dst)
+			if !errors.Is(err, ErrNotFound) {
+				t.Errorf("FetchRun(%s, %s): %v, want a not-found", id, dst, err)
+			}
+		}
+		if _, err := os.Stat("copy-" + filepath.Base(id)); err == nil {
+			t.Errorf("FetchRun(%s) made its folder", id)
+		}
+	}
+	if err := (Local{}).FetchRun(ctx, "runs/claimed", "copy-claimed"); err == nil || errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "isn't wholly stored") {
+		t.Errorf("a claimed run: %v", err)
+	}
+	for _, id := range []string{"runs/memory", "runs/ok"} {
+		if err := (Local{}).FetchRun(ctx, id, id); err != nil {
+			t.Errorf("FetchRun(%s) into itself: %v", id, err)
+		}
+		if err := (Local{}).FetchRun(ctx, id, "copy-"+filepath.Base(id)); err != nil {
+			t.Errorf("FetchRun(%s): %v", id, err)
+		}
 	}
 }
 

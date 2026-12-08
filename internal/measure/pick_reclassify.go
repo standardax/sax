@@ -11,13 +11,16 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -48,19 +51,13 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			return out, fmt.Errorf("no pick study %q", o.Study)
 		}
 	}
-	runs, webs, err := readPickRuns(o.RunDir)
-	if err != nil {
+	runs, webs, todo := []pickRun(nil), map[string]*pickWeb(nil), []int(nil)
+	load := func() (err error) {
+		runs, webs, todo, err = pickTodo(o.RunDir, studies, o.Study)
+		return err
+	}
+	if err := load(); err != nil {
 		return out, err
-	}
-	var todo []int
-	for i, r := range runs {
-		_, known := studies[r.Study]
-		if known && (o.Study == "" || r.Study == o.Study) && r.Incomplete == "" && strings.TrimSpace(r.Answer) != "" {
-			todo = append(todo, i)
-		}
-	}
-	if len(todo) == 0 {
-		return out, fmt.Errorf("no saved answer to classify under %s", o.RunDir)
 	}
 	prices, err := price.Table(o.PricesFile)
 	if err != nil {
@@ -72,10 +69,12 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	if o.Classify == nil && model == "" {
 		model = llm.DefaultModel(o.JudgeProvider)
 	}
-	// At most two calls a run (one retry), each its prompt and the answer in (ClassifierMostUSD).
+	// At most two calls a run (one retry), each the request as it will be sent: the study's
+	// catalog, the question, the answer and the follow-up (ClassifierMostUSD).
 	p, priced := prices[model]
 	per := func(r pickRun) float64 {
-		return ClassifierMostUSD(p, o.JudgeProvider, r.Text, len(r.Answer)+len(r.Followup))
+		st := studies[r.Study]
+		return ClassifierMostUSD(p, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, st), st, r.Text, r.Answer, r.Followup), 0)
 	}
 	est := 0.0
 	for _, i := range todo {
@@ -86,12 +85,25 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	} else {
 		fmt.Fprintf(w, "reclassifying %d saved answers under %s: cost unknown (no price for the classifier's model %q)\n", len(todo), o.RunDir, model)
 	}
+	if !(o.Budget >= 0) || math.IsInf(o.Budget, 0) {
+		return out, fmt.Errorf("the suite's budget ($%v) must be zero (none) or more", o.Budget)
+	}
 	if !priced && o.Budget > 0 && !o.Cost.EstimateOnly {
 		// The Budget couldn't stop the calls: their spend can't be counted against it.
 		return out, fmt.Errorf("no price for the classifier's model %q, so its spend can't be counted against the suite's budget ($%.2f): give it in -prices", model, o.Budget)
 	}
 	if err := o.Cost.Allow(w, est, !priced); err != nil {
 		return out, err
+	}
+	if o.LockDir != nil {
+		release, err := o.LockDir(o.RunDir, false)
+		if err != nil {
+			return out, err
+		}
+		defer release()
+		if err := reloadCounted(load, &runs, &todo); err != nil {
+			return out, err
+		}
 	}
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
@@ -105,6 +117,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	}
 	spent, done := 0.0, 0
 	stopped, unpriced := "", ""
+	capStop := false // the budget alone stopped it, every spend known: exit 3
 	for _, i := range todo {
 		if ctx.Err() != nil {
 			stopped = ctx.Err().Error()
@@ -113,12 +126,29 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 		old := runs[i]
 		if o.Budget > 0 && spent+per(old) > o.Budget {
 			stopped = fmt.Sprintf("the suite's budget ($%.2f) leaves too little for another run ($%.2f spent)", o.Budget, spent)
+			capStop = unpriced == ""
 			break
 		}
 		nr := reclassified(old)
 		before := nr.JudgeUsage.Clone() // classifyAnswer adds to nr's ByModel in place
-		classifyAnswer(&nr, studies[old.Study], o.Product, o.Classify)
-		callUSD, callUnpriced := UsageUSD(nr.JudgeUsage.Since(before), prices)
+		callErr := classifyAnswer(&nr, studies[old.Study], o.Product, o.Classify)
+		delta := nr.JudgeUsage.Since(before)
+		callUSD, callUnpriced := UsageUSD(delta, prices)
+		if callErr != nil {
+			// The classifier couldn't be reached: the run keeps its classification (and its
+			// earlier one, PrevClassificationFile).
+			kept, err := keepClassification(old, nr, delta, prices)
+			if err != nil {
+				return out, Failed(fmt.Errorf("%s: %w", old.Dir, err))
+			}
+			runs[i] = kept
+			spent += callUSD
+			if callUnpriced != "" {
+				unpriced = callUnpriced
+			}
+			stopped = fmt.Sprintf("the classifier couldn't be reached (%v): %s keeps its classification", callErr, old.Dir)
+			break
+		}
 		nr.JudgeUSD, nr.JudgeUnpriced = UsageUSD(nr.JudgeUsage, prices)
 		nr.CostUSD = nr.AgentUSD + nr.JudgeUSD
 		spent += callUSD
@@ -139,23 +169,34 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	out.Cells = aggregatePicksWith(runs, o.evidenceIn(webs))
 	keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
-	if unpriced != "" {
-		out.Notes = append(out.Notes, fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f and an unknown amount (no price for %s: give it in -prices)", done, len(todo), spent, unpriced))
-	} else {
-		out.Notes = append(out.Notes, fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f", done, len(todo), spent))
-	}
-	if stopped != "" {
-		out.Notes = append(out.Notes, "stopped: "+stopped)
-	}
+	out.Notes = reclassifyNotes(done, len(todo), spent, unpriced, stopped)
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writeJSON(filepath.Join(o.RunDir, "pick.json"), out); err != nil {
 		return out, Failed(err)
 	}
 	out.written = true
-	if stopped != "" {
+	switch {
+	case stopped != "" && capStop:
+		return out, &CapStopped{Err: fmt.Errorf("reclassifying stopped: %s", stopped)}
+	case stopped != "":
 		return out, Failed(fmt.Errorf("reclassifying stopped: %s", stopped))
 	}
 	return out, nil
+}
+
+// saveUsage writes a run's classifier usage and spend into its classification.json (whole, a
+// rename) and its record.json, its classification and PrevClassificationFile untouched: a
+// reclassification whose classifier failed after it was billed.
+func saveUsage(kept pickRun) error {
+	writeRecord, err := judgedRecord(kept.Dir, kept.JudgeUSD, kept.JudgeUnpriced)
+	if err != nil {
+		return err
+	}
+	kept.SchemaVersion = verdict.SchemaVersion
+	if err := replaceJSON(filepath.Join(kept.Dir, "classification.json"), kept); err != nil {
+		return err
+	}
+	return writeRecord()
 }
 
 // reclassified is old with its classification cleared: what the run was and what it spent stay
@@ -194,27 +235,29 @@ func saveReclassified(old, nr pickRun) error {
 	return writeRecord()
 }
 
-// readPickRuns reads every classification.json under dir, in path order, and what each agent
-// run's record shows of the web, by its Dir.
+// readPickRuns reads the classification.json of every committed pick run under dir (store.Local's
+// RunFiles: never one inside a run's folder, such as a saved study in the agent's snapshot), in
+// path order, and what each agent run's record shows of the web, by its Dir. Both files are read
+// as the local store reads them: regular files only, never through a symlink nor blocking on a
+// FIFO.
 func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
-	var paths []string
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() && d.Name() == "classification.json" {
-			paths = append(paths, p)
-		}
-		return nil
-	})
+	ctx := context.Background()
+	files, err := store.Local{}.RunFiles(ctx, dir)
 	if err != nil {
 		return nil, nil, err
+	}
+	var paths []string
+	for _, f := range files {
+		if path.Base(f) == "classification.json" {
+			paths = append(paths, filepath.FromSlash(f))
+		}
 	}
 	sort.Strings(paths)
 	var out []pickRun
 	webs := map[string]*pickWeb{}
 	for _, p := range paths {
-		b, err := os.ReadFile(p)
+		runDir := filepath.Dir(p)
+		b, err := (store.Local{}).ReadFile(ctx, runDir, "classification.json")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -225,8 +268,8 @@ func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 		if err := json.Unmarshal(b, &r); err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", p, err)
 		}
-		r.Dir = filepath.Dir(p)
-		if w := backfillFromRecord(&r, func() ([]byte, error) { return os.ReadFile(filepath.Join(r.Dir, "record.json")) }, true); w != nil {
+		r.Dir = runDir
+		if w := backfillFromRecord(&r, func() ([]byte, error) { return (store.Local{}).ReadFile(ctx, runDir, "record.json") }, true); w != nil {
 			webs[r.Dir] = w
 		}
 		out = append(out, r)
@@ -252,5 +295,78 @@ func keepStops(dir string, cells []pickCell) {
 	for i := range cells {
 		c := &cells[i]
 		c.Stopped = stops[cellKey(c.Study, c.Prompt, c.Harness, c.Mode, c.WebSearch)]
+		if strings.HasPrefix(c.Stopped, notClassifiedCap) {
+			c.Stopped = "" // its answer is classified now: that stop no longer says why the cell ended
+		}
 	}
+}
+
+// keepClassification is old once a reclassification of it (nr) failed to reach the classifier: a
+// failed call that was billed (delta) adds its usage and spend to old's, saved in its
+// classification.json and record.json (saveUsage); one that wasn't writes nothing.
+func keepClassification(old, nr pickRun, delta llm.Usage, prices map[string]price.Price) (pickRun, error) {
+	if delta.Calls == 0 {
+		return old, nil
+	}
+	kept := old
+	kept.AgentUSD = nr.AgentUSD // agentSpend's: a classification from before the split keeps its agent's spend
+	kept.JudgeUsage = nr.JudgeUsage
+	kept.JudgeUSD, kept.JudgeUnpriced = UsageUSD(kept.JudgeUsage, prices)
+	kept.CostUSD = kept.AgentUSD + kept.JudgeUSD
+	return kept, saveUsage(kept)
+}
+
+// reclassifyNotes are pick.json's notes on a -reclassify: how many it classified of n and spent, and
+// why it stopped.
+func reclassifyNotes(done, n int, spent float64, unpriced, stopped string) []string {
+	notes := []string{fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f", done, n, spent)}
+	if unpriced != "" {
+		notes[0] = fmt.Sprintf("reclassified %d of %d saved answers, spending $%.2f and an unknown amount (no price for %s: give it in -prices)", done, n, spent, unpriced)
+	}
+	if stopped != "" {
+		notes = append(notes, "stopped: "+stopped)
+	}
+	return notes
+}
+
+// reloadCounted reads the runs again (load) under the folder's claim, so what another -reclassify
+// wrote while the estimate waited (its classifier usage) is kept, and keeps to classify only the
+// runs the estimate counted: runs a pick added meanwhile weren't allowed for.
+func reloadCounted(load func() error, runs *[]pickRun, todo *[]int) error {
+	counted := map[string]bool{}
+	for _, i := range *todo {
+		counted[(*runs)[i].Dir] = true
+	}
+	if err := load(); err != nil {
+		return err
+	}
+	kept := (*todo)[:0]
+	for _, i := range *todo {
+		if counted[(*runs)[i].Dir] {
+			kept = append(kept, i)
+		}
+	}
+	*todo = kept
+	return nil
+}
+
+// pickTodo reads the pick runs under dir and the indexes of those to classify: a known study's (study's
+// alone when given), complete or left unclassified for cost (notClassifiedCap), with an answer.
+func pickTodo(dir string, studies map[string]Study, study string) ([]pickRun, map[string]*pickWeb, []int, error) {
+	runs, webs, err := readPickRuns(dir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var todo []int
+	for i, r := range runs {
+		_, known := studies[r.Study]
+		complete := r.Incomplete == "" || strings.HasPrefix(r.Incomplete, notClassifiedCap)
+		if known && (study == "" || r.Study == study) && complete && strings.TrimSpace(r.Answer) != "" {
+			todo = append(todo, i)
+		}
+	}
+	if len(todo) == 0 {
+		return nil, nil, nil, fmt.Errorf("no saved answer to classify under %s", dir)
+	}
+	return runs, webs, todo, nil
 }

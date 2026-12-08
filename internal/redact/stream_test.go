@@ -3,6 +3,7 @@ package redact
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net/url"
 	"strings"
@@ -93,5 +94,40 @@ func TestReaderPassesSecretFreeBytes(t *testing.T) {
 	body := bytes.Repeat([]byte("sk_test_ s basic Basic \x00\xff\n"), 5000)
 	if got := readAll(t, r.Reader(bytes.NewReader(body))); got != string(body) {
 		t.Error("a secret-free body changed")
+	}
+}
+
+// errAfter returns its bytes, then err.
+type errAfter struct {
+	b   []byte
+	err error
+}
+
+func (r *errAfter) Read(p []byte) (int, error) {
+	if len(r.b) == 0 {
+		return 0, r.err
+	}
+	n := copy(p, r.b)
+	r.b = r.b[n:]
+	return n, nil
+}
+
+// A stream that fails mid-value never passes on the start of the value it held back; one that
+// ends (EOF) still passes its tail, which never became a value.
+func TestStreamDropsHeldTailOnReadError(t *testing.T) {
+	const key = "sk_test_madeupStreamKey000001"
+	r := New([]Set{{{Value: key, To: "PLACEHOLDER"}}}, Options{})
+	boom := errors.New("connection reset")
+	b, err := io.ReadAll(r.Reader(&errAfter{b: []byte("ok then " + key[:12]), err: boom}))
+	if !errors.Is(err, boom) || strings.Contains(string(b), key[:6]) || string(b) != "ok then " {
+		t.Errorf("read %q, %v", b, err)
+	}
+	b, err = io.ReadAll(r.Reader(&errAfter{b: []byte("ok then " + key[:12]), err: io.EOF}))
+	if err != nil || string(b) != "ok then "+key[:12] {
+		t.Errorf("at EOF: %q, %v", b, err)
+	}
+	b, _ = io.ReadAll(LiveReader(&errAfter{b: []byte(key + " and " + key[:9]), err: boom}, func() *Redactor { return r }))
+	if string(b) != "PLACEHOLDER and " {
+		t.Errorf("live: %q", b)
 	}
 }

@@ -425,8 +425,10 @@ func TestPickCostSplitAndUnpricedCap(t *testing.T) {
 	out, err := RunPicks(context.Background(), &b, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code", "codex"},
 		Defaults: defaults, Product: acmeish, Studies: []Study{st}, Budget: 100,
 		Parallel: 1, Classify: priced, Agent: agent.run, Memory: mem})
-	if err != nil {
-		t.Fatal(err)
+	// The refused call fails the command (exit 1) once pick.json is written.
+	var rf *RunFailed
+	if !errors.As(err, &rf) || !out.written {
+		t.Fatalf("err %v, written %v", err, out.written)
 	}
 	wantJudge := (10*4.0 + 5*20.0) / 1e6
 	for _, c := range out.Cells {

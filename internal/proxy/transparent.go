@@ -224,7 +224,7 @@ func (p *Proxy) refuse(w http.ResponseWriter, r *http.Request, tc *tunnelConn, h
 	if tc.scheme == "https" {
 		u = "https://" + tc.target + r.URL.EscapedPath()
 	}
-	_ = p.rec.line(Line{T: time.Now().UTC(), Request: rec.Request{Method: r.Method, URL: p.sec.redact(u), Status: status, Source: tc.source}})
+	_ = p.rec.line(Line{T: time.Now().UTC(), Request: rec.Request{Method: r.Method, URL: p.sec.redactURL(u), Status: status, Source: tc.source}})
 	code, msg := "bad_request", "bad request"
 	if status == http.StatusMisdirectedRequest {
 		code, msg = "misdirected_request", "misdirected request"

@@ -54,7 +54,7 @@ func TestLegacyRefusalsMoved(t *testing.T) {
 	}
 }
 
-// A review's probe: a schema-2 record whose request a guard named "vendor spend cap"
+// A schema-2 record whose request a guard named "vendor spend cap"
 // blocked. The legacy mapping reads by name, so it can't tell that guard from the cap: the hit
 // reads as a refusal. That's the mapping's known limit; sax now refuses a guard named as one of
 // its refusal kinds (TestGuardNamedLikeRefusalRefused, proxy's TestGuardNamedLikeRefusalConfig),

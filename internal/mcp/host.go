@@ -466,6 +466,10 @@ func (h *Host) serveConn(c net.Conn) {
 	c.SetReadDeadline(time.Time{})
 	out := &frameWriter{w: c, typ: frameStdout}
 	if err := (&frameWriter{w: c, typ: frameReady}).last(frameReady, []byte(`{"ok":true}`)); err != nil {
+		// No session started: its empty record (which has no end line) isn't left to read as one
+		// that stopped short.
+		rec.Close()
+		_ = os.Remove(rec.Name())
 		return
 	}
 

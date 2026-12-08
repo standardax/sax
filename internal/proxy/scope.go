@@ -126,9 +126,15 @@ func oddPort(target string) bool {
 	return err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port
 }
 
-// rawPath is a request's path as the client sent it, still escaped.
+// rawPath is a request's path as the client sent it, still escaped. It ends at the query alone:
+// a "#" in a request target isn't a fragment to Go's server, which keeps it, and what follows it,
+// in the path the patterns match (and the upstream gets it as "%23"), so the path's refusals read
+// it too.
 func rawPath(r *http.Request) string {
 	s := r.RequestURI
+	if i := strings.IndexByte(s, '?'); i >= 0 {
+		s = s[:i]
+	}
 	if !strings.HasPrefix(s, "/") {
 		// The absolute form a plain-HTTP proxy request uses: scheme://host/path?query.
 		if i := strings.Index(s, "://"); i >= 0 {
@@ -139,9 +145,6 @@ func rawPath(r *http.Request) string {
 				s = ""
 			}
 		}
-	}
-	if i := strings.IndexAny(s, "?#"); i >= 0 {
-		s = s[:i]
 	}
 	if s == "" {
 		s = r.URL.EscapedPath()

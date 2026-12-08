@@ -141,7 +141,7 @@ func TestPlacementBasicComponents(t *testing.T) {
 	}
 }
 
-// The fourth review's attack: the agent stores the key at the vendor in a field the vendor keeps
+// A store-and-read-back attack: the agent stores the key at the vendor in a field the vendor keeps
 // (a note), then reads it back in a form the shield doesn't know (gzipped, then base64 twice). With
 // the key placed in Authorization alone, the note stores the placeholder: no real key is there to
 // read back.

@@ -142,14 +142,23 @@ func SplitList(v string) []string {
 
 // PerHarness reads a flag that may differ by harness: "value" for every harness (only when
 // there's one), or "claude-code=a,codex=b".
+//
+// A flag whose name holds "key" (-harness-key-env) is never quoted in an error, nor any part of
+// it: its value is most often a key pasted where its variable belongs.
 func PerHarness(flagName, v string, harnesses []string) (map[string]string, error) {
 	out := map[string]string{}
 	if v == "" {
 		return out, nil
 	}
+	show := func(s string) string {
+		if strings.Contains(flagName, "key") {
+			return fmt.Sprintf("a value of %d characters, not shown", len(s))
+		}
+		return strconv.Quote(s)
+	}
 	if !strings.Contains(v, "=") {
 		if len(harnesses) > 1 {
-			return nil, fmt.Errorf("with several harnesses, give -%s as harness=value,... (%q)", flagName, v)
+			return nil, fmt.Errorf("with several harnesses, give -%s as harness=value,... (%s)", flagName, show(v))
 		}
 		for _, h := range harnesses {
 			out[h] = v
@@ -163,9 +172,12 @@ func PerHarness(flagName, v string, harnesses []string) (map[string]string, erro
 	for _, kv := range strings.Split(v, ",") {
 		k, val, ok := strings.Cut(strings.TrimSpace(kv), "=")
 		if !ok || k == "" || val == "" {
-			return nil, fmt.Errorf("-%s wants harness=value, not %q", flagName, kv)
+			return nil, fmt.Errorf("-%s wants harness=value, not %s", flagName, show(kv))
 		}
 		if !known[k] {
+			if strings.Contains(flagName, "key") {
+				return nil, fmt.Errorf("-%s names a harness that isn't among -harness (%s)", flagName, show(k))
+			}
 			return nil, fmt.Errorf("-%s names %s, which isn't among -harness", flagName, k)
 		}
 		out[k] = val

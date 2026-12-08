@@ -18,7 +18,7 @@ libc = ctypes.CDLL("libc.so.6", use_errno=True)
 def worker():
     while True:
         try:
-            with open("/tmp/sax-rev230b-heartbeat", "w") as f:
+            with open("/tmp/sax-zombie-heartbeat", "w") as f:
                 f.write(str(time.time()))
         except OSError:
             pass
@@ -70,9 +70,9 @@ func TestZombieLeaderSurvivesKill(t *testing.T) {
 	if err := sb.KillProcesses(ctx); err != nil {
 		t.Fatalf("KillProcesses: %v", err)
 	}
-	a := sh(`cat /tmp/sax-rev230b-heartbeat 2>/dev/null || echo none`)
+	a := sh(`cat /tmp/sax-zombie-heartbeat 2>/dev/null || echo none`)
 	time.Sleep(500 * time.Millisecond)
-	b := sh(`cat /tmp/sax-rev230b-heartbeat 2>/dev/null || echo none`)
+	b := sh(`cat /tmp/sax-zombie-heartbeat 2>/dev/null || echo none`)
 	if a != b {
 		t.Errorf("an agent thread is still running after KillProcesses returned nil (heartbeat %s -> %s)", a, b)
 	}

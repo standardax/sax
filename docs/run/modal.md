@@ -30,8 +30,9 @@ and [guarantees](../guarantees.md#on-modal).
    `fake-oauth`); `REGISTRY=…` pushes to your own. sax's releases publish the default registry's images, for
    linux/amd64 and linux/arm64, through `.github/workflows/release-images.yml`, which a maintainer starts by hand on
    a release tag. The packages must be public, or Modal can't pull them. Images
-   that aren't sax's (Mailpit, a service's) are pulled as named. A tag can move; to pull exactly one build, pin
-   its registry digest in `sax.lock` ([image digests](lock.md)).
+   that aren't sax's (Mailpit, a service's) are pulled as named. A tag a sax release published is never published
+   again with another build; a third party's tag, or one you push yourself, can move. To pull exactly one build,
+   pin its registry digest in `sax.lock` ([image digests](lock.md)).
 
 ## Versions
 

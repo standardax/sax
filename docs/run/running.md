@@ -53,7 +53,7 @@ The judge's provider and escalation, and the sandbox backend, default to `sax.lo
 
 `run -keyless` gives the agent every credential as a placeholder the proxy never swaps: the vendor answers
 unauthenticated, with its own 401 or 403, and each credential's scope gets 5 of the agent's requests per run (later
-ones refused and recorded as blocked, `keyless request cap`). It takes a case or `-n` and several harnesses like any
+ones refused and recorded as refused, `keyless request cap`). It takes a case or `-n` and several harnesses like any
 run; pair it with the case's keyless wording (`-wording keyless`) and keep its runs in their own folder. The record's
 `keyless` and a note say what reached the scope. Refused with candidate inputs, and for a case with no credential, a
 `Signing` one, or the person's flows ([keyless runs](../author/keyless.md)).
@@ -97,8 +97,8 @@ cell) runs in `<run-dir>/<case ID with / as _>/<harness>/<i>`; `i` continues aft
 there (`nextIndex`), so a second invocation adds runs and never overwrites, and the run index (wording rotation) is
 `i`. `-model`, `-image` and `-harness-key-env` take one value for a single harness, or `harness=value,...`
 (`perHarness`; a bare value with several harnesses is refused). The judge's key defaults to the harness key for
-Claude Code and to `ANTHROPIC_API_KEY` for any other harness (the judge is Anthropic's API): a Codex or agy key
-never goes to Anthropic.
+an Anthropic judge of Claude Code, else to the judge provider's own variable (`ANTHROPIC_API_KEY` for Anthropic's): a
+Codex or agy key never goes to another provider.
 
 - **Fixed:** `-n N` runs per cell.
 - **Parallel:** `-parallel P` (default 1) runs at most P runs at once (each is a sandbox: two containers and two
@@ -111,7 +111,7 @@ never goes to Anthropic.
   in flight hold, divided by the free slots), and holds that until it ends, so runs in flight can't together be
   given more than the budget (with one slot, a run gets all that's left, as before). Once the spend reaches the
   budget, or with a budget a run's spend is unknown (a Codex turn had no price), no new run starts; the rest are
-  `NOT RUN` and the invocation exits 1. Without a budget, unpriced runs are counted as $0 and the summary says how many.
+  `NOT RUN` and the invocation exits 3 (1 when a run's spend was unknown or another run failed: [exit codes](README.md#exit-codes)). Without a budget, unpriced runs are counted as $0 and the summary says how many.
 - **Output:** with a selection or repeats, the cases that won't run first (`SKIPPED`), then a line per run as it
   ends (`PASSED`, `FAILED`, `INCOMPLETE`, `ERROR`; `REFUSED` and `NOT RUN` cases in place), then the checklist
   ([reports](reports.md)) over this invocation's runs (blocks grouped by `-group`), and the spend;

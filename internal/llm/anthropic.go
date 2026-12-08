@@ -197,11 +197,11 @@ func messages(ctx context.Context, client *http.Client, endpoint, key, model, sy
 	}
 	u := mr.Usage
 	// Anthropic's input_tokens leaves out cache reads and writes; Tokens.Input includes them.
-	// Cache writes are counted here as input: nothing sax sends asks for caching (cache_control),
-	// so there are none. They cost more than input, so a caller that adds caching must count and
-	// price them apart.
+	// These calls (the judge's, a TextModel's) ask for no caching (cache_control), so there are
+	// normally none; any are counted in CacheWrite. The chat harness's tool calls do cache
+	// (anthropicTools.request).
 	return sb.String(), Tokens{Input: u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens,
-		Cached: u.CacheReadInputTokens, Output: u.OutputTokens}, mr.StopReason, nil
+		Cached: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, Output: u.OutputTokens}, mr.StopReason, nil
 }
 
 // PostJSON POSTs a JSON body with the given headers and returns a 2xx response's body. A non-2xx

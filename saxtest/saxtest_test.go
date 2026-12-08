@@ -496,3 +496,25 @@ func TestWebSocketMessagesInChecks(t *testing.T) {
 		t.Error("a socket without the create passes")
 	}
 }
+
+// The zero Result (a missing entry in a table of results) was never judged: it never passes, and
+// says so. An incomplete verdict (nothing decided) doesn't pass and says why in Failed and String.
+func TestResultUnjudgedAndIncomplete(t *testing.T) {
+	var zero saxtest.Result
+	if zero.Passed() || len(zero.Failed()) != 1 || !strings.Contains(zero.Failed()[0], "not judged") || !strings.Contains(zero.String(), "not judged") {
+		t.Errorf("zero Result: passed %v, failed %q, string %q", zero.Passed(), zero.Failed(), zero.String())
+	}
+	e := &errs{TB: t}
+	if r := saxtest.JudgeIn(e, nil, sax.Case{ID: "saxtest/no-check"}, func(*sax.Fake) {}); r.Passed() || len(e.got) != 1 ||
+		strings.Join(r.Failed(), "") != "not judged" || r.String() != "not judged\n" {
+		t.Errorf("refused: passed %v, failed %q, string %q, errors %q", r.Passed(), r.Failed(), r.String(), e.got)
+	}
+	c := sax.Case{ID: "saxtest/incomplete", Wordings: []sax.Wording{{ID: "w", Text: "x"}}, Check: func(t *sax.T, r *sax.Record) {
+		t.Branch(r.Commands().Exists(), func(t *sax.T) { t.Require(r.Commands().Program("make").Exists()) })
+	}}
+	res := saxtest.JudgeIn(t, nil, c, func(*sax.Fake) {})
+	f := strings.Join(res.Failed(), "\n")
+	if res.Passed() || !strings.HasPrefix(f, "incomplete: nothing decided") || !strings.Contains(res.String(), "incomplete: nothing decided") {
+		t.Errorf("incomplete: passed %v, failed %q, string %q", res.Passed(), f, res.String())
+	}
+}

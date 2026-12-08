@@ -92,10 +92,19 @@ func checkSaxDir(saxDir string) error {
 // releasedSax is this binary's sax version and its zip's sum when it was built from a released
 // module (go install …@vX.Y.Z), else "" (a checkout's build). Tests replace it.
 var releasedSax = func() (version, sum string) {
-	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Path == saxModule && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
-		return bi.Main.Version, bi.Main.Sum
+	bi, _ := debug.ReadBuildInfo()
+	return releasedFrom(bi)
+}
+
+// releasedFrom is releasedSax's reading of a binary's build info. A build from the module cache
+// has its version and its zip's sum; a build from a checkout has no sum, though Go stamps it with
+// a version from the checkout's commit (a pseudo-version, "+dirty" for local changes) that may
+// exist nowhere else, so it isn't a released build.
+func releasedFrom(bi *debug.BuildInfo) (version, sum string) {
+	if bi == nil || bi.Main.Path != saxModule || bi.Main.Sum == "" || bi.Main.Version == "" || bi.Main.Version == "(devel)" {
+		return "", ""
 	}
-	return "", ""
+	return bi.Main.Version, bi.Main.Sum
 }
 
 // copyLock copies from's sax.lock into to, or removes one an earlier invocation copied there

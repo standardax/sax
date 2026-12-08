@@ -73,6 +73,7 @@ func (r *run) session(parent context.Context) {
 	}
 	r.stopLeftovers("collecting the record")
 	r.collect()
+	r.sessionEnd = time.Since(r.rec.Started)
 	ccancel()
 	r.ctx, r.collecting = parent, false
 	if r.sess != nil && r.hooks.Grade != nil && r.rec.Incomplete == "" && !r.timedOut.Load() {

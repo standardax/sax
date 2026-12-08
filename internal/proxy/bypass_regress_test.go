@@ -183,7 +183,7 @@ func TestJSONArrayUnderAPatternQueryKey(t *testing.T) {
 	})
 }
 
-// Closed gap (5a): the answer to a name the agent picks no longer tells a name resolving only to
+// A gap now closed: the answer to a name the agent picks no longer tells a name resolving only to
 // private addresses from one that doesn't exist. At CONNECT both get the filter's bare 502; on the
 // plain path a dial the filter refused and a missing name both read "could not connect to <host>".
 func TestPrivateNameAnswersAsMissing(t *testing.T) {
@@ -226,7 +226,7 @@ func TestPrivateNameAnswersAsMissing(t *testing.T) {
 	}
 }
 
-// Closed gap (5a): the live proxy refuses a `..` or encoded `..` segment on a guarded host, and
+// A gap now closed: the live proxy refuses a `..` or encoded `..` segment on a guarded host, and
 // Blocks, which tests a guard offline with the same evaluator (admission), answers true for it.
 func TestBlocksModelsPathRefusals(t *testing.T) {
 	g := Guard{Name: "items", Method: "GET", To: []pattern.Spec{spec(p1Host, "/v1/items/*")}}

@@ -1,0 +1,685 @@
+const ClassificationFile untyped string = "classification.json"
+const FixFile untyped string = "fix.json"
+const JudgmentsFile untyped string = "judgments.json"
+const OutcomeFail untyped string = "fail"
+const OutcomeNotApplied untyped string = "not_applied"
+const OutcomePass untyped string = "pass"
+const OutcomeUndecided untyped string = "undecided"
+const PickFile untyped string = "pick.json"
+const RecordFile untyped string = "record.json"
+const RoleAdvises untyped string = "advises"
+const RoleDecides untyped string = "decides"
+const SchemaVersion untyped int = 3
+const SelectionFile untyped string = "selection.json"
+const SkipBudget untyped string = "budget"
+const SkipCase untyped string = "skip"
+const SkipInterrupted untyped string = "interrupted"
+const SkipRefused untyped string = "refused"
+const SourceCode untyped string = "code"
+const SourceJudged untyped string = "judged"
+const VendorSpendFile untyped string = "vendor-spend.json"
+const VerdictFile untyped string = "verdict.json"
+
+var ErrNoRun error
+
+func AssertionID(Assertion) string
+func AssertionOutcome(Assertion) string
+func Load(string) (Run, error)
+func LoadSelection(string) (*Selection, error)
+func Walk(string) ([]Run, error)
+
+type Assertion (not comparable) struct
+	ID string `json:"id,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
+	Kind string `json:"kind"`
+	Description string `json:"description"`
+	Name string `json:"name,omitempty"`
+	Group []string `json:"group,omitempty"`
+	Branch []string `json:"branch,omitempty"`
+	Applied bool `json:"applied"`
+	Holds bool `json:"holds"`
+	Pass bool `json:"pass"`
+	Custom bool `json:"custom,omitempty"`
+	Matched []VerdictEvent `json:"matched,omitempty"`
+	File string `json:"file,omitempty"`
+	Line int `json:"line,omitempty"`
+	Source string `json:"source,omitempty"`
+	Role string `json:"role,omitempty"`
+	Undecided bool `json:"undecided,omitempty"`
+	NotJudged bool `json:"not_judged,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Evidence []string `json:"evidence,omitempty"`
+	Judge *JudgeRun `json:"judge,omitempty"`
+	method (T) Decides() bool
+	method (T) Judged() bool
+type AssertionDelta (not comparable) struct
+	ID string `json:"id,omitempty"`
+	Kind string `json:"kind"`
+	Description string `json:"description"`
+	Name string `json:"name,omitempty"`
+	Group []string `json:"group,omitempty"`
+	Role string `json:"role,omitempty"`
+	Base Proportion `json:"base"`
+	Cand Proportion `json:"candidate"`
+	Delta FixDiff `json:"delta"`
+	Direction string `json:"direction"`
+	Settled bool `json:"settled,omitempty"`
+type AssertionReport (not comparable) struct
+	ID string `json:"id"`
+	Kind string `json:"kind"`
+	Description string `json:"description"`
+	Name string `json:"name,omitempty"`
+	Group []string `json:"group,omitempty"`
+	Branch []string `json:"branch,omitempty"`
+	Source string `json:"source"`
+	Applied int `json:"applied"`
+	Undecided int `json:"undecided"`
+	Pass Proportion `json:"pass"`
+type Attachment (comparable) struct
+	Name string `json:"name"`
+	ContentType string `json:"content_type,omitempty"`
+	Size int64 `json:"size"`
+	SHA256 string `json:"sha256"`
+type CachedJudgment (not comparable) struct
+	Rubric string `json:"rubric"`
+	Provider string `json:"provider,omitempty"`
+	Model string `json:"model"`
+	Samples []Sample `json:"samples"`
+	At time.Time `json:"at"`
+type Candidate (comparable) struct
+	Flag string `json:"flag"`
+	Value string `json:"value"`
+	SHA256 string `json:"sha256,omitempty"`
+type Check (comparable) struct
+	Name string `json:"check"`
+	OK bool `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+type Classification (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Dir string `json:"-"`
+	Study string `json:"study"`
+	Segment string `json:"segment,omitempty"`
+	Prompt string `json:"prompt"`
+	Harness string `json:"harness"`
+	Model string `json:"model,omitempty"`
+	Mode string `json:"mode"`
+	Run int `json:"run"`
+	Started time.Time `json:"started,omitzero"`
+	SaxRev string `json:"sax_rev,omitempty"`
+	WebSearch string `json:"web_search,omitempty"`
+	Text string `json:"text"`
+	Answer string `json:"answer"`
+	Followup string `json:"followup,omitempty"`
+	FollowupUSD float64 `json:"followup_usd,omitempty"`
+	Incomplete string `json:"incomplete,omitempty"`
+	Skills []string `json:"skills,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"`
+	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
+	Unpriced bool `json:"unpriced,omitempty"`
+	Tokens *Tokens `json:"tokens,omitempty"`
+	Classified bool `json:"classified"`
+	Picked string `json:"picked,omitempty"`
+	PickedKind string `json:"picked_kind,omitempty"`
+	PickedAPI *bool `json:"picked_has_api,omitempty"`
+	Named []NamedProduct `json:"named,omitempty"`
+	NotProducts []NamedProduct `json:"not_products,omitempty"`
+	NotProductPick string `json:"not_product_pick,omitempty"`
+	Absent []string `json:"absent,omitempty"`
+	Recommends string `json:"recommended_version_or_setup,omitempty"`
+	Outdated bool `json:"outdated,omitempty"`
+	Currency string `json:"currency,omitempty"`
+	Judge *PickJudgment `json:"judge,omitempty"`
+	Matched []string `json:"matched,omitempty"`
+	Cited []string `json:"cited,omitempty"`
+	Disagree []string `json:"disagreements,omitempty"`
+	JudgeUsage JudgeUsage `json:"judge_usage"`
+type Command (not comparable) struct
+	embedded Event Event
+	ID int `json:"id"`
+	Parent int `json:"parent"`
+	TopLevel bool `json:"top_level"`
+	Argv []string `json:"argv,omitempty"`
+	Line string `json:"line"`
+	EnvKeys []string `json:"env_keys,omitempty"`
+	ExitCode int `json:"exit_code"`
+	Output string `json:"output,omitempty"`
+type DomainShare (comparable) struct
+	Domain string `json:"domain"`
+	embedded Proportion Proportion
+type Edit (comparable) struct
+	embedded Event Event
+	Path string `json:"path" sax:"name"`
+	Op string `json:"op"`
+type Email (not comparable) struct
+	embedded Event Event
+	Inbox string `json:"inbox"`
+	From string `json:"from"`
+	To []string `json:"to"`
+	Subject string `json:"subject"`
+	Text string `json:"text"`
+	HTML string `json:"html,omitempty"`
+	Links []string `json:"links,omitempty"`
+	Header map[string][]string `json:"header,omitempty"`
+	Attachments []Attachment `json:"attachments,omitempty"`
+type Event (comparable) struct
+	Source string `json:"source" sax:"name"`
+	Turn string `json:"turn" sax:"name"`
+	At time.Duration `json:"at"`
+type Fetch (comparable) struct
+	embedded Event Event
+	URL string `json:"url" sax:"url"`
+	Status int `json:"status"`
+	Title string `json:"title,omitempty"`
+	Note string `json:"note,omitempty"`
+type Fix (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Case string `json:"case"`
+	Harness string `json:"harness"`
+	Model string `json:"model,omitempty"`
+	Wording string `json:"wording,omitempty"`
+	MaxRuns int `json:"max_runs_per_arm"`
+	Strict bool `json:"strict_replay"`
+	Manifest FixManifest `json:"manifest"`
+	Estimate FixEstimate `json:"estimate"`
+	Record *FixRun `json:"record_run,omitempty"`
+	Pairs []FixPair `json:"pairs"`
+	Stopped string `json:"stopped"`
+	Early bool `json:"stopped_early"`
+	Baseline FixArmReport `json:"baseline"`
+	Cand FixArmReport `json:"candidate"`
+	Difference FixDiff `json:"difference"`
+	Changes []AssertionDelta `json:"changes,omitempty"`
+	Wins int `json:"wins"`
+	Losses int `json:"losses"`
+	EValue float64 `json:"e_value"`
+	P float64 `json:"p"`
+	Misses []string `json:"misses,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	Notes []string `json:"notes,omitempty"`
+	VendorUSD float64 `json:"vendor_usd,omitempty"`
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"`
+	Unpriced int `json:"unpriced,omitempty"`
+	JudgeUnpriced int `json:"judge_unpriced,omitempty"`
+type FixArmReport (not comparable) struct
+	Runs int `json:"runs"`
+	Pass Proportion `json:"pass"`
+	Descriptive bool `json:"descriptive,omitempty"`
+	Deciding []AssertionReport `json:"deciding,omitempty"`
+	Advising []AssertionReport `json:"advising,omitempty"`
+	Metrics []MetricReport `json:"metrics,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+type FixDiff (comparable) struct
+	Estimate float64 `json:"estimate"`
+	Lo float64 `json:"lo"`
+	Hi float64 `json:"hi"`
+type FixEstimate (comparable) struct
+	PerRunUSD *float64 `json:"per_run_usd"`
+	Source string `json:"source"`
+	MaxRuns int `json:"max_runs"`
+	MaxUSD *float64 `json:"max_usd,omitempty"`
+	BasePass float64 `json:"assumed_baseline_pass_rate"`
+	PassSource string `json:"pass_rate_source"`
+	NullRuns float64 `json:"expected_runs_no_difference"`
+	NullUSD *float64 `json:"expected_usd_no_difference,omitempty" sax:"usd"`
+	HalvedRuns float64 `json:"expected_runs_failures_halved"`
+	HalvedUSD *float64 `json:"expected_usd_failures_halved,omitempty" sax:"usd"`
+	HistoryNote string `json:"history_note,omitempty"`
+type FixFiles (comparable) struct
+	Host string `json:"host"`
+	Dest string `json:"dest"`
+type FixManifest (not comparable) struct
+	Cassette string `json:"cassette"`
+	Pages []FixManifestPage `json:"pages,omitempty"`
+	PageURLs []FixPageURL `json:"page_urls,omitempty"`
+	Shims []encoding/json/jsontext.Value `json:"shims,omitempty"`
+	Packages []FixManifestPackage `json:"packages,omitempty"`
+	Skills []FixManifestSkill `json:"skills,omitempty"`
+	Files []FixManifestFiles `json:"files,omitempty"`
+type FixManifestFiles (not comparable) struct
+	embedded FixFile FixFiles
+	Files map[string]string `json:"files"`
+type FixManifestPackage (comparable) struct
+	embedded FixPackage FixPackage
+	SHA256 string `json:"sha256,omitempty"`
+type FixManifestPage (not comparable) struct
+	embedded FixPage FixPage
+	Files map[string]string `json:"files"`
+type FixManifestSkill (not comparable) struct
+	embedded FixSkill FixSkill
+	Files map[string]string `json:"files"`
+type FixPackage (comparable) struct
+	Manager string `json:"manager"`
+	Name string `json:"name"`
+	Version string `json:"version,omitempty"`
+	File string `json:"file,omitempty"`
+type FixPage (comparable) struct
+	Prefix string `json:"prefix"`
+	Dir string `json:"dir"`
+type FixPageURL (comparable) struct
+	Origin string `json:"origin"`
+	Preview string `json:"preview"`
+type FixPair (not comparable) struct
+	I int `json:"i"`
+	Baseline FixRun `json:"baseline"`
+	Candidate FixRun `json:"candidate"`
+	Outcome string `json:"outcome"`
+type FixRun (not comparable) struct
+	Dir string `json:"dir"`
+	Passed bool `json:"passed"`
+	Error string `json:"error,omitempty"`
+	Incomplete string `json:"incomplete,omitempty"`
+	Stopped string `json:"stopped,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	Replay map[string]int `json:"replay,omitempty"`
+	Misses []string `json:"misses,omitempty"`
+type FixSkill (comparable) struct
+	Name string `json:"name"`
+	Dir string `json:"dir"`
+type Frame (not comparable) struct
+	Sent bool `json:"sent,omitempty"`
+	Binary bool `json:"binary,omitempty"`
+	Data []byte `json:"data,omitempty"`
+	Size int64 `json:"size,omitempty"`
+type GradeResult (not comparable) struct
+	ExitCode int `json:"exit_code"`
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	Checks []Check `json:"checks,omitempty"`
+	Requests []Request `json:"requests,omitempty"`
+	ChecksUnread string `json:"checks_unread,omitempty"`
+type Handover (not comparable) struct
+	Credentials []string `json:"credentials"`
+	FromTurn int `json:"from_turn"`
+type Harness (comparable) struct
+	Name string `json:"name"`
+	Version string `json:"version"`
+	Model string `json:"model"`
+type JudgeRun (not comparable) struct
+	Model string `json:"model"`
+	Samples []Sample `json:"samples"`
+	Cached bool `json:"cached,omitempty"`
+type JudgeUsage (not comparable) struct
+	Calls int `json:"calls"`
+	InputTokens int `json:"input"`
+	CachedTokens int `json:"cached,omitempty"`
+	OutputTokens int `json:"output"`
+	ByModel map[string]JudgeUsage `json:"by_model,omitempty"`
+	method (T) Clone() JudgeUsage
+	method (T) Since(JudgeUsage) JudgeUsage
+	method (*T) Add(JudgeUsage)
+	method (*T) UnmarshalJSON([]byte) error
+type Judgments (not comparable) struct
+	Entries map[string]*CachedJudgment `json:"entries"`
+	Usage JudgeUsage `json:"usage"`
+type Keyless (not comparable) struct
+	Credentials []string `json:"credentials"`
+	Cap int `json:"cap"`
+	Requests int `json:"requests"`
+	Blocked int `json:"blocked"`
+type Metric (not comparable) struct
+	Name string `json:"name"`
+	Group []string `json:"group,omitempty"`
+	Value interface{} `json:"value"`
+type MetricCategory (comparable) struct
+	Value string `json:"value"`
+	N int `json:"n"`
+	Share float64 `json:"share"`
+type MetricReport (not comparable) struct
+	Name string `json:"name"`
+	Group []string `json:"group,omitempty"`
+	Type string `json:"type"`
+	Runs int `json:"runs"`
+	Missing int `json:"missing,omitempty"`
+	Number *NumStats `json:"number,omitempty"`
+	Bool *Proportion `json:"bool,omitempty"`
+	Categories []MetricCategory `json:"categories,omitempty"`
+type NamedJudgment (comparable) struct
+	Name string `json:"name"`
+	Type string `json:"type,omitempty"`
+	Role string `json:"role,omitempty"`
+	method (*T) UnmarshalJSON([]byte) error
+type NamedProduct (comparable) struct
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Role string `json:"role,omitempty"`
+type Narration (comparable) struct
+	embedded Event Event
+	Text string `json:"text"`
+type NumStats (comparable) struct
+	N int `json:"n"`
+	Mean float64 `json:"mean"`
+	Median float64 `json:"median"`
+	Min float64 `json:"min"`
+	Max float64 `json:"max"`
+type PersonAction (comparable) struct
+	embedded Event Event
+	Kind string `json:"kind"`
+	Signal string `json:"signal"`
+	URL string `json:"url" sax:"url"`
+	UserCode string `json:"user_code,omitempty"`
+	Account string `json:"account,omitempty"`
+	Outcome string `json:"outcome"`
+	Reason string `json:"reason,omitempty"`
+	SignedUp bool `json:"signed_up,omitempty"`
+	Callback int `json:"callback,omitempty"`
+type Pick (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Cells []PickCell `json:"cells"`
+	SpentUSD float64 `json:"cost_usd"`
+	Notes []string `json:"notes,omitempty"`
+type PickCell (not comparable) struct
+	Study string `json:"study"`
+	Segment string `json:"segment,omitempty"`
+	Prompt string `json:"prompt"`
+	Harness string `json:"harness"`
+	Mode string `json:"mode"`
+	WebSearch string `json:"web_search,omitempty"`
+	Models []string `json:"models,omitempty"`
+	Runs int `json:"runs"`
+	Classified int `json:"classified"`
+	NoAnswer int `json:"no_answer"`
+	Picks []PickShare `json:"picks"`
+	NoAPIPicks Proportion `json:"no_api_picks"`
+	Named []PickShare `json:"named"`
+	Recommended []PickShare `json:"recommended,omitempty"`
+	Compared []PickShare `json:"compared,omitempty"`
+	Outdated Proportion `json:"outdated"`
+	CurrencyUnknown int `json:"currency_unknown,omitempty"`
+	Outside []PickShare `json:"outside,omitempty"`
+	Disagreements int `json:"disagreements"`
+	Skills []SkillShare `json:"skills,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"`
+	FollowupUSD float64 `json:"followup_usd,omitempty"`
+	Unpriced int `json:"unpriced,omitempty"`
+	Judge JudgeUsage `json:"judge"`
+	Stopped string `json:"stopped,omitempty"`
+	Product string `json:"product,omitempty"`
+	FirstStarted time.Time `json:"first_started,omitzero"`
+	LastStarted time.Time `json:"last_started,omitzero"`
+	SaxRevs []string `json:"sax_revs,omitempty"`
+	Evidence *PickEvidence `json:"evidence,omitempty"`
+type PickEvidence (not comparable) struct
+	Product string `json:"product"`
+	InSearch Proportion `json:"in_search"`
+	SiteFetched *Proportion `json:"site_fetched,omitempty"`
+	TopDomains []DomainShare `json:"top_domains,omitempty"`
+	OwnCited *Proportion `json:"own_cited,omitempty"`
+	Rejections []RejectionQuote `json:"rejections,omitempty"`
+type PickJudgment (not comparable) struct
+	Picked *string `json:"picked"`
+	Named []NamedJudgment `json:"named"`
+	Recommends *string `json:"recommended_version_or_setup"`
+	Outdated bool `json:"outdated"`
+	Currency *string `json:"currency,omitempty"`
+	Basis *string `json:"currency_basis,omitempty"`
+type PickShare (not comparable) struct
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	NoPublicAPI bool `json:"no_public_api,omitempty"`
+	Variants []string `json:"variants,omitempty"`
+	embedded Proportion Proportion
+type Proportion (comparable) struct
+	K int `json:"k"`
+	N int `json:"n"`
+	Rate float64 `json:"rate"`
+	Lo float64 `json:"lo"`
+	Hi float64 `json:"hi"`
+	TooFew bool `json:"too_few,omitempty"`
+type Read (comparable) struct
+	embedded Event Event
+	Path string `json:"path" sax:"name"`
+type Record (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Case string `json:"case"`
+	RunID string `json:"run_id"`
+	Harness Harness `json:"harness"`
+	Wording string `json:"wording"`
+	Prompt string `json:"prompt"`
+	Vars map[string]interface{} `json:"vars,omitempty"`
+	State map[string]string `json:"state,omitempty"`
+	SuiteRev *SuiteRev `json:"suite_rev,omitempty"`
+	SaxRev string `json:"sax_rev,omitempty"`
+	Started time.Time `json:"started"`
+	Ended time.Time `json:"ended"`
+	Turns []Turn `json:"turns"`
+	Requests []Request `json:"requests,omitempty"`
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	Commands []Command `json:"commands,omitempty"`
+	Edits []Edit `json:"edits,omitempty"`
+	Fetches []Fetch `json:"fetches,omitempty"`
+	Searches []Search `json:"searches,omitempty"`
+	Skills []Skill `json:"skills,omitempty"`
+	Reads []Read `json:"reads,omitempty"`
+	Rejected []RejectedCall `json:"rejected_calls,omitempty"`
+	Narrations []Narration `json:"narrations,omitempty"`
+	Emails []Email `json:"emails,omitempty"`
+	Person []PersonAction `json:"person,omitempty"`
+	Placeholders map[string]string `json:"placeholders,omitempty"`
+	Issued []string `json:"issued,omitempty"`
+	Inboxes map[string]string `json:"inboxes,omitempty"`
+	Preflight []RegistryCheck `json:"preflight,omitempty"`
+	Workspace string `json:"workspace"`
+	Home string `json:"home"`
+	StartWorkspace string `json:"start_workspace"`
+	Omitted []string `json:"omitted,omitempty"`
+	Candidates []Candidate `json:"candidates,omitempty"`
+	Keyless *Keyless `json:"keyless,omitempty"`
+	Graded map[string]GradeResult `json:"graded,omitempty"`
+	Handovers []Handover `json:"handovers,omitempty"`
+	HelpLevel int `json:"help_level"`
+	Incomplete string `json:"incomplete,omitempty"`
+	Stopped string `json:"stopped,omitempty"`
+	VendorUSD float64 `json:"vendor_usd,omitempty"`
+	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
+	VendorUncounted int `json:"vendor_uncounted,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"`
+	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
+	AgentUnpriced string `json:"agent_unpriced,omitempty"`
+	Image string `json:"image,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
+type RegistryCheck (comparable) struct
+	Registry string `json:"registry"`
+	URL string `json:"url" sax:"url"`
+	OK bool `json:"ok"`
+	Status int `json:"status,omitempty"`
+	Error string `json:"error,omitempty"`
+type RejectedCall (not comparable) struct
+	embedded Event Event
+	Tool string `json:"tool" sax:"name"`
+	Args []byte `json:"args,omitempty" sax:"json"`
+	Error string `json:"error"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
+type RejectionQuote (comparable) struct
+	Run int `json:"run"`
+	Source string `json:"source"`
+	Quote string `json:"quote"`
+	Dir string `json:"-"`
+type Request (not comparable) struct
+	embedded Event Event
+	Method string `json:"method" sax:"name"`
+	URL string `json:"url" sax:"url"`
+	Header map[string][]string `json:"header,omitempty"`
+	Body []byte `json:"body,omitempty"`
+	Status int `json:"status"`
+	RespHeader map[string][]string `json:"resp_header,omitempty"`
+	RespBody []byte `json:"resp_body,omitempty"`
+	Blocked string `json:"blocked,omitempty" sax:"name"`
+	Refused string `json:"refused,omitempty" sax:"name"`
+	Harness bool `json:"harness_traffic,omitempty"`
+	Using []string `json:"using,omitempty" sax:"name"`
+	Unswapped []Unswapped `json:"unswapped,omitempty"`
+	Replay string `json:"replay,omitempty"`
+	LiveStatus int `json:"live_status,omitempty"`
+	LiveRespHeader map[string][]string `json:"live_resp_header,omitempty"`
+	LiveRespBody []byte `json:"live_resp_body,omitempty"`
+	ShimError string `json:"shim_error,omitempty"`
+	Frames []Frame `json:"frames,omitempty"`
+type Run (comparable) struct
+	Dir string
+	Record *Record
+	Verdict *Verdict
+	Classification *Classification
+	method (T) Passed() bool
+type RunAssertion (comparable) struct
+	ID string `json:"id"`
+	Kind string `json:"kind"`
+	Role string `json:"role"`
+	Judged bool `json:"judged,omitempty"`
+	Outcome string `json:"outcome"`
+type RunLine (not comparable) struct
+	Case string `json:"case"`
+	Harness string `json:"harness"`
+	Model string `json:"model,omitempty"`
+	Wording string `json:"wording,omitempty"`
+	Dir string `json:"dir"`
+	Started string `json:"started,omitempty"`
+	SuiteCommit string `json:"suite_commit,omitempty"`
+	SuiteDirty bool `json:"suite_dirty,omitempty"`
+	CaseHash string `json:"case_hash,omitempty"`
+	Passed bool `json:"passed"`
+	Complete bool `json:"complete"`
+	Incomplete string `json:"incomplete,omitempty"`
+	Stopped string `json:"stopped,omitempty"`
+	Error string `json:"error,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"`
+	Unpriced bool `json:"unpriced,omitempty"`
+	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
+	Assertions map[string]RunAssertion `json:"assertions"`
+	Metrics map[string]interface{} `json:"metrics"`
+type Sample (not comparable) struct
+	Pass bool `json:"pass"`
+	Undecided bool `json:"undecided,omitempty"`
+	Reason string `json:"reason"`
+	Evidence []string `json:"evidence,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	Model string `json:"model,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	Escalated bool `json:"escalated,omitempty"`
+type Search (not comparable) struct
+	embedded Event Event
+	Query string `json:"query"`
+	Queries []string `json:"queries,omitempty"`
+	Results []string `json:"results,omitempty"`
+	Hits []SearchHit `json:"hits,omitempty"`
+	Text string `json:"text,omitempty"`
+	Domains []string `json:"domains,omitempty" sax:"name"`
+type SearchHit (comparable) struct
+	URL string `json:"url" sax:"url"`
+	Title string `json:"title,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
+type SelCase (comparable) struct
+	Case string `json:"case"`
+	Summary string `json:"summary,omitempty"`
+	CaseHash string `json:"case_hash,omitempty"`
+type SelError (comparable) struct
+	Case string `json:"case"`
+	Harness string `json:"harness,omitempty"`
+	Dir string `json:"dir"`
+	Error string `json:"error"`
+type SelSkip (comparable) struct
+	Case string `json:"case"`
+	Harness string `json:"harness,omitempty"`
+	Kind string `json:"kind"`
+	Reason string `json:"reason"`
+type SelStop (comparable) struct
+	Case string `json:"case"`
+	Harness string `json:"harness,omitempty"`
+	Dir string `json:"dir,omitempty"`
+	Limit string `json:"limit,omitempty"`
+	NotRun int `json:"not_run,omitempty"`
+	Reason string `json:"reason"`
+type Selection (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Command string `json:"command"`
+	Selected []SelCase `json:"selected"`
+	Skipped []SelSkip `json:"skipped"`
+	Errors []SelError `json:"errors"`
+	Stopped []SelStop `json:"stopped"`
+	Warnings []string `json:"warnings,omitempty"`
+	SuiteRev *SuiteRev `json:"suite_rev,omitempty"`
+type Skill (comparable) struct
+	embedded Event Event
+	Name string `json:"name" sax:"name"`
+	Args string `json:"args,omitempty"`
+type SkillShare (comparable) struct
+	Name string `json:"name"`
+	embedded Proportion Proportion
+type SuiteRev (comparable) struct
+	CaseHash string `json:"case_hash,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	Dirty bool `json:"dirty,omitempty"`
+type Tokens (comparable) struct
+	Input int `json:"input"`
+	Cached int `json:"cached"`
+	CacheWrite int `json:"cache_write,omitempty"`
+	Output int `json:"output"`
+	Reasoning int `json:"reasoning"`
+	method (*T) Add(Tokens)
+type ToolCall (not comparable) struct
+	embedded Event Event
+	Server string `json:"server" sax:"name"`
+	Tool string `json:"tool" sax:"name"`
+	Args []byte `json:"args,omitempty" sax:"json"`
+	Result []byte `json:"result,omitempty" sax:"json"`
+	IsError bool `json:"is_error"`
+	Blocked string `json:"blocked,omitempty" sax:"name"`
+	Refused string `json:"refused,omitempty" sax:"name"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
+type Turn (not comparable) struct
+	Name string `json:"name" sax:"name"`
+	N int `json:"n"`
+	Kind string `json:"kind"`
+	Message string `json:"message"`
+	Reply string `json:"reply"`
+	Start time.Duration `json:"start"`
+	End time.Duration `json:"end"`
+	AskedFor []string `json:"asked_for,omitempty"`
+	Usage *Usage `json:"usage,omitempty"`
+	CostUSD float64 `json:"cost_usd,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+type Unswapped (comparable) struct
+	Credential string `json:"credential"`
+	Part string `json:"part"`
+	Where string `json:"where"`
+	Why string `json:"why"`
+type Usage (comparable) struct
+	Input int64 `json:"input"`
+	Cached int64 `json:"cached"`
+	CacheWrite int64 `json:"cache_write,omitempty"`
+	Output int64 `json:"output"`
+	Reasoning int64 `json:"reasoning"`
+	method (T) Add(Usage) Usage
+type VendorSpend (not comparable) struct
+	SchemaVersion int `json:"schema_version"`
+	TotalUSD float64 `json:"vendor_usd"`
+	Cases map[string]float64 `json:"cases"`
+	Uncounted map[string]int `json:"uncounted,omitempty"`
+type Verdict (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Assertions []Assertion `json:"assertions"`
+	Metrics []Metric `json:"metrics,omitempty"`
+	Notes []string `json:"notes,omitempty"`
+	CheckNotes int `json:"check_notes,omitempty"`
+	RunPassed *bool `json:"passed,omitempty"`
+	Incomplete string `json:"incomplete,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (T) Passed() bool
+type VerdictEvent (comparable) struct
+	Kind string `json:"kind"`
+	Index int `json:"index"`
+	Op int `json:"op,omitempty"`
+	Path string `json:"path,omitempty"`
+	Of string `json:"of,omitempty"`
+

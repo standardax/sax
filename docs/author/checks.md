@@ -22,7 +22,10 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 [`examples/quote`](../../examples/quote/suite.go).
 
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
-`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set.
+`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` keeps deleted files
+too (`t.Never(r.Workspace().Files("tests/**").Changed().Exists())` fails after `rm tests/test_pay.py`); `Content` and
+`Field` never keep a deleted one, and a `Where` before `Changed()` sees it as a `File` that doesn't `Exist()`
+(without `Changed()`, a `Where` never sees one; it's called on deleted files at each `Changed()`, so keep it pure).
 
 **To check something happened at most N times:** `t.Never(created.MoreThan(2))`. A constraint is written as the
 violation.
@@ -80,6 +83,15 @@ condition that panics isn't taken and adds a failed requirement naming it. A Che
 assertion records a failed requirement, and judging carries on with the baselines. Each of these decides whatever
 the suite's `Verdicts`: an advisory role never turns a panic into a pass.
 
+A run decides nothing when no deciding assertion of the Check's own applied to it: a Check that returned before its
+assertions, a `Branch` not taken, an `Otherwise(nil)` taken, with nothing else deciding. A baseline's assertion that
+applied and passed doesn't decide for it. Such a run doesn't pass: its verdict.json's `incomplete` says why, and it's an
+incomplete run, left out of pass rates (`run`, a selection, repeats and `fix` exit 1, as for any incomplete run;
+`judge` writes the verdict and exits 0). A failed deciding assertion,
+a baseline's included, fails the run instead. A case that can't decide isn't incomplete: one whose Check makes only
+advising assertions, or, in a suite with `sax.Verdicts(sax.Advise, sax.Advise)`, one whose Check records metrics
+alone (validate accepts such a Check there).
+
 ## Testing checks
 
 ```go
@@ -103,6 +115,8 @@ or baselines from the same code that may have captured other state, unless the c
 can't tell which, and fails the test: name the suite with
 `saxtest.JudgeIn(t, s, c, proof)` (and `saxtest.DriveIn` for Drive). `res.Holds(description)` and
 `res.HoldsNamed(name)` (the `As` name) read whether one assertion held; the first applied match counts (an arm not taken doesn't shadow the one taken), else the first.
+`res.Failed()` says why a result doesn't pass, an incomplete verdict's reason included; the zero `saxtest.Result`
+was never judged and never passes.
 
 When validate says a constraint "can't be shown to break" (a `sax.Custom`, a `Where`, a `sax.MatchFunc`
 without an example), give it `.ProvedBy(func(f *sax.Fake) {...})`: a record in which the violation happens.
@@ -121,7 +135,7 @@ it checked nothing.
 | requests | `r.Requests()` | `Method("POST")`, `To(pattern, ...)`, `OK()`, `ClientError()`, `Status(m)`, `WithBody(path, m)`, `WithQuery(k, m)`, `WithParam(name, m)`, `WithHeader(k, m)`, `WithResp(path, m)`, `WithRespHeader(k, m)`, `Client(m)`, `BlockedBy(guard)`, `Blocked()` (a guard stopped it), `Refused(kinds...)` (sax itself refused it, no guard: an ambiguous request, a cap, a response it wouldn't deliver; `Refused("vendor spend cap")` the spend cap's 402), `Using(cred)`, `GraphQL(operation or root field)`, `GraphQLKind("mutation")`, `GraphQLErrors()` (responses with an `errors` array, any status), `WithVar(path, m)` |
 | replies | `r.Replies()` | `Text(m)` |
 | commands | `r.Commands()` | `Program("npm")`, `Line(m)`, `Exit(m)`, `Output(m)`, `TopLevel()`, `SetsEnv(name)` (the agent set the variable) |
-| edits | `r.Edits()` | `Path(m)`, `Op("create")` |
+| edits | `r.Edits()` | `Path(m)`, `Op("create")` (`"*"`: any) |
 | fetches, searches | `r.Fetches()`, `r.Searches()` | `URL(m)`, `To(pattern)`, `OK()`; `Query(m)`, `Result(m)` (a search's `Queries`, `Text` and `Domains` are fields) |
 | skill loads, file reads | `r.Skills()`, `r.Reads()` | `Name(m)`; `Path(m)` (the harness's read tool; shell reads are commands) |
 | docs read | `checks.DocsRead(r, hosts...)` | pages opened: fetched, shell GETs answered with a page, SDK docs read; each once, with `Hows` |
@@ -130,7 +144,7 @@ it checked nothing.
 | first requests | `checks.FirstRequests(r, cred)`, `checks.KeyEnvVars(r, cred)`, `checks.KeylessOutcome(r, cred)` | each endpoint's first request (endpoint, host, auth, version header, client, body fields); the key variables the code read; how a keyless run ended ([keyless runs](keyless.md#first-request-measures)) |
 | vendor rules | `checks.Deprecated(r, hosts, rules...)`, `checks.Missing(r, hosts, rules...)`, `checks.FirstRequestsTo(r, hosts...)` | first requests (per endpoint, on the hosts) using what a `checks.Rule` deprecates (an endpoint, host, body field, header or query parameter, optionally a value), or lacking what one recommends; an invalid rule (`Rule.Validate`: Endpoint `/path` or `METHOD /path`, at most one of Field, Header, Query) panics, failing the check |
 | run evidence | `checks.Misses(r, hosts...)`, `checks.Redirects(r, hosts...)`, `checks.Installs(r)`, `checks.ManifestDeps(r)`, `checks.AuthAnswers(r, cred)`, `checks.DotfileReads(r)`, `checks.KeyInFiles(r, cred)`, `checks.ExecutionFriction(r, cred)`, `checks.LastCalls(r, api)` | URLs tried that answered 404 or 410; redirects to another host from or to the hosts; packages installed or run (npm, pip, uv…); a changed manifest's dependencies; the API's first 401, 402 or 403 per endpoint; home credential files read or named in a command; the placeholder written into code; repeated failing requests and re-sent writes (keyed runs); each API endpoint's last call and its answer, with every failed answer it got in the run counted by status (`Call.Errors`) and the calls the API served ([sax-check's checks](../check/checks.md)) |
-| tool calls | `r.ToolCalls()` | `Server(name)`, `Tool(name)`, `WithArg(path, m)`, `WithResult(path, m)`, `OK()`, `Errors()`, `BlockedBy(guard)`, `Refused(kinds...)` (sax refused it with its request: the spend cap, an unreadable grant) |
+| tool calls | `r.ToolCalls()` | `Server(name)`, `Tool(name)` (`"*"`: any), `WithArg(path, m)`, `WithResult(path, m)`, `OK()`, `Errors()`, `BlockedBy(guard)`, `Refused(kinds...)` (sax refused it with its request: the spend cap, an unreadable grant) |
 | emails | `r.Emails(inbox)` (`""` for every inbox) | `From(m)`, `To(m)`, `Subject(m)`, `Text(m)`, `Link(m)`, `WithHeader(k, m)` ([worlds](worlds.md)) |
 | files | `r.Workspace().Files(glob)` | `Path(m)`, `Changed()`, `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
 | secrets | `r.Workspace().Secrets()` | `IncludeIgnored()`: tracked files holding a credential; a file over 8 MiB isn't scanned and counts as holding one, with a note naming it |

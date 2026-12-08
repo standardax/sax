@@ -12,11 +12,14 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"net/netip"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,6 +90,8 @@ type Proxy struct {
 	// by hand).
 	pol     *policy
 	polOnce sync.Once
+	// onAdmission, set only by tests, sees each request as admission reads it.
+	onAdmission func(in admitIn)
 
 	// side is the transparent side's sockets (transparent.go); listenAt, set only by tests, is
 	// where it binds a port (default ":<port>").
@@ -289,10 +294,11 @@ type entry struct {
 	liveBody   []byte      // a live body a shim replaced, decoded, for learnObtained and the record
 	liveHeader http.Header // that live response's headers, as they came
 
-	settle  func(resp *http.Response) // settles the request's vendor charge, if it has one
-	ws      *wsTap                    // the WebSocket it upgraded to, recording its messages
-	missKey string                    // a cassette miss fetched live, to record (replay.go)
-	preview *urlTarget                // a -pages-url overlay's preview, fetched in place of the origin (replay.go)
+	settle  settleFunc  // settles the request's vendor charge, if it has one
+	sent    atomic.Bool // the vendor had the whole request (wroteTrace), for settling it with no response
+	ws      *wsTap      // the WebSocket it upgraded to, recording its messages
+	missKey string      // a cassette miss fetched live, to record (replay.go)
+	preview *urlTarget  // a -pages-url overlay's preview, fetched in place of the origin (replay.go)
 
 	noCookies   bool // the source's cookies stay out of the record (noCookies)
 	unrecorded  bool // refused because the record is broken: no line is written
@@ -413,14 +419,15 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		e.releaseHead = func() { p.heldBytes.Add(-held.taken) }
 	}
 	head, rest := e.head, e.rest
+	// The header as the upstream will get it, before anything reads it: admission, the guards,
+	// the swaps and the record read the request that's forwarded (hopByHop).
 	e.orig = r.Header.Clone()
-	e.orig.Del("Proxy-Authorization")
-	e.orig.Del("Proxy-Connection")
+	hopByHop(e.orig)
 	e.usingBody = head
 	e.rawURL = u.String()
 	e.line.Request = rec.Request{
 		Method:  r.Method,
-		URL:     p.sec.redact(e.rawURL),
+		URL:     p.sec.redactURL(e.rawURL),
 		Header:  p.sec.redactHeader(e.orig),
 		Harness: harness,
 		Using:   p.sec.using(e.requestHay()),
@@ -446,6 +453,64 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		e.reqBody, e.reqTotal = nil, func() int64 { return 0 }
 	}
 	return e
+}
+
+// hopRequestHeaders are the hop-by-hop headers httputil.ReverseProxy deletes from every request it
+// forwards (Go's own list), beside those a Connection header names.
+var hopRequestHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
+	"Te", "Trailer", "Transfer-Encoding", "Upgrade"}
+
+// hopByHop makes h the header the upstream gets, as httputil.ReverseProxy would make it, so that
+// nothing reads a header the upstream never gets: every header a Connection value names goes
+// (Connection: X-Mode would hide X-Mode from the server after a guard read it), and so do the
+// hop-by-hop headers (hopRequestHeaders), Expect (the proxy reads the body itself) and an upgrade to any
+// protocol but a WebSocket (h2c, a custom one would leave a raw stream the proxy can't read, record
+// or guard). Te: trailers and a WebSocket upgrade (a Connection token "upgrade", and "websocket"
+// among the Upgrade values) are put back as ReverseProxy puts an upgrade back, the WebSocket's as
+// "websocket" alone. A User-Agent keeps only its first value, and goes when that's empty: Go's
+// HTTP/1.1 writer and HTTP/2 transport send only the first and none when it's empty (ReverseProxy
+// sets an absent one to "", which sends none). Running it again, as ReverseProxy does, changes
+// nothing.
+func hopByHop(h http.Header) {
+	trailers := listHasToken(h["Te"], "trailers")
+	ws := listHasToken(h["Connection"], "upgrade") && isWebSocket(h)
+	for _, v := range h["Connection"] {
+		for _, name := range strings.Split(v, ",") {
+			if name = textproto.TrimString(name); name != "" {
+				h.Del(name)
+			}
+		}
+	}
+	for _, name := range hopRequestHeaders {
+		h.Del(name)
+	}
+	h.Del("Expect")
+	if vs, ok := h["User-Agent"]; ok {
+		if len(vs) == 0 || vs[0] == "" {
+			h.Del("User-Agent")
+		} else if len(vs) > 1 {
+			h["User-Agent"] = vs[:1]
+		}
+	}
+	if trailers {
+		h.Set("Te", "trailers")
+	}
+	if ws {
+		h.Set("Connection", "Upgrade")
+		h.Set("Upgrade", "websocket")
+	}
+}
+
+// listHasToken reports whether any of vs, read as a comma-separated list, holds token (any case).
+func listHasToken(vs []string, token string) bool {
+	for _, v := range vs {
+		for _, t := range strings.Split(v, ",") {
+			if strings.EqualFold(textproto.TrimString(t), token) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // requestHay is e's request as the placeholder scans read it, with the body Using reads now
@@ -493,7 +558,25 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		p.badGateway(w, e)
 		return false
 	}
-	a := p.policy().admission(admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil})
+	// The body is decoded against the budget of bodies held as it's read, so a small compressed
+	// body that decodes to 32 MiB stops at the budget instead of after; what it took is given back
+	// with the head's, however admission ends (a panic included).
+	hold := &bodyHold{used: &p.heldBytes, max: p.headBudget}
+	head := e.releaseHead
+	var released sync.Once
+	e.releaseHead = func() {
+		released.Do(func() {
+			if head != nil {
+				head()
+			}
+			p.heldBytes.Add(-hold.taken)
+		})
+	}
+	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil, hold: hold}
+	if p.onAdmission != nil {
+		p.onAdmission(in)
+	}
+	a := p.policy().admission(in)
 	e.encodedSep = a.encodedSep
 	if a.built {
 		e.gr = a.gr
@@ -516,7 +599,9 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		p.forbid(w, e)
 		return false
 	}
-	if !p.holdDecoded(e) {
+	// A body that decoded past the budget is unreadable to the guards, which block a request they
+	// can't read (its refusal, above, is recorded); one they let through gets the busy 503.
+	if hold.busy || !p.holdDecoded(e, hold.taken) {
 		p.respond(w, e, http.StatusServiceUnavailable, "service_unavailable", "the service is busy: try again shortly")
 		return false
 	}
@@ -566,7 +651,7 @@ func (p *Proxy) reserveSpend(w http.ResponseWriter, r *http.Request, e *entry) b
 	// read whole (an upload) passes, but its response is read as a grant's (unreadGrant).
 	e.grants = p.grantCreds(e.scoped, e.line.Request.Using)
 	e.likelyGrant = len(e.grants) > 0 && r.Method == http.MethodPost &&
-		(p.tokenEndpoint(host, u.Path) || gr.either(func(b []byte) bool { return carriesGrantType(e.q, r.Header.Get("Content-Type"), b, gr.bodyOK) }))
+		(p.tokenEndpoint(host, u.Path) || gr.either(func(b []byte) bool { return carriesGrantType(e.q, e.orig.Get("Content-Type"), b, gr.bodyOK) }))
 	e.unreadGrant = len(e.grants) > 0 && r.Method == http.MethodPost && !gr.bodyOK
 	e.secretCreds = p.secretCreds(e)
 	if (e.likelyGrant || e.unreadGrant && gr.undecodable) && !gr.bodyOK {
@@ -585,23 +670,20 @@ func (p *Proxy) reserveSpend(w http.ResponseWriter, r *http.Request, e *entry) b
 func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	host, u, head, rest, scoped := e.host, e.u, e.head, e.rest, e.scoped
 	out := r.Clone(r.Context())
+	if e.settle != nil {
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&e.sent, e.rest != nil)))
+	}
 	ou := *u
 	out.URL = &ou
 	out.Host = host
 	out.RequestURI = ""
 	out.Header = e.orig.Clone()
-	out.Header.Del("Expect")
+	// The agent's trailers aren't forwarded: nothing reads them, and a server may merge them into
+	// the header (hopByHop drops the Trailer header that announces them).
+	out.Trailer = nil
 	if e.preview != nil {
 		// The candidate's preview, fetched in place of the origin; the record keeps the origin's URL.
 		out.URL, out.Host = e.preview.url, e.preview.url.Host
-	}
-	// Only a WebSocket upgrade goes upstream, as "websocket" alone: any other protocol (h2c, a
-	// custom one) would leave a raw stream the proxy can't read, record or guard, so its Upgrade is
-	// dropped and the request goes as plain HTTP.
-	if isWebSocket(out.Header) {
-		out.Header.Set("Upgrade", "websocket")
-	} else {
-		out.Header.Del("Upgrade")
 	}
 	if !e.harness {
 		if p.credHost(host) {
@@ -683,7 +765,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	}
 
 	e.tokenCreds = p.tokenCreds(e.scheme, host, u.Path, e.q, e.line.Request.Using)
-	if len(e.grants) > 0 && e.gr.bodyOK && e.gr.either(func(b []byte) bool { return grantRequest(r.Method, e.q, r.Header.Get("Content-Type"), b) }) {
+	if len(e.grants) > 0 && e.gr.bodyOK && e.gr.either(func(b []byte) bool { return grantRequest(r.Method, e.q, e.orig.Get("Content-Type"), b) }) {
 		e.tokenCreds = append(e.tokenCreds, e.grants...)
 	}
 	return out
@@ -734,7 +816,7 @@ func (p *Proxy) upstreamHeaders(e *entry, resp *http.Response) error {
 // sees it, so the count is current when it does.
 func (p *Proxy) settleSpend(e *entry, resp *http.Response) {
 	if e.settle != nil {
-		e.settle(resp)
+		e.settle(resp, true)
 		e.settle = nil
 	}
 }
@@ -882,14 +964,30 @@ func (p *Proxy) respondBody(w http.ResponseWriter, e *entry, status int, b []byt
 // read the record next (the runner does as soon as a turn ends), and the request must be in it.
 func (p *Proxy) finish(e *entry) {
 	e.once.Do(func() {
+		defer func() {
+			// Recording the request failed (a bug in redacting it): the line is lost, counted as
+			// a failed write is, so the record is incomplete rather than missing it silently. The
+			// panic's own text is kept only when it's the runtime's (an index, never content).
+			if v := recover(); v != nil {
+				why := "recording the request failed"
+				if re, ok := v.(runtime.Error); ok {
+					why += ": " + re.Error()
+				}
+				p.rec.fail(errors.New(why))
+				p.logf("%s", why)
+			}
+		}()
 		if e.settle != nil {
-			// No upstream response came to settle it: the proxy answered itself (an error, never
-			// charged; a recorded page is settled uncharged as it's served, serveStored).
+			// No upstream response came to settle it: the proxy answered itself. An error is never
+			// charged, unless the vendor had the whole request (e.sent) and its answer never came
+			// (the agent gave up, the connection broke, a response the proxy refused before
+			// settling): it may have been served and billed (settleFunc). A recorded page is settled
+			// uncharged as it's served (serveStored).
 			var resp *http.Response
 			if e.status/100 == 2 {
 				resp = &http.Response{StatusCode: e.status, Header: e.respHeader.Clone(), Body: io.NopCloser(bytes.NewReader(e.respBody))}
 			}
-			e.settle(resp)
+			e.settle(resp, resp == nil && e.sent.Load())
 		}
 		rq := &e.line.Request
 		rq.Status = e.status
@@ -914,7 +1012,7 @@ func (p *Proxy) finish(e *entry) {
 				p.learnObtained("", nil, nil, nil, e.ws.text(), nil, e.inScope)
 			}
 			// Learned now: what was recorded when the request came is redacted again.
-			rq.URL = p.sec.redact(rq.URL)
+			rq.URL = p.sec.redactURL(e.rawURL)
 			rq.Header = p.sec.redactHeader(rq.Header)
 			if e.liveHeader != nil {
 				rq.LiveRespHeader = p.sec.redactHeader(e.liveHeader)
@@ -924,7 +1022,7 @@ func (p *Proxy) finish(e *entry) {
 				http.Header(rq.Header).Del("Cookie")
 			}
 		} else {
-			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.URL, rq.Header)
+			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.Header)
 		}
 		rq.RespHeader = p.sec.redactHeader(e.respHeader)
 		if e.noCookies {
@@ -945,6 +1043,12 @@ func (p *Proxy) finish(e *entry) {
 			switch {
 			case e.respCap != nil:
 				c := e.respCap
+				if p.registryBody(e, c.n, len(respDec)) {
+					// A package registry's large answer: left out, a note and its size in its place.
+					rq.RespBody = registryNote(c.n)
+					e.truncate("resp_body", c.n)
+					break
+				}
 				if !respOK {
 					rq.RespBody = nil
 					if c.n > 0 {

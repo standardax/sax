@@ -32,6 +32,7 @@ import (
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/suite"
 )
@@ -73,11 +74,12 @@ func Commands() []string {
 // exit code (docs/run/README.md, "Exit codes"):
 //
 //   - 0: the command did its job. A failed run, a failed verdict, a run a case limit stopped: results.
-//   - 1: a run couldn't be made, saved or finished once runs had started, or a cap or budget
-//     stopped runs (measure.Made, measure.RunFailed); validate: a finding or a failed -live reference;
-//     a panic.
+//   - 1: a run couldn't be made, saved or finished once runs had started, or a budget stopped
+//     runs with a spend unknown (measure.Made, measure.RunFailed); validate: a finding or a failed
+//     -live reference; a panic.
 //   - 2: a usage error, or a refusal before anything ran (measure.Refused, runner.Refusal).
-//   - 3: runs refused for their estimated cost (-max-usd).
+//   - 3: runs refused for their estimated cost (-max-usd), or stopped by a spend cap alone, every
+//     spend known.
 //
 // -h prints to stdout and returns 0. Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.
@@ -110,6 +112,14 @@ func runCommand(c command, s *suite.Suite, args []string) (code int) {
 			code = 1
 		}
 	}()
+	if (c.name == "run" || c.name == "fix" || c.name == "pick") && !helpOrEstimate(args) {
+		if errs := s.LimitErrors(); len(errs) > 0 {
+			for _, e := range errs {
+				fmt.Fprintln(os.Stderr, "sax:", e)
+			}
+			return 2 // nothing ran: a negative or non-finite cap would be no cap
+		}
+	}
 	return c.run(Interruptible(), s, args)
 }
 
@@ -254,7 +264,7 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 		if err := eng.AuthError(); err != nil {
 			var ns *llm.KeyNotSetError
 			if errors.As(err, &ns) {
-				fmt.Fprintf(os.Stderr, "sax: -judges needs a key in %s\n", ns.Ref)
+				fmt.Fprintf(os.Stderr, "sax: -judges needs a key in %s\n", secrets.Shown(ns.Ref))
 			} else {
 				fmt.Fprintf(os.Stderr, "sax: -judges: the judge can't be called: %v\n", err)
 			}
@@ -672,7 +682,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 		return 1
 	case measure.StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced):
 		return 3 // the suite's or the vendor's budget stopped it, its spend known
-	case !measure.Made(r.Stopped, r.Incomplete, nil):
+	case !measure.Made(r.Stopped, measure.Incomplete(r, &v), nil):
 		return 1
 	}
 	return 0
@@ -832,4 +842,16 @@ func Interruptible() context.Context {
 		stopSignals()
 	}()
 	return ctx
+}
+
+// helpOrEstimate reports whether args ask for a command's flags or its estimate only: nothing paid
+// runs, so a suite's invalid spend limit doesn't stop them.
+func helpOrEstimate(args []string) bool {
+	for _, a := range args {
+		switch strings.TrimLeft(a, "-") {
+		case "h", "help", "estimate-only", "estimate-only=true":
+			return true
+		}
+	}
+	return false
 }

@@ -4,3 +4,10 @@ runs/
 # Keys a person exports from a file.
 *.env
 .env
+# What the README's quick start writes in a checkout: the installed commands, a check pack's
+# vendor.json, and sax-check's default output folders (sax-check-<product>-<time>/).
+/.bin/
+/vendor.json
+sax-check-*/
+# A sax-check built in the module root.
+/sax-check

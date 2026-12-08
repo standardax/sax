@@ -3,7 +3,7 @@
 A vendor writes a **suite** in Go: cases (a task for an agent, the world it runs in, and checks) and pick studies
 (buyer prompts). `sax.Main` is the suite's command. To run a case, the **runner** (`internal/runner`) starts a Docker **sandbox** whose
 only way out is a TLS-intercepting **proxy** that holds the real credentials, drives an agent harness (**Claude
-Code**, **Codex**, **agy**, **OpenCode**, **Pi**, or **chat**, a chat client's agent with only MCP servers) turn by turn, and merges what the proxy saw with what the harness reported into one **record**
+Code**, **Codex**, **agy**, **OpenCode**, **Pi**, **Cursor**, or **chat**, a chat client's agent with only MCP servers) turn by turn, and merges what the proxy saw with what the harness reported into one **record**
 (`internal/rec`). The case's `Check` then judges that record with **assertions** built from typed, self-describing
 **sets** and **matchers**, some decided by code and some by a **judge** model, producing **verdicts**
 (`internal/verdict`). Everything after the run works from saved files, with no agent: a saved record can be

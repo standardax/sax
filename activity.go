@@ -27,8 +27,13 @@ type Set[E any] struct {
 	meta   []evMeta
 	hidden []E // Files: git-ignored files, back with IncludeIgnored
 	hmeta  []evMeta
-	spec   *setSpec
-	rec    *Record
+	// gone, for Files alone: the starting snapshot's files the end state no longer has (deleted),
+	// each meta's ignored saying whether it's git-ignored, with the set's filters so far applied.
+	// It's evaluated only by Changed, which alone brings them into the set, so a filter (a Where's
+	// callback) never sees a deleted file in a chain without Changed. nil: none.
+	gone func() ([]E, []evMeta)
+	spec *setSpec
+	rec  *Record
 }
 
 // Len is the number of events in the set.

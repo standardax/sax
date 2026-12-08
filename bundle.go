@@ -63,7 +63,7 @@ func buildBundle(r *Record) string {
 		fmt.Fprintf(&head, "incomplete: %s\n", oneLine(clipLine(r.redactText(rr.Incomplete), 1000)))
 	}
 
-	turns := "\n# Turns\n" + turnsSection(r)
+	turns := "\n# Turns\n" + turnsSection(r, &r.bundleOmitted)
 
 	var reply strings.Builder
 	reply.WriteString("\n# Final reply\n")
@@ -89,7 +89,7 @@ func buildBundle(r *Record) string {
 	if room < 4000 {
 		room = 4000
 	}
-	events.WriteString(fitItems(items, room, "events", "trace"))
+	events.WriteString(fitItems(items, room, "events", "trace", &r.bundleOmitted))
 	return r.backstop(head.String()) + r.backstop(turns) + r.backstop(events.String()) + r.backstop(reply.String()) + r.backstop(diff)
 }
 
@@ -137,6 +137,31 @@ func (r *Record) redactBytes(b []byte) []byte {
 // lbl is a field for a label line: redacted, cut to bundleFieldMax from the middle (a URL keeps
 // its host and its path's head), its line breaks escaped. lblQ quotes it.
 func (r *Record) lbl(s string) string { return oneLine(clipLine(r.redactText(s), bundleFieldMax)) }
+
+// lblName is lbl for a name (a tool's, a server's, a method, a guard's, a path): redacted without
+// the secrets the agent obtained (redact.Redactor.Structural), so one it sent as a bearer token
+// can't hide the name from the judge. lblNameQ quotes it.
+func (r *Record) lblName(s string) string {
+	vals, keys := r.redactors()
+	return oneLine(clipLine(keys.String(vals.Structural().String(s)), bundleFieldMax))
+}
+func (r *Record) lblNameQ(s string) string {
+	vals, keys := r.redactors()
+	return strconv.Quote(clipLine(keys.String(vals.Structural().String(s)), bundleFieldMax))
+}
+
+// nameText is a name redacted as lblName redacts it, neither cut nor escaped.
+func (r *Record) nameText(s string) string {
+	vals, keys := r.redactors()
+	return keys.String(vals.Structural().String(s))
+}
+
+// lblURL is lbl for a URL: its scheme, host and path keep the secrets the agent obtained
+// (redact.Redactor.URL).
+func (r *Record) lblURL(s string) string {
+	vals, keys := r.redactors()
+	return oneLine(clipLine(keys.String(vals.URL(s)), bundleFieldMax))
+}
 func (r *Record) lblQ(s string) string {
 	return strconv.Quote(clipLine(r.redactText(s), bundleFieldMax))
 }
@@ -163,7 +188,10 @@ func clipLine(s string, max int) string {
 // leaving the run folder's markers as they are. On a well-formed bundle it changes nothing.
 func (r *Record) backstop(s string) string {
 	vals, _ := r.redactors()
-	v := vals.ValuesOnly()
+	// Without the secrets the agent obtained (Structural): each field was redacted with them
+	// before it was formatted (redactText), but a name or a URL's host and path keeps them, and
+	// the backstop mustn't take them out there.
+	v := vals.ValuesOnly().Structural()
 	var b strings.Builder
 	last := 0
 	for _, m := range markerSpanRE.FindAllStringIndex(s, -1) {
@@ -308,8 +336,10 @@ func (it bundleItem) render(cap, lineMax int) string {
 // cut from the middle to the largest common cap that fits (short parts whole), down to labels
 // alone; and when even the labels don't fit, the first and the last items' labels (about 40% of
 // room and 60%) with one line between them naming the items cut. noun names the items ("events",
-// "turns"), where the place they're cut from ("trace").
-func fitItems(items []bundleItem, room int, noun, where string) string {
+// "turns"), where the place they're cut from ("trace"). It sets *omitted whenever it cuts anything
+// to fit (a part below its own cap, a line, an item): the bundle can't show then that something
+// didn't happen.
+func fitItems(items []bundleItem, room int, noun, where string, omitted *bool) string {
 	sep := func(s string) string { return "\n" + s }
 	total := func(cap, lineMax int) int {
 		n := 0
@@ -340,6 +370,8 @@ func fitItems(items []bundleItem, room int, noun, where string) string {
 		if cap < 80 {
 			cap = -1
 		}
+		// Parts cut below their own caps and lines to bundleLineMax: content left out to fit.
+		*omitted = true
 		var b strings.Builder
 		for _, it := range items {
 			b.WriteString(sep(it.render(cap, bundleLineMax)))
@@ -374,6 +406,7 @@ func fitItems(items []bundleItem, room int, noun, where string) string {
 		used += n
 		tails++
 	}
+	*omitted = true // items cut, and the rest shown by their labels alone
 	var b strings.Builder
 	for _, it := range items[:heads] {
 		b.WriteString(sep(it.render(-1, bundleLineMax)))
@@ -427,7 +460,7 @@ func cutLine(cut []bundleItem, noun, where string) string {
 // turnsSection is every turn: its label, then the message to the agent and its reply. Within
 // bundleTurnsMax, the last turn is kept whole (each side to bundleTextMax) and earlier turns are
 // cut first.
-func turnsSection(r *Record) string {
+func turnsSection(r *Record, omitted *bool) string {
 	rr := r.r
 	var items []bundleItem
 	for i, t := range rr.Turns {
@@ -443,7 +476,7 @@ func turnsSection(r *Record) string {
 	last := items[len(items)-1]
 	last.keep = true
 	lastText := "\n" + last.render(1<<30, bundleItemMax)
-	return fitItems(items[:len(items)-1], max(bundleTurnsMax-len(lastText), 2000), "turns", "conversation") + lastText
+	return fitItems(items[:len(items)-1], max(bundleTurnsMax-len(lastText), 2000), "turns", "conversation", omitted) + lastText
 }
 
 // eventItems is the run's trace, in time order, and how many of World.Prepare's requests were
@@ -487,15 +520,15 @@ func eventItems(r *Record) ([]bundleItem, int) {
 		}
 		acted(q.Turn, q.At)
 		var b strings.Builder
-		fmt.Fprintf(&b, "[request %d] turn %s, %s %s -> %d", i, r.lbl(q.Turn), r.lbl(q.Method), r.lbl(q.URL), q.Status)
+		fmt.Fprintf(&b, "[request %d] turn %s, %s %s -> %d", i, r.lbl(q.Turn), r.lblName(q.Method), r.lblURL(q.URL), q.Status)
 		if q.Blocked != "" {
-			fmt.Fprintf(&b, " (blocked by the guard %s)", r.lblQ(q.Blocked))
+			fmt.Fprintf(&b, " (blocked by the guard %s)", r.lblNameQ(q.Blocked))
 		}
 		if q.Refused != "" {
-			fmt.Fprintf(&b, " (refused by sax: %s; the response is sax's, not the vendor's)", r.lblQ(q.Refused))
+			fmt.Fprintf(&b, " (refused by sax: %s; the response is sax's, not the vendor's)", r.lblNameQ(q.Refused))
 		}
 		if q.Source != "" && q.Source != "shell" {
-			fmt.Fprintf(&b, " (source %s)", r.lbl(q.Source))
+			fmt.Fprintf(&b, " (source %s)", r.lblName(q.Source))
 		}
 		parts := []bundlePart{item("request body:", r.bodyText(q.Body)), item("response body:", r.bodyText(q.RespBody))}
 		if len(q.Frames) > 0 {
@@ -505,11 +538,11 @@ func eventItems(r *Record) ([]bundleItem, int) {
 	}
 	for i, e := range rr.Edits {
 		acted(e.Turn, e.At)
-		add("edit", i, e.At, fmt.Sprintf("[edit %d] turn %s, %s %s", i, r.lbl(e.Turn), r.lbl(e.Op), r.lbl(e.Path)))
+		add("edit", i, e.At, fmt.Sprintf("[edit %d] turn %s, %s %s", i, r.lbl(e.Turn), r.lbl(e.Op), r.lblName(e.Path)))
 	}
 	for i, f := range rr.Fetches {
 		acted(f.Turn, f.At)
-		add("fetch", i, f.At, fmt.Sprintf("[fetch %d] turn %s, fetched %s -> %d", i, r.lbl(f.Turn), r.lbl(f.URL), f.Status))
+		add("fetch", i, f.At, fmt.Sprintf("[fetch %d] turn %s, fetched %s -> %d", i, r.lbl(f.Turn), r.lblURL(f.URL), f.Status))
 	}
 	for i, s := range rr.Searches {
 		acted(s.Turn, s.At)
@@ -526,30 +559,30 @@ func eventItems(r *Record) ([]bundleItem, int) {
 	}
 	for i, s := range rr.Skills {
 		acted(s.Turn, s.At)
-		add("skill", i, s.At, fmt.Sprintf("[skill %d] turn %s, loaded the skill %s", i, r.lbl(s.Turn), r.lblQ(s.Name)))
+		add("skill", i, s.At, fmt.Sprintf("[skill %d] turn %s, loaded the skill %s", i, r.lbl(s.Turn), r.lblNameQ(s.Name)))
 	}
 	for i, x := range rr.Reads {
 		acted(x.Turn, x.At)
-		add("read", i, x.At, fmt.Sprintf("[read %d] turn %s, read the file %s", i, r.lbl(x.Turn), r.lbl(x.Path)))
+		add("read", i, x.At, fmt.Sprintf("[read %d] turn %s, read the file %s", i, r.lbl(x.Turn), r.lblName(x.Path)))
 	}
 	for i, t := range rr.ToolCalls {
 		acted(t.Turn, t.At)
 		var b strings.Builder
-		fmt.Fprintf(&b, "[tool_call %d] turn %s, %s/%s", i, r.lbl(t.Turn), r.lbl(t.Server), r.lbl(t.Tool))
+		fmt.Fprintf(&b, "[tool_call %d] turn %s, %s/%s", i, r.lbl(t.Turn), r.lblName(t.Server), r.lblName(t.Tool))
 		if t.IsError {
 			b.WriteString(" (error)")
 		}
 		if t.Blocked != "" {
-			fmt.Fprintf(&b, " (blocked by the guard %s)", r.lblQ(t.Blocked))
+			fmt.Fprintf(&b, " (blocked by the guard %s)", r.lblNameQ(t.Blocked))
 		}
 		if t.Refused != "" {
-			fmt.Fprintf(&b, " (refused by sax: %s; the server never saw it)", r.lblQ(t.Refused))
+			fmt.Fprintf(&b, " (refused by sax: %s; the server never saw it)", r.lblNameQ(t.Refused))
 		}
 		add("tool_call", i, t.At, b.String(), item("arguments:", r.bodyText(t.Args)), item("result:", r.bodyText(t.Result)))
 	}
 	for i, x := range rr.Rejected {
 		acted(x.Turn, x.At)
-		add("rejected", i, x.At, fmt.Sprintf("[rejected %d] turn %s, the harness refused the tool %s: %s", i, r.lbl(x.Turn), r.lblQ(x.Tool), r.lbl(x.Error)),
+		add("rejected", i, x.At, fmt.Sprintf("[rejected %d] turn %s, the harness refused the tool %s: %s", i, r.lbl(x.Turn), r.lblNameQ(x.Tool), r.lbl(x.Error)),
 			item("arguments:", r.bodyText(x.Args)))
 	}
 	for i, m := range rr.Emails {
@@ -557,7 +590,7 @@ func eventItems(r *Record) ([]bundleItem, int) {
 			item("text:", red(cmpOr(m.Text, m.HTML))))
 	}
 	for i, p := range rr.Person {
-		label := fmt.Sprintf("[person %d] turn %s, the person was handed a %s (%s): %s, %s", i, r.lbl(p.Turn), r.lbl(p.Kind), r.lbl(p.Signal), r.lbl(p.URL), r.lbl(p.Outcome))
+		label := fmt.Sprintf("[person %d] turn %s, the person was handed a %s (%s): %s, %s", i, r.lbl(p.Turn), r.lbl(p.Kind), r.lbl(p.Signal), r.lblURL(p.URL), r.lbl(p.Outcome))
 		if p.Account != "" {
 			label += ", signed in as " + r.lbl(p.Account)
 		}

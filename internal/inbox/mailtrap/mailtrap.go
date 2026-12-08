@@ -20,6 +20,7 @@ import (
 
 	"github.com/standardax/sax/internal/inbox"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // Register registers Mailtrap with the inbox providers, once: a second call, concurrent or not,
@@ -42,7 +43,8 @@ var registerMu sync.Mutex
 // Settings: key (a secret reference for the API token; default MAILTRAP_API_TOKEN), account (the
 // account ID; default MAILTRAP_ACCOUNT_ID, else the token's only account), sandbox (the sandbox's
 // ID; default MAILTRAP_SANDBOX_ID, else the account's only sandbox) and domain (see below). The
-// account and sandbox defaults are variable names read through the secret resolver, like the key.
+// account and sandbox defaults are variable names read as settings (env.Setting: IDs, not secrets,
+// never redacted), through the secret resolver only when no setting reader is given.
 //
 // What a sandbox receives: mail sent through it, over its SMTP credentials
 // (sandbox.smtp.mailtrap.io) or its send API (sandbox.api.mailtrap.io/api/send/<sandbox>),
@@ -103,7 +105,7 @@ func (Mailtrap) Open(ctx context.Context, env inbox.Env) (inbox.Provider, error)
 		return nil, fmt.Errorf("mailtrap: the API token %s: %w", keyRef, err)
 	}
 	if key == "" {
-		return nil, fmt.Errorf("mailtrap: the API token %s is not set", keyRef)
+		return nil, fmt.Errorf("mailtrap: the API token %s is not set", secrets.Shown(keyRef))
 	}
 	m := &mailtrap{base: cmp.Or(env.Endpoint, MailtrapAPI), key: key, domain: inbox.Domain(env.Config), hc: &http.Client{Timeout: 30 * time.Second, CheckRedirect: noRedirects}}
 	setting := func(k, ref string) (string, error) {

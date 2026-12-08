@@ -162,8 +162,22 @@ their responses, read as they stream to the client (decoded first when gzip or d
 `text/event-stream`, the older SSE transport's stream included; a `Content-Encoding` isn't read), and each call is a
 line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `source` `mcp:<name>`, its arguments, its
 result (structured content, or `{"text"}` joining its text blocks, or a JSON-RPC error's message), `is_error` and
-`blocked`, arguments and results redacted. A call never answered is written, with no result, at shutdown. Calls are
-matched to responses by id per server.
+`blocked`, arguments and results redacted string by string where they're JSON (`redact.JSONStrings`: a key pattern
+that can match past a quote never breaks them; one matching across members makes them `redact.UnreadJSON`, which the
+runner counts as unread, making the run incomplete). An event-stream line past 32 MiB makes its event unread, as an
+event past 32 MiB does. A line that can't be marshalled or written counts against
+`record-status.json`, as a lost `requests.jsonl` line does. A call never answered is written, with no result, at shutdown,
+once each, in the order sent; the record then ends with an end line (`mcp.SessionEnd`, counting the lines it couldn't
+write), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
+(a tracker made after the trackers were taken to close is closed already).
+Calls are matched to responses by id within a scope (`mcp.Scope`): the session (the request's `Mcp-Session-Id`, only
+when the server issued it on a response) and the HTTP exchange. A POST's answers complete only the calls it sent; a
+stream that sent nothing (a GET, the older SSE transport's) completes a call only when it's the one request pending
+under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart; a request other
+than a call is let go when its exchange's JSON or event-stream response ends, `Tracker.Done`). A payload using one id
+twice has its calls under it written at once, unanswered, with placeholders held under the id. A tracker holds at most
+`mcp.MaxHeld` requests: past it a call is written at once and stream answers complete nothing; the proxy keeps at most
+4096 issued session ids a server.
 
 **MCP OAuth tokens** (`internal/proxy/mcpoauth.go`, `internal/mcpauth`). An `mcp_oauth` credential carries `"oauth"`,
 the bundle `mcp-auth` stored (`mcpauth.Bundle`: `resource`, `resource_indicator`, `issuer`, `token_url`, `client_id`,
@@ -212,8 +226,13 @@ The proxy writes, in `out_dir`:
   {"body": <bytes>, "resp_body": <bytes>}}`, with `Event.At`, `Event.Turn` and `Event.Source` left empty (the runner
   fills them from the time) and real values replaced by placeholders or substitutes everywhere, headers and bodies
   included. `t` is when the request arrived; a line is written when its response ends (a WebSocket's when it closes,
-  or as the proxy shuts down with it open; the harness's own at the 101), so lines aren't in `t` order. `truncated` appears only when a body was cut to `max_body`, giving its full size (a
-  response's as sent, encoded). `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
+  or as the proxy shuts down with it open; the harness's own at the 101), so lines aren't in `t` order. `truncated` appears only when a body was cut to `max_body` or left out, giving its full size (a
+  response's as sent, encoded). A package registry's answer over 16 KiB (`RegistryBodyMax`, as sent or decoded) on a
+  `DefaultRegistries` host or one of `replay.registries`, not HTML or Markdown, and not the harness's, a remote MCP
+  server's or on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a charge's),
+  is recorded as the note `[sax: a package registry's
+  response body, <n> bytes as sent, not recorded]` with its size in `truncated`; the agent gets it whole, and
+  `learnObtained` still reads it. `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
   `Content-Encoding` the agent sent, and `resp_header` is the response's header as the agent got it: with its
   `Content-Encoding` when the body went back as it came, without it when the proxy decoded the body for the agent (one
   it redacted, streamed decoded, or a shim replaced). A body the proxy can't decode (an unknown encoding, or several) isn't recorded (its size is
@@ -299,17 +318,24 @@ scanned). Bodies
 over 32 MiB and bodies with a `Content-Encoding` stream through unswapped. The bodies held whole at once (each up to 32 MiB) share 256 MiB, counted as they came, and with the copies made reading
 them for the guards (a decoded body, a second reading; a swapped copy isn't counted) counted for a request the guards
 pass: a request that would pass it gets a 503 `service_unavailable` (`TestRequestBodiesShareABudget`,
-`TestDecodedRequestBodiesShareTheBudget`). A request a guard or sax refuses gets its 403 whatever the budget: its decoded
-copy, made to evaluate the guards, isn't counted and is dropped when it's answered (`TestAdmissionHoldAfterGuards`). Matching uses the CONNECT target (or the absolute URL), not the `Host` header. Real values travel
+`TestDecodedRequestBodiesShareTheBudget`). A compressed body is decoded against that budget as it's read, so one that
+decodes past what's left stops there rather than being decoded whole first: unread, a guard reading bodies on its path
+blocks it (its 403 recorded), and any other gets the 503 (`TestDecodeStopsAtTheBudget`, `TestAdmissionHoldAfterGuards`);
+a request a guard or sax refuses otherwise gets its 403 whatever the budget. A request to a host no guard names isn't parsed for guards, nor one no charge names for
+charges (`TestUnnamedHostsBodiesNotParsed`). Matching uses the CONNECT target (or the absolute URL), not the `Host` header. Real values travel
 only over HTTPS, or over plain HTTP to loopback or to one of the run's services (`local_hosts`, set by the runner from
 World.Services): to any other host a plain-HTTP request keeps its placeholders.
 
 **Canonical paths and hosts.** Every pattern (guards and their `except`, charges, MCP endpoints, scopes, token URLs,
 and Check's `Requests().To`) matches a request in canonical form (`internal/pattern`): the host lowercased without a
 trailing dot (`api.acmeprint.example.` is `api.acmeprint.example`), the path cleaned (`path.Clean`: `/./a`, `//a` and `/x/../a` are
-`/a`). The path isn't cleaned or canonicalized before it's forwarded (placeholders in scope are still
-swapped in it). The headers change only so: `Host` is the target's; `Expect`, `Proxy-Authorization`,
-`Proxy-Connection`, the hop-by-hop headers and an `Upgrade` to anything but a WebSocket are dropped; on the agent's
+`/a`). The path isn't cleaned or canonicalized before it's forwarded (a placeholder in it is never swapped: no
+placement names the path). The headers change only so: `Host` is the target's; before anything reads them (`prepare`'s
+`hopByHop`), every header a `Connection` value names, `Expect`, the hop-by-hop headers (`Proxy-Authorization`,
+`Proxy-Connection` among them) and an `Upgrade` to anything but a WebSocket are dropped, and a `User-Agent` keeps its
+first value only (none when that's empty: Go's writers send no more), so admission, the guards, the
+swaps and the record read the header the upstream gets (`TestForwardedIsAdmitted`), and the agent's trailers aren't
+forwarded (`TestRequestTrailersDropped`); on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
 WebSocket's `Sec-WebSocket-Extensions` are dropped and
 `Accept-Encoding` narrowed to the codings the proxy reads (a `fix` cassette's miss also drops the conditional
@@ -492,15 +518,21 @@ anything else becomes `utf-8` (`utf8Charset`). A token field (any name `tokenFie
 value is an array, an object, a number or a bool fails closed, at a token URL and in a likely grant's response
 (`nonStringToken`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
 response is read too (`substituteErrorTokens`): one naming a token (a token field with a non-empty value, or a
-non-string one) is substituted as a success is, or fails closed; an OAuth error (`error`, `error_description`) passes
-byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
+non-string one) is substituted as a success is, or fails closed, and one that starts as a JSON object or array the
+proxy can't read whole (cut short) but whose text names a token, values included, or holds a `\u` escape
+(`unreadableNamingToken`; `severalTypes` too) fails closed; an OAuth error
+(`error`, `error_description`) passes byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is
 decoded again (every JSON string at any depth, every form key and value, the form read as `query.LenientForm` reads it: pairs at `&` and `;`, each valid escape decoded beside a bad one): a real token still readable there fails
 closed, and so does a response giving a token field twice, or a JSON one repeating any key at any depth (a client may
 read either value, and a parent given twice hides a token; with `pass_tokens` too, which would list only one), or
 two keys of one object a case-insensitive client takes for one token field or `token_type`, or a response with
-several Content-Types (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`). Every response read
+several Content-Types (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`). Every JSON reading
+of a token response (`jsonDoc`, `query.ObjectKeys`, `tokensReadable`) decodes numbers as `json.Number`, so a number too
+large for a float64 (`1e400`) is read past, not taken for an unreadable document. `severalTypes` fails closed on a
+token field holding what could be a token (`heldToken`) under OAuth's names in any spelling, or any token name beside
+a `token_type`, as `sniffTokens` does for one type. Every response read
 for tokens (a token URL's, `sniffTokens`' in every mode, `severalTypes`') is checked for ambiguity right after it's
 read, before any decision to pass it as it came (unshaped, a lone short `access_token`, no token found), since the
 decoded readings keep one of two values: `ambiguousTokens` fails closed when a JSON document (one that starts as an
@@ -587,7 +619,8 @@ value still holding a real value is mended by decoding its percent-escapes of un
 again, and if it still holds one, or a header's name holds one under any case (`nameHoldsValue`: net/http
 canonicalizes names), the response is the one generic 502, from any host but the harness's own (which keeps
 the textual replacement). A streamed body's trailers come after the headers went out: at its end (the raw body read
-to its own end first, since a deflate decoder can stop before it), one that can't be mended is dropped and logged
+to its own end first, since a deflate decoder can stop before it; a failure there ends the body with its error in
+place of a clean end), one that can't be mended is dropped and logged
 without its value (`TestEscapedHeaderEchoesNeverReachTheAgent`, `TestEscapedTrailersNeverReachTheAgent`,
 `TestEscapedTrailersThroughTheProxy`).
 (`TestEchoedSecretsNeverReachTheAgent`, `TestEchoSplitAcrossChunks`, `TestEchoInGzip`, `TestUndecodableResponses`,
@@ -686,7 +719,8 @@ and recorded (its URL redacted, with its source). A CONNECT to an address, or to
 filter refuses, gets the same `502 Bad Gateway` there, so the answer can't tell a private name from a missing one
 (the record can: only the filter's is `refused`); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
 or dialed inside the tunnel). The lookup goes to the proxy's own resolver whatever the name: a name the agent chose
-leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded, also a tunnel that
+leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded (once the record has failed, `record-error.json` says so and the run is
+incomplete), also a tunnel that
 closes before it carries a request (a `CONNECT` line, status 200; `TestConnectRecorded`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
 gets a plain `404 page not found`. Error bodies never name sax or the proxy (an agent shouldn't learn it is in
 a test from them): upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
@@ -781,5 +815,5 @@ the credentials swapped (`scope.go` `scoped`); `person` also gets no swap of the
 **Encodings** a real value is found and replaced in: one list, `internal/redact` (`TextForms`,
 `Base64Forms`, `Forms`, and Basic pairs per `Set`; the package doc lists them). A new redacted form goes in
 `internal/redact` alone. The swap's forms of a placeholder are its own: raw, query- and path-escaped and
-JSON-escaped, one swapper for each part of a request (`body.go`: `rawReplacer`, `queryReplacer`,
-`pathReplacer` and the body's); a new one goes there and in `containsAny`'s fast path.
+JSON-escaped, one swapper for each part of a request (`body.go`: `rawReplacer`, `queryReplacer` and the
+body's); a new one goes there.

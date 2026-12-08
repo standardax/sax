@@ -212,7 +212,7 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl"), fixture(t, "resume.jsonl")}}
-	prices := map[string]price.Price{"sonnet-5.5": {Input: 2, CachedInput: 0.2, Output: 10}}
+	prices := map[string]price.Price{"sonnet-5.5": {Input: 2, CachedInput: 0.2, CacheWrite: 2.5, Output: 10}}
 	s := New(f, "sonnet-5.5", Prices(prices))
 	if s.SessionID() != "" {
 		t.Fatalf("session id before a turn: %q", s.SessionID())
@@ -236,7 +236,7 @@ func TestSessionTurns(t *testing.T) {
 	if r1.Version != "2026.12.04-3564be9" || r2.Version != r1.Version || f.asked != 1 {
 		t.Fatalf("version %q %q asked %d", r1.Version, r2.Version, f.asked)
 	}
-	cost := (float64(9500-7000)*2 + 7000*0.2 + 200*10) / 1e6
+	cost := (float64(9500-7000-500)*2 + 7000*0.2 + 500*2.5 + 200*10) / 1e6
 	if r1.Unpriced != "" || math.Abs(r1.CostUSD-cost) > 1e-12 || r1.Model != "sonnet-5.5" ||
 		!slices.Equal(r1.Notes, []string{"cursor: Cursor named the model Sonnet 5.5"}) || !slices.Equal(r1.NoteOnce, r1.Notes) {
 		t.Fatalf("cost %v want %v, model %q, notes %q", r1.CostUSD, cost, r1.Model, r1.Notes)

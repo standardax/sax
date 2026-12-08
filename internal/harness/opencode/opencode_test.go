@@ -233,7 +233,7 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl"), fixture(t, "resume.jsonl")}}
-	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2, CachedInput: 0.2, Output: 10}}
+	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2, CachedInput: 0.2, CacheWrite: 2.5, Output: 10}}
 	s := New(f, "anthropic/claude-sonnet-5-5", WorkDir("/work/app"), Prices(prices), MCPServers("notes"))
 	r1, err := s.Turn(context.Background(), "1", "Do the steps.")
 	if err != nil {
@@ -253,8 +253,9 @@ func TestSessionTurns(t *testing.T) {
 	if r1.Version != "1.19.6" || r2.Version != "1.19.6" || strings.Join(f.asked, ",") != "version" {
 		t.Fatalf("version %q %q, asked %v", r1.Version, r2.Version, f.asked)
 	}
-	// Uncached input (input less cache reads) at the input price, cache reads at the cached price.
-	want := (float64(101205-89589)*2 + 89589*0.2 + 619*10) / 1e6
+	// Uncached input (input less cache reads and writes) at the input price, cache reads at the cached
+	// price, cache writes at the cache-write price.
+	want := (float64(101205-89589-11596)*2 + 89589*0.2 + 11596*2.5 + 619*10) / 1e6
 	if r1.Unpriced != "" || r1.Notes != nil || math.Abs(r1.CostUSD-want) > 1e-12 || r1.Model != "anthropic/claude-sonnet-5-5" {
 		t.Fatalf("cost %v (want %v) unpriced %q notes %q model %q", r1.CostUSD, want, r1.Unpriced, r1.Notes, r1.Model)
 	}

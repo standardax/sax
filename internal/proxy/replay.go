@@ -43,8 +43,9 @@ const (
 	ReplayShimmed = "shimmed"
 )
 
-// DefaultRegistries are package registries' hosts: always live, never recorded, so a candidate
-// that changes what an agent installs gets the registry's real answer.
+// DefaultRegistries are package registries' hosts: always live, never recorded in a cassette, so
+// a candidate that changes what an agent installs gets the registry's real answer; and their
+// large answers are left out of the run's record (registryBody).
 var DefaultRegistries = []string{
 	"registry.npmjs.org", "registry.yarnpkg.com", "registry.npmmirror.com",
 	"pypi.org", "files.pythonhosted.org", "pypi.python.org",
@@ -68,9 +69,10 @@ type Replay struct {
 	Cassette string `json:"cassette,omitempty"`
 	// Strict answers a cassette miss with 504 rather than fetch it live.
 	Strict bool `json:"strict,omitempty"`
-	// Registries and Services are host patterns that stay live and are never recorded:
-	// package registries, and local services beside the default ones (loopback and private
-	// addresses, single-label names, .local, .internal, .localhost).
+	// Registries and Services are host patterns that stay live and are never recorded in the
+	// cassette: package registries (whose large answers are also left out of the run's record,
+	// registryBody), and local services beside the default ones (loopback and private addresses,
+	// single-label names, .local, .internal, .localhost).
 	Registries []string `json:"registries,omitempty"`
 	Services   []string `json:"services,omitempty"`
 	// Pages serve candidate files in place of live pages under each prefix.
@@ -232,11 +234,11 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 	if f.cfg.Cassette == "" {
 		return false
 	}
-	key := cassetteKey(r.Method, u, r.Header.Get("Accept"))
+	key := cassetteKey(r.Method, u, e.orig.Get("Accept"))
 	ent, ok := f.read(key)
 	if !ok && r.Method == http.MethodHead {
 		// A HEAD is answered from the GET of the same page when only that was recorded.
-		if ent, ok = f.read(cassetteKey(http.MethodGet, u, r.Header.Get("Accept"))); ok {
+		if ent, ok = f.read(cassetteKey(http.MethodGet, u, e.orig.Get("Accept"))); ok {
 			ent.Length = int64(len(ent.Body))
 		}
 	}
@@ -628,10 +630,10 @@ func parseRange(h string, total int64) (start, end int64, ok bool) {
 func (p *Proxy) serveStored(w http.ResponseWriter, e *entry, r *http.Request, ent *cassetteEntry) {
 	if e.settle != nil {
 		// Served from the cassette or an overlay: the vendor served nothing, so nothing is charged.
-		e.settle(nil)
+		e.settle(nil, false)
 		e.settle = nil
 	}
-	status, h, body := replayed(ent, r.Method, r.Header.Get("Range"))
+	status, h, body := replayed(ent, r.Method, e.orig.Get("Range"))
 	for k, vs := range h {
 		w.Header()[k] = vs
 	}
@@ -680,7 +682,7 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return
 	}
-	status, hdr, body := replayed(got, r.Method, r.Header.Get("Range"))
+	status, hdr, body := replayed(got, r.Method, e.orig.Get("Range"))
 	resp.StatusCode, resp.Status = status, fmt.Sprintf("%d %s", status, http.StatusText(status))
 	resp.Header = hdr
 	resp.Body = io.NopCloser(bytes.NewReader(body))

@@ -3,11 +3,16 @@ package proxy
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -16,8 +21,9 @@ type Line struct {
 	T       time.Time   `json:"t"` // when the request arrived
 	Request rec.Request `json:"request"`
 	// Truncated gives the full size in bytes of each body cut to max_body in the record ("body",
-	// "resp_body"; for a response, the size as it came over the wire, encoded), and of a
-	// WebSocket's messages when any were left out ("frames").
+	// "resp_body"; for a response, the size as it came over the wire, encoded), of a body left
+	// out (one the proxy can't decode, or a package registry's large answer: registryBody), and of
+	// a WebSocket's messages when any were left out ("frames").
 	Truncated map[string]int64 `json:"truncated,omitempty"`
 }
 
@@ -131,6 +137,8 @@ func newRecorder(dir string) (*recorder, error) {
 func (r *recorder) line(l Line) error {
 	b, err := json.Marshal(l)
 	if err != nil {
+		// A line lost, counted as a failed write is.
+		r.fail(err)
 		return err
 	}
 	b = append(b, '\n')
@@ -282,6 +290,81 @@ func writeAtomic(path string, b []byte, mode os.FileMode) (err error) {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// RegistryBodyMax is the largest response body from a package registry that the record keeps
+// (registryBody); a larger one, as sent or decoded, is left out.
+const RegistryBodyMax = 16 << 10
+
+// registryBody reports whether the response's body is left out of the record: from a package
+// registry's host (DefaultRegistries, and Config.Replay's Registries), over RegistryBodyMax as
+// sent (sent) or decoded (decoded), not a page (HTML or Markdown: a package's page an agent reads
+// as docs), and not the harness's, a remote MCP server's, or on a host the world names (a
+// credential's scope or token URL, keyed or keyless, a guard or a charge: a registry that is the
+// product under test, whose answers a case may judge). The registries' large
+// answers are package documents and archives a package manager fetches on a cold start, which
+// would otherwise fill the record (megabytes each, up to max_body); nothing judges on them. The
+// body is still read for the secrets it holds (learnObtained).
+func (p *Proxy) registryBody(e *entry, sent int64, decoded int) bool {
+	if e.harness || e.mc != nil || e.inScope || (sent <= RegistryBodyMax && decoded <= RegistryBodyMax) {
+		return false
+	}
+	if !p.registryHost(e.host) || p.worldHost(e.host) {
+		return false
+	}
+	if mt, _, err := mime.ParseMediaType(http.Header(e.respHeader).Get("Content-Type")); err == nil {
+		switch mt {
+		case "text/html", "application/xhtml+xml", "text/markdown", "text/x-markdown":
+			return false
+		}
+	}
+	return true
+}
+
+// registryHost reports whether host is a package registry's.
+func (p *Proxy) registryHost(host string) bool {
+	regs := DefaultRegistries
+	if p.cfg.Replay != nil {
+		regs = append(slices.Clip(regs), p.cfg.Replay.Registries...)
+	}
+	for _, r := range regs {
+		if pattern.HostMatch(r, host) {
+			return true
+		}
+	}
+	return false
+}
+
+// worldHost reports whether the world names host: a credential's scope or token URL (keyed or
+// keyless, any path), a guard's or a charge's pattern.
+func (p *Proxy) worldHost(host string) bool {
+	if p.credHost(host) {
+		return true
+	}
+	var specs []pattern.Spec
+	for _, k := range p.cfg.Keyless {
+		specs = append(specs, k.Scope...)
+		if k.TokenURL != nil {
+			specs = append(specs, *k.TokenURL)
+		}
+	}
+	for _, g := range p.cfg.Guards {
+		specs = append(specs, g.To...)
+	}
+	for _, c := range p.cfg.Charges {
+		specs = append(specs, c.To)
+	}
+	for _, s := range specs {
+		if pattern.HostMatch(s.Host, host) {
+			return true
+		}
+	}
+	return false
+}
+
+// registryNote is what the record holds in place of a registry's body left out (registryBody).
+func registryNote(sent int64) []byte {
+	return fmt.Appendf(nil, "[sax: a package registry's response body, %d bytes as sent, not recorded]", sent)
 }
 
 func (e *entry) truncate(field string, n int64) {

@@ -146,9 +146,11 @@ func countError(es []ErrorCount, e ErrorCount) []ErrorCount {
 	return append(es, ErrorCount{Status: e.Status, GraphQLError: e.GraphQLError, N: 1})
 }
 
-// exactPath is u's path as sent, without a trailing slash, "/" for an empty one: IDs kept.
+// exactPath is u's path as sent, "/" for an empty one: IDs and a trailing slash kept, since a
+// server may route /things/1 and /things/1/ apart (callPath, which groups and names endpoints,
+// drops the slash).
 func exactPath(u *url.URL) string {
-	p := strings.TrimSuffix(u.EscapedPath(), "/")
+	p := u.EscapedPath()
 	if p == "" {
 		return "/"
 	}

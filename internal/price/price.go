@@ -6,19 +6,32 @@ package price
 // Price is a model's price in US dollars per million tokens.
 type Price struct {
 	Input       float64 // uncached input
-	CachedInput float64
+	CachedInput float64 // input read from the cache (Load: Input when the table gives none)
+	CacheWrite  float64 // input written to the cache, a 5-minute write; 0 prices it as Input (and Load fills Input in when the table gives none)
 	Output      float64 // reasoning (thinking) included
 }
 
 // Tokens is one call's or turn's tokens in the Responses API's accounting: Input includes
-// Cached, and Output includes reasoning.
+// Cached and CacheWrite, and Output includes reasoning.
 type Tokens struct {
-	Input, Cached, Output int64
+	Input, Cached, CacheWrite, Output int64
 }
 
-// Cost prices t: uncached input, cached input and output. Cache writes aren't priced separately.
+// Ceiling is p with every input rate (uncached, cached, cache write) at the highest of them, a
+// write price of 0 read as Input: priced at it, a reserve's input bounds a call however its input
+// splits between them (a custom table may price cached input or writes above Input).
+func (p Price) Ceiling() Price {
+	w := p.CacheWrite
+	if w == 0 {
+		w = p.Input
+	}
+	in := max(p.Input, p.CachedInput, w)
+	return Price{Input: in, CachedInput: in, CacheWrite: in, Output: p.Output}
+}
+
+// Cost prices t: uncached input, cached input, cache writes and output.
 func (p Price) Cost(t Tokens) float64 {
-	uncached := t.Input - t.Cached
+	uncached := t.Input - t.Cached - t.CacheWrite
 	if uncached < 0 {
 		uncached = 0
 	}
@@ -27,6 +40,11 @@ func (p Price) Cost(t Tokens) float64 {
 	// so a cost is the same on every platform.
 	in := float64(float64(uncached) * p.Input)
 	cached := float64(float64(t.Cached) * p.CachedInput)
+	w := p.CacheWrite
+	if w == 0 { // a table that gives no write price, or a Price built by hand: as input
+		w = p.Input
+	}
+	write := float64(float64(t.CacheWrite) * w)
 	out := float64(float64(t.Output) * p.Output)
-	return (in + cached + out) / 1e6
+	return (in + cached + write + out) / 1e6
 }

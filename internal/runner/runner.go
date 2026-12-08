@@ -237,7 +237,13 @@ type run struct {
 	// proxyCache is what proxyLines has read of requests.jsonl, so a read takes only what's new.
 	proxyCache proxyCache
 	collected  bool
-	given      map[string]bool
+	// remoteCollected says collect read the remote MCP servers' tool calls, remoteCalls how many
+	// (lateToolCalls reads the rest once the proxy stops); sessionEnd is the offset collect ended
+	// at: a call sent after it is Grade's, never the agent's.
+	remoteCollected bool
+	remoteCalls     int
+	sessionEnd      time.Duration
+	given           map[string]bool
 	// handedOver are the credentials Session.Handover gave since (handover.go).
 	handedOver map[string]bool
 	// cliPaths are the harness commands turnSandbox found in root's folders, by name ("" for one
@@ -497,10 +503,10 @@ func (r *run) loadCredentials() error {
 		for part, ref := range c.Secrets {
 			v := vals[ref]
 			if v == "" {
-				return fmt.Errorf("credential %s: %s is not set", c.Name, ref)
+				return fmt.Errorf("credential %s: %s is not set", c.Name, secrets.Shown(ref))
 			}
 			if len(v) < redact.MinLen {
-				return fmt.Errorf("credential %s: %s is shorter than %d characters, too short to redact reliably", c.Name, ref, redact.MinLen)
+				return fmt.Errorf("credential %s: %s is shorter than %d characters, too short to redact reliably", c.Name, secrets.Shown(ref), redact.MinLen)
 			}
 			if c.Flow == FlowMCPOAuth {
 				continue // the bundle: loadMCPOAuth reads it
@@ -523,9 +529,9 @@ func (r *run) loadCredentials() error {
 		// variable is set (the proxy then holds no "harness" credential, and has no harness hosts).
 		key = ""
 	} else if key == "" {
-		return fmt.Errorf("the harness key %s is not set", keyEnv)
+		return fmt.Errorf("the harness key %s is not set", secrets.Shown(keyEnv))
 	} else if len(key) < redact.MinLen {
-		return fmt.Errorf("the harness key %s is shorter than %d characters, too short to redact reliably", keyEnv, redact.MinLen)
+		return fmt.Errorf("the harness key %s is shorter than %d characters, too short to redact reliably", secrets.Shown(keyEnv), redact.MinLen)
 	}
 	prefix := harnessKeyPrefix(key)
 	if key != "" {
@@ -645,7 +651,8 @@ func (r *run) collect() {
 	if r.spec.Replay != nil && r.sb != nil {
 		r.notes = append(r.notes, replayNotes(r.rec.Requests, r.spec.Replay.Strict)...)
 	}
-	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls())
+	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(true))
+	r.checkUnreadToolCalls()
 	if r.personaCalls > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("persona: %d simulated user message(s) written (their spend is the judge's)", r.personaCalls))
 	}
@@ -765,7 +772,7 @@ func (r *run) now() *rec.Record {
 	r.readMail()
 	cp := *r.rec
 	cp.Requests, cp.Issued = r.readProxy()
-	cp.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls())
+	cp.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(false))
 	cp.Fetches = withBrowserFetches(cp.Fetches, cp.Requests)
 	cp.Workspace = "work"
 	cp.Home = "home"

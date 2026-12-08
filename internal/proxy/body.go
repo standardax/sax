@@ -82,11 +82,17 @@ func unencoded(h http.Header) bool {
 // this way, since the upstream (or the agent) may read more of a body than a lenient decoder
 // did.
 func decodeHeader(h http.Header, b []byte, limit int64) ([]byte, bool) {
+	return decodeHeaderHeld(h, b, limit, nil)
+}
+
+// decodeHeaderHeld is decodeHeader with what it decodes counted, as it's read, against hold (nil:
+// not counted), so a body that decodes past the proxy's budget stops there rather than after.
+func decodeHeaderHeld(h http.Header, b []byte, limit int64, hold *bodyHold) ([]byte, bool) {
 	enc, ok := contentEncoding(h)
 	if !ok {
 		return nil, false
 	}
-	out, err := decodeBody(enc, b, limit, false)
+	out, err := decodeBodyHeld(enc, b, limit, false, hold)
 	return out, err == nil
 }
 
@@ -129,6 +135,11 @@ var errTooLong = errors.New("decoded body over the limit")
 // after the stream, or more than limit bytes decoded fail it. partial (a capped capture) reads at
 // most limit bytes and decodes a body cut short as far as it goes.
 func decodeBody(enc string, b []byte, limit int64, partial bool) ([]byte, error) {
+	return decodeBodyHeld(enc, b, limit, partial, nil)
+}
+
+// decodeBodyHeld is decodeBody counting the bytes it decodes against hold (bodyHold.reader).
+func decodeBodyHeld(enc string, b []byte, limit int64, partial bool, hold *bodyHold) ([]byte, error) {
 	enc = strings.ToLower(strings.TrimSpace(enc))
 	var r io.Reader
 	src := bytes.NewReader(b) // a deflate stream's source, to find bytes after it
@@ -155,8 +166,12 @@ func decodeBody(enc string, b []byte, limit int64, partial bool) ([]byte, error)
 	default:
 		return nil, errEncoding
 	}
+	r = hold.reader(r)
 	if partial {
 		out, err := io.ReadAll(io.LimitReader(r, limit))
+		if hold != nil && hold.busy {
+			return nil, errBusy
+		}
 		if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && len(out) == 0 {
 			return nil, err
 		}

@@ -96,7 +96,13 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    It runs `ci.yml` on the tag's commit first and builds nothing unless that passes; then it builds, scans
    (`images/secretscan`) and pushes every image in `PUSH_IMAGES` for linux/amd64 and linux/arm64 to
    `ghcr.io/standardax`. The images' tags are the Makefile's, which moved with their inputs (above), never the
-   release's. A new package is made public once, by a person, in the organization's settings.
+   release's, and each is published once: a tag already in the registry is checked (`tools/imageindex`: both
+   platforms, annotated with this repository as its source, which anyone with write access to the package could
+   also write: a shape check, not a signature) and reused, never rebuilt, and a new one is made from the
+   digests this run pushed. So an image whose inputs changed needs its tag moved, or the release keeps the old build.
+   Releases run one at a time; GitHub keeps one waiting, so start a third only once the first has finished. A tag
+   pushed without the annotations (by hand, or before this check) fails the check: move its tag. A new package is
+   made public once, by a person, in the organization's settings.
 3. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
 
 ## Issues and pull requests
@@ -125,5 +131,6 @@ Keep each pull request to one change. Commit messages follow [Conventional Commi
 (`fix(proxy): …`, `feat: …`, `docs: …`). In the description, explain why the change is needed, what changed, how it's
 tested, any change to the public API (`go doc -all .`) or `Main`'s flags, and whether it touches security-sensitive
 paths (the proxy, credentials, redaction, or sandbox egress). CI also checks that the public API is the one recorded
-(`testdata/cli-golden/api.txt`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
+(`testdata/cli-golden/api.txt`), and the whole API package `results` reaches, internal types' fields and tags included
+(`results/testdata/surface.golden`, `TestSurface`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
 -update` rewrites it once a change is intended).

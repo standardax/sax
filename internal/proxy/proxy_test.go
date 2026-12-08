@@ -1322,3 +1322,16 @@ func TestRecordFailureIsSticky(t *testing.T) {
 		t.Errorf("after a lost line: %d %s, upstream %d→%d", resp.StatusCode, body, before, e.upstreamCount())
 	}
 }
+
+// A request whose recording panics (a bug in redacting it) is never lost silently: the line counts
+// as lost, as a failed write does, and the proxy goes on.
+func TestRecordingPanicCountsALostLine(t *testing.T) {
+	beforeLine = func() { var s []int; _ = s[len(s)+1] }
+	t.Cleanup(func() { beforeLine = nil })
+	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"api.free.test": echo})
+	e.get("https://api.free.test/one")
+	b, err := os.ReadFile(filepath.Join(e.dir, RecordErrorFile))
+	if err != nil || !strings.Contains(string(b), `"lost":1`) || !strings.Contains(string(b), "recording the request failed: runtime error") {
+		t.Fatalf("record error: %s %v", b, err)
+	}
+}

@@ -120,7 +120,7 @@ func TestGraphQL(t *testing.T) {
 			t.Errorf("%q: %+v, want a %s with deleteAll", c.doc, op, c.kind)
 		}
 	}
-	// The reviewer's block-string document: the escaped \""" keeps the string open, so
+	// A block-string document: the escaped \""" keeps the string open, so
 	// deleteProject is a field of M, inside no string.
 	if op := OpOf(`mutation M { safe(a: """ \""" ) } query Q { x(b: """ ) deleteProject y(c: """ ) } # """) }`, "M", nil); op == nil ||
 		op.Kind != "mutation" || !slices.Contains(op.Fields, "deleteProject") {

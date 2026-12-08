@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/optin"
-	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -46,8 +45,9 @@ type TextModel interface {
 	Name() string  // the provider
 	Model() string // its model
 	// Complete answers user under the system prompt, in at most maxTokens tokens, with the
-	// call's tokens; an error is a call that failed or an answer that couldn't be read. Errors
-	// never carry the key.
+	// call's tokens; an error is a call that failed, an answer that couldn't be read, or a
+	// *NoAnswerError (the provider answered with no text, its tokens still given). Errors never
+	// carry the key.
 	Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error)
 	// CheckAuth is JudgeProvider.CheckAuth.
 	CheckAuth() error
@@ -271,6 +271,15 @@ func (k Key) Check() error {
 	return nil
 }
 
+// NoAnswerError is a call the provider answered with no text: its output limit reached while it
+// reasoned, a stop with no answer (a safety filter, a recitation), a blocked prompt. It's about
+// this prompt, not the provider, which another call can reach: callers tell it from a call that
+// failed (errors.As).
+type NoAnswerError struct{ Why string }
+
+// Error is why there's no answer.
+func (e *NoAnswerError) Error() string { return e.Why }
+
 // KeyNotSetError is a provider's key reference with no value: an unset variable.
 type KeyNotSetError struct{ Ref string }
 
@@ -295,7 +304,7 @@ func resolveKey(c Config, p *Provider) Key {
 		// A variable name, read as the judge always has (and without a resolver's checks, so a
 		// test's odd variable name still works).
 		k.value = os.Getenv(ref)
-		if k.value == "" && (secrets.Check(ref) != nil || redact.KeyShapedRE.MatchString(ref)) {
+		if k.value == "" && secrets.Shown(ref) != ref {
 			// Not a variable's name: most often the key itself, given where its name belongs. It's
 			// never named, in an error, a verdict's reason or the CLI's message.
 			k.ref = ""

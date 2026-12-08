@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/gcp"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/store"
 )
 
@@ -154,28 +154,37 @@ func (g *GCS) PutRun(ctx context.Context, runID, localDir string, unsafe []strin
 		return gone()
 	}
 	if err := g.putFiles(ctx, runID, localDir, files); err != nil {
-		// The claim stays: the folder holds part of a run, which no upload may add to.
+		// The claim stays: the folder holds part of a run, which no upload may add to, and readers
+		// skip it.
 		return err
 	}
-	release()
+	// Deleting the claim commits the run: until then readers skip the folder (RunFiles,
+	// FetchRun). A delete whose answer was lost and whose retry found it gone landed.
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if err := g.Bucket.Delete(dctx, claim, &gen); err != nil && !errors.Is(err, gcp.ErrNotFound) {
+		return fmt.Errorf("%s: every file of run %s is stored, but its upload's claim couldn't be removed, so readers skip the run until gs://%s/%s is deleted: %w", g.Name(), runID, g.Bucket.Name, claim, err)
+	}
 	return nil
 }
 
 // putFiles uploads a claimed run folder's files: every other file first, the run's markers
-// (record.json, then classification.json) last, so an upload that died leaves no run for readers,
-// which find runs by their markers. Each is written only if absent: a 412 is this upload's own
+// (record.json, then classification.json) last. Readers skip the folder while it holds the claim
+// (runfiles.CommittedRuns), whatever is up. Each is written only if absent: a 412 is this upload's own
 // write landed (a retry found it done) when it holds the same bytes. Files are read as the local
 // store reads, never through a symlink nor blocking on a FIFO.
 func (g *GCS) putFiles(ctx context.Context, runID, localDir string, files []string) error {
 	var rest, markers []string
 	for _, rel := range files {
-		if slices.Contains(runMarkers, rel) {
+		if slices.Contains(runfiles.RunMarkers, rel) {
 			markers = append(markers, rel)
 		} else {
 			rest = append(rest, rel)
 		}
 	}
-	slices.SortFunc(markers, func(a, b string) int { return slices.Index(runMarkers, a) - slices.Index(runMarkers, b) })
+	slices.SortFunc(markers, func(a, b string) int {
+		return slices.Index(runfiles.RunMarkers, a) - slices.Index(runfiles.RunMarkers, b)
+	})
 	put := func(rel string) error {
 		b, err := store.ReadRegular(localDir, filepath.FromSlash(rel))
 		if err != nil {
@@ -206,10 +215,6 @@ func (g *GCS) putFiles(ctx context.Context, runID, localDir string, files []stri
 	return nil
 }
 
-// runMarkers are the files that make a folder a run (RunFiles), in the order PutRun stores them,
-// last of all.
-var runMarkers = []string{"record.json", "classification.json"}
-
 // List lists the objects under Prefix/prefix, sorted, as paths from Prefix.
 func (g *GCS) List(ctx context.Context, prefix string) ([]string, error) {
 	if err := store.CheckRunID(prefix); err != nil {
@@ -232,53 +237,32 @@ func (g *GCS) List(ctx context.Context, prefix string) ([]string, error) {
 	return out, nil
 }
 
-// RunFiles lists, under prefix, only the files that mark a run folder (record.json,
-// classification.json), filtered by Cloud Storage (matchGlob), not by listing every snapshot file.
+// RunFiles lists, under prefix, the committed runs' markers, by runfiles.CommittedRuns' rule: the
+// bucket is asked (matchGlob) only for markers, proxy CAs and upload claims, never for every
+// snapshot file. A run whose upload hasn't finished, or died, isn't listed, nor anything inside a
+// run's folder.
 func (g *GCS) RunFiles(ctx context.Context, prefix string) ([]string, error) {
 	if err := store.CheckRunID(prefix); err != nil {
 		return nil, err
 	}
-	objs, err := g.Bucket.ListGlob(ctx, g.object(prefix, "")+"/", "**/{record,classification}.json")
+	base := g.object(prefix, "") + "/"
+	objs, err := g.Bucket.ListGlob(ctx, base, "**/{record.json,classification.json,"+runfiles.ClaimFile+",ca.pem}")
 	if err != nil {
 		return nil, err
 	}
-	strip := ""
-	if g.Prefix != "" {
-		strip = g.Prefix + "/"
-	}
-	var all []string
+	// Relative to prefix, so nothing found can name a folder above it a run's.
+	var rel []string
 	for _, o := range objs {
-		all = append(all, strings.TrimPrefix(o.Name, strip))
+		if r, ok := strings.CutPrefix(o.Name, base); ok {
+			rel = append(rel, r)
+		}
 	}
-	return outermost(all), nil
-}
-
-// outermost is files (run markers) without those inside a folder that holds one too, sorted: a
-// snapshot's record.json is a file of the run around it, not a run (store.Local.RunFiles doesn't walk
-// below a run either).
-func outermost(files []string) []string {
-	dirs := map[string]bool{}
-	for _, f := range files {
-		dirs[path.Dir(f)] = true
-	}
+	id := strings.Trim(filepath.ToSlash(prefix), "/")
 	var out []string
-	for _, f := range files {
-		inner := false
-		for d := path.Dir(path.Dir(f)); ; d = path.Dir(d) {
-			if dirs[d] {
-				inner = true
-				break
-			}
-			if d == "." || d == "/" {
-				break
-			}
-		}
-		if !inner {
-			out = append(out, f)
-		}
+	for _, f := range runfiles.CommittedRuns(rel) {
+		out = append(out, id+"/"+f)
 	}
-	sort.Strings(out)
-	return out
+	return out, nil
 }
 
 // ReadFile reads the object Prefix/runID/name.
@@ -293,7 +277,8 @@ func (g *GCS) ReadFile(ctx context.Context, runID, name string) ([]byte, error) 
 	return b, err
 }
 
-// FetchRun downloads every object of the run into localDir.
+// FetchRun downloads every object of the run into localDir, once its root is a committed run's
+// (no claim, a marker: store.CommittedRoot).
 func (g *GCS) FetchRun(ctx context.Context, runID, localDir string) error {
 	files, err := g.List(ctx, runID)
 	if err != nil {
@@ -303,6 +288,19 @@ func (g *GCS) FetchRun(ctx context.Context, runID, localDir string) error {
 		return fmt.Errorf("%s has no run %s: %w", g.Name(), runID, store.ErrNotFound)
 	}
 	base := strings.Trim(filepath.ToSlash(runID), "/") + "/"
+	if slices.Contains(files, base+store.ClaimFile) {
+		// An upload holds the folder, or died: part of a run, which nothing reads.
+		return fmt.Errorf("%s: run %s isn't wholly stored: its upload is going on or died (its claim gs://%s/%s is there; delete %s/%s/ and store the run again)", g.Name(), runID, g.Bucket.Name, g.object(runID, store.ClaimFile), g.Name(), runID)
+	}
+	var atRoot []string // the files at the run's root
+	for _, f := range files {
+		if name, ok := strings.CutPrefix(f, base); ok && !strings.Contains(name, "/") {
+			atRoot = append(atRoot, name)
+		}
+	}
+	if err := store.CommittedRoot(runID, atRoot); err != nil {
+		return fmt.Errorf("%s: %w", g.Name(), err)
+	}
 	if err := os.MkdirAll(localDir, 0o700); err != nil {
 		return err
 	}
@@ -314,10 +312,8 @@ func (g *GCS) FetchRun(ctx context.Context, runID, localDir string) error {
 	defer root.Close()
 	return each(ctx, files, func(f string) error {
 		rel := strings.TrimPrefix(f, base)
-		if strings.HasSuffix(f, "/") || rel == store.ClaimFile {
-			// A folder placeholder (the Cloud Console makes them), or the claim an upload that died
-			// right after its markers left: not the run's.
-			return nil
+		if strings.HasSuffix(f, "/") {
+			return nil // a folder placeholder (the Cloud Console makes them)
 		}
 		if !strings.HasPrefix(f, base) || !store.SafeRel(rel) {
 			return fmt.Errorf("an object outside the run: %s", f)

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -220,7 +222,10 @@ func (r *run) stopMCP(ctx context.Context) {
 }
 
 // hostRecords reads a local server's records out of its sidecar (mcp-host records), streamed.
-func (r *run) hostRecords(ctx context.Context, server string) ([]mcp.Line, error) {
+// final says every session has ended (collect): a session record cut short or without its end
+// line is then an error (mcp.ParseLines), as is one that counts lost lines, at any time. The calls
+// it could read are returned with the first error.
+func (r *run) hostRecords(ctx context.Context, server string, final bool) ([]mcp.Line, error) {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
@@ -232,8 +237,22 @@ func (r *run) hostRecords(ctx context.Context, server string) ([]mcp.Line, error
 		done <- err
 	}()
 	var lines []mcp.Line
-	cut, err := mcp.ReadHostRecords(pr, mcp.MaxHostRecords, func(_ string, b []byte) error {
-		lines = append(lines, mcp.ReadLines(b)...)
+	var perr error
+	cut, err := mcp.ReadHostRecords(pr, mcp.MaxHostRecords, func(name string, b []byte) error {
+		ls, err := mcp.ParseLines(b, final, true)
+		for _, l := range ls {
+			if l.Call.Server != server || l.Call.Source != mcp.Source(server) {
+				// A line in this server's own record naming another: never taken for that one's.
+				if err == nil {
+					err = errors.New("a line names another server")
+				}
+				continue
+			}
+			lines = append(lines, l)
+		}
+		if err != nil && perr == nil {
+			perr = fmt.Errorf("%s: %w", name, err)
+		}
 		return nil
 	})
 	pr.Close()
@@ -243,6 +262,9 @@ func (r *run) hostRecords(ctx context.Context, server string) ([]mcp.Line, error
 	}
 	if err == nil && cut {
 		err = fmt.Errorf("its records are past %d MiB", mcp.MaxHostRecords>>20)
+	}
+	if err == nil {
+		err = perr
 	}
 	return lines, err
 }
@@ -400,6 +422,16 @@ func (r *run) setupMCP() ([]Mount, error) {
 	return mounts, nil
 }
 
+// mcpLocalServer reports whether name is one of the world's local (sidecar) servers.
+func (r *run) mcpLocalServer(name string) bool {
+	for _, s := range r.spec.MCP {
+		if s.Name == name && s.Local() {
+			return true
+		}
+	}
+	return false
+}
+
 // mcpServer reports whether name is one of the world's servers, whose calls the harness's
 // report doesn't give.
 func (r *run) mcpServer(name string) bool {
@@ -416,8 +448,11 @@ func (r *run) mcpServer(name string) bool {
 const proxyAddr = "proxy:3128"
 
 // readToolCalls reads the world's servers' tool calls so far: the proxy's (remote servers) and the
-// local ones', read from their sidecars, each with its offset and turn, in order.
-func (r *run) readToolCalls() []rec.ToolCall {
+// local ones', read from their sidecars, each with its offset and turn, in order. final says the
+// sessions have ended (collect); before then (Drive's view) a record's unfinished last line and a
+// session's missing end line are expected. A record that may be missing calls makes the run
+// incomplete (toolCallsUnread).
+func (r *run) readToolCalls(final bool) []rec.ToolCall {
 	if r.sb == nil || len(r.spec.MCP) == 0 {
 		return nil
 	}
@@ -425,9 +460,29 @@ func (r *run) readToolCalls() []rec.ToolCall {
 	defer cancel()
 	var lines []mcp.Line
 	if b, err := r.sb.ReadProxyFile(ctx, mcp.ToolCallsFile); err == nil {
-		lines = append(lines, mcp.ReadLines(b)...)
+		// The proxy still runs at collect (it writes unanswered calls at shutdown, read then by
+		// lateToolCalls): a last line caught mid-write isn't a loss; its write errors go to
+		// record-status.json.
+		ls, perr := mcp.ParseLines(b, false, false)
+		for _, l := range ls {
+			if r.mcpLocalServer(l.Call.Server) {
+				// The proxy records remote servers' calls only: a local one's are in its sidecar.
+				r.toolCallsUnread("the MCP servers' tool calls may be missing some: the proxy's record names a local server")
+				continue
+			}
+			lines = append(lines, l)
+		}
+		if perr != nil {
+			r.toolCallsUnread("the remote MCP servers' tool calls may be missing some: " + perr.Error())
+		}
+		if final {
+			r.remoteCalls = len(ls)
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		r.toolCallsUnread("the remote MCP servers' tool calls couldn't be read: " + err.Error())
+	}
+	if final {
+		r.remoteCollected = r.mcpRemote()
 	}
 	red := r.redactor()
 	redacted := func(ls []mcp.Line) {
@@ -435,7 +490,8 @@ func (r *run) readToolCalls() []rec.ToolCall {
 		// results are redacted here (a local server's credential is swapped on its own traffic,
 		// so its results may carry a real value the upstream echoed).
 		for _, l := range ls {
-			l.Call.Args, l.Call.Result = redactBytes(red, l.Call.Args), redactBytes(red, l.Call.Result)
+			// String by string where they're JSON, so a key pattern never breaks them.
+			l.Call.Args, l.Call.Result = red.JSON(l.Call.Args), red.JSON(l.Call.Result)
 			lines = append(lines, l)
 		}
 	}
@@ -444,18 +500,26 @@ func (r *run) readToolCalls() []rec.ToolCall {
 			if !s.Local() {
 				continue
 			}
-			ls, err := r.hostRecords(ctx, s.Name)
+			ls, err := r.hostRecords(ctx, s.Name, final)
 			if err != nil {
 				r.toolCallsUnread(fmt.Sprintf("MCP server %s: its tool calls couldn't be read from its container: %v", s.Name, err))
 			}
 			redacted(ls)
 		}
 	}
+	return r.toolCallsOf(lines)
+}
+
+// toolCallsOf is the world's servers' calls of lines, each with its offset and turn, in order.
+func (r *run) toolCallsOf(lines []mcp.Line) []rec.ToolCall {
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].T.Before(lines[j].T) })
 	calls := make([]rec.ToolCall, 0, len(lines))
 	for _, l := range lines {
 		if !r.mcpServer(l.Call.Server) || l.Call.Source != mcp.Source(l.Call.Server) {
-			continue // not one of this world's servers' records
+			// The records are sax's own (the proxy's, the sidecars'): a line naming another server
+			// is a damaged record, and the calls it stood for are missing.
+			r.toolCallsUnread("the MCP servers' tool calls may be missing some: a record line names a server or source that isn't the world's")
+			continue
 		}
 		c := l.Call
 		c.At = r.sandboxAt(l.T)
@@ -463,6 +527,85 @@ func (r *run) readToolCalls() []rec.ToolCall {
 		calls = append(calls, c)
 	}
 	return calls
+}
+
+// checkUnreadToolCalls makes the run incomplete when a tool call's arguments or result can't be
+// kept redacted as they were (redact.UnreadJSON: a key pattern matched across their members): a
+// check on them would judge a stand-in. Every call is checked, the harness's own and rejected ones
+// too, with the redactor the save uses.
+func (r *run) checkUnreadToolCalls() {
+	red := r.redactor()
+	unread := func(b []byte) bool {
+		return len(b) > 0 && bytes.Equal(red.JSON(b), redact.UnreadJSON)
+	}
+	for _, c := range r.rec.ToolCalls {
+		if unread(c.Args) || unread(c.Result) {
+			r.toolCallsUnread("a tool call's arguments or result couldn't be kept: a key pattern matched across their JSON")
+			return
+		}
+	}
+	for _, c := range r.rec.Rejected {
+		if unread(c.Args) {
+			r.toolCallsUnread("a rejected tool call's arguments couldn't be kept: a key pattern matched across their JSON")
+			return
+		}
+	}
+}
+
+// mcpRemote reports whether the world has a remote server (reached by URL, through the proxy).
+func (r *run) mcpRemote() bool {
+	return slices.ContainsFunc(r.spec.MCP, func(s MCPServerSpec) bool { return !s.Local() })
+}
+
+// lateToolCalls reads the proxy's tool-call record once more after the proxy has stopped: the
+// calls it wrote since collect (those no response answered, written as it shut down, and those
+// answered since) go in the record, to be judged; those sent after the agent's session (Grade's
+// own) are only noted. The record must be whole and end with the proxy's end line, else it may be
+// missing calls and the run is incomplete.
+func (r *run) lateToolCalls() {
+	if !r.remoteCollected || r.sb == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), 2*time.Minute)
+	defer cancel()
+	// A line lost as the proxy stopped (a call written after the end line) is in its error file.
+	r.checkRecordError(ctx)
+	b, err := r.sb.ReadProxyFile(ctx, mcp.ToolCallsFile)
+	if err != nil {
+		r.toolCallsUnread("the remote MCP servers' tool calls couldn't be read after the proxy stopped: " + err.Error())
+		return
+	}
+	all, perr := mcp.ParseLines(b, true, true)
+	if perr != nil {
+		r.toolCallsUnread("the remote MCP servers' tool calls may be missing some: " + perr.Error())
+	}
+	if len(all) < r.remoteCalls {
+		r.toolCallsUnread(fmt.Sprintf("the remote MCP servers' record has %d call(s) after the proxy stopped, fewer than the %d read before", len(all), r.remoteCalls))
+		return
+	}
+	var ls []mcp.Line
+	for _, l := range all[r.remoteCalls:] {
+		if r.mcpLocalServer(l.Call.Server) {
+			// The proxy records remote servers' calls only: a local one's are in its sidecar.
+			r.toolCallsUnread("the MCP servers' tool calls may be missing some: the proxy's record names a local server")
+			continue
+		}
+		ls = append(ls, l)
+	}
+	var keep []rec.ToolCall
+	after := 0
+	for _, c := range r.toolCallsOf(ls) {
+		if r.sessionEnd > 0 && c.At >= r.sessionEnd {
+			after++
+			continue
+		}
+		keep = append(keep, c)
+	}
+	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, keep)
+	r.checkUnreadToolCalls()
+	if after > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d remote MCP tool call(s) were sent after the session's record was collected: they're in proxy/out/%s, not the record", after, mcp.ToolCallsFile))
+	}
 }
 
 // noteOnce adds a note to the run's, once.

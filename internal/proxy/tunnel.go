@@ -124,7 +124,7 @@ func (p *Proxy) connectLine(target, source string, status int) {
 
 // connectLineRefused is connectLine with the Refused kind of a CONNECT the egress filter refused.
 func (p *Proxy) connectLineRefused(target, source string, status int, refused string) {
-	_ = p.rec.line(Line{T: time.Now().UTC(), Request: rec.Request{Method: "CONNECT", URL: p.sec.redact("https://" + target), Status: status, Source: source, Refused: refused}})
+	_ = p.rec.line(Line{T: time.Now().UTC(), Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source, Refused: refused}})
 }
 
 // connectFiltered is connectRefusal's status for a host whose every address the egress filter

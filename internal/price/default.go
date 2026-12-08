@@ -43,8 +43,8 @@ func Table(path string) (map[string]Price, error) {
 }
 
 // Load reads a price table: a JSON object from model name to {"input", "cached_input",
-// "output"}, each in US dollars per million tokens. A model without cached_input pays input for
-// cached tokens too.
+// "cache_write", "output"}, each in US dollars per million tokens. A model without cached_input
+// pays input for cached tokens too, and one without cache_write pays input for cache writes (as does a cache_write of 0).
 func Load(path string) (map[string]Price, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -57,6 +57,7 @@ func parse(b []byte, what string) (map[string]Price, error) {
 	var raw map[string]struct {
 		Input       *float64 `json:"input"`
 		CachedInput *float64 `json:"cached_input"`
+		CacheWrite  *float64 `json:"cache_write"`
 		Output      *float64 `json:"output"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -69,11 +70,14 @@ func parse(b []byte, what string) (map[string]Price, error) {
 		if p.Input == nil || p.Output == nil {
 			return nil, fmt.Errorf("%s: model %s needs input and output", what, m)
 		}
-		pr := Price{Input: *p.Input, Output: *p.Output, CachedInput: *p.Input}
+		pr := Price{Input: *p.Input, Output: *p.Output, CachedInput: *p.Input, CacheWrite: *p.Input}
 		if p.CachedInput != nil {
 			pr.CachedInput = *p.CachedInput
 		}
-		if pr.Input < 0 || pr.CachedInput < 0 || pr.Output < 0 {
+		if p.CacheWrite != nil {
+			pr.CacheWrite = *p.CacheWrite
+		}
+		if pr.Input < 0 || pr.CachedInput < 0 || pr.CacheWrite < 0 || pr.Output < 0 {
 			return nil, fmt.Errorf("%s: model %s has a negative price", what, m)
 		}
 		out[m] = pr
