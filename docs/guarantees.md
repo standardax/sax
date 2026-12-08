@@ -719,7 +719,7 @@ could make run its code could leak data in lookups: services get no code executi
 role without superuser, since `COPY … FROM PROGRAM` needs it), and a browser and a simulated person, which run the
 agent's code, are refused (`TestSandboxCapabilityRefusals`). A local MCP server is refused too: Modal claims neither
 isolated sidecars nor the agent's address, so its container couldn't be kept out of the agent's sight, nor its
-traffic told from the agent's by address (`TestSandboxCapabilityRefusals`, `TestMCPLocalServerRefused`). Main's outbound policy could be changed through Modal's
+traffic told from the agent's by address, and Modal's backend refuses such a sidecar before it calls Modal (`TestSandboxCapabilityRefusals`, `TestMCPLocalServerRefused`, `TestLocalMCPSidecarRefusedBeforeModal`). Main's outbound policy could be changed through Modal's
 API, with the host's token, never from inside the sandbox. The proxy's config passes through Modal's API (the
 sidecar's create request) to reach its environment. Each exec's environment (placeholders, a `Signing` credential's
 real value, `SAX_CHECKS`) passes through Modal's exec API and is on the privilege-drop wrapper's command line

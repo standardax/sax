@@ -107,6 +107,53 @@ func TestReleaseWorkflow(t *testing.T) {
 	if strings.Index(wf, "scan-${{ matrix.image }}") > strings.Index(wf, "docker push") {
 		t.Error("the workflow pushes before it scans")
 	}
+	// A version is published once: each job asks the registry first, a build job builds, scans,
+	// pushes and hands on its digest only when the version is absent, and the manifest job checks a
+	// published version (tools/imageindex) rather than writing it, and makes a new one from the
+	// pushed digests, never from the per-platform tags.
+	build := wf[strings.Index(wf, "\n  build:\n"):strings.Index(wf, "\n  manifest:\n")]
+	manifest := wf[strings.Index(wf, "\n  manifest:\n"):]
+	gate := "if: steps.published.outputs.published == 'false'"
+	for _, job := range []struct{ name, text string }{{"build", build}, {"manifest", manifest}} {
+		check := strings.Index(job.text, "id: published")
+		if check < 0 || strings.Count(job.text, "imagetools inspect --raw \"$ref\"") == 0 {
+			t.Errorf("the %s job doesn't ask the registry whether the version is published", job.name)
+		}
+		for _, step := range []string{"make -C images scan-", "docker push", "actions/upload-artifact", "actions/download-artifact", "imagetools create"} {
+			i := strings.Index(job.text, step)
+			if i < 0 {
+				continue
+			}
+			stepStart := strings.LastIndex(job.text[:i], "\n      - ")
+			stepEnd := len(job.text)
+			if n := strings.Index(job.text[i:], "\n      - "); n >= 0 {
+				stepEnd = i + n
+			}
+			if i < check || !strings.Contains(job.text[stepStart:stepEnd], gate) {
+				t.Errorf("the %s job's %q isn't after the published check and gated on it", job.name, step)
+			}
+		}
+	}
+	if !strings.Contains(build, "if-no-files-found: error") || strings.Count(manifest, "name: digest-${{ matrix.image }}-") != 2 {
+		t.Error("each platform's digest isn't handed from build to manifest by a named artifact that must exist")
+	}
+	create := manifest[strings.Index(manifest, "imagetools create"):]
+	create = create[:strings.Index(create, "\"${sources[@]}\"")]
+	if strings.Contains(create, "-amd64") || strings.Contains(create, "-arm64") || !strings.Contains(manifest, `sources+=("$repo@$pushed")`) ||
+		!strings.Contains(manifest, `[[ "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]]`) {
+		t.Error("the version's tag isn't made from the pushed digests alone")
+	}
+	if !strings.Contains(manifest, "go run ./tools/imageindex verify -source \"$SOURCE\" < index.json") ||
+		!strings.Contains(manifest, "go run ./tools/imageindex verify -source \"$SOURCE\" -revision \"$GITHUB_SHA\" -version \"$GITHUB_REF_NAME\" -want \"$want\" < index.json") {
+		t.Error("a published version isn't checked before reuse, or a new one after it's made")
+	}
+	if !regexp.MustCompile(`(?m)^concurrency:\n  # .*\n  group: release-images\n  cancel-in-progress: false$`).MatchString(wf) {
+		t.Error("releases don't run one at a time (one concurrency group, whatever the tag)")
+	}
+	// No token is on disk while an image builds: the check logs out before the build.
+	if i, j := strings.Index(build, "docker logout ghcr.io"), strings.Index(build, "make -C images scan-"); i < 0 || i > j {
+		t.Error("the build job is logged in while it builds")
+	}
 }
 
 // agy's tarball is pinned in the Makefile, per platform, by URL and SHA-512 for the version the

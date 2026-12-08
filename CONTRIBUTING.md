@@ -96,7 +96,13 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed:
    It runs `ci.yml` on the tag's commit first and builds nothing unless that passes; then it builds, scans
    (`images/secretscan`) and pushes every image in `PUSH_IMAGES` for linux/amd64 and linux/arm64 to
    `ghcr.io/standardax`. The images' tags are the Makefile's, which moved with their inputs (above), never the
-   release's. A new package is made public once, by a person, in the organization's settings.
+   release's, and each is published once: a tag already in the registry is checked (`tools/imageindex`: both
+   platforms, annotated with this repository as its source, which anyone with write access to the package could
+   also write: a shape check, not a signature) and reused, never rebuilt, and a new one is made from the
+   digests this run pushed. So an image whose inputs changed needs its tag moved, or the release keeps the old build.
+   Releases run one at a time; GitHub keeps one waiting, so start a third only once the first has finished. A tag
+   pushed without the annotations (by hand, or before this check) fails the check: move its tag. A new package is
+   made public once, by a person, in the organization's settings.
 3. Fixes go to the latest release only ([SECURITY.md](.github/SECURITY.md)).
 
 ## Issues and pull requests

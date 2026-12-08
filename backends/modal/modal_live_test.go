@@ -14,6 +14,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +28,7 @@ import (
 
 	modal "github.com/modal-labs/modal-client/go"
 	"github.com/standardax/sax/internal/inbox"
+	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/sandbox/sandboxtest"
@@ -386,18 +388,32 @@ func TestModalSandbox(t *testing.T) {
 		}
 	})
 
-	// A client that starts its servers with a reduced environment (Codex) leaves out the proxy
-	// variables: the tap restores them, and Modal's first process is root's, so they come from an
-	// ancestor's environment.
-	t.Run("the MCP tap restores the proxy variables", func(t *testing.T) {
+	// A local MCP server never runs in the agent's container: the relay there only carries a session
+	// to the server's own sidecar at the address its configuration gives (on Modal, which can't
+	// isolate that sidecar, a run with a local server is refused before it starts). Started by a
+	// client with a reduced environment (Codex starts its servers so), it refuses a server with no
+	// sidecar address, and one whose sidecar doesn't answer, and runs nothing itself.
+	t.Run("the MCP relay runs no server in the agent's container", func(t *testing.T) {
 		dir := t.TempDir()
-		os.WriteFile(filepath.Join(dir, "relay.json"), []byte(`{"servers": {"probe": {"proxy_user": "mcp-probe", "proxy_password": "pw"}}}`), 0o644)
-		if err := in.CopyIn(ctx, filepath.Join(dir, "relay.json"), "/etc/mcp-relay/relay.json"); err != nil {
+		cfg, err := json.Marshal(mcp.TapConfig{Servers: map[string]mcp.TapServer{"noaddr": {}, "gone": {Addr: "127.0.0.1:1"}}})
+		if err != nil {
 			t.Fatal(err)
 		}
-		got := sh("mkdir -p /tmp/relay && env -i PATH=/usr/bin:/bin " + sandbox.MCPTapPath + " --server probe --out /tmp/relay -- sh -c 'echo \"$HTTPS_PROXY $NODE_USE_ENV_PROXY\"' </dev/null")
-		if got != "http://mcp-probe:pw@proxy:3128 1" {
-			t.Errorf("the server's proxy variables: %q", got)
+		if err := os.WriteFile(filepath.Join(dir, "relay.json"), cfg, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := in.CopyIn(ctx, filepath.Join(dir, "relay.json"), mcp.TapConfigPath); err != nil {
+			t.Fatal(err)
+		}
+		for server, want := range map[string]string{"noaddr": `no MCP server "noaddr"`, "gone": "connecting to the server gone"} {
+			ran := "/tmp/ran-" + server
+			res := run(sandbox.ExecOptions{}, "env", "-i", "PATH=/usr/bin:/bin", sandbox.MCPTapPath, "--server", server, "--", "sh", "-c", "touch "+ran)
+			if res.ExitCode != 1 || !strings.Contains(string(res.Stderr), want) {
+				t.Errorf("%s: exit %d, stderr %q; want 1 and %q", server, res.ExitCode, res.Stderr, want)
+			}
+			if got := sh("test -e " + ran + " && echo ran || echo none"); got != "none" {
+				t.Errorf("%s: the server's command ran in the agent's container", server)
+			}
 		}
 	})
 

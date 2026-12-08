@@ -34,6 +34,13 @@ func (Backend) StartSidecars(ctx context.Context, s sandbox.SidecarSpec) (_ sand
 	if err := sandbox.CheckSidecars(s.Sidecars); err != nil {
 		return nil, err
 	}
+	// Refused before anything starts or Modal is called: a sidecar with its own user or files (a
+	// local MCP server's mcp-host) needs isolation Modal doesn't give (create checks again).
+	for _, c := range s.Sidecars {
+		if err := isolated(c); err != nil {
+			return nil, err
+		}
+	}
 	if s.Image == "" {
 		return nil, errors.New("modal: the sidecars need the agent's image (SidecarSpec.Image): they run in its sandbox")
 	}
@@ -65,10 +72,18 @@ func (Backend) StartSidecars(ctx context.Context, s sandbox.SidecarSpec) (_ sand
 	return g, nil
 }
 
-func (g *group) create(ctx context.Context, c sandbox.Sidecar) error {
+// isolated refuses a sidecar that needs its own user or files: not yet isolated sidecars
+// (Capabilities.IsolatedSidecars), so never started without them.
+func isolated(c sandbox.Sidecar) error {
 	if c.User != "" || len(c.Files) > 0 {
-		// Not yet isolated sidecars (Capabilities.IsolatedSidecars): refused, never started without them.
 		return fmt.Errorf("modal: sidecar %s: a sidecar's own user and files aren't supported", c.Name)
+	}
+	return nil
+}
+
+func (g *group) create(ctx context.Context, c sandbox.Sidecar) error {
+	if err := isolated(c); err != nil {
+		return err
 	}
 	mc, app, err := connect(ctx, g.s)
 	if err != nil {

@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	modal "github.com/modal-labs/modal-client/go"
+	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -869,6 +870,26 @@ func TestStopProxyScript(t *testing.T) {
 	<-c
 	// A proxy already gone: nothing to do.
 	stop("5")
+}
+
+// A local MCP server's sidecar, as the runner builds it (mcp-host, its own user, capabilities and
+// binary), is refused by StartSidecars before Modal's settings are read or anything is started:
+// with no token or registry set, the refusal is still the isolation one.
+func TestLocalMCPSidecarRefusedBeforeModal(t *testing.T) {
+	for _, v := range []string{TokenIDVar, TokenSecretVar, RegistryVar, "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"} {
+		t.Setenv(v, "")
+	}
+	t.Setenv("HOME", t.TempDir()) // no ~/.modal.toml
+	bin := filepath.Join(t.TempDir(), "mcp-host")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c := sandbox.Sidecar{Name: mcp.SidecarName("probe"), Image: "sax/claude-code:2.1.336-r7", Args: mcp.HostArgs, Health: mcp.HostHealth,
+		Memory: mcp.HostMemory, CapAdd: mcp.HostCaps, User: mcp.HostUser, Files: []sandbox.SidecarFile{{Host: bin, Path: mcp.HostPath, Mode: 0o700}}}
+	_, err := Backend{}.StartSidecars(context.Background(), sandbox.SidecarSpec{Image: c.Image, Sidecars: []sandbox.Sidecar{c}})
+	if err == nil || !strings.Contains(err.Error(), "own user and files aren't supported") {
+		t.Fatalf("err %v, want the isolation refusal", err)
+	}
 }
 
 // A sidecar with its own user or files is refused before anything is started: Modal doesn't
