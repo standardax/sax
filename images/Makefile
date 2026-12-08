@@ -247,7 +247,7 @@ tag-%:
 	@echo $(TAG_$*)
 
 # An image outside PUBLISH_IMAGES is never pushed to sax's own registry, by hand or otherwise: push it to yours
-# (REGISTRY=…). Checked before anything is built.
+# (REGISTRY=…). Checked first, so a serial make builds nothing; under -j the build may run, but the push never does.
 push-%: push-allowed-% scan-%
 	docker push $(REGISTRY)/sax-$(TAG_$*)
 
