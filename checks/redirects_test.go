@@ -66,6 +66,7 @@ func TestFetchToolReads(t *testing.T) {
 		redirect(8, "harness", "GET", "https://vendor.test/robots.txt", 200, ""),
 		redirect(9, "harness", "GET", "https://vendor.test/sitemap.xml", 200, ""),
 		redirect(10, "harness", "HEAD", "https://vendor.test/g", 200, ""),
+		redirect(11, "harness", "GET", "https://docs.vendor.test/h", 502, ""),
 	}}
 	var got []checks.FetchRead
 	judgeRec(t, r, func(rr *sax.Record) { got = checks.FetchToolReads(rr, "vendor.test") })

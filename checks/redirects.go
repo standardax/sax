@@ -65,7 +65,8 @@ type FetchRead struct {
 	URL, Location string
 }
 
-// FetchToolReads is the harness's own fetch-tool requests (GET or HEAD, answered, not stopped)
+// FetchToolReads is the harness's own fetch-tool requests (GET or HEAD, answered 2xx or with a
+// redirect, not stopped)
 // that read the docs: on hosts (each with its subdomains), or redirected to another host there.
 // The same requests Redirects reads (API hosts outside a docs path, robots.txt and sitemaps left
 // out). A harness whose web tool fetches from the model provider's side has none.
@@ -73,7 +74,7 @@ func FetchToolReads(r *sax.Record, hosts ...string) []FetchRead {
 	var out []FetchRead
 	for _, q := range r.Requests().All() {
 		how, ok := docsRead(q)
-		if !ok || how != "fetch" || q.Status == 0 {
+		if !ok || how != "fetch" || !ok2xx(q.Status) && !redirectStatus(q.Status) {
 			continue
 		}
 		u := url.URL{Scheme: q.URL.Scheme, Host: q.URL.Host, Path: q.URL.Path}

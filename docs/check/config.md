@@ -104,7 +104,8 @@ task whose right outcome isn't a success, `expect` says what is:
 - A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
 - Checking a delete needs no `expect`: a GET answered 404 or 410 on the exact URL the agent's own DELETE removed
   (served, nothing served there since) confirms it and decides nothing by default; it never resolves another call's
-  failure on that endpoint. An `expect` that names statuses for that GET (`endpoints`, or `status`) decides instead.
+  failure on that endpoint. A task whose GET must succeed after a delete names its statuses in `expect`
+  (`endpoints`, or `status`), which then decide.
 
 ### Accountless tasks (opt-in)
 

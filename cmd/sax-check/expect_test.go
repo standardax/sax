@@ -183,6 +183,10 @@ func TestAPICallsAfterDelete(t *testing.T) {
 			f.Request("DELETE", job, 204, "")
 			f.Request("GET", job, 404, "")
 		}, false},
+		{"no delete: another endpoint's success resolves nothing", nil, func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/usage", 500, "")
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs", 200, "")
+		}, false},
 		{"an idempotent delete after another ID's 404", nil, func(f *sax.Fake) {
 			f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_8b4d0e32", 404, "")
 			f.Request("DELETE", job, 204, "")

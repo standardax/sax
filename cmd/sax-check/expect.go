@@ -166,14 +166,14 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 	}
 	a := &APICalls{}
 	calls := checks.LastCalls(r, p.apiURL)
-	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing.
-	neutral := map[string]checks.Call{}
-	for _, c := range checks.LastCallsConfirmingDeletes(r, p.apiURL) {
-		neutral[c.Endpoint()+" "+strings.ToLower(c.Host)] = c
-	}
-	for i, c := range calls {
-		if n, ok := neutral[c.Endpoint()+" "+strings.ToLower(c.Host)]; ok && p.expect.statuses(c.Method, c.Path) == nil {
-			calls[i] = n
+	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing. Both
+	// readings list the same endpoints in the same order.
+	if neutral := checks.LastCallsConfirmingDeletes(r, p.apiURL); len(neutral) == len(calls) {
+		for i, c := range calls {
+			n := neutral[i]
+			if n.Endpoint() == c.Endpoint() && n.Host == c.Host && p.expect.statuses(c.Method, c.Path) == nil {
+				calls[i] = n
+			}
 		}
 	}
 	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
