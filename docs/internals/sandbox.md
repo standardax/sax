@@ -88,7 +88,7 @@ interface. `CopyOut` reads `docker cp <agent>:<path> -` and extracts it through 
 name or symlink in it leads elsewhere (what's at an entry's path is replaced): regular files (their owner can read and
 write the copy), directories and symlinks, a hard link as a copy, anything else (a FIFO, a socket, a device) skipped
 and counted (`CopySkipped`; the run's notes say how many each snapshot left out, as offline Exec's note does for its
-copies of the snapshots); copying the tar in leaves out the same kinds. `CopyOutOmitting` is `CopyOut` with entries
+copies of the snapshots); copying the tar in leaves out the same kinds. A copy into a destination that wasn't there whose stream is cut short (the tar ends early, or `docker cp` names a broken connection: a remote or forwarded socket under load) is removed whole and copied again from the start, up to three tries with a backoff; a stall, a copy too big or a missing path isn't tried again, nor a copy into a destination that was already there. `CopyOutOmitting` is `CopyOut` with entries
 left out of the extraction: the runner's snapshots pass it the dependency and cache folders
 ([worlds](../author/worlds.md#what-the-snapshots-leave-out)), which are read from the stream but never written; the
 runner still removes what a copy wrote anyway, and a `target` beside a `Cargo.toml` (`runner.pruneDependencies`). `StopProxy` stops the proxy's container gracefully (`docker stop -t`), its volume kept for

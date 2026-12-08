@@ -622,7 +622,10 @@ flows are tested against that server alone, never a real provider's sign-in or c
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
   and 1,048,576 entries (`sandbox.ExtractMaxBytes`, `ExtractMaxEntries`), stops the copy past them instead of reading
   it to its end, and abandons one that stalls; a snapshot that fails makes the run incomplete (`TestExtractBudget`,
-  `TestSnapshotTooBigIsIncomplete`).
+  `TestSnapshotTooBigIsIncomplete`). A copy into a destination that wasn't there whose stream is cut short is removed whole
+  and copied again from the start, at most three tries, never joining a cut copy to the next nor leaving the last; a stall, a copy past
+  the bounds, folded names, a missing path or container, or a done context isn't tried again
+  (`TestCopyOutRetriesACutStream`, `TestCopyOutGivesUpAfterTries`, `TestCopyOutNoRetry`).
 - What the agent wrote is read confined: a symlink it planted that leads out of a snapshot reads as missing, a FIFO
   or a huge file can't hang the runner, and removals never follow a symlink (`TestReadInRootRefusesWhatTheAgentPlants`,
   `TestSnapshotSymlinksReadAsMissing`, `TestRemoveInRootDoesntFollowSymlinks`, `TestDropHarnessStateRefusesSymlinks`,
