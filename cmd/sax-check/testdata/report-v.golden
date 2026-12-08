@@ -1,7 +1,7 @@
 sax check — Crawlkit (keyless) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 7 requests · sax REV
 
-40 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 7 not tested, 12 not configured, 0 not run
+46 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 7 not tested, 18 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -99,6 +99,18 @@ Connect
     id: offline_access
   MCP tools list without sign-in                probe   –  not configured (no mcp in vendor.json)
     id: listing_keyless
+  MCP 2026-07-28 results say resultType         probe   –  not configured (no mcp in vendor.json)
+    id: mcp-resulttype
+  MCP tools match the spec's tool shape         probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-schema
+  MCP tool names, descriptions and hints        probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-metadata
+  MCP tool list's size and order                probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-list
+  MCP tools for arbitrary code or requests      probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-catch-all
+  MCP descriptions free of steering wording     probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-injection
 
 Run
   First requests go to real endpoints           agents  ✅ 2/2               ✅ 2/2

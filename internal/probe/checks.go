@@ -131,6 +131,8 @@ type run struct {
 	// linked are the links an llms.txt lists on hosts that aren't the vendor's, read only for
 	// docs-redirects.
 	linked []*Response
+	// mcpPosts counts the MCP POSTs sent, against MCPMaxRequests.
+	mcpPosts int
 }
 
 // Run reads t's surfaces and runs every check. Its report's evidence is the requests this run

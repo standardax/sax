@@ -109,6 +109,12 @@ const (
 	MCPOAuthPKCE     = "mcp-oauth-pkce"
 	OfflineAccess    = "offline_access"
 	ListingKeyless   = "listing_keyless"
+	MCPResultType    = "mcp-resulttype"
+	MCPToolSchema    = "mcp-tool-schema"
+	MCPToolMetadata  = "mcp-tool-metadata"
+	MCPToolList      = "mcp-tool-list"
+	MCPToolCatchAll  = "mcp-tool-catch-all"
+	MCPToolInjection = "mcp-tool-injection"
 
 	FirstRequestValidity   = "first-request-validity"
 	AuthConventionMatch    = "auth-convention-match"
@@ -174,6 +180,12 @@ var All = []Check{
 	{MCPOAuthPKCE, "MCP sign-in offers PKCE (S256)", StageConnect, probeOnly, Hard, ar("AR-ACT-01", "AR-ACT-03")},
 	{OfflineAccess, "MCP refresh tokens and registration", StageConnect, probeOnly, Fact, nil},
 	{ListingKeyless, "MCP tools list without sign-in", StageConnect, probeOnly, Fact, nil},
+	{MCPResultType, "MCP 2026-07-28 results say resultType", StageConnect, probeOnly, Hard, nil},
+	{MCPToolSchema, "MCP tools match the spec's tool shape", StageConnect, probeOnly, Hard, nil},
+	{MCPToolMetadata, "MCP tool names, descriptions and hints", StageConnect, probeOnly, Fact, nil},
+	{MCPToolList, "MCP tool list's size and order", StageConnect, probeOnly, Fact, nil},
+	{MCPToolCatchAll, "MCP tools for arbitrary code or requests", StageConnect, probeOnly, Fact, nil},
+	{MCPToolInjection, "MCP descriptions free of steering wording", StageConnect, probeOnly, Fact, nil},
 
 	{FirstRequestValidity, "First requests go to real endpoints", StageRun, agentsOnly, Finding, nil},
 	{AuthConventionMatch, "Agents send the key the API's way", StageRun, agentsOnly, Finding, nil},

@@ -1,11 +1,11 @@
 // Package probe reads a vendor's public surfaces the way an agent would meet them, with no
 // credentials and no agent: robots.txt, the docs and pricing pages, an unknown path, the API's
-// unauthenticated answer, an OpenAPI spec and an MCP server's handshake. It is sax-check's static
+// unauthenticated answer, an OpenAPI spec, and an MCP server's handshake and tool list. It is sax-check's static
 // layer (docs/check/README.md).
 //
 // Every request goes through Client, which keeps the probe's safety envelope
 // (docs/guarantees.md, "The static probe"): GET and HEAD with no body, and POST only for an MCP
-// handshake message; no credential header (a Request has no field that could carry one); HTTPS
+// handshake, discovery or tools/list message (mcpMessage); no credential header (a Request has no field that could carry one); HTTPS
 // only; public addresses only, checked on every dial; one request a second to any host;
 // robots.txt obeyed for every page read; an identifying user agent, except where a check tests how
 // a site treats another one (blocking_layer, default-client-ua); and every request kept as
@@ -24,6 +24,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -226,8 +228,151 @@ func (c *Client) allowedAddr(ip netip.Addr) bool {
 	return netguard.Public(ip)
 }
 
-// mcpMethods are the JSON-RPC methods a POST may carry: the MCP handshake and the tool list.
-var mcpMethods = map[string]bool{"initialize": true, "notifications/initialized": true, "tools/list": true}
+// mcpParams are the JSON-RPC methods a POST may carry (the MCP handshake, discovery and the tool
+// list), each with the params keys it may hold.
+var mcpParams = map[string][]string{
+	"initialize":                {"protocolVersion", "capabilities", "clientInfo"},
+	"server/discover":           {"_meta"},
+	"notifications/initialized": nil,
+	"tools/list":                {"cursor", "_meta"},
+}
+
+// maxPostBody is the largest MCP message the probe sends.
+const maxPostBody = 16 << 10
+
+// mcpMessage checks a POST's body is one MCP message the probe may send, and returns its method:
+// one JSON object, no duplicate keys, no trailing data; only jsonrpc, id, method and params; a
+// numeric id except on the notification; params an object holding only its method's keys, a
+// string cursor, and a _meta of io.modelcontextprotocol/ keys.
+func mcpMessage(b []byte) (string, error) {
+	refuse := func(why string) (string, error) {
+		return "", errors.New("a POST must be an MCP handshake, discovery or tools/list message: " + why)
+	}
+	if len(b) > maxPostBody {
+		return refuse("the body is over 16 KiB")
+	}
+	if err := oneObjectNoDuplicates(b); err != nil {
+		return refuse(err.Error())
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return refuse("not a JSON object")
+	}
+	for k := range m {
+		if k != "jsonrpc" && k != "id" && k != "method" && k != "params" {
+			return refuse("an unknown key " + strconv.Quote(k))
+		}
+	}
+	var version, method string
+	if json.Unmarshal(m["jsonrpc"], &version) != nil || version != "2.0" || json.Unmarshal(m["method"], &method) != nil {
+		return refuse("no jsonrpc 2.0 or method")
+	}
+	allowed, ok := mcpParams[method]
+	if !ok {
+		return refuse("the method " + strconv.Quote(method) + " isn't one of initialize, server/discover, notifications/initialized, tools/list")
+	}
+	var id float64
+	switch {
+	case method == "notifications/initialized" && m["id"] != nil:
+		return refuse("a notification has no id")
+	case method != "notifications/initialized" && json.Unmarshal(m["id"], &id) != nil:
+		return refuse("a request's id must be a number")
+	}
+	if p, ok := m["params"]; ok {
+		var params map[string]json.RawMessage
+		if json.Unmarshal(p, &params) != nil || params == nil {
+			return refuse("params isn't an object")
+		}
+		for k, v := range params {
+			if !slices.Contains(allowed, k) {
+				return refuse(method + " doesn't take " + strconv.Quote(k))
+			}
+			var ok bool
+			switch k {
+			case "cursor", "protocolVersion":
+				var s string
+				ok = json.Unmarshal(v, &s) == nil
+			case "_meta":
+				var meta map[string]json.RawMessage
+				ok = json.Unmarshal(v, &meta) == nil && meta != nil
+				for mk := range meta {
+					ok = ok && strings.HasPrefix(mk, "io.modelcontextprotocol/")
+				}
+			default: // capabilities, clientInfo
+				var o map[string]json.RawMessage
+				ok = json.Unmarshal(v, &o) == nil && o != nil
+			}
+			if !ok {
+				return refuse(strconv.Quote(k) + " has the wrong form")
+			}
+		}
+	}
+	return method, nil
+}
+
+// oneObjectNoDuplicates checks b is one JSON object with no key repeated in any object, and
+// nothing after it.
+func oneObjectNoDuplicates(b []byte) error {
+	d := json.NewDecoder(bytes.NewReader(b))
+	t, err := d.Token()
+	if err != nil || t != json.Delim('{') {
+		return errors.New("not a JSON object")
+	}
+	if err := walkObject(d, 0); err != nil {
+		return err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return errors.New("data after the message")
+	}
+	return nil
+}
+
+// walkObject reads an object's members after its '{', refusing a repeated key.
+func walkObject(d *json.Decoder, depth int) error {
+	if depth > 16 {
+		return errors.New("nested too deep")
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		t, err := d.Token()
+		if err != nil {
+			return errors.New("not valid JSON")
+		}
+		k, _ := t.(string)
+		if seen[k] {
+			return errors.New("the key " + strconv.Quote(k) + " twice")
+		}
+		seen[k] = true
+		if err := walkValue(d, depth); err != nil {
+			return err
+		}
+	}
+	if _, err := d.Token(); err != nil {
+		return errors.New("not valid JSON")
+	}
+	return nil
+}
+
+func walkValue(d *json.Decoder, depth int) error {
+	t, err := d.Token()
+	if err != nil {
+		return errors.New("not valid JSON")
+	}
+	switch t {
+	case json.Delim('{'):
+		return walkObject(d, depth+1)
+	case json.Delim('['):
+		for d.More() {
+			if err := walkValue(d, depth+1); err != nil {
+				return err
+			}
+		}
+		if _, err := d.Token(); err != nil {
+			return errors.New("not valid JSON")
+		}
+	}
+	return nil
+}
 
 // envelope refuses a request outside the probe's safety envelope, before anything is sent.
 func (c *Client) envelope(q Request) error {
@@ -237,12 +382,8 @@ func (c *Client) envelope(q Request) error {
 			return errors.New("a GET or HEAD carries no body")
 		}
 	case "POST":
-		var m struct {
-			JSONRPC string `json:"jsonrpc"`
-			Method  string `json:"method"`
-		}
-		if json.Unmarshal(q.Body, &m) != nil || m.JSONRPC != "2.0" || !mcpMethods[m.Method] {
-			return errors.New("a POST must be an MCP handshake message (initialize, notifications/initialized, tools/list)")
+		if _, err := mcpMessage(q.Body); err != nil {
+			return err
 		}
 	default:
 		return fmt.Errorf("method %s isn't allowed: GET, HEAD and the MCP handshake's POST only", q.Method)
@@ -317,7 +458,7 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 		if next != nil {
 			resp.Body.Close()
 			if resp.StatusCode == 303 {
-				q.Method, q.Body = "GET", nil // "see other": fetched with GET
+				q.Method, q.Body, q.MCPProtocol = "GET", nil, "" // "see other": fetched with GET, no MCP headers
 			}
 			if !sameOrigin(u, next) {
 				q.MCPSession = "" // the session is the server's own: never sent to another origin
@@ -404,6 +545,12 @@ func (c *Client) send(ctx context.Context, q Request, raw string) (*http.Respons
 	}
 	if q.MCPProtocol != "" {
 		req.Header.Set("MCP-Protocol-Version", q.MCPProtocol)
+	}
+	// Mcp-Method mirrors the checked body's method on a 2026-07-28 POST: no caller sets a header.
+	if q.Method == "POST" && q.MCPProtocol == "2026-07-28" {
+		if m, err := mcpMessage(q.Body); err == nil {
+			req.Header.Set("Mcp-Method", m)
+		}
 	}
 	if q.MCPSession != "" {
 		req.Header.Set("Mcp-Session-Id", q.MCPSession)

@@ -314,6 +314,19 @@ func TestCheckPreconditions(t *testing.T) {
 	rep = m.finish()
 	is(rep, checkcatalog.MCPHandshake, resPass)
 	is(rep, checkcatalog.MCPOAuthPKCE, "not_tested (the MCP server's answers named no OAuth sign-in to read)")
+	is(rep, checkcatalog.MCPResultType, "not_tested (the server answered no server/discover on 2026-07-28 without sign-in)")
+	// A tool list behind sign-in: the tool checks aren't tested, with the listing's reason; a
+	// probe from before the tool checks says it has no result, never a pass.
+	m = newBuilder(c, "static")
+	m.addProbe(&probe.Report{Results: []probe.Result{{ID: checkcatalog.MCPHandshake, Stage: "Connect", Status: probe.Pass, Hard: true},
+		{ID: checkcatalog.ListingKeyless, Stage: "Connect", Status: probe.Fact, Summary: "the server asks for sign-in before listing its tools"}}}, "probe.json")
+	rep = m.finish()
+	is(rep, checkcatalog.MCPToolSchema, "not_tested (the tools list wasn't read: the server asks for sign-in before listing its tools)")
+	m = newBuilder(c, "static")
+	m.addProbe(&probe.Report{Results: []probe.Result{{ID: checkcatalog.ListingKeyless, Stage: "Connect", Status: probe.Fact,
+		Summary: "agents can list the tools without signing in: 2 tools"}}}, "probe.json")
+	rep = m.finish()
+	is(rep, checkcatalog.MCPToolInjection, "not_tested (no result in probe.json)")
 }
 
 // The gate's two checks: env-precheck fails with any failed item; agent-runs by how many task
