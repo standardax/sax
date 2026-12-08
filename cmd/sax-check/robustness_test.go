@@ -58,8 +58,8 @@ func TestModelFlagsRefused(t *testing.T) {
 	if _, err := checkModels("claude-opus-5-5", "claude-code,codex,agy", ""); err == nil || !strings.Contains(err.Error(), "claude-code,codex,agy") {
 		t.Errorf("single -model error: %v", err)
 	}
-	m, err := checkModels("claude-code=claude-opus-5-5,codex=gpt-6.2-sol,agy=gemini-4-neon-medium", "claude-code,codex,agy", "claude-sonnet-5-5")
-	if err != nil || m["claude-code"] != "claude-opus-5-5" || m["codex"] != "gpt-6.2-sol" || m["agy"] != "gemini-4-neon-medium" {
+	m, err := checkModels("claude-code=claude-opus-5-5,codex=gpt-6.2-sol,agy=gemini-4-hydrogen-medium", "claude-code,codex,agy", "claude-sonnet-5-5")
+	if err != nil || m["claude-code"] != "claude-opus-5-5" || m["codex"] != "gpt-6.2-sol" || m["agy"] != "gemini-4-hydrogen-medium" {
 		t.Errorf("good models: %v %v", m, err)
 	}
 }

@@ -8,13 +8,13 @@ of a score. Example Go-suite checklist ([reports](docs/run/reports.md#the-checkl
 use/quote — Quotes 50 US paperbacks and states total with tax
 3 runs/harness · 2026-12-07 · suite rev 6fb13e1f · sax 1a2b3c4d
                                     Claude Code    Codex          agy
-                                    (Sonnet 5.5)   (GPT-6.2 Sol)  (Gemini 4 Hydrogen Medium)
+                                    (Sonnet 5.5)   (GPT-6.2 Sol)  (Gemini 4 Neon Medium)
 Passed                              ✅ 3/3         ❌ 1/3         ✅ 3/3
 Requirements (decide pass/fail)
   priced a print job                ✅ 3/3         ❌ 1/3         ✅ 3/3
 Checks (advisory)
   reply explains the total (AI)     ✅ 3/3         ❌ 0/3         ✅ 2/3
-Cost:   $0.63 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.09 (agy) · $0.25 (judge)
+Cost:   $0.68 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.14 (agy) · $0.25 (judge)
 Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 

@@ -105,7 +105,7 @@ func TestPricesDocumentsDefault(t *testing.T) {
 			t.Errorf("PRICES.md prices %s, which the built-in table lacks", m)
 		}
 	}
-	for _, m := range []string{"claude-sonnet-5-5", "claude-opus-5-5", "gpt-6.2-sol", "gemini-4-hydrogen-medium"} {
+	for _, m := range []string{"claude-sonnet-5-5", "claude-opus-5-5", "gpt-6.2-sol", "gemini-4-neon-medium", "gemini-4-hydrogen-medium"} {
 		if _, ok := got[m]; !ok {
 			t.Errorf("the built-in table lacks %s, a default model", m)
 		}

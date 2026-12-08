@@ -51,7 +51,7 @@ const StateDir = ".gemini/antigravity-cli"
 const postTurnTimeout = 30 * time.Second
 
 // APIModel is the Gemini API's name for one of agy's models: agy names a model's thinking levels
-// as models of their own (gemini-4-hydrogen-medium is gemini-4-hydrogen at medium thinking).
+// as models of their own (gemini-4-neon-medium is gemini-4-neon at medium thinking).
 func APIModel(model string) string {
 	for _, level := range []string{"-low", "-medium", "-high", "-xhigh", "-max"} {
 		if m, ok := strings.CutSuffix(model, level); ok && m != "" {

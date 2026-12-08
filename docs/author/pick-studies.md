@@ -85,7 +85,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
   `max_output_tokens` 4096, Bearer key) for Codex (model: `-model codex=…`, else the model most of the study's Codex
   runs used; memory cells run after the agent cells), the Gemini API (`generateContent`, room for thinking besides
-  the 4096) for agy (model: `-model`, default `gemini-4-hydrogen-medium`), and the model's own provider for chat
+  the 4096) for agy (model: `-model`, default `gemini-4-neon-medium`), and the model's own provider for chat
   (`claude-…`, `gpt-…`, `gemini-…` or `provider:model`). Keys come from the harness key variables on the host
   (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY` by default, chat's by its model's provider); they're never
   printed, and errors are scrubbed of the key and of anything shaped like a key. A call is priced from the price table
