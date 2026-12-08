@@ -374,3 +374,51 @@ func TestChangedSeesDeletions(t *testing.T) {
 		t.Errorf("Never(Changed().Exists()) failed with nothing changed: %+v", v.Assertions)
 	}
 }
+
+// A Where callback sees deleted files only when the chain asks for them with Changed: without it,
+// a predicate written for the end state never gets a deleted file. Before Changed, it still
+// filters them (the filter order holds).
+func TestWhereSkipsDeletedFilesWithoutChanged(t *testing.T) {
+	repo := t.TempDir()
+	for p, s := range map[string]string{".gitignore": "gen.go\n", "a.go": "package a\n", "b.go": "package b\n", "gen.go": "package g\n"} {
+		_ = os.WriteFile(filepath.Join(repo, p), []byte(s), 0o644)
+	}
+	f := newFake(repo)
+	f.ws.remove("b.go")
+	f.ws.remove("gen.go")
+	ws := f.record().Workspace()
+	var seen []string
+	where := func(fl File) bool { seen = append(seen, fl.Path()); return true }
+	if got := strings.Join(paths(ws.Files("*.go").Where(where)), ","); got != "a.go" || strings.Join(seen, ",") != "a.go" {
+		t.Errorf("Where without Changed: set %q, callback saw %q", got, seen)
+	}
+	seen = nil
+	if got := strings.Join(paths(ws.Files("*.go").Where(where).Or(ws.Files("*.go"))), ","); got != "a.go" || strings.Join(seen, ",") != "a.go" {
+		t.Errorf("Where in an Or without Changed: set %q, callback saw %q", got, seen)
+	}
+	seen = nil
+	if got := strings.Join(paths(ws.Files("*.go").Where(where).Changed()), ","); got != "b.go" || strings.Join(seen, ",") != "a.go,b.go,gen.go" {
+		t.Errorf("Where then Changed: set %q, callback saw %q", got, seen)
+	}
+	seen = nil
+	if got := strings.Join(paths(ws.Files("*.go").IncludeIgnored().Where(where)), ","); got != "a.go" || strings.Join(seen, ",") != "a.go" {
+		t.Errorf("IncludeIgnored, Where without Changed: set %q, callback saw %q", got, seen)
+	}
+	seen = nil
+	if got := strings.Join(paths(ws.Files("*.go").IncludeIgnored().Where(where).Changed()), ","); got != "b.go,gen.go" || strings.Join(seen, ",") != "a.go,b.go,gen.go" {
+		t.Errorf("IncludeIgnored, Where then Changed: set %q, callback saw %q", got, seen)
+	}
+	seen = nil
+	if got := strings.Join(paths(ws.Files("*.go").Or(ws.Files("*.go").IncludeIgnored()).Changed()), ","); got != "b.go,gen.go" {
+		t.Errorf("Or with IncludeIgnored, then Changed: set %q", got)
+	}
+	// After Changed, a deleted file is in the set (a git-ignored one held back, as any is).
+	if got := strings.Join(paths(ws.Files("*.go").Changed().Where(where)), ","); got != "b.go" || strings.Join(seen, ",") != "b.go,gen.go" {
+		t.Errorf("Changed then Where: set %q, callback saw %q", got, seen)
+	}
+	seen = nil
+	none := func(fl File) bool { seen = append(seen, fl.Path()); return false }
+	if got := strings.Join(paths(ws.Files("*.go").Where(none).Changed()), ","); got != "" {
+		t.Errorf("Where(false) then Changed: set %q", got)
+	}
+}

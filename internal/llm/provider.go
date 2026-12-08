@@ -45,8 +45,9 @@ type TextModel interface {
 	Name() string  // the provider
 	Model() string // its model
 	// Complete answers user under the system prompt, in at most maxTokens tokens, with the
-	// call's tokens; an error is a call that failed or an answer that couldn't be read. Errors
-	// never carry the key.
+	// call's tokens; an error is a call that failed, an answer that couldn't be read, or a
+	// *NoAnswerError (the provider answered with no text, its tokens still given). Errors never
+	// carry the key.
 	Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error)
 	// CheckAuth is JudgeProvider.CheckAuth.
 	CheckAuth() error
@@ -269,6 +270,15 @@ func (k Key) Check() error {
 	}
 	return nil
 }
+
+// NoAnswerError is a call the provider answered with no text: its output limit reached while it
+// reasoned, a stop with no answer (a safety filter, a recitation), a blocked prompt. It's about
+// this prompt, not the provider, which another call can reach: callers tell it from a call that
+// failed (errors.As).
+type NoAnswerError struct{ Why string }
+
+// Error is why there's no answer.
+func (e *NoAnswerError) Error() string { return e.Why }
 
 // KeyNotSetError is a provider's key reference with no value: an unset variable.
 type KeyNotSetError struct{ Ref string }

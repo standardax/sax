@@ -10,10 +10,11 @@ import (
 
 // T judges one record. Check never exits early: every assertion is reached on every record.
 type T struct {
-	st      *judgeState
-	group   []string
-	arms    []int // the Branch and When arms it sits under
-	applied bool
+	st       *judgeState
+	group    []string
+	arms     []int // the Branch and When arms it sits under
+	applied  bool
+	baseline bool // a baseline's, not the Check's
 }
 
 // Require records a requirement: the run fails unless a holds. Validation proves it fails on an
