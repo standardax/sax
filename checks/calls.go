@@ -67,7 +67,7 @@ func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call { return lastCalls
 
 // LastCallsConfirmingDeletes is LastCalls with the GETs that confirm a delete left neutral: a GET
 // answered 404 or 410 (no GraphQL failure) on the exact URL (host, path with IDs as sent, query)
-// the agent's own DELETE was served on, nothing served there since. Such a GET is counted in
+// the agent's own latest DELETE there was served on, nothing served there since. Such a GET is counted in
 // Calls but neither replaces the endpoint's last call nor counts in Errors; an endpoint with only
 // such calls is AfterDelete. So it can't resolve a failure on the endpoint (another ID's 404, or
 // the same resource's before the DELETE), nor be one.
@@ -91,8 +91,8 @@ func lastCalls(r *sax.Record, api func(*url.URL) bool, confirming bool) []Call {
 		exact := strings.ToLower(hostPort(q.URL)) + " " + exactPath(q.URL) + "?" + q.URL.RawQuery
 		afterDelete := confirming && q.Method == "GET" && (q.Status == 404 || q.Status == 410) && !gqlFailed(q) && deleted[exact]
 		switch {
-		case q.Method == "DELETE" && served(q):
-			deleted[exact] = true
+		case q.Method == "DELETE":
+			deleted[exact] = served(q) // only the latest DELETE counts: one that failed confirms nothing
 		case served(q):
 			deleted[exact] = false
 		}

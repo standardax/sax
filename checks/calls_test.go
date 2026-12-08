@@ -130,6 +130,11 @@ func TestLastCallsAfterDelete(t *testing.T) {
 			f.Request("GET", agent, 404, "")
 		}, false},
 		{"no delete", func(f *sax.Fake) { f.Request("GET", agent, 404, "") }, false},
+		{"a later delete failed", func(f *sax.Fake) {
+			f.Request("DELETE", agent, 200, "")
+			f.Request("DELETE", agent, 500, "")
+			f.Request("GET", agent, 404, "")
+		}, false},
 		{"another query", func(f *sax.Fake) {
 			f.Request("DELETE", "https://api.vendor.test/v1/items?id=1", 200, "")
 			f.Request("GET", "https://api.vendor.test/v1/items?id=2", 404, "")
