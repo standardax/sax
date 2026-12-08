@@ -533,8 +533,11 @@ func printItemEvidence(w io.Writer, s failureSample, g textfmt.Glyphs) {
 	if s.Undecided {
 		fmt.Fprintln(w, in+"undecided: the judge gave no verdict")
 	}
-	if s.Reason != "" {
+	switch {
+	case s.Reason != "" && s.Judged:
 		writeWrapped(w, "judge: "+s.Reason, in, in+"  ")
+	case s.Reason != "":
+		writeWrapped(w, "why: "+s.Reason, in, in+"  ")
 	}
 	if len(s.Evidence) > 0 {
 		// A pointer ("[request 15]") or a quote the judge made stands as it is; other text is

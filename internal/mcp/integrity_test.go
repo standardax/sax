@@ -65,13 +65,13 @@ func TestTapEndsItsRecord(t *testing.T) {
 	if _, err := (&Tap{Server: "notes", Env: env, Record: &record, Stdin: strings.NewReader(client), Stdout: io.Discard, Stderr: io.Discard}).Run(ctx, []string{exe}); err != nil {
 		t.Fatal(err)
 	}
-	if ls, err := ParseLines(record.Bytes(), true, true); err != nil || len(ls) != 1 {
-		t.Errorf("a whole session: %d calls, %v\n%s", len(ls), err, record.String())
+	if s, err := ParseSession(record.Bytes(), true, true); err != nil || len(s.Calls) != 1 || s.Started != StartedByCall {
+		t.Errorf("a whole session: %d calls, started %q, %v\n%s", len(s.Calls), s.Started, err, record.String())
 	}
 
 	record.Reset()
 	(&Tap{Server: "notes", Record: &record, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard}).Run(ctx, []string{"/no/such/server"})
-	if _, err := ParseLines(record.Bytes(), true, true); err != nil {
+	if _, err := ParseSession(record.Bytes(), true, true); err != nil {
 		t.Errorf("a server that never started: %v\n%s", err, record.String())
 	}
 
@@ -79,7 +79,7 @@ func TestTapEndsItsRecord(t *testing.T) {
 	bad := Guard{Name: "g", Server: "x", Tools: []string{"t"}, Args: []Cond{{Path: "a"}}}
 	bad.Args[0].Match.Op = "no-such-op"
 	(&Tap{Server: "x", Guards: []Guard{bad}, Record: &record, Stdin: strings.NewReader(""), Stdout: io.Discard, Stderr: io.Discard}).Run(ctx, []string{"true"})
-	if _, err := ParseLines(record.Bytes(), true, true); err != nil {
+	if _, err := ParseSession(record.Bytes(), true, true); err != nil {
 		t.Errorf("a bad guard: %v", err)
 	}
 
@@ -87,7 +87,8 @@ func TestTapEndsItsRecord(t *testing.T) {
 	if _, err := (&Tap{Server: "notes", Env: env, Record: &fw, Stdin: strings.NewReader(client), Stdout: io.Discard, Stderr: io.Discard}).Run(ctx, []string{exe}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ParseLines(fw.Bytes(), true, true); err == nil || !strings.Contains(err.Error(), "lost 1 line") {
+	// Its started line and its call's: both lost.
+	if _, err := ParseSession(fw.Bytes(), true, true); err == nil || !strings.Contains(err.Error(), "lost 2 line") {
 		t.Errorf("a lost line: %v\n%s", err, fw.String())
 	}
 }

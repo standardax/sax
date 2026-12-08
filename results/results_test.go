@@ -202,7 +202,8 @@ func TestSchemaVersion(t *testing.T) {
 		{`{"case":"use/x","schema_version":0}`, `{"assertions":[],"schema_version":3}`, false},
 		{`{"case":"use/x","schema_version":2}`, `{"assertions":[],"schema_version":2}`, true},
 		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":3}`, true},
-		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":3}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":4}`, true},
+		{`{"case":"use/x","schema_version":5}`, `{"assertions":[],"schema_version":3}`, false},
 		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":99}`, false},
 		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":"1"}`, false},
 		{`{"case":"use/x","schema_version":-1}`, `{"assertions":[],"schema_version":3}`, false},
@@ -218,7 +219,7 @@ func TestSchemaVersion(t *testing.T) {
 		}
 	}
 	b, err := json.Marshal(Verdict{})
-	if err != nil || !strings.Contains(string(b), `"schema_version":3`) {
+	if err != nil || !strings.Contains(string(b), `"schema_version":4`) {
 		t.Errorf("a verdict is written as %s (%v)", b, err)
 	}
 	// A record is stamped as a verdict is, with the same version.
@@ -227,10 +228,10 @@ func TestSchemaVersion(t *testing.T) {
 		t.Errorf("a record is written as %.80s (%v)", b, err)
 	}
 	b, _ = json.Marshal(&Record{Case: "use/x", SchemaVersion: 1})
-	if !strings.Contains(string(b), `"schema_version":3`) {
-		t.Errorf("a *Record read in version 1 is written as %.80s, want version 3", b)
+	if !strings.Contains(string(b), `"schema_version":4`) {
+		t.Errorf("a *Record read in version 1 is written as %.80s, want version 4", b)
 	}
-	if SchemaVersion != 3 {
+	if SchemaVersion != 4 {
 		t.Errorf("SchemaVersion %d", SchemaVersion)
 	}
 }
