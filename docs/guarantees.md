@@ -1075,10 +1075,10 @@ guards did, and parser-differential hardening is frozen.
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
   (`TestGraphQLOldRecordAndRefusedResponse`).
-- A verdict that decided nothing (verdict.json's `incomplete`) never reads as a pass: it was added in schema version
-  4, so a sax that reads only up to version 3 refuses this sax's files rather than count it as passed, and every
+- A verdict this sax writes that decided nothing (verdict.json's `incomplete`) never reads as a pass: its files are
+  schema version 4, so a sax that reads only up to version 3 refuses them rather than count it as passed, and every
   reader refuses a version newer than its own (`TestCheckFileVersions`, `TestSchemaVersion`). A version-3 verdict
-  that carries `incomplete` is honored (`TestVersion3VerdictsReadAsWritten`).
+  that carries `incomplete` is honored (`TestVersion3VerdictsReadAsWritten`); one without it is the gap below.
 
 **Not covered:** a version-3 verdict.json written before `incomplete` existed is read as written, never upgraded
 (which assertions came from baselines isn't recorded, so whether it decided can't be worked out): its run passes as
@@ -1191,6 +1191,8 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
+**Not covered:** judgments.json has no `schema_version`, so a sax before version 4 reads its usage's cache writes as
+plain input (underpricing the write premium alone) and drops `cache_write` if it saves the file again, after which
+this sax prices those tokens as plain input too. A run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule can't tell no network from a site that answers nothing to anyone.

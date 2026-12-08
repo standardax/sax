@@ -220,6 +220,14 @@ func TestSchemaVersion(t *testing.T) {
 			t.Errorf("%s / %s: %v", tc.record, tc.verdict, err)
 		}
 	}
+	// A pick run's classification.json, which may carry the classifier's cache_write, is refused when newer too.
+	for v, ok := range map[int]bool{3: true, 4: true, 5: false} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, ClassificationFile), []byte(fmt.Sprintf(`{"schema_version":%d,"study":"s"}`, v)), 0o644)
+		if _, err := Load(dir); (err == nil) != ok {
+			t.Errorf("classification.json version %d: %v", v, err)
+		}
+	}
 	b, err := json.Marshal(Verdict{})
 	if err != nil || !strings.Contains(string(b), `"schema_version":4`) {
 		t.Errorf("a verdict is written as %s (%v)", b, err)
