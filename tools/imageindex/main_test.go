@@ -59,6 +59,9 @@ func TestVerify(t *testing.T) {
 		{"a third platform", index(ociIndex, good, entry(dAMD, "linux", "amd64", ""), entry(dARM, "linux", "arm64", ""), entry(dATT, "linux", "s390x", "")), args, false},
 		{"an untyped unknown entry", index(ociIndex, good, entry(dAMD, "linux", "amd64", ""), entry(dARM, "linux", "arm64", ""), entry(dATT, "unknown", "unknown", "")), args, false},
 		{"arm/v7", index(ociIndex, good, entry(dAMD, "linux", "amd64", ""), entry(dARM, "linux", "arm64", "v7")), args, false},
+		{"another version", index(ociIndex, good, entry(dAMD, "linux", "amd64", ""), entry(dARM, "linux", "arm64", "")), append(args, "-version", "v1.2.4"), false},
+		{"a revision that isn't a commit", index(ociIndex, annotations(src, "abc", "v1.2.3"), entry(dAMD, "linux", "amd64", ""), entry(dARM, "linux", "arm64", "")), args, false},
+		{"a nested index", index(ociIndex, good, entry(dAMD, "linux", "amd64", ""), strings.Replace(entry(dARM, "linux", "arm64", ""), ociManifest, ociIndex, 1)), args, false},
 		{"a single image", `{"schemaVersion":2,"mediaType":"` + ociManifest + `","config":{"mediaType":"x","digest":"` + dAMD + `"}}`, args, false},
 	} {
 		_, err := run(c.args, strings.NewReader(c.doc))
@@ -86,7 +89,7 @@ func TestPlatform(t *testing.T) {
 		}
 	}
 	var u usageError
-	for _, args := range [][]string{{"platform", "linux/arm64", "sha256:short"}, {"platform", "windows/amd64", dAMD}, {"verify"}, {"nope"}, {}} {
+	for _, args := range [][]string{{"platform", "linux/arm64", "sha256:short"}, {"platform", "windows/amd64", dAMD}, {"verify"}, {"verify", "-source", src, "-want", "linux/amd64=" + dAMD}, {"verify", "-source", src, "-want", "linux/amd64"}, {"nope"}, {}} {
 		if _, err := run(args, strings.NewReader("{}")); !errors.As(err, &u) {
 			t.Errorf("%v: %v, want a usage error", args, err)
 		}
