@@ -132,23 +132,20 @@ func listExchange(q results.Request, want string) (p listPage, ok, bad bool) {
 	}
 	m := msgs[0]
 	// Only a cursor and _meta: params a server may read as a filter (a narrowed list) aren't the list.
-	var params map[string]json.RawMessage
+	var keys map[string]json.RawMessage
+	var params struct {
+		Cursor json.RawMessage `json:"cursor"`
+		Meta   json.RawMessage `json:"_meta"`
+	}
 	if ps := bytes.TrimSpace(m.Params); len(ps) > 0 && string(ps) != "null" {
-		if json.Unmarshal(ps, &params) != nil {
+		if json.Unmarshal(ps, &keys) != nil || json.Unmarshal(ps, &params) != nil {
 			return p, false, false
 		}
 	}
-	var cur, meta json.RawMessage
-	for k, v := range params {
-		switch k {
-		case "cursor":
-			cur = v
-		case "_meta":
-			meta = v
-		default:
-			return p, false, false
-		}
+	if n := len(keys); n > 2 || n == 2 && (params.Cursor == nil || params.Meta == nil) || n == 1 && params.Cursor == nil && params.Meta == nil {
+		return p, false, false
 	}
+	cur, meta := params.Cursor, params.Meta
 	switch c := bytes.TrimSpace(cur); {
 	case len(c) == 0 || string(c) == "null" || string(c) == `""`:
 		p.first = true
