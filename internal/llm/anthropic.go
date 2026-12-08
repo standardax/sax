@@ -128,7 +128,7 @@ func (a *anthropicJudge) Grade(ctx context.Context, rubric, bundle string) verdi
 		if err != nil {
 			return verdict.Sample{}, ScrubErr(err, a.key.value), nil
 		}
-		ReportUsage(ctx, Anthropic, a.model, tok.Input, tok.Cached, tok.Output)
+		ReportUsage(ctx, Anthropic, a.model, tok)
 		s, perr := parseJudgeReply(text)
 		if perr != nil && stop == "max_tokens" {
 			perr = fmt.Errorf("the model reached its output limit (%d tokens) before a complete answer", judgeMaxTokens)
@@ -150,7 +150,7 @@ func (a *anthropicText) Complete(ctx context.Context, system, user string, maxTo
 	if err != nil {
 		return "", Tokens{}, ScrubErr(err, a.key.value)
 	}
-	ReportUsage(ctx, Anthropic, a.model, tok.Input, tok.Cached, tok.Output)
+	ReportUsage(ctx, Anthropic, a.model, tok)
 	return text, tok, nil
 }
 
