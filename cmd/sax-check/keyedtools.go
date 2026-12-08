@@ -78,6 +78,7 @@ func keyedLists(recs []keyedRecord, mcpURL string) (lists []keyedList, unread in
 	if !ok {
 		return nil, 0
 	}
+	recs = slices.Clone(recs) // sorted here, never the caller's
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].dir < recs[j].dir })
 	for _, kr := range recs {
 		var pages []listPage

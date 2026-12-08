@@ -170,6 +170,7 @@ func TestRPCResult(t *testing.T) {
 		{`{"jsonrpc":"2.0","id":1,"error":{"code":1}}`, `1`, false},
 		{`{"jsonrpc":"2.0","id":null,"result":{}}`, `null`, false},
 		{`{"jsonrpc":"2.0","id":true,"result":{}}`, `true`, false},
+		{`{"jsonrpc":"2.0","id":1,"result":{}}`, `1x`, false},
 	} {
 		if _, ok := RPCResult([]byte(tc.body), json.RawMessage(tc.id)); ok != tc.ok {
 			t.Errorf("%s for id %s: %v", tc.body, tc.id, ok)

@@ -79,10 +79,8 @@ func rpcID(raw json.RawMessage) (string, bool) {
 		}
 		return "s:" + s, true
 	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		d := json.NewDecoder(bytes.NewReader(raw))
-		d.UseNumber()
-		var n json.Number
-		if d.Decode(&n) != nil {
+		var n json.Number // the whole value: nothing may follow the number
+		if json.Unmarshal(raw, &n) != nil {
 			return "", false
 		}
 		return "n:" + n.String(), true
