@@ -116,7 +116,16 @@ version. A reader of version 2 would take a refusal for a request no one stopped
 `failures` (`results.Failure`: `what` should have held, `why` it didn't in this run), what sax saw fail the run
 whatever its Check found: a local MCP server that never started. Judging makes each a failed, deciding assertion in
 the group `the run` (its description `what`, its reason `why`, shown by `report -failures`); a record before version
-4 has none. A reader of version 3 would judge such a run on its Check alone. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
+4 has none. A reader of version 3 would judge such a run on its Check alone. Version 4 also marks verdict.json's
+`incomplete` (the verdict decided nothing: the run doesn't pass and is left out of pass rates), which a reader of
+version 3 would count as a pass; and the classifier's usage (pick.json's and classification.json's `judge_usage`)
+gains `cache_write`, the input tokens written to the provider's cache, a part of `input` priced at the table's
+cache-write rate. A version-3 verdict.json is read as written, never upgraded: one from before `incomplete` has none,
+and its run reads as its assertions say until `sax judge` judges it again (which assertions came from baselines isn't
+recorded, so whether it decided can't be worked out from the file); one an unreleased sax wrote with `incomplete` is
+honored. judgments.json's usage gains `cache_write` too, but judgments.json has no `schema_version`: an older sax reads
+a newer one's cache writes as plain input (they're in `input`), underpricing only the write premium, and drops the
+field if it saves the file again. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
 readers (`report`, `-failures`, `judge`, `pick -reclassify`) check the files the same way. `Run.Passed` is a judged, complete run whose deciding assertions passed. The command's exit code says whether runs
 could be made (1 for an error, 2 for a refusal before anything ran, 3 for a spend cap's stop or refusal: [exit codes](README.md#exit-codes)); a
 failed run is a result, read from its folder. `TestRealFilesRoundTrip` reads saved runs' files (redacted) with every field known and writes them back

@@ -124,3 +124,22 @@ func TestVerdictDerivedFields(t *testing.T) {
 		t.Errorf("a failed run's verdict lacks passed: %s", b)
 	}
 }
+
+// Version 4: verdict.json's incomplete changed what a verdict means, so a sax that reads only up to
+// version 3 must refuse this one's files (it would read an incomplete verdict as a pass). This sax
+// reads versions 2 to 4 and refuses 5.
+func TestCheckFileVersions(t *testing.T) {
+	if SchemaVersion != 4 {
+		t.Fatalf("SchemaVersion %d, want 4", SchemaVersion)
+	}
+	for v, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: false} {
+		b := []byte(`{"schema_version":` + strconv.Itoa(v) + `}`)
+		if err := CheckFile("verdict.json", b, true); (err == nil) != ok {
+			t.Errorf("version %d: %v", v, err)
+		}
+	}
+	b, _ := json.Marshal(Run{SchemaVersion: 3})
+	if !strings.Contains(string(b), `"schema_version":4`) {
+		t.Errorf("a verdict read in version 3 is written as %s", b)
+	}
+}

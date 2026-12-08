@@ -308,6 +308,7 @@ type JudgeUsage (not comparable) struct
 	Calls int `json:"calls"`
 	InputTokens int `json:"input"`
 	CachedTokens int `json:"cached,omitempty"`
+	CacheWriteTokens int `json:"cache_write,omitempty"`
 	OutputTokens int `json:"output"`
 	ByModel map[string]JudgeUsage `json:"by_model,omitempty"`
 	method (T) Clone() JudgeUsage

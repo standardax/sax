@@ -93,9 +93,9 @@ func (g *geminiText) complete(ctx context.Context, system, user string, maxToken
 		return "", Tokens{}, "", fmt.Errorf("the API's response isn't JSON: %v", err)
 	}
 	um := r.UsageMetadata
-	ReportUsage(ctx, Gemini, g.model, um.PromptTokenCount, um.CachedContentTokenCount, um.CandidatesTokenCount+um.ThoughtsTokenCount)
 	tok := Tokens{Input: um.PromptTokenCount, Cached: um.CachedContentTokenCount,
 		Output: um.CandidatesTokenCount + um.ThoughtsTokenCount, Reasoning: um.ThoughtsTokenCount}
+	ReportUsage(ctx, Gemini, g.model, tok) // Gemini reports no cache writes
 	if r.PromptFeedback.BlockReason != "" {
 		return "", tok, "", &NoAnswerError{Why: "the prompt was blocked: " + r.PromptFeedback.BlockReason}
 	}
