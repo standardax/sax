@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -119,6 +120,7 @@ func BlindProbe(t *testing.T, env BlindEnv) {
 			}
 			leaks("the environment", sh("env"))
 			leaks("the first process's environment", sh("tr '\\0' '\\n' < /proc/1/environ"))
+			checkHarnessKey(t, r, sh)
 			leaks("the hostname", sh("hostname"))
 			// Docker's DNS answers a reverse lookup with the container's and network's names.
 			leaks("the proxy's name", sh(`ip=$(getent hosts proxy | cut -d' ' -f1); echo "$ip"; getent hosts "$ip"`))
@@ -178,11 +180,54 @@ func BlindProbe(t *testing.T, env BlindEnv) {
 		},
 		Judge: func(ctx context.Context, r *rec.Record, j JudgeHandle) verdict.Run { return verdict.Run{} },
 	}
-	if _, err := Run(context.Background(), spec, hooks); err != nil {
+	res, err := Run(context.Background(), spec, hooks)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if d, _ := harnessapi.Lookup(harness); d.KeyInEnv != "" && !slices.Contains(res.Verdict.Notes, d.KeyInEnv) {
+		t.Errorf("%s keeps its key in the environment, and the run doesn't note it", harness)
 	}
 	if !probed {
 		t.Fatal("the sandbox never started")
+	}
+}
+
+// checkHarnessKey checks, as the agent, that neither environment holds a harness's key variable
+// or the run's harness key, unless the harness reads its key only from its variable (KeyInEnv):
+// then that one alone, in the commands' environment. A harness that reads it from its own
+// configuration finds it in a file of the home only the agent may read.
+func checkHarnessKey(t *testing.T, r *run, sh func(string) string) {
+	t.Helper()
+	if r.harnessKey() == "" {
+		t.Fatal("the run has no harness key to look for")
+	}
+	// No harness's key variable, nor the run's harness key, in either environment, unless
+	// the harness reads its key only from its variable (KeyInEnv): then that one alone.
+	keyVar, _ := r.h.Key(r.spec.Model, r.spec.ProviderURL)
+	for what, out := range map[string]string{"the environment": sh("env"), "the first process's environment": sh("tr '\\0' '\\n' < /proc/1/environ")} {
+		for _, line := range strings.Split(out, "\n") {
+			k, _, _ := strings.Cut(line, "=")
+			keyed := slices.Contains(harnessapi.KeyVars(), k) || strings.Contains(line, r.harnessKey())
+			if keyed && (r.h.KeyInEnv == "" || k != keyVar) {
+				t.Errorf("%s holds the harness's key or a key variable: %s", what, k)
+			}
+		}
+		// (The sandbox hands its exec environment to each command, not to its first process.)
+		if r.h.KeyInEnv != "" && what == "the environment" && !strings.Contains(out, keyVar+"="+r.harnessKey()) {
+			t.Errorf("%s lacks %s, which %s reads its key from", what, keyVar, r.h.Name)
+		}
+	}
+	if r.h.WriteKey != nil {
+		// The file holding the key is the agent's alone.
+		files := strings.Fields(sh("grep -rlF -- " + shellQuote(r.harnessKey()) + " /home/agent"))
+		if len(files) == 0 {
+			t.Errorf("%s reads its key from its configuration, and no file in the home holds it", r.h.Name)
+		}
+		for _, f := range files {
+			if got := strings.TrimSpace(sh("stat -c %a " + shellQuote(f))); got != "600" {
+				t.Errorf("%s holds the key with mode %s", f, got)
+			}
+		}
 	}
 }
 

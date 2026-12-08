@@ -299,3 +299,14 @@ func TestParseFetchFailureNotes(t *testing.T) {
 		}
 	}
 }
+
+// The run's key goes on Cursor's command line, before the message, never after "--".
+func TestArgvAPIKey(t *testing.T) {
+	got := strings.Join(Argv("m", "key_0123456789abcdef", "", "hi"), " ")
+	if !strings.Contains(got, " --api-key key_0123456789abcdef --model m -- hi") {
+		t.Errorf("argv %s", got)
+	}
+	if strings.Contains(strings.Join(Argv("m", "", "", "hi"), " "), "--api-key") {
+		t.Error("--api-key with no key")
+	}
+}

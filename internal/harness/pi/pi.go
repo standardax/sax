@@ -9,9 +9,10 @@
 // as the prompt (so a message is never read as a flag). The session's ID is chosen when the
 // session starts: --session-id creates the session on the first turn and resumes it on later
 // ones. Pi asks no approval for its tools and has no sandbox of its own, so commands run in sax's
-// Docker sandbox, which is the boundary. Pi's key is its provider's variable (ANTHROPIC_API_KEY,
-// OPENAI_API_KEY, OPENROUTER_API_KEY, FIREWORKS_API_KEY, BASETEN_API_KEY, TOGETHER_API_KEY, or
-// MODEL_API_KEY for a compatible API the runner configures), a placeholder the proxy swaps on the provider's API.
+// Docker sandbox, which is the boundary. Pi's key, a placeholder the proxy swaps on the provider's
+// API, is in its own auth.json (or a compatible provider's apiKey in models.json), never in the
+// agent's environment (writeKey); its provider's variable (ANTHROPIC_API_KEY, OPENAI_API_KEY, … or
+// MODEL_API_KEY for a compatible API) only names it.
 package pi
 
 import (

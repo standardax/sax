@@ -24,11 +24,11 @@ func TestAgentCantTellWhatsMeasured(t *testing.T) {
 	if image == "" {
 		image = "sax/claude-code:2.1.336-r7"
 	}
-	// Claude Code's image (or SAX_TEST_IMAGE's), and OpenCode's, Pi's and Cursor's, each with
+	// Claude Code's image (or SAX_TEST_IMAGE's), and OpenCode's, Pi's, Cursor's, Codex's and agy's, each with
 	// the configuration its harness writes into the agent's home (its settings, its MCP servers).
 	for _, c := range []struct{ harness, image string }{
 		{"claude-code", image}, {"opencode", harnessapi.DefaultsOf("opencode").Image}, {"pi", harnessapi.DefaultsOf("pi").Image},
-		{"cursor", harnessapi.DefaultsOf("cursor").Image},
+		{"cursor", harnessapi.DefaultsOf("cursor").Image}, {"codex", harnessapi.DefaultsOf("codex").Image}, {"agy", harnessapi.DefaultsOf("agy").Image},
 	} {
 		t.Run(c.harness, func(t *testing.T) { blindProbe(t, c.harness, c.image) })
 	}

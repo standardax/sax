@@ -88,6 +88,9 @@ func (r *run) harnessSession(sb sandbox.Instance) Session {
 	if r.h.ToolsOnly { // only a tools-only harness's model is called from the host, with the run's key
 		env.ToolModel = r.toolModel
 	}
+	if r.h.KeyOnCommandLine {
+		env.Key = r.harnessKey()
+	}
 	return play(r.h.NewSession(env))
 }
 

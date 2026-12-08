@@ -17,6 +17,7 @@ func init() {
 		Hosts:      []string{"pi.dev"},
 		Traits:     harness.Traits{Title: "Pi", ClaudeSkills: true, StateVars: []string{"PI_CODING_AGENT_DIR"}},
 		WriteHome:  writeHome,
+		WriteKey:   writeKey,
 		WriteMCP:   writeMCP,
 		NewSession: newSession,
 	})

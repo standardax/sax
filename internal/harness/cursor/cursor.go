@@ -4,7 +4,7 @@
 // Each turn runs
 //
 //	cursor-agent -p --output-format stream-json --force --trust --approve-mcps --sandbox disabled
-//	    --disable-auto-update [--model <model>] [--resume <chat ID>] -- <message>
+//	    --disable-auto-update [--api-key <key>] [--model <model>] [--resume <chat ID>] -- <message>
 //
 // in /work (or the directory WorkDir gives). Print mode takes the prompt only as an argument (it
 // never reads stdin), so the message follows "--" and is never read as a flag. The first turn's
@@ -12,9 +12,10 @@
 // asking (and approves Cursor's web search and fetch), --trust skips the workspace prompt,
 // --approve-mcps starts the configured MCP servers without asking, and --sandbox disabled keeps
 // Cursor's own command sandbox off: sax's Docker sandbox is the boundary. --disable-auto-update
-// keeps the pinned version (and its background switch to another install) from changing. Cursor's key is
-// CURSOR_API_KEY, a placeholder the proxy swaps only on the request that exchanges it for a
-// session token.
+// keeps the pinned version (and its background switch to another install) from changing. Cursor's key
+// (a placeholder the proxy swaps only on the request that exchanges it for a session token) is on
+// its command line, --api-key: Cursor reads it otherwise only from CURSOR_API_KEY, which every
+// command the agent runs would see.
 package cursor
 
 import (
@@ -121,6 +122,7 @@ type Events = rec.Events
 type Session struct {
 	sb      sandbox.Execer
 	model   string
+	key     string // the run's key, on the command line (--api-key); "" leaves it to CURSOR_API_KEY
 	dir     string // "" means /work
 	prices  map[string]price.Price
 	id      string          // the chat, once the first turn named it
@@ -135,6 +137,10 @@ type Option func(*Session)
 // WorkDir runs Cursor in dir (an absolute path in the sandbox) instead of /work: a folder of a
 // cloned repository the agent is to work in. Edit paths stay relative to /work.
 func WorkDir(dir string) Option { return func(s *Session) { s.dir = dir } }
+
+// APIKey gives Cursor its key on its command line (--api-key) rather than in the environment,
+// where every command the agent runs would see it (guarantees.md).
+func APIKey(key string) Option { return func(s *Session) { s.key = key } }
 
 // Prices sets the price table, by model, that CostUSD is computed from. Without it CostUSD is 0
 // and Usage carries the tokens.
@@ -155,11 +161,14 @@ func New(sb sandbox.Execer, model string, opts ...Option) *Session {
 // SessionID is Cursor's chat: "" until the first turn's stream named it.
 func (s *Session) SessionID() string { return s.id }
 
-// Argv is the command line for a turn: model "" leaves the choice to Cursor, and chat ""
-// starts a new chat.
-func Argv(model, chat, message string) []string {
+// Argv is the command line for a turn: model "" leaves the choice to Cursor, key "" leaves its key
+// to CURSOR_API_KEY, and chat "" starts a new chat.
+func Argv(model, key, chat, message string) []string {
 	argv := []string{"cursor-agent", "-p", "--output-format", "stream-json", "--force", "--trust", "--approve-mcps",
 		"--sandbox", "disabled", "--disable-auto-update"}
+	if key != "" {
+		argv = append(argv, "--api-key", key)
+	}
 	if model != "" {
 		argv = append(argv, "--model", model)
 	}
@@ -187,7 +196,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		return turn{}, fmt.Errorf("cursor: the message is too long (%d bytes): cursor-agent takes it as one command-line argument, at most %d bytes", len(message), MaxMessage)
 	}
 	p := newParser(&s.nextCmd, s.touched)
-	raw, cut, res, execErr := common.RunTurn(ctx, s.sb, Argv(s.model, s.id, message), common.WorkDir(s.dir), nil, p.line)
+	raw, cut, res, execErr := common.RunTurn(ctx, s.sb, Argv(s.model, s.key, s.id, message), common.WorkDir(s.dir), nil, p.line)
 
 	tr, err := p.finish()
 	tr.Raw, tr.Cut = raw, cut

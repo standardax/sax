@@ -9,8 +9,9 @@
 // argument that says so). --dangerously-bypass-approvals-and-sandbox turns off Codex's approvals
 // and its own sandbox; that's acceptable only because sax's Docker sandbox is the boundary:
 // Codex never runs on the host. --skip-git-repo-check lets it run in a workspace that isn't a git
-// repository. Codex authenticates with CODEX_API_KEY from the sandbox's environment (a
-// placeholder the proxy swaps on api.openai.com); the session sets no environment of its own.
+// repository. Codex authenticates with the key in ~/.codex/auth.json (a placeholder
+// the proxy swaps on api.openai.com, written there by writeKey), never CODEX_API_KEY in the
+// agent's environment; the session sets no environment of its own.
 package codex
 
 import (

@@ -138,15 +138,20 @@ func (r *run) launchStandIn(l *Launcher, image string, pcfg []byte, guards []pro
 	return r.initMCP(guards, wenv)
 }
 
-// agentEnv is the agent's environment: the harness's key, World.Env (wenv, rendered, also the
+// agentEnv is the agent's environment: the harness's key (only for a harness that reads it from
+// nowhere else, Def.KeyInEnv), World.Env (wenv, rendered, also the
 // local MCP servers'), the inbox's and the browser's variables, the given credentials' agent
 // variables, and PATH with sax-ref's and a candidate's overrides first. Nothing in it names sax,
 // the suite or the case: reference scripts and grading get those through their own Exec's
 // environment (runnerEnv).
 func (r *run) agentEnv() (env, wenv map[string]string, err error) {
 	env = map[string]string{}
-	if keyVar, _ := r.h.Key(r.spec.Model, r.spec.ProviderURL); r.store.harness != nil && keyVar != "" {
-		env[keyVar] = r.store.harness.ph["api_key"]
+	// Only a harness that reads its key from nowhere else gets it in the environment, which every
+	// command the agent runs inherits (guarantees.md): the rest read it from their own
+	// configuration (WriteKey) or command line (KeyOnCommandLine).
+	if keyVar, _ := r.h.Key(r.spec.Model, r.spec.ProviderURL); r.harnessKey() != "" && keyVar != "" && r.h.KeyInEnv != "" {
+		env[keyVar] = r.harnessKey()
+		r.noteOnce(r.h.KeyInEnv)
 	}
 	if wenv, err = r.worldEnv(); err != nil {
 		return nil, nil, err

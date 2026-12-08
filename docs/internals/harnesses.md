@@ -28,6 +28,18 @@ relative to it, cleaned (`/work` itself is `.`; any other absolute path stays ab
 split into words (`SplitArgs`), the URLs in a search's output (`URLsIn`), the price of a `provider/model`
 (`LookupPrice`), and the tail of a failed command's output (`Tail`).
 
+## Where each harness reads its key
+
+The agent's shell doesn't see the harness's key or its variable (guarantees.md, "The agent's blindness"): `env` in it
+would steer a pick toward the harness's own provider. A driver says how its harness reads the key (`Def.WriteKey`,
+`Def.KeyOnCommandLine` or `Def.KeyInEnv`, exactly one; `harnesstest` checks it), and the runner puts the variable in
+the agent's environment only for `KeyInEnv`, noting it in the run. `WriteKey` runs after the credentials are loaded
+(the placeholder is made there) and writes 0600 files (`Files.WriteSecret`): Claude Code's `~/.claude/api-key`, read
+by `apiKeyHelper` (`/bin/cat`) in `~/.claude/settings.json`; Codex's `~/.codex/auth.json` (what `codex login
+--with-api-key` writes); OpenCode's `~/.local/share/opencode/auth.json` and Pi's `~/.pi/agent/auth.json`, by
+provider, or a compatible provider's `apiKey` literal in their configuration. Cursor takes `--api-key` on its command
+line; agy reads only `GEMINI_API_KEY`.
+
 ## How web searches and page reads are recorded
 
 Every driver turns the agent's own web tools into record events: a web search is a `rec.Search` (record.json's
@@ -170,7 +182,7 @@ feedback (the run's home is copied over `/home/agent`, so the config is the syst
 What the runner does differently for Codex (confirmed by a keyless probe through the proxy, every host blocked,
 `go test -tags codexprobe ./internal/harness/codex`):
 
-- Auth: `CODEX_API_KEY=<placeholder>` in the agent's environment (`OPENAI_API_KEY` isn't read by `codex exec`). Codex
+- Auth: the placeholder in `~/.codex/auth.json` (never `CODEX_API_KEY` in the agent's environment). Codex
   doesn't check the key's format; it sends `Authorization: Bearer <placeholder>`.
 - Proxy and CA: Codex honors `HTTPS_PROXY` and trusts the sandbox's `SSL_CERT_FILE` bundle (it reads
   `CODEX_CA_CERTIFICATE`, else `SSL_CERT_FILE`).
@@ -250,7 +262,8 @@ needs `AGY_URL` and `AGY_SHA512`. The build checks the SHA-512 (`sha512sum -c`),
 
 What the runner does for agy (from a probe run):
 
-- Auth: `GEMINI_API_KEY=<placeholder>` (`GOOGLE_API_KEY` is ignored). agy sends it in the `X-Goog-Api-Key` header,
+- Auth: `GEMINI_API_KEY=<placeholder>` (`GOOGLE_API_KEY` is ignored), in the agent's environment, the one harness
+  whose key stays there: agy reads it nowhere else (`KeyInEnv`; its runs note it). agy sends it in the `X-Goog-Api-Key` header,
   never the URL; the credential's scope is `generativelanguage.googleapis.com/*`. A Google key's placeholder keeps
   its `AIza` prefix.
 - Proxy and CA: agy is a Go binary and honors `HTTPS_PROXY` and `SSL_CERT_FILE`.
@@ -320,15 +333,16 @@ auto-update and session sharing; `OPENCODE_DISABLE_AUTOUPDATE` the launcher's up
 
 What the runner does for OpenCode (from probes and live runs):
 
-- Auth: the provider's variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `FIREWORKS_API_KEY`,
-  `BASETEN_API_KEY`, `TOGETHER_API_KEY`; `MODEL_API_KEY` for a compatible API) with a placeholder; the credential's
+- Auth: a placeholder in `auth.json`, under OpenCode's name for the provider (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+  `OPENROUTER_API_KEY`, `FIREWORKS_API_KEY`, `BASETEN_API_KEY`, `TOGETHER_API_KEY` and `MODEL_API_KEY` only name it;
+  none is in the agent's environment); the credential's
   scope is the provider's API (`api.anthropic.com/*`, `api.openai.com/*`, `openrouter.ai/api/*`,
   `api.fireworks.ai/inference/*`, `inference.baseten.co/*`, `api.together.xyz/*`, or the `-provider-url`'s host
   under its path). The open-model providers' APIs are harness hosts.
 - Model: `Def.CLIModel` turns sax's provider name into OpenCode's (`ProviderNames`: `fireworks-ai`, `togetherai`); `writeHome` adds
   an open model under its provider in `~/.config/opencode/opencode.json` (`provider.<name>.models.<id>`, so a model
   OpenCode's catalog lacks still runs), and a compatible API as a provider of its own (`npm`
-  `@ai-sdk/openai-compatible` or `@ai-sdk/anthropic`, `options.baseURL`, `options.apiKey` `{env:MODEL_API_KEY}`).
+  `@ai-sdk/openai-compatible` or `@ai-sdk/anthropic`, `options.baseURL`, and `options.apiKey`, the placeholder).
   Tested against a stand-in OpenAI-compatible API (`TestOpenModelProviderStandIn`), and live on OpenRouter and
   Fireworks (2026-12-05): a step's `tokens.input` there leaves out `cache.read` and its `output` leaves out
   `reasoning`, and the driver's sums add them back, matching OpenCode's own `cost`. OpenCode is a Bun binary and honors `HTTPS_PROXY`
@@ -391,7 +405,7 @@ What the runner does for Pi:
   `NODE_EXTRA_CA_CERTS`); `pi.dev` is harness traffic.
 - Model: Pi's names for the open-model providers are sax's; a compatible API is a provider in
   `~/.pi/agent/models.json` (`baseUrl`, `api` `openai-completions` or `anthropic-messages`, `apiKey`
-  `$MODEL_API_KEY`, the model). An ID Pi's catalog lacks runs as a custom model (Pi warns). Pi asks for the catalog's
+  the placeholder, the model). An ID Pi's catalog lacks runs as a custom model (Pi warns). Pi asks for the catalog's
   whole output limit as `max_tokens`, which OpenRouter refuses (402) on an account whose credit can't cover it.
 - Home (`piHome`): `~/.pi/agent/settings.json` gets `"skills": ["~/.claude/skills"]` (kept beside anything there), so
   Pi loads `World.Skills`; its own folders are `~/.pi/agent/skills` and `~/.agents/skills`.
@@ -488,7 +502,7 @@ the process, never in a file under the home. The build removes the log folder `c
 
 What sax does for Cursor (its `Def` in `internal/harness/cursor`):
 
-- Auth and hosts: `CURSOR_API_KEY` holds a placeholder; the key's scope is only
+- Auth and hosts: `--api-key` holds a placeholder (`CURSOR_API_KEY`, which every command would see, isn't set); the key's scope is only
   `api2.cursor.sh/auth/exchange_user_api_key`, where the CLI sends it as a bearer token, so the placeholder is
   swapped nowhere else. The exchange is harness traffic (its body isn't recorded); the session token it answers with
   reaches the record only as the bearer token of later requests, which the proxy learns as obtained and redacts from

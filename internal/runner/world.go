@@ -8,6 +8,9 @@ func (r *run) startWorld() error {
 	if err := r.loadCredentials(); err != nil {
 		return refuse(err) // a key or token not set or unreadable: nothing has run
 	}
+	if err := r.writeHarnessKey(); err != nil {
+		return err
+	}
 	if err := r.startSidecarGroup(); err != nil {
 		return err
 	}

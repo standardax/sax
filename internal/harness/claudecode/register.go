@@ -16,6 +16,7 @@ func init() {
 		// The providers in Traits are llm's names.
 		Traits: harness.Traits{Title: "Claude Code", KeepsCwd: true, FetchUA: "Claude-User", ModelProvider: "anthropic",
 			ClaudeSkills: true, StateVars: []string{"CLAUDE_CONFIG_DIR"}},
+		WriteKey:   writeKey,
 		WriteMCP:   writeMCP,
 		NewSession: newSession,
 	})
