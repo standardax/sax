@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/optin"
-	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/verdict"
 )
@@ -295,7 +294,7 @@ func resolveKey(c Config, p *Provider) Key {
 		// A variable name, read as the judge always has (and without a resolver's checks, so a
 		// test's odd variable name still works).
 		k.value = os.Getenv(ref)
-		if k.value == "" && (secrets.Check(ref) != nil || redact.KeyShapedRE.MatchString(ref)) {
+		if k.value == "" && secrets.Shown(ref) != ref {
 			// Not a variable's name: most often the key itself, given where its name belongs. It's
 			// never named, in an error, a verdict's reason or the CLI's message.
 			k.ref = ""

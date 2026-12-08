@@ -20,6 +20,7 @@ import (
 
 	"github.com/standardax/sax/internal/inbox"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // Register registers Mailtrap with the inbox providers, once: a second call, concurrent or not,
@@ -104,7 +105,7 @@ func (Mailtrap) Open(ctx context.Context, env inbox.Env) (inbox.Provider, error)
 		return nil, fmt.Errorf("mailtrap: the API token %s: %w", keyRef, err)
 	}
 	if key == "" {
-		return nil, fmt.Errorf("mailtrap: the API token %s is not set", keyRef)
+		return nil, fmt.Errorf("mailtrap: the API token %s is not set", secrets.Shown(keyRef))
 	}
 	m := &mailtrap{base: cmp.Or(env.Endpoint, MailtrapAPI), key: key, domain: inbox.Domain(env.Config), hc: &http.Client{Timeout: 30 * time.Second, CheckRedirect: noRedirects}}
 	setting := func(k, ref string) (string, error) {

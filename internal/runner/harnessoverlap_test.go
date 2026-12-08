@@ -73,3 +73,15 @@ func TestCursorModelHostsStayTheHarness(t *testing.T) {
 		t.Error("an auxiliary host the world reaches isn't the world's")
 	}
 }
+
+// A key pasted where the harness key's variable belongs (one shaped like a variable's name, so
+// it resolves, to nothing) is never named in the error.
+func TestHarnessKeyErrorNeverNamesAPastedKey(t *testing.T) {
+	const pasted = "A1B2C3D4E5F6G7H8J9K0"
+	r := &run{spec: Spec{Harness: "claude-code", KeyEnv: pasted}, h: lookupHarness("claude-code"), rec: &rec.Record{}}
+	r.store.creds = map[string]*credRun{}
+	err := r.loadCredentials()
+	if err == nil || strings.Contains(err.Error(), pasted) || !strings.Contains(err.Error(), "not shown") {
+		t.Errorf("%v", err)
+	}
+}

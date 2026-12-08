@@ -52,8 +52,15 @@ func (s *streamReader) Read(p []byte) (int, error) {
 			s.r = s.cur()
 		}
 		if s.err != nil {
-			out, rest := s.r.scan(s.in, true)
-			s.out = append(append(s.out, out...), rest...)
+			// At EOF the held tail is real data that never became a form. On any other error it
+			// may be the start of a value cut off by the failure: what's still held is dropped,
+			// never passed on raw.
+			eof := s.err == io.EOF
+			out, rest := s.r.scan(s.in, eof)
+			s.out = append(s.out, out...)
+			if eof {
+				s.out = append(s.out, rest...)
+			}
 			s.in, s.done = nil, true
 			continue
 		}

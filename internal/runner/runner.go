@@ -497,10 +497,10 @@ func (r *run) loadCredentials() error {
 		for part, ref := range c.Secrets {
 			v := vals[ref]
 			if v == "" {
-				return fmt.Errorf("credential %s: %s is not set", c.Name, ref)
+				return fmt.Errorf("credential %s: %s is not set", c.Name, secrets.Shown(ref))
 			}
 			if len(v) < redact.MinLen {
-				return fmt.Errorf("credential %s: %s is shorter than %d characters, too short to redact reliably", c.Name, ref, redact.MinLen)
+				return fmt.Errorf("credential %s: %s is shorter than %d characters, too short to redact reliably", c.Name, secrets.Shown(ref), redact.MinLen)
 			}
 			if c.Flow == FlowMCPOAuth {
 				continue // the bundle: loadMCPOAuth reads it
@@ -523,9 +523,9 @@ func (r *run) loadCredentials() error {
 		// variable is set (the proxy then holds no "harness" credential, and has no harness hosts).
 		key = ""
 	} else if key == "" {
-		return fmt.Errorf("the harness key %s is not set", keyEnv)
+		return fmt.Errorf("the harness key %s is not set", secrets.Shown(keyEnv))
 	} else if len(key) < redact.MinLen {
-		return fmt.Errorf("the harness key %s is shorter than %d characters, too short to redact reliably", keyEnv, redact.MinLen)
+		return fmt.Errorf("the harness key %s is shorter than %d characters, too short to redact reliably", secrets.Shown(keyEnv), redact.MinLen)
 	}
 	prefix := harnessKeyPrefix(key)
 	if key != "" {

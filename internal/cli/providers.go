@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/suite"
 )
@@ -213,7 +214,7 @@ func (c JudgeChoice) Label() string {
 func judgeKeyError(caseID string, err error) error {
 	var ns *llm.KeyNotSetError
 	if errors.As(err, &ns) {
-		return fmt.Errorf("case %s has deciding judged assertions and the judge's key variable %s is not set", caseID, ns.Ref)
+		return fmt.Errorf("case %s has deciding judged assertions and the judge's key variable %s is not set", caseID, secrets.Shown(ns.Ref))
 	}
 	return fmt.Errorf("case %s has deciding judged assertions and the judge can't be called: %w", caseID, err)
 }

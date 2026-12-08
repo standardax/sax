@@ -9,3 +9,5 @@ runs/
 /.bin/
 /vendor.json
 sax-check-*/
+# A sax-check built in the module root.
+/sax-check
