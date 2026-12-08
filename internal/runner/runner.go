@@ -458,8 +458,9 @@ func NotSaved(v verdict.Run) verdict.Run {
 
 // save writes record.json and verdict.json, redacted, and returns them as saved. When saving
 // fails, nothing unredacted is returned: a part that couldn't be saved and read back redacted is
-// left out (a nil Record, a verdict holding none of the run's assertions or notes), with the error,
-// and the verdict returned never passes (NotSaved).
+// left out (a nil Record when record.json wasn't saved, a verdict holding none of the run's
+// assertions or notes when verdict.json wasn't), with the error, and the verdict returned never
+// passes (NotSaved).
 func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	red := r.redactor()
 	// record.json's schema version; verdict.json's is written by its MarshalJSON.

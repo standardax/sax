@@ -302,7 +302,7 @@ func TestFailedRecordSaveNeverPasses(t *testing.T) {
 	if err := json.Unmarshal(b, &v); err != nil || v.RunPassed == nil || *v.RunPassed {
 		t.Errorf("verdict.json says passed: %s (%v)", b, err)
 	}
-	if res.Verdict.Passed() || res.Record != nil {
+	if res.Verdict.Passed() || res.Verdict.Incomplete != NotSavedReason || res.Record != nil {
 		t.Errorf("the returned verdict passes, or the unsaved record is returned: %+v %v", res.Verdict, res.Record)
 	}
 }
