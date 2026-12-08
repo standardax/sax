@@ -47,7 +47,8 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 - **0:** the report is written (findings are results, not failures), `-estimate-only` printed the estimate, or `-h` printed the flags.
 - **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-judge-provider` that isn't a
   text provider or has no default model without `-judge-model`, a `-judge-model` of another provider than the
-  classifier's (`-judge-provider`, else `sax.lock`'s judge provider, else Anthropic), `-keyed` without
+  classifier's (`-judge-provider`, else `sax.lock`'s judge provider, else Anthropic), a classifier model with no price
+  (unless `-max-usd` is 0), `-keyed` without
   `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`).
 - **3:** the estimate is over `-max-usd` (nothing runs and no report is written), or a step was refused for cost
   (the report is written).

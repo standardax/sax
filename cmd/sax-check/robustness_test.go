@@ -506,3 +506,24 @@ func TestJudgeProvider(t *testing.T) {
 		}
 	}
 }
+
+// Under -max-usd 0 no classifier runs: an unpriced classifier model still gets the free static
+// report, while a model of another provider than the classifier's is refused as before.
+func TestMaxUSDZeroSkipsClassifierPrice(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options{config: examplePath, harness: "claude-code,codex", judgeModel: "anthropic/claude-opus-5-5"}
+	if code := refuseBeforeProbe(c, o, io.Discard); code != 0 {
+		t.Errorf("-max-usd 0, unpriced classifier: exit %d, want 0", code)
+	}
+	o.maxUSD = 10
+	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
+		t.Errorf("-max-usd 10, unpriced classifier: exit %d, want 2", code)
+	}
+	o.maxUSD, o.judgeModel = 0, "gpt-6.2-sol"
+	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
+		t.Errorf("-max-usd 0, another provider's model: exit %d, want 2", code)
+	}
+}

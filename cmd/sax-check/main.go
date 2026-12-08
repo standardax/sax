@@ -805,7 +805,10 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 		}
 	}
 	if c.Pick != nil && !o.noPick {
-		if _, _, err := validateClassifier(filepath.Dir(o.config), o.judgeProvider, o.judgeModel); err != nil {
+		provider, model, err := validateClassifier(filepath.Dir(o.config), o.judgeProvider, o.judgeModel)
+		// Under -max-usd 0 no classifier runs, so only a provider/model mismatch is refused: an
+		// unpriced or defaultless classifier still gets the free static report.
+		if p, _ := llm.ProviderOf(model); err != nil && (o.maxUSD > 0 || o.estimateOnly || (p != "" && p != provider)) {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
