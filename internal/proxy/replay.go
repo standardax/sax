@@ -630,7 +630,7 @@ func parseRange(h string, total int64) (start, end int64, ok bool) {
 func (p *Proxy) serveStored(w http.ResponseWriter, e *entry, r *http.Request, ent *cassetteEntry) {
 	if e.settle != nil {
 		// Served from the cassette or an overlay: the vendor served nothing, so nothing is charged.
-		e.settle(nil)
+		e.settle(nil, false)
 		e.settle = nil
 	}
 	status, h, body := replayed(ent, r.Method, e.orig.Get("Range"))

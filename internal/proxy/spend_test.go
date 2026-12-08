@@ -345,7 +345,7 @@ func TestResponsePricedWaitEndsWithTheRequest(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the waiting request didn't end with its context")
 	}
-	settle(nil)
+	settle(nil, false)
 	if sp := readSpend(t, s.file.dir); sp.Blocked != 0 {
 		t.Errorf("a canceled request counted as refused: %+v", sp)
 	}

@@ -863,7 +863,13 @@ not that it's measured.
   (`TestKeylessRunNeverSwapsAndCaps`, `TestKeyedRunUnchanged`, `TestKeylessRefusals`, `TestKeylessNeverSwappedAndCapped`,
   `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`).
 - A vendor spend cap refuses the request that would pass it (`TestVendorSpendCap`, `TestBodyPricedCharges`, `TestResponsePricedOneAtATime`,
-  `TestUncountedVendorSpendStopsBudgets`). `Grader.Client`'s charges and the proxy's share the one cap, never one
+  `TestUncountedVendorSpendStopsBudgets`). A charged request the vendor had whole but never answered (the agent gave up
+  waiting, the connection broke) is charged at its price, or, priced from the response, leaves the spend unknown,
+  which closes the cap (a body streamed past 32 MiB counts once its headers are written); one that failed before it
+  was written isn't, though one written to a connection the vendor had just closed may be, the safe side for a cap
+  (`TestAbandonedChargedRequestIsCharged`, `TestMeterChargesAnAbandonedRequest`). A per-item or per-body charge on the
+  body itself (`@root`) reads no count from an ordinary query; a query key a server merging the query into the body
+  could read as another element (a number, `_json`) leaves it uncountable (`TestRootPricedChargeWithAQuery`). `Grader.Client`'s charges and the proxy's share the one cap, never one
   each (`TestSharedVendorCap`, `TestSharedVendorCapRace`, `TestGraderClientSharesTheCap`), through the proxy's host
   spend file (`Instance.WriteHostSpend`). With `Limits.GradeVendorUSD` there are two caps, the agent's (`VendorUSD`)
   and grading's, each refusing the request that would pass it with the 402. Grading's count is `Grader.Client`'s
