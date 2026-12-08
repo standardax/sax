@@ -139,7 +139,9 @@ index, a line a section.
   one a client could read two ways (two `Content-Type`s included), is substituted or fails closed, while an OAuth
   error otherwise passes as it came: `TestTokenRewriteProbes`, `TestTokenResponseProbesThroughTheProxy`,
   `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
-  and an error response that starts as JSON the proxy can't read whole (cut short) and names a token fails closed:
+  and an error response that starts as JSON the proxy can't read whole (cut short) and names a token anywhere in its
+  text or holds a `\u` escape fails closed, a cut-short OAuth error mentioning a token included, and so does such a
+  body with several `Content-Type`s:
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
   `TestSeveralTypesHeldTokenFailsClosed`), at any

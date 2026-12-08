@@ -105,10 +105,14 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 
 // unreadableNamingToken reports whether body starts as a JSON document (an object or an array) that
 // jsonDoc can't read, and names a token in its text: one of the names tokenField reads (a token
-// field or token_type), once case is folded and "_" and "-" are dropped, anywhere in it.
+// field or token_type), once case is folded and "_" and "-" are dropped, anywhere in it, values
+// included; or holds a "\u" escape, which could spell one.
 func unreadableNamingToken(body []byte) bool {
 	if len(body) == 0 || (body[0] != '{' && body[0] != '[') || jsonDoc(body) != nil {
 		return false
+	}
+	if bytes.Contains(body, []byte(`\u`)) {
+		return true
 	}
 	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(string(body)))
 	return slices.ContainsFunc(foldedTokenSuffixes, func(s string) bool { return strings.Contains(n, s) })
@@ -666,6 +670,8 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 	// Content-Type is read: under OAuth's own names in any spelling, and under any token name
 	// beside a token_type.
 	named = named || heldToken(body, oauthTokenName) || givesTokenType(body) && heldToken(body, anyTokenName)
+	// And one that starts as JSON the proxy can't read whole (cut short) naming a token.
+	named = named || unreadableNamingToken(body)
 	if named {
 		rest.Close()
 		return fmt.Errorf("%w: several Content-Types on a response with a token field", errTokenSub)

@@ -507,7 +507,8 @@ value is an array, an object, a number or a bool fails closed, at a token URL an
 (`nonStringToken`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
 response is read too (`substituteErrorTokens`): one naming a token (a token field with a non-empty value, or a
 non-string one) is substituted as a success is, or fails closed, and one that starts as a JSON object or array the
-proxy can't read whole (cut short) but whose text names a token (`unreadableNamingToken`) fails closed; an OAuth error
+proxy can't read whole (cut short) but whose text names a token, values included, or holds a `\u` escape
+(`unreadableNamingToken`; `severalTypes` too) fails closed; an OAuth error
 (`error`, `error_description`) passes byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is
