@@ -466,6 +466,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `undecided`, omitempty | boolean | the sample gave no verdict |
 | `reason` | string | the judge's reason |
 | `evidence`, omitempty | array of string | quotes or event references it cited |
+| `sections`, omitempty | array of string | Sections are the bundle sections the sample said its answer rests on (turns, trace, reply, workspace, files): every one that could hold what the rubric asks about. None when the provider names none (a decision-only one), or named one sax doesn't know. |
 | `provider`, omitempty | string | its provider, "" for Anthropic |
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
@@ -693,6 +694,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `undecided`, omitempty | boolean | the sample gave no verdict |
 | `reason` | string | the judge's reason |
 | `evidence`, omitempty | array of string | quotes or event references it cited |
+| `sections`, omitempty | array of string | Sections are the bundle sections the sample said its answer rests on (turns, trace, reply, workspace, files): every one that could hold what the rubric asks about. None when the provider names none (a decision-only one), or named one sax doesn't know. |
 | `provider`, omitempty | string | its provider, "" for Anthropic |
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |

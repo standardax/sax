@@ -43,11 +43,20 @@ only), then a unified diff of the text files up to 64 KiB, in path order, as man
 It's capped at 150 KB. When the trace doesn't fit, every event keeps its label: bodies are cut from the middle,
 down to nothing, before any event is dropped, and then events go from the middle of the trace (the first 40% and
 the last 60% of the room kept), with one line naming how many of each kind were cut and their indexes. Every turn
-keeps its label, the last turn whole. Once the bundle has cut anything to fit (parts below the per-item caps, command
-lines, events, turns, files of the workspace diff), it can't show that something didn't happen: a judged assertion that
-passes when its rubric isn't met (a `Never`, a `Require` of a `Not()`, a `Branch` on a `Not()`) is then undecided when
-the judge says "not met", so the run doesn't pass. The per-item caps above and the rubric files' caps don't count, and
-a `Branch` or `When` on a judged condition still skips its arm on "not met": give such a Switch no passing `Otherwise`. Everything the run produced is indented by two spaces and a field shown in a
+keeps its label, the last turn whole. Each section's header names its key: `turns`, `trace`, `reply`, `workspace`,
+`files`. The bundle records each section it cut to fit: the turns (turns cut, or a message or reply over its 8,000
+bytes), the trace (parts below the per-item caps, command lines, events), the final reply (over 12,000 bytes), the
+workspace diff (files' diffs left out, the file list cut), and a rubric's files (files over the section's limit, a
+file too large or cut by lines, a name's further matches; that rubric's alone). The judge also names the sections
+its answer rests on: every one that could hold what the rubric asks about. A judged assertion that passes when its
+rubric isn't met (a `Never`, a `Require` of a `.Not()`, a `Branch` on a `.Not()`) is undecided when the judge says
+"not met" and a section its answer rests on was cut, or when it named none (a decision-only judge, an answer
+without them or naming a key sax doesn't know): it may rest on what the bundle doesn't show, so the run doesn't pass,
+and the reason names the cut. An escalating judge's fast answer that would pass such an assertion on a cut bundle
+without naming its sections goes to the fallback. This rests on the judge naming its sections honestly: a
+best-effort rule, failing safe when it names none. The trace's per-item caps, and large, binary and big git-ignored
+files the workspace diff names only, don't count, and a `Branch` or `When` on a judged condition still skips its arm
+on "not met": give such a Switch no passing `Otherwise`. Everything the run produced is indented by two spaces and a field shown in a
 label line has its line breaks escaped, so only the bundle's own lines (`# …` headers, `[kind N]` labels) start at
 the margin, which the judge's prompt says. A narration isn't shown when it repeats its turn's reply: the one with the reply's text (whitespace aside),
 or the turn's last narration when it comes after the turn's last action and the turn has a reply (a harness can
@@ -68,7 +77,7 @@ and `sax judge`'s over the saved run are the same bytes and the cache holds; the
 `[redacted]`, placeholders and substitutes kept. Without that redactor (Drive's judging), every real value the
 record knows (`newRecord`'s secrets, passed tokens included) is `[redacted]`. The judge's prompt calls the timeline the run's trace.
 The judge answers
-`{"pass": bool, "reason": string, "evidence": [string]}`; an answer that can't be read (or a failed call) is retried
+`{"pass": bool, "reason": string, "evidence": [string], "sections": [string]}`; an answer that can't be read (or a failed call) is retried
 once, then the sample is undecided. `JudgeSamples(n)` grades n times: pass or fail by more than half, otherwise
 undecided. Decided samples are cached in the run folder's `judgments.json` (0600) by sha256 of (rubric, bundle
 with the rubric's files section, model, the judge's framing) for Anthropic, and of (rubric, bundle, provider/model, the
@@ -89,7 +98,7 @@ deciding assertion sits under the arm (or any arm of its `Switch`), so the run d
 
 `verdict.Assertion` gains `source` (`code`, `judged`), `role` (`decides`, `advises`), `undecided`, `not_judged`,
 `reason`, `evidence` and `judge` (`model`, `samples`, `cached`). A sample has `pass`, `undecided`, `reason`,
-`evidence`, and, all optional, `provider` and `model` (every provider but Anthropic), `confidence` (a decision-only
+`evidence`, and, all optional, `sections` (the keys its answer rests on), `provider` and `model` (every provider but Anthropic), `confidence` (a decision-only
 provider's) and `escalated`. `measure.PrintRun` and `validate -judges` show the confidence where there's no reason. Roles: an assertion's own (`Decides`, `Advises`),
 else the suite's `Verdicts(code, judged)`, else decides. `Run.Passed()` counts only applied, deciding assertions;
 an undecided deciding one makes the run not pass, and so does a verdict that decided nothing (`incomplete`,

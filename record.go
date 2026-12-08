@@ -54,9 +54,9 @@ type Record struct {
 	stakes     llm.Stakes      // the assertion being evaluated: whether it decides, and what fails it
 	bundleOnce sync.Once
 	bundle     string // the evidence a judge reads
-	// bundleOmitted: the bundle cut something to fit its room (fitItems' cuts below the per-item
-	// caps, the diff section's files), so it can't show that something didn't happen.
-	bundleOmitted bool
+	// bundleCuts: the shared bundle's sections cut to fit (bundleCut), in the order they were
+	// built; a section cut can't show that something didn't happen.
+	bundleCuts []bundleCut
 	// red is the run's redactor (the run folder's markers), set for a run's Check and sax judge;
 	// nil redacts the record's values as "[redacted]". redVals and redKeys are the bundle's
 	// passes, made once (redactors).

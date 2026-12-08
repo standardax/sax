@@ -79,14 +79,14 @@ func TestNeverOnAnOmittedBundle(t *testing.T) {
 	} {
 		tc.r.judge = seesMarker
 		v := judgeCase(tc.r, tc.c, nil)
-		if tc.r.bundleOmitted != tc.omitted {
-			t.Errorf("%s: omitted %v, want %v", tc.name, tc.r.bundleOmitted, tc.omitted)
+		if cut := len(tc.r.bundleCuts) > 0; cut != tc.omitted {
+			t.Errorf("%s: cut %v (%v), want %v", tc.name, cut, tc.r.bundleCuts, tc.omitted)
 		}
 		a := v.Assertions[0]
 		if v.Passed() != tc.pass || a.Undecided != tc.undecided {
 			t.Errorf("%s: passed %v, undecided %v (%s); want %v, %v", tc.name, v.Passed(), a.Undecided, a.Reason, tc.pass, tc.undecided)
 		}
-		if tc.undecided && !strings.Contains(a.Reason, "the bundle left part of the run out") {
+		if tc.undecided && !strings.Contains(a.Reason, "the bundle cut the trace") {
 			t.Errorf("%s: reason %q", tc.name, a.Reason)
 		}
 	}

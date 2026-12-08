@@ -112,8 +112,19 @@ func workspaceDiff(r *Record, limit int) string {
 	if len(hunks) == 0 {
 		b.WriteString("(none)\n")
 	}
-	if len(left) > 0 || len(list.String()) > limit/2 {
-		r.bundleOmitted = true // a file's diff, or files of the list, left out to fit
+	// A file's diff, or files of the list, left out to fit: the section is cut. (Large, binary and
+	// big git-ignored files named only are per-item caps, which don't count.)
+	var cut []string
+	if len(left) == 1 {
+		cut = append(cut, "1 file's diff left out")
+	} else if len(left) > 1 {
+		cut = append(cut, fmt.Sprintf("%d files' diffs left out", len(left)))
+	}
+	if len(list.String()) > limit/2 {
+		cut = append(cut, "the file list cut")
+	}
+	if len(cut) > 0 {
+		r.cutSection("workspace", strings.Join(cut, ", "))
 	}
 	if len(left) > 0 {
 		fmt.Fprintf(&b, "(the diff of %d files isn't shown, over the section's limit: %s)\n", len(left), clip(strings.Join(left, ", "), 400))
@@ -310,10 +321,19 @@ func rubricPaths(rubric string) []string {
 // fileMax; binary files are named only, and a file that can't be read says so. Contents are
 // redacted before they're numbered or cut. "" when there's nothing to show.
 func rubricFiles(r *Record, rubric string) string {
+	s, _ := rubricFilesCut(r, rubric)
+	return s
+}
+
+// rubricFilesCut is rubricFiles and what it cut to fit ("" for nothing): files left out over the
+// section's limit, a file too large to show or cut by lines, a name's further matches. It's the
+// rubric's own, never the record's: rubrics sharing a record don't share it.
+func rubricFilesCut(r *Record, rubric string) (string, string) {
 	ws := r.Workspace()
 	if ws == nil || ws.fs == nil {
-		return ""
+		return "", ""
 	}
+	var cuts []string
 	files := ws.fs.list()
 	ign := ws.ignore()
 	type shown struct{ path, why string }
@@ -345,6 +365,7 @@ func rubricFiles(r *Record, rubric string) string {
 		})
 		why := "the rubric names " + tok
 		if len(matches) > nameMatchesMax {
+			cuts = append(cuts, fmt.Sprintf("%d files ending with %s not shown", len(matches)-nameMatchesMax, r.lbl(tok)))
 			why += fmt.Sprintf("; %d other files end with it", len(matches)-nameMatchesMax)
 			matches = matches[:nameMatchesMax]
 		}
@@ -356,10 +377,10 @@ func rubricFiles(r *Record, rubric string) string {
 		pick(c.path, c.state)
 	}
 	if len(show) == 0 {
-		return ""
+		return "", strings.Join(cuts, "; ")
 	}
 	var b strings.Builder
-	b.WriteString("\n# Files for this rubric: final content, with line numbers\n<files>\n")
+	b.WriteString("\n# Files for this rubric [files]: final content, with line numbers\n<files>\n")
 	var left []string
 	for _, f := range show {
 		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.nameText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
@@ -368,6 +389,7 @@ func rubricFiles(r *Record, rubric string) string {
 		switch {
 		case err != nil && errors.Is(err, sandbox.ErrTooLarge):
 			entry = fmt.Sprintf("<file %s>(over %d bytes, too large to show)</file>\n", attrs, fileReadMax)
+			cuts = append(cuts, r.lbl(f.path)+" too large to show")
 		case err != nil:
 			entry = fmt.Sprintf("<file %s>(unreadable)</file>\n", attrs)
 		default:
@@ -377,6 +399,9 @@ func rubricFiles(r *Record, rubric string) string {
 			} else {
 				// The content can't close its block: "</file" in it is escaped, as llm.Enclose does.
 				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(numberLines(string(content), fileMax), "file"))
+				if len(content) > fileMax {
+					cuts = append(cuts, r.lbl(f.path)+" cut by lines")
+				}
 			}
 		}
 		if b.Len()+len(entry) > filesMax {
@@ -386,6 +411,7 @@ func rubricFiles(r *Record, rubric string) string {
 		b.WriteString(entry)
 	}
 	if len(left) > 0 {
+		cuts = append(cuts, fmt.Sprintf("%d files left out over the section's limit", len(left)))
 		names := left
 		if len(names) > 10 {
 			names = append(names[:10:10], fmt.Sprintf("and %d more", len(left)-10))
@@ -393,7 +419,7 @@ func rubricFiles(r *Record, rubric string) string {
 		fmt.Fprintf(&b, "(not shown, over the section's limit: %s)\n", clipLine(strings.Join(names, ", "), 400))
 	}
 	b.WriteString("</files>\n")
-	return r.backstop(b.String())
+	return r.backstop(b.String()), strings.Join(cuts, "; ")
 }
 
 // fileReadMax is the most of a file rubricFiles reads: it shows fileMax of it.
