@@ -548,7 +548,21 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		p.badGateway(w, e)
 		return false
 	}
-	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil}
+	// The body is decoded against the budget of bodies held as it's read, so a small compressed
+	// body that decodes to 32 MiB stops at the budget instead of after; what it took is given back
+	// with the head's, however admission ends (a panic included).
+	hold := &bodyHold{used: &p.heldBytes, max: p.headBudget}
+	head := e.releaseHead
+	var released sync.Once
+	e.releaseHead = func() {
+		released.Do(func() {
+			if head != nil {
+				head()
+			}
+			p.heldBytes.Add(-hold.taken)
+		})
+	}
+	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil, hold: hold}
 	if p.onAdmission != nil {
 		p.onAdmission(in)
 	}
@@ -575,7 +589,9 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		p.forbid(w, e)
 		return false
 	}
-	if !p.holdDecoded(e) {
+	// A body that decoded past the budget is unreadable to the guards, which block a request they
+	// can't read (its refusal, above, is recorded); one they let through gets the busy 503.
+	if hold.busy || !p.holdDecoded(e, hold.taken) {
 		p.respond(w, e, http.StatusServiceUnavailable, "service_unavailable", "the service is busy: try again shortly")
 		return false
 	}

@@ -8,9 +8,11 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/mcp"
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/query"
 )
 
@@ -83,6 +85,9 @@ type guardReq struct {
 // (reads): any method an override names, the path read loosely, the query beside the body's
 // fields, body conditions in the query; it blocks when any reading does.
 func blockedBy(guards []Guard, r guardReq) string {
+	if !slices.ContainsFunc(guards, func(g Guard) bool { return g.Server == "" && slices.ContainsFunc(g.To, r.names) }) {
+		return "" // no request guard names the host: its body isn't parsed for them
+	}
 	if r.alt != nil {
 		// Two readings of a streamed body: a server unwrapping S3's framing reads one, a server
 		// ignoring it the other.
@@ -231,14 +236,14 @@ func anyField(have, want []string) bool {
 // guardReq is the request as guards read it: the agent's own header and body, decoded when it
 // has a Content-Encoding the proxy reads, unreadable when it's over the swap limit (complete is
 // false) or encoded in one it doesn't.
-func newGuardReq(r *http.Request, host string, u *url.URL, q url.Values, h http.Header, head []byte, complete bool) guardReq {
+func newGuardReq(r *http.Request, host string, u *url.URL, q url.Values, h http.Header, head []byte, complete bool, hold *bodyHold) guardReq {
 	gr := guardReq{method: r.Method, host: host, u: u, q: q, header: h, body: head, bodyOK: complete, ctx: r.Context()}
 	if !complete {
 		return gr
 	}
 	// Every Content-Encoding value is read: several, or one the proxy can't decode, leave the body
 	// unreadable, never read as if it were plain. S3's aws-chunked framing is taken off (readBody).
-	if dec, ok := readBody(h, head); !ok || len(dec) > swapLimit {
+	if dec, ok := readBodyHeld(h, head, hold); !ok || len(dec) > swapLimit {
 		gr.body, gr.bodyOK, gr.undecodable = nil, false, !ok
 	} else {
 		gr.body = dec
@@ -246,6 +251,19 @@ func newGuardReq(r *http.Request, host string, u *url.URL, q url.Values, h http.
 		gr.undecodable = !gr.bodyOK
 	}
 	return gr
+}
+
+// names reports whether s (or an Except in it) names r's host, matched as the patterns match it
+// (pattern.HostMatchOn, with r's scheme: a pattern's default port).
+func (r guardReq) names(s pattern.Spec) bool {
+	scheme := ""
+	if r.u != nil {
+		scheme = r.u.Scheme
+	}
+	if pattern.HostMatchOn(s.Host, r.host, scheme) {
+		return true
+	}
+	return slices.ContainsFunc(s.Except, r.names)
 }
 
 // withAlt is r with its second body reading in place of its body, and none beside it.

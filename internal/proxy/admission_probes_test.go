@@ -185,9 +185,9 @@ func TestAdmissionBrokenRecordFirst(t *testing.T) {
 	}
 }
 
-// holdDecoded now runs after the guards: a compressed body whose decoded form doesn't fit the
-// memory budget is answered by its guard (403 Blocked) where base said 503; an allowed one still
-// 503s and isn't sent.
+// A compressed body is decoded against the memory budget as it's read: one whose decoded form
+// doesn't fit can't be read by the guards, so a guard reading bodies on its path blocks it (403,
+// recorded as Blocked, whatever its channel), and it isn't sent.
 func TestAdmissionHoldAfterGuards(t *testing.T) {
 	pad := strings.Repeat("a", 4000)
 	for _, ch := range []string{"prod", "dev"} {
@@ -200,10 +200,8 @@ func TestAdmissionHoldAfterGuards(t *testing.T) {
 			t.Errorf("channel=%s: sent upstream over budget", ch)
 		}
 		switch {
-		case ch == "prod" && (resp.StatusCode != http.StatusForbidden || l.Blocked != "no prod channel"):
-			t.Errorf("prod: status %d, blocked %q; want its guard's 403 whatever the budget", resp.StatusCode, l.Blocked)
-		case ch == "dev" && resp.StatusCode != http.StatusServiceUnavailable:
-			t.Errorf("dev: status %d, want 503 over the budget", resp.StatusCode)
+		case resp.StatusCode != http.StatusForbidden || l.Blocked != "no prod channel":
+			t.Errorf("channel=%s: status %d, blocked %q; want its guard's 403 over the budget", ch, resp.StatusCode, l.Blocked)
 		}
 		if n := e.p.heldBytes.Load(); n != 0 {
 			t.Errorf("channel=%s: %d bytes still held", ch, n)

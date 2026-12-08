@@ -53,6 +53,42 @@ func (b *budgetReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// bodyHold is the budget a request body is decoded against in admission (admitIn.hold): the
+// proxy's bodies held at once (heldBytes, headBudget). taken is what the decode counted, to give
+// back when the exchange ends; busy, that it would have passed the budget, where decoding stopped.
+// A nil bodyHold counts nothing (Blocks, the meter).
+type bodyHold struct {
+	used  *atomic.Int64
+	max   int64
+	taken int64
+	busy  bool
+}
+
+// reader counts what's read through r against h.
+func (h *bodyHold) reader(r io.Reader) io.Reader {
+	if h == nil {
+		return r
+	}
+	return &holdReader{r: r, h: h}
+}
+
+type holdReader struct {
+	r io.Reader
+	h *bodyHold
+}
+
+func (hr *holdReader) Read(p []byte) (int, error) {
+	n, err := hr.r.Read(p)
+	if n > 0 {
+		hr.h.taken += int64(n)
+		if hr.h.used.Add(int64(n)) > hr.h.max {
+			hr.h.busy = true
+			return n, errBusy
+		}
+	}
+	return n, err
+}
+
 // readHead reads up to limit bytes of body. If there's more, rest streams the remainder.
 func readHead(body io.Reader, limit int64) (head []byte, rest *countingReader, err error) {
 	if body == nil || body == http.NoBody {
@@ -123,7 +159,7 @@ func declaredLength(h http.Header) int64 {
 // holdDecoded counts what reading the body for guards made beside its head (a decoded copy, a
 // second reading, the two joined) against the budget of bodies held, given back with the head;
 // false when it would pass the budget.
-func (p *Proxy) holdDecoded(e *entry) bool {
+func (p *Proxy) holdDecoded(e *entry, decoded int64) bool {
 	var n int64
 	seen := [][]byte{e.head}
 	for _, b := range [][]byte{e.gr.body, e.gr.alt, e.usingBody} {
@@ -133,6 +169,7 @@ func (p *Proxy) holdDecoded(e *entry) bool {
 		seen = append(seen, b)
 		n += int64(len(b))
 	}
+	n = max(0, n-decoded) // what admission's decode already counted (bodyHold)
 	if n == 0 {
 		return true
 	}
