@@ -55,10 +55,12 @@ type Tracker struct {
 	RedactKey func([]byte) []byte
 	Now       func() time.Time // default time.Now
 
-	mu      sync.Mutex
-	pending map[pendingKey][]*pendingCall
-	seq     uint64
-	closed  bool // Close ran: a call sent since can't be answered, and is recorded at once
+	mu       sync.Mutex
+	pending  map[pendingKey][]*pendingCall
+	seq      uint64
+	held     int  // requests in pending
+	overflow bool // MaxHeld was reached: answers on a stream complete nothing
+	closed   bool // Close ran: a call sent since can't be answered, and is recorded at once
 }
 
 // Scope is where messages passed: the session (a server-issued Mcp-Session-Id, "" when none) and
@@ -140,19 +142,62 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 			continue // a response, or a notification other than a call
 		}
 		tool, args, isCall := m.ToolCall()
-		if isCall && (t.closed || !m.HasID() || uses[m.Key()] > 1) {
+		dup := m.HasID() && uses[m.Key()] > 1
+		full := t.held >= MaxHeld
+		if isCall && (t.closed || !m.HasID() || dup || full) {
 			late = append(late, pendingCall{t: at, tool: tool, args: args})
+			if !dup {
+				continue
+			}
+			// Its answer can't be told apart: a placeholder stays, so no answer elsewhere
+			// completes another call under the same id.
+			tool, args = "", nil
+		}
+		if t.closed {
 			continue
 		}
-		if t.closed || uses[m.Key()] > 1 {
+		if full {
+			// Past the cap nothing more is held: an answer on a stream can no longer be told
+			// apart from one to a request not held, so none completes a call (ReceivedIn).
+			t.overflow = true
 			continue
 		}
 		if t.pending == nil {
 			t.pending = map[pendingKey][]*pendingCall{}
 		}
 		t.seq++
+		t.held++
 		k := pendingKey{s.Session, m.Key()}
 		t.pending[k] = append(t.pending[k], &pendingCall{t: at, tool: tool, args: args, exchange: s.Exchange, seq: t.seq})
+	}
+}
+
+// MaxHeld is the most requests a tracker holds waiting for their answers: past it, a tools/call
+// is recorded at once, unanswered, and answers on a stream complete no call.
+const MaxHeld = 1 << 14
+
+// Done notes that exchange s's response has ended: an answer to its requests can no longer come
+// on it, so its placeholders (requests other than calls, and calls already recorded) are let go.
+// Its calls stay held: a resumed stream may still answer them. Call it only for a response that
+// carried JSON-RPC (a JSON body, an event stream), never one accepted for an answer elsewhere (a
+// 202).
+func (t *Tracker) Done(s Scope) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for k, ps := range t.pending {
+		kept := ps[:0]
+		for _, p := range ps {
+			if p.exchange == s.Exchange && p.tool == "" {
+				t.held--
+				continue
+			}
+			kept = append(kept, p)
+		}
+		if len(kept) == 0 {
+			delete(t.pending, k)
+		} else {
+			t.pending[k] = kept
+		}
 	}
 }
 
@@ -189,12 +234,13 @@ func (t *Tracker) take(s Scope, id string) *pendingCall {
 				break
 			}
 		}
-	} else if len(ps) == 1 {
+	} else if len(ps) == 1 && !t.overflow {
 		i = 0
 	}
 	if i < 0 {
 		return nil
 	}
+	t.held--
 	p := ps[i]
 	if ps = append(ps[:i:i], ps[i+1:]...); len(ps) == 0 {
 		delete(t.pending, k)
@@ -261,7 +307,7 @@ func (t *Tracker) Close() {
 			}
 		}
 	}
-	t.pending, t.closed = nil, true
+	t.pending, t.held, t.closed = nil, 0, true
 	t.mu.Unlock()
 	sort.Slice(left, func(i, j int) bool { return left[i].seq < left[j].seq })
 	for _, p := range left {

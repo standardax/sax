@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -221,6 +222,7 @@ type mcpState struct {
 	sessions  map[string]map[string]bool
 	exchanges uint64 // the last exchange's number (mcp.Scope.Exchange)
 	f         *os.File
+	closing   bool // closeMCP has taken the trackers to close
 	closed    bool
 	// lost counts the lines that couldn't be written, and lostErr is the first one's error: the
 	// record's end line says so.
@@ -240,6 +242,11 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 	}
 	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall,
 		RedactKey: func(b []byte) []byte { return p.sec.redactor().Structural().Bytes(b) }}
+	if s.closing {
+		// Made after closeMCP took its trackers: closed already, so a call is recorded at once
+		// (and, after the end line, counted lost), never held unwritten.
+		t.Close()
+	}
 	s.trackers[server] = t
 	return t
 }
@@ -287,6 +294,7 @@ func (s *mcpState) write(dir string, b []byte) error {
 func (p *Proxy) closeMCP() {
 	s := &p.mcp
 	s.mu.Lock()
+	s.closing = true
 	ts := make([]*mcp.Tracker, 0, len(s.trackers))
 	for _, t := range s.trackers {
 		ts = append(ts, t)
@@ -354,8 +362,13 @@ func (p *Proxy) issued(server, id string) {
 	if s.sessions[server] == nil {
 		s.sessions[server] = map[string]bool{}
 	}
-	s.sessions[server][id] = true
+	if len(s.sessions[server]) < maxSessions {
+		s.sessions[server][id] = true // past the cap, a session's calls share the scope of none
+	}
 }
+
+// maxSessions is the most session ids the proxy keeps per server.
+const maxSessions = 1 << 12
 
 // mcpSessionHeader is the streamable HTTP transport's session header.
 const mcpSessionHeader = "Mcp-Session-Id"
@@ -574,5 +587,23 @@ func (x *mcpExchange) response(resp *http.Response) {
 		resp.Header.Del("Content-Length")
 		resp.ContentLength = -1
 	}
-	resp.Body = mcp.ResponseReader(resp.Body, resp.Header.Get("Content-Type"), swapLimit, x.received)
+	ct := resp.Header.Get("Content-Type")
+	resp.Body = mcp.ResponseReader(resp.Body, ct, swapLimit, x.received)
+	if mt, _, _ := mime.ParseMediaType(ct); mt == "application/json" || mt == "text/event-stream" {
+		// Its answers came on it: once it ends, its requests' placeholders go (Tracker.Done).
+		resp.Body = &doneBody{ReadCloser: resp.Body, done: func() { x.t.Done(x.scope) }}
+	}
+}
+
+// doneBody calls done once, when the body is closed.
+type doneBody struct {
+	io.ReadCloser
+	once sync.Once
+	done func()
+}
+
+func (b *doneBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(b.done)
+	return err
 }

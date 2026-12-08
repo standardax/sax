@@ -60,7 +60,8 @@ index, a line a section.
    the agent sends as a bearer token is redacted from header values, query values, body text, commands and transcripts (never from a URL's
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
-   write passing checks and spend grading's allowance; a candidate file's secret inside an archive; a run folder given
+   write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
+   and Grade's view lacking the calls read after the proxy stops; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
 4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
@@ -464,13 +465,17 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
   (`TestTapEndsItsRecord`, `TestParseLines`, `TestLostToolCallsAreIncomplete`).
 - A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
-  its `tool-calls.jsonl` again then, before judging: they're judged as calls with no result. The proxy ends that
-  record with an end line; one without it, one that lost lines, or one with fewer calls than collect read makes the
-  run incomplete. A call sent after collect (Grade's own) is noted, never put in the record
-  (`TestRemoteCallsPendingAtCollect`, `TestRemoteMCPRecordEnds`). Calls are paired with their answers within their
-  session (one the server issued) and HTTP exchange, so two sessions, or two exchanges, using one id never take each
-  other's results (`TestRemoteMCPPairsPerSession`, `TestMCPSessionMustBeIssued`, `TestTrackerAnswerStaysInItsExchange`,
-  `TestTrackerStreamAnswers`, `TestTrackerBatchReusingAnID`, `TestTrackerReusedIDEmittedOnce`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
+  its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or none. The
+  proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
+  against `record-error.json`), or one with fewer calls than collect read makes the run incomplete. A call sent after
+  collect (Grade's own) is noted, never put in the record (`TestRemoteCallsPendingAtCollect`, `TestRemoteMCPRecordEnds`,
+  `TestTrackerAfterCloseIsClosed`). An answer on a POST's own response completes only a call that POST sent, so two
+  sessions, or two exchanges, using one id never take each other's results there (`TestRemoteMCPPairsPerSession`,
+  `TestTrackerAnswerStaysInItsExchange`). An answer on a stream (a GET, the older SSE transport's) completes a call only
+  when it's the one request held under its session (one the server issued) and id; a payload using one id twice, or a
+  tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestMCPSessionMustBeIssued`,
+  `TestTrackerStreamAnswers`, `TestTrackerBatchReusingAnID`, `TestTrackerBatchReuseBlocksStreamAnswers`,
+  `TestTrackerDoneDropsPlaceholders`, `TestTrackerHoldsAtMostMaxHeld`, `TestTrackerReusedIDEmittedOnce`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
   can write (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`, `TestMCPSidecar`, `TestMCPRecordsOnlyFromSidecars`,
   `TestHostStopQuiesces`, `TestHostRecordsStream`).
 - A WebSocket's messages, both ways, are recorded on its request, redacted and capped, also when it's still open as
@@ -564,7 +569,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
   `TestGradingTrustWarnings`).
 
-**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A candidate
+**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A remote MCP
+server's answers on a stream are paired by session and id alone: the older SSE transport's sessions carry no session
+header, so two of its sessions with one id held leave both calls unanswered, and an answer to a request the proxy
+didn't read (a body it can't parse, on a server with no tool guards) can complete a held call with the same id
+(`TestTrackerStreamAnswers`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
 file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
 run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
 and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it

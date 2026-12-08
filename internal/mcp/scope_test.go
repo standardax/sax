@@ -112,3 +112,60 @@ func TestTrackerBatchReusingAnID(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+// A payload reusing an id leaves placeholders under it: a stream's answer with that id completes
+// no other exchange's call.
+func TestTrackerBatchReuseBlocksStreamAnswers(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, call(1, "delete")))
+	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "read")+`]`))
+	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(1, "ok")))
+	tr.Close()
+	if got, want := recorded(lines), `read= delete=`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// Once an exchange's response ends, its unanswered requests' placeholders go: a later call under
+// the same id can be answered on a stream.
+func TestTrackerDoneDropsPlaceholders(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	first := Scope{Exchange: 1, Asked: true}
+	tr.SentIn(first, parsed(t, `{"jsonrpc":"2.0","id":5,"method":"ping"}`))
+	tr.Done(first) // answered with an HTTP error, no JSON-RPC
+	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, call(5, "search")))
+	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(5, "found")))
+	tr.Close()
+	if got, want := recorded(lines), `search={"text":"found"}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// Past MaxHeld nothing more is held: a call is recorded at once, and a stream's answers complete
+// nothing, since they can't be told apart from answers to requests not held.
+func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, call(`"x"`, "held")))
+	var b strings.Builder
+	b.WriteString("[")
+	for i := range MaxHeld {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, `{"jsonrpc":"2.0","id":%d,"method":"ping"}`, i)
+	}
+	b.WriteString("]")
+	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, b.String()))
+	tr.SentIn(Scope{Exchange: 3, Asked: true}, parsed(t, call(`"y"`, "over")))
+	if got, want := recorded(lines), `over=`; got != want {
+		t.Fatalf("at once: got %s, want %s", got, want)
+	}
+	tr.ReceivedIn(Scope{Exchange: 4}, parsed(t, answer(`"x"`, "ok")))
+	tr.Close()
+	if got, want := recorded(lines), `over= held=`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

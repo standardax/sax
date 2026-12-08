@@ -568,6 +568,8 @@ func (r *run) lateToolCalls() {
 	}
 	ctx, cancel := context.WithTimeout(r.detached(), 2*time.Minute)
 	defer cancel()
+	// A line lost as the proxy stopped (a call written after the end line) is in its error file.
+	r.checkRecordError(ctx)
 	b, err := r.sb.ReadProxyFile(ctx, mcp.ToolCallsFile)
 	if err != nil {
 		r.toolCallsUnread("the remote MCP servers' tool calls couldn't be read after the proxy stopped: " + err.Error())

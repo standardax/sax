@@ -119,3 +119,21 @@ func TestRemoteMCPRecordEndsWithNoCall(t *testing.T) {
 		t.Errorf("%v: %s", err, b)
 	}
 }
+
+// A server's first request after closeMCP took the trackers gets a closed tracker: its call is
+// recorded at once, and counted lost after the end line, never held unwritten.
+func TestTrackerAfterCloseIsClosed(t *testing.T) {
+	ep := spec("mcp.vendor.test", "/mcp")
+	e := newEnv(t, Config{MCP: []MCPServer{{Name: "vendor", Endpoint: &ep}}}, nil)
+	e.p.closeMCP()
+	msgs, _, _ := mcp.Parse([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"late"}}`))
+	e.p.tracker("vendor").SentIn(mcp.Scope{Exchange: 1, Asked: true}, msgs)
+	if e.p.mcp.lost != 1 {
+		t.Errorf("lost %d, want 1", e.p.mcp.lost)
+	}
+	if b, err := os.ReadFile(filepath.Join(e.dir, RecordErrorFile)); err != nil {
+		t.Errorf("no %s: %v", RecordErrorFile, err)
+	} else if len(b) == 0 {
+		t.Error("empty record error")
+	}
+}

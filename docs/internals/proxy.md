@@ -168,12 +168,16 @@ runner counts as unread, making the run incomplete). An event-stream line past 3
 event past 32 MiB does. A line that can't be marshalled or written counts against
 `record-status.json`, as a lost `requests.jsonl` line does. A call never answered is written, with no result, at shutdown,
 once each, in the order sent; the record then ends with an end line (`mcp.SessionEnd`, counting the lines it couldn't
-write), whenever the config has a remote server, and a call arriving after it counts against `record-status.json`.
+write), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
+(a tracker made after the trackers were taken to close is closed already).
 Calls are matched to responses by id within a scope (`mcp.Scope`): the session (the request's `Mcp-Session-Id`, only
 when the server issued it on a response) and the HTTP exchange. A POST's answers complete only the calls it sent; a
 stream that sent nothing (a GET, the older SSE transport's) completes a call only when it's the one request pending
-under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart). A payload using
-one id twice has its calls under it written at once, unanswered.
+under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart; a request other
+than a call is let go when its exchange's JSON or event-stream response ends, `Tracker.Done`). A payload using one id
+twice has its calls under it written at once, unanswered, with placeholders held under the id. A tracker holds at most
+`mcp.MaxHeld` requests: past it a call is written at once and stream answers complete nothing; the proxy keeps at most
+4096 issued session ids a server.
 
 **MCP OAuth tokens** (`internal/proxy/mcpoauth.go`, `internal/mcpauth`). An `mcp_oauth` credential carries `"oauth"`,
 the bundle `mcp-auth` stored (`mcpauth.Bundle`: `resource`, `resource_indicator`, `issuer`, `token_url`, `client_id`,
