@@ -95,3 +95,58 @@ func TestLastCallsCountsErrors(t *testing.T) {
 		t.Errorf("GraphQL: %+v", g)
 	}
 }
+
+// A GET answered 404 or 410 to the exact path a served DELETE just removed is AfterDelete, not an
+// error: across a trailing slash and the host's case, after a double DELETE; never for another ID,
+// after a failed DELETE, or once something was served there again.
+func TestLastCallsAfterDelete(t *testing.T) {
+	const agent = "https://api.vendor.test/v1/agents/agt_7f3a9c21"
+	for _, c := range []struct {
+		name  string
+		calls func(f *sax.Fake)
+		after bool
+	}{
+		{"get after delete", func(f *sax.Fake) {
+			f.Request("DELETE", agent+"/", 200, "")
+			f.Request("GET", "https://API.vendor.test/v1/agents/agt_7f3a9c21", 404, "")
+		}, true},
+		{"410 after a double delete", func(f *sax.Fake) {
+			f.Request("DELETE", agent, 204, "")
+			f.Request("DELETE", agent, 204, "")
+			f.Request("GET", agent, 410, "")
+		}, true},
+		{"another ID", func(f *sax.Fake) {
+			f.Request("DELETE", agent, 200, "")
+			f.Request("GET", "https://api.vendor.test/v1/agents/agt_8b4d0e32", 404, "")
+		}, false},
+		{"failed delete", func(f *sax.Fake) {
+			f.Request("DELETE", agent, 403, "")
+			f.Request("GET", agent, 404, "")
+		}, false},
+		{"served again since", func(f *sax.Fake) {
+			f.Request("DELETE", agent, 200, "")
+			f.Request("PUT", agent, 200, `{}`)
+			f.Request("GET", agent, 404, "")
+		}, false},
+		{"no delete", func(f *sax.Fake) { f.Request("GET", agent, 404, "") }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var got []checks.Call
+			onFake(t, c.calls, func(r *sax.Record) {
+				got = checks.LastCalls(r, func(u *url.URL) bool { return strings.EqualFold(u.Hostname(), "api.vendor.test") })
+			})
+			var get *checks.Call
+			for i := range got {
+				if got[i].Method == "GET" {
+					get = &got[i]
+				}
+			}
+			if get == nil {
+				t.Fatalf("no GET in %+v", got)
+			}
+			if get.AfterDelete != c.after || c.after && len(get.Errors) != 0 || !c.after && len(get.Errors) != 1 {
+				t.Errorf("GET %+v, want AfterDelete %v", get, c.after)
+			}
+		})
+	}
+}

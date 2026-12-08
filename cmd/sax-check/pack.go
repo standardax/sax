@@ -26,7 +26,10 @@ type Pack struct {
 	Misses     []checks.Miss `json:"misses,omitempty"`
 	// Redirects are the redirects to another host the agent got on the vendor's docs.
 	Redirects []checks.Redirect `json:"redirects,omitempty"`
-	Installs  []checks.Install  `json:"installs,omitempty"`
+	// FetchReads is how many docs reads the harness's own fetch tool made (checks.FetchToolReads):
+	// agent-redirects counts only runs with one. Nil in a pack from before it was counted.
+	FetchReads *int             `json:"fetch_reads,omitempty"`
+	Installs   []checks.Install `json:"installs,omitempty"`
 	// DocsRead is the vendor's pages the agent opened (up to 20), DocsReadN how many.
 	DocsRead  []string         `json:"docs_read,omitempty"`
 	DocsReadN int              `json:"docs_read_n"`
@@ -175,6 +178,8 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Misses[i].How = "api"
 		}
 	}
+	fetches := checks.FetchToolReads(r, p.domains...)
+	out.FetchReads = &fetches
 	for _, d := range checks.Redirects(r, p.domains...) {
 		if !p.apiRequest(d.URL, hosts) {
 			out.Redirects = append(out.Redirects, d)

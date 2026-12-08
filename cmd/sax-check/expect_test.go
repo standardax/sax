@@ -151,6 +151,50 @@ func TestAPICallsSucceedExpect(t *testing.T) {
 	}
 }
 
+// A GET confirming what the agent itself deleted (404 on the exact path a served DELETE removed)
+// resolves its endpoint by default, and its 404 is no recovered error; an expect naming statuses
+// for it (per endpoint or task-wide) decides instead; a 404 on another ID still fails.
+func TestAPICallsAfterDelete(t *testing.T) {
+	const job = "https://api.crawlkit.example/v2/jobs/job_7f3a9c21"
+	check := func(f *sax.Fake) {
+		f.Request("POST", "https://api.crawlkit.example/v2/jobs", 201, `{}`)
+		f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_0000aaaa", 404, "")
+		f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_0000aaaa", 200, "")
+		f.Request("DELETE", job, 200, "")
+		f.Request("GET", job, 404, "")
+	}
+	for _, c := range []struct {
+		name   string
+		expect *Expect
+		calls  func(f *sax.Fake)
+		pass   bool
+	}{
+		{"default", nil, check, true},
+		{"expect names 200 for the GET", &Expect{Endpoints: map[string][]int{"GET /v2/jobs/{id}": {200}}}, check, false},
+		{"task-wide expect", &Expect{Status: []int{200, 201}}, check, false},
+		{"another ID", nil, func(f *sax.Fake) {
+			f.Request("DELETE", job, 200, "")
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_8b4d0e32", 404, "")
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := crawlkit(t)
+			cfg.Tasks[0].Expect = c.expect
+			passed, _, pk := judgeTask(t, cfg, modeKeyed, c.calls)
+			if passed != c.pass {
+				t.Fatalf("passed %v, %+v", passed, pk.API)
+			}
+			if c.name == "default" {
+				// The earlier 404 on another job is still a recovered error; the confirming one isn't.
+				rec := pk.API.Recovered
+				if len(rec) != 1 || rec[0].Endpoint() != "GET /v2/jobs/{id}" || len(rec[0].Errors) != 1 || rec[0].Errors[0] != (checks.ErrorCount{Status: 404, N: 1}) {
+					t.Errorf("recovered %+v", rec)
+				}
+			}
+		})
+	}
+}
+
 // The requirement validates: its proof breaks it even when the task expects 500, on an
 // accountless host given as *.domain, and under api.base's path on a host the docs share.
 func TestAPICallsSucceedValidates(t *testing.T) {

@@ -28,10 +28,15 @@ var (
 
 // visibleText is a page's text as a reader without JavaScript sees it: scripts, styles, SVG and
 // templates removed, tags stripped, entities decoded, whitespace collapsed.
-func visibleText(page string) string {
+func visibleText(page string) string { return visibleTextWithout(page) }
+
+// visibleTextWithout is visibleText with extra's elements dropped too, after comments and hidden
+// elements (a "<footer>" in a script's string opens no element).
+func visibleTextWithout(page string, extra ...elementTag) string {
 	// Comments first: a "<script>" inside one opens no element, so it hides nothing after it.
 	s := commentRE.ReplaceAllString(page, " ")
 	s = dropHidden(s)
+	s = dropElements(s, extra)
 	s = tagRE.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
 	return strings.TrimSpace(spaceRE.ReplaceAllString(s, " "))

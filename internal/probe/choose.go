@@ -10,6 +10,32 @@ import (
 
 var priceRE = regexp.MustCompile(`(?:[$€£]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|GBP)\b)`)
 
+var (
+	// footerTags: a page's footer holds its legal lines (share capital, registration), not prices.
+	footerTags = elementTags("footer")
+	// legalAmountRE is legal text naming a company's capital, read just before an amount: that
+	// amount isn't a price.
+	legalAmountRE = regexp.MustCompile(`(?i)(share capital|capital social|capitale sociale|cap\.?\s*soc|stammkapital|grundkapital|registered capital|capital stock)`)
+)
+
+// legalLookback is how many characters before an amount legalAmountRE reads.
+const legalLookback = 48
+
+// pricesIn is the amounts in text that read as prices: each priceRE match, spaces and a trailing comma removed, unless
+// the legalLookback characters before it name a company's capital.
+func pricesIn(text string) []string {
+	var found []string
+	for _, m := range priceRE.FindAllStringIndex(text, -1) {
+		before := []rune(text[:m[0]])
+		if legalAmountRE.MatchString(string(before[max(0, len(before)-legalLookback):])) {
+			continue
+		}
+		// A list's comma after an amount isn't part of it.
+		found = append(found, strings.TrimRight(strings.ReplaceAll(text[m[0]:m[1]], " ", ""), ","))
+	}
+	return found
+}
+
 // pricingText: prices are text on the pricing page (a Fact).
 func (r *run) pricingText() {
 	res := Result{ID: checkcatalog.PricingText, Stage: "Choose", Status: Fact}
@@ -32,13 +58,9 @@ func (r *run) pricingText() {
 	}
 	text := string(resp.Body)
 	if looksHTML(resp.Body, resp.Header["content-type"]) {
-		text = visibleText(text)
+		text = visibleTextWithout(text, footerTags...)
 	}
-	var found []string
-	for _, p := range priceRE.FindAllString(text, -1) {
-		found = append(found, strings.ReplaceAll(p, " ", ""))
-	}
-	prices := uniq(found...)
+	prices := uniq(pricesIn(text)...)
 	switch {
 	case len(prices) == 0 && resp.Truncated:
 		// The prices may be past the cut: a page read in part settles nothing.

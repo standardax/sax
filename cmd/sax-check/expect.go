@@ -88,14 +88,15 @@ func want(ss []int) string {
 	return strings.Join(parts, " or ")
 }
 
-// resolved is whether call c ended in what's expected: a status in ss (any 2xx when ss is
-// nil) and no GraphQL failure.
+// resolved is whether call c ended in what's expected: a status in ss and no GraphQL failure;
+// when ss is nil (no expect for it), any 2xx, or a 404 or 410 to a GET checking what the agent
+// itself had just deleted (checks.Call.AfterDelete).
 func resolved(c checks.Call, ss []int) bool {
 	if c.GraphQLError != "" {
 		return false
 	}
 	if ss == nil {
-		return c.Status >= 200 && c.Status < 300
+		return c.Status >= 200 && c.Status < 300 || c.AfterDelete
 	}
 	return slices.Contains(ss, c.Status)
 }

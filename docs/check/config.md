@@ -102,6 +102,9 @@ task whose right outcome isn't a success, `expect` says what is:
   segment (write one for every ID in a path: IDs are matched as `{id}`), a trailing `/*` for the rest of the path.
   An endpoint several entries match takes any of their statuses; one none matches takes `status`, else any 2xx.
 - A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
+- Checking a delete needs no `expect`: a GET answered 404 or 410 on the exact path the agent's own DELETE just
+  removed (served, nothing served there since) is expected by default. An `expect` that names statuses for that GET
+  (`endpoints`, or `status`) decides instead.
 
 ### Accountless tasks (opt-in)
 

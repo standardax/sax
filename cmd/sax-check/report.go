@@ -282,6 +282,9 @@ type builder struct {
 	// anyKeyless and anyExecuted: some run was keyless; some was keyed or accountless, so it
 	// went past the first call.
 	anyKeyless, anyExecuted bool
+	// shellRedirects: the agents' own processes met a redirect to another host on the docs
+	// (agent-redirects' Facts, addRedirects).
+	shellRedirects bool
 	wasInterrupted          bool // interrupted() said so already
 	// probe is the static probe's report, its requests included (likelyCause reads them).
 	probe *probe.Report
@@ -811,21 +814,31 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 }
 
 // addRedirects promotes the redirects to another host agents got on the vendor's docs, one row
-// per pair of hosts (agent-redirects): only their fetch tool's, which stops at one (a process's
-// HTTP client follows it), and never a redirect to a sign-in page (an account's page, not docs).
+// per pair of hosts (agent-redirects): their fetch tool's, which stops at one, and never a
+// redirect to a sign-in page (an account's page, not docs). The agents' own processes' are Facts:
+// a client that follows a redirect pays a hop, one that doesn't (curl without -L) gets no page,
+// which the status alone can't tell.
 func (b *builder) addRedirects() {
-	var t tally
+	var t, shell tally
 	for _, r := range b.runs {
 		for _, d := range r.pack.Redirects {
-			if d.How != "fetch" || probe.ToSignIn(d.URL, d.Location) {
+			if probe.ToSignIn(d.URL, d.Location) {
 				continue
 			}
 			from, to := hostOf(d.URL), hostOf(d.Location)
-			t.see(strings.ToLower(from+">"+to), "Find", checkcatalog.AgentRedirects,
-				fmt.Sprintf("agents' docs fetches on %s were redirected (%d) to another host, %s (first: %s → %s)", from, d.Status, to, d.URL, d.Location), r)
+			switch d.How {
+			case "fetch":
+				t.see(strings.ToLower(from+">"+to), "Find", checkcatalog.AgentRedirects,
+					fmt.Sprintf("agents' docs fetches on %s were redirected (%d) to another host, %s (first: %s → %s)", from, d.Status, to, d.URL, d.Location), r)
+			case "shell":
+				shell.see(strings.ToLower(from+">"+to), "Find", checkcatalog.AgentRedirects,
+					fmt.Sprintf("agents' own processes (not the fetch tool) on %s got a redirect (%d) to another host, %s (first: %s → %s)", from, d.Status, to, d.URL, d.Location), r)
+			}
 		}
 	}
 	b.promote(&t, false, "")
+	b.facts(&shell)
+	b.shellRedirects = len(shell.order) > 0
 }
 
 // addUnresolved promotes the API endpoints whose last call didn't end as the task expects
