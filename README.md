@@ -132,7 +132,7 @@ export CODEX_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6
 ```
 
-`sax-check` runs `env-precheck`, prints its upper-bound estimate (`estimate at most $6.00 (cap $6.00)` here), and exits
+`sax-check` runs `env-precheck`, prints its estimate (`estimate about $6.00 (6 task runs $6.00; cap $6.00)` here), and exits
 3 over `-max-usd` (default $10). Spend is checked after each turn, so a run can pass its cap by up to one turn.
 
 Runs are keyless by default. To go further:

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	patterns "github.com/standardax/sax/internal/pattern"
@@ -28,17 +29,18 @@ type Gate struct {
 
 // gateOptions is what env-precheck checks against.
 type gateOptions struct {
-	harnesses   []string
-	mode        string // keyless or keyed
-	suiteDir    string
-	pick        bool
-	docker      func(ctx context.Context, image, script string) (string, error) // runs script in image
-	getenv      func(string) string
-	accountless bool
-	keys        map[string]string // harness -> its key's variable, overriding the default
-	judgeKey    string
-	models      map[string]string // harness -> -model's, overriding sax.lock's and the default
-	judgeModel  string            // -judge-model, overriding sax.lock's and the default
+	harnesses     []string
+	mode          string // keyless or keyed
+	suiteDir      string
+	pick          bool
+	docker        func(ctx context.Context, image, script string) (string, error) // runs script in image
+	getenv        func(string) string
+	accountless   bool
+	keys          map[string]string // harness -> its key's variable, overriding the default
+	judgeKey      string
+	models        map[string]string // harness -> -model's, overriding sax.lock's and the default
+	judgeProvider string            // -judge-provider, overriding sax.lock's and the default
+	judgeModel    string            // -judge-model, overriding sax.lock's and the default
 	// proxy builds the proxy the runs need, as a run builds it (nil: not checked).
 	proxy func(ctx context.Context) error
 }
@@ -70,7 +72,11 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 			keyEnv = v
 		}
 		if o.getenv(keyEnv) == "" {
-			add("harness key "+h, "fail", fmt.Sprintf("%s isn't set: the %s runs need it (its value is never printed)", keyEnv, h))
+			msg := fmt.Sprintf("%s isn't set: the %s runs need it (its value is never printed)", keyEnv, h)
+			if keyEnv == "CODEX_API_KEY" {
+				msg += fmt.Sprintf(" (or pass -harness-key-env %s=OPENAI_API_KEY)", h)
+			}
+			add("harness key "+h, "fail", msg)
 		} else {
 			add("harness key "+h, "pass", keyEnv+" is set")
 		}
@@ -85,13 +91,17 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		}
 	}
 	if o.pick {
-		provider, cm := classifier(lock, o.judgeModel)
-		if _, ok := price.Default()[cm]; !ok {
-			add("pricing classifier", "fail", fmt.Sprintf("no price for the pick classifier's model %s: its spend couldn't be counted against the cap", cm))
+		provider, _, err := validateClassifier(o.suiteDir, o.judgeProvider, o.judgeModel)
+		if err != nil {
+			add("pricing classifier", "fail", err.Error())
 		}
 		jk := cmp.Or(o.judgeKey, llm.DefaultKeyEnv(provider))
 		if o.getenv(jk) == "" {
-			add("classifier key", "fail", jk+" isn't set: the pick study's classifier needs it")
+			msg := jk + " isn't set: the pick study's classifier needs it"
+			if provider == llm.Anthropic {
+				msg += " (or pass -judge-provider openai -judge-model <model> with OPENAI_API_KEY, or -judge-provider gemini -judge-model <model> with GEMINI_API_KEY)"
+			}
+			add("classifier key", "fail", msg)
 		}
 	}
 
@@ -144,37 +154,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 	}
 
 	// The sandbox's toolchain, per image.
-	done := map[string]bool{}
-	for _, h := range o.harnesses {
-		if !known[h] {
-			continue // failed above: it has no image
-		}
-		img := lock.Harnesses[h].Image
-		if img == "" {
-			img = harness.DefaultsOf(h).Image
-		}
-		if done[img] {
-			continue
-		}
-		done[img] = true
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		out, err := o.docker(ctx, img, toolScript)
-		cancel()
-		var missing []string
-		for _, line := range strings.Split(out, "\n") {
-			if m, ok := strings.CutPrefix(strings.TrimSpace(line), "missing:"); ok {
-				missing = append(missing, m)
-			}
-		}
-		switch {
-		case err != nil:
-			add("sandbox "+img, "fail", "couldn't run the image: "+firstLine(err.Error()+" "+out))
-		case len(missing) > 0:
-			add("sandbox "+img, "fail", "the image lacks "+strings.Join(missing, ", ")+": agents' failures there would be the sandbox's, not the vendor's")
-		default:
-			add("sandbox "+img, "pass", "python3 (with requests), node, npm and curl are there")
-		}
-	}
+	checkSandboxImages(ctx, o, lock, known, add)
 	// The proxy, built as each run builds it: a broken go (a version manager's shim with no
 	// version set) fails here, not in every run.
 	if o.proxy != nil {
@@ -191,19 +171,77 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 	return gs
 }
 
-// classifier is the pick classifier's provider and model as the pick step resolves them:
-// sax.lock's judge provider (else Anthropic), and -judge-model, else sax.lock's judge model, else
-// the provider's default (Anthropic's: sax's default judge).
-func classifier(lock lockFile, judgeModel string) (provider, model string) {
-	provider = cmp.Or(lock.Judge.Provider, llm.Anthropic)
-	model = cmp.Or(judgeModel, lock.Judge.Model)
-	if model == "" {
-		model = llm.DefaultModel(provider)
-		if provider == llm.Anthropic {
-			model = llm.DefaultJudgeModel
+func checkSandboxImages(ctx context.Context, o gateOptions, lock lockFile, known map[string]bool, add func(name, status, detail string)) {
+	done := map[string]bool{}
+	for _, h := range o.harnesses {
+		if !known[h] {
+			continue // failed above: it has no image
+		}
+		defImg := harness.DefaultsOf(h).Image
+		img := cmp.Or(lock.Harnesses[h].Image, defImg)
+		if done[img] {
+			continue
+		}
+		done[img] = true
+		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		out, err := o.docker(cctx, img, toolScript)
+		cancel()
+		var missing []string
+		for _, line := range strings.Split(out, "\n") {
+			if m, ok := strings.CutPrefix(strings.TrimSpace(line), "missing:"); ok {
+				missing = append(missing, m)
+			}
+		}
+		switch {
+		case err != nil:
+			msg := "couldn't run the image: " + firstLine(err.Error()+" "+out)
+			if strings.Contains(strings.ToLower(err.Error()+" "+out), "no such image") {
+				if img == defImg {
+					msg += fmt.Sprintf(" (build it with: make -C <sax>/images proxy-base %s)", h)
+				} else {
+					msg += fmt.Sprintf(" (image %s is pinned in sax.lock: build or load that tag on the selected Docker daemon, or update sax.lock)", img)
+				}
+			}
+			add("sandbox "+img, "fail", msg)
+		case len(missing) > 0:
+			add("sandbox "+img, "fail", "the image lacks "+strings.Join(missing, ", ")+": agents' failures there would be the sandbox's, not the vendor's")
+		default:
+			add("sandbox "+img, "pass", "python3 (with requests), node, npm and curl are there")
 		}
 	}
-	return provider, model
+}
+
+// classifier is the pick classifier's provider and model as the pick step resolves them:
+// -judge-provider, else sax.lock's judge provider (else Anthropic), and -judge-model, else
+// sax.lock's judge model (for the same provider), else the provider's default.
+func classifier(suiteDir, judgeProvider, judgeModel string) (provider, model string) {
+	j := cli.ResolveJudge(nil, suiteDir, cli.JudgeChoice{Provider: judgeProvider, Model: judgeModel})
+	return j.Provider, j.Model
+}
+
+// validateClassifier checks the resolved pick classifier once for both offline estimates
+// (refuseBeforeProbe) and paid precheck (envPrecheck): the provider must resolve to a model,
+// that model must match the provider, and the model must have a price in sax's table.
+func validateClassifier(suiteDir, judgeProvider, judgeModel string) (provider, model string, err error) {
+	provider, model = classifier(suiteDir, judgeProvider, judgeModel)
+	if model == "" {
+		src := "sax.lock's judge.provider"
+		if judgeProvider != "" {
+			src = "-judge-provider"
+		}
+		return provider, model, fmt.Errorf("%s %s has no default model: pass -judge-model <model>", src, provider)
+	}
+	if p, _ := llm.ProviderOf(model); p != "" && p != provider {
+		src := "sax.lock's judge.model"
+		if judgeModel != "" {
+			src = "-judge-model"
+		}
+		return provider, model, fmt.Errorf("%s %s is a %s model, but the pick classifier's provider is %s (-judge-provider, else sax.lock's judge.provider, else anthropic)", src, model, p, provider)
+	}
+	if _, ok := price.Default()[model]; !ok {
+		return provider, model, fmt.Errorf("no price for the pick classifier's model %s: its spend couldn't be counted against the cap", model)
+	}
+	return provider, model, nil
 }
 
 // firstLines is s's first n non-empty lines, joined by " / ".
@@ -227,9 +265,10 @@ func gateFailed(gs []Gate) bool {
 	return false
 }
 
-// dockerRun runs script in image with no network, as the sandbox's user would see its tools.
+// dockerRun runs script in image with no network and no implicit registry pull, as the sandbox's
+// user would see its tools.
 func dockerRun(ctx context.Context, image, script string) (string, error) {
-	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", "--entrypoint", "sh", image, "-c", script).CombinedOutput()
+	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "sh", image, "-c", script).CombinedOutput()
 	return string(out), err
 }
 

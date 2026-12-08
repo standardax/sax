@@ -39,6 +39,7 @@ import (
 	_ "github.com/standardax/sax/integrations/gcp"
 	_ "github.com/standardax/sax/integrations/onepassword"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
@@ -107,17 +108,17 @@ func stepOptions(args []string) (suiteDir string, opts []sax.Option, err error) 
 
 // options are sax-check's flags.
 type options struct {
-	config, runDir, harness          string
-	staticOnly, withPeers, barred    bool
-	keyed, live                      bool
-	accountless, noPick, yes, asJSON bool
-	reportOnly, rejudge, verbose     bool
-	n, parallel                      int
-	maxUSD                           float64
-	harnessKeys                      map[string]string // harness -> its key's variable
-	judgeKeyEnv, saxDir              string
-	models                           map[string]string // harness -> -model's
-	judgeModel                       string
+	config, runDir, harness                     string
+	staticOnly, estimateOnly, withPeers, barred bool
+	keyed, live                                 bool
+	accountless, noPick, yes, asJSON            bool
+	reportOnly, rejudge, verbose                bool
+	n, parallel                                 int
+	maxUSD                                      float64
+	harnessKeys                                 map[string]string // harness -> its key's variable
+	judgeKeyEnv, saxDir                         string
+	models                                      map[string]string // harness -> -model's
+	judgeProvider, judgeModel                   string
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -140,15 +141,14 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (code
 	return 2, false
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	var o options
-	var c *Config
-	var err error
+// parseOptions parses and validates sax-check's CLI flags before loading vendor.json.
+func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int, ok bool) {
 	fs := flag.NewFlagSet("sax-check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&o.runDir, "run-dir", "", "folder for the probe's evidence, the runs and the report (default sax-check-<product>-<date>)")
 	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
+	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0)")
 	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
 	fs.BoolVar(&o.barred, "allow-barred-peers", false, "with -with-peers, also probe peers whose terms bar benchmarking (terms_bar_benchmarking)")
 	fs.BoolVar(&o.keyed, "keyed", false, "run tasks with the real key (credential.secret) instead of keyless (the default: the agent holds a placeholder the vendor answers 401 to): adds what happens past the first call")
@@ -165,19 +165,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code only: free)")
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
 	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY)")
-	fs.StringVar(&o.judgeKeyEnv, "judge-key-env", "", "the pick classifier's key variable (default ANTHROPIC_API_KEY)")
+	fs.StringVar(&o.judgeKeyEnv, "judge-key-env", "", "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
+	fs.StringVar(&o.judgeProvider, "judge-provider", "", "the pick classifier's model provider: "+strings.Join(cli.TextProviders(), ", ")+" (default: sax.lock's, else anthropic)")
 	fs.StringVar(&o.judgeModel, "judge-model", "", "the pick classifier's model (default: sax.lock's judge model, else "+llm.DefaultJudgeModel+")")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
-		return code
+		return o, code, false
 	}
 	if o.config == "" || fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them")
-		return 2
+		return o, 2, false
 	}
 	if code := checkFlags(&o, stderr); code != 0 {
-		return code
+		return o, code, false
 	}
 	o.harnessKeys = map[string]string{}
 	for _, kv := range strings.Split(*keys, ",") {
@@ -187,40 +188,59 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		h, v, ok := strings.Cut(kv, "=")
 		if !ok || !envRE.MatchString(v) {
 			fmt.Fprintf(stderr, "-harness-key-env: %q must be harness=VARIABLE\n", kv)
-			return 2
+			return o, 2, false
 		}
 		o.harnessKeys[h] = v
 	}
 	if o.judgeKeyEnv != "" && !envRE.MatchString(o.judgeKeyEnv) {
 		fmt.Fprintln(stderr, "-judge-key-env must be a variable name")
-		return 2
+		return o, 2, false
 	}
+	var err error
 	if o.models, err = checkModels(*model, o.harness, o.judgeModel); err != nil {
 		fmt.Fprintln(stderr, err)
-		return 2
+		return o, 2, false
 	}
 	if o.rejudge && !o.reportOnly {
 		fmt.Fprintln(stderr, "-rejudge goes with -report")
-		return 2
+		return o, 2, false
 	}
 	if o.n < 1 {
 		fmt.Fprintln(stderr, "-n must be at least 1")
-		return 2
+		return o, 2, false
 	}
 	if !(o.maxUSD >= 0) || math.IsInf(o.maxUSD, 1) {
 		fmt.Fprintln(stderr, "-max-usd must be 0 (nothing paid runs) or a positive number of US dollars")
-		return 2
+		return o, 2, false
+	}
+	return o, 0, true
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	o, code, ok := parseOptions(args, stdout, stderr)
+	if !ok {
+		return code
 	}
 	if abs, err := filepath.Abs(o.config); err == nil {
 		o.config = abs
 	}
-	c, err = LoadConfig(o.config)
+	c, err := LoadConfig(o.config)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
 	now := time.Now()
 	warns := c.DropExpired(now)
+	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
+		return code
+	}
+	mode := modeKeyless
+	if o.keyed {
+		mode = modeKeyed
+	}
+	if o.estimateOnly {
+		return runEstimateOnly(c, o, mode, warns, stdout, stderr)
+	}
 	if o.runDir == "" {
 		o.runDir = fmt.Sprintf("sax-check-%s-%s", slug(c.Product), now.Format("20060102-150405"))
 	}
@@ -229,13 +249,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
-	}
-	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
-		return code
-	}
-	mode := modeKeyless
-	if o.keyed {
-		mode = modeKeyed
 	}
 	reportMode := mode
 	if o.staticOnly {
@@ -471,20 +484,7 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, w
 func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
 	harnesses := splitHarnesses(o.harness)
 	cfgDir := filepath.Dir(o.config)
-	modes := []string{}
-	for _, t := range c.Tasks {
-		m := mode
-		if t.Accountless {
-			if !o.accountless {
-				continue
-			}
-			m = modeAccountless
-		}
-		if !slices.Contains(modes, m) {
-			modes = append(modes, m)
-		}
-	}
-	pick := !o.noPick && c.Pick != nil
+	modes, pick := planSteps(c, o, mode)
 	// The module the runs build their proxy from, then the gate builds the proxy itself.
 	bctx, bcancel := context.WithTimeout(ctx, proxyTimeout)
 	buildDir, buildErr := buildModule(bctx, o.runDir, o.saxDir, cfgDir)
@@ -497,7 +497,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	}
 	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
 		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, judgeKey: o.judgeKeyEnv,
-		models: o.models, judgeModel: o.judgeModel, proxy: proxy})
+		models: o.models, judgeProvider: o.judgeProvider, judgeModel: o.judgeModel, proxy: proxy})
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
 		// Interrupted during the gate (a canceled docker call fails it): not the environment's fault.
@@ -531,7 +531,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
 		return 0
 	}
-	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, readLock(cfgDir), o.judgeModel))
+	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.judgeProvider, o.judgeModel))
 	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; cap $%.2f)\n", est.total(), est.parts(), o.maxUSD)
 	if est.total() > o.maxUSD && !o.yes {
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.total(), o.maxUSD)
@@ -686,6 +686,9 @@ func pickStepArgs(o options, harnesses, modes []string) []string {
 	if o.judgeKeyEnv != "" {
 		args = append(args, "-judge-key-env", o.judgeKeyEnv)
 	}
+	if o.judgeProvider != "" {
+		args = append(args, "-judge-provider", o.judgeProvider)
+	}
 	if o.judgeModel != "" {
 		args = append(args, "-judge-model", o.judgeModel)
 	}
@@ -762,6 +765,14 @@ func checkFlags(o *options, stderr io.Writer) int {
 		return 2
 	}
 	o.harness = strings.Join(splitHarnesses(o.harness), ",")
+	if o.judgeProvider != "" && !slices.Contains(cli.TextProviders(), o.judgeProvider) {
+		fmt.Fprintf(stderr, "-judge-provider: %q isn't a text model provider (%s)\n", o.judgeProvider, strings.Join(cli.TextProviders(), ", "))
+		return 2
+	}
+	if o.estimateOnly && (o.staticOnly || o.reportOnly) {
+		fmt.Fprintln(stderr, "-estimate-only can't be combined with -static-only or -report")
+		return 2
+	}
 	if o.reportOnly && o.runDir == "" {
 		fmt.Fprintln(stderr, "-report needs -run-dir: the folder of the run to report on")
 		return 2
@@ -776,23 +787,26 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
 	}
+	if o.keyed && c.Credential != nil && c.Credential.Secret == "" {
+		fmt.Fprintln(stderr, "-keyed needs credential.secret (a variable name or secret reference)")
+		return 2
+	}
 	if o.keyed && c.Credential != nil && c.Credential.Live && !o.live {
 		fmt.Fprintln(stderr, "the credential is marked live: -keyed needs -allow-live too")
 		return 2
 	}
-	if o.maxUSD == 0 {
+	if o.maxUSD == 0 && !o.estimateOnly {
 		fmt.Fprintln(stderr, "sax-check: -max-usd 0: no agent will run; the static probe (free) runs")
 	}
-	if err := checkSaxDir(o.saxDir); err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
+	if !o.estimateOnly {
+		if err := checkSaxDir(o.saxDir); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
 	}
-	if o.judgeModel != "" && c.Pick != nil && !o.noPick {
-		// sax.lock's judge provider (else Anthropic) is the classifier's: -judge-model can't name
-		// another provider's model.
-		provider, _ := classifier(readLock(filepath.Dir(o.config)), "")
-		if p, _ := llm.ProviderOf(o.judgeModel); p != "" && p != provider {
-			fmt.Fprintf(stderr, "-judge-model %s is a %s model, but the pick classifier's provider is %s (sax.lock's judge.provider, else anthropic)\n", o.judgeModel, p, provider)
+	if c.Pick != nil && !o.noPick {
+		if _, _, err := validateClassifier(filepath.Dir(o.config), o.judgeProvider, o.judgeModel); err != nil {
+			fmt.Fprintln(stderr, err)
 			return 2
 		}
 	}

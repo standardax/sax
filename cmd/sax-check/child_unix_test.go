@@ -327,20 +327,21 @@ func TestModelFlagsReachTheSteps(t *testing.T) {
 	}
 	scratch, runDir := t.TempDir(), t.TempDir()
 	fakeChild(t, scratch, 0)
+	t.Setenv("OPENAI_API_KEY", "z")
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true,
-		models: map[string]string{"claude-code": "claude-opus-5-5"}, judgeModel: "claude-sonnet-5-5"}
+		models: map[string]string{"claude-code": "claude-opus-5-5"}, judgeProvider: "openai", judgeModel: "gpt-6.2-sol"}
 	agentRuns(context.Background(), c, o, modeKeyless, newBuilder(c, modeKeyless), io.Discard)
 	got := stepArgs(t, scratch)
 	if len(got) != 3 {
 		t.Fatalf("%d steps: %v", len(got), got)
 	}
-	if !strings.Contains(got[0], "-harness claude-code") || !strings.Contains(got[0], "-model claude-opus-5-5") || strings.Contains(got[0], "-judge-model") {
+	if !strings.Contains(got[0], "-harness claude-code") || !strings.Contains(got[0], "-model claude-opus-5-5") || strings.Contains(got[0], "-judge-model") || strings.Contains(got[0], "-judge-provider") {
 		t.Errorf("claude-code's run step: %s", got[0])
 	}
 	if strings.Contains(got[1], "-model") {
 		t.Errorf("codex's run step has a -model: %s", got[1])
 	}
-	if !strings.Contains(got[2], " pick ") || !strings.Contains(got[2], "-model claude-code=claude-opus-5-5") || !strings.Contains(got[2], "-judge-model claude-sonnet-5-5") {
+	if !strings.Contains(got[2], " pick ") || !strings.Contains(got[2], "-model claude-code=claude-opus-5-5") || !strings.Contains(got[2], "-judge-provider openai") || !strings.Contains(got[2], "-judge-model gpt-6.2-sol") {
 		t.Errorf("the pick step: %s", got[2])
 	}
 }

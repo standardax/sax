@@ -118,9 +118,9 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
 | `-with-peers`, `-allow-barred-peers` | probe the peers too |
 | `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex`), runs per task and agent (3), runs at once |
-| `-model`, `-judge-model` | the agents' model: one (with one `-harness`), or `harness=model,...`; and the pick classifier's. Each overrides `sax.lock`'s and the default |
+| `-model`, `-judge-provider`, `-judge-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |
-| `-max-usd`, `-yes` | the cap on what the agent runs spend (default $10; 0 runs nothing paid) and starting over the estimate; `-yes` reaches each step too |
+| `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline (exit 0) |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID, every finding's text and its evidence (written to `report-v.txt` either way) |
 | `-report`, `-rejudge` | write the report again from `-run-dir` with no request, run or spend; `-rejudge` first judges the saved task runs again with this version's check pack (code only, free). A rule hit keeps the rule it matched as the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check kept the rule with the hit report it without its reason until `-rejudge` |
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
