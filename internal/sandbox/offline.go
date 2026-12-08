@@ -296,7 +296,16 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 	if hasWritableMount(s.Mounts) {
 		// Stop the idle container (and any leftover background process) before copying writable mounts back.
 		kctx, kcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		_, _ = dockerCombined(kctx, "kill", name)
+		out, kerr := dockerCombined(kctx, "kill", name)
+		if kerr != nil {
+			// docker kill refuses a container that has already stopped (its init killed, say),
+			// which is as good: copy back only once Docker says nothing in it still runs.
+			running, ierr := docker(kctx, nil, "inspect", "-f", "{{.State.Running}}", name)
+			if ierr != nil || strings.TrimSpace(string(running)) != "false" {
+				kcancel()
+				return res, fmt.Errorf("sandbox: offline: stopping the container before copying back: %v: %s", kerr, strings.TrimSpace(string(out)))
+			}
+		}
 		kcancel()
 	}
 	// Copying the writable mounts back has its own time, outside the command's: a command that
@@ -351,7 +360,10 @@ func oomKilled(ctx context.Context, name, user string) bool {
 			return n > 0
 		}
 	}
-	out, err := docker(ictx, nil, "inspect", "-f", "{{.State.OOMKilled}}", name)
+	// The fallback has its own time: an exec that hung to its deadline mustn't leave it none.
+	nctx, ncancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer ncancel()
+	out, err := docker(nctx, nil, "inspect", "-f", "{{.State.OOMKilled}}", name)
 	return err == nil && strings.TrimSpace(string(out)) == "true"
 }
 
