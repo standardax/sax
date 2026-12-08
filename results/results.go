@@ -168,6 +168,14 @@ type (
 	SkillShare = runfiles.SkillShare
 	// Proportion is a count out of a total, with its Wilson 95% interval.
 	Proportion = runfiles.Proportion
+	// PickEvidence is what a cell's runs show of the product beyond its picks (PickCell.Evidence).
+	PickEvidence = runfiles.PickEvidence
+	// DomainShare is the runs of a cell that fetched a site or linked to it
+	// (PickEvidence.TopDomains).
+	DomainShare = runfiles.DomainShare
+	// RejectionQuote is a sentence in which an answer that names the product but doesn't pick it
+	// says what it lacks (PickEvidence.Rejections).
+	RejectionQuote = runfiles.RejectionQuote
 )
 
 // fix.json's parts (Fix's fields).
