@@ -2727,8 +2727,8 @@ type World struct {
 	// KeepDependencies keeps dependency and cache folders in the run's snapshots (the start
 	// snapshot, the workspace and home Check reads, Drive's live copy), which otherwise leave out
 	// node_modules, .npm, .pnpm-store, .cache, .venv, __pycache__ and .gradle wherever they are,
-	// go/pkg/mod, .cargo/registry and .m2/repository at a snapshot's root, and a target beside a
-	// Cargo.toml; the record lists what was left out (docs/author/worlds.md). Set it when Check
+	// go/pkg/mod, .cargo/registry and .m2/repository at a snapshot's root, and in /work a target
+	// beside a Cargo.toml the start has; the record lists what was left out (docs/author/worlds.md). Set it when Check
 	// reads those folders or runs the agent's code offline with Record.Exec.
 	KeepDependencies bool
 

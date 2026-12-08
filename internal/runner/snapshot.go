@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -25,14 +24,15 @@ var DependencyDirs = []string{"node_modules", ".npm", ".pnpm-store", ".cache", "
 // (the home's Go module cache, Cargo's registry, Maven's repository).
 var DependencyPaths = []string{"go/pkg/mod", ".cargo/registry", ".m2/repository"}
 
-// RustTarget is left out where a Cargo.toml sits beside it (Cargo's build folder).
+// RustTarget is Cargo's build folder: left out beside each Cargo.toml the start snapshot of /work
+// has, decided then (startTargets).
 const RustTarget = "target"
 
 // maxOmitted is the most folders the record lists as left out.
 const maxOmitted = 50
 
 // dependencyDir says whether rel, a slash-separated path below a snapshot's root, is a folder
-// the snapshot leaves out (target beside Cargo.toml aside: pruneDependencies removes it).
+// the snapshot leaves out by its name or its path (a target is decided at the start: targetRule).
 func dependencyDir(rel string) bool {
 	base := path.Base(rel)
 	for _, n := range DependencyDirs {
@@ -70,21 +70,36 @@ func (o *omissions) add(p string) {
 	o.list = append(o.list, p)
 }
 
+// targetRule says which target folders a copy leaves out, by their slash-separated paths below the
+// copy's root (nil: none).
+type targetRule map[string]bool
+
+// targetRule is the rule for a copy of p after the start snapshot: /work's leaves out the targets
+// the start decided (startTargets), the home none. A Cargo.toml the agent adds or deletes changes
+// nothing: a Repo's own target folder isn't left out once a Cargo.toml sits beside it (its files
+// would read as deleted), and a target left out at the start stays left out.
+func (r *run) targetRule(p string) targetRule {
+	if p == sandbox.AgentWork {
+		return r.startTargets
+	}
+	return nil
+}
+
 // snapshot copies the agent's path to host (a folder of the run folder, named name in the
-// record's list), leaving out dependency and cache folders unless the spec keeps them, and notes
-// the files the copy skipped (what names it).
-func (r *run) snapshot(ctx context.Context, p, host, name, what string) error {
-	err := r.copyOmitting(ctx, p, host, func(rel string) { r.omitted.add(name + "/" + rel) })
+// record's list), leaving out dependency and cache folders unless the spec keeps them, and the
+// target folders targets names, and notes the files the copy skipped (what names it).
+func (r *run) snapshot(ctx context.Context, p, host, name, what string, targets targetRule) error {
+	err := r.copyOmitting(ctx, p, host, targets, func(rel string) { r.omitted.add(name + "/" + rel) })
 	if n := r.sb.CopySkipped(); n > 0 {
 		r.notes = append(r.notes, skippedNote(n, what))
 	}
 	return err
 }
 
-// copyOmitting is CopyOut leaving out dependency and cache folders unless the spec keeps them
-// (Instance.CopyOutOmitting), then removing what the copy wrote anyway (pruneDependencies).
-// left, if set, is told each folder left out.
-func (r *run) copyOmitting(ctx context.Context, p, host string, left func(rel string)) error {
+// copyOmitting is CopyOut leaving out dependency and cache folders, and the target folders
+// targets names, unless the spec keeps them (Instance.CopyOutOmitting), then removing what the
+// copy wrote anyway (pruneDependencies). left, if set, is told each folder left out.
+func (r *run) copyOmitting(ctx context.Context, p, host string, targets targetRule, left func(rel string)) error {
 	if left == nil {
 		left = func(string) {}
 	}
@@ -92,24 +107,43 @@ func (r *run) copyOmitting(ctx context.Context, p, host string, left func(rel st
 		return r.sb.CopyOut(ctx, p, host)
 	}
 	err := r.sb.CopyOutOmitting(ctx, p, host, func(rel string) bool {
-		if dependencyDir(rel) {
+		if dependencyDir(rel) || targets[rel] {
 			left(rel)
 			return true
 		}
 		return false
 	})
 	if err == nil {
-		for _, rel := range pruneDependencies(host) {
+		for _, rel := range pruneDependencies(host, targets) {
 			left(rel)
 		}
 	}
 	return err
 }
 
-// pruneDependencies removes from dir the dependency folders a copy wrote anyway, and a target
-// beside a Cargo.toml (which CopyOutOmitting's omit can't tell, seeing one path at a time); it returns their paths, slash-
-// separated below dir. Removal goes through an os.Root at dir, so nothing outside it is touched.
-func pruneDependencies(dir string) []string {
+// cargoTargets is the target folder beside each regular Cargo.toml in dir (a start snapshot of
+// /work, already pruned of dependency folders), by its slash-separated path below dir, whether or
+// not it exists.
+func cargoTargets(dir string) targetRule {
+	t := targetRule{}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.Name() != "Cargo.toml" || !d.Type().IsRegular() {
+			return nil
+		}
+		rel, rerr := filepath.Rel(dir, filepath.Dir(p))
+		if rerr != nil {
+			return nil
+		}
+		t[path.Join(filepath.ToSlash(rel), RustTarget)] = true
+		return nil
+	})
+	return t
+}
+
+// pruneDependencies removes from dir the dependency folders a copy wrote anyway, and the target
+// folders targets names; it returns their paths, slash-separated below dir. Removal goes through an
+// os.Root at dir, so nothing outside it is touched.
+func pruneDependencies(dir string, targets targetRule) []string {
 	var gone []string
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() || p == dir {
@@ -120,13 +154,7 @@ func pruneDependencies(dir string) []string {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		drop := dependencyDir(rel)
-		if !drop && d.Name() == RustTarget {
-			if fi, err := os.Lstat(filepath.Join(filepath.Dir(p), "Cargo.toml")); err == nil && fi.Mode().IsRegular() {
-				drop = true
-			}
-		}
-		if drop {
+		if dependencyDir(rel) || targets[rel] {
 			if sandbox.RemoveInRoot(dir, filepath.FromSlash(rel)) == nil {
 				gone = append(gone, rel)
 			}

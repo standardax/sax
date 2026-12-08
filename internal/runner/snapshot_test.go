@@ -152,3 +152,92 @@ func TestOmittedNoteOnFailedExec(t *testing.T) {
 		t.Errorf("note %q", n)
 	}
 }
+
+// Which target folders the snapshots leave out is decided once, from the start snapshot of /work:
+// the target beside each Cargo.toml there, whether or not it existed yet. A Cargo.toml the agent
+// adds beside a Repo's own target doesn't make a later copy leave it out (its edits would read as
+// deletions), deleting one doesn't bring a start-pruned target back, and the home has no target
+// rule. Both the omitting copier and the copy pruned afterwards, and the live copies Drive syncs.
+func TestRustTargetDecidedAtStart(t *testing.T) {
+	for _, omitting := range []bool{true, false} {
+		name := "pruned"
+		if omitting {
+			name = "omitting"
+		}
+		t.Run(name, func(t *testing.T) {
+			fi := &fakeInstance{files: map[string]string{
+				"/work/own/target/keep.txt":       "v1\n", // a Repo's own target, no Cargo.toml beside it
+				"/work/crate/Cargo.toml":          "[package]\n",
+				"/work/crate/target/debug/app":    "bin\n",
+				"/work/clean/Cargo.toml":          "[package]\n", // a starter crate not built yet
+				"/home/agent/proj/Cargo.toml":     "[package]\n",
+				"/home/agent/proj/target/out.txt": "home build\n",
+			}, proxy: map[string][]byte{}}
+			var inst sandbox.Instance = fi
+			if omitting {
+				inst = &omittingInstance{fakeInstance: fi}
+			}
+			b := &anyBackend{fakeBackend: fakeBackend{name: "fake-target-" + name, caps: sandbox.Capabilities{StrictEgress: true, Sidecars: true}}, inst: inst}
+			sandbox.Register(b)
+			t.Cleanup(func() { sandbox.Unregister(b.name) })
+			suite := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(suite, "ref"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(suite, "ref", "start.sh"), []byte("#!/bin/bash\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			spec := testSpec(t, "x/target")
+			spec.SuiteDir, spec.Reference, spec.ReferenceDir, spec.Sandbox = suite, true, "ref", b.name
+			var live []string
+			drive := func(h Handle) {
+				h.Start("Do the task.", nil, nil)
+				fi.mu.Lock()
+				fi.files["/work/own/Cargo.toml"] = "[package]\n"
+				fi.files["/work/own/target/keep.txt"] = "v2\n"
+				delete(fi.files, "/work/crate/Cargo.toml")
+				fi.files["/work/clean/target/debug/big"] = "build output\n"
+				fi.files["/work/newcrate/Cargo.toml"] = "[package]\n"
+				fi.files["/work/newcrate/target/x"] = "new\n"
+				fi.mu.Unlock()
+				h.SyncLive()
+				for _, p := range []string{"work/own/target/keep.txt", "work/newcrate/target/x", "work/crate/target", "work/clean/target"} {
+					if _, err := os.Stat(filepath.Join(spec.RunDir, p)); err == nil {
+						live = append(live, p)
+					}
+				}
+			}
+			res, err := Run(context.Background(), spec, Hooks{Drive: drive, Judge: passIfReplies})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(live, ","); got != "work/own/target/keep.txt,work/newcrate/target/x" {
+				t.Errorf("the live copy kept %q", got)
+			}
+			if b, err := os.ReadFile(filepath.Join(spec.RunDir, "snap/work/own/target/keep.txt")); err != nil || string(b) != "v2\n" {
+				t.Errorf("snap/work/own/target/keep.txt = %q, %v: a Repo's own target was left out once a Cargo.toml was added", b, err)
+			}
+			for _, p := range []string{"start/own/target/keep.txt", "snap/work/newcrate/target/x", "snap/home/proj/target/out.txt"} {
+				if _, err := os.Stat(filepath.Join(spec.RunDir, p)); err != nil {
+					t.Errorf("%s wasn't kept: %v", p, err)
+				}
+			}
+			for _, p := range []string{"start/crate/target", "snap/work/crate/target", "snap/work/clean/target"} {
+				if _, err := os.Stat(filepath.Join(spec.RunDir, p)); err == nil {
+					t.Errorf("%s was kept", p)
+				}
+			}
+			got := "," + strings.Join(res.Record.Omitted, ",") + ","
+			for _, p := range []string{"start/crate/target", "snap/work/crate/target", "snap/work/clean/target"} {
+				if !strings.Contains(got, ","+p+",") {
+					t.Errorf("the record's Omitted %q lacks %s", got, p)
+				}
+			}
+			for _, p := range []string{"own/target", "newcrate/target", "proj/target"} {
+				if strings.Contains(got, p) {
+					t.Errorf("the record's Omitted %q lists %s", got, p)
+				}
+			}
+		})
+	}
+}

@@ -28,7 +28,8 @@ A run keeps the workspace three times (the start snapshot after Prepare in `star
 `snap/work/`, and Drive's live copy in `work/`) and the home twice. By default none of them hold dependency or cache
 folders, which a package manager rebuilds: `node_modules`, `.npm`, `.pnpm-store`, `.cache`, `.venv`, `__pycache__`
 and `.gradle` wherever they are; `go/pkg/mod`, `.cargo/registry` and `.m2/repository` at the snapshot's root (the
-home's module caches); and a `target` folder beside a `Cargo.toml`. A Next.js case's run folder was 1.3 GB and 25,000
+home's module caches); and in /work the `target` folder beside each `Cargo.toml` the start has (decided then: a
+`Cargo.toml` the agent adds or deletes doesn't change it). A Next.js case's run folder was 1.3 GB and 25,000
 files before, mostly two copies of `node_modules`. The record's `omitted` lists what was left out, each under its
 snapshot (`start/node_modules`, `snap/home/.npm`), up to 50.
 

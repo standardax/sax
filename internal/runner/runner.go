@@ -293,6 +293,9 @@ type run struct {
 	snapRedaction snapshotRedaction
 	// omitted are the folders the snapshots left out (snapshot.go).
 	omitted omissions
+	// startTargets are the target folders the start snapshot of /work decided to leave out, in it
+	// and every later copy of /work (targetRule); set once, before the session starts.
+	startTargets targetRule
 
 	timedOut atomic.Bool // Spec.Timeout passed
 	mu       sync.Mutex
@@ -697,12 +700,12 @@ func (r *run) collect() {
 			r.rec.Incomplete = "the " + what + " couldn't be taken: " + err.Error()
 		}
 	}
-	if err := r.snapshot(ctx, sandbox.AgentWork, filepath.Join(snap, "work"), "snap/work", "snapshot of /work"); err == nil {
+	if err := r.snapshot(ctx, sandbox.AgentWork, filepath.Join(snap, "work"), "snap/work", "snapshot of /work", r.targetRule(sandbox.AgentWork)); err == nil {
 		r.rec.Workspace = "snap/work"
 	} else {
 		failed("snapshot of /work", err)
 	}
-	if err := r.snapshot(ctx, sandbox.AgentHome, filepath.Join(snap, "home"), "snap/home", "snapshot of the home"); err != nil {
+	if err := r.snapshot(ctx, sandbox.AgentHome, filepath.Join(snap, "home"), "snap/home", "snapshot of the home", r.targetRule(sandbox.AgentHome)); err != nil {
 		failed("snapshot of the home", err)
 	} else {
 		r.rec.Home = "snap/home"
@@ -819,7 +822,7 @@ func (r *run) syncLive() {
 		for _, x := range []string{next, old} {
 			_ = sandbox.RemoveInRoot(r.runDir, x)
 		}
-		err := r.copyOmitting(ctx, d.path, filepath.Join(r.runDir, next), nil)
+		err := r.copyOmitting(ctx, d.path, filepath.Join(r.runDir, next), r.targetRule(d.path), nil)
 		r.sb.CopySkipped()
 		if err == nil {
 			// The last copy is set aside, not removed, until the new one is in its place.

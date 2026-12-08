@@ -91,7 +91,7 @@ and counted (`CopySkipped`; the run's notes say how many each snapshot left out,
 copies of the snapshots); copying the tar in leaves out the same kinds. A copy into a destination that wasn't there whose stream is cut short (the tar ends early, or `docker cp` names a broken connection: a remote or forwarded socket under load) is removed whole and copied again from the start, up to three tries with a backoff; a stall, a copy too big or a missing path isn't tried again, nor a copy into a destination that was already there. `CopyOutOmitting` is `CopyOut` with entries
 left out of the extraction: the runner's snapshots pass it the dependency and cache folders
 ([worlds](../author/worlds.md#what-the-snapshots-leave-out)), which are read from the stream but never written; the
-runner still removes what a copy wrote anyway, and a `target` beside a `Cargo.toml` (`runner.pruneDependencies`). `StopProxy` stops the proxy's container gracefully (`docker stop -t`), its volume kept for
+runner still removes what a copy wrote anyway, and the `target` folders the start snapshot decided (`runner.pruneDependencies`). `StopProxy` stops the proxy's container gracefully (`docker stop -t`), its volume kept for
 `ReadProxyFile` until Stop: the runner uses it before reading an MCP OAuth credential's refreshed tokens. Both are
 `Instance` methods every backend has, with `KillProcesses`, `WriteHostSpend` and `CopySkipped`. The grading
 snapshot (`gradesnap.go`) is backend-neutral, over `Exec` and `RootExecer`: root (with no capabilities) only makes
