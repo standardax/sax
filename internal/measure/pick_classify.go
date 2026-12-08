@@ -556,11 +556,11 @@ const PickAnswerReserve = 24000
 // the classifier's instructions, prompt (the rendered request: catalog, question, answer and
 // follow-up) and answerBytes more of answer not yet in it, in, at a token per byte (no tokenizer
 // makes a token of less than a byte) and 256 for the messages' framing, and classifierMaxTokens
-// out, with the room provider adds for thinking.
+// out, with the room provider adds for thinking; input at p's highest input rate (price.Ceiling).
 func ClassifierMostUSD(p price.Price, provider, prompt string, answerBytes int) float64 {
 	in := int64(len(pickSystem) + len(prompt) + answerBytes + 256)
 	out := int64(llm.MaxOutputTokens(provider, classifierMaxTokens))
-	return 2 * p.Cost(price.Tokens{Input: in, Output: out})
+	return 2 * p.Ceiling().Cost(price.Tokens{Input: in, Output: out})
 }
 
 // pickTypicalAnswer is the answer length, in bytes, of a typical pick answer (a few hundred words

@@ -17,6 +17,18 @@ type Tokens struct {
 	Input, Cached, CacheWrite, Output int64
 }
 
+// Ceiling is p with every input rate (uncached, cached, cache write) at the highest of them, a
+// write price of 0 read as Input: priced at it, a reserve's input bounds a call however its input
+// splits between them (a custom table may price cached input or writes above Input).
+func (p Price) Ceiling() Price {
+	w := p.CacheWrite
+	if w == 0 {
+		w = p.Input
+	}
+	in := max(p.Input, p.CachedInput, w)
+	return Price{Input: in, CachedInput: in, CacheWrite: in, Output: p.Output}
+}
+
 // Cost prices t: uncached input, cached input, cache writes and output.
 func (p Price) Cost(t Tokens) float64 {
 	uncached := t.Input - t.Cached - t.CacheWrite

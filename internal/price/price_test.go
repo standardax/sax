@@ -143,3 +143,17 @@ func TestCostUnfused(t *testing.T) {
 		t.Errorf("with writes at input's price: Cost = %v, want 0.024487199999999997", got)
 	}
 }
+
+// Ceiling prices every input token at the table's highest input rate, a write price of 0 read as
+// Input.
+func TestCeiling(t *testing.T) {
+	for _, c := range []struct{ p, want Price }{
+		{Price{Input: 1, CachedInput: 0.1, CacheWrite: 1.25, Output: 5}, Price{Input: 1.25, CachedInput: 1.25, CacheWrite: 1.25, Output: 5}},
+		{Price{Input: 1, CachedInput: 10, Output: 5}, Price{Input: 10, CachedInput: 10, CacheWrite: 10, Output: 5}},
+		{Price{Input: 2, CachedInput: 0.5, Output: 5}, Price{Input: 2, CachedInput: 2, CacheWrite: 2, Output: 5}},
+	} {
+		if got := c.p.Ceiling(); got != c.want {
+			t.Errorf("%+v: %+v, want %+v", c.p, got, c.want)
+		}
+	}
+}
