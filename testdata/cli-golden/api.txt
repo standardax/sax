@@ -516,7 +516,7 @@ type Credential struct {
 	// an Authorization: Basic value), "query:<key>" (the whole value of that query key) and
 	// "body:<field>" (the whole value of that top-level field of a form, JSON object or multipart
 	// text part). A placeholder anywhere else goes out as it is, and the record lists it
-	// (Request.Unswapped). Every part Secrets, AgentEnv, AgentTemplate or a remote MCP server's
+	// (results.Request.Unswapped). Every part Secrets, AgentEnv, AgentTemplate or a remote MCP server's
 	// Header names needs one (a part only the grader's client sends too: Grader.Client and
 	// Setup.Client swap by it); a Signing or MCPOAuth credential has none (an MCP server's Header
 	// is its), and neither does one whose parts only Setup.Issue sets and no Header names, which
@@ -534,7 +534,8 @@ type Credential struct {
     the agent and its code never hold real values: they get placeholders, and
     the proxy swaps each placeholder for the real value on requests to Scope,
     only where its part's Placement says it goes. A placeholder sent anywhere
-    else is useless, and the record lists it (Request.Unswapped).
+    else is useless, and the record lists it (results.Request.Unswapped,
+    in record.json).
 
     Two credentials may name the same secret with different flows, scopes
     and agent variables (Acme's client secret: ClientCredentials on the API,
