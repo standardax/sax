@@ -85,6 +85,15 @@ func TestJSONStringsFallbackKeepsMembers(t *testing.T) {
 	}
 }
 
+// A member whose value isn't a string (a number, true, null) is replaced the same way.
+func TestJSONStringsFallbackScalarMember(t *testing.T) {
+	red := New(nil, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`"pin"\s*:\s*[0-9]+`)}})
+	got := string(red.JSON([]byte(`{"pin":12345678,"ok":true,"z":null,"list":[1,{"pin":99}]}`)))
+	if want := `{"pin":"[redacted]","ok":true,"z":null,"list":[1,{"pin":"[redacted]"}]}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
 func TestSameShape(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
