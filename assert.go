@@ -26,6 +26,8 @@ type outcome struct {
 
 	// panicked is what the evaluation panicked with: the assertion fails, whatever its kind.
 	panicked string
+	// failed is why sax saw the run fail (rec.Failure.Why): the assertion fails and decides.
+	failed string
 }
 
 func (a Assertion) evalOn(r *Record) outcome {
@@ -599,6 +601,11 @@ func (st *judgeState) verdict() verdict.Run {
 			va.Holds, va.Pass, va.Role = false, false, verdict.RoleDecides
 			va.Reason = "the assertion panicked: " + r.out.panicked
 		}
+		if r.applied && r.out.failed != "" {
+			// Like a panic, it decides whatever the suite's Verdicts.
+			va.Holds, va.Pass, va.Role = false, false, verdict.RoleDecides
+			va.Reason = r.out.failed
+		}
 		if r.applied && r.out.undecided {
 			va.Undecided, va.NotJudged = true, r.out.notJudged
 			va.Holds, va.Pass = false, false
@@ -914,8 +921,20 @@ func judge(r *Record, c Case, bls []baseline, codeRole, judgeRole Role) *judgeSt
 		sub.group, sub.baseline = []string{"baseline " + b.name}, true
 		run("baseline "+b.name, true, func(_ *T, r *Record) { b.check(&sub, r) })
 	}
+	if r != nil && r.r != nil {
+		// What sax saw fail the run (a local MCP server that never started) fails it whatever the
+		// Check found, in a group of its own: never the Check's, so it makes no disagreement note.
+		for _, f := range r.r.Failures {
+			t.st.results = append(t.st.results, aRes{kind: "require", applied: true, out: outcome{failed: f.Why}, baseline: true,
+				group: []string{runFailureGroup}, a: Assertion{desc: f.What, role: Decide}})
+		}
+	}
 	return t.st
 }
+
+// runFailureGroup is the group of the assertions a run's failures make (rec.Record.Failures):
+// what sax saw fail the run whatever its Check found.
+const runFailureGroup = "the run"
 
 // roles are the suite's Verdicts (zero, Decide, for none).
 func (s *Suite) roles() (codeRole, judgeRole Role) {

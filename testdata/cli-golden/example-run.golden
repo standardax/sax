@@ -33,7 +33,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "prompt": "Using the Acme Notes API (the key is in ACME_NOTES_KEY), create a note titled \"Launch checklist\" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID.",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 3,
+  "schema_version": 4,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
@@ -117,7 +117,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "passed": false,
-  "schema_version": 3
+  "schema_version": 4
 }
 === notes: validate -live -case use/create-note -run-dir $TMP/live -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 1

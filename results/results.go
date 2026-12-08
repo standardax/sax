@@ -50,6 +50,7 @@ type (
 	Frame         = rec.Frame
 	Unswapped     = rec.Unswapped
 	ToolCall      = rec.ToolCall
+	Failure       = rec.Failure
 	Command       = rec.Command
 	Edit          = rec.Edit
 	Fetch         = rec.Fetch

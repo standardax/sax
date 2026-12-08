@@ -28,12 +28,54 @@ type Line struct {
 	// tool-calls.jsonl's, written as it shuts down. A record without one, or whose End counts lost
 	// lines, is incomplete (ParseLines). Call is empty then.
 	End *SessionEnd `json:"end,omitempty"`
+	// Started marks when a local server's session started (a StartedBy* value), once, before the
+	// call that started it: only in a session's record (ParseSession), never the proxy's. Call
+	// is empty then.
+	Started string `json:"started,omitempty"`
 }
 
-// SessionEnd ends a session's record: how many lines it couldn't write, and the first error.
+// What started a local server's session (Line.Started): the server answered the client's
+// initialize (a result or an error), or the tap forwarded it a tools/call.
+const (
+	StartedByInitialize = "initialize"
+	StartedByCall       = "tools/call"
+)
+
+// SessionEnd ends a session's record: how many lines it couldn't write, and, in a local server's
+// session record, how the session ended. A record written before How existed has none, and is
+// read as it always was.
 type SessionEnd struct {
-	Lost  int    `json:"lost,omitempty"`
+	Lost int `json:"lost,omitempty"`
+	// Error is, with Lost, the first write error; else, for EndStartFailed and EndKillFailed,
+	// what failed.
 	Error string `json:"error,omitempty"`
+	// How is how the session ended (an End* value); "" in the proxy's record.
+	How string `json:"how,omitempty"`
+	// Code is the server's exit code when it exited on its own (EndExited) with one: none when
+	// a signal ended it.
+	Code *int `json:"code,omitempty"`
+	// Began is when the session began; Canceled when its client closed or sax stopped it (zero
+	// when neither did).
+	Began    time.Time `json:"began,omitzero"`
+	Canceled time.Time `json:"canceled,omitzero"`
+	// Asked says the client sent the server an initialize request: a session without one (a
+	// client that closed at once) says nothing about whether the server starts.
+	Asked bool `json:"asked,omitempty"`
+}
+
+// How a local server's session ended (SessionEnd.How).
+const (
+	EndClientClosed = "client_closed" // the client's relay closed or broke its connection
+	EndStopped      = "stopped"       // mcp-host stop ended it
+	EndExited       = "exited"        // the server ended on its own
+	EndStartFailed  = "start_failed"  // the server couldn't be started: it never ran
+	EndKillFailed   = "kill_failed"   // stop couldn't end it: the record was ended without it
+)
+
+// HostFault reports whether the session ended by a fault of mcp-host's, not the server's or the
+// client's: it couldn't start the server, or couldn't end it.
+func (e *SessionEnd) HostFault() bool {
+	return e != nil && (e.How == EndStartFailed || e.How == EndKillFailed)
 }
 
 // Source is the record's source for a server's tool calls and its own HTTP traffic.
@@ -442,21 +484,43 @@ func (r *sseReader) lineDone(l []byte) {
 func (r *sseReader) Close() error { return r.rc.Close() }
 
 // ReadLines reads a tool-call record's calls, skipping lines it can't parse and end lines: for
-// tests and tools. The runner reads with ParseLines.
+// tests and tools. The runner reads with ParseLines and ParseSession.
 func ReadLines(b []byte) []Line {
-	out, _ := ParseLines(b, false, false)
-	return out
+	out, _ := parseRecord(b, false, false, true)
+	return out.Calls
 }
 
-// ParseLines reads a tool-call record's calls (end lines left out), with an error, naming a line
-// by its number and never its content, when the record may be missing calls: a line that isn't a
-// whole Line (a call naming its server, or an end line, never both or neither), an end line
-// counting lost lines, or a line after the end. A record that is final (no
-// session writes to it any more) also fails on a last line with no newline, and with requireEnd (a
-// local server's session record, or the proxy's once it has stopped) on having no end line; one that isn't may be mid-write, so its
-// unfinished last line is skipped. The calls it could read are returned with the error.
+// Session is what a local server's session record holds (ParseSession).
+type Session struct {
+	Calls []Line
+	// Started is its started line's value ("" when it has none).
+	Started string
+	// End is its end line (nil when it has none), written at EndAt.
+	End   *SessionEnd
+	EndAt time.Time
+}
+
+// ParseLines reads the proxy's tool-call record's calls (end lines left out), with an error,
+// naming a line by its number and never its content, when the record may be missing calls: a line
+// that isn't a whole Line (a call naming its server, or an end line, never both or neither; a
+// started line is a session's, never the proxy's), an end line counting lost lines, or a line
+// after the end. A record that is final (no session writes to it any more) also fails on a last
+// line with no newline, and with requireEnd (the proxy's once it has stopped) on having no end
+// line; one that isn't may be mid-write, so its unfinished last line is skipped. The calls it
+// could read are returned with the error.
 func ParseLines(b []byte, final, requireEnd bool) ([]Line, error) {
-	var out []Line
+	s, err := parseRecord(b, final, requireEnd, false)
+	return s.Calls, err
+}
+
+// ParseSession reads a local server's session record as ParseLines reads the proxy's, and also
+// takes its one started line (StartedBy*, before its end) and its end line.
+func ParseSession(b []byte, final, requireEnd bool) (Session, error) {
+	return parseRecord(b, final, requireEnd, true)
+}
+
+func parseRecord(b []byte, final, requireEnd, session bool) (Session, error) {
+	var out Session
 	var first error
 	fail := func(err error) {
 		if first == nil {
@@ -485,21 +549,40 @@ func ParseLines(b []byte, final, requireEnd bool) ([]Line, error) {
 			fail(fmt.Errorf("line %d isn't a whole record line", n))
 			continue
 		}
+		kinds := 0
+		for _, is := range []bool{l.End != nil, l.Call.Server != "", l.Started != ""} {
+			if is {
+				kinds++
+			}
+		}
 		switch {
 		case ended:
 			fail(fmt.Errorf("line %d comes after the session's end", n))
-		case l.End != nil && l.Call.Server == "":
+		case kinds != 1:
+			fail(fmt.Errorf("line %d isn't a call or an end", n))
+			continue
+		case l.End != nil:
 			ended = true
+			out.End, out.EndAt = l.End, l.T
 			if l.End.Lost > 0 {
 				fail(fmt.Errorf("the session lost %d line(s) it couldn't write: %s", l.End.Lost, l.End.Error))
 			}
 			continue
-		case l.End != nil || l.Call.Server == "":
-			fail(fmt.Errorf("line %d isn't a call or an end", n))
+		case l.Started != "":
+			switch {
+			case !session:
+				fail(fmt.Errorf("line %d isn't a call or an end", n))
+			case l.Started != StartedByInitialize && l.Started != StartedByCall:
+				fail(fmt.Errorf("line %d says the session started by something unknown", n))
+			case out.Started != "":
+				fail(fmt.Errorf("line %d says the session started again", n))
+			default:
+				out.Started = l.Started
+			}
 			continue
 		}
 		if !ended {
-			out = append(out, l)
+			out.Calls = append(out.Calls, l)
 		}
 	}
 	if final && requireEnd && !ended {

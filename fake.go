@@ -82,7 +82,7 @@ func (f *Fake) clone() *Fake {
 		k.Credentials = slices.Clone(k.Credentials)
 		r.Keyless = &k
 	}
-	r.Inboxes, r.Preflight = maps.Clone(r.Inboxes), slices.Clone(r.Preflight)
+	r.Inboxes, r.Preflight, r.Failures = maps.Clone(r.Inboxes), slices.Clone(r.Preflight), slices.Clone(r.Failures)
 	r.Graded = maps.Clone(r.Graded)
 	for name, g := range r.Graded {
 		g.Requests = slices.Clone(g.Requests)

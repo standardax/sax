@@ -43,14 +43,14 @@ func TestLegacyRefusalsMoved(t *testing.T) {
 			}
 		}
 	}
-	// Version 3: read as written.
+	// Version 3 and later: read as written.
 	b, _ := json.Marshal(Record{Requests: []Request{{Blocked: RefusedSpendCap}, {Refused: RefusedPath}}})
 	var back Record
 	if err := json.Unmarshal(b, &back); err != nil {
 		t.Fatal(err)
 	}
-	if back.Requests[0].Blocked != RefusedSpendCap || back.Requests[0].Refused != "" || back.Requests[1].Refused != RefusedPath || back.SchemaVersion != 3 {
-		t.Errorf("a version 3 record was remapped: %+v (version %d)", back.Requests, back.SchemaVersion)
+	if back.Requests[0].Blocked != RefusedSpendCap || back.Requests[0].Refused != "" || back.Requests[1].Refused != RefusedPath || back.SchemaVersion != schemaVersion {
+		t.Errorf("a current record was remapped: %+v (version %d)", back.Requests, back.SchemaVersion)
 	}
 }
 

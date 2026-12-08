@@ -30,6 +30,7 @@ import (
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/lock"
+	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -252,6 +253,9 @@ type run struct {
 	cliPaths map[string]string
 	// mcpPasswords are the local MCP servers' proxy passwords, by server.
 	mcpPasswords map[string]string
+	// mcpSessions are the local MCP servers' session records read at collect, by server
+	// (mcpStarts reads them).
+	mcpSessions  map[string][]mcp.Session
 	last         rec.Turn
 	notes        []string
 	personaCalls int   // Handle.Persona's replies
@@ -653,6 +657,7 @@ func (r *run) collect() {
 	}
 	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(true))
 	r.checkUnreadToolCalls()
+	r.mcpStarts()
 	if r.personaCalls > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("persona: %d simulated user message(s) written (their spend is the judge's)", r.personaCalls))
 	}
