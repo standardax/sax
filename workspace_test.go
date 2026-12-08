@@ -361,6 +361,10 @@ func TestChangedSeesDeletions(t *testing.T) {
 	check("Changed then IncludeIgnored", ws.Files("**").Changed().IncludeIgnored(), ".env,tests/conf.json,tests/test_pay.py")
 	check("Or, one side IncludeIgnored", ws.Files("*.py").Or(ws.Files("**").IncludeIgnored()).Changed(), ".env,tests/conf.json,tests/test_pay.py")
 	check("Secrets", ws.Secrets().IncludeIgnored(), "")
+	x := ws.Files("tests/**")
+	if n := x.Changed().Or(x).Changed().Len(); n != 2 {
+		t.Errorf("Changed of an Or of Changed lists %d files, want 2", n)
+	}
 
 	never := Case{ID: "d/never", Check: func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Exists()) }}
 	if v := judgeCase(r, never, nil); v.Passed() {

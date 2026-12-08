@@ -264,6 +264,7 @@ func TestNothingDecidedIsIncomplete(t *testing.T) {
 		}, nil, true, false},
 		{"metrics alone", func(t *T, r *Record) { t.Metric("n", 1) }, nil, false, true},
 		{"metrics alone, nothing decides", func(t *T, r *Record) { t.Metric("n", 1) }, []Option{Verdicts(Advise, Advise)}, true, false},
+		{"nothing at all, nothing decides", func(t *T, r *Record) {}, []Option{Verdicts(Advise, Advise)}, false, true},
 		{"a Decides not taken, nothing decides", func(t *T, r *Record) {
 			t.Metric("n", 1)
 			t.Branch(cmd(r), func(t *T) { t.Require(cmd(r).Decides()) })

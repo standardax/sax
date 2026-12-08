@@ -43,10 +43,11 @@ only), then a unified diff of the text files up to 64 KiB, in path order, as man
 It's capped at 150 KB. When the trace doesn't fit, every event keeps its label: bodies are cut from the middle,
 down to nothing, before any event is dropped, and then events go from the middle of the trace (the first 40% and
 the last 60% of the room kept), with one line naming how many of each kind were cut and their indexes. Every turn
-keeps its label, the last turn whole. Once the bundle has dropped an event or turn, or cut one's content to nothing,
-it can't show that something didn't happen: a judged assertion that passes when its rubric isn't met (a `Never`, or a
-`Require` of a `Not()`) is then undecided when the judge says "not met", so the run doesn't pass. Cuts to the per-item
-caps above, to a common cap that still shows some of every part, and the diff's and rubric files' caps don't count. Everything the run produced is indented by two spaces and a field shown in a
+keeps its label, the last turn whole. Once the bundle has cut anything to fit (parts below the per-item caps, command
+lines, events, turns, files of the workspace diff), it can't show that something didn't happen: a judged assertion that
+passes when its rubric isn't met (a `Never`, a `Require` of a `Not()`, a `Branch` on a `Not()`) is then undecided when
+the judge says "not met", so the run doesn't pass. The per-item caps above and the rubric files' caps don't count, and
+a `Branch` or `When` on a judged condition still skips its arm on "not met": give such a Switch no passing `Otherwise`. Everything the run produced is indented by two spaces and a field shown in a
 label line has its line breaks escaped, so only the bundle's own lines (`# …` headers, `[kind N]` labels) start at
 the margin, which the judge's prompt says. A narration isn't shown when it repeats its turn's reply: the one with the reply's text (whitespace aside),
 or the turn's last narration when it comes after the turn's last action and the turn has a reply (a harness can

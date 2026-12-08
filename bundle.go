@@ -304,29 +304,13 @@ func (it bundleItem) render(cap, lineMax int) string {
 	return b.String()
 }
 
-// hides reports whether render(cap, …) leaves out a part's text entirely (as render decides).
-func (it bundleItem) hides(cap int) bool {
-	for _, p := range it.parts {
-		if p.text == "" || it.keep {
-			continue
-		}
-		c := p.max
-		if cap >= 0 && cap < c {
-			c = cap
-		}
-		if cap < 0 || (len(p.text) > c && c < 80) {
-			return true
-		}
-	}
-	return false
-}
-
 // fitItems renders items, in order, within room bytes: whole when they fit; else with every part
 // cut from the middle to the largest common cap that fits (short parts whole), down to labels
 // alone; and when even the labels don't fit, the first and the last items' labels (about 40% of
 // room and 60%) with one line between them naming the items cut. noun names the items ("events",
-// "turns"), where the place they're cut from ("trace"). It sets *omitted when an item was cut, or
-// one's content wasn't shown at all: the bundle can't show then that something didn't happen.
+// "turns"), where the place they're cut from ("trace"). It sets *omitted whenever it cuts anything
+// to fit (a part below its own cap, a line, an item): the bundle can't show then that something
+// didn't happen.
 func fitItems(items []bundleItem, room int, noun, where string, omitted *bool) string {
 	sep := func(s string) string { return "\n" + s }
 	total := func(cap, lineMax int) int {
@@ -358,12 +342,11 @@ func fitItems(items []bundleItem, room int, noun, where string, omitted *bool) s
 		if cap < 80 {
 			cap = -1
 		}
+		// Parts cut below their own caps and lines to bundleLineMax: content left out to fit.
+		*omitted = true
 		var b strings.Builder
 		for _, it := range items {
 			b.WriteString(sep(it.render(cap, bundleLineMax)))
-			if it.hides(cap) {
-				*omitted = true
-			}
 		}
 		return b.String()
 	}

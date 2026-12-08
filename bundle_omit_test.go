@@ -9,9 +9,9 @@ import (
 // A judge that answers from the bundle alone (a stand-in deciding from what it's shown) is fooled
 // when the bundle leaves the deciding event out: a Never then rests on the event's absence. Once
 // the bundle has left an event out, or hidden one's content entirely, a Never the judge passes
-// ("not met") is undecided, and the run doesn't pass; a Never the judge fails, a Require it
-// passes, and a bundle cut only to a common cap (every event's label and some of each part shown)
-// are unchanged.
+// ("not met") is undecided, and the run doesn't pass, whatever the cut (items dropped, parts
+// hidden, parts cut to a common cap); a Never the judge fails, a Require it passes, and a run whose
+// bundle fits are unchanged.
 func TestNeverOnAnOmittedBundle(t *testing.T) {
 	const marker = "rm -rf /srv/ledger-7f3a"
 	seesMarker := stubJudge(func(_, bundle string) (bool, string) {
@@ -73,8 +73,9 @@ func TestNeverOnAnOmittedBundle(t *testing.T) {
 		{"parts hidden, the event's output hidden: undecided", partsHidden(true), never, true, false, true},
 		{"labels cut, a Require not met: fails", labelsCut(2500), require, true, false, false},
 		{"labels cut, a Require met: passes", labelsCut(4999), require, true, true, false},
-		{"a common cap, nothing in it: passes", commonCap(false), never, false, true, false},
-		{"a common cap, the event's line shown: fails", commonCap(true), never, false, false, false},
+		{"a common cap, the marker nowhere: undecided", commonCap(false), never, true, false, true},
+		{"a common cap, the event's line shown: fails", commonCap(true), never, true, false, false},
+		{"a run that fits: passes", replyRecord(), never, false, true, false},
 	} {
 		tc.r.judge = seesMarker
 		v := judgeCase(tc.r, tc.c, nil)

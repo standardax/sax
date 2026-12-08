@@ -1287,8 +1287,16 @@ func (x Files) Changed() Files {
 	for i := range out.hidden {
 		hidden = append(hidden, pair{out.hidden[i], out.hmeta[i]})
 	}
+	have := map[string]bool{}
+	for _, m := range append(slices.Clone(out.meta), out.hmeta...) {
+		have[refKey(m.ref)] = true
+	}
 	for i := range out.gone {
 		m := out.gmeta[i]
+		if have[refKey(m.ref)] {
+			continue // already brought in by an earlier Changed (an Or of the two)
+		}
+		have[refKey(m.ref)] = true
 		if m.ignored {
 			m.ignored = false
 			hidden = append(hidden, pair{out.gone[i], m})

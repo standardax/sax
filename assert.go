@@ -921,7 +921,7 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 	}
 	codeRole, judgeRole := s.roles()
 	v := judge(r, c, s.baselineChecks(), codeRole, judgeRole).verdict()
-	v.Incomplete = nothingDecided(v.Assertions, codeRole == Advise && judgeRole == Advise)
+	v.Incomplete = nothingDecided(v.Assertions, codeRole == Advise && judgeRole == Advise && len(v.Metrics) > 0)
 	return v
 }
 
@@ -929,8 +929,9 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 // Check's own (a baseline's aside, as validate's checkReaches reads them) that decides applied to
 // the run. A failed deciding assertion, a baseline's too, decides (the run fails, not incomplete).
 // A case that can't decide isn't incomplete: every assertion its Check made advises (advisory
-// only), or it made none and the suite's Verdicts are both Advise (allAdvise: measurement only).
-func nothingDecided(as []verdict.Assertion, allAdvise bool) string {
+// only), or it made none and recorded a metric in a suite whose Verdicts are both Advise
+// (measured: measurement only).
+func nothingDecided(as []verdict.Assertion, measured bool) string {
 	made, decides := false, false
 	for _, a := range as {
 		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
@@ -947,7 +948,7 @@ func nothingDecided(as []verdict.Assertion, allAdvise bool) string {
 			decides = true
 		}
 	}
-	if !decides && (made || allAdvise) {
+	if !decides && (made || measured) {
 		return ""
 	}
 	return "nothing decided: no deciding assertion of the Check applied to this run (did the Check return before its assertions, or take a Branch without Otherwise, or an Otherwise(nil)?), so it neither passes nor fails"
