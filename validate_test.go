@@ -1,6 +1,7 @@
 package sax
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,5 +187,17 @@ func TestOtherwiseRequirementsAreCheckedForVacuity(t *testing.T) {
 	f = strings.Join(validateWith(NewSuite(Product{}, Cases(nested)), nil).findings, "\n")
 	if !strings.Contains(f, "takes Otherwise") {
 		t.Fatalf("no finding for the vacuous requirement under a nested Otherwise:\n%s", f)
+	}
+}
+
+// Validate reports a negative or non-finite spend limit as a finding.
+func TestValidateRefusesInvalidLimits(t *testing.T) {
+	nan := math.NaN()
+	c := Case{ID: "l/c", Wordings: []Wording{{ID: "w", Text: "x"}}, Limits: Limits{USD: nan}, Check: func(t *T, r *Record) { t.Require(r.Replies().Exists()) }}
+	for _, opt := range []Option{Budget(-1), Budget(nan), VendorBudget(math.Inf(1))} {
+		f := strings.Join(validateWith(NewSuite(Product{}, Cases(c), opt), nil).findings, "\n")
+		if !strings.Contains(f, "a spend limit is zero (none) or more dollars") || !strings.Contains(f, "l/c: Limits.USD") {
+			t.Errorf("findings:\n%s", f)
+		}
 	}
 }

@@ -159,10 +159,19 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 - **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
   repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
   a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, 48 KB
-  with a follow-up, at the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
+  with a follow-up, at a token per byte and the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
   is what's left less it; nor unless what's left also covers what its agent is expected to spend (its cell's runs so
   far, else a typical run of its mode at its model's price), or its cell stops (a cell that costs less runs on). A
-  study a cap alone stopped short exits 3. With a cap, a classifier model without a price is refused before any run. Each
+  study a cap alone stopped short exits 3. Once the answer is in, its classifying is priced from the request as sent:
+  an answer too long for what's left of the run's share isn't classified (`incomplete`: "not classified for cost: …",
+  its cell stopped, exit 3), and `-reclassify` classifies it later. A memory-baseline call holds its most (its prompt
+  at a token per byte, its longest answer, for the API it calls) the same way: a call the cap can't hold stops its cell,
+  nothing made or saved. A memory baseline with no model, a model it can't call, or no price under a cap is refused
+  once, its cell stopped, and `pick` exits 1; a harness with no memory baseline (Cursor) only says so. A failed
+  classifier call that was billed (an answer cut short while it reasoned) counts its tokens; an answer the classifier
+  couldn't be reached for is left unclassified, its cell stopped, and `pick` exits 1. A negative or non-finite spend
+  limit anywhere in the suite stops `run`, `fix` and `pick` before anything runs (exit 2; `-h` and `-estimate-only`
+  still work). With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
   classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
   sum, which counts toward the caps (`followup_usd` is the follow-up turn's part of `agent_usd`); a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from
@@ -235,7 +244,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   judge's key is read (so `-estimate-only` needs none), and the suite's `Budget` bounds the calls made: a classifier
   model with no price is refused under a `Budget`, since its spend couldn't be counted against it. A run's new
   `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
-  classifier call.
+  classifier call. A classifier that can't be reached stops it (exit 1) with the run's classification and its earlier
+  one kept, a billed failure's spend added to the run; a stop by the suite's `Budget` alone exits 3.
 
 **Cost model.** For a study with P prompts, H harnesses, M agent modes (1, plus 1 each with `SearchTwin` and
 `ResearchTwin`) and the memory

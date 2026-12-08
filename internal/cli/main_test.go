@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/suite"
 )
 
@@ -35,5 +37,24 @@ func TestCLIEdgeCases(t *testing.T) {
 	boom := command{"boom", func(context.Context, *suite.Suite, []string) int { panic("boom") }}
 	if got := runCommand(boom, s, nil); got != 1 {
 		t.Errorf("a panic exited %d", got)
+	}
+}
+
+// A negative or non-finite cap is no cap to the scheduler: run, fix and pick refuse it before
+// anything runs (exit 2).
+func TestInvalidLimitsRefused(t *testing.T) {
+	for _, s := range []*suite.Suite{{Budget: -1}, {Budget: math.NaN()}, {VendorBudget: math.Inf(1)},
+		{Picks: []measure.Study{{ID: "s", MaxUSD: math.NaN()}}}, {Cases: []suite.CaseInfo{{CaseMeta: measure.CaseMeta{ID: "c", LimitUSD: -2}}}}} {
+		if len(s.LimitErrors()) == 0 {
+			t.Errorf("%+v: no limit error", s)
+		}
+		for _, cmd := range []string{"run", "fix", "pick"} {
+			if code := Main([]string{cmd}, s); code != 2 {
+				t.Errorf("%s with %+v: exit %d, want 2", cmd, s, code)
+			}
+		}
+	}
+	if errs := (&suite.Suite{Budget: 0, Picks: []measure.Study{{ID: "s", MaxUSD: 3}}}).LimitErrors(); len(errs) != 0 {
+		t.Errorf("valid limits refused: %v", errs)
 	}
 }

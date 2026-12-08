@@ -8,6 +8,8 @@ package suite
 
 import (
 	"context"
+	"fmt"
+	"math"
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/manifest"
@@ -198,3 +200,29 @@ type CaseEngine interface {
 	// case with this case's ID.
 	Ambiguous() bool
 }
+
+// LimitErrors are the suite's spend limits that aren't a number of dollars zero or more: the
+// suite's Budget and VendorBudget, each pick study's MaxUSD, each case's Limits.USD and
+// CaseVendorUSD. A negative or NaN cap would let the scheduler skip it (uncapped), so run, fix and
+// pick refuse to start (exit 2), and validate reports each as a finding.
+func (s *Suite) LimitErrors() []string {
+	var out []string
+	check := func(what string, v float64) {
+		if !ValidUSD(v) {
+			out = append(out, fmt.Sprintf("%s is %v: a spend limit is zero (none) or more dollars", what, v))
+		}
+	}
+	check("the suite's Budget", s.Budget)
+	check("the suite's VendorBudget", s.VendorBudget)
+	for _, st := range s.Picks {
+		check("pick "+st.ID+": MaxUSD", st.MaxUSD)
+	}
+	for _, c := range s.Cases {
+		check(c.ID+": Limits.USD", c.LimitUSD)
+		check(c.ID+": Limits.CaseVendorUSD", c.VendorUSD)
+	}
+	return out
+}
+
+// ValidUSD reports whether v is a usable spend limit or price: finite and zero or more.
+func ValidUSD(v float64) bool { return v >= 0 && !math.IsInf(v, 0) }

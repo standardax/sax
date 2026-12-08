@@ -1414,7 +1414,9 @@ func Baseline(name string, check func(t *T, r *Record)) Option
     tracked files), run after the case's own Check.
 
 func Budget(usd float64) Option
-    Budget caps the whole suite's model spend per sax run, in US dollars.
+    Budget caps the whole suite's model spend per sax run, in US dollars;
+    0 is none. A negative or non-finite budget (as any spend limit) is refused:
+    run, fix and pick exit 2, validate finds it.
 
 func Cases(cs ...Case) Option
     Cases adds cases.

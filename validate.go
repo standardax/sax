@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/standardax/sax/internal/measure"
@@ -203,6 +204,7 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 		anyJudged = anyJudged || judged
 	}
 	out = append(out, pickFindings(s)...)
+	out = append(out, budgetFindings(s)...)
 	if anyJudged && !s.verdictsSet {
 		out = append(out, "the suite has judged assertions (Judge) but doesn't say which kinds decide: set sax.Verdicts(code, judged)")
 	}
@@ -820,4 +822,23 @@ func keyPatternsErr(patterns []string) error {
 		}
 	}
 	return nil
+}
+
+// budgetFindings are the suite's Budget, VendorBudget and each case's Limits.USD that aren't zero
+// or more dollars (a negative or NaN cap reads as none); a study's MaxUSD and the vendor limits
+// are pickFindings' and chargeFindings'. run, fix and pick refuse the same (suite.LimitErrors).
+func budgetFindings(s *Suite) []string {
+	var out []string
+	for what, v := range map[string]float64{"the suite's Budget": s.budget, "the suite's VendorBudget": s.vendorBudget} {
+		if !suite.ValidUSD(v) {
+			out = append(out, fmt.Sprintf("%s is %v: a spend limit is zero (none) or more dollars", what, v))
+		}
+	}
+	sort.Strings(out)
+	for _, c := range s.cases {
+		if !suite.ValidUSD(c.Limits.USD) {
+			out = append(out, fmt.Sprintf("%s: Limits.USD is %v: a spend limit is zero (none) or more dollars", c.ID, c.Limits.USD))
+		}
+	}
+	return out
 }
