@@ -33,7 +33,7 @@ AGY_ARCH ?= $(shell case "$$(docker info --format '{{.Architecture}}' 2>/dev/nul
 PROXY_BASE_TAG ?= 3
 # The browser sidecar (World.Browser): its tag is internal/runner's BrowserImage; bump both when
 # Chromium or Playwright moves.
-BROWSER_TAG ?= 4
+BROWSER_TAG ?= 5
 CHROMIUM_VERSION ?= 156.0.8078.114-1~deb12u1
 # The snapshot of Debian's security archive (snapshot.debian.org) that holds CHROMIUM_VERSION: the
 # live archive drops a version once the next one is out.

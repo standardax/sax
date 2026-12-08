@@ -104,9 +104,15 @@ function relay() {
   // off: a host the task may not reach (a CONNECT names host:port, a plain request its URL).
   const off = (req) => !allowedHost(req.method === 'CONNECT' ? req.url : urlHost(req.url));
   const srv = http.createServer((req, res) => {
+    // Chromium resets a request it no longer wants (a page closed mid-load, a refused request's
+    // body cut short): that ends this request, never the person's process, as an unhandled 'error'
+    // event would.
+    let up;
+    req.on('error', () => { res.destroy(); if (up) up.destroy(); });
+    res.on('error', () => { if (up) up.destroy(); });
     if (own(req) || off(req)) { res.writeHead(403); res.end(); return; }
     const headers = { ...req.headers, 'proxy-authorization': auth };
-    const up = http.request({ host: proxyHost, port: proxyPort, method: req.method, path: req.url, headers }, (pr) => {
+    up = http.request({ host: proxyHost, port: proxyPort, method: req.method, path: req.url, headers }, (pr) => {
       res.writeHead(pr.statusCode, pr.rawHeaders);
       pr.on('error', () => res.destroy());
       pr.pipe(res);
@@ -116,17 +122,18 @@ function relay() {
       if (!res.headersSent) res.writeHead(502);
       res.destroy();
     });
-    // Chromium resets a request it no longer wants (a page closed mid-load): that ends this
-    // request, never the person's process, as an unhandled 'error' event would.
-    req.on('error', () => up.destroy());
-    res.on('error', () => up.destroy());
     req.pipe(up);
   });
+  // Node's server stops listening for errors on a socket it hands to 'connect' or 'upgrade': each
+  // handler listens first, so Chromium resetting a refused tunnel (it does, closing the browser)
+  // ends that socket, never the person's process.
   srv.on('connect', (req, sock, head) => {
+    sock.on('error', () => sock.destroy());
     if (own(req) || off(req)) { sock.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return; }
     raw(req, sock, head);
   });
   srv.on('upgrade', (req, sock, head) => {
+    sock.on('error', () => sock.destroy());
     if (off(req)) { sock.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return; }
     raw(req, sock, head);
   });

@@ -100,7 +100,7 @@ function trustCA(pem) {
 
 // relay forwards Chromium's proxy requests to the proxy, adding the browser's proxy user:
 // Chromium can't send proxy credentials before a 407, and the proxy never asks.
-function relay(cfg) {
+function relay(cfg, port = relayPort) {
   const [proxyHost, proxyPortStr] = cfg.proxy.split(':');
   const proxyPort = Number(proxyPortStr);
   const auth = 'Basic ' + Buffer.from(`${cfg.user}:${cfg.password}`).toString('base64');
@@ -122,23 +122,35 @@ function relay(cfg) {
     sock.on('error', () => up.destroy());
   };
   const srv = http.createServer((req, res) => {
+    // Chromium resets a request it no longer wants (a page closed mid-load, a refused request's
+    // body cut short): that ends this request, never the browser's process, as an unhandled
+    // 'error' event would.
+    let up;
+    req.on('error', () => { res.destroy(); if (up) up.destroy(); });
+    res.on('error', () => { if (up) up.destroy(); });
     if (chromiumOwn(req)) {
       res.writeHead(403);
       res.end();
       return;
     }
     const headers = { ...req.headers, 'proxy-authorization': auth };
-    const up = http.request({ host: proxyHost, port: proxyPort, method: req.method, path: req.url, headers }, (pr) => {
+    up = http.request({ host: proxyHost, port: proxyPort, method: req.method, path: req.url, headers }, (pr) => {
       res.writeHead(pr.statusCode, pr.rawHeaders);
+      pr.on('error', () => res.destroy());
       pr.pipe(res);
     });
     up.on('error', () => {
+      // The proxy may reset after the headers went out: then the page just ends.
       if (!res.headersSent) res.writeHead(502);
       res.destroy();
     });
     req.pipe(up);
   });
+  // Node's server stops listening for errors on a socket it hands to 'connect' or 'upgrade': the
+  // handler listens first (raw does for both), so Chromium resetting a refused tunnel ends that
+  // socket, not the browser.
   srv.on('connect', (req, sock, head) => {
+    sock.on('error', () => sock.destroy());
     if (chromiumOwn(req)) {
       sock.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n');
       return;
@@ -148,7 +160,7 @@ function relay(cfg) {
   srv.on('upgrade', raw);
   return new Promise((resolve, reject) => {
     srv.once('error', reject);
-    srv.listen(relayPort, '127.0.0.1', resolve);
+    srv.listen(port, '127.0.0.1', () => resolve(srv));
   });
 }
 
