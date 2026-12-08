@@ -25,7 +25,7 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 `r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` keeps deleted files
 too (`t.Never(r.Workspace().Files("tests/**").Changed().Exists())` fails after `rm tests/test_pay.py`); `Content` and
 `Field` never keep a deleted one, and a `Where` before `Changed()` sees it as a `File` that doesn't `Exist()`
-(without `Changed()`, a `Where` never sees one).
+(without `Changed()`, a `Where` never sees one; it's called on deleted files at each `Changed()`, so keep it pure).
 
 **To check something happened at most N times:** `t.Never(created.MoreThan(2))`. A constraint is written as the
 violation.
