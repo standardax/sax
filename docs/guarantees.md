@@ -130,9 +130,12 @@ index, a line a section.
   `TestAuthCodeTokensSubstituted`, `TestTokenSubstitutionFailsClosed`, `TestShortTokenFailsClosed`,
   `TestTokenEscapingsSubstituted`, `TestTokenStillReadableFailsClosed`, `TestLenientTokenResponseNeverLeaks`; a JSON
   one is decoded, substituted in every string and encoded again, its numbers as written: `TestCanonicalJSONTokenResponses`,
-  `TestCanonicalTokenResponseThroughProxy`; a token field holding an array or object fails closed, and an error
-  response naming a token is substituted, while an OAuth error passes as it came: `TestTokenRewriteProbes`,
-  `TestTokenResponseProbesThroughTheProxy`), at any
+  `TestCanonicalTokenResponseThroughProxy`; a token field holding an array or object fails closed, in a grant's
+  response, a reply to a request carrying a secret part or one that gives a `token_type` under any token name, and
+  in a reply to a POST the proxy couldn't read under OAuth's own names in any spelling (`TestNonStringTokenFieldsFailClosed`),
+  and an error response naming a token, or one a client could read two ways, is substituted or fails closed, while
+  an OAuth error passes as it came: `TestTokenRewriteProbes`, `TestTokenResponseProbesThroughTheProxy`,
+  `TestErrorTokenResponsesFailClosedWhenAmbiguous`), at any
   depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
   however the response is typed or shaped (a form typed as JSON, a `token_type` or `tokenType` above or beside any
   token field) (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`,
@@ -252,7 +255,8 @@ value spelled with escapes in a scope's response past 16 MiB, or in a stream of 
 document: server-sent events, JSON lines, an event stream's frames, multipart, gRPC, octet-stream), which only textual
 forms are caught in, or with escapes the decoders don't know (CSS `\52`, base64 of an escaped value). A token
 given as a JSON value that isn't a string (an array, a number, or an object whose keys name no token, such as
-`{"access_token": {"value": …}}`), under a form key with brackets (`access_token[]`), or
+`{"session_token": {"value": …}}`) in a response that isn't a grant's, a secret-bearing request's or shaped as a
+token response, under a form key with brackets (`access_token[]`), or
 in a token response in UTF-16 or UTF-32. Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a

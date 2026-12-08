@@ -60,8 +60,9 @@ func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 }
 
 // substituteErrorTokens is substituteTokens for a token URL's unsuccessful response: one that
-// names a token (a token field with a non-empty value, or one that isn't a string) is substituted
-// as a success is, or fails closed; any other (an OAuth error, error and error_description) passes
+// names a token (a token field with a non-empty value, or one that isn't a string), or that a
+// client could read two ways (ambiguousTokens, several Content-Types), is substituted as a
+// success is, or fails closed; any other (an OAuth error, error and error_description) passes
 // byte for byte. One too large to be a token response, or in an encoding the proxy can't decode,
 // passes as it came, as before.
 func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
@@ -84,9 +85,14 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 		return nil
 	}
 	body = tokenText(body)
-	tokens, _, conflict := responseTokens(resp.Header.Get("Content-Type"), body)
+	ct := resp.Header.Get("Content-Type")
+	tokens, _, conflict := responseTokens(ct, body)
 	delete(tokens, "token_type")
-	if !conflict && len(tokens) == 0 && !nonStringToken(body) {
+	// Before deciding it names no token, as substituteTokens does: a body a client could read two
+	// ways (a repeated key keeping the real token from the decoded map, text after the document) or
+	// typed twice is substituted, which fails closed on it.
+	if !conflict && len(tokens) == 0 && !nonStringToken(body) &&
+		len(resp.Header.Values("Content-Type")) <= 1 && !ambiguousTokens(ct, body) {
 		return nil
 	}
 	return p.substituteTokens(resp, c)
@@ -106,6 +112,46 @@ func nonStringToken(body []byte) bool {
 		case map[string]any:
 			for k, e := range x {
 				if f := tokenField(k); f != "" && f != "token_type" {
+					switch e.(type) {
+					case string, nil:
+					default:
+						return true
+					}
+				}
+				if walk(e) {
+					return true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(jsonDoc(body))
+}
+
+// nonStringOAuthToken is nonStringToken for OAuth's own token fields alone (tokenFields: access_token,
+// refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
+func nonStringOAuthToken(body []byte) bool {
+	oauth := func(k string) bool {
+		n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+		for _, f := range tokenFields {
+			if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
+				return true
+			}
+		}
+		return false
+	}
+	var walk func(v any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, e := range x {
+				if oauth(k) {
 					switch e.(type) {
 					case string, nil:
 					default:
@@ -199,7 +245,11 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if ambiguousTokens(ct, body) {
 		return fmt.Errorf("%w: %s", errTokenSub, ambiguousWhy)
 	}
-	if m.grant && nonStringToken(body) {
+	// A token field holding an array, an object, a number or a bool: a likely grant's, a reply to a
+	// request carrying a secret (a token endpoint, in effect) or a response that gives a token_type
+	// fails closed whatever the field's name; a reply to an unread POST, which may be any API's,
+	// only when it's one of OAuth's own names in any spelling (accessToken, refresh-token).
+	if (m.grant || m.secret || givesTokenType(body)) && nonStringToken(body) || m.unread && nonStringOAuthToken(body) {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
 	}
 	if !m.grant {
