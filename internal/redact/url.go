@@ -141,9 +141,14 @@ func (r *Redactor) URL(s string) string {
 	}
 	// The rules run on the URL without its userinfo, which gets its own pass: a match that starts
 	// in the userinfo never takes the host and path.
-	res := base.String(sv + rv + tv)
+	res, ui := base.String(sv+rv+tv), user(r)
 	if !strings.HasPrefix(res, sv) {
 		return res // a rule took the URL from its scheme on, userinfo and all
 	}
-	return sv + user(r) + res[len(sv):]
+	// A rule that matches only the userinfo and what follows together (written for a whole URL
+	// with its userinfo) still takes the whole.
+	if whole := base.String(assembled); whole != assembled && res == sv+rv+tv && ui == user(vals) {
+		return whole
+	}
+	return sv + ui + res[len(sv):]
 }

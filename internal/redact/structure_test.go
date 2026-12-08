@@ -52,7 +52,8 @@ func TestURLPatternWithLearnedValue(t *testing.T) {
 	}
 }
 
-// A key pattern matching a URL's userinfo never takes its host and path, learned value or not.
+// A key pattern matching a URL's userinfo never takes its host and path, learned value or not; one
+// written for a whole URL with its userinfo still takes it.
 func TestURLUserinfoMatchKeepsHost(t *testing.T) {
 	for _, learned := range []bool{false, true} {
 		var sets []Set
@@ -62,6 +63,10 @@ func TestURLUserinfoMatchKeepsHost(t *testing.T) {
 		red := New(sets, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`sk-\S+`)}})
 		if got, want := red.URL("https://sk-x@target.test/admin/delete"), "https://"+Redacted+"target.test/admin/delete"; got != want {
 			t.Errorf("learned=%v: URL = %q, want %q", learned, got, want)
+		}
+		dsn := New(sets, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`https://[^@]+@hooks\.vendor\.test/\S+`)}})
+		if got := dsn.URL("https://u:x@hooks.vendor.test/T0/B0/hooksecret"); got != Redacted {
+			t.Errorf("learned=%v: whole-URL pattern: %q", learned, got)
 		}
 		if got, want := red.URL("https://sk-a@target.test/admin/delete/sk-b"), "https://"+Redacted+"target.test/admin/delete/"+Redacted; got != want {
 			t.Errorf("learned=%v: URL = %q, want %q", learned, got, want)
