@@ -550,6 +550,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
   path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
   `TestEvidenceTopDomains`, `TestSentences`).
+- A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
+  decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
+  (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -1187,6 +1190,8 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
+  With a follow-up, the most is both calls' (the answer's and the follow-up's, each with its retry), before the
+  answer and after it, and in `pick -reclassify` (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
   The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
   cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
   `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and

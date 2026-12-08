@@ -689,13 +689,10 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		capStop, costRefused := "", false
 		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
 		if judgePriced {
-			// The classifier's prompt as it will be sent, the study's whole catalog included, with
-			// room for an answer of PickAnswerReserve bytes (and as much again for a follow-up's reply).
-			reserve, followup := PickAnswerReserve, ""
-			if c.st.Followup && c.mode != modeMemory {
-				reserve, followup = 2*reserve, " " // the follow-up's block, its text in the reserve
-			}
-			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), "", followup), reserve)
+			// The classifier's prompts as they will be sent, the study's whole catalog included, with
+			// room for an answer of PickAnswerReserve bytes (and, for the follow-up's call, as much
+			// again for its reply).
+			j.reserve = classifyingReserveUSD(judgePrice, o.JudgeProvider, pickCatalog(o.Product, c.st), c.st, pickText(c), c.st.Followup && c.mode != modeMemory)
 		}
 		j.expect = jobExpect(c, o.Defaults[c.harness].Model, prices, j.reserve, &mu, chosenModels)
 		// A memory call, resolved once (after the agent modes: a chosen model is known); its most and
@@ -1196,10 +1193,11 @@ func runMemory(ctx context.Context, call MemoryCaller, harness, keyEnv string, m
 }
 
 // overClassifying says why pr's answer can't be classified under the cap ("" when it can): the
-// reserve assumed an answer of PickAnswerReserve bytes, and the request as it will be sent, the
-// answer in it, may cost more than the run has left of its share (held, less its agent's spend).
+// reserve assumed an answer of PickAnswerReserve bytes, and the requests as they will be sent, the
+// answer (and the follow-up) in them, may cost more than the run has left of its share (held, less
+// its agent's spend).
 func overClassifying(p price.Price, provider string, cands []pickCand, st Study, pr *pickRun, held float64) string {
-	most := ClassifierMostUSD(p, provider, pickPrompt(cands, st, pr.Text, pr.Answer, pr.Followup), 0)
+	most := classifyingMostUSD(p, provider, cands, st, pr)
 	if left := held - pr.AgentUSD; most > left+1e-9 {
 		return fmt.Sprintf("%s classifying an answer may cost $%.4f, more than is left of the run's share of the cap ($%.4f)", notClassifiedCap, most, max(left, 0))
 	}
