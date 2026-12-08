@@ -50,3 +50,24 @@ func (r *run) seedWorkspace(ctx context.Context) error {
 	}
 	return nil
 }
+
+// writeHarnessKey puts the harness's key (its placeholder, made by loadCredentials) into its own
+// configuration in the agent's home, where it reads it, not the agent's environment (agentEnv):
+// after seedWorkspace has written the rest of the home. A reference run has none.
+func (r *run) writeHarnessKey() error {
+	if key := r.harnessKey(); r.h.WriteKey != nil && key != "" {
+		if err := r.h.WriteKey(r.files(), key); err != nil {
+			return fmt.Errorf("giving %s its key in the agent's home: %w", r.h.Name, err)
+		}
+	}
+	return nil
+}
+
+// harnessKey is the run's harness key as the agent holds it (its placeholder), "" in a run with
+// none (a reference run).
+func (r *run) harnessKey() string {
+	if r.store.harness == nil {
+		return ""
+	}
+	return r.store.harness.ph["api_key"]
+}

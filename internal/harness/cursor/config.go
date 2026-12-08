@@ -71,5 +71,9 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 
 // newSession is Cursor's session for a run.
 func newSession(env harness.SessionEnv) harness.Session {
-	return New(env.Sandbox, env.Model, WorkDir(env.WorkDir), Prices(env.Prices))
+	var key Option
+	if env.Key != "" {
+		key = APIKey(env.Key)
+	}
+	return New(env.Sandbox, env.Model, WorkDir(env.WorkDir), Prices(env.Prices), key)
 }

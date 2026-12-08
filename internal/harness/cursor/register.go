@@ -30,8 +30,9 @@ func init() {
 		State: stateDirs,
 		Traits: harness.Traits{Title: "Cursor", ClaudeSkills: true,
 			NoMemoryBaseline: "Cursor's models are reached only through cursor-agent, so a cursor memory baseline can't be run"},
-		WriteHome:  writeHome,
-		WriteMCP:   writeMCP,
-		NewSession: newSession,
+		WriteHome:        writeHome,
+		KeyOnCommandLine: true,
+		WriteMCP:         writeMCP,
+		NewSession:       newSession,
 	})
 }

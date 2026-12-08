@@ -84,6 +84,36 @@ func (f Files) WriteJSON(rel string, v any) error {
 	return os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
+// WriteSecret writes data to rel under the home, readable by its owner alone (0600, its folders
+// 0700 when made): a file that holds the harness's key (WriteKey). A file already there, written
+// by WriteHome or WriteJSON, is made 0600 too.
+func (f Files) WriteSecret(rel string, data []byte) error {
+	path, err := f.HomePath(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	// Only a regular file is written over: never through a link, out of the home.
+	if st, err := os.Lstat(path); err == nil && !st.Mode().IsRegular() {
+		return fmt.Errorf("%s in the run's home isn't a regular file", rel)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// WriteSecretJSON writes v, indented, to rel under the home as WriteSecret does.
+func (f Files) WriteSecretJSON(rel string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return f.WriteSecret(rel, append(b, '\n'))
+}
+
 // Object is cfg[key] as an object, made if it's missing.
 func Object(cfg map[string]any, key string) (map[string]any, error) {
 	switch v := cfg[key].(type) {
@@ -117,6 +147,9 @@ type SessionEnv struct {
 	Prices      map[string]price.Price // the run's price table
 	MCP         []MCPServer            // the world's servers, as WriteMCP was given them
 	NoWebSearch bool                   // its own web search off, where it can be
+	// Key is the run's harness key (its placeholder) for a harness that takes it on its own
+	// command line (Def.KeyOnCommandLine); "" otherwise.
+	Key string
 	// ToolModel is a model provider's tool model, its key resolved on the host (the chat
 	// harness's).
 	ToolModel func(provider, model string) (llm.ToolModel, error)

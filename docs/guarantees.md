@@ -74,7 +74,7 @@ Until it lands, the refusals under [Guards](#guards) are the defense and the gap
    doesn't model the path refusals the live proxy makes.
 6. Blindness: the ambiguity refusals show which query keys, headers and paths are watched (not by which guard), and
    the answer to a name the agent picks tells a name resolving only to private addresses from one that doesn't
-   exist.
+   exist. agy's key variable is in the agent's environment, and Cursor's key placeholder on its command line.
 7. Sandbox: storage isn't capped on every backend; on the transparent side a client reaching a sidecar straight is
    unrecorded; on Modal a sidecar's DNS resolves outside names.
 8. Spend across runs: cross-run budgets share no reservation between invocations, and a run killed abruptly before
@@ -891,6 +891,12 @@ own evaluator, so it answers true for a `..` the proxy refuses (`TestBlocksModel
   (`TestAgentCantTellWhatsMeasured`, Docker; `TestCASubjectIsNeutral`). Nor does an inbox address a wording hands
   it: `<name>-<runid>@example.test` by default, or a reserved domain the provider's `domain` setting chooses
   (`TestAddressDomain`; `TestAgentCantTellWhatsMeasured` checks the run's own).
+- The harness's own model key isn't in the agent's environment, so `env` in its shell shows neither the key's
+  placeholder nor its variable's name, which would steer a pick toward the harness's own provider. Claude Code,
+  Codex, OpenCode and Pi read it from their own configuration in the agent's home (`Def.WriteKey`; Claude Code's
+  `apiKeyHelper`, the others' auth files, 0600), as a signed-in user's agent does; Cursor from its command line
+  (`--api-key`). A harness that can read it only from its variable says so (`Def.KeyInEnv`), and its runs note it
+  (`TestAgentCantTellWhatsMeasured`, Docker; `TestHarnessKeyOutOfAgentEnv`, `TestWriteKeyFiles`, `TestHarnessKeyWays`).
 - Failures look like the real world: an unresolvable host fails at CONNECT with an unbranded error, and a request to
   the proxy itself gets a plain 404, through it or straight (`TestUnresolvableHostFailsAtConnect`,
   `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`). The proxy's DNS answers only what a resolver would:
@@ -909,7 +915,9 @@ own evaluator, so it answers true for a `..` the proxy refuses (`TestBlocksModel
 - The judge can't tell a `fix` run's arms apart: the bundle never shows how a request was served
   (`TestBundleIsBlindToReplay`, `TestRubricFilesAreBlindToReplay`).
 
-**Not covered:** the agent can learn which query keys, headers and paths sax watches, though not which guard or what
+**Not covered:** agy reads its key only from `GEMINI_API_KEY`, which stays in the agent's environment (its runs
+note it); Cursor's placeholder shows in `ps` as its `--api-key` argument; and a harness's configuration files hold
+the placeholder, as a real user's hold their key. The agent can learn which query keys, headers and paths sax watches, though not which guard or what
 it checks, from the ambiguity refusals, with harmless requests: a guarded query key given twice or spelled otherwise
 (`?action=view&action=view`, `?ACTION=view`) is refused where an unwatched one passes; a header a guard reads, spelled
 with `_` (`X_Mode`), is refused on its whole host where `X_Other` passes; a WebSocket upgrade is refused on a path a

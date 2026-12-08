@@ -26,8 +26,9 @@ type Defaults struct {
 	Image, Model, KeyEnv string
 }
 
-// Provider is one model provider a multi-provider harness runs on: the variable the harness reads
-// the key from, in the agent's environment, and where the key may go.
+// Provider is one model provider a multi-provider harness runs on: the variable that names its key
+// (the provider's usual one; the harness's WriteKey decides where the key is actually read from),
+// and where the key may go.
 type Provider struct {
 	KeyVar string
 	Scope  []pattern.Spec
@@ -73,7 +74,7 @@ type Def struct {
 	// PriceModel is the model it's known to use when none is asked for and it has no default of
 	// its own (Codex chooses its own), for pricing a capped run before it starts.
 	PriceModel string
-	KeyVar     string         // the variable the agent's harness reads its key from
+	KeyVar     string         // the variable that names its key (in the agent's environment only with KeyInEnv)
 	KeyScope   []pattern.Spec // where its key may be sent, as a real user's would be
 	// Providers, for a harness whose model names its provider (provider/model: OpenCode's and
 	// Pi's), are the providers it may run on, by name: each one's key variable and scope stand in
@@ -111,6 +112,19 @@ type Def struct {
 	// WriteHome, if set, writes the harness's configuration for the run (its settings) into the
 	// agent's home before the sandbox starts, beside the skills.
 	WriteHome func(f Files) error
+	// Where the harness reads its own key, so the agent's shell doesn't see it (a driver of an
+	// agent with a shell gives exactly one of these three, KeyWays; guarantees.md, "Credential
+	// isolation"):
+	//
+	// WriteKey writes the run's key (its placeholder) into the harness's own configuration in the
+	// agent's home, where it reads it as a signed-in user's agent does: the runner then leaves
+	// the key's variable out of the agent's environment. KeyOnCommandLine: its session puts the
+	// key (SessionEnv.Key) on its own command line, and the variable is left out too. KeyInEnv:
+	// it reads its key only from its variable, which stays in the agent's environment; it's the
+	// run's note saying so.
+	WriteKey         func(f Files, key string) error
+	KeyOnCommandLine bool
+	KeyInEnv         string
 	// WriteMCP writes its configuration of the world's MCP servers before the sandbox starts,
 	// giving any mounts it needs (nil: it can't be given MCP servers, and a case with them is
 	// refused).
@@ -202,7 +216,24 @@ func check(d Def) error {
 	if !d.Agent && (d.NewSession != nil || d.WriteHome != nil || d.WriteMCP != nil) {
 		return fmt.Errorf("%s: a behavior for a harness no run can name", d.Name)
 	}
+	// Where the key goes: at most one way, and none for a harness with no shell (a tools-only
+	// harness's key stays on the host). Every driver gives one (harnesstest's contract checks it).
+	if n := d.KeyWays(); n > 1 || (n > 0 && (!d.Agent || d.ToolsOnly)) {
+		return fmt.Errorf("%s: WriteKey, KeyOnCommandLine and KeyInEnv: at most one, and only for an agent with a shell", d.Name)
+	}
 	return nil
+}
+
+// KeyWays is how many of WriteKey, KeyOnCommandLine and KeyInEnv d gives: one for every agent
+// harness with a shell.
+func (d Def) KeyWays() int {
+	n := 0
+	for _, set := range []bool{d.WriteKey != nil, d.KeyOnCommandLine, d.KeyInEnv != ""} {
+		if set {
+			n++
+		}
+	}
+	return n
 }
 
 // Unregister removes a harness: for tests that register their own.

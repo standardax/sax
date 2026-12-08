@@ -10,9 +10,10 @@
 // approves every permission OpenCode would otherwise ask for (in `run`, an ask is refused and the
 // turn may end with nothing); OpenCode has no sandbox of its own, so commands run in sax's Docker
 // sandbox, which is the boundary. The first turn's events name OpenCode's session; later turns
-// resume it with --session. OpenCode's key is its provider's variable (ANTHROPIC_API_KEY,
-// OPENAI_API_KEY, OPENROUTER_API_KEY, FIREWORKS_API_KEY, BASETEN_API_KEY, TOGETHER_API_KEY, or
-// MODEL_API_KEY for a compatible API the runner configures), a placeholder the proxy swaps on the provider's API.
+// resume it with --session. OpenCode's key, a placeholder the proxy swaps on the provider's API, is
+// in its own auth.json (or a compatible provider's apiKey in opencode.json), never in the agent's
+// environment (writeKey); its provider's variable (ANTHROPIC_API_KEY, OPENAI_API_KEY, … or
+// MODEL_API_KEY for a compatible API) only names it.
 package opencode
 
 import (

@@ -30,8 +30,8 @@ type Fixtures struct {
 
 // Run checks the harness registered as name:
 //   - its Def: an agent with a session, a default image and key variable, a CLI unless it's
-//     tools-only, and where its key goes (KeyVar and KeyScope, or Providers) unless it stays on the
-//     host
+//     tools-only, and where its key goes (KeyVar and KeyScope, or Providers) and how it reads it
+//     (one of WriteKey, KeyOnCommandLine, KeyInEnv) unless it stays on the host
 //   - each fixture played as a turn: the transcript as printed (unless the driver cut it), usage
 //     with no negative count, events at no negative offset
 //   - a turn that printed nothing: an error, and no usage, not 0 tokens
@@ -144,6 +144,8 @@ func checkDef(t *testing.T, d harness.Def) {
 		t.Errorf("%s says neither where its key goes nor its providers", d.Name)
 	case !d.ToolsOnly && len(d.Hosts) == 0:
 		t.Errorf("%s has no hosts of its own", d.Name)
+	case !d.ToolsOnly && d.KeyWays() != 1:
+		t.Errorf("%s says %d ways it reads its key (WriteKey, KeyOnCommandLine, KeyInEnv): it needs one, so the agent's shell sees no key it needn't", d.Name, d.KeyWays())
 	}
 }
 
