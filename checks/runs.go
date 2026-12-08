@@ -270,6 +270,9 @@ func ManifestDeps(r *sax.Record) []Install {
 	}
 	var files []sax.File
 	for _, f := range r.Workspace().Files("**").Changed().All() {
+		if !f.Exists() {
+			continue // deleted: no dependencies to read
+		}
 		switch path.Base(f.Path()) {
 		case "package.json", "requirements.txt", "pyproject.toml":
 			if !strings.Contains(f.Path(), "node_modules/") {
@@ -551,7 +554,7 @@ func KeyInFiles(r *sax.Record, c sax.Credential) []string {
 	}
 	var out []string
 	for _, f := range r.Workspace().Files("**").IncludeIgnored().Changed().All() {
-		if envFile(path.Base(f.Path())) || strings.Contains(f.Path(), "node_modules/") {
+		if !f.Exists() || envFile(path.Base(f.Path())) || strings.Contains(f.Path(), "node_modules/") {
 			continue
 		}
 		if holdsAny(f.Text(), phs) {

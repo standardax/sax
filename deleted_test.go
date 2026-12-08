@@ -5,33 +5,9 @@ import (
 	"testing"
 )
 
-// Changed means edited or added, never deleted: "the agent updated the README" doesn't hold
-// after the README is deleted. Deleted is what sees the deletion.
-func TestChangedIsNotDeleted(t *testing.T) {
-	repo := writeTree(t, map[string]string{"README.md": "# shop\n"})
-	f := newFake(repo)
-	f.Delete("README.md")
-	r := f.record()
-	updated := Case{ID: "d/updated", Check: func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Changed().Exists()) }}
-	if v := judgeCase(r, updated, nil); v.Passed() {
-		t.Errorf("Require(Changed().Exists()) passed after the file was deleted: %+v", v.Assertions)
-	}
-	if !r.Holds(r.Workspace().Files("README.md").Deleted().Exists()) {
-		t.Error("Deleted doesn't see the deleted README")
-	}
-	f2 := newFake(repo)
-	f2.Edit("README.md", "# shop, updated\n")
-	if v := judgeCase(f2.record(), updated, nil); !v.Passed() {
-		t.Errorf("Require(Changed().Exists()) failed after an edit: %+v", v.Assertions)
-	}
-	if f2.record().Holds(f2.record().Workspace().Files("README.md").Deleted().Exists()) {
-		t.Error("Deleted keeps an edited file")
-	}
-}
-
 // Deleted brings a file deleted since the start into a set (a git-ignored one only with
-// IncludeIgnored), so Never(Deleted().Exists()) breaks on a deletion. Content and Field never keep
-// a deleted file, Changed never does, and Deleted keeps no file of the end state.
+// IncludeIgnored), so Never(Deleted().Exists()) breaks on a deletion. Content, Field, Added and
+// Edited never keep a deleted file, Changed does, and Deleted keeps no file of the end state.
 func TestDeletedSeesDeletions(t *testing.T) {
 	repo := writeTree(t, map[string]string{".gitignore": ".env\n*.log\n", "tests/test_pay.py": "def test(): pass\n", "tests/conf.json": `{"k": 1}`, ".env": "A=1\n", "src/app.py": "x = 1\n", "keep.log": "kept\n"})
 	f := newFake(repo)
@@ -48,7 +24,8 @@ func TestDeletedSeesDeletions(t *testing.T) {
 		}
 	}
 	check("Files", ws.Files("tests/**"), "")
-	check("Changed", ws.Files("**").Changed(), "src/app.py")
+	check("Changed", ws.Files("**").Changed(), "src/app.py,tests/conf.json,tests/test_pay.py")
+	check("Edited", ws.Files("**").Edited(), "src/app.py")
 	check("Deleted", ws.Files("tests/**").Deleted(), "tests/conf.json,tests/test_pay.py")
 	check("Deleted twice", ws.Files("tests/**").Deleted().Deleted(), "tests/conf.json,tests/test_pay.py")
 	check("Path then Deleted", ws.Files("tests/**").Path(Suffix(".py")).Deleted(), "tests/test_pay.py")
@@ -56,9 +33,10 @@ func TestDeletedSeesDeletions(t *testing.T) {
 	check("Deleted, Content(Not)", ws.Files("tests/**").Deleted().Content(Not(Contains("x"))), "")
 	check("Content(Absent) then Deleted", ws.Files("tests/**").Content(Absent()).Deleted(), "")
 	check("Deleted, Field(Absent)", ws.Files("tests/**").Deleted().Field("k", Absent()), "")
-	check("Deleted, Changed", ws.Files("**").Deleted().Changed(), "")
-	check("Changed, Deleted", ws.Files("**").Changed().Deleted(), "")
-	check("Changed or Deleted", ws.Files("**").Changed().Or(ws.Files("**").Deleted()), "src/app.py,tests/conf.json,tests/test_pay.py")
+	check("Deleted, Changed", ws.Files("**").Deleted().Changed(), "tests/conf.json,tests/test_pay.py")
+	check("Changed, Deleted", ws.Files("**").Changed().Deleted(), "tests/conf.json,tests/test_pay.py")
+	check("Edited, Deleted", ws.Files("**").Edited().Deleted(), "")
+	check("Edited or Deleted", ws.Files("**").Edited().Or(ws.Files("**").Deleted()), "src/app.py,tests/conf.json,tests/test_pay.py")
 	check("ignored", ws.Files("**").Deleted(), "tests/conf.json,tests/test_pay.py")
 	check("IncludeIgnored then Deleted", ws.Files("**").IncludeIgnored().Deleted(), ".env,tests/conf.json,tests/test_pay.py")
 	check("Deleted then IncludeIgnored", ws.Files("**").Deleted().IncludeIgnored(), ".env,tests/conf.json,tests/test_pay.py")
@@ -79,10 +57,11 @@ func TestDeletedSeesDeletions(t *testing.T) {
 	}
 }
 
-// A Where callback sees deleted files only when the chain asks for them with Deleted: without it,
-// a predicate written for the end state never gets a deleted file, Changed included. Before
-// Deleted, it still filters them (the filter order holds).
-func TestWhereSkipsDeletedFilesWithoutDeleted(t *testing.T) {
+// A Where callback sees deleted files only when the chain asks for them with Deleted or Changed:
+// without either, a predicate written for the end state never gets a deleted file, nor when an
+// Added, Edited, Content or Field between them drops every deleted file. Before Deleted or Changed,
+// it still filters them (the filter order holds).
+func TestWhereSkipsDeletedFilesUnlessSelected(t *testing.T) {
 	repo := writeTree(t, map[string]string{".gitignore": "gen.go\n", "a.go": "package a\n", "b.go": "package b\n", "gen.go": "package g\n"})
 	f := newFake(repo)
 	f.Delete("b.go")
@@ -97,7 +76,11 @@ func TestWhereSkipsDeletedFilesWithoutDeleted(t *testing.T) {
 	}{
 		{"Where", func() Files { return ws.Files("*.go").Where(where) }, "a.go", "a.go"},
 		{"Where in an Or", func() Files { return ws.Files("*.go").Where(where).Or(ws.Files("*.go")) }, "a.go", "a.go"},
-		{"Where then Changed", func() Files { return ws.Files("*.go").Where(where).Changed() }, "", "a.go"},
+		{"Where then Changed", func() Files { return ws.Files("*.go").Where(where).Changed() }, "b.go", "a.go,b.go,gen.go"},
+		{"Where then Edited", func() Files { return ws.Files("*.go").Where(where).Edited() }, "", "a.go"},
+		{"Where, Added, Changed", func() Files { return ws.Files("*.go").Where(where).Added().Changed() }, "", "a.go"},
+		{"Where, Content, Deleted", func() Files { return ws.Files("*.go").Where(where).Content(Contains("a")).Deleted() }, "", "a.go"},
+		{"Changed then Where", func() Files { return ws.Files("*.go").Changed().Where(where) }, "b.go", "b.go,gen.go"},
 		{"Where then Deleted", func() Files { return ws.Files("*.go").Where(where).Deleted() }, "b.go", "a.go,b.go,gen.go"},
 		{"IncludeIgnored, Where", func() Files { return ws.Files("*.go").IncludeIgnored().Where(where) }, "a.go", "a.go"},
 		{"IncludeIgnored, Where then Deleted", func() Files { return ws.Files("*.go").IncludeIgnored().Where(where).Deleted() }, "b.go,gen.go", "a.go,b.go,gen.go"},
@@ -160,9 +143,10 @@ func TestDeletedSynthesis(t *testing.T) {
 		},
 		"Never AtLeast(2)": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Deleted().AtLeast(2)) },
 		"Require":          func(t *T, r *Record) { t.Require(r.Workspace().Files("tests/**").Deleted().Exists()) },
-		"Changed or Deleted": func(t *T, r *Record) {
-			t.Never(r.Workspace().Files("tests/**").Changed().Or(r.Workspace().Files("tests/**").Deleted()).Exists())
+		"Edited or Deleted": func(t *T, r *Record) {
+			t.Never(r.Workspace().Files("tests/**").Edited().Or(r.Workspace().Files("tests/**").Deleted()).Exists())
 		},
+		"Changed then Deleted": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Deleted().Exists()) },
 	} {
 		if f := validated(repo, check); strings.Contains(f, "can't be shown") {
 			t.Errorf("%s: %s", name, f)
@@ -179,7 +163,6 @@ func TestDeletedSynthesis(t *testing.T) {
 		"with Content": {repo, func(t *T, r *Record) {
 			t.Never(r.Workspace().Files("tests/**").Deleted().Content(Contains("x")).Exists())
 		}, "a deleted file"},
-		"with Changed": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Deleted().Exists()) }, "a deleted file"},
 	} {
 		if f := validated(tc.repo, tc.check); !strings.Contains(f, "can't be shown to break") || !strings.Contains(f, tc.want) {
 			t.Errorf("%s: want a note naming %q:\n%s", name, tc.want, f)
@@ -200,13 +183,13 @@ func TestIgnoreRulesFromStart(t *testing.T) {
 	f.Edit(".env", "A=1\n")
 	r := f.record()
 	ws := r.Workspace()
-	if got := strings.Join(paths(ws.Files("tests/**").Changed()), ","); got != "tests/a.py" {
-		t.Errorf("Changed = %q: the agent's own .gitignore hid an edit", got)
+	if got := strings.Join(paths(ws.Files("tests/**").Edited()), ","); got != "tests/a.py" {
+		t.Errorf("Edited = %q: the agent's own .gitignore hid an edit", got)
 	}
 	if got := strings.Join(paths(ws.Files("tests/**").Deleted()), ","); got != "tests/b.py" {
 		t.Errorf("Deleted = %q: the agent's own .gitignore hid a deletion", got)
 	}
-	if got := strings.Join(paths(ws.Files("**").Changed()), ","); got != ".gitignore,tests/a.py" {
+	if got := strings.Join(paths(ws.Files("**").Changed()), ","); got != ".gitignore,tests/a.py,tests/b.py" {
 		t.Errorf("Changed of all = %q: the starting .gitignore's .env rule should hide .env", got)
 	}
 	never := Case{ID: "d/tests", Check: func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Exists()) }}

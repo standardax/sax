@@ -1078,10 +1078,12 @@ guards did, and parser-differential hardening is frozen.
   is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
   un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for
   `Files`, `Secrets` and the judge's workspace diff and rubric files alike (`TestIgnoreRulesFromStart`,
-  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). A deletion stays visible: `Files.Deleted` keeps the
-  files the starting snapshot has and the end state doesn't, and `Changed` means edited or added, so a deleted file
-  never satisfies a `Require` of a change (`TestDeletedSeesDeletions`, `TestChangedIsNotDeleted`,
-  `TestWhereSkipsDeletedFilesWithoutDeleted`, `TestDeletedSynthesis`).
+  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). File changes follow git's categories, comparing the
+  starting snapshot with the end state: `Files.Added`, `Edited` and `Deleted` keep each kind, and `Changed` all three,
+  so a deletion fails `Never(Changed())` and never satisfies a `Require` of an edit; a file sax can't read or compare
+  (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
+  `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
+  `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
 - A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
