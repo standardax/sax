@@ -123,21 +123,27 @@ func (r *run) copyOmitting(ctx context.Context, p, host string, targets targetRu
 
 // cargoTargets is the target folder beside each regular Cargo.toml in dir (a start snapshot of
 // /work, already pruned of dependency folders), by its slash-separated path below dir, whether or
-// not it exists.
-func cargoTargets(dir string) targetRule {
+// not it exists. A folder it can't read is an error, never a rule missing its targets.
+func cargoTargets(dir string) (targetRule, error) {
 	t := targetRule{}
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.Name() != "Cargo.toml" || !d.Type().IsRegular() {
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Name() != "Cargo.toml" || !d.Type().IsRegular() {
 			return nil
 		}
-		rel, rerr := filepath.Rel(dir, filepath.Dir(p))
-		if rerr != nil {
-			return nil
+		rel, err := filepath.Rel(dir, filepath.Dir(p))
+		if err != nil {
+			return err
 		}
 		t[path.Join(filepath.ToSlash(rel), RustTarget)] = true
 		return nil
 	})
-	return t
+	if err != nil {
+		return nil, err
+	}
+	return t, nil
 }
 
 // pruneDependencies removes from dir the dependency folders a copy wrote anyway, and the target
@@ -146,7 +152,7 @@ func cargoTargets(dir string) targetRule {
 func pruneDependencies(dir string, targets targetRule) []string {
 	var gone []string
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() || p == dir {
+		if err != nil || p == dir {
 			return nil
 		}
 		rel, rerr := filepath.Rel(dir, p)
@@ -154,11 +160,14 @@ func pruneDependencies(dir string, targets targetRule) []string {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		if dependencyDir(rel) || targets[rel] {
+		// A target the rule names goes whatever it is, as the omitting copier leaves it out.
+		if (d.IsDir() && dependencyDir(rel)) || targets[rel] {
 			if sandbox.RemoveInRoot(dir, filepath.FromSlash(rel)) == nil {
 				gone = append(gone, rel)
 			}
-			return filepath.SkipDir
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
 		}
 		return nil
 	})

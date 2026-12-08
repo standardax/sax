@@ -81,7 +81,8 @@ index, a line a section.
 9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
    its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
-   file without `IncludeIgnored()`.
+   file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
+   write `verdict.json` leaves the earlier one.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -1141,7 +1142,11 @@ deciding assertions reads as advising only, so a run that meets that condition p
 under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
 filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
 git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
-same content is unchanged. A file over 256 MiB or unreadable counts as
+same content is unchanged. What the agent writes inside a `target` folder left out at the start (beside a
+`Cargo.toml` the start has) is unseen by every file check all run, even once it deletes that `Cargo.toml`
+(`TestRustTargetDecidedAtStart` pins it). A `judge -run-dir` whose new `verdict.json` can't be written at all leaves the
+earlier one, which may say passed: the command fails and says the file is left as it was
+(`TestJudgeRunFailedWriteSaysVerdictKept` pins it). A file over 256 MiB or unreadable counts as
 changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
 
 Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,

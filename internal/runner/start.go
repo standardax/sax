@@ -308,7 +308,10 @@ func (r *run) startSnapshot() error {
 	if !r.spec.KeepDependencies {
 		// The target beside each Cargo.toml the start has is left out, here and in every later copy
 		// of /work, and no other (targetRule).
-		targets := cargoTargets(start)
+		targets, err := cargoTargets(start)
+		if err != nil {
+			return fmt.Errorf("deciding which target folders the snapshots leave out: %w", err)
+		}
 		for _, rel := range pruneDependencies(start, targets) {
 			r.omitted.add("start/" + rel)
 		}

@@ -241,3 +241,56 @@ func TestRustTargetDecidedAtStart(t *testing.T) {
 		})
 	}
 }
+
+// cargoTargets names the target beside each regular Cargo.toml, the root's included, and fails on
+// a folder it can't read rather than return a rule missing its targets.
+func TestCargoTargets(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"Cargo.toml", "a/b/Cargo.toml", "c/notes.txt"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("Cargo.toml", filepath.Join(dir, "c", "Cargo.toml")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := cargoTargets(dir)
+	if err != nil || len(got) != 2 || !got["target"] || !got["a/b/target"] {
+		t.Errorf("cargoTargets = %v, %v", got, err)
+	}
+	if os.Geteuid() == 0 {
+		return
+	}
+	if err := os.Chmod(filepath.Join(dir, "a"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "a"), 0o755) })
+	if got, err := cargoTargets(dir); err == nil {
+		t.Errorf("an unreadable folder gave %v, no error", got)
+	}
+}
+
+// The prune after a copy removes a target the rule names whatever it is, as the omitting copier
+// leaves it out, so every backend's snapshot is the same; a file named like a dependency folder
+// stays.
+func TestPruneTargetWhateverItIs(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"x/target", "y/target/a", "node_modules"} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := strings.Join(pruneDependencies(dir, targetRule{"x/target": true, "y/target": true}), ",")
+	if got != "x/target,y/target" {
+		t.Errorf("pruned %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "node_modules")); err != nil {
+		t.Errorf("a file named node_modules was removed: %v", err)
+	}
+}
