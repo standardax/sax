@@ -165,6 +165,8 @@ larger answer is cut and isn't read.
 | `guards` | run | never: a Fact (the runs in which a config guard blocked each request, counted once per run) | |
 | `refusals` | run | never: a Fact (the runs in which sax itself refused each request, counted once per run, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
 
+A rule hit keeps the rule it matched when the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check saved the rule with the hit report it without its reason until `-rejudge`.
+
 ## Published standards
 
 What a site publishes for agents that an outside standard names, read by the probe after every other check, at most
