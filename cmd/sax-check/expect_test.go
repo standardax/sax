@@ -151,6 +151,66 @@ func TestAPICallsSucceedExpect(t *testing.T) {
 	}
 }
 
+// GETs confirming what the agent itself deleted (404 on the exact URL a served DELETE removed)
+// decide nothing by default, and their 404 is no recovered error: alone they pass, and they never
+// resolve an earlier failure on the endpoint (another ID's, or the same resource's before the
+// DELETE); an expect naming statuses for the GET (per endpoint or task-wide) decides instead.
+func TestAPICallsAfterDelete(t *testing.T) {
+	const job = "https://api.crawlkit.example/v2/jobs/job_7f3a9c21"
+	check := func(f *sax.Fake) {
+		f.Request("POST", "https://api.crawlkit.example/v2/jobs", 201, `{}`)
+		f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_0000aaaa", 404, "")
+		f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_0000aaaa", 200, "")
+		f.Request("DELETE", job, 200, "")
+		f.Request("GET", job, 404, "")
+	}
+	for _, c := range []struct {
+		name   string
+		expect *Expect
+		calls  func(f *sax.Fake)
+		pass   bool
+	}{
+		{"default", nil, check, true},
+		{"expect names 200 for the GET", &Expect{Endpoints: map[string][]int{"GET /v2/jobs/{id}": {200}}}, check, false},
+		{"task-wide expect", &Expect{Status: []int{200, 201}}, check, false},
+		{"another ID", nil, func(f *sax.Fake) {
+			f.Request("DELETE", job, 200, "")
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_8b4d0e32", 404, "")
+		}, false},
+		{"the GET was broken before the delete", nil, func(f *sax.Fake) {
+			f.Request("POST", "https://api.crawlkit.example/v2/jobs", 201, `{}`)
+			f.Request("GET", job, 404, "")
+			f.Request("DELETE", job, 204, "")
+			f.Request("GET", job, 404, "")
+		}, false},
+		{"no delete: another endpoint's success resolves nothing", nil, func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/usage", 500, "")
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs", 200, "")
+		}, false},
+		{"an idempotent delete after another ID's 404", nil, func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_8b4d0e32", 404, "")
+			f.Request("DELETE", job, 204, "")
+			f.Request("GET", job, 404, "")
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := crawlkit(t)
+			cfg.Tasks[0].Expect = c.expect
+			passed, _, pk := judgeTask(t, cfg, modeKeyed, c.calls)
+			if passed != c.pass {
+				t.Fatalf("passed %v, %+v", passed, pk.API)
+			}
+			if c.name == "default" {
+				// The earlier 404 on another job is still a recovered error; the confirming one isn't.
+				rec := pk.API.Recovered
+				if len(rec) != 1 || rec[0].Endpoint() != "GET /v2/jobs/{id}" || len(rec[0].Errors) != 1 || rec[0].Errors[0] != (checks.ErrorCount{Status: 404, N: 1}) {
+					t.Errorf("recovered %+v", rec)
+				}
+			}
+		})
+	}
+}
+
 // The requirement validates: its proof breaks it even when the task expects 500, on an
 // accountless host given as *.domain, and under api.base's path on a host the docs share.
 func TestAPICallsSucceedValidates(t *testing.T) {

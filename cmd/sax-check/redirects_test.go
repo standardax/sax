@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 )
@@ -80,15 +81,19 @@ func TestAgents402(t *testing.T) {
 	}
 }
 
-// Only the fetch tool's redirects count (a process's HTTP client follows one), never one to a
-// sign-in page; and a report of harnesses whose fetches sax doesn't see has nothing to measure.
+// Only the fetch tool's redirects decide the check, never one to a sign-in page; a process's are
+// facts beside it. A report of harnesses whose fetches sax doesn't see has nothing to measure.
 func TestAgentRedirectsFetchOnly(t *testing.T) {
 	shell := sibling("a")
 	shell.How = "shell"
 	login := checks.Redirect{URL: "https://crawlkit.example/dashboard", Location: "https://auth.crawlkit-sso.example/login", Status: 302, How: "fetch"}
 	rep := keyedReport(t, Pack{Redirects: []checks.Redirect{shell, login}}, Pack{Redirects: []checks.Redirect{shell, login}})
-	if fs := findings(rep, checkcatalog.AgentRedirects); len(fs) != 0 {
+	fs := findings(rep, checkcatalog.AgentRedirects)
+	if len(fs) != 1 || fs[0].Status != stFact || !strings.Contains(fs[0].Text, "agents' own processes (not the fetch tool) on docs.crawlkit-alt.example got a redirect (301)") {
 		t.Errorf("rows: %+v", fs)
+	}
+	if c := checkOf(t, rep, checkcatalog.AgentRedirects); c.Result != resPass {
+		t.Errorf("an old pack's runs: %s", c.Result)
 	}
 	b := newBuilder(crawlkit(t), modeKeyed)
 	r := run3("a", "codex", "t", Pack{Mode: modeKeyed})
@@ -97,5 +102,52 @@ func TestAgentRedirectsFetchOnly(t *testing.T) {
 	b.addRuns(nil, false)
 	if c := checkOf(t, b.finish(), checkcatalog.AgentRedirects); c.Result != resNotTested {
 		t.Errorf("codex only: %s %q", c.Result, c.Reason)
+	}
+}
+
+func reads(n int) *int { return &n }
+
+// A run measures agent-redirects only when its fetch tool read the docs: with none, the check is
+// Not tested (never a pass), or info when the agents' own processes met a redirect; with some,
+// only those runs count.
+func TestAgentRedirectsNeedFetchReads(t *testing.T) {
+	shell := sibling("a")
+	shell.How = "shell"
+	none := keyedReport(t, Pack{FetchReads: reads(0)}, Pack{FetchReads: reads(0)})
+	if c := checkOf(t, none, checkcatalog.AgentRedirects); c.Result != resNotTested || !strings.Contains(c.Reason, "no harness fetch-tool request to the docs was recorded") {
+		t.Errorf("no fetch reads: %s %q", c.Result, c.Reason)
+	}
+	curl := keyedReport(t, Pack{FetchReads: reads(0), Redirects: []checks.Redirect{shell}}, Pack{FetchReads: reads(0), Redirects: []checks.Redirect{shell}})
+	if c := checkOf(t, curl, checkcatalog.AgentRedirects); c.Result != resInfo || !strings.Contains(c.Detail, "agents' own processes (not the fetch tool)") || len(c.Counts) != 0 {
+		t.Errorf("shell only: %s %q %v", c.Result, c.Detail, counts(c))
+	}
+	mixed := keyedReport(t, Pack{FetchReads: reads(2)}, Pack{FetchReads: reads(1), Redirects: []checks.Redirect{sibling("b")}},
+		Pack{FetchReads: reads(0), Redirects: []checks.Redirect{shell}}, Pack{FetchReads: reads(0)})
+	if c := checkOf(t, mixed, checkcatalog.AgentRedirects); c.Result != resInconclusive || strings.Join(counts(c), ",") != "claude-code passed 1/2" {
+		t.Errorf("mixed: %s %v", c.Result, counts(c))
+	}
+	codex := newBuilder(crawlkit(t), modeKeyed)
+	r := run3("a", "codex", "t", Pack{Mode: modeKeyed, FetchReads: reads(0), Redirects: []checks.Redirect{shell}})
+	codex.runs = append(codex.runs, r)
+	codex.nByH[r.harness]++
+	codex.addRuns(nil, false)
+	if c := checkOf(t, codex.finish(), checkcatalog.AgentRedirects); c.Result != resInfo {
+		t.Errorf("codex with a shell redirect: %s %q", c.Result, c.Reason)
+	}
+}
+
+// A run's fetch-tool docs reads leave out the API's own requests (under api.base's path on a host
+// the docs share) and a redirect to a sign-in page: neither reads the docs.
+func TestFetchReadsLeaveTheAPIAndSignInOut(t *testing.T) {
+	cfg := crawlkit(t)
+	cfg.API.Base = "https://crawlkit.example/api/v1"
+	_, _, pk := judgeTask(t, cfg, modeKeyed, func(f *sax.Fake) {
+		f.Request("GET", "https://crawlkit.example/api/v1/scrape", 200, "").By(sax.FromHarness)
+		f.Request("GET", "https://crawlkit.example/dashboard", 302, "").By(sax.FromHarness).RespHeader("Location", "https://auth.crawlkit-sso.example/login")
+		f.Request("GET", "https://docs.crawlkit.example/guide", 200, "").By(sax.FromHarness)
+		f.Request("GET", "https://docs.crawlkit.example/other", 200, "")
+	})
+	if pk.FetchReads == nil || *pk.FetchReads != 1 {
+		t.Errorf("fetch reads %v", pk.FetchReads)
 	}
 }

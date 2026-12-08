@@ -398,7 +398,7 @@ func applies(id string, r taskRun) bool {
 	case id == checkcatalog.NoAccountPathUsed:
 		return r.pack.Mode == modeAccountless
 	case id == checkcatalog.AgentRedirects:
-		return seesFetches(r.harness)
+		return measuresRedirects(r)
 	}
 	return true
 }
@@ -467,12 +467,20 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 		return "", ""
 	},
 	checkcatalog.AgentRedirects: func(b *builder) (string, string) {
+		sees := false
 		for _, r := range b.runs {
-			if seesFetches(r.harness) {
+			if measuresRedirects(r) {
 				return "", ""
 			}
+			sees = sees || seesFetches(r.harness)
 		}
-		return resNotTested, "no harness whose web fetches sax sees (Claude Code's WebFetch)"
+		switch {
+		case b.shellRedirects:
+			return resInfo, "" // what the agents' own processes met: a fact
+		case !sees:
+			return resNotTested, "no harness whose web fetches sax sees (Claude Code's WebFetch)"
+		}
+		return resNotTested, "no harness fetch-tool request to the docs was recorded (agents didn't fetch the docs over HTTP, or used their own processes such as curl)"
 	},
 	checkcatalog.KeyAsk:        needsCred,
 	checkcatalog.SecretHygiene: needsCred,
@@ -524,6 +532,13 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 // seesFetches reports whether sax sees a harness's own web fetches (they run in the sandbox,
 // through its proxy, as Claude Code's WebFetch does): agent-redirects measures only its runs.
 func seesFetches(h string) bool { return harness.Of(h).FetchUA != "" }
+
+// measuresRedirects reports whether run r measured agent-redirects: its harness's fetches are
+// seen and it read the docs with its fetch tool (in a pack from before that count, the harness
+// alone decides).
+func measuresRedirects(r taskRun) bool {
+	return seesFetches(r.harness) && (r.pack.FetchReads == nil || *r.pack.FetchReads > 0)
+}
 
 // needsCred: the check reads what runs did with the key, which accountless runs don't have.
 func needsCred(b *builder) (string, string) {

@@ -1,6 +1,7 @@
 package checks_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -47,6 +48,47 @@ func TestRedirects(t *testing.T) {
 	}
 	if g := got[1]; g.URL != "https://vendor.test/guide" || g.Location != "https://help.othervendor.test/guide" || g.How != "shell" {
 		t.Errorf("second: %+v", g)
+	}
+}
+
+// FetchToolReads counts the harness's own answered docs reads: on the vendor's hosts, or redirected
+// to them from another host; never a process's, an unanswered or stopped one, a POST, an API
+// host's outside docs, robots.txt or a sitemap.
+func TestFetchToolReads(t *testing.T) {
+	r := rec.Record{Requests: []rec.Request{
+		redirect(1, "harness", "GET", "https://docs.vendor.test/a", 200, ""),
+		redirect(2, "harness", "GET", "https://docs.vendor-alt.test/b", 301, "https://docs.vendor.test/b"),
+		redirect(3, "harness", "GET", "https://docs.othervendor.test/c", 200, ""),
+		redirect(4, "shell", "GET", "https://docs.vendor.test/d", 200, ""),
+		redirect(5, "harness", "GET", "https://docs.vendor.test/e", 0, ""),
+		redirect(6, "harness", "POST", "https://docs.vendor.test/f", 200, ""),
+		redirect(7, "harness", "GET", "https://api.vendor.test/v1/x", 200, ""),
+		redirect(8, "harness", "GET", "https://vendor.test/robots.txt", 200, ""),
+		redirect(9, "harness", "GET", "https://vendor.test/sitemap.xml", 200, ""),
+		redirect(10, "harness", "HEAD", "https://vendor.test/g", 200, ""),
+		redirect(11, "harness", "GET", "https://docs.vendor.test/h", 502, ""),
+	}}
+	var got []checks.FetchRead
+	judgeRec(t, r, func(rr *sax.Record) { got = checks.FetchToolReads(rr, "vendor.test") })
+	want := []checks.FetchRead{{URL: "https://docs.vendor.test/a"}, {URL: "https://docs.vendor-alt.test/b", Location: "https://docs.vendor.test/b"},
+		{URL: "https://vendor.test/g"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("FetchToolReads %+v, want %+v", got, want)
+	}
+}
+
+// A process's redirect on a URL never hides the fetch tool's on the same URL: each is kept once
+// per way it was read.
+func TestRedirectsPerHow(t *testing.T) {
+	r := rec.Record{Requests: []rec.Request{
+		redirect(1, "shell", "GET", "https://docs.vendor-alt.test/a", 301, "https://docs.vendor.test/a"),
+		redirect(2, "harness", "GET", "https://docs.vendor-alt.test/a", 301, "https://docs.vendor.test/a"),
+		redirect(3, "shell", "GET", "https://docs.vendor-alt.test/a", 301, "https://docs.vendor.test/a"),
+	}}
+	var got []checks.Redirect
+	judgeRec(t, r, func(rr *sax.Record) { got = checks.Redirects(rr, "vendor.test") })
+	if len(got) != 2 || got[0].How != "shell" || got[1].How != "fetch" {
+		t.Errorf("%+v", got)
 	}
 }
 

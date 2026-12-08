@@ -33,6 +33,9 @@ type Call struct {
 	Errors []ErrorCount `json:",omitempty"`
 	// Served is how many of its calls the API served: a 2xx without a GraphQL failure.
 	Served int `json:",omitempty"`
+	// AfterDelete (LastCallsConfirmingDeletes only): every call to the endpoint was a GET
+	// confirming a delete, so its last one decides nothing (see LastCallsConfirmingDeletes).
+	AfterDelete bool `json:",omitempty"`
 }
 
 // ErrorCount is how many of an endpoint's answers failed one way: a status, and a GraphQL
@@ -60,7 +63,20 @@ func (c Call) Endpoint() string {
 // deliver is judged by the API's status, as the record keeps it), and so is what isn't a call's
 // result: a redirect (a 3xx with a Location, a hop the client follows), a 304, a WebSocket's 101,
 // and HEAD and OPTIONS requests.
-func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
+func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call { return lastCalls(r, api, nil) }
+
+// LastCallsConfirmingDeletes is LastCalls with, on the endpoints neutral names (by method and path
+// with IDs as {id}), the GETs that confirm a delete left neutral: a GET answered 404 or 410 (no
+// GraphQL failure) on the exact URL (scheme, host, path with IDs as sent, query) the agent's own latest
+// DELETE there was served on, nothing served there since. Such a GET is counted in Calls but
+// neither replaces the endpoint's last call nor counts in Errors; an endpoint with only such calls
+// is AfterDelete. So it can't resolve a failure on the endpoint (another ID's 404, or the same
+// resource's before the DELETE), nor be one.
+func LastCallsConfirmingDeletes(r *sax.Record, api func(*url.URL) bool, neutral func(method, path string) bool) []Call {
+	return lastCalls(r, api, neutral)
+}
+
+func lastCalls(r *sax.Record, api func(*url.URL) bool, neutral func(method, path string) bool) []Call {
 	if r == nil || api == nil {
 		return nil
 	}
@@ -71,8 +87,18 @@ func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
 	sort.SliceStable(qs, func(i, j int) bool { return qs[i].At < qs[j].At })
 	var order []string
 	by := map[string]*Call{}
+	deleted := map[string]bool{} // exact URLs removed by a served DELETE, nothing served there since
 	for _, q := range qs {
-		c := Call{Method: q.Method, Path: callPath(q.URL), Host: hostPort(q.URL), Status: q.Status}
+		exact := strings.ToLower(q.URL.Scheme+"://"+hostPort(q.URL)) + exactPath(q.URL) + "?" + q.URL.RawQuery
+		afterDelete := neutral != nil && q.Method == "GET" && (q.Status == 404 || q.Status == 410) && !gqlFailed(q) && deleted[exact] &&
+			neutral(q.Method, callPath(q.URL))
+		switch {
+		case q.Method == "DELETE":
+			deleted[exact] = served(q) // only the latest DELETE counts: one that failed confirms nothing
+		case served(q):
+			deleted[exact] = false
+		}
+		c := Call{Method: q.Method, Path: callPath(q.URL), Host: hostPort(q.URL), Status: q.Status, AfterDelete: afterDelete}
 		if q.GraphQL != nil {
 			c.Op = q.GraphQL.Kind
 		}
@@ -81,7 +107,13 @@ func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
 		}
 		c.Body = cut(strings.Join(strings.Fields(strings.ToValidUTF8(string(q.RespBody), "")), " "), 300)
 		k := c.Endpoint() + " " + c.Host
-		if prev := by[k]; prev != nil {
+		prev := by[k]
+		if afterDelete && prev != nil {
+			// Neutral: counted, deciding nothing.
+			prev.Calls++
+			continue
+		}
+		if prev != nil {
 			c.Calls, c.Errors, c.Served = prev.Calls, prev.Errors, prev.Served
 		} else {
 			order = append(order, k)
@@ -90,6 +122,7 @@ func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
 		switch {
 		case served(q):
 			c.Served++
+		case afterDelete: // the API saying the deleted resource is gone: no error
 		case q.Status >= 300 || c.GraphQLError != "":
 			c.Errors = countError(c.Errors, ErrorCount{Status: q.Status, GraphQLError: c.GraphQLError})
 		}
@@ -111,6 +144,15 @@ func countError(es []ErrorCount, e ErrorCount) []ErrorCount {
 		}
 	}
 	return append(es, ErrorCount{Status: e.Status, GraphQLError: e.GraphQLError, N: 1})
+}
+
+// exactPath is u's path as sent, without a trailing slash, "/" for an empty one: IDs kept.
+func exactPath(u *url.URL) string {
+	p := strings.TrimSuffix(u.EscapedPath(), "/")
+	if p == "" {
+		return "/"
+	}
+	return p
 }
 
 // callPath is u's path with ID-like segments as "{id}", "/" for an empty one, without a
