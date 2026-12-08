@@ -133,8 +133,6 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 		failed := err != nil && !busy
 		if failed {
 			failErr = err
-		}
-		if failed {
 			// The body broke off: what was read, then the same error, never a second read of a
 			// body that already failed (which could read as its end). Where that isn't refused,
 			// it streams below through the redaction, never raw.
