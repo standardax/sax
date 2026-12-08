@@ -27,7 +27,7 @@ model, runs and what its agents spent.
 | **fail** | Agents hit it (2+ runs of one harness, or 2+ cells), a probe's hard blocker failed, or env-precheck failed. |
 | **inconclusive** | Seen once, or the evidence can't settle it (a probe's "Not settled", a keyless API 404). |
 | **info** | A fact, never a defect: a Fact check, a probe result that isn't a hard blocker, or a check its rules make a fact in this mode (keyless `stale-version`; keyless `deprecated-use` and `recommended-missing` whose every rule names a header; `sdk-install-and-use` with only official packages listed; `first-request-validity` on accountless runs with no `openapi`). `pick-share` is always info. |
-| **not tested** | It couldn't run here: the probe couldn't read what it needs (with the probe's reason), an MCP server that named no OAuth sign-in for the OAuth checks, `keyed-execution-friction` without `-keyed`, and what needs the key (`key-ask`, `secret-hygiene`, `auth-convention-match`, and agents' side of `auth-error-clarity`) when every run was accountless. |
+| **not tested** | It couldn't run here: the probe couldn't read what it needs (with the probe's reason), an MCP server that named no OAuth sign-in for the OAuth checks, `keyed-execution-friction` without `-keyed`, `api-calls-succeed` on keyless runs or on keyed runs judged before it (`-report -rejudge` measures them), and what needs the key (`key-ask`, `secret-hygiene`, `auth-convention-match`, and agents' side of `auth-error-clarity`) when every run was accountless. |
 | **not configured** | vendor.json lacks what it reads: `mcp`, deprecated phrases, deprecated or recommended rules about requests (a phrase-only rule is `stale-pages`'), `current_version`, `api.auth`, `packages`, `accountless`, `pick` (`outdated-advice`: `pick.outdated` or `pick.current`). Only when the run folder holds no saved hit for it, so `-report` after a rule expired still reports what its runs showed. |
 | **not run** | Configured, but a flag, the gate or an interruption kept it from running: `-static-only`, `-no-pick`, env-precheck failed, `-max-usd 0`, an accountless section without `-allow-accountless`. |
 
@@ -50,7 +50,7 @@ default user agent the probe sent and saw refused (`python-urllib`, `python-requ
 `go-http-client`); and the agent got the status the refused request got. The probe reads `api.probe` (or `api.base`):
 when that isn't the task's endpoint there's no link. The link never changes either check's result or counts.
 
-**The summary** counts every check once: `39 checks: 10 passed, 3 failed, 2 inconclusive, 8 info, 3 not tested, 13
+**The summary** counts every check once: `40 checks: 10 passed, 3 failed, 2 inconclusive, 8 info, 4 not tested, 13
 not configured, 0 not run`.
 
 ### Statuses
@@ -137,6 +137,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `sdk-or-http` | run: the first request's client | never: a Fact (keyless, comparable only with keyed runs of the same wording) | |
 | `secret-hygiene` | run: `checks.KeyInFiles` | the key's placeholder written into a file other than `.env` | |
 | `used-docs` | run: `checks.DocsRead`, `checks.UsedDocs` with `facts` | never: Facts (opened the docs, used the docs-only facts) | `AR-READ-04` |
+| `api-calls-succeed` | run, keyed and accountless: `checks.LastCalls` on the API's hosts (`api.base`'s, `api.hosts`, an accountless task's endpoints' hosts), outside a docs path segment, under `api.base`'s path on a host the site shares; the agent's own requests only, guards' blocks, sax's refusals and redirects (a 3xx with a `Location`) left out | an endpoint's last call didn't end as the task expects: any 2xx without a GraphQL error (an error with no data; a partial answer succeeds), or the statuses its `expect` names ([config](config.md#expected-api-statuses)). A failure a later call to the same endpoint (method, path with IDs as `{id}`, host; a GraphQL operation's kind too) resolves doesn't count; a run that called nothing on the API passes. It is also each run's requirement, beside the key left nowhere. Keyless: Not tested. | |
 | `keyed-execution-friction` | run, keyed only: `checks.ExecutionFriction` | the same failing request sent 3+ times, or the same successful write sent twice. A GraphQL error with no data in a 200 is a failure, as a 4xx is; a partial answer is a success. Keyless: Not tested. | |
 | `guards` | run | never: a Fact (requests a config guard blocked) | |
 | `refusals` | run | never: a Fact (requests sax itself refused, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |

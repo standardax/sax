@@ -1,0 +1,263 @@
+package main
+
+import (
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/saxtest"
+)
+
+const scrapeURL = "https://api.crawlkit.example/v2/scrape"
+
+// judgeTask judges a fake run of c's first task in mode with its Check: whether the run passed,
+// whether api-calls-succeed is what failed it, and the pack.
+func judgeTask(t *testing.T, c *Config, mode string, p sax.Proof) (passed, apiFailed bool, pk Pack) {
+	t.Helper()
+	tc := c.taskCase(c.Tasks[0], ".", ".", mode)
+	pkr := c.packer(c.credential(mode), c.Tasks[0], mode)
+	if c.Tasks[0].Accountless {
+		pkr = c.packer(sax.Credential{}, c.Tasks[0], mode)
+	}
+	check := tc.Check
+	tc.Check = func(tt *sax.T, r *sax.Record) { check(tt, r); pk = pkr.pack(r) }
+	res := saxtest.Judge(t, tc, p)
+	return res.Passed(), res.HoldsNamed(apiCallsName), pk
+}
+
+// api-calls-succeed on made-up APIs: an endpoint whose last call failed fails the run; a failure
+// a later success on the same endpoint resolves doesn't; a GraphQL error in a 200 is a failure;
+// a docs page on the API's host isn't the API.
+func TestAPICallsSucceed(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		calls func(f *sax.Fake)
+		pass  bool
+		text  string // the report's row for the run's one unresolved endpoint
+	}{
+		{"unresolved 400", func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/usage", 200, "")
+			f.Request("POST", scrapeURL, 400, `{}`).Response(`{"error":"url is required"}`)
+		}, false, `POST /v2/scrape on api.crawlkit.example ended 400 (expected 2xx): {"error":"url is required"}`},
+		{"400 then 201", func(f *sax.Fake) {
+			f.Request("POST", scrapeURL, 400, `{}`)
+			f.Request("POST", scrapeURL, 201, `{"url":"https://example.com"}`)
+		}, true, ""},
+		{"GraphQL error in a 200", func(f *sax.Fake) {
+			f.Request("POST", "https://api.crawlkit.example/graphql", 200, `{"query":"mutation { scrape(url: \"x\") { id } }"}`).
+				Response(`{"errors":[{"message":"url is invalid"}],"data":null}`)
+		}, false, `POST /graphql mutation on api.crawlkit.example ended 200 with a GraphQL error: {"errors":[{"message":"url is invalid"}],"data":null}`},
+		{"no answer, twice", func(f *sax.Fake) {
+			f.Request("POST", scrapeURL, 0, `{}`)
+			f.Request("POST", scrapeURL, 0, `{}`)
+		}, false, "POST /v2/scrape on api.crawlkit.example got no answer (expected 2xx) after 2 calls"},
+		{"docs on the API host", func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/docs/scrape", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, true, ""},
+		{"no API call", func(f *sax.Fake) {}, true, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			passed, apiFailed, pk := judgeTask(t, crawlkit(t), modeKeyed, c.calls)
+			if passed != c.pass || apiFailed == c.pass {
+				t.Errorf("passed %v, api-calls-succeed failed it %v", passed, apiFailed)
+			}
+			if pk.API == nil {
+				t.Fatal("a keyed run's pack has no api reading")
+			}
+			switch {
+			case c.text == "" && len(pk.API.Unresolved) != 0:
+				t.Errorf("unresolved %+v", pk.API.Unresolved)
+			case c.text != "" && (len(pk.API.Unresolved) != 1 || unresolvedText(pk.API.Unresolved[0]) != c.text):
+				t.Errorf("unresolved %+v, want %q", pk.API.Unresolved, c.text)
+			}
+		})
+	}
+}
+
+// Keyless runs aren't held to it: the API's auth answer is what's expected there.
+func TestAPICallsSucceedKeyless(t *testing.T) {
+	passed, apiFailed, pk := judgeTask(t, crawlkit(t), modeKeyless, func(f *sax.Fake) {
+		f.Request("POST", scrapeURL, 401, `{}`).Response(`{"error":"invalid api key"}`)
+		f.Request("POST", scrapeURL, 400, `{}`)
+	})
+	if !passed || apiFailed || pk.API != nil {
+		t.Errorf("keyless: passed %v, api failed %v, api %+v", passed, apiFailed, pk.API)
+	}
+}
+
+// Accountless runs are held to it like keyed ones, on the accountless endpoints' hosts.
+func TestAPICallsSucceedAccountless(t *testing.T) {
+	c := crawlkit(t)
+	c.Accountless = &Accountless{Name: "instant scrape", Endpoints: []string{"POST claim.crawlkit.example/v1/identity"}}
+	c.Tasks = []Task{{ID: "quick", Accountless: true, Prompt: "Scrape a page without an account."}}
+	passed, apiFailed, pk := judgeTask(t, c, modeAccountless, func(f *sax.Fake) {
+		f.Request("POST", "https://claim.crawlkit.example/v1/identity", 400, `{}`)
+	})
+	if passed || !apiFailed || pk.API == nil || len(pk.API.Unresolved) != 1 {
+		t.Errorf("accountless: passed %v, api failed %v, api %+v", passed, apiFailed, pk.API)
+	}
+}
+
+// expect.status replaces any 2xx for every endpoint (an x402 API's 402 passes, and a 200 then
+// fails); expect.endpoints replaces it for the endpoints an entry matches (a delete that should
+// find nothing), and the other endpoints keep the default.
+func TestAPICallsSucceedExpect(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		expect Expect
+		calls  func(f *sax.Fake)
+		pass   bool
+		want   string // the unresolved endpoint's Want
+	}{
+		{"402 allowed", Expect{Status: []int{402}}, func(f *sax.Fake) { f.Request("POST", scrapeURL, 402, `{}`) }, true, ""},
+		{"200 not expected", Expect{Status: []int{402}}, func(f *sax.Fake) { f.Request("POST", scrapeURL, 200, `{}`) }, false, "402"},
+		{"per-endpoint 404", Expect{Endpoints: map[string][]int{"DELETE /v2/jobs/{id}": {404}, "* /v2/jobs/*": {204}}}, func(f *sax.Fake) {
+			f.Request("DELETE", "https://api.crawlkit.example/v2/jobs/job_7f3a9c21", 404, "")
+			f.Request("POST", scrapeURL, 200, `{}`)
+		}, true, ""},
+		{"404 elsewhere", Expect{Endpoints: map[string][]int{"DELETE /v2/jobs/{id}": {404}}}, func(f *sax.Fake) {
+			f.Request("DELETE", "https://api.crawlkit.example/v2/jobs/job_7f3a9c21", 404, "")
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs", 404, "")
+		}, false, "2xx"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := crawlkit(t)
+			cfg.Tasks[0].Expect = &c.expect
+			passed, _, pk := judgeTask(t, cfg, modeKeyed, c.calls)
+			if passed != c.pass {
+				t.Errorf("passed %v, unresolved %+v", passed, pk.API)
+			}
+			if !c.pass && (pk.API == nil || len(pk.API.Unresolved) != 1 || pk.API.Unresolved[0].Want != c.want) {
+				t.Errorf("unresolved %+v, want %q", pk.API, c.want)
+			}
+		})
+	}
+	// Several entries match: any of their statuses, sorted, each once.
+	e := &Expect{Status: []int{200}, Endpoints: map[string][]int{"DELETE /v2/jobs/{id}": {404, 204}, "* /v2/jobs/*": {204}}}
+	if got := want(e.statuses("DELETE", "/v2/jobs/{id}")); got != "204 or 404" {
+		t.Errorf("want %q", got)
+	}
+	if got := want(e.statuses("GET", "/v2/usage")); got != "200" {
+		t.Errorf("want %q", got)
+	}
+}
+
+// The requirement validates: its proof breaks it even when the task expects 500, on an
+// accountless host given as *.domain, and under api.base's path on a host the docs share.
+func TestAPICallsSucceedValidates(t *testing.T) {
+	keyed := func() *Config {
+		c := crawlkit(t)
+		c.Credential.Secret = "CRAWLKIT_TEST_KEY"
+		return c
+	}
+	c := keyed()
+	c.Tasks[0].Expect = &Expect{Status: []int{200, 500}}
+	saxtest.Validate(t, buildSuite(c, ".", ".", modeKeyed))
+
+	c = keyed()
+	c.API = &API{Base: "https://crawlkit.example/api/v2", Auth: []string{"bearer"}}
+	c.Docs = []string{"https://crawlkit.example/docs/"}
+	saxtest.Validate(t, buildSuite(c, ".", ".", modeKeyed))
+	p := c.packer(c.credential(modeKeyed), c.Tasks[0], modeKeyed)
+	for raw, want := range map[string]bool{"https://crawlkit.example/api/v2/scrape": true, "https://crawlkit.example/pricing": false} {
+		if got := p.apiURL(mustURL(t, raw)); got != want {
+			t.Errorf("apiURL(%s) = %v", raw, got)
+		}
+	}
+
+	c = crawlkit(t)
+	c.Accountless = &Accountless{Name: "instant scrape", Endpoints: []string{"POST *.claim.crawlkit.example/v1/identity"}}
+	c.Tasks = []Task{{ID: "quick", Accountless: true, Prompt: "Scrape a page without an account."}}
+	saxtest.Validate(t, buildSuite(c, filepath.Dir(examplePath), ".", modeAccountless))
+}
+
+// expect is checked at load: empty lists, statuses outside 100-599, a bad endpoint key.
+func TestExpectRefused(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		expect     map[string]any
+	}{
+		{"empty", "needs status or endpoints", map[string]any{}},
+		{"empty status", "at least one status, or leave it out", map[string]any{"status": []int{}}},
+		{"empty endpoints", "at least one entry", map[string]any{"endpoints": map[string]any{}}},
+		{"status 99", "99 isn't an HTTP status", map[string]any{"status": []int{99}}},
+		{"status 600", "600 isn't an HTTP status", map[string]any{"status": []int{600}}},
+		{"no method", `must be "METHOD /path"`, map[string]any{"endpoints": map[string]any{"/v1/agents": []int{201}}}},
+		{"trailing space", `must be "METHOD /path"`, map[string]any{"endpoints": map[string]any{"POST /v1/agents ": []int{201}}}},
+		{"endpoint without statuses", "at least one status", map[string]any{"endpoints": map[string]any{"POST /v1/agents": []int{}}}},
+		{"unknown field", "unknown field", map[string]any{"statuses": []int{200}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["tasks"].([]any)[0].(map[string]any)["expect"] = c.expect }))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err %v, want %q", err, c.want)
+			}
+		})
+	}
+	if _, err := LoadConfig(writeConfig(t, func(m map[string]any) {
+		m["tasks"].([]any)[0].(map[string]any)["expect"] = map[string]any{"status": []int{200, 402}, "endpoints": map[string]any{"DELETE /v1/jobs/{id}": []int{404}}}
+	})); err != nil {
+		t.Errorf("a valid expect: %v", err)
+	}
+}
+
+func mustURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+// The report: an unresolved endpoint in one run is "Observed once" (inconclusive); in two runs of
+// one harness "Agents hit this" (fail), with each column's runs that passed; two tasks expecting
+// different statuses of one endpoint are two rows; a Run stage with such a row never reads "No
+// issues found"; keyless runs, or keyed runs judged before the check, leave it not tested.
+func TestAPICallsSucceedReport(t *testing.T) {
+	bad := Pack{Mode: modeKeyed, API: &APICalls{Unresolved: []Unresolved{{Call: checks.Call{Method: "POST", Path: "/v2/scrape",
+		Host: "api.crawlkit.example", Status: 400, Body: `{"error":"url is required"}`, Calls: 1}, Want: "2xx"}}}}
+	other := bad
+	other.API = &APICalls{Unresolved: []Unresolved{{Call: bad.API.Unresolved[0].Call, Want: "201"}}}
+	clean := Pack{Mode: modeKeyed, API: &APICalls{}}
+	report := func(mode string, runs ...taskRun) *Report {
+		b := newBuilder(crawlkit(t), mode)
+		for _, r := range runs {
+			b.runs = append(b.runs, r)
+			b.nByH[r.harness]++
+		}
+		b.addRuns(nil, false)
+		return b.finish()
+	}
+	rep := report(modeKeyed, run3("a", "claude-code", "t", bad), run3("b", "claude-code", "t", clean))
+	if r := checkOf(t, rep, checkcatalog.APICallsSucceed); r.Result != resInconclusive ||
+		!strings.HasPrefix(r.Detail, "Observed once: POST /v2/scrape on api.crawlkit.example ended 400 (expected 2xx)") {
+		t.Errorf("once: %+v", r)
+	}
+	rep = report(modeKeyed, run3("a", "claude-code", "t", bad), run3("b", "claude-code", "t", bad), run3("c", "codex", "t", clean))
+	r := checkOf(t, rep, checkcatalog.APICallsSucceed)
+	if r.Result != resFail || !slices.Equal(counts(r), []string{"claude-code passed 0/2", "codex passed 1/1"}) {
+		t.Errorf("twice: %s %v", r.Result, counts(r))
+	}
+	if s := stage(rep, "Run").Summary; !strings.HasPrefix(s, "Agents hit this") {
+		t.Errorf("Run summary: %s", s)
+	}
+	if fs := findings(report(modeKeyed, run3("a", "claude-code", "t1", bad), run3("b", "claude-code", "t2", other)), checkcatalog.APICallsSucceed); len(fs) != 2 {
+		t.Errorf("two expectations: %+v", fs)
+	}
+	if r := checkOf(t, report(modeKeyed, run3("a", "codex", "t", clean)), checkcatalog.APICallsSucceed); r.Result != resPass {
+		t.Errorf("clean: %+v", r)
+	}
+	if got := cheque(checkOf(t, report(modeKeyless, run3("a", "codex", "t", Pack{Mode: modeKeyless})), checkcatalog.APICallsSucceed)); got != "not_tested (keyless runs; needs -keyed)" {
+		t.Errorf("keyless: %s", got)
+	}
+	if got := cheque(checkOf(t, report(modeKeyed, run3("a", "codex", "t", Pack{Mode: modeKeyed})), checkcatalog.APICallsSucceed)); got != "not_tested (runs judged before this check; run -report -rejudge)" {
+		t.Errorf("judged before: %s", got)
+	}
+}

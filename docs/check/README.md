@@ -55,7 +55,7 @@ sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
 sax check — Crawlkit (keyless) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
-39 checks: 10 passed, 3 failed, 2 inconclusive, 8 info, 3 not tested, 13 not configured, 0 not run
+40 checks: 10 passed, 3 failed, 2 inconclusive, 8 info, 4 not tested, 13 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -82,6 +82,14 @@ or a pass's caveats. Results, and what decides each, are in [checks](checks.md#r
 every finding with its evidence, and env-precheck's items; `-json` has everything.
 
 Findings' statuses (in `stages` and `-v`) are in [checks](checks.md#statuses).
+
+## What a task run proves, and what it can't
+
+A keyed or accountless run passes when no real key is left in its workspace and every API endpoint it called
+ended as expected: its last call a 2xx without a GraphQL error, or what the task's `expect` names
+([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress. It can't tell a right
+answer from a wrong one: a 200 with the wrong content passes, and so does a run that never called the API. Judging
+the outcome takes a Go suite's requirements ([authoring](../author/README.md)). Keyless, only the key's safety decides.
 
 ## What keyless can and can't show
 
@@ -120,9 +128,5 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 Exit codes: 0 when the report is written (findings are results, not failures); 2 for a bad config or flag; 3 for
 the estimate over `-max-usd`, or a step refused for cost; 1 for anything else (env-precheck failed, a step failed,
 every run of a step ended without a result, the probe couldn't reach the network), the report still written with the reason
-in its warnings ([exit codes](spend.md#exit-codes)). When robots.txt on the API's host keeps the probe off the API's
-paths, a warning at the top of the report (and in report.json's `warnings`) names the checks it left Not tested.
-
-Ctrl-C (or SIGTERM) stops sax-check after the step in flight: that step's runs get SIGTERM and up to three minutes to
-tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax-check at
-once; the step in flight still finishes its teardown (on Windows, it's killed).
+in its warnings ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
+([interrupting](spend.md#interrupting)).

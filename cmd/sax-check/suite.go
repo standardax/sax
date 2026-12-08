@@ -23,6 +23,9 @@ const (
 // value on the host even when the proxy never gets it, and in a keyless run no real key is read.
 const standInEnv = "SAX_CHECK_KEYLESS_STAND_IN"
 
+// apiCallsName is api-calls-succeed's requirement as each run's verdict names it.
+const apiCallsName = "every API endpoint's last call ended as expected"
+
 // packMetric is the metric each task run's pack is recorded under, as JSON.
 const packMetric = "sax-check pack"
 
@@ -227,6 +230,13 @@ func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
 		},
 		Check: func(tt *sax.T, r *sax.Record) {
 			tt.Never(r.Workspace().Secrets().IncludeIgnored().Exists().As("no real key left in the workspace"))
+			if pk.measuresCalls() {
+				// A Never: a run that called nothing on the API has nothing unresolved.
+				tt.Never(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
+					a := pk.apiCalls(r)
+					return a != nil && len(a.Unresolved) > 0
+				}).As(apiCallsName).ProvedBy(pk.proof()))
+			}
 			b, _ := json.Marshal(pk.pack(r))
 			tt.Metric(packMetric, string(b))
 		},

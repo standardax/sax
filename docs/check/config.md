@@ -85,6 +85,23 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 - `limits.usd` caps each run (default 1.5) and is what the estimate counts; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time.
 
+### Expected API statuses
+
+In keyed and accountless runs, each endpoint of the API the agent called must end in a 2xx without a GraphQL error
+([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. For a
+task whose right outcome isn't a success, `expect` says what is:
+
+```json
+"tasks": [{"id": "pay-per-call", "prompt": "…", "expect": {"status": [200, 402]}},
+          {"id": "delete-agent", "prompt": "…", "expect": {"endpoints": {"DELETE /v1/agents/{id}": [204, 404], "POST /v1/agents": [201]}}}]
+```
+
+- `status` replaces "any 2xx" for every endpoint of the task (an x402 API's `402`).
+- `endpoints` replaces it for the endpoints an entry matches: `METHOD /path` (`*` for any method), `{id}` for one
+  segment (write one for every ID in a path: IDs are matched as `{id}`), a trailing `/*` for the rest of the path.
+  An endpoint several entries match takes any of their statuses; one none matches takes `status`, else any 2xx.
+- A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
+
 ### Accountless tasks (opt-in)
 
 ```json

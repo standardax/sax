@@ -687,6 +687,14 @@
       ]
     },
     {
+      "check": "api-calls-succeed",
+      "name": "Agents' API calls succeed",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_tested",
+      "reason": "keyless runs; needs -keyed"
+    },
+    {
       "check": "keyed-execution-friction",
       "name": "Agents finish without retry loops",
       "stage": "Run",

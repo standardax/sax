@@ -171,6 +171,17 @@ type Task struct {
 	// Accountless marks a task done with no key at all, through the vendor's accountless flow:
 	// it runs only with -allow-accountless.
 	Accountless bool `json:"accountless,omitempty"`
+	// Expect replaces "any 2xx" as the status each API endpoint's last call must end in
+	// (api-calls-succeed), for a task whose right outcome isn't a success.
+	Expect *Expect `json:"expect,omitempty"`
+}
+
+// Expect is a task's expected API statuses: Status for every endpoint, Endpoints for those an
+// entry matches ("METHOD /path", the rules' syntax). An endpoint several entries match takes any
+// of their statuses; one none matches takes Status, else any 2xx.
+type Expect struct {
+	Status    []int            `json:"status,omitempty"`
+	Endpoints map[string][]int `json:"endpoints,omitempty"`
 }
 
 // Accountless is the vendor's accountless flow (no-account-path-used, opt-in).
@@ -534,6 +545,9 @@ func (c *Config) Validate() error {
 		}
 		if t.Repo != "" && (strings.HasPrefix(t.Repo, "/") || strings.Contains(t.Repo, "..")) {
 			bad("tasks[%d].repo: relative to vendor.json's folder, without ..", i)
+		}
+		if t.Expect != nil {
+			t.Expect.validate(fmt.Sprintf("tasks[%d].expect", i), bad)
 		}
 	}
 	c.validateEndpoints(bad)
