@@ -81,7 +81,7 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 		dash = "-"
 	}
 	textfmt.Header(w, g, fmt.Sprintf("sax check %s %s (%s) %s %s", dash, oneLine(r.Product), r.Mode, g.Sep, r.Date),
-		sampleLine(r), fmt.Sprintf("probe: %d requests", r.Probe), saxrev.Label(r.SaxRev))
+		sampleLine(r), probeLine(r), saxrev.Label(r.SaxRev))
 	for _, wn := range r.Warnings {
 		textfmt.Say(w, "warning: "+oneLine(wn))
 	}
@@ -216,6 +216,16 @@ func sampleLine(r *Report) string {
 	return out
 }
 
+// probeLine is the header's count of the probe's requests: those sent, and those its envelope
+// refused to send when there are any.
+func probeLine(r *Report) string {
+	s := "probe: " + plural(r.Probe, "request")
+	if r.ProbeNotSent > 0 {
+		s += fmt.Sprintf(" (%d not sent)", r.ProbeNotSent)
+	}
+	return s
+}
+
 // summaryLine counts every check once, by its result: sax's own checks, the published-standards
 // checks counted in their own fold.
 func summaryLine(all []CheckResult) string {
@@ -324,8 +334,9 @@ func (t *table) total() int {
 	return n
 }
 
-// cells are a check's per-column cells when it has counts (column index to cell); nil when its
-// result spans the row. A pick check's count goes under its harness's first column.
+// cells are a check's per-column cells when it has counts in a column (column index to cell); nil
+// when its result spans the row (no counts, or none with a column: a pick-only report has no
+// task-run columns). A pick check's count goes under its harness's first column.
 func (t *table) cells(c CheckResult) map[int]string {
 	if len(c.Counts) == 0 {
 		return nil
@@ -343,7 +354,27 @@ func (t *table) cells(c CheckResult) map[int]string {
 		}
 		out[i] = countCell(c.Result, k, t.g)
 	}
+	if len(out) == 0 {
+		return nil
+	}
 	return out
+}
+
+// spanCounts are a spanning cell's counts, when no column shows them: "Claude Code 5/5", each
+// harness (and mode) with its runs that passed or showed it, of its runs.
+func spanCounts(c CheckResult) string {
+	var parts []string
+	for _, k := range c.Counts {
+		n := k.Passed
+		if k.Seen != nil {
+			n = k.Seen
+		}
+		if n == nil || k.Of == 0 {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s %d/%d", oneLine(countName(Count{Harness: k.Harness, Mode: k.Mode})), *n, k.Of))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // countCell is one column's count: k/n with the result's mark (k passed of n), or the info mark
@@ -407,6 +438,9 @@ func (t *table) row(w io.Writer, c CheckResult) (reasonInline bool) {
 	} else {
 		room := textfmt.LineWidth - textfmt.Width(b.String()) - 2
 		cell := textfmt.Mark(resultMark(c.Result, t.g)) + " " + resultWord(c.Result)
+		if n := spanCounts(c); n != "" {
+			cell += ": " + n
+		}
 		if c.Reason != "" {
 			if with := cell + " (" + oneLine(c.Reason) + ")"; textfmt.Width(with) <= room {
 				cell, reasonInline = with, true

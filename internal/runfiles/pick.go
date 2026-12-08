@@ -204,6 +204,9 @@ type PickEvidence struct {
 	// TopDomains are the sites the runs fetched or their answers linked to, most first: for each,
 	// the runs that did, of the classified runs. At most five.
 	TopDomains []DomainShare `json:"top_domains,omitempty"`
+	// OwnCited is the runs that fetched one of the product's own sites or linked to one, of the
+	// classified runs, whether or not it's among TopDomains; nil when its domains aren't known.
+	OwnCited *Proportion `json:"own_cited,omitempty"`
 	// Rejections are up to two sentences, from two runs, in which an answer that names the product
 	// but doesn't pick it says what it lacks: the answer's own words, found by matching, redacted.
 	Rejections []RejectionQuote `json:"rejections,omitempty"`

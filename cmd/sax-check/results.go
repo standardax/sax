@@ -53,9 +53,10 @@ type CheckResult struct {
 	Cause string `json:"likely_cause,omitempty"`
 	// Findings are the check's rows: indexes into the stages' findings, read in order.
 	Findings []int `json:"findings,omitempty"`
-	// Standard marks a published-standards check (docs/check/standards.md): info or not tested,
+	// Standard marks a published-standards check (docs/check/standards.md): info, not tested or
+	// not configured,
 	// never counted in the summary, shown folded. Observed is what it found: found, not_found
-	// or invalid (the probe's own state, never read from text); empty when not tested.
+	// or invalid (the probe's own state, never read from text); empty otherwise.
 	Standard bool   `json:"standard,omitempty"`
 	Observed string `json:"observed,omitempty"`
 }
@@ -252,7 +253,8 @@ func (b *builder) probeInput(id string) string {
 	switch id {
 	case checkcatalog.MCPHandshake, checkcatalog.MCPOAuthMetadata, checkcatalog.MCPOAuthPKCE,
 		checkcatalog.OfflineAccess, checkcatalog.ListingKeyless, checkcatalog.MCPResultType, checkcatalog.MCPToolSchema,
-		checkcatalog.MCPToolMetadata, checkcatalog.MCPToolList, checkcatalog.MCPToolCatchAll, checkcatalog.MCPToolInjection:
+		checkcatalog.MCPToolMetadata, checkcatalog.MCPToolList, checkcatalog.MCPToolCatchAll, checkcatalog.MCPToolInjection,
+		checkcatalog.MCPServerCard:
 		if c.MCP == "" {
 			return "no mcp in vendor.json"
 		}
@@ -356,6 +358,8 @@ func (b *builder) standardResult(c checkcatalog.Check, findings []int) (CheckRes
 	switch {
 	case pr.Status == probe.Fact && pr.Observed != "":
 		r.Result, r.Observed, r.Detail = resInfo, pr.Observed, text
+	case pr.Status == probe.NotChecked && b.probeInput(c.ID) != "":
+		r.Result, r.Reason = resNotConfigured, b.probeInput(c.ID)
 	default:
 		r.Result, r.Reason = resNotTested, pr.Summary
 	}

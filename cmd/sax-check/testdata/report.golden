@@ -80,9 +80,9 @@ Run
   Agents read and use the docs                  agents  ·  0/2               ·  1/2
     opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read docs…
   Requests a guard blocked                      agents  ·  0/2               ·  0/2
-    requests a guard blocked: Claude Code: none; Codex: none
+    runs in which a guard blocked: Claude Code: none; Codex: none
   Requests sax refused                          agents  ·  0/2               ·  0/2
-    requests sax refused (not a guard): Claude Code: none; Codex: none
+    runs in which sax refused (not a guard): Claude Code: none; Codex: none
 
 Cost: $0.20 total · $0.20 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -v for evidence · run dir: /runs/crawlkit/sax-check

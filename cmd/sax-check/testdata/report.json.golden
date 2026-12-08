@@ -232,14 +232,14 @@
           "stage": "Run",
           "check": "guards",
           "status": "Fact",
-          "text": "requests a guard blocked: Claude Code: none; Codex: none",
+          "text": "runs in which a guard blocked: Claude Code: none; Codex: none",
           "source": "agents"
         },
         {
           "stage": "Run",
           "check": "refusals",
           "status": "Fact",
-          "text": "requests sax refused (not a guard): Claude Code: none; Codex: none",
+          "text": "runs in which sax refused (not a guard): Claude Code: none; Codex: none",
           "source": "agents"
         },
         {
@@ -794,7 +794,7 @@
           "of": 2
         }
       ],
-      "detail": "requests a guard blocked: Claude Code: none; Codex: none",
+      "detail": "runs in which a guard blocked: Claude Code: none; Codex: none",
       "findings": [
         15
       ]
@@ -817,7 +817,7 @@
           "of": 2
         }
       ],
-      "detail": "requests sax refused (not a guard): Claude Code: none; Codex: none",
+      "detail": "runs in which sax refused (not a guard): Claude Code: none; Codex: none",
       "findings": [
         16
       ]

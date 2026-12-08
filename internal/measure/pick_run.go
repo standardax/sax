@@ -1047,7 +1047,7 @@ func pickLine(pr pickRun) string {
 	}
 	line := fmt.Sprintf("  %s/%s %s %s #%d: %s", pr.Study, pr.Prompt, pr.Harness, pr.Mode, pr.Run, what)
 	if len(pr.Disagree) > 0 {
-		line += fmt.Sprintf(" (%d disagreements)", len(pr.Disagree))
+		line += " (" + plural(len(pr.Disagree), "disagreement") + ")"
 	}
 	return line
 }

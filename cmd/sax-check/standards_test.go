@@ -127,7 +127,7 @@ func TestStandardsFold(t *testing.T) {
 			t.Errorf("-v doesn't list %q", folded)
 		}
 	}
-	if !strings.Contains(verbose.String(), "API catalog published (RFC 9727) (RFC9727): not tested") || !strings.Contains(verbose.String(), "evidence: probe.json#1") {
+	if !strings.Contains(verbose.String(), "API catalog published (RFC 9727): not tested") || !strings.Contains(verbose.String(), "evidence: probe.json#1") {
 		t.Errorf("-v's rows:\n%s", verbose.String())
 	}
 	raw, _ := json.Marshal(rep)

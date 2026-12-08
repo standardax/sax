@@ -137,11 +137,13 @@ func (p packer) apiURL(u *url.URL) bool {
 // whose last call didn't end as the task expects; those whose last call did after answers the
 // task doesn't expect there (Recovered: Errors holds only those, Body is left out); and the
 // endpoints the API served at least once (GraphQL's aside), for first-request-validity's spec
-// drift.
+// drift; and how many endpoints it called.
 type APICalls struct {
 	Unresolved []Unresolved  `json:"unresolved,omitempty"`
 	Recovered  []checks.Call `json:"recovered,omitempty"`
 	Served     []ServedCall  `json:"served,omitempty"`
+	// Endpoints is how many API endpoints the run called (0 in a pack from before it was counted).
+	Endpoints int `json:"endpoints,omitempty"`
 }
 
 // ServedCall is an endpoint (its path with ID-like segments as {id}) the API served.
@@ -167,6 +169,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 	a := &APICalls{}
 	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing.
 	calls := checks.LastCallsConfirmingDeletes(r, p.apiURL, func(method, path string) bool { return p.expect.statuses(method, path) == nil })
+	a.Endpoints = len(calls)
 	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
 	for _, c := range calls {
 		if c.Op != "" {

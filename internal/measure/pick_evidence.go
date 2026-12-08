@@ -245,6 +245,14 @@ func cellEvidence(p Product, st Study, runs []pickRun, ev pickEvidenceIn) *pickE
 	}
 	sites := map[string]int{}
 	classified := 0
+	// The product's own sites: each domain's (a host, or a host and a path prefix).
+	own := map[string]bool{}
+	for _, d := range p.Domains {
+		if site := siteOf(hostOfURL(d)); site != "" {
+			own[site] = true
+		}
+	}
+	ownCited := 0
 	ordered := slices.Clone(runs)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		if ordered[i].Run != ordered[j].Run {
@@ -284,8 +292,13 @@ func cellEvidence(p Product, st Study, runs []pickRun, ev pickEvidenceIn) *pickE
 				}
 			}
 		}
+		cited := false
 		for s := range seen {
 			sites[s]++
+			cited = cited || own[s]
+		}
+		if cited {
+			ownCited++
 		}
 		if len(out.Rejections) < 2 && r.PickedKind != "product" && namesProduct(r) {
 			if q, src := rejectionIn(r, cands, ev.keys); q != "" {
@@ -297,6 +310,10 @@ func cellEvidence(p Product, st Study, runs []pickRun, ev pickEvidenceIn) *pickE
 	if site != nil {
 		s := rateOf(site.K, site.N)
 		out.SiteFetched = &s
+	}
+	if len(own) > 0 && classified > 0 {
+		o := rateOf(ownCited, classified)
+		out.OwnCited = &o
 	}
 	for _, s := range byCount(sites)[:min(5, len(sites))] {
 		out.TopDomains = append(out.TopDomains, domainShare{Domain: s, Proportion: rateOf(sites[s], classified)})
