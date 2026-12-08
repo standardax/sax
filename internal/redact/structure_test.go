@@ -110,6 +110,9 @@ func TestJSONStringsFallbackKeepsTheStart(t *testing.T) {
 	if again := string(red.JSON([]byte(got))); again != got {
 		t.Errorf("again: %s", again)
 	}
+	if got := string(red.JSON([]byte(`"x sk-"`))); got != `"x [redacted]"` {
+		t.Errorf("a string alone: %s", got)
+	}
 	q := New(nil, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`secret_[a-z]{10}"`)}})
 	got = string(q.JSON([]byte(`{"v":"secret_abcdefghij"}`)))
 	if want := `{"v":"[redacted]"}`; got != want {
