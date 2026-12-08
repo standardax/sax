@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -194,9 +195,10 @@ func (s *Sandbox) CopyIn(ctx context.Context, host, path string) error {
 // CopyOut copies the agent's path to host: a file, or a directory's contents (merged into host).
 // Only regular files (their owner can always read and write the copy), directories and symlinks
 // are written, and hard links as copies; anything else is skipped and counted (CopySkipped). The
-// copy is confined to host: nothing in it can make it write elsewhere.
+// copy is confined to host: nothing in it can make it write elsewhere. A copy whose stream is cut
+// short is tried again from the start when host wasn't there before (copyOutRetrying).
 func (s *Sandbox) CopyOut(ctx context.Context, p, host string) error {
-	n, err := copyFrom(ctx, s.agent, p, host, nil)
+	n, err := copyOutRetrying(ctx, s.agent, p, host, nil)
 	s.skipped.Add(int64(n))
 	return err
 }
@@ -205,17 +207,93 @@ func (s *Sandbox) CopyOut(ctx context.Context, p, host string) error {
 // below p) and everything below it: such entries are read from the copy's stream but never
 // written, and aren't counted as skipped (Instance.CopyOutOmitting).
 func (s *Sandbox) CopyOutOmitting(ctx context.Context, p, host string, omit func(rel string) bool) error {
-	n, err := copyFrom(ctx, s.agent, p, host, omit)
+	n, err := copyOutRetrying(ctx, s.agent, p, host, omit)
 	s.skipped.Add(int64(n))
 	return err
 }
 
+// copyTries is how many times copyOutRetrying copies a path whose stream is cut short, and
+// copyBackoff the waits between tries (the last one repeats).
+var (
+	copyTries   = 3
+	copyBackoff = []time.Duration{time.Second, 3 * time.Second}
+)
+
+// copyOutRetrying is copyFrom, tried again when the copy's stream was cut short (a remote or
+// forwarded Docker socket under load drops a big copy: the tar ends early, or docker cp names a
+// broken connection), up to copyTries times with copyBackoff between. Each try is a new docker cp,
+// read from the start; before it, everything the cut try wrote is removed, so nothing of it is
+// kept or joined to the next, nor left when the tries run out. That's only sound when host wasn't there before the first try:
+// otherwise (a copy merged into a folder that holds files) it's tried once. A stall, a copy too big,
+// names the host can't tell apart, a missing path or a done context are never tried again. It
+// returns the successful try's skipped count. The proxy's files aren't copied through here: Stop
+// saves each whole or under IncompleteSuffix (saveWhole), within its own time.
+func copyOutRetrying(ctx context.Context, container, p, host string, omit func(string) bool) (int, error) {
+	host = filepath.Clean(host)
+	_, lerr := os.Lstat(host)
+	fresh := errors.Is(lerr, fs.ErrNotExist) && filepath.Dir(host) != host && host != "."
+	for try := 1; ; try++ {
+		n, cut, err := copyFromOnce(ctx, container, p, host, omit)
+		if err == nil {
+			return n, nil
+		}
+		if !cut || !fresh || ctx.Err() != nil {
+			if try > 1 {
+				err = fmt.Errorf("%w (try %d of %d; the earlier ones were cut short)", err, try, copyTries)
+			}
+			return n, err
+		}
+		// What the cut try wrote goes, before the next try or when there's none: a copy cut
+		// short is never left looking like a snapshot.
+		if rerr := RemoveInRoot(filepath.Dir(host), filepath.Base(host)); rerr != nil {
+			return n, fmt.Errorf("%w (cut short, and what it copied couldn't be removed: %v)", err, rerr)
+		}
+		if try >= copyTries {
+			return n, fmt.Errorf("%w (%d tries, each cut short: a remote or forwarded Docker socket can drop a big copy)", err, try)
+		}
+		var wait time.Duration
+		if len(copyBackoff) > 0 {
+			wait = copyBackoff[min(try-1, len(copyBackoff)-1)]
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return n, fmt.Errorf("%w (cut short; not tried again: %w)", err, context.Cause(ctx))
+		case <-t.C:
+		}
+	}
+}
+
 // copyFrom copies container's path p (a file, or a directory's contents) to host, as CopyOut
-// does, from a running or stopped container; it counts what it skipped. omit, if set, leaves
-// entries out (ExtractTreeOmitting).
+// does, from a running or stopped container, once; it counts what it skipped. omit, if set,
+// leaves entries out (ExtractTreeOmitting).
 func copyFrom(ctx context.Context, container, p, host string, omit func(string) bool) (int, error) {
+	n, _, err := copyFromOnce(ctx, container, p, host, omit)
+	return n, err
+}
+
+// brokenStreamRE is docker cp's stderr when its connection to the daemon broke mid-copy.
+var brokenStreamRE = regexp.MustCompile(`(?i)\bEOF\b|connection reset|broken pipe|use of closed network connection|connection aborted`)
+
+// cutShort says whether a copy failed because its stream was cut short: the tar ended early, or
+// docker named a broken connection (its raw stderr, not the error's text; stderr can name a path
+// too, so a path spelling "EOF" can at worst cost the bounded tries).
+// Never for a done context, a stall, a copy too big, folded names or a missing path.
+func cutShort(ctx context.Context, cctx context.Context, xerr error, stderr string) bool {
+	switch {
+	case ctx.Err() != nil, errors.Is(context.Cause(cctx), errStalled), errors.Is(xerr, errStalled),
+		errors.Is(xerr, ErrTooBig), errors.Is(xerr, ErrFoldedNames), cpPathMissing(stderr), cpContainerGone(stderr):
+		return false
+	}
+	return errors.Is(xerr, io.ErrUnexpectedEOF) || brokenStreamRE.MatchString(stderr)
+}
+
+// copyFromOnce is one copyFrom, also saying whether it failed because the stream was cut short
+// (cutShort).
+func copyFromOnce(ctx context.Context, container, p, host string, omit func(string) bool) (int, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(host), 0o700); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	cctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -225,10 +303,10 @@ func copyFrom(ctx context.Context, container, p, host string, omit func(string) 
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := cmd.Start(); err != nil {
-		return 0, fmt.Errorf("sandbox: copying %s out: %w", p, err)
+		return 0, false, fmt.Errorf("sandbox: copying %s out: %w", p, err)
 	}
 	// A copy that stalls is abandoned, as cpOut's are; one that can't be extracted (too big, a
 	// bad entry) is stopped, never read to its end.
@@ -239,21 +317,27 @@ func copyFrom(ctx context.Context, container, p, host string, omit func(string) 
 		if errors.Is(context.Cause(cctx), errStalled) {
 			xerr = fmt.Errorf("%w (%s)", errStalled, copyIdle) // the stall ended the stream, not the tar
 		}
-		cancel(xerr)
+		if !errors.Is(xerr, io.ErrUnexpectedEOF) && !errors.Is(xerr, errNothingToCopy) {
+			cancel(xerr) // the stream may go on: stop it
+		} // else it ended: docker exits by itself, its stderr whole; one that lingers a whole
+		// copyIdle is stopped as a stall, and the copy isn't tried again (cutShort)
 		_ = cmd.Wait()
-		if msg := strings.TrimSpace(stderr.String()); msg != "" { // docker's own failure (no such path)
-			return n, fmt.Errorf("sandbox: copying %s out: %w: %s", p, xerr, msg)
+		msg := strings.TrimSpace(stderr.String())
+		cut := cutShort(ctx, cctx, xerr, msg)
+		if msg != "" { // docker's own failure (no such path)
+			return n, cut, fmt.Errorf("sandbox: copying %s out: %w: %s", p, xerr, msg)
 		}
-		return n, fmt.Errorf("sandbox: copying %s out: %w", p, xerr)
+		return n, cut, fmt.Errorf("sandbox: copying %s out: %w", p, xerr)
 	}
 	_, _ = io.Copy(io.Discard, stdout) // a tar's trailing padding
 	if err := cmd.Wait(); err != nil {
 		if errors.Is(context.Cause(cctx), errStalled) {
-			return n, fmt.Errorf("sandbox: copying %s out: %w (%s)", p, errStalled, copyIdle)
+			return n, false, fmt.Errorf("sandbox: copying %s out: %w (%s)", p, errStalled, copyIdle)
 		}
-		return n, fmt.Errorf("sandbox: copying %s out: %v: %s", p, err, strings.TrimSpace(stderr.String()))
+		msg := strings.TrimSpace(stderr.String())
+		return n, cutShort(ctx, cctx, nil, msg), fmt.Errorf("sandbox: copying %s out: %v: %s", p, err, msg)
 	}
-	return n, nil
+	return n, false, nil
 }
 
 // ExtractTree writes a tar of one file or directory named want (docker cp's: a lone file, or every
@@ -264,6 +348,9 @@ func copyFrom(ctx context.Context, container, p, host string, omit func(string) 
 func ExtractTree(r io.Reader, host, want string) (skipped int, err error) {
 	return ExtractTreeOmitting(r, host, want, nil)
 }
+
+// errNothingToCopy is a copy whose tar holds no entry (an empty stream).
+var errNothingToCopy = errors.New("nothing to copy")
 
 // ExtractMaxBytes and ExtractMaxEntries bound one extraction (ExtractTree): the bytes it writes,
 // each hard link counted as the copy it becomes, and its entries. The agent writes what's
@@ -337,7 +424,7 @@ func ExtractTreeOmitting(r io.Reader, host, want string, omit func(rel string) b
 	tr := tar.NewReader(r)
 	h, err := tr.Next()
 	if err == io.EOF {
-		return 0, errors.New("nothing to copy")
+		return 0, errNothingToCopy
 	}
 	if err != nil {
 		return 0, err
@@ -359,8 +446,11 @@ func ExtractTreeOmitting(r io.Reader, host, want string, omit func(rel string) b
 			skipped++
 		}
 		if err == nil {
-			if _, nerr := tr.Next(); nerr != io.EOF {
+			switch _, nerr := tr.Next(); {
+			case nerr == nil:
 				err = errors.New("the copy of one file holds more than one entry")
+			case nerr != io.EOF:
+				err = nerr // the stream after the file was cut short, or isn't a tar
 			}
 		}
 		return skipped, err
