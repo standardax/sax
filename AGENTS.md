@@ -10,8 +10,7 @@ files before editing:
 - [docs/internals](docs/internals/README.md): package map, run flow, [rules the code keeps](docs/internals/rules.md)
   and [guarantees](docs/guarantees.md).
 
-`skills/` (`sax-author`, `sax-fix`) are for users writing suites against their own products, not for developing sax
-itself.
+`skills/` (`sax-setup`, `sax-author`, `sax-fix`) are for users setting up and running sax against their own products, not for developing sax itself.
 
 ## Before you push or open a PR
 

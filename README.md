@@ -44,32 +44,33 @@ spend caps and records every exchange ([guarantees](docs/guarantees.md)).
 | Connect | Do API and MCP answer agents clearly? | Probe and runs: errors, 404s, auth errors, MCP handshake and OAuth |
 | Run | Does the first call match your API, and does code work? | Keyless checks first call; keyed exposes API failures; Go suites grade outcomes |
 
+You can run any mode on its own, in any order:
+
+- **Probe (`-static-only`):** free public check of docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, and unauthenticated API calls.
+- **Measure (`sax-check`, `run`, `pick`):** keyless first-call checks, keyed runs, and pick studies against peers.
+- **Fix and prove (`sax-check suite ... -- fix` or a Go suite's `fix`):** test a docs, shim, SDK, or skill change against baseline, pair by pair, until the sequential test settles.
+- **Repeat and guard:** re-run `sax-check` on releases, or write a Go suite for custom `Grade` scripts, MCP tool calls, OAuth, Modal, or PR CI.
+
 ## Quick start
+
+If you are starting fresh, `skills/sax-setup/SKILL.md` walks through the modes in order of rising setup and spend, stopping for approval at each step (or jump straight to any mode, or to [Write your own suite](#write-your-own-suite)):
+
+```mermaid
+flowchart LR
+    s1["1. Static check ($0)"] --> s2["2. Keyless + pick report"]
+    s2 --> s3["3. Keyed pass"]
+    s3 --> s4["4. Edit and prove fix"]
+```
 
 ### With a coding agent
 
-Paste into Claude Code, Codex or another coding agent:
+Paste one line into your coding agent:
 
 ```text
-Set up Standard AX (github.com/standardax/sax) for our product at <URL>.
-
-1. Check `go version` (1.27+) and `git --version`; if missing, tell me how to install and stop.
-2. Clone github.com/standardax/sax and run: GOBIN="$PWD/.bin" go install ./cmd/sax-check
-3. Read docs/check/README.md and docs/check/config.md. Write vendor.json in the checkout with product, domains, home,
-   docs, api (base, auth), credential (env, 16+ char made-up example key), and one concrete coding task (with a real
-   sample input URL if needed). Show it to me.
-4. Run ./.bin/sax-check -config vendor.json -static-only -run-dir runs/static and summarize findings.
-5. Check `docker version` (23+) and `make`; if missing, tell me how to install and stop. Else run:
-   make -C images proxy-base claude-code codex
-6. Estimate max spend: tasks × 3 × 2 × limits.usd (default $1.50/run), plus
-   prompts × 2 × max(pick.runs, 5) × modes × $0.10 if pick is set (modes: pick.modes, or 2 when pick.research is true). Tell me the
-   estimate and needed keys (ANTHROPIC_API_KEY, CODEX_API_KEY). Never print, echo or write a key, and never ask me to
-   paste one in chat.
-7. Give me `./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd <amount>` to run where I exported keys,
-   or run it if I say keys are set in your environment.
-8. Read runs/first/report.json, summarize findings with quoted evidence (explain why if no agents ran), and offer to
-   test a fix in a Go suite (skills/sax-fix/SKILL.md).
+Clone https://github.com/standardax/sax into a separate folder, read skills/sax-setup/SKILL.md there, and run the free static check for <URL>. Show me the findings and ask before spending.
 ```
+
+The agent builds `sax-check`, writes `sax/vendor.json` in your project, runs the free probe first, and guides you through the full check, keyed pass, and [sax-fix](skills/sax-fix/SKILL.md) loop one approval at a time.
 
 ### By hand
 
@@ -149,8 +150,8 @@ say which), `2` bad config, flag or missing `-sax-dir`, `3` over `-max-usd`
 
 ## For coding agents
 
-- Use [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md) for Go suites and [skills/sax-fix/SKILL.md](skills/sax-fix/SKILL.md) for fixes.
-- **Free:** `sax-check -config vendor.json -static-only`, `sax-check -config vendor.json -report -run-dir <dir>`
+- Use [skills/sax-setup/SKILL.md](skills/sax-setup/SKILL.md) for guided setup, [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md) for Go suites, and [skills/sax-fix/SKILL.md](skills/sax-fix/SKILL.md) for fixes.
+- **Free:** `sax-check -config vendor.json -static-only`, `sax-check -config vendor.json -estimate-only`, `sax-check -config vendor.json -report -run-dir <dir>`
   (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, `-estimate-only`.
 - **Ask first:** any paid `sax-check` (`-keyed`, `-allow-live`, `-allow-accountless`, `-yes`), or suite `run`, `pick`,
   `fix`, `validate -live`/`-judges`, `judge` (judged cases) or `accept` (re-judging). Pass approved `-max-usd` to paid
