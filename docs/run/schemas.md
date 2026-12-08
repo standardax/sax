@@ -592,12 +592,13 @@ Classification is one pick run, saved as classification.json in its folder (the 
 
 ### `results.Tokens`
 
-Tokens counts a model's tokens where it reports them by kind (Codex, the Responses API). Its names are record.json's (rec.Usage): input, cached, output, reasoning.
+Tokens counts a model's tokens where it reports them by kind (Codex, the Responses API). Its names are record.json's (rec.Usage): input, cached, cache_write, output, reasoning.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `input` | number | input tokens, Cached included |
+| `input` | number | input tokens, Cached and CacheWrite included |
 | `cached` | number | input tokens read from the cache |
+| `cache_write`, omitempty | number | input tokens written to the cache |
 | `output` | number | output tokens, Reasoning included |
 | `reasoning` | number | reasoning tokens |
 

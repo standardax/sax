@@ -128,18 +128,20 @@ func (u Usage) Since(before Usage) Usage {
 }
 
 // Tokens counts a model's tokens where it reports them by kind (Codex, the Responses API). Its
-// names are record.json's (rec.Usage): input, cached, output, reasoning.
+// names are record.json's (rec.Usage): input, cached, cache_write, output, reasoning.
 type Tokens struct {
-	Input     int `json:"input"`     // input tokens, Cached included
-	Cached    int `json:"cached"`    // input tokens read from the cache
-	Output    int `json:"output"`    // output tokens, Reasoning included
-	Reasoning int `json:"reasoning"` // reasoning tokens
+	Input      int `json:"input"`                 // input tokens, Cached and CacheWrite included
+	Cached     int `json:"cached"`                // input tokens read from the cache
+	CacheWrite int `json:"cache_write,omitempty"` // input tokens written to the cache
+	Output     int `json:"output"`                // output tokens, Reasoning included
+	Reasoning  int `json:"reasoning"`             // reasoning tokens
 }
 
 // Add adds o's tokens to t.
 func (t *Tokens) Add(o Tokens) {
 	t.Input += o.Input
 	t.Cached += o.Cached
+	t.CacheWrite += o.CacheWrite
 	t.Output += o.Output
 	t.Reasoning += o.Reasoning
 }

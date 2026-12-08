@@ -191,7 +191,7 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl"), fixture(t, "resume.jsonl")}}
-	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2, CachedInput: 0.2, Output: 10}}
+	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2, CachedInput: 0.2, CacheWrite: 2.5, Output: 10}}
 	s := New(f, "anthropic/claude-sonnet-5-5", Prices(prices))
 	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(s.SessionID()) {
 		t.Fatalf("session id %q", s.SessionID())
@@ -214,7 +214,7 @@ func TestSessionTurns(t *testing.T) {
 	if r1.Version != "1.8.0" || r2.Version != "1.8.0" || f.asked != 1 {
 		t.Fatalf("version %q %q asked %d", r1.Version, r2.Version, f.asked)
 	}
-	cost := (float64(33316-28340)*2 + 28340*0.2 + 807*10) / 1e6
+	cost := (float64(33316-28340-4958)*2 + 28340*0.2 + 4958*2.5 + 807*10) / 1e6
 	if r1.Unpriced != "" || r1.Notes != nil || math.Abs(r1.CostUSD-cost) > 1e-12 {
 		t.Fatalf("cost %v want %v", r1.CostUSD, cost)
 	}

@@ -17,14 +17,17 @@ func TestLoad(t *testing.T) {
 		os.WriteFile(p, []byte(s), 0o644)
 		return p
 	}
-	p, err := Load(write(`{"gpt-5.5": {"input": 2, "cached_input": 0.5, "output": 10}, "m2": {"input": 1, "output": 4}}`))
+	p, err := Load(write(`{"gpt-5.5": {"input": 2, "cached_input": 0.5, "output": 10}, "m2": {"input": 1, "output": 4},
+		"m3": {"input": 2, "cached_input": 0.1, "cache_write": 2.5, "output": 10}, "m4": {"input": 2, "cache_write": 0, "output": 10}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p["gpt-5.5"] != (Price{Input: 2, CachedInput: 0.5, Output: 10}) || p["m2"] != (Price{Input: 1, CachedInput: 1, Output: 4}) {
+	if p["gpt-5.5"] != (Price{Input: 2, CachedInput: 0.5, CacheWrite: 2, Output: 10}) || p["m2"] != (Price{Input: 1, CachedInput: 1, CacheWrite: 1, Output: 4}) ||
+		p["m3"] != (Price{Input: 2, CachedInput: 0.1, CacheWrite: 2.5, Output: 10}) || p["m4"] != (Price{Input: 2, CachedInput: 2, Output: 10}) {
 		t.Fatalf("prices %+v", p)
 	}
-	for _, bad := range []string{`{"m": {"input": 1}}`, `{"m": {"input": 1, "output": 2, "outptu": 3}}`, `{"m": {"input": -1, "output": 2}}`, `[]`} {
+	for _, bad := range []string{`{"m": {"input": 1}}`, `{"m": {"input": 1, "output": 2, "outptu": 3}}`, `{"m": {"input": -1, "output": 2}}`,
+		`{"m": {"input": 1, "cache_write": -1, "output": 2}}`, `[]`} {
 		if _, err := Load(write(bad)); err == nil {
 			t.Errorf("%s should be refused", bad)
 		}
@@ -41,6 +44,20 @@ func TestCost(t *testing.T) {
 	if got := p.Cost(Tokens{Input: 10, Cached: 20}); got != 20*0.15/1e6 {
 		t.Fatalf("cost %v", got)
 	}
+	// Cache writes, part of Input, at their own price.
+	p = Price{Input: 2, CachedInput: 0.1, CacheWrite: 2.5, Output: 10}
+	got = p.Cost(Tokens{Input: 1_000_000, Cached: 600_000, CacheWrite: 300_000, Output: 100_000})
+	if want := 0.1*2 + 0.6*0.1 + 0.3*2.5 + 0.1*10; math.Abs(got-want) > 1e-12 {
+		t.Fatalf("cost with writes %v want %v", got, want)
+	}
+	if got := p.Cost(Tokens{Input: 10, Cached: 8, CacheWrite: 8}); got != (8*0.1+8*2.5)/1e6 {
+		t.Fatalf("reads and writes over input: cost %v", got)
+	}
+	// No write price (a Price built by hand, or "cache_write": 0): writes as input, as before.
+	p = Price{Input: 2, CachedInput: 0.1, Output: 10}
+	if got, want := p.Cost(Tokens{Input: 1000, Cached: 600, CacheWrite: 300}), p.Cost(Tokens{Input: 1000, Cached: 600}); got != want {
+		t.Fatalf("no write price: cost %v, as input %v", got, want)
+	}
 }
 
 // The built-in table is the one PRICES.md sources: every model in it has a row there with the same
@@ -53,7 +70,7 @@ func TestPricesDocumentsDefault(t *testing.T) {
 	}
 	got := Default()
 	documented := map[string]Price{}
-	row := regexp.MustCompile(`(?m)^\| ([^|]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+) \|`)
+	row := regexp.MustCompile(`(?m)^\| ([^|]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+|–) \|`)
 	for _, m := range row.FindAllStringSubmatch(string(b), -1) {
 		num := func(s string) float64 {
 			f, err := strconv.ParseFloat(s, 64)
@@ -62,7 +79,10 @@ func TestPricesDocumentsDefault(t *testing.T) {
 			}
 			return f
 		}
-		p := Price{Input: num(m[2]), CachedInput: num(m[3]), Output: num(m[4])}
+		p := Price{Input: num(m[2]), CachedInput: num(m[3]), Output: num(m[4]), CacheWrite: num(m[2])}
+		if w := strings.TrimSpace(m[5]); w != "–" {
+			p.CacheWrite = num(w)
+		}
 		names := strings.TrimSpace(m[1])
 		base, variants, _ := strings.Cut(names, ", and agy's ")
 		documented[base] = p
@@ -99,7 +119,7 @@ func TestTableOverlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tb["gpt-6.2-sol"] != (Price{Input: 9, CachedInput: 9, Output: 9}) || tb["other"].Input != 1 || tb["claude-opus-5-5"] != Default()["claude-opus-5-5"] {
+	if tb["gpt-6.2-sol"] != (Price{Input: 9, CachedInput: 9, CacheWrite: 9, Output: 9}) || tb["other"].Input != 1 || tb["claude-opus-5-5"] != Default()["claude-opus-5-5"] {
 		t.Fatalf("table %+v", tb)
 	}
 	if tb, _ := Table(""); len(tb) != len(Default()) {
@@ -116,5 +136,10 @@ func TestCostUnfused(t *testing.T) {
 	// As arm64 fuses it: each product added into the sum before it, unrounded.
 	if fused := math.FMA(349, 15, math.FMA(27444, 0.3, float64(float64(3673)*3))) / 1e6; fused == 0.024487199999999997 {
 		t.Error("the witness doesn't tell a fused sum from an unfused one")
+	}
+	// The write term too: the same sum, its writes moved out of uncached input at input's price.
+	p.CacheWrite = 3
+	if got := p.Cost(Tokens{Input: 31117, Cached: 27444, CacheWrite: 1000, Output: 349}); got != 0.024487199999999997 {
+		t.Errorf("with writes at input's price: Cost = %v, want 0.024487199999999997", got)
 	}
 }

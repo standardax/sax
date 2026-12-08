@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -72,7 +73,7 @@ func TestAnthropicToolUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["system"] != "SYS" || got["model"] != "claude-x" || got["max_tokens"] != float64(DefaultChatMaxTokens) {
+	if jsonOf(got["system"]) != `[{"cache_control":{"type":"ephemeral"},"text":"SYS","type":"text"}]` || got["model"] != "claude-x" || got["max_tokens"] != float64(DefaultChatMaxTokens) {
 		t.Fatalf("request %v", got)
 	}
 	tools := jsonOf(got["tools"])
@@ -82,10 +83,10 @@ func TestAnthropicToolUse(t *testing.T) {
 	}
 	msgs := jsonOf(got["messages"])
 	for _, want := range []string{
-		`{"content":[{"text":"add a note","type":"text"}],"role":"user"}`,
+		`{"content":[{"cache_control":{"type":"ephemeral"},"text":"add a note","type":"text"}],"role":"user"}`,
 		`{"id":"c1","input":{"text":"milk"},"name":"notes__add","type":"tool_use"}`,
 		`{"id":"c2","input":{},"name":"notes__list","type":"tool_use"}`,
-		`[{"content":"added","tool_use_id":"c1","type":"tool_result"},{"content":"boom","is_error":true,"tool_use_id":"c2","type":"tool_result"},{"text":"and then?","type":"text"}]`,
+		`[{"content":"added","tool_use_id":"c1","type":"tool_result"},{"content":"boom","is_error":true,"tool_use_id":"c2","type":"tool_result"},{"cache_control":{"type":"ephemeral"},"text":"and then?","type":"text"}]`,
 	} {
 		if !strings.Contains(msgs, want) {
 			t.Fatalf("messages lack %s:\n%s", want, msgs)
@@ -96,7 +97,7 @@ func TestAnthropicToolUse(t *testing.T) {
 		string(res.Message.ToolCalls[0].Input) != `{"text":"eggs"}` || res.Message.ToolCalls[1].ID != "t2" {
 		t.Fatalf("response %+v", res)
 	}
-	if res.Usage != (Tokens{Input: 135, Cached: 30, Output: 20}) {
+	if res.Usage != (Tokens{Input: 135, Cached: 30, CacheWrite: 5, Output: 20}) {
 		t.Fatalf("usage %+v", res.Usage)
 	}
 	// The response's own blocks go back as they came.
@@ -114,6 +115,98 @@ func TestAnthropicToolUse(t *testing.T) {
 	m = toolModel(t, Config{Provider: Anthropic, Model: "claude-x", Endpoint: srv.URL})
 	if _, err := m.Chat(context.Background(), toolConversation()); err == nil || !strings.Contains(err.Error(), "HTTP 401") || strings.Contains(err.Error(), "TESTKEY") {
 		t.Fatalf("error %v", err)
+	}
+}
+
+// cacheMarks lists where a request body's cache_control breakpoints are: "system", "tool <i>",
+// or "message <i> block <j>".
+func cacheMarks(t *testing.T, body map[string]any) []string {
+	t.Helper()
+	var doc struct {
+		System   []map[string]any `json:"system"`
+		Tools    []map[string]any `json:"tools"`
+		Messages []struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	b, _ := json.Marshal(body)
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatalf("request %s: %v", b, err)
+	}
+	var out []string
+	for _, s := range doc.System {
+		if s["cache_control"] != nil {
+			out = append(out, "system")
+		}
+	}
+	for i, tl := range doc.Tools {
+		if tl["cache_control"] != nil {
+			out = append(out, fmt.Sprintf("tool %d", i))
+		}
+	}
+	for i, m := range doc.Messages {
+		var blocks []map[string]any
+		if json.Unmarshal(m.Content, &blocks) != nil {
+			continue
+		}
+		for j, bl := range blocks {
+			if bl["cache_control"] != nil {
+				if bl["cache_control"].(map[string]any)["type"] != "ephemeral" {
+					t.Errorf("message %d block %d: %v", i, j, bl["cache_control"])
+				}
+				out = append(out, fmt.Sprintf("message %d block %d", i, j))
+			}
+		}
+	}
+	return out
+}
+
+// Prompt caching: the system prompt (caching the tools before it too) and the last block of the
+// last two user messages carry an ephemeral breakpoint, never more than four; a blank system
+// prompt moves its mark to the last tool; a blank text block or an empty tool result is never
+// marked (the API refuses those), the user message's previous block is; replayed assistant
+// content (Raw) is sent byte for byte and never marked; an empty conversation and one ending
+// with the assistant are fine; and the request leaves req untouched.
+func TestAnthropicPromptCaching(t *testing.T) {
+	a := &anthropicTools{conn{model: "m"}}
+	raw := json.RawMessage(`[{"type":"thinking","thinking":"","signature":"sig"},{"type":"tool_use","id":"t1","name":"notes__list","input":{}}]`)
+	conv := func() ChatRequest {
+		r := toolConversation()
+		r.Messages = append(r.Messages,
+			Message{Role: "assistant", Raw: raw},
+			Message{Role: "user", ToolResults: []ToolResult{{CallID: "t1", Content: "milk"}}})
+		return r
+	}
+	for _, c := range []struct {
+		name string
+		req  func() ChatRequest
+		want string
+	}{
+		{"tool loop", conv, "system,message 2 block 2,message 4 block 0"},
+		{"blank system", func() ChatRequest { r := conv(); r.System = " \n"; return r }, "tool 1,message 2 block 2,message 4 block 0"},
+		{"no tools, no system", func() ChatRequest { r := conv(); r.System, r.Tools = "", nil; return r }, "message 2 block 2,message 4 block 0"},
+		{"empty result", func() ChatRequest {
+			r := conv()
+			r.Messages[4].ToolResults = append(r.Messages[4].ToolResults, ToolResult{CallID: "t2", Content: ""})
+			return r
+		}, "system,message 2 block 2,message 4 block 0"},
+		{"blank text", func() ChatRequest { r := conv(); r.Messages[2].Text = "\n\n"; return r }, "system,message 2 block 1,message 4 block 0"},
+		{"one message", func() ChatRequest { r := conv(); r.Messages = r.Messages[:1]; return r }, "system,message 0 block 0"},
+		{"ends with the assistant", func() ChatRequest { r := conv(); r.Messages = r.Messages[:4]; return r }, "system,message 0 block 0,message 2 block 2"},
+		{"empty", func() ChatRequest { r := conv(); r.Messages = nil; return r }, "system"},
+	} {
+		req := c.req()
+		before := jsonOf(req.Messages)
+		body := a.request(req)
+		if got := strings.Join(cacheMarks(t, body), ","); got != c.want {
+			t.Errorf("%s: marks %q, want %q", c.name, got, c.want)
+		}
+		if jsonOf(req.Messages) != before {
+			t.Errorf("%s: the request changed its messages", c.name)
+		}
+		if len(req.Messages) > 3 && !strings.Contains(jsonOf(body["messages"]), `{"content":`+string(raw)+`,"role":"assistant"}`) {
+			t.Errorf("%s: Raw not replayed as it came: %s", c.name, jsonOf(body["messages"]))
+		}
 	}
 }
 
