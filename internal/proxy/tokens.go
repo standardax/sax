@@ -60,8 +60,9 @@ func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 }
 
 // substituteErrorTokens is substituteTokens for a token URL's unsuccessful response: one that
-// names a token (a token field with a non-empty value, or one that isn't a string) is substituted
-// as a success is, or fails closed; any other (an OAuth error, error and error_description) passes
+// names a token (a token field with a non-empty value, or one that isn't a string), or that a
+// client could read two ways (ambiguousTokens, several Content-Types), is substituted as a
+// success is, or fails closed; any other (an OAuth error, error and error_description) passes
 // byte for byte. One too large to be a token response, or in an encoding the proxy can't decode,
 // passes as it came, as before.
 func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
@@ -84,9 +85,14 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 		return nil
 	}
 	body = tokenText(body)
-	tokens, _, conflict := responseTokens(resp.Header.Get("Content-Type"), body)
+	ct := resp.Header.Get("Content-Type")
+	tokens, _, conflict := responseTokens(ct, body)
 	delete(tokens, "token_type")
-	if !conflict && len(tokens) == 0 && !nonStringToken(body) {
+	// Before deciding it names no token, as substituteTokens does: a body a client could read two
+	// ways (a repeated key keeping the real token from the decoded map, text after the document) or
+	// typed twice is substituted, which fails closed on it.
+	if !conflict && len(tokens) == 0 && !nonStringToken(body) &&
+		len(resp.Header.Values("Content-Type")) <= 1 && !ambiguousTokens(ct, body) {
 		return nil
 	}
 	return p.substituteTokens(resp, c)
@@ -126,6 +132,84 @@ func nonStringToken(body []byte) bool {
 		return false
 	}
 	return walk(jsonDoc(body))
+}
+
+// heldToken reports whether a JSON response has a token field (named, by its name) whose value
+// isn't a string or null and holds what could be a token: a string or a number at least
+// redact.MinLen characters long, at any depth inside it. A bool, a short number or an object of
+// short values ({"has_refresh_token": true}, {"next_page_token": 2}) holds none.
+func heldToken(body []byte, named func(k string) bool) bool {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	// Every document in the body, not only the first: text after one (ambiguousTokens refuses it
+	// first when it names a token) or JSON lines is read through.
+	var docs []any
+	for {
+		var doc any
+		if dec.Decode(&doc) != nil {
+			break
+		}
+		docs = append(docs, doc)
+	}
+	var holds func(v any) bool
+	holds = func(v any) bool {
+		switch x := v.(type) {
+		case string:
+			return len(x) >= redact.MinLen
+		case json.Number:
+			return len(x) >= redact.MinLen
+		case map[string]any:
+			for _, e := range x {
+				if holds(e) {
+					return true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				if holds(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	var walk func(v any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, e := range x {
+				if _, isString := e.(string); !isString && e != nil && named(k) && holds(e) {
+					return true
+				}
+				if walk(e) {
+					return true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				if walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return slices.ContainsFunc(docs, walk)
+}
+
+// anyTokenName is tokenField's reading of a token field's name, token_type aside.
+func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "token_type" }
+
+// oauthTokenName reports whether k is one of OAuth's own token fields (tokenFields: access_token,
+// refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
+func oauthTokenName(k string) bool {
+	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	for _, f := range tokenFields {
+		if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
+			return true
+		}
+	}
+	return false
 }
 
 // sniffMode is how sniffTokens reads a response: grant, a likely grant's (fails closed when it
@@ -199,7 +283,14 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if ambiguousTokens(ct, body) {
 		return fmt.Errorf("%w: %s", errTokenSub, ambiguousWhy)
 	}
-	if m.grant && nonStringToken(body) {
+	// A token field that isn't a string: a likely grant's fails closed whatever it holds. A reply to
+	// a request carrying a secret (a token endpoint, in effect) or one that gives a token_type
+	// fails closed when the value holds what could be a token (heldToken: not a bool, not a page
+	// number), under any token name; a reply to an unread POST, which may be any API's, only under
+	// one of OAuth's own names in any spelling (accessToken, refresh-token).
+	if m.grant && nonStringToken(body) ||
+		(m.secret || givesTokenType(body)) && heldToken(body, anyTokenName) ||
+		m.unread && heldToken(body, oauthTokenName) {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
 	}
 	if !m.grant {

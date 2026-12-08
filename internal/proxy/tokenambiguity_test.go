@@ -135,3 +135,133 @@ func TestAmbiguousTokenResponsesFailClosed(t *testing.T) {
 	}
 	assertNoSecrets(t, e2.dir, realAT, other)
 }
+
+// A token URL's error response that a client could read two ways (a repeated key keeping the real
+// token from the decoded map, a masked or empty copy, text after the document, a parent given
+// twice, two Content-Types) fails closed as a success does; an OAuth error passes as it came.
+func TestErrorTokenResponsesFailClosedWhenAmbiguous(t *testing.T) {
+	const realAT = "at_FAKEREALERROR_0a1b2c3d4e5f6a7b8c9d"
+	var status int
+	var body string
+	var types []string
+	e := newEnv(t, Config{Credentials: []Credential{ccCred(false)}}, map[string]http.HandlerFunc{
+		"auth.acmeprint.test": func(w http.ResponseWriter, r *http.Request) {
+			io.Copy(io.Discard, r.Body)
+			w.Header()["Content-Type"] = types
+			w.WriteHeader(status)
+			io.WriteString(w, body)
+		},
+	})
+	grant := func() (*http.Response, []byte) {
+		req, _ := http.NewRequest("POST", "https://auth.acmeprint.test/realms/x/token", strings.NewReader("grant_type=client_credentials"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth(phClient, phCSec)
+		return e.do(req)
+	}
+	json := []string{"application/json"}
+	for _, code := range []int{400, 500} {
+		for _, c := range []struct {
+			name, body string
+			types      []string
+		}{
+			{"an empty copy after the token", `{"access_token":"` + realAT + `","access_token":""}`, json},
+			{"a masked copy after the token", `{"access_token":"` + realAT + `","access_token":"****"}`, json},
+			{"a case-folded copy", `{"access_token":"` + realAT + `","ACCESS_TOKEN":""}`, json},
+			{"text after the document", `{"access_token":"` + realAT + `"} trailing`, json},
+			{"a parent given twice", `{"a":{"access_token":"` + realAT + `"},"a":{}}`, json},
+			{"a form: an empty copy first", "access_token=&access_token=" + realAT, []string{"application/x-www-form-urlencoded"}},
+			{"two Content-Types", `{"error":"invalid_grant","note":"` + realAT + `"}`, []string{"application/json", "text/plain"}},
+		} {
+			status, body, types = code, c.body, c.types
+			for i := 0; i < 8; i++ { // a decoded map's order is random
+				r, b := grant()
+				if r.StatusCode != 502 || bytes.Contains(b, []byte(realAT)) {
+					t.Errorf("%d, %s: %d %s", code, c.name, r.StatusCode, b)
+					break
+				}
+			}
+		}
+		status, body, types = code, `{"error":"invalid_grant","error_description":"the code expired"}`, json
+		if r, b := grant(); r.StatusCode != code || string(b) != body {
+			t.Errorf("%d, an OAuth error: %d %s", code, r.StatusCode, b)
+		}
+	}
+	assertNoSecrets(t, e.dir, realAT)
+}
+
+// A token field whose value isn't a string but holds what could be a token (a string or number of 8
+// characters or more, at any depth) fails closed in reply to a request carrying a credential's
+// secret and in a response that gives a token_type, under any token name (a string token beside
+// one included); in reply to a POST whose body the proxy couldn't read, under OAuth's own names in
+// any spelling. A bool, a page number or an object of short values passes.
+func TestNonStringTokenFieldsFailClosed(t *testing.T) {
+	const realRT = "rt_FAKEREALNONSTR_0a1b2c3d4e5f6a7b8c9d"
+	const realAT = "at_FAKEREALNONSTR_9z8y7x6w5v4u3t2s1r0q"
+	var body string
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, body)
+	}
+	refused := []string{
+		`{"refresh_token":{"value":"` + realRT + `"}}`,
+		`{"access_token":"` + realAT + `","refresh_token":{"value":"` + realRT + `"}}`,
+		`{"refreshToken":["` + realRT + `"]}`,
+	}
+
+	// In reply to a request carrying the client secret.
+	cc := ccCred(false)
+	cc.Scope = []pattern.Spec{spec("auth.acmeprint.test", "/*")}
+	e := newEnv(t, Config{Credentials: []Credential{cc}}, map[string]http.HandlerFunc{"auth.acmeprint.test": handler})
+	for _, body = range refused {
+		req, _ := http.NewRequest("POST", "https://auth.acmeprint.test/v9/exchange", strings.NewReader("x=1"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth(phClient, phCSec)
+		if r, b := e.do(req); r.StatusCode != 502 || bytes.Contains(b, []byte(realRT)) || bytes.Contains(b, []byte(realAT)) {
+			t.Errorf("secret-bearing, %s: %d %s", body, r.StatusCode, b)
+		}
+	}
+	for _, body = range []string{`{"has_refresh_token":true}`, `{"items":[],"next_page_token":2}`, `{"token":{"id":1,"expires_at":17}}`} {
+		req, _ := http.NewRequest("POST", "https://auth.acmeprint.test/v9/exchange", strings.NewReader("x=1"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth(phClient, phCSec)
+		if r, b := e.do(req); r.StatusCode != 200 || string(b) != body {
+			t.Errorf("secret-bearing, no token held, %s: %d %s", body, r.StatusCode, b)
+		}
+	}
+	assertNoSecrets(t, e.dir, realRT, realAT)
+
+	// In a grant credential's scope, a response that gives a token_type.
+	g := newEnv(t, Config{Credentials: []Credential{authCodeCred(FlowAuthCode, false)}}, map[string]http.HandlerFunc{"oauth.test": handler})
+	for _, body = range []string{
+		`{"token_type":"bearer","access_token":{"value":"` + realAT + `"}}`,
+		`{"token_type":"bearer","access_token":"` + realAT + `","session_token":{"value":"` + realRT + `"}}`,
+		`{"token_type":"bearer","accessToken":{"value":"` + realAT + `"}}`,
+	} {
+		if r, b := g.get("https://oauth.test/api/me"); r.StatusCode != 502 || bytes.Contains(b, []byte(realRT)) || bytes.Contains(b, []byte(realAT)) {
+			t.Errorf("token_type given, %s: %d %s", body, r.StatusCode, b)
+		}
+	}
+	body = `{"token_type":"bearer","has_token":false,"token":{"id":1,"expires_at":17}}`
+	if r, b := g.get("https://oauth.test/api/me"); r.StatusCode != 200 || string(b) != body {
+		t.Errorf("token_type given, no token held: %d %s", r.StatusCode, b)
+	}
+	assertNoSecrets(t, g.dir, realRT, realAT)
+
+	// In reply to a POST too big to read (it could have been a grant).
+	big := bytes.Repeat([]byte("x"), swapLimit+1)
+	for _, c := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"accessToken":{"value":"` + realAT + `"}}`, false},
+		{`{"refresh-token":["` + realRT + `"]}`, false},
+		{`{"items":[1],"next_page_token":2}`, true},
+	} {
+		body = c.body
+		r, b := g.post("https://oauth.test/upload", "application/octet-stream", big)
+		if (r.StatusCode == 200) != c.ok || bytes.Contains(b, []byte(realRT)) || bytes.Contains(b, []byte(realAT)) {
+			t.Errorf("unread POST, %s: %d %s", c.body, r.StatusCode, b)
+		}
+	}
+}
