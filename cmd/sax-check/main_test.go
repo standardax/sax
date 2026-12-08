@@ -566,8 +566,10 @@ func TestEstimateRefusal(t *testing.T) {
 	if !strings.Contains(errb.String(), "refused") {
 		t.Errorf("message: %s", errb.String())
 	}
-	// No history: each task run at its cap, each pick run at pickAgentUSD and the classifier's.
-	if est := c.estimate([]string{"claude-code", "codex"}, 3, []string{modeKeyless}, true, history{}, 0.02); math.Abs(est.total()-(6+5*2*(pickAgentUSD+0.02))) > 1e-9 {
+	// No history: each task run at its cap, each pick run, its models unpriced, at pickAgentUSD
+	// and the classifier's.
+	unpriced := map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"}
+	if est := c.estimate([]string{"claude-code", "codex"}, 3, []string{modeKeyless}, true, history{}, 0.02, unpriced); math.Abs(est.total()-(6+5*2*(pickAgentUSD+0.02))) > 1e-9 || len(est.flat) != 2 {
 		t.Errorf("estimate %+v", est)
 	}
 	// Only the proxy's build module (made for the gate's build) is there: no run.

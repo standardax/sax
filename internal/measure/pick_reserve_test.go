@@ -12,9 +12,10 @@ import (
 )
 
 // Under a cap, a pick run's classifier is spend too: its most is held before the run starts, the
-// agent's cap leaves room for it, and a run doesn't start when what's left can't cover it. Ten
-// runs of $0.217 (agent) and $0.024 (classifier) under $2.20: nine run, $2.17, never the tenth
-// that would end at $2.41.
+// agent's cap leaves room for it, and a run doesn't start when what's left can't cover what its
+// agent is expected to spend (the cell's runs so far: $0.217) and its classifier's most. Ten runs
+// of $0.217 (agent) and $0.024 (classifier) under $2.20: eight run, $1.93, never a ninth whose
+// agent would get less than a run spends.
 func TestPickClassifierReservedUnderBudget(t *testing.T) {
 	const judge = "claude-sonnet-5-5"
 	st := Study{ID: "s", Peers: acmePeers, MinRuns: 10, MaxRuns: 10, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
@@ -28,11 +29,11 @@ func TestPickClassifierReservedUnderBudget(t *testing.T) {
 	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"},
 		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Budget: 2.20, Parallel: 1,
 		JudgeModel: judge, Classify: classify, Agent: agent.run})
-	wantRunFailed(t, err) // the cap stopped the cell short
-	if len(agent.seen) != 9 || out.SpentUSD > 2.20 {
-		t.Fatalf("%d runs spent $%.4f, want 9 runs within $2.20", len(agent.seen), out.SpentUSD)
+	wantCapStopped(t, err) // the cap alone stopped the cell short
+	if len(agent.seen) != 8 || out.SpentUSD > 2.20 {
+		t.Fatalf("%d runs spent $%.4f, want 8 runs within $2.20", len(agent.seen), out.SpentUSD)
 	}
-	if !strings.Contains(out.Cells[0].Stopped, "classifier may cost") {
+	if !strings.Contains(out.Cells[0].Stopped, "expected to cost with its classifier's most") {
 		t.Errorf("stopped: %q", out.Cells[0].Stopped)
 	}
 	reserve := ClassifierMostUSD(price.Default()[judge], "", pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", "", ""), PickAnswerReserve)

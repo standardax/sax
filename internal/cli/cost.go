@@ -88,7 +88,7 @@ func askTerminal(question string) bool {
 }
 
 // ExitCode is a command's exit code for err (Main's contract): 0 after -estimate-only, 3 when it
-// was refused for its cost, 2 for a refusal before anything ran (measure.Refused, runner.Refusal),
+// was refused for its cost or a spend cap alone stopped its runs short (measure.CapStopped), 2 for a refusal before anything ran (measure.Refused, runner.Refusal),
 // 1 when runs couldn't be made, saved or finished once started (measure.RunFailed), else 2 (a
 // usage error).
 func ExitCode(err error) int {
@@ -96,7 +96,8 @@ func ExitCode(err error) int {
 		return 0
 	}
 	var cr *measure.CostRefused
-	if errors.As(err, &cr) {
+	var cs *measure.CapStopped
+	if errors.As(err, &cr) || errors.As(err, &cs) {
 		return exitCostRefused
 	}
 	var mr *measure.Refused

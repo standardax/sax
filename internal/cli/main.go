@@ -601,15 +601,20 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 
 // runsCode is the exit code of a selection's or repeats' runs: ExitCode's for a refusal before
 // anything ran (said on stderr; nothing to store), else 1 when a run wasn't made or the selection
-// couldn't be stored, 0 when every run was made.
+// couldn't be stored, 3 when a spend cap alone stopped the runs short (measure.CapStopped), 0
+// when every run was made.
 func runsCode(ctx context.Context, o RunOptions, err error) int {
 	var rf *measure.RunFailed
-	if err != nil && !errors.As(err, &rf) {
+	var cs *measure.CapStopped
+	if err != nil && !errors.As(err, &rf) && !errors.As(err, &cs) {
 		fmt.Fprintln(os.Stderr, "sax:", err)
 		return ExitCode(err)
 	}
-	if !putSelection(ctx, o.Store, o.RunDir) || err != nil {
+	if !putSelection(ctx, o.Store, o.RunDir) {
 		return 1
+	}
+	if err != nil {
+		return ExitCode(err) // 1, or 3 for a cap's stop alone
 	}
 	return 0
 }
@@ -627,8 +632,9 @@ func checkRunGroup(s *suite.Suite, o RunOptions, group string, repeats bool) err
 }
 
 // runOne runs `run -case`'s one case, writes its selection.json and prints the run; its exit code:
-// 0 for a run made (a failed run, or one a case limit stopped, is a result), 1 for a run a budget
-// stopped, that couldn't be observed or saved, ExitCode's for an error.
+// 0 for a run made (a failed run, or one a case limit stopped, is a result), 3 for a run a budget
+// stopped with its spend known, 1 for one that couldn't be observed or saved, ExitCode's for an
+// error.
 func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 	if s.Case(o.Case) == nil { // before the run folder is touched
 		fmt.Fprintf(os.Stderr, "sax: no case %q\n", o.Case)
@@ -661,7 +667,12 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 		return 1
 	}
 	measure.PrintRun(os.Stdout, r, v)
-	if !saved || !measure.Made(r.Stopped, r.Incomplete, nil) {
+	switch {
+	case !saved:
+		return 1
+	case measure.StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced):
+		return 3 // the suite's or the vendor's budget stopped it, its spend known
+	case !measure.Made(r.Stopped, r.Incomplete, nil):
 		return 1
 	}
 	return 0

@@ -7,7 +7,8 @@
 //	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-model m] [-json] [-v] [-run-dir dir]
 //
 // Exit codes: 0 done (findings are results, not failures); 2 a bad config or flag; 3 refused
-// because the estimate is over -max-usd (pass -yes or raise it), or a step refused for cost; 1
+// because the estimate is over -max-usd (pass -yes or raise it), or a step refused or stopped
+// short for cost (what was left of -max-usd ran out); 1
 // anything else: env-precheck failed, a step failed or was interrupted, every run of a step ended
 // incomplete, or the probe couldn't reach the network.
 package main
@@ -537,7 +538,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
 		return 0
 	}
-	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.judgeProvider, o.judgeModel))
+	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.judgeProvider, o.judgeModel), runModels(o, cfgDir))
 	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; cap $%.2f)\n", est.total(), est.parts(), o.maxUSD)
 	if est.total() > o.maxUSD && !o.yes {
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.total(), o.maxUSD)
@@ -641,7 +642,8 @@ func stepExit(err error, label string, left float64) (msg string, refused, faile
 		// Refused before any run started (sax said why above): nothing was spent.
 		return fmt.Sprintf("%s runs refused before running (see above); the report covers what ran", label), true, false, false
 	case errors.As(err, &ee) && ee.ExitCode() == 3:
-		return fmt.Sprintf("%s runs refused: their estimate was over what was left of -max-usd ($%.2f); the report covers what ran", label, left), true, false, false
+		// Refused before running, or stopped short by the cap (sax said which above).
+		return fmt.Sprintf("%s runs refused or stopped for cost at what was left of -max-usd ($%.2f) (see above); the report covers what ran", label, left), true, false, false
 	case errors.As(err, &ee) && ee.ExitCode() == 1:
 		// A run not made, or a cap that stopped runs (failed runs exit 0): each folder is saved.
 		return fmt.Sprintf("%s runs failed (%v); the report covers what ran", label, err), false, true, false
@@ -701,6 +703,12 @@ func pickStepArgs(o options, harnesses, modes []string) []string {
 	return args
 }
 
+// capStopped reports whether a run's record says a spend cap stopped it (the suite's budget, which
+// is -max-usd's remainder, or the vendor budget) with its spend known.
+func capStopped(r *results.Record) bool {
+	return (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && r.AgentUnpriced == "" && r.JudgeUnpriced == ""
+}
+
 // allIncomplete says, for a step's runs (those under runs not in seen), each harness whose every
 // run ended incomplete (or, a pick run, wasn't classified): none of them has a result. A task step is one harness; the pick step's
 // runs are grouped by harness.
@@ -717,6 +725,8 @@ func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick 
 		}
 		h, why := "", ""
 		switch {
+		case r.Record != nil && capStopped(r.Record):
+			continue // -max-usd's remainder stopped it: a cap's stop, said as such (stepExit), not a failure
 		case pick && r.Classification != nil:
 			h, why = r.Classification.Harness, r.Classification.Incomplete
 			if why == "" && !r.Classification.Classified {

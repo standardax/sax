@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -418,5 +419,34 @@ func TestEveryRunIncompleteFails(t *testing.T) {
 				t.Errorf("failed %v, warnings %q", b.failed, w)
 			}
 		})
+	}
+}
+
+// A step a spend cap stopped short (the child exits 3, its run stopped by the suite's budget, which
+// is -max-usd's remainder) is a refusal for cost, exit 3, even when its only run ended incomplete
+// for it; a run incomplete for another reason is still a failure.
+func TestCapStoppedStepExits3(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		record          string
+		code            int
+		refused, failed bool
+	}{
+		{`{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.2,"stopped":"suite budget","incomplete":"suite budget: the run spent $0.20, past the $0.15 left"}`, 3, true, false},
+		{`{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.2,"stopped":"suite budget","incomplete":"suite budget: unknown","agent_unpriced":"m"}`, 1, false, true},
+		{`{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.01,"incomplete":"the proxy did not start"}`, 0, false, true},
+	} {
+		scratch, runDir := t.TempDir(), t.TempDir()
+		fakeChildDoing(t, scratch, writeRun(runDir, "r1", tc.record), tc.code)
+		o := options{config: examplePath, runDir: runDir, harness: "claude-code", n: 1, maxUSD: 1000, yes: true}
+		b := newBuilder(c, modeKeyless)
+		var errb bytes.Buffer
+		agentRuns(context.Background(), c, o, modeKeyless, b, &errb)
+		if b.refused != tc.refused || b.failed != tc.failed {
+			t.Errorf("%s exit %d: refused %v failed %v, want %v %v\n%s", tc.record, tc.code, b.refused, b.failed, tc.refused, tc.failed, errb.String())
+		}
 	}
 }

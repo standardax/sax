@@ -1011,6 +1011,12 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
+  A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
+  else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
+  `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).
+- A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
+  run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
+  `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
   `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before
@@ -1021,5 +1027,6 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** a pick run can pass its share of the cap by its last turn (the follow-up, in a study with one), and
+**Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
+first turn or its follow-up), as can one whose model has no price for an expected cost, and
 an answer over 24 KB (an answer and follow-up over 48 KB) can cost its classifier more than was held. The network rule can't tell no network from a site that answers nothing to anyone.

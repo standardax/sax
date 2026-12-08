@@ -50,6 +50,17 @@ type vendorSpend struct {
 	Uncounted int
 }
 
+// uncounted reports whether the ledger holds vendor responses whose price couldn't be counted: a
+// vendor budget then closed for a spend that isn't known, not a cap's stop alone.
+func (l *vendorLedger) uncounted() bool {
+	for _, n := range l.Uncounted {
+		if n > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // loadLedger reads dir's ledger (empty when there's none yet).
 func loadLedger(dir string) (*vendorLedger, error) {
 	l := &vendorLedger{VendorLedger: VendorLedger{Cases: map[string]float64{}, Uncounted: map[string]int{}}, path: filepath.Join(dir, VendorLedgerFile)}

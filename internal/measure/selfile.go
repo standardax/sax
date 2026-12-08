@@ -91,6 +91,26 @@ func Failed(err error) error {
 	return &RunFailed{Err: err}
 }
 
+// CapStopped is a command's outcome when a spend cap alone stopped its runs short: the suite's
+// Budget (-max-usd), a pick study's MaxUSD or a vendor budget was reached, with every run that
+// started made or stopped by the cap, and every spend known. The runs made are saved and the
+// report printed; the command exits 3, as a refusal for cost does. A cap closed because a spend
+// was unknown, or a run not made for another reason, is a RunFailed (exit 1).
+type CapStopped struct{ Err error }
+
+// Error is the stop's message.
+func (e *CapStopped) Error() string { return e.Err.Error() }
+
+// Unwrap is the stop's error.
+func (e *CapStopped) Unwrap() error { return e.Err }
+
+// StoppedByCap reports whether a run's record (its Stopped, AgentUnpriced and JudgeUnpriced) says a
+// spend cap stopped it, with its spend known: the suite's budget or the vendor budget, not a cap
+// closed by an unknown spend.
+func StoppedByCap(stopped, agentUnpriced, judgeUnpriced string) bool {
+	return (stopped == "suite budget" || stopped == "vendor budget") && agentUnpriced == "" && judgeUnpriced == ""
+}
+
 // Made reports whether a run was made, for the exit code: it is a result, passed or failed, when it
 // ended without an error and is complete, or is incomplete because one of its case's limits stopped
 // it (stopped "timeout", "turn limit" or "usd limit"). A run stopped by the suite's or the vendor's

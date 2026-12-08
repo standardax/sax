@@ -75,6 +75,7 @@ type repeatCell struct {
 	stopped     string
 	notRun      int
 	interrupted bool // the invocation was interrupted
+	ledger      bool // the vendor spend ledger couldn't be updated
 	waiting     bool // set aside until a run ends: a cap it counts toward has no headroom
 }
 
@@ -122,7 +123,7 @@ func (p *repeatSource) stop(scope, reason string) {
 		if (scope == vendorSuite || scope == scopeLedger) && !c.c.Charged {
 			continue // a case without charges spends nothing a vendor budget or the ledger counts
 		}
-		c.stopped, c.interrupted = reason, scope == scopeInterrupt
+		c.stopped, c.interrupted, c.ledger = reason, scope == scopeInterrupt, scope == scopeLedger
 		if n := p.plan.N - c.started; n > 0 {
 			c.notRun = n
 		}
@@ -193,6 +194,7 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 	var mu sync.Mutex
 	var results []reportRun
 	failures := 0
+	capStops := 0 // runs a spend cap stopped, their spend known (counted apart from failures)
 	labels := s.Labels()
 	refused := map[*repeatCell]bool{}
 	src.mk = func(cell *repeatCell, i int) *job {
@@ -223,8 +225,11 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 			}
 			file.noteRun(runDir, cell.c.ID, cell.harness, rr.Dir, res, err)
 			results = append(results, rr)
-			if rr.Error != "" || !Made(rr.Stopped, rr.Incomplete, nil) {
-				failures++ // couldn't be made, or a budget stopped it: the command exits 1
+			switch {
+			case rr.Error == "" && res.Record != nil && StoppedByCap(res.Record.Stopped, res.Record.AgentUnpriced, res.Record.JudgeUnpriced):
+				capStops++ // a cap stopped it: the command exits 3 unless something else failed
+			case rr.Error != "" || !Made(rr.Stopped, rr.Incomplete, nil):
+				failures++ // couldn't be made: the command exits 1
 			}
 		}
 		j.run = func(capUSD float64, capSet bool) (float64, string) {
@@ -264,10 +269,12 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 	rep := buildReport(results, nil, group)
 	printChecklist(w, rep, caseSummaries(s, rep), checklistOpts{plain: PlainTerminal()})
 	fmt.Fprintln(w)
-	ok := src.summarize(w, file, refused) && failures == 0 // summarized whatever failed
+	unmade := !src.summarize(w, file, refused) // summarized whatever failed
+	ok := !unmade && failures == 0 && capStops == 0
+	written := true
 	if err := WriteSelection(runDir, file); err != nil {
 		fmt.Fprintln(w, "sax:", err)
-		ok = false
+		ok, written = false, false
 	}
 	if s.Budget > 0 {
 		fmt.Fprintf(w, "spent $%.2f of the suite's budget of $%.2f (agents' and judges' spend)\n", gate.spent["budget"], s.Budget)
@@ -277,9 +284,27 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 		fmt.Fprintln(w, n)
 	}
 	if !ok {
+		if written && failures == 0 && ctx.Err() == nil && gate.capsOnly() && src.capsOnly() {
+			return errCapStopped
+		}
 		return errNotAllMade
 	}
 	return nil
+}
+
+// errCapStopped is RunRepeatsChosen's and RunChosen's outcome when a spend cap alone left runs
+// unmade or stopped them (CapStopped: exit 3).
+var errCapStopped = &CapStopped{Err: errors.New("a spend cap stopped the runs short: see the lines above")}
+
+// capsOnly reports whether every cell that left runs unmade was stopped by a cap: not an
+// interruption nor the vendor spend ledger.
+func (p *repeatSource) capsOnly() bool {
+	for _, c := range p.cells {
+		if c.notRun > 0 && (c.interrupted || c.ledger) {
+			return false
+		}
+	}
+	return true
 }
 
 func repeatLine(r reportRun, i int) string {

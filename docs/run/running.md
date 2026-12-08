@@ -117,8 +117,9 @@ never goes to Anthropic.
   ([reports](reports.md)) over this invocation's runs (blocks grouped by `-group`), and the spend;
   a selection ends with its tally (`k of n passed`, and how many were incomplete, couldn't be made, didn't run, were
   skipped or refused). `run -case` prints its one run in full: each assertion by the checklist's name (`PASS`,
-  `FAIL`, `UNDC` undecided, `n/a`; a failed one's full description under it), metrics and notes, as `judge` does. Exit 1 when a run couldn't be made (an error, a budget's stop, incomplete for a reason
-  other than its case's limits) or the budget left runs unmade; failed runs are results, not errors
+  `FAIL`, `UNDC` undecided, `n/a`; a failed one's full description under it), metrics and notes, as `judge` does. Exit 1 when a run couldn't be made (an error, incomplete for a reason other than its
+  case's limits or a budget); exit 3 when a budget alone stopped runs or left them unmade, every spend known; failed
+  runs are results, not errors
   ([exit codes](README.md#exit-codes)).
 
 ## Refused cases

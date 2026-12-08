@@ -366,14 +366,78 @@ type pickCellRun struct {
 	capped                  bool // a spend cap (the budget, the study's MaxUSD) stopped it short
 }
 
-// cappedCells is a RunFailed (exit 1) naming the first cell a spend cap stopped short, else nil.
-func cappedCells(cells []*pickCellRun) error {
+// expectedAgentUSD is what an agent run of c is expected to cost, its classifier apart: the
+// mean of c's complete runs so far whose spend is known, else a typical run of its mode
+// (PickRunTypicalUSD) at its model's price (model, else the one a harness that chooses its own
+// used most, chosen, else the one it's known to choose); 0 when its model has no price (the cap
+// then holds as before: checked after each turn).
+func expectedAgentUSD(c *pickCellRun, model string, prices map[string]price.Price, chosen func() string) float64 {
+	var t float64
+	n := 0
+	for _, r := range c.runs {
+		if r.Incomplete == "" && !r.Unpriced && r.AgentUSD > 0 {
+			t += r.AgentUSD
+			n++
+		}
+	}
+	if n > 0 {
+		return t / float64(n)
+	}
+	if model == "" && harnessapi.Of(c.harness).ChoosesModel {
+		model = chosen()
+	}
+	if model == "" {
+		model = harnessapi.PriceModel(c.harness, "")
+	}
+	p, ok := ModelPrice(prices, model)
+	if !ok {
+		return 0
+	}
+	return PickRunTypicalUSD(p, c.mode, c.st.Followup)
+}
+
+// cappedCells names the first cell a spend cap stopped short, else nil: a CapStopped (exit 3)
+// when capsOnly (every spend known, and no run incomplete for another reason), else a RunFailed
+// (exit 1: a cap closed by a spend that isn't known is no cap's stop alone).
+func cappedCells(cells []*pickCellRun, capsOnly bool) error {
 	for _, c := range cells {
 		if c.capped {
-			return Failed(fmt.Errorf("stopped: %s", c.stopped))
+			err := fmt.Errorf("stopped: %s", c.stopped)
+			if capsOnly {
+				return &CapStopped{Err: err}
+			}
+			return Failed(err)
 		}
 	}
 	return nil
+}
+
+// writePickFile writes runDir's pick.json, making the folder: a cap can stop every cell before
+// its first run, which would have made it.
+func writePickFile(runDir string, out PickResult) error {
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		return err
+	}
+	return writeJSON(filepath.Join(runDir, "pick.json"), out)
+}
+
+// jobExpect is an agent run's expected cost under a cap: what its agent is expected to spend
+// (expectedAgentUSD) plus its classifier's most (reserve), so an admitted run's agent may spend at
+// least what a run is expected to; 0 for a memory baseline (it holds its call's most itself) or
+// a model with no price. chosen (guarded by mu) counts the models a harness that chooses its own used.
+func jobExpect(c *pickCellRun, model string, prices map[string]price.Price, reserve float64, mu *sync.Mutex, chosen map[string]map[string]int) float64 {
+	if c.mode == modeMemory {
+		return 0
+	}
+	most := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return topKey(chosen[c.harness])
+	}
+	if agent := expectedAgentUSD(c, model, prices, most); agent > 0 {
+		return agent + reserve
+	}
+	return 0
 }
 
 func (c *pickCellRun) bounds() (min, max int) {
@@ -472,6 +536,15 @@ func (p *pickSource) stop(scope, reason string) {
 	}
 }
 
+// stopJob stops the offered job's cell alone: what's left is less than its run is expected to
+// cost (a cap's stop, like stop's).
+func (p *pickSource) stopJob(j *job, reason string) {
+	if p.offered == j {
+		p.offeredCell.stopped, p.offeredCell.capped = reason, true
+		p.offered, p.offeredCell = nil, nil
+	}
+}
+
 func (p *pickSource) finished(j *job) {
 	c := p.jobs[j]
 	delete(p.jobs, j)
@@ -541,8 +614,9 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	var mu sync.Mutex             // guards printing, saveFailures and the memory phase's models
 	webs := map[string]*pickWeb{} // each agent run's first turn on the web, by its folder (guarded by mu)
 	saveFailures := 0
-	refusedMem := 0 // memory-baseline calls refused before they were made (no model, no price under a cap, over it)
-	notMade := 0    // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
+	refusedMem := 0      // memory-baseline calls refused before they were made (no model, no price under a cap, over it)
+	notMade := 0         // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
+	otherIncomplete := 0 // runs incomplete but not by a cap's stop (counted in after): no CapStopped then
 	// chosenModels count, by harness, the models a harness that chooses its own (Codex) used in
 	// its agent runs: its memory baseline asks the one it chose most.
 	chosenModels := map[string]map[string]int{}
@@ -553,6 +627,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		// skip: the run never started (the invocation was interrupted first), so nothing of it is
 		// saved; failed: its agent or memory call failed, so it wasn't made.
 		var skip, failed, refused bool
+		capRun := false // its record says a spend cap stopped it, its spend known
 		j := &job{scopes: []string{"budget", "study:" + c.st.ID}}
 		if judgePriced {
 			// The classifier's prompt as it will be sent, the study's whole catalog included, with
@@ -563,12 +638,16 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			}
 			j.reserve = ClassifierMostUSD(judgePrice, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, c.st), c.st, pickText(c), "", followup), reserve)
 		}
+		j.expect = jobExpect(c, o.Defaults[c.harness].Model, prices, j.reserve, &mu, chosenModels)
 		j.after = func() {
 			if skip {
 				return
 			}
 			if failed {
 				notMade++
+			}
+			if pr.Incomplete != "" && !capRun {
+				otherIncomplete++
 			}
 			if refused {
 				refusedMem++
@@ -658,6 +737,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 					failed = true
 				}
 				if r != nil { // an errored run's record still carries its spend and model
+					capRun = err == nil && StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced)
 					pr.Model = r.Harness.Model
 					pr.AgentUSD, _, _ = splitCost(r) // a pick run isn't judged: its spend is its agent's
 					pr.Skills = skillNames(r.Skills)
@@ -756,7 +836,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem)
 	out.SchemaVersion = verdict.SchemaVersion
-	if err := writeJSON(filepath.Join(runDir, "pick.json"), out); err != nil {
+	if err := writePickFile(runDir, out); err != nil {
 		return out, Failed(err)
 	}
 	out.written = true
@@ -768,7 +848,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	case ctx.Err() != nil:
 		return out, Failed(errors.New("interrupted: the runs not started aren't in pick.json"))
 	}
-	return out, cappedCells(append(agentCells, memCells...))
+	return out, cappedCells(append(agentCells, memCells...), gate.capsOnly() && otherIncomplete == 0)
 }
 
 // carryJudgeCost puts a pick run's classifying spend in its record.json (an agent run's; a

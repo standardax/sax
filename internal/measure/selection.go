@@ -471,6 +471,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	var results []reportRun // the runs made, for the checklist
 	labels := s.Labels()
 	ok := true
+	failed := false // something other than a spend cap left the selection short (exit 1, not 3)
 	cases := s.metas(selected)
 	skipped := s.metas(skippedAt)
 	printSkipped(w, skipped)
@@ -487,7 +488,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: "interrupted"})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
 			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipInterrupted, Reason: "interrupted"})
-			ok = false
+			ok, failed = false, true
 			continue
 		}
 		if s.Budget > 0 && unknown != "" {
@@ -499,7 +500,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: "the suite's budget can't be checked: " + unknown})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
 			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: "the suite's budget can't be checked: " + unknown})
-			ok = false
+			ok, failed = false, true
 			continue
 		}
 		if s.Budget > 0 && spent >= s.Budget {
@@ -554,7 +555,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			// Its spend can't be kept: no run starts without it counted.
 			fmt.Fprintln(w, "sax: the vendor spend ledger:", err)
 			ledgerErr = "the vendor spend ledger couldn't be updated: " + err.Error()
-			ok = false
+			ok, failed = false, true
 		}
 		row, rr := selectionOutcome(w, c, q.RunDir, labels[c.ID], harness, res, err)
 		if rr != nil {
@@ -564,6 +565,9 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		// error, no record, a budget's stop) fails the command. A refusal doesn't.
 		if row.verdict != "REFUSED" && (r == nil || !Made(r.Stopped, r.Incomplete, err)) {
 			ok = false
+			if r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced) {
+				failed = true
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -579,7 +583,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	fmt.Fprintln(w, selectionTally(rows))
 	if err := WriteSelection(runDir, file); err != nil {
 		fmt.Fprintln(w, "sax:", err)
-		ok = false
+		ok, failed = false, true
 	}
 	if s.Budget > 0 {
 		fmt.Fprintf(w, "spent $%.2f of the suite's budget of $%.2f (agents' and judges' spend)\n", spent, s.Budget)
@@ -589,6 +593,9 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		fmt.Fprintln(w, n)
 	}
 	if !ok {
+		if !failed && unpriced == 0 && unknown == "" && !ledger.uncounted() {
+			return errCapStopped // a spend cap alone left cases unrun or stopped runs
+		}
 		return errNotAllMade
 	}
 	return nil
