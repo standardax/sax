@@ -553,11 +553,14 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	// with the head's, however admission ends (a panic included).
 	hold := &bodyHold{used: &p.heldBytes, max: p.headBudget}
 	head := e.releaseHead
+	var released sync.Once
 	e.releaseHead = func() {
-		if head != nil {
-			head()
-		}
-		p.heldBytes.Add(-hold.taken)
+		released.Do(func() {
+			if head != nil {
+				head()
+			}
+			p.heldBytes.Add(-hold.taken)
+		})
 	}
 	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil, hold: hold}
 	if p.onAdmission != nil {
