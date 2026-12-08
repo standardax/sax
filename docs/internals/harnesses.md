@@ -649,15 +649,31 @@ to serve over the socket: it is never written to disk. serve then takes connecti
 server per connection, as `agent` in its own process group (so with no capabilities), its stdio relayed line by line
 as JSON-RPC (a message or a batch; other lines pass through): a `tools/call` a guard names never reaches the server
 (the client gets the same JSON-RPC error as from the proxy; a batch refused whole), and every call is recorded, as
-the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700), each session's record
-ending with an end line (`{"t", "end": {"lost", "error"}}`, `mcp.SessionEnd`) however the session ends (a session
-that never got its ready frame leaves no record), its stderr in the
-sidecar's log (kept as `snap/services/mcp-<name>.log`), at most 32 sessions at once. At `collect`, once the agent's
-processes are stopped, `mcp-host stop` sends the servers SIGTERM, then SIGKILL (and every process of their user)
-after 2 s, and takes no more sessions; `mcp-host records` prints the records framed (`WriteHostRecords`, at most 64
+the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700). A session's record
+holds a started line once the server first answers the client's `initialize` or the tap forwards it a `tools/call`
+(`{"t", "started": "initialize"|"tools/call"}`, before that call's line), and ends with an end line however the
+session ends (`{"t", "end": {"lost", "error", "how", "code", "began", "canceled", "asked"}}`, `mcp.SessionEnd`; a session that
+never got its ready frame leaves no record): `how` is `client_closed` (the relay's connection went), `stopped`
+(`mcp-host stop`), `exited` (the server ended on its own; `code` its exit code, none for a signal), `start_failed`
+(it never ran: its command couldn't, or a guard didn't validate) or `kill_failed` (stop couldn't end it, and ended
+the record for it); `began` and `canceled` say when the session began and when its client went or stop came, and `asked` that the
+client sent `initialize`. A
+session whose client goes (or is stopped) has its server's process group sent SIGTERM, then SIGKILL after 2 s. Its
+stderr goes in the sidecar's log (kept as `snap/services/mcp-<name>.log`), at most 32 sessions at once. The sidecar
+gets back `KILL` beside the capabilities it needs to hand `/work` over and drop to `agent` (`mcp.HostCaps`; only a
+sidecar run as root may, `sandbox.SidecarKill`): root without it can't signal the server, which runs as another
+user. At `collect`, once the agent's processes are stopped, `mcp-host stop` sends the servers SIGTERM, then SIGKILL
+(and stops and kills every process of their user until none is left) after 2 s, and takes no more sessions; a
+signal that fails, or a session still running after, fails it, a host fault that makes the run incomplete; `mcp-host records` prints the records framed (`WriteHostRecords`, at most 64
 MiB; `ReadHostRecords`), which the runner reads (also at `Now`) and redacts. A read that fails, or is cut, makes the
-run incomplete, as does, at `collect` (`mcp.ParseLines`), a record line that doesn't read, a last line with no
-newline, a session record with no end line, or an end line counting lines it couldn't write. The proxy attributes the sidecar's traffic to `mcp:<name>` by its address, on the explicit and the
+run incomplete, as does, at `collect` (`mcp.ParseSession`), a record line that doesn't read, a last line with no
+newline, a session record with no end line, or an end line counting lines it couldn't write. Then `mcpStarts` reads
+how each local server's sessions went: a `kill_failed` end makes the run incomplete, as does a `start_failed` one
+when no session of the server started (else it's noted); a server none of whose sessions started or made a call,
+each ended saying how, fails the run (`rec.Record.Failures`: "MCP server <name> didn't start before the client gave
+up (31s)", by its longest session whose client sent `initialize`; none such, no rule), unless the proxy refused or a guard
+blocked a request of the server's own (`mcp:<name>`), which makes it incomplete: sax may be why it didn't start. An
+end line without `how` (an older record) is read as before. The proxy attributes the sidecar's traffic to `mcp:<name>` by its address, on the explicit and the
 transparent side, and never dials it ([the proxy](proxy.md)).
 
 **A test's stand-in** for the sandbox (`Launcher.Start`) runs the same sidecars through `Launcher.Sidecars`:

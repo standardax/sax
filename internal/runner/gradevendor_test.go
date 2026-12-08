@@ -200,9 +200,10 @@ func (failingSidecars) Exec(context.Context, string, []string, sandbox.ExecOptio
 }
 func (failingSidecars) Stop(context.Context) error { return nil }
 
-// With grading's own allowance, a browser whose pages couldn't be closed, or a local MCP server
-// whose sessions couldn't be ended, makes the run incomplete, so Grade doesn't run beside a
-// sidecar of the agent's still acting; without it, only the note, as before.
+// With grading's own allowance, a browser whose pages couldn't be closed makes the run incomplete,
+// so Grade doesn't run beside a sidecar of the agent's still acting; without it, only the note, as
+// before. A local MCP server whose sessions couldn't be ended makes it incomplete either way (a
+// host fault: a call may land after the record is read).
 func TestGradeVendorUSDSidecarLeftRunning(t *testing.T) {
 	for _, own := range []bool{true, false} {
 		for name, stop := range map[string]func(*run){
@@ -216,7 +217,11 @@ func TestGradeVendorUSDSidecarLeftRunning(t *testing.T) {
 			}
 			r := &run{spec: spec, hooks: Hooks{Grade: func(GradeHandle) {}}, rec: &rec.Record{}, sidecars: failingSidecars{}, sb: sandboxtest.Fake{}}
 			stop(r)
-			if got := strings.Contains(r.rec.Incomplete, "an agent's sidecar may still act"); got != own || len(r.notes) == 0 {
+			want := own
+			if name == "mcp" {
+				want = true
+			}
+			if got := r.rec.Incomplete != ""; got != want || len(r.notes) == 0 {
 				t.Errorf("%s, own allowance %v: incomplete %q, notes %v", name, own, r.rec.Incomplete, r.notes)
 			}
 		}
