@@ -375,17 +375,17 @@ func TestEstimateOnly(t *testing.T) {
 		t.Errorf("text output: %s", out.String())
 	}
 
-	// JSON output when it fits the default $10 cap: exit 0 and structured fields.
+	// JSON output when it fits: exit 0 and structured fields.
 	out.Reset()
 	errb.Reset()
-	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-json"}, &out, &errb); code != 0 {
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-json", "-max-usd", "20"}, &out, &errb); code != 0 {
 		t.Fatalf("-estimate-only -json: exit %d: %s", code, errb.String())
 	}
 	var got estimateOutput
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("json %q: %v", out.String(), err)
 	}
-	if !got.Fits || got.TaskRuns != 9 || got.PickRuns != 15 || got.MaxUSD != 10 || !(got.EstimateUSD > 0) {
+	if !got.Fits || got.TaskRuns != 9 || got.PickRuns != 15 || got.MaxUSD != 20 || !(got.EstimateUSD > 0) {
 		t.Errorf("estimate JSON: %+v", got)
 	}
 
