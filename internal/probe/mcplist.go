@@ -82,7 +82,7 @@ func rpcResponse(b []byte, id int) *rpcMsg {
 		}
 		return try([]byte(strings.Join(data, "\n")))
 	}
-	for _, line := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(strings.ReplaceAll(string(b), "\r\n", "\n"), "\r", "\n"), "\n") {
 		if strings.TrimSpace(line) == "" {
 			if m := flush(); m != nil {
 				return m

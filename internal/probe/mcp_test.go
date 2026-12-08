@@ -271,6 +271,9 @@ func TestRPCResponseMatchesID(t *testing.T) {
 	if m := rpcResponse([]byte(sse), 2); m == nil || m.Result == nil {
 		t.Errorf("SSE: %+v", m)
 	}
+	if m := rpcResponse([]byte(strings.ReplaceAll(sse, "\r\n", "\r")), 2); m == nil || m.Result == nil {
+		t.Errorf("SSE with CR line ends: %+v", m)
+	}
 }
 
 // A server's versions are cleaned and capped in the summary, and an initialize answer naming a
