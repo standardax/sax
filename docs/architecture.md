@@ -26,8 +26,8 @@ unlinked one provides is refused with its import line.
 ```
 
 `cmd/sax-check` is a thin command over both halves: it builds a suite from a `vendor.json`, runs it through `sax.Main`
-as a child process, adds the static probe (`internal/probe`, its own HTTP client with a read-only envelope) and reports
-by stage ([docs/check](check/README.md)).
+(as a child process for `sax-check`, and in-process for `sax-check suite`), adds the static probe (`internal/probe`,
+its own HTTP client with a read-only envelope) and reports by stage ([docs/check](check/README.md)).
 
 Read next, in [docs/internals](internals/README.md):
 

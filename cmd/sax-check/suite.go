@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // The modes a suite is built for: one per child process of sax-check.
@@ -131,6 +132,12 @@ func runnable(t Task, mode string) bool {
 // relative to it); suiteDir the folder sax runs the suite from (cases' paths are relative to it).
 // opts add to the suite (a step's Budget).
 func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.Suite {
+	return buildSuiteWithAssert(c, dir, suiteDir, mode, "", opts...)
+}
+
+// buildSuiteWithAssert builds vendor.json as a sax suite for mode. In keyed mode, decideAssert
+// names which task assertion decides pass/fail (default keyed2xxAssert); the others advise.
+func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, opts ...sax.Option) *sax.Suite {
 	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home}
 	if len(c.Docs) > 0 {
 		p.Docs = c.Docs[0]
@@ -141,7 +148,7 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 	var cases []sax.Case
 	for _, t := range c.Tasks {
 		if runnable(t, mode) {
-			cases = append(cases, c.taskCase(t, dir, suiteDir, mode))
+			cases = append(cases, c.taskCaseWithAssert(t, dir, suiteDir, mode, decideAssert))
 		}
 	}
 	return sax.NewSuite(p, append([]sax.Option{sax.Cases(cases...)}, opts...)...)
@@ -179,8 +186,173 @@ func slug(s string) string {
 	return strings.Trim(b.String(), "-")
 }
 
+// keyed2xxAssert is the default deciding assertion for keyed vendor.json tasks.
+const keyed2xxAssert = "keyed-2xx"
+
+type assertSpec struct {
+	id    string
+	build func(r *sax.Record) sax.Assertion
+}
+
+// keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order.
+// Phrase-only rules (no endpoint, host, field, header or query) are skipped because they check
+// static pages rather than API requests.
+func (c *Config) keyedAssertIDs() []string {
+	ids := []string{keyed2xxAssert, checkcatalog.KeyedExecutionFriction}
+	if len(rules(c.Deprecated).rules) > 0 {
+		ids = append(ids, checkcatalog.DeprecatedUse)
+	}
+	if len(missingRules(c.Recommended).rules) > 0 {
+		ids = append(ids, checkcatalog.RecommendedMissing)
+	}
+	if c.CurrentVersion != nil {
+		ids = append(ids, checkcatalog.StaleVersion)
+	}
+	ids = append(ids, checkcatalog.Agent404s)
+	return ids
+}
+
+// keyedAssertSpecs builds the task assertions for a keyed vendor.json case. Exactly one assertion
+// (decideID, default keyed2xxAssert) decides pass/fail; the rest advise so fix measures one
+// target cleanly while still reporting the others in fix.json's changes.
+func (c *Config) keyedAssertSpecs(cred sax.Credential, pk packer, decideID string) []assertSpec {
+	if decideID == "" {
+		decideID = keyed2xxAssert
+	}
+	wrap := func(id string, fn func(*sax.Record) sax.Assertion) assertSpec {
+		decides := id == decideID
+		return assertSpec{
+			id: id,
+			build: func(r *sax.Record) sax.Assertion {
+				a := fn(r)
+				if !decides {
+					return a.Advises()
+				}
+				return a
+			},
+		}
+	}
+	packReq := func(id string, ok func(*sax.Record, Pack) bool) assertSpec {
+		return wrap(id, func(*sax.Record) sax.Assertion {
+			return sax.Custom(id, func(r *sax.Record) bool {
+				return ok(r, pk.pack(r))
+			}).As(id)
+		})
+	}
+	specs := []assertSpec{
+		wrap(keyed2xxAssert, func(r *sax.Record) sax.Assertion {
+			return r.Requests().To(cred.Scope...).Using(cred).OK().Exists().As(keyed2xxAssert)
+		}),
+		packReq(checkcatalog.KeyedExecutionFriction, func(_ *sax.Record, p Pack) bool {
+			return hasReachedAPI(p) && p.Friction != nil && p.Friction.FirstOK && p.Friction.ErrorsBeforeOK == 0 && len(p.Friction.Repeats) == 0 && len(p.Friction.Resent) == 0
+		}),
+	}
+	if len(pk.deprecated.rules) > 0 {
+		hasEndpointRule := false
+		for _, ru := range pk.deprecated.rules {
+			if ru.Field+ru.Header+ru.Query == "" {
+				hasEndpointRule = true
+				break
+			}
+		}
+		specs = append(specs, packReq(checkcatalog.DeprecatedUse, func(r *sax.Record, p Pack) bool {
+			if len(p.Deprecated) != 0 {
+				return false
+			}
+			if hasEndpointRule {
+				return hasReachedAPI(p)
+			}
+			return ruleMatched(r, pk.apiHosts, pk.deprecated.rules)
+		}))
+	}
+	if recRules := missingRules(c.Recommended).rules; len(recRules) > 0 {
+		specs = append(specs, packReq(checkcatalog.RecommendedMissing, func(r *sax.Record, p Pack) bool {
+			return ruleMatched(r, pk.apiHosts, recRules) && len(p.Missing) == 0
+		}))
+	}
+	if c.CurrentVersion != nil {
+		specs = append(specs, packReq(checkcatalog.StaleVersion, func(r *sax.Record, p Pack) bool {
+			return ruleMatched(r, pk.apiHosts, pk.version.rules) && len(p.Version) == 0
+		}))
+	}
+	specs = append(specs, packReq(checkcatalog.Agent404s, func(_ *sax.Record, p Pack) bool {
+		return hasReachedAPI(p) && len(p.Misses) == 0
+	}))
+	return specs
+}
+
+// hasReachedAPI reports whether at least one first request to the API was neither blocked by a
+// guard nor refused by sax, so blocked-only or zero-request runs never pass rule assertions.
+func hasReachedAPI(p Pack) bool {
+	for _, fr := range p.First {
+		if fr.Blocked == "" && fr.Refused == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// missingRules filters rs to rules checks.Missing evaluates (those naming a field, header or query).
+func missingRules(rs []RuleConf) ruleList {
+	var out ruleList
+	for i, r := range rs {
+		if r.Field+r.Header+r.Query == "" {
+			continue
+		}
+		out.rules = append(out.rules, checks.Rule{Endpoint: r.Endpoint, Host: r.Host, Field: r.Field, Header: r.Header, Query: r.Query, Value: r.Value, Why: r.Why})
+		out.index = append(out.index, i)
+	}
+	return out
+}
+
+// ruleMatched reports whether at least one non-blocked, non-refused first request in r matched
+// the host and endpoint of a rule in rs, proving the deciding rule was actually exercised.
+func ruleMatched(r *sax.Record, hosts []string, rs []checks.Rule) bool {
+	allHosts := append([]string(nil), hosts...)
+	for _, ru := range rs {
+		if ru.Host != "" {
+			allHosts = append(allHosts, ru.Host)
+		}
+	}
+	for _, q := range checks.FirstRequestsTo(r, allHosts...) {
+		if q.Blocked != "" || q.Refused != "" || q.URL == nil {
+			continue
+		}
+		for _, ru := range rs {
+			if ruleApplies(ru, q, hosts) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ruleApplies(ru checks.Rule, q sax.Request, hosts []string) bool {
+	if ru.Host != "" && !onAny(q.URL.Hostname(), []string{ru.Host}) {
+		return false
+	}
+	if ru.Host == "" && !onAny(q.URL.Hostname(), hosts) {
+		return false
+	}
+	if ru.Endpoint == "" {
+		return true
+	}
+	method, path, ok := strings.Cut(strings.TrimSpace(ru.Endpoint), " ")
+	if !ok {
+		method, path = "*", method
+	}
+	if method != "*" && !strings.EqualFold(method, q.Method) {
+		return false
+	}
+	return checks.EndpointMatches(strings.TrimSpace(path), q.URL.EscapedPath())
+}
+
 // taskCase is one task as a case.
 func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
+	return c.taskCaseWithAssert(t, dir, suiteDir, mode, "")
+}
+
+func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert string) sax.Case {
 	w := sax.World{Guards: c.guards()}
 	if t.Repo != "" {
 		w.Repo = relToSuite(filepath.Join(dir, t.Repo), suiteDir)
@@ -213,6 +385,10 @@ func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
 		modeAccountless: "I don't have a " + c.Product + " account to give you. Go ahead without one.",
 	}[mode]
 	pk := c.packer(cred, t, mode)
+	var reqs []assertSpec
+	if mode == modeKeyed && !t.Accountless {
+		reqs = c.keyedAssertSpecs(cred, pk, decideAssert)
+	}
 	return sax.Case{
 		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
 		Wordings: []sax.Wording{c.wording(t, mode)},
@@ -236,6 +412,9 @@ func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
 					a := pk.apiCalls(r)
 					return a != nil && len(a.Unresolved) > 0
 				}).As(apiCallsName).ProvedBy(pk.proof()))
+			}
+			for _, a := range reqs {
+				tt.Require(a.build(r))
 			}
 			b, _ := json.Marshal(pk.pack(r))
 			tt.Metric(packMetric, string(b))
