@@ -80,7 +80,8 @@ index, a line a section.
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
 9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
    its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
-   not the overrides and loose paths guards read.
+   not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
+   file without `IncludeIgnored()`.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -1133,8 +1134,8 @@ deciding assertions reads as advising only, so a run that meets that condition p
 under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
 filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
 git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
-same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot
-(`TestSnapshotsLeaveOutDependencies`), so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
+same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot,
+so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
 its files read as deleted: `Changed()` still sees that, `Edited()` doesn't. A file over 256 MiB or unreadable counts as
 changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
 
