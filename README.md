@@ -44,12 +44,14 @@ spend caps and records every exchange ([guarantees](docs/guarantees.md)).
 | Connect | Do API and MCP answer agents clearly? | Probe and runs: errors, 404s, auth errors, MCP handshake and OAuth |
 | Run | Does the first call match your API, and does code work? | Keyless checks first call; keyed exposes API failures; Go suites grade outcomes |
 
-You can run any mode on its own, in any order:
+Four modes, from free to paid. Run any one on its own. The [workflow guide](docs/README.md) covers repo layout, CI, and when to move to a Go suite:
 
-- **Probe (`-static-only`):** free public check of docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, and unauthenticated API calls.
-- **Measure (`sax-check`, `run`, `pick`):** keyless first-call checks, keyed runs, and pick studies against peers.
-- **Fix and prove (`sax-check suite ... -- fix` or a Go suite's `fix`):** test a docs, shim, SDK, or skill change against baseline, pair by pair, until the sequential test settles.
-- **Repeat and guard:** re-run `sax-check` on releases, or write a Go suite for custom `Grade` scripts, MCP tool calls, OAuth, Modal, or PR CI.
+| Mode | Tool | Needs | Cost & speed | Who does what |
+|---|---|---|---|---|
+| **Probe** | `sax-check -static-only` | Go 1.27+ | $0, seconds | Agent or human runs the free check |
+| **Measure** | `sax-check` (keyless + pick, or `-keyed`) | Docker, model keys (+ test key for `-keyed`) | Paid (default $10 cap), minutes | Human approves the cap; agent summarizes findings |
+| **Fix and prove** | `sax-check suite ... -- fix` or Go `fix` | Docker, model keys, test key, clean `sax/`, candidate flag | Paid, paired A/B until settled | Agent edits real files; human approves the cap and ships |
+| **Repeat and guard** | Re-run `sax-check`, or Go `validate` + `run -changed` | Optional `sax.lock` (+ CI secrets for Go suite) | $0 `validate` on PR; capped paid runs | CI posts the PR checklist; human reviews |
 
 ## Quick start
 
@@ -83,7 +85,7 @@ git clone https://github.com/standardax/sax && cd sax
 GOBIN="$PWD/.bin" go install ./cmd/sax-check
 ```
 
-Write `vendor.json` in the checkout and run the probe:
+Write `vendor.json` (in the checkout for a first try; move it to your repo's `sax/` before `fix`) and run the probe:
 
 ```json
 {
@@ -104,27 +106,7 @@ report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, a
 
 #### 2. Run two agents (Docker and model keys)
 
-Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`) and model keys. Podman isn't
-supported. On Linux the `docker` group is root on the host: if a coding agent drives sax, run Docker in a
-[local VM](docs/run/local-vm.md).
-
-Extend `vendor.json` (use a real sample PDF URL before spending):
-
-```json
-{
-  "product": "Acme Extract",
-  "domains": ["acme.example"],
-  "home": "https://www.acme.example/",
-  "docs": ["https://docs.acme.example/"],
-  "api": {"base": "https://api.acme.example/v2", "auth": ["bearer"]},
-  "credential": {"env": "ACME_API_KEY", "example": "acme_sk_0123456789abcdef0123456789abcdef"},
-  "tasks": [{"id": "extract-invoice",
-             "prompt": "Write a script using Acme Extract (acme.example) to extract invoice number and total from https://acme.example/sample.pdf."}],
-  "limits": {"usd": 1.0}
-}
-```
-
-Build images once, export keys and run (pass `-sax-dir` outside the checkout):
+Needs Docker 23+ (local, [local VM](docs/run/local-vm.md) on Linux when a coding agent drives sax, or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. Add `api`, `credential`, and `tasks` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending), build images once, and run:
 
 ```bash
 make -C images proxy-base claude-code codex
@@ -133,49 +115,28 @@ export CODEX_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6
 ```
 
-`sax-check` runs `env-precheck`, prints its estimate (`estimate about $6.00 (6 task runs $6.00; cap $6.00)` here), and exits
-3 over `-max-usd` (default $10). A pick run starts only when what's left covers its expected cost; spend is checked
-after each turn, so a run costing more than expected can pass its cap by one turn.
-
-Runs are keyless by default. To go further:
-
-- **Past the first call:** add `"secret": "ACME_TEST_KEY"` to `credential`, export it, and run
-  `./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 6` (add `-allow-live` if `"live": true`).
-- **Pick studies:** add `pick` (and optionally `peers`, see [config](docs/check/config.md)).
-
-Output lands in `-run-dir` (default `sax-check-<product>-<time>/`): `report.txt`, `report.json`, `probe.json` and run
-folders ([docs/check](docs/check/README.md)). Exit codes: `0` report written, `1` precheck or a step failed, every
-run of a step ended without a result, the probe couldn't reach the network, or interrupted (the report's `warnings`
-say which), `2` bad config, flag or missing `-sax-dir`, `3` over `-max-usd`
-([spend and exit codes](docs/check/spend.md)).
+`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live` if `"live": true`), or use `sax-check suite` to prove fixes. Full walkthrough, output files, and exit codes live in [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
 
 ## For coding agents
 
-- Use [skills/sax-setup/SKILL.md](skills/sax-setup/SKILL.md) for guided setup, [skills/sax-author/SKILL.md](skills/sax-author/SKILL.md) for Go suites, and [skills/sax-fix/SKILL.md](skills/sax-fix/SKILL.md) for fixes.
-- **Free:** `sax-check -config vendor.json -static-only`, `sax-check -config vendor.json -estimate-only`, `sax-check -config vendor.json -report -run-dir <dir>`
-  (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, `-estimate-only`.
-- **Ask first:** any paid `sax-check` (`-keyed`, `-allow-live`, `-allow-accountless`, `-yes`), or suite `run`, `pick`,
-  `fix`, `validate -live`/`-judges`, `judge` (judged cases) or `accept` (re-judging). Pass approved `-max-usd` to paid
-  `sax-check` and suite `run`, `pick` and `fix`. Have the operator run `mcp-auth` by hand.
-- Never print, echo or write a key, and never ask for one in chat. Read `report.json` (or
-  `<suite> report -failures -json <run-dir>`) and summarize findings with quoted evidence.
+- Start at [skills/README.md](skills/README.md) for the intent-to-skill router (`sax-setup`, `sax-fix`, `sax-author`) and full spend/secret rules.
+- **Free:** `sax-check -config vendor.json -static-only`, `sax-check -config vendor.json -estimate-only`, `sax-check -config vendor.json -report -run-dir <dir>` (`-rejudge`), and suite `validate` (without `-live`/`-judges`), `manifest`, `list`, `report`, `pin`, and `-estimate-only`.
+- **Ask first:** any paid `sax-check` or suite command (`run`, `pick`, `fix`, `validate -live`/`-judges`, judged `judge`, re-judging `accept`), and pass an approved `-max-usd`. Never print, echo, write, or ask for a key in chat; summarize `report.json` or `report -failures -json` with quoted evidence.
 
 ## Write your own suite
 
-For custom grading, repos, inboxes, databases, browsers, pick studies or more agents (`agy`, OpenCode, Pi, Cursor or
-`chat`), write a Go suite: [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go),
-[skills/sax-author/SKILL.md](skills/sax-author/SKILL.md). Try an offline suite now:
+Graduate from `vendor.json` to a Go suite when you need outcome grading (`Grade` scripts), MCP tool calls, OAuth, stateful fixtures (repos, inboxes, databases, browsers), Modal, or PR-scoped CI ([when to graduate](docs/README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go), [skills/sax-author](skills/sax-author/SKILL.md)). Try an offline suite now:
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free
 ```
 
-In a suite, `fix` tests changes (docs, API shim, SDK, CLI wrapper or skill) before and after on recorded pages:
-[docs/improve](docs/improve/README.md).
+In a suite, `fix` tests changes (docs, API shim, SDK, CLI wrapper, or skill) against baseline, pair by pair: [docs/improve](docs/improve/README.md).
 
 ## Where to read
 
-- `sax-check` and `vendor.json`: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [standards](docs/check/standards.md)
+- **Start here:** [Workflow and integration guide](docs/README.md) · [Coding-agent skills](skills/README.md)
+- `sax-check` and `vendor.json`: [docs/check](docs/check/README.md), [config](docs/check/config.md), [checks](docs/check/checks.md), [fix](docs/check/fix.md), [standards](docs/check/standards.md)
 - Suites and fixes: [docs/author](docs/author/README.md), [docs/improve](docs/improve/README.md)
 - Running and results: [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md)
 - Extending and internals: [docs/extend](docs/extend/README.md), [docs/internals](docs/internals/README.md), [docs/architecture.md](docs/architecture.md)
