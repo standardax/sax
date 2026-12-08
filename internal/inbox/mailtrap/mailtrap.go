@@ -42,7 +42,8 @@ var registerMu sync.Mutex
 // Settings: key (a secret reference for the API token; default MAILTRAP_API_TOKEN), account (the
 // account ID; default MAILTRAP_ACCOUNT_ID, else the token's only account), sandbox (the sandbox's
 // ID; default MAILTRAP_SANDBOX_ID, else the account's only sandbox) and domain (see below). The
-// account and sandbox defaults are variable names read through the secret resolver, like the key.
+// account and sandbox defaults are variable names read as settings (env.Setting: IDs, not secrets,
+// never redacted), through the secret resolver only when no setting reader is given.
 //
 // What a sandbox receives: mail sent through it, over its SMTP credentials
 // (sandbox.smtp.mailtrap.io) or its send API (sandbox.api.mailtrap.io/api/send/<sandbox>),

@@ -45,41 +45,39 @@ server family. The planned direction is one strict request parser shared by ever
 (guards, charges, grant detection, MCP tool guards, credential placement), tested against real servers' parsers.
 Until it lands, the refusals under [Guards](#guards) are the defense and the gaps below stay open.
 
-**Not covered, in one place.** Each section's own "Not covered" has the detail; this is the list.
+**Not covered, in one place.** Each section's own "Not covered" is the one description of its gaps; this is the
+index, a line a section.
 
-1. Credential isolation: a real value spelled with escapes in a body outside every credential's scope, or in a
-   stream or response too large to hold; a real value inside a longer base64 text at an offset its own encodings
-   don't line up with, in a response (the shield matches a value's own forms only), and a `pass_tokens` credential's
-   real JWT whose claims hold a part's own base64, which the shield rewrites so the vendor refuses it; a real value read a slice at a time with `Range` from a host no
-   credential's scope or token URL names (an alias domain, another port); tokens a vendor mints outside a recognized
-   grant, or in shapes the substitution doesn't read; a vendor's own substring oracles (prefix search, partial
-   reads, offsets).
-2. Recording: binary files and files over 64 MiB in the snapshots aren't redacted; secrets the agent obtained in
-   unlisted shapes stay; a run killed with SIGKILL leaves unredacted files: its transcripts and snapshots, and
-   the proxy's lists of the tokens it passed and rotated, which stay so that `sax judge` can redact its verdict
-   (the next command's sweep removes its proxy and relay configs).
-3. Grading: a grading command that runs code the agent wrote can write passing checks for that command, and can
-   spend grading's vendor allowance.
-4. Harness traffic: the harness's own auxiliary traffic (telemetry, model catalogs, plugin sync) to a host the world
-   also names is the world's there, read as the agent's: recorded, guarded and charged.
-5. Guards and charges: trailers, batch endpoints' inner requests, MCP methods other than `tools/call`, and paths in
-   compatibility forms (NFKC) aren't read; a host named by a public IP address meets no host-named guard, charge,
-   keyless cap or scope. Request-reading gaps an informed attacker could use against a particular server family,
-   each pinned by a test: a method override in an untyped form, in a key spelled with a space and a NUL together, or
-   repeated after a `;` in a form body, on a host whose guards read no body, and one in JSON behind a byte order mark
-   or in a broken multipart body on any host; GraphQL `variables` sent as a JSON string; a JSON array under a pattern's query
-   key; an S3 streaming body gzipped without `aws-chunked`; a pattern's query key nested seven levels deep in JSON;
-   a lossy number under a wildcard over an object's members; a method override for grant detection; GraphQL form
-   fields in a `text/plain` body that doesn't sniff as a form (a literal space, a trailing `&`). `Blocks` (offline)
-   doesn't model the path refusals the live proxy makes.
-6. Blindness: the ambiguity refusals show which query keys, headers and paths are watched (not by which guard), and
-   the answer to a name the agent picks tells a name resolving only to private addresses from one that doesn't
-   exist. agy's key variable is in the agent's environment, and Cursor's key placeholder on its command line.
-7. Sandbox: storage isn't capped on every backend; on the transparent side a client reaching a sidecar straight is
-   unrecorded; on Modal a sidecar's DNS resolves outside names.
-8. Spend across runs: cross-run budgets share no reservation between invocations, and a run killed abruptly before
-   its spend is written is never counted.
-9. MCP OAuth: the simulated person signs in only on sax's fake OAuth server; no real provider's pages are tested.
+1. [Credential isolation](#credential-isolation-what-the-agent-never-sees): a harness's auxiliary hosts the world
+   also names (telemetry, model catalogs, plugin sync) are the world's, read as the agent's; placeholders in the agent's
+   WebSocket frames and in a key read from the path; a real value spelled with escapes outside every scope, or in a
+   response too large or streamed; a real value inside a longer base64 text off its own alignment; a value read a
+   slice at a time with `Range` off the credential's hosts; tokens minted outside a recognized grant or in shapes the
+   substitution doesn't read; a vendor's own substring oracles; the model provider's compressed traffic.
+2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
+   over 64 MiB in the snapshots aren't redacted; the browser's screenshot; secrets the agent obtained in unlisted
+   shapes; real values in forms `redact` doesn't know; a run killed with SIGKILL leaves unredacted files.
+3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
+   write passing checks and spend grading's allowance; a candidate file's secret inside an archive; a run folder given
+   from inside a run, an older crashed run, and an uncommitted run left out of `report`.
+4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
+   starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
+   fake OAuth server.
+5. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
+   on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
+   unrecorded, a client reaching a sidecar straight is unrecorded.
+6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
+   execs' environments pass through Modal's API; the agent can tell it runs on Modal.
+7. [Guards](#guards): trailers, batch endpoints' inner requests, MCP methods other than `tools/call`, compatibility
+   forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
+   miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
+   informed attacker could use against a particular server family, each pinned by a test.
+8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
+   ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
+9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL.
+10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
+    a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
+    site that answers no one.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -232,8 +230,8 @@ database password, a token it fetched), which reach it unchanged (`TestObtainedS
 person's test accounts' values a page shows; and what a local MCP server's tools answer (a tool that prints its
 credential's placeholder hands it to the agent).
 
-**Not covered:** a harness's telemetry host the world reaches (Claude Code's Sentry, Datadog or Statsig, under a world
-credential, guard or charge there) is the world's in that run: the harness's own reports there are recorded as the
+**Not covered:** a harness's own auxiliary host the world reaches (telemetry such as Claude Code's Sentry, Datadog or
+Statsig, model catalogs, plugin sync, under a world credential, guard or charge there) is the world's in that run: the harness's own reports there are recorded as the
 agent's, count against a keyless cap, can be charged and guarded, and a world credential's placeholder in a report would be swapped there like the agent's, where its part is placed;
 placeholders in the agent's own WebSocket frames (never swapped for real values); a key an API reads from the path
 (`/bot<token>/`), which no placement names, so it's never swapped; a declared header or field a vendor also stores
@@ -323,11 +321,13 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   may purge (`TestSweepContainers`, `TestSweepSparesLiveRunsDocker`, `TestOwnerDirNotACache`, `TestCorruptHostIDReplaced`).
 - A cassette entry with a real value: `fix`'s recorded pages are redacted like the record (`TestCassetteIsRedacted`).
 
+- A binary file the run can't redact isn't uploaded when it could hold a real value: when the agent was handed a real
+  value, a binary file it changed is never uploaded, nor one holding a match of `KeyPatterns` or a URI's password, nor,
+  with a `Signing` credential, any binary file at all (Prepare may have written its value into the starting workspace)
+  (`TestBinaryFilesTheAgentChangedAreUnsafe`, `TestBinaryFileWithAKeyPatternIsUnsafe`).
+
 **Not covered, each noted in the run:** binary files (git's objects included) and files over 64 MiB in the snapshots aren't
-redacted, only counted, and when the agent was handed a real value a binary file it changed is never uploaded, nor
-one holding a match of `KeyPatterns` or a URI's password, nor, with a `Signing` credential, any binary file at all
-(Prepare may have written its value into the starting workspace) (`TestBinaryFilesTheAgentChangedAreUnsafe`,
-`TestBinaryFileWithAKeyPatternIsUnsafe`); the browser's screenshot isn't redacted and is never uploaded; a secret
+redacted, only counted (uploaded only as above); the browser's screenshot isn't redacted and is never uploaded; a secret
 the agent obtained in any other shape stays, seen by the proxy or not: a cookie (`Set-Cookie`), a header other than
 `Authorization: Bearer` (`X-API-Key`), a form field, a JSON field under another name (`accessToken`, `api_token`,
 `secret_key`), matching no `KeyPatterns` and in no URI; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
@@ -425,8 +425,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   root's, read-only to the agent, and that folder is first on its PATH, in login shells too
   (`TestCandidateFileDestinations`, `TestCandidateFilesRead`, `TestCandidateFilesRefused`,
   `TestCandidateFilesScannedForSecrets`, `TestCandidateFilesPlacedInTheAgentsContainerOnly`,
-  `TestCandidateFilesRefusedAtTheRun`, `TestRunRefusesBadCandidateFiles`; `TestCandidateFilesDocker`). Not covered: a
-  secret inside a compressed or encoded file (an archive) the scan can't read.
+  `TestCandidateFilesRefusedAtTheRun`, `TestRunRefusesBadCandidateFiles`; `TestCandidateFilesDocker`).
 - `Session.PersonaReply` sends the judge's model the conversation so far (each turn's message and reply) redacted of
   the run's real values, never the agent's tools or files; its spend is counted as the judge's; a dry run (`manifest`,
   `validate`) calls no model (`TestPersonaReplyInARun`, `TestPersonaReplyWithoutAKey`, `TestPersonaReplyOffline`).
@@ -457,7 +456,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradeHelperIgnoresTheAgentsDotfiles`, `TestSaxCommandsIgnoreTheCasePath`,
   `TestKillProcessesIgnoresTheCasePath`). A grading command's git (Grade's and offline `Exec`'s) runs no hook or
   fsmonitor the agent configured (`GIT_CONFIG_COUNT`: `core.hooksPath=/dev/null`, `core.fsmonitor=false`; World.Env
-  and `Env` can't set `GIT_CONFIG_*`).
+  and `Env` can't set `GIT_CONFIG_*`). A harness's CLI is run from root's folders (`/usr/local/bin` and the system's),
+  as every sax image installs it, never one the agent put first on its PATH, and an image whose CLI the agent could
+  replace (a symlink into its home) is refused (`TestHarnessCommandsIgnoreTheAgentsPath`).
 
 - Grading runs on a snapshot the agent can't change. Before each grading command every process of the agent's user
   is stopped and checked gone (what an earlier grading command left running included), its System V IPC objects
@@ -492,7 +493,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
   `TestGradingTrustWarnings`).
 
-**Not covered:** a run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
+**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A candidate
+file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
 run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
 and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it
 exits 1 and its `selection.json` names the error). A check is as trustworthy as the code its grading command runs. A grading command still runs as the
@@ -506,10 +508,8 @@ take, a program a script names at run time, a module an interpreter finds by its
 grading's vendor allowance: the proxy tells a grading command's requests from the agent's only by time and source, so
 whatever runs in the agent's container after grading has begun (the agent's code a grading command runs included) is
 counted as grading's, under grading's cap. Run the agent's code in a command of its own, and compute the
-checks you trust in another, by absolute path with root's folders on PATH. A harness's CLI is run from root's folders
-(`/usr/local/bin` and the system's), as every sax image installs it, never one the agent put first on its PATH
-(`TestHarnessCommandsIgnoreTheAgentsPath`); an image that installs it elsewhere has it run by name, through the
-agent's PATH, and one whose CLI the agent could replace (a symlink into its home) is refused.
+checks you trust in another, by absolute path with root's folders on PATH. An image that installs its harness's CLI
+outside root's folders has it run by name, through the agent's PATH.
 
 ## MCP OAuth (mcp-auth)
 
@@ -561,16 +561,17 @@ agent's PATH, and one whose CLI the agent could replace (a symlink into its home
   (`TestStopWaitsForTheProxyBeforeReadingRotations`, `TestStoreRotatedUsesTheReadAfterQuiesce`,
   `TestStoreRotatedSkipsWriteBackAfterALostLock`, `TestStoreRotatedPersistsBeforeRefusedOrPending`,
   `TestMCPOAuthRun`, `TestMCPOAuthRunReadOnlyStoreFailsLoudly`, `TestStoreRotatedWritesBack`,
-  `TestStoreRotatedFailures`; `TestMCPOAuthDocker`).
+  `TestStoreRotatedFailures`; `TestMCPOAuthDocker`). Docker's and Modal's `StopProxy` wait out the grace
+  (`TestStopProxyScript`).
+- The simulated person (World.Person) signs in, consents and approves device codes only on sax's own fake OAuth
+  server (`cmd/fake-oauth`); any other provider is refused before a run and by `validate` (`TestPersonKnownProviders`).
 
-**Not covered:** a backend whose `StopProxy` doesn't wait out the grace (Docker's and Modal's do,
-`TestStopProxyScript`): there a refresh still in flight is lost (its pending entry fails the run, if written). A
+**Not covered:** a backend whose `StopProxy` doesn't wait out the grace: there a refresh still in flight is lost (its pending entry fails the run, if written). A
 refresh started after the
 agent's processes end by World.Browser's or World.Person's sidecar (neither holds the placeholder unless the agent
 hands it over). Secret Manager keeps every version a rotation adds: destroy old ones by your own policy. The
-simulated person (World.Person) signs in, consents and approves device codes only on sax's own fake OAuth server
-(`cmd/fake-oauth`); any other provider is refused before a run and by `validate` (`TestPersonKnownProviders`). Its
-flows are tested against that server alone, never a real provider's sign-in or consent pages.
+simulated person's flows are tested against sax's fake OAuth server alone, never a real provider's sign-in or consent
+pages.
 
 ## The sandbox
 
@@ -633,11 +634,14 @@ flows are tested against that server alone, never a real provider's sign-in or c
   on ext4, Modal) it isn't, and the run's notes say so (`TestStorageLimitNoted`, `TestStorageLimitDocker`). A heavy build may
   need more: past the memory limit the kernel kills the build's process (exit 137), and the run's notes (or the
   offline command's stderr) say it ran out of memory and what the limit was (`TestOOMKillsNoted`). On Modal,
-  `-agent-resources`' memory and CPUs are hard limits, its defaults none, and processes aren't capped (the run notes
+  `-agent-resources`' memory and CPUs are hard limits, by default Docker's (8 GiB and 4 CPUs; `none` lifts one), and processes aren't capped (the run notes
   it; `TestApplyResources`). The proxy's container and every sidecar's have fixed limits too, so the agent can't take
   the host's through them: the proxy 2 GiB, 1,024 processes and 2 CPUs (`sandbox.ProxyResources`), each sidecar
-  2,048 processes and 2 CPUs, and a memory cap (the browser's, World.Services' and the Mailpit inbox's, 512 MiB)
+  2,048 processes and 2 CPUs, and a memory cap (World.Services' and the Mailpit inbox's 512 MiB, the browser's 1.5 GiB)
   (`TestMailpit`, `TestProxyAndSidecarLimits`, `TestSidecarsRunUnderInit`).
+- A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's resolver
+  is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's address,
+  with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
@@ -656,15 +660,14 @@ flows are tested against that server alone, never a real provider's sign-in or c
   entry under one the copy made a symlink, fail the copy, naming both, and the run is incomplete rather than judged on
   a snapshot missing what the agent wrote; a hard link is copied only from a target written under its exact name
   (`TestExtractRefusesFoldedNames`, `TestExtractRefusesWritesThroughALink`, `TestExtractFoldedLinksAndExistingNames`).
-  Not covered: a path too deep for the host (`ENAMETOOLONG`) fails the copy the same way.
 - The snapshots leave out dependency and cache folders (`node_modules`, `.npm`, `.cache`…) unless the world keeps
   them, and the record lists what was left out (`TestSnapshotsLeaveOutDependencies`, `TestExtractTreeOmitting`).
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
 **Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
-can fill the daemon's disk, which stops other runs on it. The run notes the missing limit, and a request the proxy
-couldn't record for a full disk makes the run incomplete (`TestStorageLimitNoted`, `TestRecordStatusWithoutFreeSpace`).
+can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
+the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -672,10 +675,7 @@ through `HTTPS_PROXY` it fails at CONNECT; a client that pins a
 certificate fails its handshake, as with any proxy that terminates TLS; a port the proxy doesn't serve (anything but
 80, 443 and `World.Ports`, which `validate` and the run take only from 54 up, where the unprivileged proxy can
 bind) finds no listener, so the proxy can't record the attempt; HTTP/3 and other UDP have no way
-out. A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's
-resolver is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's
-address, with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`). The run's
-sidecars keep their
+out. The run's sidecars keep their
 own addresses, so a database or SMTP keeps working: a client that ignores the proxy variables reaches a sidecar
 straight, unrecorded, and a fake OAuth server reached that way gets no token substitution. Docker's embedded
 resolver stays reachable on the internal network, answering only its members' names.
@@ -713,13 +713,16 @@ by default) or until `modal.Sweep` ends it. Its live tests run with `-tags modal
 - Sidecars share the run's sandbox with no connection out but DNS, and offline `Record.Exec` runs with no network
   interface at all, its writable mounts (a grading command's check lines) copied back as on Docker
   (`TestModalSidecars`, `TestModalOffline`).
+- What Modal's sidecars can't keep safe isn't run there: a browser and a simulated person, which run the agent's code,
+  are refused, as is a local MCP server, since Modal claims neither isolated sidecars nor the agent's address, so its
+  container couldn't be kept out of the agent's sight, nor its traffic told from the agent's by address
+  and Modal's backend refuses such a sidecar before it calls Modal (`TestSandboxCapabilityRefusals`,
+  `TestMCPLocalServerRefused`, `TestLocalMCPSidecarRefusedBeforeModal`).
 
-**Residual risks, accepted:** a sidecar's DNS resolves outside names whatever its allowlist, so a service the agent
-could make run its code could leak data in lookups: services get no code execution for the agent (a database gets a
-role without superuser, since `COPY … FROM PROGRAM` needs it), and a browser and a simulated person, which run the
-agent's code, are refused (`TestSandboxCapabilityRefusals`). A local MCP server is refused too: Modal claims neither
-isolated sidecars nor the agent's address, so its container couldn't be kept out of the agent's sight, nor its
-traffic told from the agent's by address, and Modal's backend refuses such a sidecar before it calls Modal (`TestSandboxCapabilityRefusals`, `TestMCPLocalServerRefused`, `TestLocalMCPSidecarRefusedBeforeModal`). Main's outbound policy could be changed through Modal's
+**Not covered (accepted residual risks):** the commands' sweep of a dead run is Docker's only (above). A sidecar's DNS
+resolves outside names whatever its allowlist, so a service the agent could make run its code could leak data in
+lookups: services get no code execution for the agent (a database gets a role without superuser, since `COPY … FROM
+PROGRAM` needs it), and what runs the agent's code is refused (above). Main's outbound policy could be changed through Modal's
 API, with the host's token, never from inside the sandbox. The proxy's config passes through Modal's API (the
 sidecar's create request) to reach its environment. Each exec's environment (placeholders, a `Signing` credential's
 real value, `SAX_CHECKS`) passes through Modal's exec API and is on the privilege-drop wrapper's command line
@@ -780,7 +783,7 @@ not that it's measured.
   another model pays the full price and an override to a response-priced method can't hide a flat charge. Keyless caps count a path read loosely too (`/V1/jobs` under `/v1/*`). A
   `*` in a path pattern other than a trailing `/*` is refused before a run (`TestGuardReadsMethodOverrides`, `TestGuardPathsMatchLoosely`,
   `TestChargesAndMCPEndpointsMatchLoosely`, `TestBodyConditionsReadTheQuery`, `TestQueryPatternsReadTheBody`,
-  `TestChargesReadTheQueryAndOverrides`, `TestPathMatchLoose`, `TestBlocksReadsAsTheProxy`, `TestGuardReadProbes`, `TestGuardReadProbesStreamingFraming`,
+  `TestChargesReadTheQueryAndOverrides`, `TestPathMatchLoose`, `TestBlocksReadsAsTheProxy`, `TestBlocksModelsPathRefusals` (`Blocks` calls the live proxy's evaluator, path refusals included), `TestGuardReadProbes`, `TestGuardReadProbesStreamingFraming`,
   `TestAWSDechunk`, `TestMidPathStarRefused`, `TestCheckPath`). Ordinary SDK traffic
   (Stripe, OpenAI, Anthropic, Slack, GitHub, Google APIs, AWS) passes on hosts with guards and charges it doesn't trip
   (`TestSDKTrafficStillPasses`).
@@ -869,7 +872,7 @@ every other MCP method reach the server unguarded (a request guard on a remote s
 them). A request through the explicit proxy may name its host by a public IP address (`CONNECT 203.0.113.7:443`): it's
 allowed, recorded and checked against every guard like any request, but a pattern, a charge, a keyless cap or a
 credential's scope names hosts, so none of them matches it, and no placeholder is swapped on it
-(`TestIPLiteralHostMeetsNoHostNamedPolicy`). A guard or a charge that must hold on a
+(pinned by `TestIPLiteralHostMeetsNoHostNamedPolicy`). A guard or a charge that must hold on a
 host's traffic can't rely on the agent using its name. A multipart body too big to read (over 32 MiB), or a binary one
 (an S3 object, an image) the proxy can't decode, isn't read for a `_method` field, so a guard on another method
 doesn't see one there. An unknown format suffix on a `{name}` (`/v1/items/1.foo`) is read as part of the parameter,
@@ -889,17 +892,16 @@ and charges read no body (only a method or a pattern's query key), a method over
 values hold a space, in a form key spelled with a leading space and a trailing NUL together, and repeated after a `;`
 in a form body (`_method=GET;_method=DELETE`, and so does `env=staging;env=prod` against a pattern's `?env=prod`);
 on any host, in JSON behind a UTF-8 byte order mark and in a multipart body whose later part is broken
-(`TestOverrideInBodiesTheGuardsMightMisread`, `TestComposedOverrideKeySpellings`,
+(pinned by `TestOverrideInBodiesTheGuardsMightMisread`, `TestComposedOverrideKeySpellings`,
 `TestSemicolonRepeatInAFormBody`). GraphQL `variables` sent as a JSON string aren't read by a body condition on
-`variables.*` (`TestGraphQLVariablesAsAString`). A JSON array under a pattern's query key reads as its first element
-(`TestJSONArrayUnderAPatternQueryKey`). A gzip body marked as an S3 streaming upload by its
-`X-Amz-Content-Sha256` alone isn't unwrapped once decoded (`TestGzipOfAnAWSChunkedBody`). A pattern's query key
-nested seven levels deep in a JSON body isn't read (`TestDeepJSONFieldsUnreadAsQueryKeys`). A lossy number under a
+`variables.*` (pinned by `TestGraphQLVariablesAsAString`). A JSON array under a pattern's query key reads as its first element
+(pinned by `TestJSONArrayUnderAPatternQueryKey`). A gzip body marked as an S3 streaming upload by its
+`X-Amz-Content-Sha256` alone isn't unwrapped once decoded (pinned by `TestGzipOfAnAWSChunkedBody`). A pattern's query key
+nested seven levels deep in a JSON body isn't read (pinned by `TestDeepJSONFieldsUnreadAsQueryKeys`). A lossy number under a
 wildcard over an object's members (`ids.*` on `{"ids": {"a": …}}`) isn't refused
-(`TestLossyNumbersUnderWildcardPaths`). A `text/plain` body that doesn't sniff as a form (a literal space, a
-trailing `&`) isn't read for GraphQL form fields (`TestGraphQLFormWithoutFormType`). Grant detection reads the request's own method, not an override
-(`TestGrantDetectionReadsUntypedForms`). `Blocks`, which tests a guard offline, calls the live proxy's
-own evaluator, so it answers true for a `..` the proxy refuses (`TestBlocksModelsPathRefusals`).
+(pinned by `TestLossyNumbersUnderWildcardPaths`). A `text/plain` body that doesn't sniff as a form (a literal space, a
+trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWithoutFormType`). Grant detection reads the request's own method, not an override
+(pinned by `TestGrantDetectionReadsUntypedForms`).
 
 ## The agent's blindness
 
@@ -926,7 +928,7 @@ own evaluator, so it answers true for a `..` the proxy refuses (`TestBlocksModel
   proxy or a local server's `mcp-host`, the same JSON-RPC error; the spend cap's 402 names no kind either. An address the
   egress filter refuses is answered as a name that doesn't resolve is (a 502 "could not connect to …" at the dial,
   a bare `502 Bad Gateway` at the CONNECT), on purpose: the agent can't tell which names resolve to an address it
-  may not reach (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`). The record keeps which (`blocked`, `refused`, a tool call's
+  may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
   `blocked`), and the judge's bundle labels requests and tool calls from those fields
   (`TestRefusalsTellTheAgentNothing`, `TestRefusalHeadsIdentical`, `TestTap`, `TestRefusedApartFromBlocked`).
 - The judge can't tell a `fix` run's arms apart: the bundle never shows how a request was served
@@ -941,9 +943,7 @@ with `_` (`X_Mode`), is refused on its whole host where `X_Other` passes; a WebS
 body-reading guard or a charge names; a `..` segment is refused on a host under any policy; and a body that isn't
 JSON-RPC is refused (403) by the proxy only on a remote server with tool guards (a local server's `mcp-host`
 answers `-32600`, as a server would). These refusals stay: they keep a server from reading a request otherwise than the
-guards did, and parser-differential hardening is frozen. The answer to a name the agent picks doesn't tell a name that
-resolves only to private addresses from one that doesn't exist: a bare 502 at CONNECT for both, "could not connect
-to …" for both on the plain path (`TestPrivateNameAnswersAsMissing`).
+guards did, and parser-differential hardening is frozen.
 
 ## Judging
 
@@ -1013,7 +1013,8 @@ envelope ([sax-check](check/README.md)):
   robots.txt (`TestStandardsObeyRobots`). A URL found inside a document or a page (a robots.txt `Sitemap:` line, an
   AI Catalog's entry, an advertised link) is read only on the vendor's hosts (the configured ones, and where the home page and docs roots redirect),
   the API's or the MCP server's, and listed otherwise; a redirect from one follows the envelope's rules like any other (`TestStandardsFound`). A body cut
-  at the read cap is never reported invalid (`TestStandardsTruncated`), and a gzip body's decompressed size is capped
+  at the read cap is never reported invalid for what the cut could have caused: one cut before its root element isn't
+  checked (`TestStandardsTruncated`), and a gzip body's decompressed size is capped
   at 4 MiB.
 - It sends at most one request a second to any host, and at most 300 in all, the peers' included
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).

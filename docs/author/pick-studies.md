@@ -101,7 +101,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   unless it is one of `Siblings`, which a suite declares to count apart. A peer's other brands are its aliases
   (Pagecraft's "Bindery Print").
 - **Classification** (`classifyAnswer`): the judge's model and key (`-judge-model`, `-judge-key-env`, default
-  `ANTHROPIC_API_KEY`; `pick` refuses to start without it) get the product (name, vendor, aliases, domains),
+  the judge provider's variable, `ANTHROPIC_API_KEY` for Anthropic's; `pick` refuses to start without it) get the product (name, vendor, aliases, domains),
   siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer,
   and the follow-up's reply when there is one (`<followup>`: the products it names may be named, as compared
   unless the answer recommends them; the pick, the version and its currency come from the answer alone; a

@@ -29,7 +29,7 @@ has each method's contract):
 - Optionally the interfaces in the table below (`RootExecer`, `AgentAddresser`; on its `Sidecars`,
   `SidecarLogger`), and `SidecarBackend` (below). **Claim each in `Capabilities`** (`RootExec`, `AgentAddr`,
   `SidecarLogs`) exactly when the backend implements it: the runner reads the flags before a
-  run (a case with `World.SetupFiles` on a backend without `RootExec` is refused in `validate` and before it starts),
+  run (a case with `World.SetupFiles` or `Case.Grade` on a backend without `RootExec` is refused in `validate` and before it starts),
   never a type assertion mid-run, and a claim the started sandbox doesn't keep fails the run
   (`sandbox.CheckInstance`, `CheckSidecarGroup`).
 - **Run the conformance suite,** `internal/sandbox/sandboxtest`, under the backend's own live build tag:
@@ -64,7 +64,7 @@ what the table below lists. The runner reaches a sandbox only through `Instance`
 | `ProxyMounts` (host directories the proxy alone reaches, `Spec.ProxyMounts`) | `sax fix` (its cassette and candidate pages) and any run with a replay arm, refused |
 | `IsolatedSidecars` (a sidecar's own `User` and `Files`, set before it starts; the agent can't see its processes, environment or files; the agent reaches its ports and it reaches the proxy) | a local MCP server, which runs in a sidecar of its own, refused; `StartSidecars` refuses a sidecar with `User` or `Files`. Docker claims it; Modal doesn't (it doesn't implement `User` or `Files`, its sidecars' separation from the agent's container and their source addresses are unproven, and its proxy has no transparent side to tell a sidecar's traffic by address; `TestModalSidecarIsolationProbe` probes them) |
 | `ProcessLimit` (the agent's processes capped, `Resources.PIDs`) | nothing is refused; the run notes that `-agent-resources`' pids doesn't apply. A backend still maps memory and CPUs (`Spec.Resources`, `OfflineSpec.Resources`, and `SidecarSpec.Resources` for one that starts the agent's environment with its sidecars). Docker claims it; Modal doesn't |
-| `RootExecer` (optional interface, `Capabilities.RootExec`) | a case with `World.SetupFiles`, refused |
+| `RootExecer` (optional interface, `Capabilities.RootExec`) | a case with `World.SetupFiles` or `Case.Grade`, refused |
 | `AgentAddresser` (optional interface, `AgentAddr`: `AgentAddr(ctx)`, the agent's address on the run's private network) | a local MCP server's sidecar can't be told which peer to take connections from: such a server is refused. Docker has it |
 | `SidecarLogger` (`SidecarLogs`) | services' and local MCP servers' logs aren't kept; Docker has it, Modal doesn't |
 | `ProxyFileFrom` (optional interface, no flag: `ReadProxyFileFrom(ctx, name, off)`) | nothing: the runner reads `requests.jsonl` whole on every look instead of only what's new; Docker has it |
