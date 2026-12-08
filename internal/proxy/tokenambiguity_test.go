@@ -189,10 +189,11 @@ func TestErrorTokenResponsesFailClosedWhenAmbiguous(t *testing.T) {
 	assertNoSecrets(t, e.dir, realAT)
 }
 
-// A token field holding an array, an object, a number or a bool fails closed in reply to a request
-// carrying a credential's secret and in a response that gives a token_type, under any token name
-// (a string token beside one included); in reply to a POST whose body the proxy couldn't read,
-// under OAuth's own names in any spelling, while another API's numeric page_token there passes.
+// A token field whose value isn't a string but holds what could be a token (a string or number of 8
+// characters or more, at any depth) fails closed in reply to a request carrying a credential's
+// secret and in a response that gives a token_type, under any token name (a string token beside
+// one included); in reply to a POST whose body the proxy couldn't read, under OAuth's own names in
+// any spelling. A bool, a page number or an object of short values passes.
 func TestNonStringTokenFieldsFailClosed(t *testing.T) {
 	const realRT = "rt_FAKEREALNONSTR_0a1b2c3d4e5f6a7b8c9d"
 	const realAT = "at_FAKEREALNONSTR_9z8y7x6w5v4u3t2s1r0q"
@@ -220,6 +221,14 @@ func TestNonStringTokenFieldsFailClosed(t *testing.T) {
 			t.Errorf("secret-bearing, %s: %d %s", body, r.StatusCode, b)
 		}
 	}
+	for _, body = range []string{`{"has_refresh_token":true}`, `{"items":[],"next_page_token":2}`, `{"token":{"id":1,"expires_at":17}}`} {
+		req, _ := http.NewRequest("POST", "https://auth.acmeprint.test/v9/exchange", strings.NewReader("x=1"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetBasicAuth(phClient, phCSec)
+		if r, b := e.do(req); r.StatusCode != 200 || string(b) != body {
+			t.Errorf("secret-bearing, no token held, %s: %d %s", body, r.StatusCode, b)
+		}
+	}
 	assertNoSecrets(t, e.dir, realRT, realAT)
 
 	// In a grant credential's scope, a response that gives a token_type.
@@ -232,6 +241,10 @@ func TestNonStringTokenFieldsFailClosed(t *testing.T) {
 		if r, b := g.get("https://oauth.test/api/me"); r.StatusCode != 502 || bytes.Contains(b, []byte(realRT)) || bytes.Contains(b, []byte(realAT)) {
 			t.Errorf("token_type given, %s: %d %s", body, r.StatusCode, b)
 		}
+	}
+	body = `{"token_type":"bearer","has_token":false,"token":{"id":1,"expires_at":17}}`
+	if r, b := g.get("https://oauth.test/api/me"); r.StatusCode != 200 || string(b) != body {
+		t.Errorf("token_type given, no token held: %d %s", r.StatusCode, b)
 	}
 	assertNoSecrets(t, g.dir, realRT, realAT)
 

@@ -134,14 +134,35 @@ func nonStringToken(body []byte) bool {
 	return walk(jsonDoc(body))
 }
 
-// nonStringOAuthToken is nonStringToken for OAuth's own token fields alone (tokenFields: access_token,
-// refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
-func nonStringOAuthToken(body []byte) bool {
-	oauth := func(k string) bool {
-		n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
-		for _, f := range tokenFields {
-			if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
-				return true
+// heldToken reports whether a JSON response has a token field (named, by its name) whose value
+// isn't a string or null and holds what could be a token: a string or a number at least
+// redact.MinLen characters long, at any depth inside it. A bool, a short number or an object of
+// short values ({"has_refresh_token": true}, {"next_page_token": 2}) holds none.
+func heldToken(body []byte, named func(k string) bool) bool {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var doc any
+	if dec.Decode(&doc) != nil {
+		return false
+	}
+	var holds func(v any) bool
+	holds = func(v any) bool {
+		switch x := v.(type) {
+		case string:
+			return len(x) >= redact.MinLen
+		case json.Number:
+			return len(x) >= redact.MinLen
+		case map[string]any:
+			for _, e := range x {
+				if holds(e) {
+					return true
+				}
+			}
+		case []any:
+			for _, e := range x {
+				if holds(e) {
+					return true
+				}
 			}
 		}
 		return false
@@ -151,12 +172,8 @@ func nonStringOAuthToken(body []byte) bool {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, e := range x {
-				if oauth(k) {
-					switch e.(type) {
-					case string, nil:
-					default:
-						return true
-					}
+				if _, isString := e.(string); !isString && e != nil && named(k) && holds(e) {
+					return true
 				}
 				if walk(e) {
 					return true
@@ -171,7 +188,22 @@ func nonStringOAuthToken(body []byte) bool {
 		}
 		return false
 	}
-	return walk(jsonDoc(body))
+	return walk(doc)
+}
+
+// anyTokenName is tokenField's reading of a token field's name, token_type aside.
+func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "token_type" }
+
+// oauthTokenName reports whether k is one of OAuth's own token fields (tokenFields: access_token,
+// refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
+func oauthTokenName(k string) bool {
+	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	for _, f := range tokenFields {
+		if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
+			return true
+		}
+	}
+	return false
 }
 
 // sniffMode is how sniffTokens reads a response: grant, a likely grant's (fails closed when it
@@ -245,11 +277,14 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if ambiguousTokens(ct, body) {
 		return fmt.Errorf("%w: %s", errTokenSub, ambiguousWhy)
 	}
-	// A token field holding an array, an object, a number or a bool: a likely grant's, a reply to a
-	// request carrying a secret (a token endpoint, in effect) or a response that gives a token_type
-	// fails closed whatever the field's name; a reply to an unread POST, which may be any API's,
-	// only when it's one of OAuth's own names in any spelling (accessToken, refresh-token).
-	if (m.grant || m.secret || givesTokenType(body)) && nonStringToken(body) || m.unread && nonStringOAuthToken(body) {
+	// A token field that isn't a string: a likely grant's fails closed whatever it holds. A reply to
+	// a request carrying a secret (a token endpoint, in effect) or one that gives a token_type
+	// fails closed when the value holds what could be a token (heldToken: not a bool, not a page
+	// number), under any token name; a reply to an unread POST, which may be any API's, only under
+	// one of OAuth's own names in any spelling (accessToken, refresh-token).
+	if m.grant && nonStringToken(body) ||
+		(m.secret || givesTokenType(body)) && heldToken(body, anyTokenName) ||
+		m.unread && heldToken(body, oauthTokenName) {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
 	}
 	if !m.grant {
