@@ -42,13 +42,12 @@ live in [checks](checks.md), AgentReady coverage in [standards](standards.md), a
    key instead.
 6. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
 7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
-   the runs' own folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. Its layout is below. On stdout,
+   the runs' own folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
    `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
    files keep them).
 
-sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
-[check pack](../author/checks.md#the-record) (`checks.FirstRequests`, `checks.Deprecated`, `checks.Missing`,
-`checks.Misses`, `checks.Installs`…). The same checks are available to any Go suite.
+sax-check's tasks are sax cases and its checks the [check pack](../author/checks.md#the-record), available to
+any Go suite.
 
 ## The report
 
@@ -98,8 +97,8 @@ the outcome takes a Go suite's requirements ([authoring](../author/README.md)). 
 
 Keyless runs measure what agents choose before your API answers: the base host, the first endpoint, how the key is
 sent, the variable it's read from, the first request's body fields, and the docs read before the first call. These
-match keyed runs. The version header, other headers a rule names (an `Idempotency-Key`) and the client (SDK, HTTP
-library, `curl`) move with the keyless wording itself, so they're reported as Facts, comparable only with keyed runs
+match keyed runs. The version header, other headers a rule names and the client (SDK, HTTP
+library, `curl`) move with the keyless wording, so they're Facts, comparable only with keyed runs
 of the same wording. Nothing after the first call is
 measured: retries, re-uploads and multi-step flows are "Not tested" without `-keyed`
 ([keyless runs](../author/keyless.md)).
@@ -130,7 +129,12 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
 
 Exit codes: 0 when the report is written (findings are results, not failures); 2 for a bad config or flag; 3 for
-the estimate over `-max-usd`, or a step refused for cost; 1 for anything else (env-precheck failed, a step failed,
-every run of a step ended without a result, the probe couldn't reach the network), the report still written with the reason
-in its warnings ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
+the estimate over `-max-usd`, or a step refused for cost; 1 for anything else, the report still written with the
+reason in its warnings ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
 ([interrupting](spend.md#interrupting)).
+
+## Use it in CI
+
+[`examples/ci/sax-check.yml`](../../examples/ci/sax-check.yml) runs the free probe after deployments and daily, and
+the capped full check weekly, each posting its report. Findings never fail it; a `jq` step over `report.json` fails
+the probe's job on a failing hard blocker ([walkthrough](../../examples/ci/README.md#a-vendorjson-sax-check)).
