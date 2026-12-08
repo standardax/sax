@@ -439,7 +439,9 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 	defer cancel()
 	var lines []mcp.Line
 	if b, err := r.sb.ReadProxyFile(ctx, mcp.ToolCallsFile); err == nil {
-		ls, perr := mcp.ParseLines(b, final, false)
+		// The proxy still runs at collect (it writes unanswered calls at shutdown): a last line
+		// caught mid-write isn't a loss; its write errors go to record-status.json.
+		ls, perr := mcp.ParseLines(b, false, false)
 		lines = append(lines, ls...)
 		if perr != nil {
 			r.toolCallsUnread("the remote MCP servers' tool calls may be missing some: " + perr.Error())

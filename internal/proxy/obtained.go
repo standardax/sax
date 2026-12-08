@@ -126,12 +126,18 @@ var secretFieldNames = []string{"password", "secret", "client_secret", "api_key"
 
 // trivial reports whether v, learned as field, is a value no one keeps secret: a field's name, one
 // character repeated, an ascending or descending run of characters, a well-known example password
-// (trivialValues), or, at 64 bytes or fewer, one that says it's an example ("example",
+// (trivialValues), one holding JSON's punctuation (a quote, a backslash, a brace, a bracket, a
+// comma, an angle bracket), or, at 64 bytes or fewer, one that says it's an example ("example",
 // "placeholder", "your_", "your-", five x's). A PEM key's lines and KeyPatterns' matches are the
 // author's shapes, never refused.
 func trivial(field, v string) bool {
 	if field == "key" || field == "private_key_line" {
 		return false
+	}
+	// JSON's punctuation: a learned value holding it could stand for a piece of a body's
+	// structure ("\",\"amount\":") and, redacted, break every later body it's in.
+	if strings.ContainsAny(v, `"\{}[],<>`) {
+		return true
 	}
 	lv := strings.ToLower(v)
 	if trivialValues[lv] || slices.Contains(secretFieldNames, lv) || strings.EqualFold(field, v) {

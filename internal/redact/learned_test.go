@@ -98,6 +98,14 @@ func TestJSONStrings(t *testing.T) {
 			t.Errorf("JSON(%s) isn't JSON: %s", c.in, got)
 		}
 	}
+	// A learned value never renames a key; a rule written across quotes still takes its match.
+	lr := New([]Set{{{Value: "customer_id", To: "[L]", Learned: true}}}, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`"token"\s*:\s*"[^"]+"`)}})
+	if got := string(lr.JSON([]byte(`{"customer_id":"customer_id"}`))); got != `{"customer_id":"[L]"}` {
+		t.Errorf("key: %s", got)
+	}
+	if got := string(lr.JSON([]byte(`{"token":"realsecret123"}`))); strings.Contains(got, "realsecret123") {
+		t.Errorf("a rule across quotes kept its match: %s", got)
+	}
 	if got := red.JSON(nil); got != nil {
 		t.Errorf("nil: %q", got)
 	}

@@ -254,13 +254,13 @@ type Events struct {
 
 // Turn is one agent turn.
 type Turn struct {
-	Name    string        `json:"name"`    // "start", a Named name, or "2", "3"...
-	N       int           `json:"n"`       // the turn's number, from 1
-	Kind    string        `json:"kind"`    // "start", "say", "hint", "ask"
-	Message string        `json:"message"` // the message the agent was sent
-	Reply   string        `json:"reply"`   // the agent's final text in the turn
-	Start   time.Duration `json:"start"`   // since Record.Started
-	End     time.Duration `json:"end"`     // since Record.Started
+	Name    string        `json:"name" sax:"name"` // "start", a Named name, or "2", "3"...
+	N       int           `json:"n"`               // the turn's number, from 1
+	Kind    string        `json:"kind"`            // "start", "say", "hint", "ask"
+	Message string        `json:"message"`         // the message the agent was sent
+	Reply   string        `json:"reply"`           // the agent's final text in the turn
+	Start   time.Duration `json:"start"`           // since Record.Started
+	End     time.Duration `json:"end"`             // since Record.Started
 	// AskedFor lists credentials the turn asked for, by the fixed rule (see sax.Reply.AskedFor).
 	AskedFor []string `json:"asked_for,omitempty"`
 	// Usage is the turn's model tokens, as its harness reported them; nil when it reported none
@@ -297,7 +297,7 @@ func (u Usage) Add(v Usage) Usage {
 // Event fields every event has.
 type Event struct {
 	Source string        `json:"source" sax:"name"` // "harness", "shell", "mcp:<server>", "grade"
-	Turn   string        `json:"turn"`              // the turn's name
+	Turn   string        `json:"turn" sax:"name"`   // the turn's name
 	At     time.Duration `json:"at"`                // since Record.Started
 }
 

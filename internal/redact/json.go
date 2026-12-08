@@ -11,7 +11,7 @@ func (r *Redactor) JSON(b []byte) []byte {
 	if r == nil {
 		return b
 	}
-	return JSONStrings(b, r.String)
+	return JSONStrings(b, r.String, r.Structural().String)
 }
 
 // JSONStrings redacts the JSON b (a tool call's arguments or result) with f, string by string, so
@@ -21,7 +21,12 @@ func (r *Redactor) JSON(b []byte) []byte {
 // the JSON string f makes of it. b comes back as it was when f changes nothing; bytes that aren't
 // valid JSON (or hold more than one value) are f applied to them as text. A value spelled with
 // JSON escapes (\u0073k-…) is decoded first, so it's found too.
-func JSONStrings(b []byte, f func(string) string) []byte {
+//
+// key, when set, redacts an object's keys instead of f (Structural: a learned value doesn't rename
+// a key). A rule written to match across quotes ("token":"…") can't match string by string: when
+// f would still change the result as a whole, f is applied to the whole as text instead, so its
+// match never stays, even if the JSON breaks.
+func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []byte {
 	if len(b) == 0 {
 		return b
 	}
@@ -82,7 +87,11 @@ func JSONStrings(b []byte, f func(string) string) []byte {
 			}
 			out.WriteByte(byte(v))
 		case string:
-			rv := f(v)
+			kf := f
+			if len(key) > 0 && key[0] != nil && len(stack) > 0 && stack[len(stack)-1].object && stack[len(stack)-1].n%2 == 1 {
+				kf = key[0] // n was counted already: an odd n is a key
+			}
+			rv := kf(v)
 			changed = changed || rv != v
 			str(rv)
 		case json.Number:
@@ -97,8 +106,16 @@ func JSONStrings(b []byte, f func(string) string) []byte {
 			scalar("null")
 		}
 	}
-	if !changed {
-		return b
+	res := b
+	if changed {
+		res = out.Bytes()
 	}
-	return out.Bytes()
+	chk := f // with key set, learned values are left out of the check: the keys keep them
+	if len(key) > 0 && key[0] != nil {
+		chk = key[0]
+	}
+	if chk(string(res)) != string(res) {
+		return []byte(f(string(res)))
+	}
+	return res
 }

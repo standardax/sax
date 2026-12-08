@@ -150,6 +150,12 @@ func (r *Record) lblNameQ(s string) string {
 	return strconv.Quote(clipLine(keys.String(vals.Structural().String(s)), bundleFieldMax))
 }
 
+// nameText is a name redacted as lblName redacts it, neither cut nor escaped.
+func (r *Record) nameText(s string) string {
+	vals, keys := r.redactors()
+	return keys.String(vals.Structural().String(s))
+}
+
 // lblURL is lbl for a URL: its scheme, host and path keep the secrets the agent obtained
 // (redact.Redactor.URL).
 func (r *Record) lblURL(s string) string {

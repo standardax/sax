@@ -54,6 +54,7 @@ func TestTrivialValuesNotLearned(t *testing.T) {
 		{"password", "password", false}, {"secret", "Password123", false}, {"bearer", "access_token", false},
 		{"password", "12345678", false}, {"password", "zyxwvuts", false}, {"password", "aaaaaaaa", false},
 		{"password", "my-example-pass", false}, {"api_key", "your_api_key_here", false}, {"password", "pw_XXXXXXXX", false},
+		{"password", `","amount":`, false}, {"password", "a{b}c[d],e", false},
 		{"password", "npg_Q7rT2mXk9LpZ", true}, {"bearer", "1|aB3dE5gH7jK9", true}, {"key", "aaaaaaaaaaaa", true},
 		{"bearer", strings.Repeat("eyJ0eXAiOiJKV1QifQ", 10) + "xxxxx", true},
 	} {

@@ -46,7 +46,10 @@ type Tracker struct {
 	// string where they're JSON (redact.JSONStrings), so a rule that can match past a quote never
 	// breaks them: a plain bytes redactor, never one that is JSON-aware itself.
 	Redact func([]byte) []byte
-	Now    func() time.Time // default time.Now
+	// RedactKey, if set, is applied to the JSON objects' keys instead (without the secrets the
+	// agent obtained, so one can't rename a key).
+	RedactKey func([]byte) []byte
+	Now       func() time.Time // default time.Now
 
 	mu      sync.Mutex
 	pending map[string]pendingCall
@@ -72,11 +75,15 @@ func (t *Tracker) emit(at time.Time, c rec.ToolCall) {
 	c.Server = t.Server
 	if t.Redact != nil {
 		f := func(s string) string { return string(t.Redact([]byte(s))) }
+		var kf func(string) string
+		if t.RedactKey != nil {
+			kf = func(s string) string { return string(t.RedactKey([]byte(s))) }
+		}
 		if c.Args != nil {
-			c.Args = redact.JSONStrings(c.Args, f)
+			c.Args = redact.JSONStrings(c.Args, f, kf)
 		}
 		if c.Result != nil {
-			c.Result = redact.JSONStrings(c.Result, f)
+			c.Result = redact.JSONStrings(c.Result, f, kf)
 		}
 	}
 	if t.Emit != nil {
@@ -317,8 +324,8 @@ func ReadLines(b []byte) []Line {
 
 // ParseLines reads a tool-call record's calls (end lines left out), with an error, naming a line
 // by its number and never its content, when the record may be missing calls: a line that isn't a
-// whole Line (a call naming its server, or an end line, never both or neither), a line too long to
-// read, an end line counting lost lines, or a line after the end. A record that is final (no
+// whole Line (a call naming its server, or an end line, never both or neither), an end line
+// counting lost lines, or a line after the end. A record that is final (no
 // session writes to it any more) also fails on a last line with no newline, and with requireEnd (a
 // local server's session record) on having no end line; one that isn't may be mid-write, so its
 // unfinished last line is skipped. The calls it could read are returned with the error.

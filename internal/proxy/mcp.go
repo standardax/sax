@@ -227,7 +227,8 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 	if s.trackers == nil {
 		s.trackers = map[string]*mcp.Tracker{}
 	}
-	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall}
+	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall,
+		RedactKey: func(b []byte) []byte { return p.sec.redactor().Structural().Bytes(b) }}
 	s.trackers[server] = t
 	return t
 }

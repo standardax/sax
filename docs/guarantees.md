@@ -57,7 +57,7 @@ index, a line a section.
 2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
    over 64 MiB in the snapshots aren't redacted; the browser's screenshot; secrets the agent obtained in unlisted
    shapes; real values in forms `redact` doesn't know; a run killed with SIGKILL leaves unredacted files; a value
-   the agent sends as a bearer token is redacted from header values, query values and body text (never from a URL's
+   the agent sends as a bearer token is redacted from header values, query values, body text, commands and transcripts (never from a URL's
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; a candidate file's secret inside an archive; a run folder given
@@ -312,16 +312,22 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`,
   `TestPatternsAndURIPasswords`, `TestOutOfScopeFieldsNotLearned`). A value no one keeps secret isn't learned: a
   field's name, one character repeated, a run (`12345678`), a well-known example password (`password`, `changeme`),
-  or a short one that says it's an example (`example`, `placeholder`, `your_`) (`TestTrivialValuesNotLearned`).
+  a short one that says it's an example (`example`, `placeholder`, `your_`), or one holding JSON's punctuation (a
+  quote, a backslash, a brace, a bracket, a comma, an angle bracket), which could otherwise stand for a piece of a
+  body's structure (`TestTrivialValuesNotLearned`).
 - The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
   can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
-  files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's or a file's name, so sending a
+  files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, nor
+  a JSON key in a tool call's arguments, so sending a
   path as a bearer token doesn't hide a later request to it from a check
   (`TestObtainedValueNeverRewritesAURL`, `TestLearnedValueNeverRewritesAURL`, `TestLearnedValueKeepsURLAndToolName`,
   `TestBundleKeepsLearnedValueInURLAndName`). A tool call's arguments and result are redacted string by string, so a
   key pattern never breaks their JSON or takes the other arguments with it (`TestToolCallArgsStayJSONUnderAGreedyPattern`,
-  `TestRecordToolArgsStayJSON`, `TestJSONStrings`). What it can still hide this way: the same value as a header
-  value, a query value or text in a body, where a real secret must be redacted.
+  `TestRecordToolArgsStayJSON`, `TestJSONStrings`); a key pattern written across quotes (`"token":"…"`) still takes
+  its match, the whole redacted as text. What it can still hide this way: the same value as a header value, a query
+  value, text in a body or in a command line or transcript, where a real secret must be redacted, and a file edited
+  only by swapping one such value for another drops out of the judge's diff. In return, a secret the agent obtained
+  that stands in a URL's scheme, host or path (a webhook URL's token) stays there in what the run keeps.
 - A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
   (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
   (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`
