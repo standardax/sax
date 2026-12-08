@@ -41,7 +41,7 @@ func TestLearnedValueNeverRenamesAFileKey(t *testing.T) {
 	if len(back.Requests) != 1 {
 		t.Fatalf("record read back with %d requests", len(back.Requests))
 	}
-	if back.Vars["requests"] != "r" {
+	if nested, _ := back.Vars["nested"].(map[string]any); back.Vars["requests"] != "r" || nested["requests"] == nil {
 		t.Errorf("a variable's name was renamed: %v", back.Vars)
 	}
 	if h := back.Requests[0].Header; len(h) != 2 || h["x-hidden-name"] == nil || h["requests"] == nil {
@@ -49,15 +49,18 @@ func TestLearnedValueNeverRenamesAFileKey(t *testing.T) {
 	}
 }
 
-// Two names a key pattern redacts alike never become one silently: the save fails.
-func TestMapKeysThatCollideFailTheSave(t *testing.T) {
+// Two names a key pattern redacts alike are both kept, the later numbered: no header is lost.
+func TestMapKeysThatCollideAreKept(t *testing.T) {
 	r := secretRun(t)
 	r.store.keys = CompileKeyPatterns([]string{`sk-\S+`})
 	recd := &rec.Record{Requests: []rec.Request{{Method: "GET", URL: "https://api.vendor.test/",
 		Header: map[string][]string{"x-sk-a": {"1"}, "x-sk-b": {"2"}}}}}
 	var back *rec.Record
-	if err := WriteRedactedJSON(r.redactor(), filepath.Join(r.runDir, "record.json"), recd, &back); err == nil {
-		t.Errorf("saved with a header lost: %+v", back.Requests[0].Header)
+	if err := WriteRedactedJSON(r.redactor(), filepath.Join(r.runDir, "record.json"), recd, &back); err != nil {
+		t.Fatal(err)
+	}
+	if h := back.Requests[0].Header; len(h) != 2 || h["x-[redacted obtained/key]"][0] != "1" || h["x-[redacted obtained/key]#2"][0] != "2" {
+		t.Errorf("headers: %v", h)
 	}
 }
 

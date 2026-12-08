@@ -63,6 +63,9 @@ func TestURLUserinfoMatchKeepsHost(t *testing.T) {
 		if got, want := red.URL("https://sk-x@target.test/admin/delete"), "https://"+Redacted+"target.test/admin/delete"; got != want {
 			t.Errorf("learned=%v: URL = %q, want %q", learned, got, want)
 		}
+		if got, want := red.URL("https://sk-a@target.test/admin/delete/sk-b"), "https://"+Redacted+"target.test/admin/delete/"+Redacted; got != want {
+			t.Errorf("learned=%v: URL = %q, want %q", learned, got, want)
+		}
 	}
 }
 

@@ -94,8 +94,8 @@ func (r *Redactor) replace(s string) string {
 // URL redacts a URL as String does, except that a learned value (Secret.Learned) never rewrites
 // its scheme, host or path; its userinfo, query and fragment get every value. The configured values
 // and the rules then apply to the whole URL, as String's would, so a key pattern or a configured
-// value that is a whole URL (a webhook's) still matches it; but a rule whose match starts in the
-// userinfo never takes the host and path with it (they're redacted piece by piece then). A
+// value that is a whole URL (a webhook's) still matches it; the rules see the userinfo on its
+// own, so a match that starts there never takes the host and path. A
 // userinfo whose redaction would reach into the scheme becomes Redacted whole. For a field that
 // holds a URL and nothing else (a request's), where text scanning could stop early.
 func (r *Redactor) URL(s string) string {
@@ -131,14 +131,19 @@ func (r *Redactor) URL(s string) string {
 		return Redacted + "@"
 	}
 	sv, rv, tv := fixedVals.String(scheme), fixedVals.String(rest), vals.String(tail)
-	whole := base.String(sv + user(vals) + rv + tv)
-	if userinfo == "" || rv == "" || strings.Contains(whole, rv) {
-		return whole
+	assembled := sv + user(vals) + rv + tv
+	if cv := fixedVals.String(assembled); cv != assembled {
+		// A configured value that spans the pieces (a whole URL's): redacted with all of it.
+		return base.String(cv)
 	}
-	// The host and path went with the userinfo: whole-URL rules (they take it without the
-	// userinfo too) stand; a match that starts in the userinfo stays in it.
-	if without := base.String(sv + rv + tv); !strings.Contains(without, rv) {
-		return whole
+	if userinfo == "" {
+		return base.String(assembled)
 	}
-	return base.String(sv) + user(r) + base.String(rv) + r.String(tail)
+	// The rules run on the URL without its userinfo, which gets its own pass: a match that starts
+	// in the userinfo never takes the host and path.
+	res := base.String(sv + rv + tv)
+	if !strings.HasPrefix(res, sv) {
+		return res // a rule took the URL from its scheme on, userinfo and all
+	}
+	return sv + user(r) + res[len(sv):]
 }

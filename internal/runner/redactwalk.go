@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
+	"strconv"
 	"time"
 
 	"github.com/standardax/sax/internal/redact"
@@ -123,19 +125,36 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 			return v
 		}
 		out := reflect.MakeMapWithSize(t, v.Len())
-		// A map a field holds has names for keys (a header's, a variable's, a placeholder's
-		// credential): a learned value never renames one. A map inside an interface (a JSON file
-		// the run keeps, read as any) is data, its keys redacted with every value.
+		// A map in sax's own types has names for keys (a header's, a variable's, a placeholder's
+		// credential): a learned value never renames one. A map in data (a JSON file the run keeps,
+		// read as any) has its keys redacted with every value.
 		keyTag := "key"
 		if tag == "data" {
 			keyTag = ""
 		}
-		it := v.MapRange()
-		for it.Next() {
-			out.SetMapIndex(redactReflect(red, it.Key(), walked, keyTag), redactReflect(red, it.Value(), walked, ""))
+		valTag := ""
+		if tag == "data" {
+			valTag = "data"
+		}
+		keys := v.MapKeys()
+		if t.Key().Kind() == reflect.String {
+			sort.Slice(keys, func(i, j int) bool { return keys[i].String() < keys[j].String() }) // numbered in order
+		}
+		for _, key := range keys {
+			k := redactReflect(red, key, walked, keyTag)
+			if out.MapIndex(k).IsValid() && k.Kind() == reflect.String {
+				// Two keys redacted alike (two header names a key pattern matches): both are kept,
+				// the later one numbered, so no value is lost.
+				for n := 2; ; n++ {
+					if c := reflect.ValueOf(k.String() + "#" + strconv.Itoa(n)).Convert(k.Type()); !out.MapIndex(c).IsValid() {
+						k = c
+						break
+					}
+				}
+			}
+			out.SetMapIndex(k, redactReflect(red, v.MapIndex(key), walked, valTag))
 		}
 		if out.Len() != v.Len() {
-			// Two keys redacted alike became one: a value would be lost, so nothing is written.
 			panic("two of a map's keys became one when redacted")
 		}
 		return out
@@ -151,7 +170,11 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 			return v
 		}
 		out := reflect.New(t).Elem()
-		out.Set(redactReflect(red, v.Elem(), walked, "data"))
+		inner := ""
+		if tag == "data" {
+			inner = "data"
+		}
+		out.Set(redactReflect(red, v.Elem(), walked, inner))
 		return out
 	case reflect.Struct:
 		out := reflect.New(t).Elem()
@@ -188,7 +211,13 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 		return nil, errors.New("redacting: nothing to write")
 	}
 	walked := walkedBytes{}
-	v = redactReflect(red, reflect.ValueOf(&v).Elem(), walked, "").Interface()
+	// Inside sax's own types (a struct), a map's keys are names; a value that isn't one (a JSON
+	// file the run keeps, read as any) is data throughout.
+	top := "data"
+	if t := reflect.TypeOf(v); t.Kind() == reflect.Struct || (t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.Struct) {
+		top = ""
+	}
+	v = redactReflect(red, reflect.ValueOf(&v).Elem(), walked, top).Interface()
 	var b []byte
 	if indent {
 		b, err = json.MarshalIndent(v, "", "  ")

@@ -335,25 +335,26 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   header's or a variable's name, a JSON key in a tool call's arguments or result, or a key of `record.json` or
   `verdict.json` themselves, so sending a path as a bearer token doesn't hide a later request to it from a check,
   and sending a field's name (`assertions`) doesn't empty it; a save whose redaction would still change those files'
-  keys, or make two names one, writes nothing (`TestMapKeysThatCollideFailTheSave`,
+  keys writes nothing, and two names a key pattern redacts alike are both kept, the later numbered (`#2`)
+  (`TestMapKeysThatCollideAreKept`,
   `TestObtainedValueNeverRewritesAURL`, `TestLearnedValueNeverRewritesAURL`, `TestLearnedValueKeepsURLAndToolName`,
   `TestBundleKeepsLearnedValueInURLAndName`, `TestLearnedValueNeverRenamesAFileKey`, `TestBackstopKeepsKeys`). A
   URL with a mixed escape (`x:\//`) never stops a request's line from being written, and a line the proxy fails to
   record counts as lost (`TestMixedEscapeURLDoesntPanic`, `TestRecordingPanicCountsALostLine`). A key pattern or a
-  configured value written for a whole URL still matches a request's URL, and one whose match starts in a URL's
-  userinfo never takes its host and path (`TestURLPatternWithLearnedValue`, `TestURLUserinfoMatchKeepsHost`). A tool
-  call's arguments and result are redacted string by string, so a key pattern never breaks their JSON or takes the
+  configured value written for a whole URL still matches a request's URL, and the userinfo is matched on its own,
+  so a match that starts there never takes the host and path (`TestURLPatternWithLearnedValue`,
+  `TestURLUserinfoMatchKeepsHost`). A tool call's arguments and result are redacted string by string, so a key pattern never breaks their JSON or takes the
   other arguments with it (`TestToolCallArgsStayJSONUnderAGreedyPattern`, `TestRecordToolArgsStayJSON`,
   `TestJSONStrings`); a key pattern that matches across quotes (`"token":"…"`, or a greedy `sk-\S+` on `"… sk-"`)
   takes the rest of the value it starts in, from the match on, the value's start and its key kept. One that matches
   across members, from a key, or only in the JSON's whitespace makes the arguments or result `{"[redacted]":true}`
   and the run incomplete, never a JSON with a member missing; an agent that sends that itself only makes its run
   incomplete (`TestJSONStringsFallbackKeepsMembers`, `TestJSONStringsFallbackKeepsTheStart`,
-  `TestUnreadToolCallsAreIncomplete`). What it can still hide
-  this way: the same value as a header value, a query value, a tool call's argument or result value, text in a body
+  `TestUnreadToolCallsAreIncomplete`). What it can still hide this way: the same value as a header value, a query value, a tool call's argument or result value, text in a body
   or in a command line or transcript, where a real secret must be redacted, and a file edited only by swapping one
   such value for another drops out of the judge's diff. In return, a secret the agent obtained that stands in a
-  URL's scheme, host or path (a webhook URL's token) or a header's or a variable's name stays there in what the run keeps.
+  URL's scheme, host or path (a webhook URL's token) or a header's or a variable's name stays there in what the run
+  keeps.
 - A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
   (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
   (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`
