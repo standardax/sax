@@ -295,14 +295,14 @@ func TestScrubBase64Fallback(t *testing.T) {
 // One scrub replaces the bytes under each form with the marker padded to their length modulo 3,
 // so the base64 after the last form is the original's from the next 4-character group on, for
 // values shorter and longer than the marker, a form of each at every offset, two forms the cover
-// merges, and a form at the body's end, whatever the body's length modulo 3.
+// merges, two a byte apart, and a form at the body's end, whatever the body's length modulo 3.
 func TestScrubBase64KeepsAlignment(t *testing.T) {
 	cases := map[string]int{}
 	for _, value := range []string{"orchidp1", "orchidpass", "orchidpass77", "orchidpass7777"} {
 		red := redact.New([]redact.Set{{{Value: value}}}, redact.Options{})
 		// A near-copy: the first letter capitalized, so only forms inside a longer base64 match.
 		near := strings.ToUpper(value[:1]) + value[1:]
-		for _, layout := range []string{"one", "merged", "end"} {
+		for _, layout := range []string{"one", "merged", "close", "end"} {
 			for pad := range 6 {
 				var body string
 				switch layout {
@@ -310,6 +310,8 @@ func TestScrubBase64KeepsAlignment(t *testing.T) {
 					body = strings.Repeat("p", pad) + "say " + near + " here; " + strings.Repeat("tail text ", 8)
 				case "merged":
 					body = strings.Repeat("p", pad) + near + near + " " + strings.Repeat("tail text ", 8)
+				case "close":
+					body = strings.Repeat("p", pad) + near + "," + near + " " + strings.Repeat("tail text ", 8)
 				case "end":
 					body = strings.Repeat("tail text ", 8) + strings.Repeat("p", pad) + near
 				}
@@ -338,7 +340,7 @@ func TestScrubBase64KeepsAlignment(t *testing.T) {
 			}
 		}
 	}
-	for _, layout := range []string{"one", "merged", "end"} {
+	for _, layout := range []string{"one", "merged", "close", "end"} {
 		if cases[layout] < 4 {
 			t.Errorf("%s: only %d bodies whose base64 holds a form", layout, cases[layout])
 		}

@@ -297,8 +297,9 @@ const RegistryBodyMax = 16 << 10
 // registryBody reports whether the response's body is left out of the record: from a package
 // registry's host (DefaultRegistries, and Config.Replay's Registries), over RegistryBodyMax as
 // sent (sent) or decoded (decoded), not a page (HTML or Markdown: a package's page an agent reads
-// as docs), and not the harness's, a remote MCP server's, or a request in a credential's scope,
-// token URL or keyless scope (a registry that is the product under test). The registries' large
+// as docs), and not the harness's, a remote MCP server's, or on a host the world names (a
+// credential's scope or token URL, keyed or keyless, a guard or a charge: a registry that is the
+// product under test, whose answers a case may judge). The registries' large
 // answers are package documents and archives a package manager fetches on a cold start, which
 // would otherwise fill the record (megabytes each, up to max_body); nothing judges on them. The
 // body is still read for the secrets it holds (learnObtained).
@@ -306,7 +307,7 @@ func (p *Proxy) registryBody(e *entry, sent int64, decoded int) bool {
 	if e.harness || e.mc != nil || e.inScope || (sent <= RegistryBodyMax && decoded <= RegistryBodyMax) {
 		return false
 	}
-	if !p.registryHost(e.host) || p.keylessScope(e.scheme, e.host, e.u.Path, e.q) {
+	if !p.registryHost(e.host) || p.worldHost(e.host) {
 		return false
 	}
 	if mt, _, err := mime.ParseMediaType(http.Header(e.respHeader).Get("Content-Type")); err == nil {
@@ -326,6 +327,33 @@ func (p *Proxy) registryHost(host string) bool {
 	}
 	for _, r := range regs {
 		if pattern.HostMatch(r, host) {
+			return true
+		}
+	}
+	return false
+}
+
+// worldHost reports whether the world names host: a credential's scope or token URL (keyed or
+// keyless, any path), a guard's or a charge's pattern.
+func (p *Proxy) worldHost(host string) bool {
+	if p.credHost(host) {
+		return true
+	}
+	var specs []pattern.Spec
+	for _, k := range p.cfg.Keyless {
+		specs = append(specs, k.Scope...)
+		if k.TokenURL != nil {
+			specs = append(specs, *k.TokenURL)
+		}
+	}
+	for _, g := range p.cfg.Guards {
+		specs = append(specs, g.To...)
+	}
+	for _, c := range p.cfg.Charges {
+		specs = append(specs, c.To)
+	}
+	for _, s := range specs {
+		if pattern.HostMatch(s.Host, host) {
 			return true
 		}
 	}

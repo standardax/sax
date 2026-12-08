@@ -373,8 +373,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestHarnessHostsLeaveGuardedHosts`, `TestRecording`,
   `TestHarnessPassThrough`, `TestMCPToolCallsInTheRecord`, `TestBrowserSource`, `TestCompressedRequestBodyRecorded`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
-  Markdown) and isn't in a credential's, token URL's or keyless scope is recorded with a note and its size in place of
-  its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
+  Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
+  charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
   agent gets it whole, and the secrets in it are still learned (`TestRegistryBodiesLeftOut`).
   A line the proxy can't write is never lost silently: `record-error.json` (`proxy.RecordErrorFile`) says how many
   and why (counting the lines of requests already in flight then, which may still reach their server), as does
