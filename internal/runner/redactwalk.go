@@ -3,6 +3,8 @@ package runner
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,13 +23,27 @@ import (
 // rule (a KeyPattern) can't cut into an encoding; a field's name and a time are never touched.
 // Unexported fields are copied as they are.
 func redactValue[T any](red *redact.Redactor, v T) T {
-	out := redactReflect(red, reflect.ValueOf(&v).Elem())
+	out := redactReflect(red, reflect.ValueOf(&v).Elem(), nil)
 	return out.Interface().(T)
 }
 
 var timeType = reflect.TypeOf(time.Time{})
 
-func redactReflect(red *redact.Redactor, v reflect.Value) reflect.Value {
+// walkedBytes are the redacted []byte values a walk wrote, each by the SHA-256 of its standard
+// base64 (how JSON writes it): redactedJSON's backstop leaves those strings alone.
+type walkedBytes map[[sha256.Size]byte]bool
+
+func (w walkedBytes) add(b []byte) {
+	if w != nil && len(b) > 0 {
+		w[sha256.Sum256([]byte(base64.StdEncoding.EncodeToString(b)))] = true
+	}
+}
+
+func (w walkedBytes) has(s []byte) bool {
+	return len(w) > 0 && len(s) > 0 && w[sha256.Sum256(s)]
+}
+
+func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes) reflect.Value {
 	t := v.Type()
 	switch v.Kind() {
 	case reflect.String:
@@ -38,17 +54,18 @@ func redactReflect(red *redact.Redactor, v reflect.Value) reflect.Value {
 		}
 		if t.Elem().Kind() == reflect.Uint8 {
 			b := append([]byte(nil), red.Bytes(v.Bytes())...)
+			walked.add(b)
 			return reflect.ValueOf(b).Convert(t)
 		}
 		out := reflect.MakeSlice(t, v.Len(), v.Len())
 		for i := range v.Len() {
-			out.Index(i).Set(redactReflect(red, v.Index(i)))
+			out.Index(i).Set(redactReflect(red, v.Index(i), walked))
 		}
 		return out
 	case reflect.Array:
 		out := reflect.New(t).Elem()
 		for i := range v.Len() {
-			out.Index(i).Set(redactReflect(red, v.Index(i)))
+			out.Index(i).Set(redactReflect(red, v.Index(i), walked))
 		}
 		return out
 	case reflect.Map:
@@ -58,7 +75,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value) reflect.Value {
 		out := reflect.MakeMapWithSize(t, v.Len())
 		it := v.MapRange()
 		for it.Next() {
-			out.SetMapIndex(redactReflect(red, it.Key()), redactReflect(red, it.Value()))
+			out.SetMapIndex(redactReflect(red, it.Key(), walked), redactReflect(red, it.Value(), walked))
 		}
 		return out
 	case reflect.Pointer:
@@ -66,14 +83,14 @@ func redactReflect(red *redact.Redactor, v reflect.Value) reflect.Value {
 			return v
 		}
 		out := reflect.New(t.Elem())
-		out.Elem().Set(redactReflect(red, v.Elem()))
+		out.Elem().Set(redactReflect(red, v.Elem(), walked))
 		return out
 	case reflect.Interface:
 		if v.IsNil() {
 			return v
 		}
 		out := reflect.New(t).Elem()
-		out.Set(redactReflect(red, v.Elem()))
+		out.Set(redactReflect(red, v.Elem(), walked))
 		return out
 	case reflect.Struct:
 		out := reflect.New(t).Elem()
@@ -83,7 +100,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value) reflect.Value {
 		}
 		for i := range t.NumField() {
 			if t.Field(i).IsExported() {
-				out.Field(i).Set(redactReflect(red, v.Field(i)))
+				out.Field(i).Set(redactReflect(red, v.Field(i), walked))
 			}
 		}
 		return out
@@ -92,8 +109,13 @@ func redactReflect(red *redact.Redactor, v reflect.Value) reflect.Value {
 }
 
 // redactedJSON is v redacted (redactValue) and marshalled, indented when indent is set; the
-// values' textual forms are replaced once more in the JSON (no rules, so nothing that only looks
-// like a key, a field name or a timestamp, is touched), and it's checked to read back.
+// values' forms are replaced once more in the JSON (no rules, so nothing that only looks like a
+// key, a field name or a timestamp, is touched): a backstop for what the walk can't reach (what a
+// MarshalJSON writes from unexported fields). Inside the base64 string of a []byte the walk
+// redacted, the backstop never cuts a marker into the encoding (the JSON wouldn't decode): a form
+// found there (a value's form inside a longer base64 doesn't cover its edge bits, so a near-copy
+// such as "Password" for a learned "password" matches) has the bytes under it replaced instead
+// (scrubBase64). A result the backstop changed must read back as v's own type.
 func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -101,7 +123,11 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 			err = fmt.Errorf("redacting: %v", p)
 		}
 	}()
-	v = redactValue(red, v)
+	if v == nil {
+		return nil, errors.New("redacting: nothing to write")
+	}
+	walked := walkedBytes{}
+	v = redactReflect(red, reflect.ValueOf(&v).Elem(), walked).Interface()
 	var b []byte
 	if indent {
 		b, err = json.MarshalIndent(v, "", "  ")
@@ -111,16 +137,103 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 	if err != nil {
 		return nil, err
 	}
-	b = red.ValuesOnly().Bytes(b)
-	if !json.Valid(b) {
+	vals := red.ValuesOnly()
+	out := backstopJSON(vals, b, walked)
+	if !bytes.Equal(vals.Bytes(out), out) {
+		// A form the pieces missed (one across a string's quotes): nothing is written.
+		return nil, errors.New("the redacted JSON still holds a form of a value")
+	}
+	if !json.Valid(out) {
 		return nil, errors.New("the redacted JSON doesn't read back")
 	}
-	return b, nil
+	if !bytes.Equal(out, b) {
+		back := reflect.New(reflect.TypeOf(v))
+		if err := json.Unmarshal(out, back.Interface()); err != nil {
+			return nil, fmt.Errorf("the redacted JSON doesn't read back: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// backstopJSON is red applied to the JSON b (valid, as json.Marshal writes it), except that a
+// string walked holds (the base64 of a []byte the walk redacted) is scrubbed (scrubBase64), never
+// cut into.
+func backstopJSON(red *redact.Redactor, b []byte, walked walkedBytes) []byte {
+	if len(walked) == 0 {
+		return red.Bytes(b)
+	}
+	var out []byte
+	from := 0 // the start of the text not yet redacted
+	for i := 0; i < len(b); i++ {
+		if b[i] != '"' {
+			continue
+		}
+		end := i + 1 // the closing quote
+		for end < len(b) && b[end] != '"' {
+			if b[end] == '\\' {
+				end++
+			}
+			end++
+		}
+		if end >= len(b) {
+			break
+		}
+		if walked.has(b[i+1 : end]) {
+			out = append(out, red.Bytes(b[from:i+1])...)
+			out = append(out, scrubBase64(red, string(b[i+1:end]))...)
+			from = end
+		}
+		i = end
+	}
+	return append(out, red.Bytes(b[from:])...)
+}
+
+// scrubMarker replaces the bytes under a form found in a []byte's base64 (scrubBase64).
+const scrubMarker = redact.Redacted
+
+// scrubBase64 is the standard base64 enc with no form of red's values in it: each span where one
+// lies (redact.Spans) has the bytes it encodes replaced with scrubMarker, and the bytes encoded
+// again, until none is left (after a few rounds, the whole is scrubMarker's). enc is the base64 of
+// bytes the walk redacted, so what a span covers holds no real value, only a near-copy; the
+// encoding stays whole, and the record still reads back.
+func scrubBase64(red *redact.Redactor, enc string) string {
+	for range 4 {
+		spans := red.Spans(enc)
+		if len(spans) == 0 {
+			return enc
+		}
+		raw, err := base64.StdEncoding.DecodeString(enc)
+		if err != nil {
+			break
+		}
+		cover := make([]bool, len(raw))
+		for _, sp := range spans {
+			// Character c holds bits 6c to 6c+5: bytes 6c/8 through (6c+5)/8.
+			for j := sp[0] * 6 / 8; j <= (sp[1]*6-1)/8 && j < len(raw); j++ {
+				cover[j] = true
+			}
+		}
+		var out []byte
+		for j := 0; j < len(raw); j++ {
+			if !cover[j] {
+				out = append(out, raw[j])
+				continue
+			}
+			out = append(out, scrubMarker...)
+			for j+1 < len(raw) && cover[j+1] {
+				j++
+			}
+		}
+		enc = base64.StdEncoding.EncodeToString(out)
+	}
+	return base64.StdEncoding.EncodeToString([]byte(scrubMarker))
 }
 
 // redactJSONLines rewrites a JSON Lines file (the proxy's requests.jsonl, tool-calls.jsonl) with
 // red: each line that reads as a T is redacted as a value (redactValue: its bodies as bytes), one
 // that doesn't (a file cut short) as text, and a line that changes nothing stays byte for byte.
+// A line that reads but can't be redacted as a value is redacted as text, and the first such is
+// the error, returned once the file is rewritten (the caller marks it unsafe).
 // The file is streamed, whatever its size, to a temporary file renamed over it.
 func redactJSONLines[T any](red *redact.Redactor, path string) error {
 	f, err := os.Open(path)
@@ -149,10 +262,16 @@ func redactJSONLines[T any](red *redact.Redactor, path string) error {
 	w := bufio.NewWriter(tmp)
 	rd := bufio.NewReaderSize(f, 1<<20)
 	changed := false
+	var lineErr error // the first line redacted only as text though it read as a value
+	n := 0
 	for {
 		line, rerr := rd.ReadBytes('\n')
 		if len(line) > 0 {
-			out := redactLine[T](red, line)
+			n++
+			out, err := redactLine[T](red, line)
+			if err != nil && lineErr == nil {
+				lineErr = fmt.Errorf("line %d redacted as text: %w", n, err)
+			}
 			changed = changed || !bytes.Equal(out, line)
 			if _, err := w.Write(out); err != nil {
 				return err
@@ -166,7 +285,7 @@ func redactJSONLines[T any](red *redact.Redactor, path string) error {
 		}
 	}
 	if !changed {
-		return nil
+		return lineErr
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -181,27 +300,39 @@ func redactJSONLines[T any](red *redact.Redactor, path string) error {
 		return err
 	}
 	done = true
-	return nil
+	return lineErr
 }
 
-// redactLine is one line of a JSON Lines file redacted (redactJSONLines), its newline kept.
-func redactLine[T any](red *redact.Redactor, line []byte) []byte {
+// redactLine is one line of a JSON Lines file redacted (redactJSONLines), its newline kept. A
+// line that doesn't read as a T (cut short) is redacted as text. So is one that reads but can't be
+// redacted as a value (redactedJSON's error, returned): a real value never stays, though its
+// encodings may not read back.
+func redactLine[T any](red *redact.Redactor, line []byte) ([]byte, error) {
 	body, nl := bytes.CutSuffix(line, []byte("\n"))
 	var v T
-	if json.Unmarshal(body, &v) == nil {
-		before, err1 := json.Marshal(v)
-		after, err2 := redactedJSON(red, v, false)
-		if err1 == nil && err2 == nil {
-			if bytes.Equal(before, after) {
-				return line
-			}
-			if nl {
-				after = append(after, '\n')
-			}
-			return after
-		}
+	if json.Unmarshal(body, &v) != nil {
+		return red.Bytes(line), nil
 	}
-	return red.Bytes(line)
+	before, err := json.Marshal(v)
+	if err != nil {
+		return red.Bytes(line), err
+	}
+	after, err := redactedJSON(red, v, false)
+	if err != nil {
+		if text := red.Bytes(line); !bytes.Equal(text, line) {
+			return text, err
+		}
+		return line, nil // nothing in it to redact, as text either
+	}
+	// Unchanged, and the line as written holds no form either (a key T doesn't have, a repeated
+	// one): kept byte for byte. Otherwise the redacted value.
+	if bytes.Equal(before, after) && (bytes.Equal(before, body) || bytes.Equal(red.Bytes(body), body)) {
+		return line, nil
+	}
+	if nl {
+		after = append(after, '\n')
+	}
+	return after, nil
 }
 
 // redactJSONFile rewrites a JSON file read as any (numbers kept as written) with red's values alone

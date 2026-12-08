@@ -452,6 +452,26 @@ func (r *Redactor) Bytes(b []byte) []byte {
 	return []byte(r.String(string(b)))
 }
 
+// Spans are where in s the values' forms String would replace lie, as [start, end) byte offsets,
+// left to right, none overlapping (at each offset the longest form there). Rules (patterns, key
+// shapes, URI passwords) and Basic credentials aren't searched.
+func (r *Redactor) Spans(s string) [][2]int {
+	if r == nil {
+		return nil
+	}
+	var out [][2]int
+	for i := 0; i < len(s); i++ {
+		for _, f := range r.first[s[i]] {
+			if strings.HasPrefix(s[i:], string(f)) && r.to[string(f)] != string(f) {
+				out = append(out, [2]int{i, i + len(f)})
+				i += len(f) - 1
+				break
+			}
+		}
+	}
+	return out
+}
+
 // Forms are every form of every value the Redactor replaces, longest first: what to search for.
 func (r *Redactor) Forms() []string {
 	if r == nil {

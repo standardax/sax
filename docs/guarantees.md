@@ -279,7 +279,11 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   done, with every value the run knows by then (a token the agent printed in one turn and sent in a later one), and
   an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
-  in, so a key pattern never corrupts one, a field's name or a time (`TestKeyPatternNeverCorruptsRecordBodies`).
+  in, so a key pattern never corrupts one, a field's name or a time (`TestKeyPatternNeverCorruptsRecordBodies`), nor
+  does a value's near-copy in it whose base64 matches one of the value's forms (a form inside a longer base64
+  doesn't cover the value's edge bits): the bytes under such a match are replaced with `[redacted]` and encoded
+  again, so the file holds no form and still reads back (`TestRecordBodyNearMatchStillSaves`, `TestRecordBodyHoldingAFormInItsBase64`,
+  `TestBackstopStillRedactsUnwalkedBase64`).
 - A Signing value or a passed token (`TestSigningRedactedOnly`, `TestPassTokens`).
 - An MCP OAuth credential's tokens and client secret in the run's own files: the first and every one the proxy
   refreshed in the run (in the proxy's record and logs, transcripts, `record.json`, `verdict.json` and the
