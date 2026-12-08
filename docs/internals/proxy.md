@@ -391,7 +391,7 @@ behind them may make, and match when any reading does (`reads` in `reads.go`; `b
   endpoint is checked for tool calls when any of its methods is POST or it has a body; one that has a body the proxy
   can't read is refused where the server has tool guards. Union rather than refusal: Google's older clients tunnel
   PATCH through `POST` + `X-HTTP-Method-Override`, and the union blocks what a server honoring an override runs while
-  still blocking the POST under a POST guard.
+  still blocking the POST under a POST guard. Check's `Requests().Method` stays literal: it grades the record as sent.
 - Paths: exact (`pattern.MatchOn`) and loose (`pattern.MatchLoose`, `PathMatchLoose`): literal segments in any case
   (Unicode simple folding, `query.FoldKey`; Express, ASP.NET, IIS), each request segment's trailing ASCII whitespace
   and dots dropped (IIS), and the request's last segment read twice (`MatchLooseAs`): as it is, and with its format
