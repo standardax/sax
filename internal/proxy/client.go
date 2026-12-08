@@ -51,6 +51,7 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		path = "/"
 	}
 	var settle settleFunc
+	streamed := false // the body goes on past what the meter read
 	defer func() {
 		if settle != nil {
 			settle(nil, false) // returned before it was sent: nothing charged, its reservation and turn given back
@@ -59,7 +60,7 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.Meter != nil {
 		var refused *http.Response
 		var err error
-		if settle, refused, err = t.meter(req, scheme, host, path); err != nil {
+		if settle, streamed, refused, err = t.meter(req, scheme, host, path); err != nil {
 			closeBody(req)
 			return nil, redactedError{msg: sec.redact(err.Error())}
 		} else if refused != nil {
@@ -121,7 +122,7 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Whether the vendor had the whole request: one it had and never answered is charged (settleFunc).
 	var sent atomic.Bool
 	if settle != nil {
-		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&sent, false)))
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&sent, streamed)))
 	}
 	resp, err := base.RoundTrip(out)
 	if err != nil {
@@ -148,11 +149,13 @@ func closeBody(req *http.Request) {
 }
 
 // meter prices req against the meter's charges before it's swapped and sent (its body read and
-// put back): how to settle it, or the proxy's 402 when it's refused at the cap.
-func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (settleFunc, *http.Response, error) {
+// put back): how to settle it, whether the body streams on past what it read (wroteTrace counts
+// such a request sent once its headers are written), or the proxy's 402 when it's refused at the
+// cap.
+func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (settleFunc, bool, *http.Response, error) {
 	head, rest, err := readHead(req.Body, swapLimit)
 	if err != nil {
-		return nil, nil, err
+		return nil, false, nil, err
 	}
 	if req.Body != nil && req.Body != http.NoBody {
 		body := io.Reader(bytes.NewReader(head))
@@ -177,10 +180,10 @@ func (t *SwapTransport) meter(req *http.Request, scheme, host, path string) (set
 	}
 	settle, ok := t.Meter.s.charge(gr)
 	if ok {
-		return settle, nil, nil
+		return settle, rest != nil, nil, nil
 	}
 	b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "spending_limit_reached", "message": spendMessage}})
-	return nil, &http.Response{StatusCode: http.StatusPaymentRequired, Status: "402 Payment Required", Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+	return nil, false, &http.Response{StatusCode: http.StatusPaymentRequired, Status: "402 Payment Required", Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header:        http.Header{"Content-Type": {"application/json"}, "Content-Length": {strconv.Itoa(len(b))}},
 		Body:          io.NopCloser(bytes.NewReader(b)),
 		ContentLength: int64(len(b)), Request: req}, nil

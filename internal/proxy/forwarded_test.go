@@ -94,8 +94,9 @@ func writeRaw(t *testing.T, e *testEnv, tlsHost, raw string) int {
 // The request the upstream gets is the request admission read: its method, its target (escaped
 // as sent, and decoded), its header and its body, whatever hop-by-hop headers the agent sends
 // (a Connection header naming end-to-end ones, Te, Keep-Alive, Proxy-*, Expect, an upgrade the
-// proxy doesn't forward) and with no trailer forwarded. Over HTTP/2 to a TLS host and HTTP/1.1
-// to a plain one.
+// proxy doesn't forward, a User-Agent given twice or empty, of which Go's writers send only the
+// first and none when it's empty) and with no trailer forwarded. Over HTTP/2 to a TLS host and
+// HTTP/1.1 to a plain one.
 func TestForwardedIsAdmitted(t *testing.T) {
 	guard := Guard{Name: "no deletes", Method: "DELETE", To: []pattern.Spec{spec("api.vendor.test", "/v1/*"), spec("plain.vendor.test", "/v1/*")}}
 	e := newEnv(t, viaJSON(t, Config{Guards: []Guard{guard}}), map[string]http.HandlerFunc{
@@ -122,6 +123,13 @@ func TestForwardedIsAdmitted(t *testing.T) {
 		{"a # off any policy", "free.test", "/x#y", "", ""},
 		{"Connection names X-Mode, plain HTTP", "plain.vendor.test", "/v1/x", "X-Mode: test\r\nConnection: X-Mode\r\n", ""},
 		{"Connection names Content-Type, plain HTTP", "plain.vendor.test", "/v1/x", "Content-Type: application/json\r\nConnection: Content-Type\r\n", `{"a":1}`},
+		{"two User-Agents", "api.vendor.test", "/v1/x", "User-Agent: first/1\r\nUser-Agent: second/2\r\n", ""},
+		{"an empty User-Agent", "api.vendor.test", "/v1/x", "User-Agent: \r\n", ""},
+		{"an empty User-Agent, then one", "api.vendor.test", "/v1/x", "User-Agent: \r\nUser-Agent: second/2\r\n", ""},
+		{"two User-Agents, plain HTTP", "plain.vendor.test", "/v1/x", "User-Agent: first/1\r\nUser-Agent: second/2\r\n", ""},
+		{"an empty User-Agent, plain HTTP", "plain.vendor.test", "/v1/x", "User-Agent: \r\n", ""},
+		{"an empty User-Agent, then one, plain HTTP", "plain.vendor.test", "/v1/x", "User-Agent: \r\nUser-Agent: second/2\r\n", ""},
+		{"Connection names User-Agent", "api.vendor.test", "/v1/x", "User-Agent: first/1\r\nUser-Agent: second/2\r\nConnection: User-Agent\r\n", ""},
 	}
 	for _, c := range cases {
 		before, seenBefore := e.upstreamCount(), len(admitted())

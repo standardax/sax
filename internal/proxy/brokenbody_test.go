@@ -1,6 +1,9 @@
 package proxy
 
 import (
+	"bytes"
+	"compress/zlib"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -31,5 +34,28 @@ func TestKnownLengthReadErrorStillRedacted(t *testing.T) {
 	}
 	if rerr == nil && len(got) == 400000 {
 		t.Errorf("a broken body read as whole")
+	}
+}
+
+// An encoded body whose source breaks off after its encoding's end (a deflate stream complete, the
+// declared length not) reaches the agent with the source's error, not a clean end, on every read.
+func TestDecodedEndKeepsTheSourceError(t *testing.T) {
+	e := newEnv(t, Config{}, map[string]http.HandlerFunc{})
+	var buf bytes.Buffer
+	zw := zlib.NewWriter(&buf)
+	io.WriteString(zw, "hello")
+	zw.Close()
+	broke := errors.New("the connection broke")
+	resp := &http.Response{Header: http.Header{"Content-Encoding": {"deflate"}},
+		Body: io.NopCloser(io.MultiReader(bytes.NewReader(buf.Bytes()), &errReader{err: broke}))}
+	if err := e.p.streamShielded(resp, "deflate", nil, false, func(s string) error { return errors.New(s) }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(resp.Body)
+	if string(got) != "hello" || !errors.Is(err, broke) {
+		t.Errorf("read %q, %v; want hello and the source's error", got, err)
+	}
+	if _, err := resp.Body.Read(make([]byte, 8)); !errors.Is(err, broke) {
+		t.Errorf("a read after the error: %v", err)
 	}
 }

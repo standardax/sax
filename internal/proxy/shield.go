@@ -252,14 +252,17 @@ func (p *Proxy) streamShielded(resp *http.Response, enc string, failErr error, h
 	// resp.Trailer is read at the end: a transport may only allocate it then (unannounced
 	// trailers), after this returns.
 	resp.Body = &shieldBody{Reader: redact.LiveReader(body, p.sec.agentRedactor), c: closer,
-		eof: func() {
+		eof: func() error {
+			var err error
 			if encoded {
 				// A decoder can end before the body it reads does (deflate's end), and the
 				// trailers arrive only at the body's own end: read to it first, however far, so
-				// none can arrive after they're checked.
-				io.Copy(io.Discard, orig)
+				// none can arrive after they're checked. A source that fails on the way ends the
+				// body with its error, not a clean end.
+				_, err = io.Copy(io.Discard, orig)
 			}
 			p.dropUnsafeTrailers(resp.Trailer, harness)
+			return err
 		}}
 	return nil
 }
@@ -446,16 +449,23 @@ func (h *headRecorder) Read(p []byte) (int, error) {
 // original, and at the end of the body the trailers (which arrive with it) are redacted too.
 type shieldBody struct {
 	io.Reader
-	c    io.Closer
-	eof  func()
-	once bool
+	c      io.Closer
+	eof    func() error // at the decoded end: an error there ends the body in place of io.EOF
+	once   bool
+	endErr error
 }
 
 func (b *shieldBody) Read(p []byte) (int, error) {
+	if b.endErr != nil {
+		return 0, b.endErr
+	}
 	n, err := b.Reader.Read(p)
 	if err == io.EOF && !b.once {
 		b.once = true
-		b.eof()
+		if e := b.eof(); e != nil && e != io.EOF {
+			b.endErr = e
+			return n, e
+		}
 	}
 	return n, err
 }

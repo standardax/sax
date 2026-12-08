@@ -320,7 +320,8 @@ trailing dot (`api.acmeprint.example.` is `api.acmeprint.example`), the path cle
 `/a`). The path isn't cleaned or canonicalized before it's forwarded (a placeholder in it is never swapped: no
 placement names the path). The headers change only so: `Host` is the target's; before anything reads them (`prepare`'s
 `hopByHop`), every header a `Connection` value names, `Expect`, the hop-by-hop headers (`Proxy-Authorization`,
-`Proxy-Connection` among them) and an `Upgrade` to anything but a WebSocket are dropped, so admission, the guards, the
+`Proxy-Connection` among them) and an `Upgrade` to anything but a WebSocket are dropped, and a `User-Agent` keeps its
+first value only (none when that's empty: Go's writers send no more), so admission, the guards, the
 swaps and the record read the header the upstream gets (`TestForwardedIsAdmitted`), and the agent's trailers aren't
 forwarded (`TestRequestTrailersDropped`); on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
@@ -505,15 +506,20 @@ anything else becomes `utf-8` (`utf8Charset`). A token field (any name `tokenFie
 value is an array, an object, a number or a bool fails closed, at a token URL and in a likely grant's response
 (`nonStringToken`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
 response is read too (`substituteErrorTokens`): one naming a token (a token field with a non-empty value, or a
-non-string one) is substituted as a success is, or fails closed; an OAuth error (`error`, `error_description`) passes
-byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
+non-string one) is substituted as a success is, or fails closed, and one that starts as a JSON object or array the
+proxy can't read whole (cut short) but whose text names a token (`unreadableNamingToken`) fails closed; an OAuth error
+(`error`, `error_description`) passes byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is
 decoded again (every JSON string at any depth, every form key and value, the form read as `query.LenientForm` reads it: pairs at `&` and `;`, each valid escape decoded beside a bad one): a real token still readable there fails
 closed, and so does a response giving a token field twice, or a JSON one repeating any key at any depth (a client may
 read either value, and a parent given twice hides a token; with `pass_tokens` too, which would list only one), or
 two keys of one object a case-insensitive client takes for one token field or `token_type`, or a response with
-several Content-Types (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`). Every response read
+several Content-Types (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`). Every JSON reading
+of a token response (`jsonDoc`, `query.ObjectKeys`, `tokensReadable`) decodes numbers as `json.Number`, so a number too
+large for a float64 (`1e400`) is read past, not taken for an unreadable document. `severalTypes` fails closed on a
+token field holding what could be a token (`heldToken`) under OAuth's names in any spelling, or any token name beside
+a `token_type`, as `sniffTokens` does for one type. Every response read
 for tokens (a token URL's, `sniffTokens`' in every mode, `severalTypes`') is checked for ambiguity right after it's
 read, before any decision to pass it as it came (unshaped, a lone short `access_token`, no token found), since the
 decoded readings keep one of two values: `ambiguousTokens` fails closed when a JSON document (one that starts as an
@@ -600,7 +606,8 @@ value still holding a real value is mended by decoding its percent-escapes of un
 again, and if it still holds one, or a header's name holds one under any case (`nameHoldsValue`: net/http
 canonicalizes names), the response is the one generic 502, from any host but the harness's own (which keeps
 the textual replacement). A streamed body's trailers come after the headers went out: at its end (the raw body read
-to its own end first, since a deflate decoder can stop before it), one that can't be mended is dropped and logged
+to its own end first, since a deflate decoder can stop before it; a failure there ends the body with its error in
+place of a clean end), one that can't be mended is dropped and logged
 without its value (`TestEscapedHeaderEchoesNeverReachTheAgent`, `TestEscapedTrailersNeverReachTheAgent`,
 `TestEscapedTrailersThroughTheProxy`).
 (`TestEchoedSecretsNeverReachTheAgent`, `TestEchoSplitAcrossChunks`, `TestEchoInGzip`, `TestUndecodableResponses`,

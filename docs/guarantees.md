@@ -138,7 +138,11 @@ index, a line a section.
   OAuth's own names in any spelling (`TestNonStringTokenFieldsFailClosed`); and an error response naming a token, or
   one a client could read two ways (two `Content-Type`s included), is substituted or fails closed, while an OAuth
   error otherwise passes as it came: `TestTokenRewriteProbes`, `TestTokenResponseProbesThroughTheProxy`,
-  `TestErrorTokenResponsesFailClosedWhenAmbiguous`), at any
+  `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
+  and an error response that starts as JSON the proxy can't read whole (cut short) and names a token fails closed:
+  `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`; a response with several
+  `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
+  `TestSeveralTypesHeldTokenFailsClosed`), at any
   depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
   however the response is typed or shaped (a form typed as JSON, a `token_type` or `tokenType` above or beside any
   token field) (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`,
@@ -161,7 +165,8 @@ index, a line a section.
   chunks: the proxy replaces it with the placeholder or substitute before the agent gets the response, also when the
   body breaks off partway (a body of known length that fails is redacted as it streams, and the start of a value
   held back when a stream fails is dropped, never passed on: `TestKnownLengthReadErrorStillRedacted`,
-  `TestStreamDropsHeldTailOnReadError`). The shield
+  `TestStreamDropsHeldTailOnReadError`; an encoded body whose source fails after its encoding ends ends with that
+  error, not a clean end: `TestDecodedEndKeepsTheSourceError`). The shield
   matches a value's own forms (raw, escaped, its own four base64 encodings, inside `Basic <base64>`), not the value
   inside a longer base64 text at other offsets, which the record still redacts (below): rewriting legitimate response
   data mid-run distorts what a run measures, and a vendor echoing a secret base64-encoded at an odd offset is rare.
@@ -807,7 +812,7 @@ not that it's measured.
   body, apart from the placeholders swapped and the header changes the proxy makes for its own reading (docs/internals/proxy.md,
   "Canonical paths and hosts"). A header a `Connection` value names, the hop-by-hop headers and `Expect` are dropped
   before anything reads the request, so a guard never reads a header the server doesn't get, and the record keeps the
-  header the server got; the agent's trailers aren't forwarded (`TestForwardedIsAdmitted`,
+  header the server got; a `User-Agent` keeps only its first value, and goes when that's empty, as Go sends it; the agent's trailers aren't forwarded (`TestForwardedIsAdmitted`,
   `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
@@ -898,7 +903,8 @@ not that it's measured.
   waiting, the connection broke) is charged at its price, or, priced from the response, leaves the spend unknown,
   which closes the cap (a body streamed past 32 MiB counts once its headers are written); one that failed before it
   was written isn't, though one written to a connection the vendor had just closed may be, the safe side for a cap
-  (`TestAbandonedChargedRequestIsCharged`, `TestMeterChargesAnAbandonedRequest`). A per-item or per-body charge on the
+  (`TestAbandonedChargedRequestIsCharged`, `TestMeterChargesAnAbandonedRequest`; `Grader.Client`'s streamed upload
+  too: `TestMeterChargesAnAbandonedStreamedUpload`). A per-item or per-body charge on the
   body itself (`@root`) reads no count from an ordinary query; a query key a server merging the query into the body
   could read as another element (a number, `_json`) leaves it uncountable (`TestRootPricedChargeWithAQuery`). `Grader.Client`'s charges and the proxy's share the one cap, never one
   each (`TestSharedVendorCap`, `TestSharedVendorCapRace`, `TestGraderClientSharesTheCap`), through the proxy's host

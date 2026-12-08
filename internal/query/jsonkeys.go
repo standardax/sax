@@ -8,7 +8,8 @@ import (
 
 // ObjectKeys walks the JSON document b and calls f with the keys of each object in it, at any
 // depth (0 for the document itself), in the order they're written and repeats included, as each
-// object closes. It returns false when b isn't exactly one JSON value or f returns false.
+// object closes. It returns false when b isn't exactly one JSON value or f returns false. A number
+// too large for a float64 (1e400) is a value like any other.
 //
 // Parsers disagree on objects that repeat a key (Go and JavaScript keep the last, others the
 // first or refuse) and on keys that differ only in case (Go's decoder folds case into a struct's
@@ -16,6 +17,7 @@ import (
 // refuse such objects: Unstructured for a body, internal/mcp for a JSON-RPC message.
 func ObjectKeys(b []byte, f func(depth int, keys []string) bool) bool {
 	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
 	type frame struct {
 		obj  bool
 		keys []string

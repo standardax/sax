@@ -466,8 +466,10 @@ var hopRequestHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive",
 // protocol but a WebSocket (h2c, a custom one would leave a raw stream the proxy can't read, record
 // or guard). Te: trailers and a WebSocket upgrade (a Connection token "upgrade", and "websocket"
 // among the Upgrade values) are put back as ReverseProxy puts an upgrade back, the WebSocket's as
-// "websocket" alone. Running it
-// again, as ReverseProxy does, changes nothing.
+// "websocket" alone. A User-Agent keeps only its first value, and goes when that's empty: Go's
+// HTTP/1.1 writer and HTTP/2 transport send only the first and none when it's empty (ReverseProxy
+// sets an absent one to "", which sends none). Running it again, as ReverseProxy does, changes
+// nothing.
 func hopByHop(h http.Header) {
 	trailers := listHasToken(h["Te"], "trailers")
 	ws := listHasToken(h["Connection"], "upgrade") && isWebSocket(h)
@@ -482,6 +484,13 @@ func hopByHop(h http.Header) {
 		h.Del(name)
 	}
 	h.Del("Expect")
+	if vs, ok := h["User-Agent"]; ok {
+		if len(vs) == 0 || vs[0] == "" {
+			h.Del("User-Agent")
+		} else if len(vs) > 1 {
+			h["User-Agent"] = vs[:1]
+		}
+	}
 	if trailers {
 		h.Set("Te", "trailers")
 	}
