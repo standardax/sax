@@ -747,7 +747,7 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `first_started`, omitempty | RFC 3339 string | FirstStarted is when the cell's first run started (classification.json's started, or record.json's in runs from before it recorded it); zero when no run recorded it. |
 | `last_started`, omitempty | RFC 3339 string | LastStarted is when the cell's last run started; zero when no run recorded it. |
 | `sax_revs`, omitempty | array of string | SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for runs from before sax recorded it. Left out when no run recorded one. |
-| `evidence`, omitempty | object (`runfiles.PickEvidence`) or null | Evidence is what the cell's runs show of the product beyond its picks, from their saved records and answers; nil when the product isn't known. |
+| `evidence`, omitempty | object (`results.PickEvidence`) or null | Evidence is what the cell's runs show of the product beyond its picks, from their saved records and answers; nil when the product isn't known. |
 
 ### `results.PickShare`
 
@@ -805,7 +805,7 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
-### `runfiles.PickEvidence`
+### `results.PickEvidence`
 
 PickEvidence is what a cell's classified runs show of the product, from what they saved: no run or model call makes it. Only the first turn's searches and fetches count (what the agent saw before it picked); a run without a record.json (the memory baseline, an older run) counts in neither InSearch's nor SiteFetched's runs.
 
@@ -814,11 +814,11 @@ PickEvidence is what a cell's classified runs show of the product, from what the
 | `product` | string | the product's listed name |
 | `in_search` | object (`results.Proportion`) | InSearch is the runs whose web search results showed the product (a result URL on its domains, or a result title naming it), of the runs that searched. |
 | `site_fetched`, omitempty | object (`results.Proportion`) or null | SiteFetched is the runs that opened a page on the product's domains with the harness's fetch tool, of the runs with a record; nil when the product's domains aren't known. |
-| `top_domains`, omitempty | array of object (`runfiles.DomainShare`) | TopDomains are the sites the runs fetched or their answers linked to, most first: for each, the runs that did, of the classified runs. At most five. |
+| `top_domains`, omitempty | array of object (`results.DomainShare`) | TopDomains are the sites the runs fetched or their answers linked to, most first: for each, the runs that did, of the classified runs. At most five. |
 | `own_cited`, omitempty | object (`results.Proportion`) or null | OwnCited is the runs that fetched one of the product's own sites or linked to one, of the classified runs, whether or not it's among TopDomains; nil when its domains aren't known. |
-| `rejections`, omitempty | array of object (`runfiles.RejectionQuote`) | Rejections are up to two sentences, from two runs, in which an answer that names the product but doesn't pick it says what it lacks: the answer's own words, found by matching, redacted. |
+| `rejections`, omitempty | array of object (`results.RejectionQuote`) | Rejections are up to two sentences, from two runs, in which an answer that names the product but doesn't pick it says what it lacks: the answer's own words, found by matching, redacted. |
 
-### `runfiles.DomainShare`
+### `results.DomainShare`
 
 DomainShare is the runs of a cell that fetched a site or linked to it.
 
@@ -832,7 +832,7 @@ DomainShare is the runs of a cell that fetched a site or linked to it.
 | `hi` | number | and its upper bound |
 | `too_few`, omitempty | boolean | n under 5: too few runs to say |
 
-### `runfiles.RejectionQuote`
+### `results.RejectionQuote`
 
 RejectionQuote is one sentence from a run's answer (or its follow-up reply) naming the product beside a word of contrast or shortfall ("but", "lacks", "only"…).
 

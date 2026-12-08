@@ -125,5 +125,6 @@ Keep each pull request to one change. Commit messages follow [Conventional Commi
 (`fix(proxy): …`, `feat: …`, `docs: …`). In the description, explain why the change is needed, what changed, how it's
 tested, any change to the public API (`go doc -all .`) or `Main`'s flags, and whether it touches security-sensitive
 paths (the proxy, credentials, redaction, or sandbox egress). CI also checks that the public API is the one recorded
-(`testdata/cli-golden/api.txt`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
+(`testdata/cli-golden/api.txt`), and the whole API package `results` reaches, internal types' fields and tags included
+(`results/testdata/surface.golden`, `TestSurface`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
 -update` rewrites it once a change is intended).
