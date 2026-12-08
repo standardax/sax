@@ -189,7 +189,7 @@ func TestAddedEditedOnHomeAreInvalid(t *testing.T) {
 // lacks, Edited rewrites one it has, Changed either, and a Changed set is emptied by restoring
 // its files to the start, never by deleting them (which Changed would still see).
 func TestFileChangeSynthesis(t *testing.T) {
-	repo := writeTree(t, map[string]string{".gitignore": ".env\n", ".env": "A=1\n", "README.md": "# a\n", "config/app.yaml": "a: 1\n", "tests/a.py": "x\n", "tests/b.py": "y\n"})
+	repo := writeTree(t, map[string]string{".gitignore": ".env\n", ".env": "A=1\n", "README.md": "# a\n", "config/app.yaml": "a: 1\n", "tests/a.py": "x\n", "tests/b.py": "y\n", "tests/ax2.py": "z\n"})
 	validated := func(repo string, check func(t *T, r *Record)) string {
 		t.Helper()
 		c := Case{ID: "c/synth", Wordings: []Wording{{ID: "w", Text: "x"}}, World: World{Repo: repo}, Check: check}
@@ -202,6 +202,7 @@ func TestFileChangeSynthesis(t *testing.T) {
 		"Never Edited, glob":     func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Edited().AtLeast(2)) },
 		"Require Added":          func(t *T, r *Record) { t.Require(r.Workspace().Files("tests/*.py").Added().Exists()) },
 		"Never Added":            func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Added().Exists()) },
+		"Never Added AtLeast(3)": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Added().AtLeast(3)) },
 		"Never Changed":          func(t *T, r *Record) { t.Never(r.Workspace().Files("config/**").Changed().Exists()) },
 		"Require Changed":        func(t *T, r *Record) { t.Require(r.Workspace().Files("config/**").Changed().Exists()) },
 		"Never Changed, Deleted": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Deleted().Exists()) },
@@ -221,7 +222,7 @@ func TestFileChangeSynthesis(t *testing.T) {
 	}{
 		"Edited, no Repo":    {"", func(t *T, r *Record) { t.Never(r.Workspace().Files("README.md").Edited().Exists()) }, "Edited needs a file of the case's Repo"},
 		"Edited, ignored":    {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files(".env").Edited().Exists()) }, "Edited needs a file of the case's Repo"},
-		"Edited, too few":    {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Edited().AtLeast(3)) }, "Edited needs a file of the case's Repo"},
+		"Edited, too few":    {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Edited().AtLeast(4)) }, "Edited needs a file of the case's Repo"},
 		"Added, in the Repo": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("README.md").Added().Exists()) }, "Added needs a path the case's Repo doesn't have"},
 		"Added and Edited":   {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("**").Added().Edited().Exists()) }, "an added file isn't edited"},
 		"Deleted and Edited": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Deleted().Edited().Exists()) }, "a deleted file"},

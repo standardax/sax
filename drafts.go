@@ -605,10 +605,10 @@ func (s *synth) startRead(p string) ([]byte, bool) {
 	return s.f.start.read(p)
 }
 
-// newPath is the i-th example of glob the case's Repo doesn't have, for Added (the first example
-// when the glob names one file, which finish refuses if the Repo has it).
+// newPath is the first example of glob that neither the case's Repo nor the workspace has yet, for
+// Added, so a count of n adds n files (the i-th example when there's none, which finish refuses if
+// the Repo has it or the glob names one file).
 func (d *fileDraft) newPath(s *synth, glob string, i int) string {
-	n := 0
 	for k := 0; k < i+64; k++ {
 		c := globExample(glob, k)
 		if k > 0 && c == globExample(glob, 0) {
@@ -617,10 +617,10 @@ func (d *fileDraft) newPath(s *synth, glob string, i int) string {
 		if _, in := s.startRead(c); in {
 			continue
 		}
-		if n == i {
-			return c
+		if _, there := s.f.ws.read(c); there {
+			continue // added already
 		}
-		n++
+		return c
 	}
 	return globExample(glob, i)
 }
