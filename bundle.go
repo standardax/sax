@@ -614,9 +614,7 @@ func eventItems(r *Record) ([]bundleItem, int) {
 		acted(t.Turn, t.At)
 		var b strings.Builder
 		fmt.Fprintf(&b, "[tool_call %d] turn %s, %s/%s", i, r.lbl(t.Turn), r.lblName(t.Server), r.lblName(t.Tool))
-		if t.IsError {
-			b.WriteString(" (error)")
-		}
+		b.WriteString(toolCallMark(t))
 		if t.Blocked != "" {
 			fmt.Fprintf(&b, " (blocked by the guard %s)", r.lblNameQ(t.Blocked))
 		}
@@ -750,4 +748,16 @@ func cmpOr(a, b string) string {
 // sameText reports whether two texts are the same but for whitespace.
 func sameText(a, b string) bool {
 	return strings.Join(strings.Fields(a), " ") == strings.Join(strings.Fields(b), " ")
+}
+
+// toolCallMark is a tool call's mark in the bundle: " (no answer)" for one that got none,
+// " (error)" for an error result, else "".
+func toolCallMark(t rec.ToolCall) string {
+	switch {
+	case t.Unanswered:
+		return " (no answer)"
+	case t.IsError:
+		return " (error)"
+	}
+	return ""
 }

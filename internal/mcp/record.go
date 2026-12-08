@@ -166,8 +166,8 @@ func (t *Tracker) Sent(msgs []Message) { t.SentIn(Scope{}, msgs) }
 
 // SentIn notes the client's messages that went to the server in scope s: its requests wait for
 // their responses; a tools/call sent as a notification (no id), which gets none, is recorded at
-// once, as is every tools/call of a payload that uses its id twice (their answers can't be told
-// apart).
+// once as unanswered, as is every tools/call of a payload that uses its id twice (their answers
+// can't be told apart), one past MaxHeld and one sent after Close.
 func (t *Tracker) SentIn(s Scope, msgs []Message) {
 	at := t.now()
 	uses := map[string]int{}
@@ -181,7 +181,10 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 	defer func() {
 		t.mu.Unlock()
 		for _, p := range late {
-			t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
+			// No answer to it will be read (a notification, an id used twice, past MaxHeld, after
+			// Close): recorded as unanswered, never as a success, so a client can't turn a call
+			// into an OK one by sending it unpairable.
+			t.emit(p.t, unansweredCall(p.tool, p.args))
 		}
 	}()
 	for _, m := range msgs {
@@ -342,8 +345,19 @@ func (t *Tracker) Refused(msgs []Message, kind string) {
 // RefusedResult is the recorded result of a tools/call sax refused.
 const RefusedResult = "request refused"
 
-// Close emits the calls still waiting, once each and in the order they were sent, with no result:
-// the server never answered them.
+// NoResponseResult is the recorded result of a tools/call whose request ended without a JSON-RPC
+// answer (Close): it's recorded as an error, Unanswered.
+const NoResponseResult = "no response: the request ended without a JSON-RPC answer"
+
+// unansweredCall is the record of a tools/call no JSON-RPC answer ended: an error, Unanswered,
+// with NoResponseResult.
+func unansweredCall(tool string, args json.RawMessage) rec.ToolCall {
+	res, _ := json.Marshal(map[string]string{"text": NoResponseResult})
+	return rec.ToolCall{Tool: tool, Args: args, Result: res, IsError: true, Unanswered: true}
+}
+
+// Close emits the calls still waiting, once each and in the order they were sent, as errors,
+// Unanswered, with NoResponseResult: no answer to them was read.
 func (t *Tracker) Close() {
 	t.mu.Lock()
 	var left []*pendingCall
@@ -358,7 +372,7 @@ func (t *Tracker) Close() {
 	t.mu.Unlock()
 	sort.Slice(left, func(i, j int) bool { return left[i].seq < left[j].seq })
 	for _, p := range left {
-		t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
+		t.emit(p.t, unansweredCall(p.tool, p.args))
 	}
 }
 

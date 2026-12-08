@@ -61,6 +61,7 @@ index, a line a section.
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
+   answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
@@ -496,8 +497,16 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   incomplete instead; a client that closes at once ends its session as closed, never as one `mcp-host` couldn't start
   (`TestSessionRecordSaysHowItEnded`, `TestTapStartFailedOnlyWhenItCouldntStart`, `TestLocalServerThatNeverStarted`,
   `TestRecordFailuresFailTheRun`, `TestFailuresShowCodeReasons`).
+- A tool call whose request ended without a JSON-RPC answer (a local server that exited first; a remote one whose
+  connection dropped, that answered an HTTP error with no JSON-RPC, or that the client gave up waiting on) is recorded
+  as an error, `unanswered`, with the result "no response: the request ended without a JSON-RPC answer", so
+  `ToolCalls().OK()` never counts it and `Errors()` and `Unanswered()` do (`TestTapUnansweredCallIsError`,
+  `TestUnansweredRemoteCallsAreErrors`, `TestTrackerCloseMarksUnanswered`, `TestUnansweredToolCalls`). So is a call
+  whose answer can't be paired (a `tools/call` sent as a notification, one in a payload using its id twice, one past
+  `mcp.MaxHeld`), so a client can't make a call count as OK by sending it unpairable
+  (`TestTrackerUnpairableCallsAreUnanswered`).
 - A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
-  its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or none. The
+  its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or as unanswered errors. The
   proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
   against `record-error.json`), or one with fewer calls than collect read makes the run incomplete. A call sent after
   collect (Grade's own) is noted, never put in the record (`TestRemoteCallsPendingAtCollect`, `TestRemoteMCPRecordEnds`,
@@ -617,8 +626,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
 its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
 sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
-leave both calls unanswered, and an answer to a request the proxy didn't read (a body it can't parse, on a server
-with no tool guards) can complete a held call with the same id (pinned by `TestStreamAnswersPairedBySessionAndID`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
+leave both calls recorded as unanswered errors, and an answer to a request the proxy didn't read (a body it can't
+parse, on a server with no tool guards) can complete a held call with the same id (pinned by
+`TestStreamAnswersPairedBySessionAndID`). A call that was answered, but whose answer the recorder couldn't read (an
+encoding the proxy didn't ask for, a body or event past its cap, a content type other than JSON or an event stream, a
+stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
+is recorded as an unanswered error. A record written before sax recorded unanswered calls has them with no result and
+`is_error` false, and is read as it is: judged again, `OK()` counts them; Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
 MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
 a server still starting keeps the run from failing as "didn't start" (a check on the call's result still fails); and
 an agent that opens enough sessions to exhaust the sidecar's processes, before any session served, makes a start

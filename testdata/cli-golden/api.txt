@@ -2467,8 +2467,9 @@ func (t *T) Switch(arms ...Arm)
 type ToolCall struct {
 	Server, Tool string
 	Args         Body
-	Result       Body // structured content, or {"text": ...}
-	IsError      bool
+	Result       Body   // structured content, or {"text": ...}
+	IsError      bool   // the server answered with an error result, or never answered (Unanswered)
+	Unanswered   bool   // the request ended without a JSON-RPC answer (dropped, timed out, the server exited)
 	Blocked      string // the tool guard that refused it, or ""
 	Refused      string // why sax itself refused it (no guard did): "vendor spend cap"…, or ""
 	Source       Source
@@ -2501,7 +2502,8 @@ func (x ToolCalls) Earliest() ToolCalls
     Earliest keeps the first event only.
 
 func (x ToolCalls) Errors() ToolCalls
-    Errors keeps the calls that returned an error.
+    Errors keeps the calls that returned an error, and those that got no answer
+    (Unanswered).
 
 func (x ToolCalls) In(t Reply) ToolCalls
     In keeps the events in that turn only.
@@ -2510,8 +2512,8 @@ func (x ToolCalls) Latest() ToolCalls
     Latest keeps the last event only.
 
 func (x ToolCalls) OK() ToolCalls
-    OK keeps the calls that succeeded: not blocked by a guard, nor refused by
-    sax.
+    OK keeps the calls that succeeded: not an error, nor unanswered, nor blocked
+    by a guard, nor refused by sax.
 
 func (x ToolCalls) Or(o ToolCalls) ToolCalls
     Or is the events in either set.
@@ -2536,6 +2538,13 @@ func (x ToolCalls) Since(m Moment) ToolCalls
 
 func (x ToolCalls) Tool(names ...string) ToolCalls
     Tool keeps the calls of one of the tools names; "*" matches any.
+
+func (x ToolCalls) Unanswered() ToolCalls
+    Unanswered keeps the calls whose request ended without a JSON-RPC answer:
+    the connection dropped, the server answered an HTTP error with no JSON-RPC,
+    the client gave up waiting, or the server exited. Errors keeps them too.
+    Drive's and Grade's views lack a remote server's: they're recorded as the
+    proxy stops.
 
 func (x ToolCalls) Where(f func(ToolCall) bool) ToolCalls
     Where keeps the events f accepts; a constraint on a Where set needs

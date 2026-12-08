@@ -282,10 +282,12 @@ type toolDraft struct {
 	server  string
 	tool    string
 	isError bool
-	args    any
-	result  any
-	blocked string
-	refused string
+	// unanswered: Unanswered wants a call that got no answer (an error too).
+	unanswered bool
+	args       any
+	result     any
+	blocked    string
+	refused    string
 }
 
 func newToolDraft() eventDraft { return &toolDraft{draftMeta: newDraftMeta()} }
@@ -306,7 +308,15 @@ func (d *toolDraft) finish(s *synth, _ int) (*FakeEvent, bool) {
 	if d.result != nil {
 		result = mustJSON(d.result)
 	}
+	if d.unanswered && (d.blocked != "" || d.refused != "") {
+		// A call a guard or sax stopped never reached the server: no record has it unanswered.
+		return nil, s.fail("a tool call that got no answer can't also be blocked or refused")
+	}
 	e := s.f.ToolCall(or(d.server, "ax"), or(d.tool, "ax_tool"), args, result)
+	if d.unanswered {
+		e.unanswered() // its result is the no-response text: a WithResult must match that
+
+	}
 	if d.isError {
 		s.f.r.ToolCalls[e.i].IsError = true
 	}

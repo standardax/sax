@@ -124,7 +124,8 @@ ToolCall is one MCP tool call.
 | `tool` | string | the tool's name |
 | `args`, omitempty | JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`) | the tool's arguments |
 | `result`, omitempty | JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`) | structured content, or {"text": ...} |
-| `is_error` | boolean | the server answered with an error result |
+| `is_error` | boolean | the server answered with an error result, or never answered (Unanswered) |
+| `unanswered`, omitempty | boolean | the request ended without a JSON-RPC answer (dropped, an HTTP error, timed out, the server exited); IsError too |
 | `blocked`, omitempty | string | the tool guard that refused it |
 | `refused`, omitempty | string | why sax itself refused it, not a guard: a Refused* kind |
 
