@@ -128,7 +128,7 @@ func credentialText(c Credential, given bool) string {
 		b.WriteString(". The agent gets placeholders, never the real secret; the proxy swaps them on the way out")
 	}
 	if c.Live {
-		b.WriteString("; LIVE: real money or real data, run only with -live")
+		b.WriteString("; LIVE: real money or real data, run only with -allow-live")
 	}
 	if given {
 		b.WriteString("; given at the first turn")

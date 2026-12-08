@@ -49,7 +49,12 @@ type LossReporter interface {
 // directory's sax-exclusive-<uid>), shared by every sax
 // process of the user on this machine. The folder must be the user's own and closed to others
 // (ownedDir): on a shared /tmp another user could otherwise hold or block it.
-type Local struct{ Dir string }
+type Local struct {
+	Dir string
+	// Waiting, if set, is told once per name that Acquire finds held and waits for, with the
+	// holder's process ID (0 when it can't be read; this process's own for another run in it).
+	Waiting func(name string, pid int)
+}
 
 func (l Local) dir() string {
 	if l.Dir != "" {
@@ -91,6 +96,7 @@ func (l Local) Acquire(ctx context.Context, names []string) (func(), error) {
 	for _, n := range ns {
 		sum := sha256.Sum256([]byte(n))
 		path := filepath.Join(l.dir(), hex.EncodeToString(sum[:8])+".lock")
+		told := false
 		for {
 			unlock, ok, err := tryLockFile(path)
 			if err != nil {
@@ -100,6 +106,10 @@ func (l Local) Acquire(ctx context.Context, names []string) (func(), error) {
 			if ok {
 				held = append(held, unlock)
 				break
+			}
+			if !told && l.Waiting != nil {
+				told = true
+				l.Waiting(n, holderPID(path))
 			}
 			select {
 			case <-ctx.Done():

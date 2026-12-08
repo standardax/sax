@@ -95,3 +95,30 @@ func TestMoney(t *testing.T) {
 		t.Errorf("Decimal of a tiny negative = %q", got)
 	}
 }
+
+// Clip cuts at a word's end when one is near, drops a clause's trailing comma there, cuts a long
+// word (a URL) between characters, and never passes its width.
+func TestClipAtWords(t *testing.T) {
+	for _, tc := range []struct {
+		s    string
+		n    int
+		want string
+	}{
+		{"every guessed path answers: /docs answers 200", 34, "every guessed path answers: /docs…"},
+		{"every guessed path answers: /docs answers 200", 33, "every guessed path answers…"},
+		{"the first was cut, then the second", 21, "the first was cut…"},
+		{"the first was cut, then the second", 19, "the first was cut…"},
+		{"    one two three", 9, "    one…"},
+		{"https://api.acme.example/v1/orders/search", 20, "https://api.acme.ex…"},
+		{"short", 10, "short"},
+		{"ab ✅✅✅✅✅✅ cd", 12, "ab ✅✅✅✅…"},
+	} {
+		got := Clip(tc.s, tc.n, "…")
+		if got != tc.want {
+			t.Errorf("Clip(%q, %d) = %q, want %q", tc.s, tc.n, got, tc.want)
+		}
+		if Width(got) > tc.n {
+			t.Errorf("Clip(%q, %d) is %d wide", tc.s, tc.n, Width(got))
+		}
+	}
+}

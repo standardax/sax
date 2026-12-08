@@ -86,7 +86,7 @@ func TestManifestTouches(t *testing.T) {
 		"  Blocked       production: api.prod.example/*, except /docs/*, cdn.example/x\n",
 		"                deletes: DELETE api.example.com/* (b)\n",
 		"  Caps per run  1 turn · $2 agent spend · 10 min · no vendor spend\n",
-		"  LIVE          o: real money or real data; runs only with -live\n",
+		"  LIVE          o: real money or real data; runs only with -allow-live\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the box lacks %q:\n%s", want, got)

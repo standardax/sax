@@ -9,3 +9,5 @@ func tryLockFile(path string) (func(), bool, error) {
 }
 
 func ownedDir(string) error { return nil }
+
+func holderPID(string) int { return 0 }

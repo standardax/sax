@@ -87,7 +87,7 @@ func TestHostClients(t *testing.T) {
 
 func basic(user, pw string) string { return base64.StdEncoding.EncodeToString([]byte(user + ":" + pw)) }
 
-// A Live credential (real money or real data) runs only with -live, and the manifest says so.
+// A Live credential (real money or real data) runs only with -allow-live, and the manifest says so.
 func TestLiveCredentialsNeedLive(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
 	t.Setenv("SAX_TEST_API_KEY", "sk_live_REAL_0123456789abcdef")
@@ -96,13 +96,13 @@ func TestLiveCredentialsNeedLive(t *testing.T) {
 	c.World.Credentials[0].Secrets = map[string]string{"key": "SAX_TEST_API_KEY"}
 	c.World.Credentials[0].Live = true
 	s := NewSuite(Product{Name: "P"}, Cases(c))
-	if _, _, err := runSuiteCase(context.Background(), s.lower(), runOptions{Case: c.ID, RunDir: t.TempDir(), Launcher: fakeStart}); err == nil || !strings.Contains(err.Error(), "-live") {
+	if _, _, err := runSuiteCase(context.Background(), s.lower(), runOptions{Case: c.ID, RunDir: t.TempDir(), Launcher: fakeStart}); err == nil || !strings.Contains(err.Error(), "-allow-live") {
 		t.Fatalf("a Live credential ran without -allow-live: %v", err)
 	}
 	if _, _, err := runSuiteCase(context.Background(), s.lower(), runOptions{Case: c.ID, RunDir: t.TempDir(), Launcher: fakeStart, Live: true}); err != nil {
-		t.Fatalf("with -live: %v", err)
+		t.Fatalf("with -allow-live: %v", err)
 	}
-	if txt := credentialText(c.World.Credentials[0], true); !strings.Contains(txt, "LIVE") {
+	if txt := credentialText(c.World.Credentials[0], true); !strings.Contains(txt, "LIVE") || !strings.Contains(txt, "run only with -allow-live") {
 		t.Fatalf("the manifest: %s", txt)
 	}
 }

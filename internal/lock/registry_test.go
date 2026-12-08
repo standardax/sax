@@ -33,7 +33,7 @@ func TestLockRegistry(t *testing.T) {
 }
 
 func TestOpen(t *testing.T) {
-	if l, err := Open(""); err != nil || l != (Local{}) {
+	if l, err := Open(""); err != nil || l.(Local).Dir != "" || l.(Local).Waiting != nil {
 		t.Fatalf("%v %v", l, err)
 	}
 	if _, err := Open("s3://b/p"); err == nil {

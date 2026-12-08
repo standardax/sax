@@ -146,7 +146,10 @@ with a negative cost or priced more than one way (`PerItem`, `PerBody`, `PerResp
 macOS `~/Library/Caches/sax/exclusive/`, on Linux `$XDG_CACHE_HOME` or `~/.cache`; a folder another user owns or may
 write to is refused) (`flock`, Unix hosts only)
 from before Reset until after its teardown, waiting while another run of this user on this machine, in this
-invocation or another, holds it. A waiting run holds its scheduler slot. With `-locks gs://bucket/prefix` (the suite
+invocation or another, holds it, and saying so once on stderr (`sax: waiting for Exclusive "<name>", held by another
+sax process (pid N)`; the holder writes its process ID in the lock file). A waiting run holds its scheduler slot.
+Two invocations sharing a `-run-dir` don't wait for each other: each run takes its own folder's lock, refused at once
+if another holds it, and the folder's vendor ledger counts both. With `-locks gs://bucket/prefix` (the suite
 linking `integrations/gcp`) the names
 are leases in the bucket instead, respected by every host that shares it ([storage](../extend/storage.md)). A run
 whose lease another host takes over (this one stalled past the lease's minute) is stopped at once: it isn't judged,

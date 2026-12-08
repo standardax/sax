@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/lock"
 	"github.com/standardax/sax/internal/suite"
 )
 
@@ -105,5 +106,25 @@ func TestEscalateNoneAndBadThreshold(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"m","escalate":{"provider":"openai-decisions","threshold":-1}}}`), 0o600)
 	if _, err := ResolveJudge(nil, dir, JudgeChoice{}).judgeProvider(); err == nil || !strings.Contains(err.Error(), "threshold") {
 		t.Errorf("threshold -1: %v", err)
+	}
+}
+
+// A run waiting for an Exclusive name says so on stderr, naming who holds it as well as it can.
+func TestLocalWaitingSaysWho(t *testing.T) {
+	l, err := openLocks("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc, ok := l.(lock.Local); !ok || loc.Waiting == nil {
+		t.Fatalf("this machine's locks don't tell a wait: %#v", l)
+	}
+	for pid, want := range map[int]string{
+		os.Getpid(): `sax: waiting for Exclusive "crm", held by another run in this process`,
+		4242:        `sax: waiting for Exclusive "crm", held by another sax process (pid 4242)`,
+		0:           `sax: waiting for Exclusive "crm", held by another sax process`,
+	} {
+		if got := localWaiting("crm", pid); got != want {
+			t.Errorf("pid %d: %s", pid, got)
+		}
 	}
 }

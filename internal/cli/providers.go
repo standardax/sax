@@ -366,11 +366,12 @@ func putSelection(ctx context.Context, spec, runDir string) bool {
 // OpenLocker opens Exclusive's locker (tests replace it with a stand-in's).
 var OpenLocker = lock.Open
 
-// openLocks is the locker for -locks: nil for this machine's file locks (the runner's default). A
-// lease that's taken over while held says so on stderr, and the runner stops the run holding it.
+// openLocks is the locker for -locks: this machine's file locks, which say on stderr when a run
+// waits for another's Exclusive name (localWaiting), or a registered scheme's. A lease that's taken
+// over while held says so on stderr, and the runner stops the run holding it.
 func openLocks(spec string) (lock.Locker, error) {
 	if spec == "" || spec == "local" {
-		return nil, nil
+		return lock.Local{Waiting: func(name string, pid int) { fmt.Fprintln(os.Stderr, localWaiting(name, pid)) }}, nil
 	}
 	l, err := OpenLocker(spec)
 	if err != nil {
@@ -382,6 +383,17 @@ func openLocks(spec string) (lock.Locker, error) {
 		})
 	}
 	return l, nil
+}
+
+// localWaiting is the line a run prints when it waits for an Exclusive name another run holds.
+func localWaiting(name string, pid int) string {
+	switch {
+	case pid == os.Getpid():
+		return fmt.Sprintf("sax: waiting for Exclusive %q, held by another run in this process", name)
+	case pid > 0:
+		return fmt.Sprintf("sax: waiting for Exclusive %q, held by another sax process (pid %d)", name, pid)
+	}
+	return fmt.Sprintf("sax: waiting for Exclusive %q, held by another sax process", name)
 }
 
 func inboxFlagUsage(what string) string {

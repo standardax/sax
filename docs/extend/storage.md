@@ -38,7 +38,8 @@ write back, `report -store`, `judge -store`; `go test ./internal/store/gcs -run 
 `Locker.Acquire(ctx, names) (release func(), err error)`, names taken sorted; a locker whose locks can be lost while
 held is also a `Losable`. `local` (the default): `flock` files in the user's cache folder (`sax/exclusive`; with none,
 `$XDG_RUNTIME_DIR/sax-exclusive`, else `sax-exclusive-<uid>` in the temporary folder), which must be the user's own and
-not writable by others. `-locks gs://bucket/prefix` (with `integrations/gcp`, `internal/lock/gcslease`): a `Lease` per name, the object `<prefix>/locks/<sha256(name)[:8] hex>.lease`
+not writable by others; the holder writes its process ID in the file, and `Local.Waiting` is told who holds a name a
+run waits for. `-locks gs://bucket/prefix` (with `integrations/gcp`, `internal/lock/gcslease`): a `Lease` per name, the object `<prefix>/locks/<sha256(name)[:8] hex>.lease`
 holding `{name, holder, expires}`. Taken by a create with `ifGenerationMatch=0`; renewed every TTL/3 (TTL one minute)
 by a rewrite conditional on the holder's generation, a failed renewal tried again every TTL/12; released by deleting
 that generation (`holder` names each take, so a run never deletes a lease another run in its process took over); taken over, by a
