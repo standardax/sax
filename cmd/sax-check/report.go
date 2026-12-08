@@ -308,6 +308,12 @@ type builder struct {
 	// robotsOn and robotsIDs are the API's hosts whose robots.txt kept the probe off the API's
 	// paths, and the probe's checks it left Not tested or unsettled for it (probeWarnings).
 	robotsOn, robotsIDs []string
+	// keyed are the keyed task runs' records (keepKeyed); keyedTools the MCP tool checks' results
+	// decided on a keyed run's tools/list answer (addKeyedTools), which stand in for the probe's;
+	// keyedNone why no keyed answer decided them, added to their reason.
+	keyed      []keyedRecord
+	keyedTools map[string]probe.Result
+	keyedNone  string
 }
 
 func newBuilder(c *Config, mode string) *builder {
@@ -376,31 +382,34 @@ func (b *builder) addProbe(rep *probe.Report, file string) {
 		if r.Status == probe.NotChecked && b.probeInput(r.ID) != "" {
 			continue // not configured: its row says so, with what vendor.json lacks
 		}
-		f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary, Source: checkcatalog.SourceProbe}
-		switch r.Status {
-		case probe.Fail:
-			f.Status = stFact
-			if r.Hard {
-				f.Status = stOurs
-			}
-		case probe.Pass:
-			f.Status = stPass
-		case probe.Fact:
-			f.Status = stFact
-		case probe.NotSettled:
-			f.Status = stUnsettled
-		default:
-			f.Status = stUntested
-		}
-		if len(r.Details) > 0 && r.Status != probe.Pass {
-			f.Text += " (" + strings.Join(r.Details, "; ") + ")"
-		}
-		for _, n := range r.Evidence {
-			f.Evidence = append(f.Evidence, fmt.Sprintf("%s#%d", file, n))
-		}
-		b.add(f)
+		b.add(probeFinding(r, slicesOf(r.Evidence)))
 	}
 	b.probeWarnings(rep)
+}
+
+// probeFinding is a probe result's row: a failing hard blocker stands alone, any other result is
+// a fact or a pass; evidence names the exchanges (or records) it rests on.
+func probeFinding(r probe.Result, evidence []string) Finding {
+	f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary, Source: checkcatalog.SourceProbe, Evidence: evidence}
+	switch r.Status {
+	case probe.Fail:
+		f.Status = stFact
+		if r.Hard {
+			f.Status = stOurs
+		}
+	case probe.Pass:
+		f.Status = stPass
+	case probe.Fact:
+		f.Status = stFact
+	case probe.NotSettled:
+		f.Status = stUnsettled
+	default:
+		f.Status = stUntested
+	}
+	if len(r.Details) > 0 && r.Status != probe.Pass {
+		f.Text += " (" + strings.Join(r.Details, "; ") + ")"
+	}
+	return f
 }
 
 // warnOnce adds a warning the report doesn't already carry (-report reads the earlier report's
@@ -500,6 +509,7 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 func (b *builder) loadRuns(dir string) error {
 	rs, err := results.Walk(dir)
 	b.addTaskRuns(dir, rs)
+	b.keepKeyed(dir, rs)
 	return err
 }
 

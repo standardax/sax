@@ -199,7 +199,7 @@ func (r *run) mcpConnect() {
 			r.oauth(oldA)
 		}
 	case newA.kind == "auth" || oldA.kind == "auth":
-		listing.Summary = "the server asks for sign-in before listing its tools"
+		listing.Summary = listingSignInHandshake
 		r.oauth(firstAuth(newA, oldA))
 	case oldA.kind == "ok":
 		listing.Summary, listing.Evidence = r.mcpTools(oldA, disc)
