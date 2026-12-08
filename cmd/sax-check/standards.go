@@ -100,6 +100,7 @@ const agentReadyCredit = "AgentReady requirements: agentready-org/standard spec 
 // The fold's buckets, in its line's order.
 var foldBuckets = []struct{ key, word string }{
 	{probe.ObservedFound, "found"}, {probe.ObservedInvalid, "invalid"}, {probe.ObservedNotFound, "not found"}, {resNotTested, "not tested"},
+	{resNotConfigured, "not configured"},
 }
 
 // writeStandards writes the published-standards checks' fold, after the stages: one line counting
@@ -115,7 +116,10 @@ func writeStandards(w io.Writer, r *Report, flat []Finding, g textfmt.Glyphs, ve
 		}
 		rows = append(rows, c)
 		key := c.Observed
-		if c.Result == resNotTested || key == "" {
+		switch {
+		case c.Result == resNotConfigured:
+			key = resNotConfigured
+		case c.Result == resNotTested || key == "":
 			key = resNotTested
 		}
 		n[key]++
@@ -145,17 +149,24 @@ func writeStandards(w io.Writer, r *Report, flat []Finding, g textfmt.Glyphs, ve
 			continue
 		}
 		mark := g.Info
-		if c.Result == resNotTested {
+		if c.Result != resInfo {
 			mark = g.None
 		}
 		var refs []string
 		if cc, ok := checkcatalog.Lookup(c.Check); ok {
+			name := strings.ReplaceAll(c.Name, " ", "")
 			for _, ref := range cc.Refs {
-				refs = append(refs, ref.ID)
+				if !strings.Contains(name, ref.ID) { // "(RFC 9727)" already names RFC9727
+					refs = append(refs, ref.ID)
+				}
 			}
 		}
-		state := strings.ReplaceAll(cmp.Or(c.Observed, resNotTested), "_", " ")
-		fmt.Fprintln(w, textfmt.Clip("  "+textfmt.Mark(mark)+" "+c.Name+" ("+strings.Join(refs, ", ")+"): "+state, textfmt.LineWidth, g.Ellipsis))
+		label := c.Name
+		if len(refs) > 0 {
+			label += " (" + strings.Join(refs, ", ") + ")"
+		}
+		state := strings.ReplaceAll(cmp.Or(c.Observed, c.Result, resNotTested), "_", " ")
+		fmt.Fprintln(w, textfmt.Clip("  "+textfmt.Mark(mark)+" "+label+": "+state, textfmt.LineWidth, g.Ellipsis))
 		if !verbose {
 			detailLine(w, c.Detail, g)
 			continue

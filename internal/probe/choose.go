@@ -61,20 +61,30 @@ func (r *run) pricingText() {
 		text = visibleText(text)
 	}
 	prices := uniq(pricesIn(text)...)
+	final := withoutBareQuery(resp.FinalURL)
 	switch {
 	case len(prices) == 0 && resp.Truncated:
 		// The prices may be past the cut: a page read in part settles nothing.
 		res.Status = NotSettled
-		res.Summary = fmt.Sprintf("%s was cut off at the probe's %s read cap before any price appeared; can't tell whether it shows prices as text", resp.FinalURL, capText(len(resp.Body)))
+		res.Summary = fmt.Sprintf("%s was cut off at the probe's %s read cap before any price appeared; can't tell whether it shows prices as text", final, capText(len(resp.Body)))
 	case len(prices) == 0:
-		res.Summary = fmt.Sprintf("%s shows no price as text without JavaScript", resp.FinalURL)
+		res.Summary = fmt.Sprintf("%s shows no price as text without JavaScript", final)
 	default:
 		if len(prices) > 6 {
 			prices = prices[:6]
 		}
-		res.Summary = fmt.Sprintf("%s shows prices as text: %s", resp.FinalURL, strings.Join(prices, ", "))
+		res.Summary = fmt.Sprintf("%s shows prices as text: %s", final, strings.Join(prices, ", "))
 	}
 	r.add(res)
+}
+
+// withoutBareQuery is u without a "?" that ends it with nothing after (a redirect to /pricing/?
+// is the same page); a "?" inside a query's value stays.
+func withoutBareQuery(u string) string {
+	if i := strings.IndexByte(u, '?'); i >= 0 && i == len(u)-1 {
+		return u[:i]
+	}
+	return u
 }
 
 var staleSkipRE = regexp.MustCompile(`(?i)(changelog|release-notes|releases|migrat|deprecat|upgrade|legacy|sunset|/blog/|whats-new|what-s-new)`)

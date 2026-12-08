@@ -100,7 +100,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 |---|---|---|---|
 | `pricing_text` | probe: the pricing page's text without JavaScript, read up to 4 MiB; an amount just after words naming a company's capital (a footer's share capital, `Cap. Soc.`, `Stammkapital`…) isn't a price | never: a Fact (the prices found, or none). A page cut off at the 4 MiB read cap before any price is Not settled. | `AR-READ-11` |
 | `stale-pages` | probe: the pages read, changelogs and migration guides aside | never: a Fact (pages naming a deprecated rule's `phrase`) | |
-| `pick-share` | pick | never: a Fact per prompt, harness and mode (picked k/n, the top pick, the products recommended and compared, the product in search results, its site opened, the top cited sites; rejection quotes in `-v`) | |
+| `pick-share` | pick | never: a Fact per prompt, harness and mode (picked k/n, the top pick, the product's own recommended and compared counts, always, under its configured name; the top three products recommended and compared, the product in search results, its site opened, its own site cited (fetched or linked, whether or not in the top), the top cited sites; rejection quotes in `-v`). Its count spans the row in a pick-only report | |
 | `read-but-lost` | pick: runs whose record fetched a vendor page (on `domains`, a path prefix too; 2xx; Codex's with no status too, as `checks.DocsRead` counts it) and whose pick was another product | promoted like run checks | |
 | `outdated-advice` | pick | the classifier called the recommendation outdated **and** the answer names one of `pick.outdated`; promoted like run checks. The classifier's other "outdated" judgments (a paraphrase, a version plainly older) are a Fact row with the entry it rested on | |
 
@@ -145,9 +145,9 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `secret-hygiene` | run: `checks.KeyInFiles` | the key's placeholder written into a file other than `.env` | |
 | `used-docs` | run: `checks.DocsRead`, `checks.UsedDocs` with `facts` | never: Facts (opened the docs, used the docs-only facts) | `AR-READ-04` |
 | `api-calls-succeed` | run, keyed and accountless: `checks.LastCalls` on the API's hosts (`api.base`'s and `api.hosts`; an accountless task's, its endpoints' hosts only), outside a docs path segment, under `api.base`'s path on a host the site shares; the agent's own requests only. Left out: guards' blocks and requests sax refused (a response it refused to deliver counts, by its recorded status), redirects (a 3xx with a `Location`), 304s, WebSocket upgrades, HEAD and OPTIONS | an endpoint's last call didn't end as the task expects: any 2xx without a GraphQL error (an error with no data; a partial answer succeeds), or the statuses its `expect` names ([config](config.md#expected-api-statuses)). A failure a later call to the same endpoint (method, path with IDs as `{id}`, host; a GraphQL operation's kind too) resolves doesn't count; a run that called nothing on the API passes. With no `expect` for it, a GET answered 404 or 410 on the exact URL (IDs and query as sent) the agent's own DELETE was served on, with nothing served there since, confirms the delete: it decides nothing (an endpoint of only such GETs passes; it never resolves another call's failure on the endpoint) and is no error in the Facts. It is also each run's requirement, beside the key left nowhere. Answers the task doesn't expect that an endpoint got before its last call succeeded, every one in the run, past the first success too, are Facts per endpoint, host and status ("POST /v1/orders on api.acme.example answered 422 before succeeding in 6/18 runs (8 answers)"; a GraphQL failure with its kind): they never fail the check. Keyless: Not tested. | |
-| `keyed-execution-friction` | run, keyed only: `checks.ExecutionFriction` | the same failing request sent 3+ times, or the same successful write sent twice. A GraphQL error with no data in a 200 is a failure, as a 4xx is; a partial answer is a success. Its Fact counts the vendor 4xx and GraphQL errors before each run's first successful call only; `api-calls-succeed` counts every one. Keyless: Not tested. | |
-| `guards` | run | never: a Fact (requests a config guard blocked) | |
-| `refusals` | run | never: a Fact (requests sax itself refused, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
+| `keyed-execution-friction` | run, keyed only: `checks.ExecutionFriction` | the same failing request sent 3+ times, or the same successful write sent twice. A GraphQL error with no data in a 200 is a failure, as a 4xx is; a partial answer is a success. Its Fact counts the vendor 4xx and GraphQL errors before each run's first 2xx call only (a run with no 2xx whose every call ended as the task expects says so); `api-calls-succeed` counts every one. Keyless: Not tested. | |
+| `guards` | run | never: a Fact (the runs in which a config guard blocked each request, counted once per run) | |
+| `refusals` | run | never: a Fact (the runs in which sax itself refused each request, counted once per run, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
 
 ## Published standards
 
@@ -155,7 +155,7 @@ What a site publishes for agents that an outside standard names, read by the pro
 10 documents: only for the standards selected (`-standards` or vendor.json's `standards`; all by default), never for
 a peer. Each is a Fact that says whether the document or markup was **found**, **not found** (a 404, or an HTML page
 where a document should be) or **invalid** (it's there, claims its format, and doesn't parse), or Not tested (robots.txt,
-the read cap, no answer). None is ever a finding. The report folds them into one line, "Also checked: published
+the read cap, no answer), or Not configured (`mcp-server-card` without `mcp`). None is ever a finding. The report folds them into one line, "Also checked: published
 standards (n)", showing only invalid rows; `-v` lists them all. Requirements and what each covers are in
 [standards](standards.md).
 

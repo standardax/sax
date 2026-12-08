@@ -79,7 +79,9 @@ More: -v for evidence · run dir: sax-check-crawlkit-20261207-101500
 
 Under the header and the summary line (every check counted once, by result), every check, by stage, with its
 source (`Src`; `both` is the probe and agents) and its result: per harness as `k/n` runs that **passed**, `·` with
-the runs that showed a fact, or one result for the row with its reason. The line under a row is its worst finding,
+the runs that showed a fact, or one result for the row with its reason (and its counts, when no column shows them:
+a pick-only report). The header counts the probe's requests it sent, and those robots.txt or the cap kept it from
+sending ("(21 not sent)"). The line under a row is its worst finding,
 or a pass's caveats. Results, and what decides each, are in [checks](checks.md#results). `-v` adds each check's ID,
 every finding with its evidence, and env-precheck's items; `-json` has everything.
 [Published standards](checks.md#published-standards) fold into one line.

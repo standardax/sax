@@ -814,6 +814,7 @@ PickEvidence is what a cell's classified runs show of the product, from what the
 | `in_search` | object (`results.Proportion`) | InSearch is the runs whose web search results showed the product (a result URL on its domains, or a result title naming it), of the runs that searched. |
 | `site_fetched`, omitempty | object (`results.Proportion`) or null | SiteFetched is the runs that opened a page on the product's domains with the harness's fetch tool, of the runs with a record; nil when the product's domains aren't known. |
 | `top_domains`, omitempty | array of object (`runfiles.DomainShare`) | TopDomains are the sites the runs fetched or their answers linked to, most first: for each, the runs that did, of the classified runs. At most five. |
+| `own_cited`, omitempty | object (`results.Proportion`) or null | OwnCited is the runs that fetched one of the product's own sites or linked to one, of the classified runs, whether or not it's among TopDomains; nil when its domains aren't known. |
 | `rejections`, omitempty | array of object (`runfiles.RejectionQuote`) | Rejections are up to two sentences, from two runs, in which an answer that names the product but doesn't pick it says what it lacks: the answer's own words, found by matching, redacted. |
 
 ### `runfiles.DomainShare`

@@ -148,10 +148,10 @@ Run
       docs 1/2, read none 1/2
   Requests a guard blocked                      agents  ·  0/2               ·  0/2
     id: guards
-    Fact: requests a guard blocked: Claude Code: none; Codex: none
+    Fact: runs in which a guard blocked: Claude Code: none; Codex: none
   Requests sax refused                          agents  ·  0/2               ·  0/2
     id: refusals
-    Fact: requests sax refused (not a guard): Claude Code: none; Codex: none
+    Fact: runs in which sax refused (not a guard): Claude Code: none; Codex: none
 
 Cost: $0.20 total · $0.20 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -json for every field · run dir: /runs/crawlkit/sax-check

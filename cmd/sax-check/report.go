@@ -76,6 +76,9 @@ type PickFacts struct {
 	// TopDomains are the sites the runs fetched or linked to most (at most five): for each, the
 	// runs that did.
 	TopDomains []PickCount `json:"top_domains,omitempty"`
+	// OwnCited is the runs that fetched or linked one of the product's own sites, of the
+	// classified runs; nil when its domains aren't known or no run cited any site.
+	OwnCited *PickRatio `json:"own_cited,omitempty"`
 	// Rejections are up to two sentences from answers that name the product and don't pick it,
 	// saying what it lacks: the answers' own words, redacted.
 	Rejections []Rejection `json:"rejections,omitempty"`
@@ -162,12 +165,14 @@ type Report struct {
 	Runs     []RunCount `json:"runs,omitempty"`
 	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
 	// with no answer to classify: apart from Runs, which are task runs.
-	PickRuns       int           `json:"pick_runs,omitempty"`
-	PickIncomplete int           `json:"pick_incomplete,omitempty"`
-	Probe          int           `json:"probe_requests"`
-	Stages         []Stage       `json:"stages"`
-	Peers          []PeerSummary `json:"peers,omitempty"`
-	Spend          Spend         `json:"spend"`
+	PickRuns       int `json:"pick_runs,omitempty"`
+	PickIncomplete int `json:"pick_incomplete,omitempty"`
+	Probe          int `json:"probe_requests"` // the requests the probe sent
+	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
+	ProbeNotSent int           `json:"probe_not_sent,omitempty"`
+	Stages       []Stage       `json:"stages"`
+	Peers        []PeerSummary `json:"peers,omitempty"`
+	Spend        Spend         `json:"spend"`
 	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
 	// the rows as before, for readers of older reports.
 	Checks []CheckResult `json:"checks,omitempty"`
@@ -359,8 +364,17 @@ func (b *builder) add(f Finding) {
 // other result is a fact or a pass.
 func (b *builder) addProbe(rep *probe.Report, file string) {
 	b.probe = rep
-	b.rep.Probe += len(rep.Exchanges)
+	for _, e := range rep.Exchanges {
+		if e.Refused == "" {
+			b.rep.Probe++ // sent
+		} else {
+			b.rep.ProbeNotSent++
+		}
+	}
 	for _, r := range rep.Results {
+		if r.Status == probe.NotChecked && b.probeInput(r.ID) != "" {
+			continue // not configured: its row says so, with what vendor.json lacks
+		}
 		f := Finding{Stage: r.Stage, Check: r.ID, Text: r.Summary, Source: checkcatalog.SourceProbe}
 		switch r.Status {
 		case probe.Fail:
@@ -628,15 +642,21 @@ func firstN(ss []string, n int) []string {
 	return ss
 }
 
-// factCounts is a Fact row: per harness, how runs split by a value.
+// factRow is a Fact row: per harness, how runs split by a value (a value a run gives twice counts
+// once).
 func (b *builder) factRow(stage, check, lead string, val func(taskRun) []string) {
 	per := map[string]map[string]int{}
 	for _, r := range b.runs {
 		if per[r.key()] == nil {
 			per[r.key()] = map[string]int{}
 		}
+		// Each value once per run: every k/n is runs.
+		seen := map[string]bool{}
 		for _, v := range val(r) {
-			per[r.key()][v]++
+			if !seen[v] {
+				seen[v] = true
+				per[r.key()][v]++
+			}
 		}
 	}
 	var hs []string
@@ -989,12 +1009,15 @@ func (b *builder) runFacts(official map[string]bool) {
 		b.add(Finding{Stage: "Run", Check: checkcatalog.KeyedExecutionFriction, Status: stUntested, Source: b.source,
 			Text: "needs a credential (-keyed): retries, re-uploads and errors past the first call never happen in a keyless run"})
 	} else {
-		b.factRow("Run", checkcatalog.KeyedExecutionFriction, "reached first successful call:", func(r taskRun) []string {
+		b.factRow("Run", checkcatalog.KeyedExecutionFriction, "reached a first 2xx call:", func(r taskRun) []string {
 			if r.pack.Friction == nil {
 				return nil
 			}
 			if r.pack.Friction.FirstOK {
 				return []string{fmt.Sprintf("yes after %d vendor 4xx or GraphQL errors", r.pack.Friction.ErrorsBeforeOK)}
+			}
+			if a := r.pack.API; a != nil && len(a.Unresolved) == 0 && a.Endpoints > 0 {
+				return []string{"no (every call ended as expected)"}
 			}
 			return []string{"no"}
 		})
@@ -1010,8 +1033,8 @@ func (b *builder) runFacts(official map[string]bool) {
 			return []string{"none"}
 		})
 	}
-	b.factRow("Run", checkcatalog.Guards, "requests a guard blocked:", func(r taskRun) []string { return r.pack.Blocked })
-	b.factRow("Run", checkcatalog.Refusals, "requests sax refused (not a guard):", func(r taskRun) []string { return r.pack.Refused })
+	b.factRow("Run", checkcatalog.Guards, "runs in which a guard blocked:", func(r taskRun) []string { return r.pack.Blocked })
+	b.factRow("Run", checkcatalog.Refusals, "runs in which sax refused (not a guard):", func(r taskRun) []string { return r.pack.Refused })
 }
 
 func (b *builder) hasCred() bool {
@@ -1082,7 +1105,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		a := cells[k]
 		a.n++
 		a.runs = append(a.runs, measure.EvidenceRun{Classification: c, Record: r.rec, Dir: r.dir})
-		countPick(a.picks, a.recommended, a.compared, c, groups)
+		countPick(a.picks, a.recommended, a.compared, c, groups, b.c.Product)
 		if c.PickedKind == "product" {
 			a.product++
 		}
@@ -1134,6 +1157,8 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			mode = "plain, search on" // the harness can't turn its own search off: not the search mode
 		}
 		text := fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), mode, b.c.Product, a.product, a.n, top.Name, top.K, a.n)
+		// The product's own counts, always: the lists below show only the top three.
+		text += fmt.Sprintf("; %s recommended %d/%d, compared %d/%d", b.c.Product, a.recommended[b.c.Product], a.n, a.compared[b.c.Product], a.n)
 		for _, part := range []struct {
 			label string
 			names []PickCount
@@ -1162,27 +1187,34 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 // countPick counts a classified pick run's pick, and the products it recommends and only compares:
 // the pick, and any name given the recommended role (a run from before roles recommends only its
 // pick); an unlisted vendor's names (groups) count once, recommended if any of them is.
-func countPick(picks, recommended, compared map[string]int, c *results.Classification, groups measure.OutsideGroups) {
+// The product's names (kind "product") count under product, its configured name, when given.
+func countPick(picks, recommended, compared map[string]int, c *results.Classification, groups measure.OutsideGroups, product string) {
 	pick := c.Picked
 	switch {
 	case pick == "":
 		pick = "none"
 	case c.PickedKind == "outside":
 		pick = groups.Name(c.Study, pick)
+	case c.PickedKind == "product" && product != "":
+		pick = product
 	}
 	picks[pick]++
 	rec := map[string]bool{}
 	var names []string
 	for _, n := range c.Named {
 		name := n.Name
-		if n.Kind == "outside" {
+		switch {
+		case n.Kind == "outside":
 			name = groups.Name(c.Study, name)
+		case n.Kind == "product" && product != "":
+			name = product
 		}
 		if !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 		rec[name] = rec[name] || n.Role == "recommended" || (c.Picked != "" && n.Name == c.Picked) ||
-			n.Kind == "outside" && c.PickedKind == "outside" && name == pick
+			n.Kind == "outside" && c.PickedKind == "outside" && name == pick ||
+			n.Kind == "product" && c.PickedKind == "product"
 	}
 	for _, name := range names {
 		if rec[name] {
@@ -1210,6 +1242,11 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 	if ev.SiteFetched != nil && ev.SiteFetched.N > 0 {
 		f.SiteFetched = &PickRatio{ev.SiteFetched.K, ev.SiteFetched.N}
 		text += fmt.Sprintf("; own site fetched %d/%d", ev.SiteFetched.K, ev.SiteFetched.N)
+	}
+	if ev.OwnCited != nil && ev.OwnCited.N > 0 && len(ev.TopDomains) > 0 {
+		// Whether or not it made the top cited: the top three can leave it out.
+		f.OwnCited = &PickRatio{ev.OwnCited.K, ev.OwnCited.N}
+		text += fmt.Sprintf("; own site cited %d/%d", ev.OwnCited.K, ev.OwnCited.N)
 	}
 	var top []string
 	for i, d := range ev.TopDomains {

@@ -114,10 +114,10 @@ func TestPickShareRecommended(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("rows %+v", rows)
 	}
-	if want := "p · agy (plain, search on): picked Crawlkit in 0/3; top pick Fetchly (3/3); recommended Fetchly 3/3"; rows[0].Text != want {
+	if want := "p · agy (plain, search on): picked Crawlkit in 0/3; top pick Fetchly (3/3); Crawlkit recommended 0/3, compared 0/3; recommended Fetchly 3/3"; rows[0].Text != want {
 		t.Errorf("plain row %q, want %q", rows[0].Text, want)
 	}
-	if want := "p · agy (search): picked Crawlkit in 0/3; top pick none (3/3); recommended Fetchly 3/3, Parsewell 3/3; compared Crawlkit 3/3"; rows[1].Text != want {
+	if want := "p · agy (search): picked Crawlkit in 0/3; top pick none (3/3); Crawlkit recommended 0/3, compared 3/3; recommended Fetchly 3/3, Parsewell 3/3; compared Crawlkit 3/3"; rows[1].Text != want {
 		t.Errorf("search row %q, want %q", rows[1].Text, want)
 	}
 	p := rows[1].Pick
@@ -228,12 +228,12 @@ func TestPickShareEvidence(t *testing.T) {
 	if strings.Contains(rows[0].Text, "in search") || rows[0].Pick.InSearch != nil || rows[0].Pick.SiteFetched != nil {
 		t.Errorf("plain row %q %+v", rows[0].Text, rows[0].Pick)
 	}
-	want := "; in search results 1/3; own site fetched 1/3; top cited fetchly.example 3/3, crawlkit.example 1/3"
+	want := "; in search results 1/3; own site fetched 1/3; own site cited 1/3; top cited fetchly.example 3/3, crawlkit.example 1/3"
 	if !strings.HasSuffix(rows[1].Text, want) {
 		t.Errorf("search row %q, want suffix %q", rows[1].Text, want)
 	}
 	p := rows[1].Pick
-	if *p.InSearch != (PickRatio{1, 3}) || *p.SiteFetched != (PickRatio{1, 3}) || len(p.TopDomains) != 2 || len(p.Rejections) != 2 ||
+	if *p.InSearch != (PickRatio{1, 3}) || *p.SiteFetched != (PickRatio{1, 3}) || *p.OwnCited != (PickRatio{1, 3}) || len(p.TopDomains) != 2 || len(p.Rejections) != 2 ||
 		p.Rejections[0] != (Rejection{Dir: filepath.Join("pick", "0"), Source: "answer", Quote: "Crawlkit works, but it has no batch endpoint."}) {
 		t.Errorf("pick facts %+v", p)
 	}
@@ -243,6 +243,45 @@ func TestPickShareEvidence(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `rejection: "Crawlkit works, but it has no batch endpoint." (`+filepath.Join("pick", "1")+")") {
 		t.Errorf("-v:\n%s", out.String())
+	}
+}
+
+// The product's own recommended and compared counts are always on the row, under its configured
+// name whatever the answers called it, even when the top three leave it out; its own site's
+// citations too, past the top cited.
+func TestPickShareShowsTheProduct(t *testing.T) {
+	c := crawlkit(t)
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	var rs []results.Run
+	for i := range 4 {
+		named := []results.NamedProduct{{Name: "Fetchly", Kind: "peer", Role: "recommended"}, {Name: "Parsewell", Kind: "peer", Role: "recommended"},
+			{Name: "Scrapio", Kind: "peer", Role: "recommended"}}
+		ev := results.Event{Turn: "start"}
+		var fetches []results.Fetch
+		for _, u := range []string{"https://fetchly.example/", "https://parsewell.example/", "https://scrapio.example/"} {
+			fetches = append(fetches, results.Fetch{Event: ev, URL: u, Status: 200})
+		}
+		if i == 0 {
+			named = append(named, results.NamedProduct{Name: "CrawlKit API", Kind: "product", Role: "compared"})
+			fetches = append(fetches, results.Fetch{Event: ev, URL: "https://crawlkit.example/pricing", Status: 200})
+		}
+		rs = append(rs, results.Run{Dir: filepath.Join("pick", strconv.Itoa(i)), Classification: &results.Classification{Prompt: "p", Harness: "claude-code",
+			Mode: "search", WebSearch: "on", Classified: true, Picked: "Fetchly", PickedKind: "peer", Named: named},
+			Record: &results.Record{Harness: rec.Harness{Name: "claude-code"}, Fetches: fetches}})
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", rs)
+	rows := findings(b.finish(), "pick-share")
+	if len(rows) != 1 {
+		t.Fatalf("rows %+v", rows)
+	}
+	text := rows[0].Text
+	if !strings.Contains(text, "; Crawlkit recommended 0/4, compared 1/4; recommended Fetchly 4/4, Parsewell 4/4, Scrapio 4/4") ||
+		strings.Contains(text, "top cited crawlkit") || strings.Contains(text, ", crawlkit.example") {
+		t.Errorf("row %q", text)
+	}
+	if p := rows[0].Pick; p.OwnCited == nil || *p.OwnCited != (PickRatio{1, 4}) || !strings.Contains(text, "own site cited 1/4") {
+		t.Errorf("own site cited: %q %+v", text, p.OwnCited)
 	}
 }
 
