@@ -203,7 +203,9 @@ func TestSchemaVersion(t *testing.T) {
 		{`{"case":"use/x","schema_version":2}`, `{"assertions":[],"schema_version":2}`, true},
 		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":3}`, true},
 		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":4}`, true},
-		{`{"case":"use/x","schema_version":5}`, `{"assertions":[],"schema_version":3}`, false},
+		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":4}`, true},
+		{`{"case":"use/x","schema_version":5}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":5}`, false},
 		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":99}`, false},
 		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":"1"}`, false},
 		{`{"case":"use/x","schema_version":-1}`, `{"assertions":[],"schema_version":3}`, false},
@@ -216,6 +218,14 @@ func TestSchemaVersion(t *testing.T) {
 		_, err := Load(dir)
 		if (err == nil) != tc.ok {
 			t.Errorf("%s / %s: %v", tc.record, tc.verdict, err)
+		}
+	}
+	// A pick run's classification.json, which may carry the classifier's cache_write, is refused when newer too.
+	for v, ok := range map[int]bool{3: true, 4: true, 5: false} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, ClassificationFile), []byte(fmt.Sprintf(`{"schema_version":%d,"study":"s"}`, v)), 0o644)
+		if _, err := Load(dir); (err == nil) != ok {
+			t.Errorf("classification.json version %d: %v", v, err)
 		}
 	}
 	b, err := json.Marshal(Verdict{})
@@ -233,6 +243,38 @@ func TestSchemaVersion(t *testing.T) {
 	}
 	if SchemaVersion != 4 {
 		t.Errorf("SchemaVersion %d", SchemaVersion)
+	}
+}
+
+// A version-3 verdict.json is read as written, never upgraded: one from before incomplete existed
+// has no such field and its run passes as its assertions say; one an unreleased sax wrote with
+// incomplete is honored, and its run doesn't pass. A sax that reads only up to version 3 refuses
+// the version 4 this one writes (TestSchemaVersion's refusals of a newer version), rather than
+// reading an incomplete verdict as a pass.
+func TestVersion3VerdictsReadAsWritten(t *testing.T) {
+	for _, tc := range []struct {
+		name, verdict string
+		passed        bool
+		incomplete    string
+	}{
+		{"before incomplete", `{"schema_version":3,"assertions":[{"kind":"require","description":"a","applied":true,"holds":true,"pass":true}],"passed":true}`, true, ""},
+		{"with incomplete", `{"schema_version":3,"assertions":[],"incomplete":"no deciding assertion applied"}`, false, "no deciding assertion applied"},
+		{"version 4 with incomplete", `{"schema_version":4,"assertions":[],"incomplete":"no deciding assertion applied"}`, false, "no deciding assertion applied"},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, RecordFile), []byte(`{"case":"use/x","schema_version":3}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, VerdictFile), []byte(tc.verdict), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Load(dir)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if r.Passed() != tc.passed || r.Verdict.Incomplete != tc.incomplete {
+			t.Errorf("%s: passed %v, incomplete %q; want %v, %q", tc.name, r.Passed(), r.Verdict.Incomplete, tc.passed, tc.incomplete)
+		}
 	}
 }
 

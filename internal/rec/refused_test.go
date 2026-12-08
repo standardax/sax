@@ -43,14 +43,23 @@ func TestLegacyRefusalsMoved(t *testing.T) {
 			}
 		}
 	}
-	// Version 3 and later: read as written.
-	b, _ := json.Marshal(Record{Requests: []Request{{Blocked: RefusedSpendCap}, {Refused: RefusedPath}}})
-	var back Record
-	if err := json.Unmarshal(b, &back); err != nil {
-		t.Fatal(err)
+	// Versions 3 and 4: read as written.
+	for _, v := range []int{3, 4} {
+		type plain Record
+		b, _ := json.Marshal(plain(Record{SchemaVersion: v, Requests: []Request{{Blocked: RefusedSpendCap}, {Refused: RefusedPath}}}))
+		var back Record
+		if err := json.Unmarshal(b, &back); err != nil {
+			t.Fatal(err)
+		}
+		if back.Requests[0].Blocked != RefusedSpendCap || back.Requests[0].Refused != "" || back.Requests[1].Refused != RefusedPath || back.SchemaVersion != v {
+			t.Errorf("a version %d record was remapped: %+v (version %d)", v, back.Requests, back.SchemaVersion)
+		}
 	}
-	if back.Requests[0].Blocked != RefusedSpendCap || back.Requests[0].Refused != "" || back.Requests[1].Refused != RefusedPath || back.SchemaVersion != schemaVersion {
-		t.Errorf("a current record was remapped: %+v (version %d)", back.Requests, back.SchemaVersion)
+	// A record is written in this version, whichever it was read in.
+	b, _ := json.Marshal(Record{SchemaVersion: 2})
+	var back Record
+	if err := json.Unmarshal(b, &back); err != nil || back.SchemaVersion != 4 {
+		t.Errorf("a record is written in version %d (%v), want 4", back.SchemaVersion, err)
 	}
 }
 
