@@ -573,7 +573,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 server's answers on a stream are paired by session and id alone: the older SSE transport's sessions carry no session
 header, so two of its sessions with one id held leave both calls unanswered, and an answer to a request the proxy
 didn't read (a body it can't parse, on a server with no tool guards) can complete a held call with the same id
-(`TestTrackerStreamAnswers`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
+(pinned by `TestStreamAnswersPairedByIDAlone`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
 file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
 run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
 and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it

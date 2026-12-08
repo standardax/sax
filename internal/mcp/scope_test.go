@@ -169,3 +169,21 @@ func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+// Not covered, pinned: answers on a stream are paired by session and id alone. Two sessions of
+// the older SSE transport (no session header) with one id held leave both calls unanswered, and an
+// answer to a request the proxy didn't read completes a held call with that id.
+func TestStreamAnswersPairedByIDAlone(t *testing.T) {
+	var lines []Line
+	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, call(1, "a")))
+	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, call(1, "b")))
+	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(1, "a's")))
+	tr.SentIn(Scope{Exchange: 4, Asked: true}, parsed(t, call(2, "c")))
+	// Exchange 5's body wasn't read: its answer, id 2, comes on the stream.
+	tr.ReceivedIn(Scope{Exchange: 6}, parsed(t, answer(2, "not c's")))
+	tr.Close()
+	if got, want := recorded(lines), `c={"text":"not c's"} a= b=`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
