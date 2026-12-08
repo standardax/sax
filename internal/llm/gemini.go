@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -93,8 +94,10 @@ func (g *geminiText) complete(ctx context.Context, system, user string, maxToken
 	}
 	um := r.UsageMetadata
 	ReportUsage(ctx, Gemini, g.model, um.PromptTokenCount, um.CachedContentTokenCount, um.CandidatesTokenCount+um.ThoughtsTokenCount)
+	tok := Tokens{Input: um.PromptTokenCount, Cached: um.CachedContentTokenCount,
+		Output: um.CandidatesTokenCount + um.ThoughtsTokenCount, Reasoning: um.ThoughtsTokenCount}
 	if r.PromptFeedback.BlockReason != "" {
-		return "", Tokens{}, "", fmt.Errorf("the prompt was blocked: %s", r.PromptFeedback.BlockReason)
+		return "", tok, "", &NoAnswerError{Why: "the prompt was blocked: " + r.PromptFeedback.BlockReason}
 	}
 	var sb strings.Builder
 	if len(r.Candidates) > 0 {
@@ -104,17 +107,15 @@ func (g *geminiText) complete(ctx context.Context, system, user string, maxToken
 			}
 		}
 	}
-	tok := Tokens{Input: um.PromptTokenCount, Cached: um.CachedContentTokenCount,
-		Output: um.CandidatesTokenCount + um.ThoughtsTokenCount, Reasoning: um.ThoughtsTokenCount}
 	finish := ""
 	if len(r.Candidates) > 0 && r.Candidates[0].FinishReason != "STOP" {
 		finish = r.Candidates[0].FinishReason
 	}
 	switch {
 	case sb.Len() == 0 && finish == "MAX_TOKENS":
-		return "", tok, finish, fmt.Errorf("the model reached its output limit with no answer (%d of its output tokens were thinking)", um.ThoughtsTokenCount)
+		return "", tok, finish, &NoAnswerError{Why: fmt.Sprintf("the model reached its output limit with no answer (%d of its output tokens were thinking)", um.ThoughtsTokenCount)}
 	case sb.Len() == 0 && finish != "":
-		return "", tok, finish, fmt.Errorf("the model stopped with no answer (finish reason %s)", finish)
+		return "", tok, finish, &NoAnswerError{Why: fmt.Sprintf("the model stopped with no answer (finish reason %s)", finish)}
 	}
 	return sb.String(), tok, finish, nil
 }
@@ -135,6 +136,10 @@ func (g *geminiJudge) Grade(ctx context.Context, rubric, bundle string) verdict.
 	t.json = true
 	return GradeWithRetry(ctx, t.key, "judge", func() (verdict.Sample, error, error) {
 		text, _, finish, err := t.complete(ctx, judgeSystem, judgePrompt(rubric, bundle), judgeMaxTokens)
+		var na *NoAnswerError
+		if errors.As(err, &na) {
+			return verdict.Sample{}, nil, err // answered, with nothing to read: not a call that failed
+		}
 		if err != nil {
 			return verdict.Sample{}, err, nil
 		}

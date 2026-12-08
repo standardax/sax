@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -219,9 +220,10 @@ func parsePickJudgment(text string) (pickJudgment, error) {
 const notClassifiedCap = "not classified for cost:"
 
 // classifyAnswer classifies one answer: the classifier's judgment (asked twice at most, when the
-// first answer can't be read), cross-checked against name, alias and domain matching. Every call's
-// usage counts, a failed one's too. It returns the classifier's error when the last call failed
-// (the classifier couldn't be reached, not an answer it couldn't read): the run isn't classified.
+// first answer can't be read, or it gave none), cross-checked against name, alias and domain
+// matching. Every call's usage counts, a failed one's too. It returns the classifier's error when the
+// last call failed (the classifier couldn't be reached, not an answer it couldn't read or an
+// llm.NoAnswerError, which leave the run unclassified, a note saying why): the run isn't classified.
 func classifyAnswer(pr *pickRun, st Study, p Product, classify Classifier) error {
 	cands := pickCatalog(p, st)
 	var j pickJudgment
@@ -230,6 +232,10 @@ func classifyAnswer(pr *pickRun, st Study, p Product, classify Classifier) error
 		text, u, err := classify(pickSystem, pickPrompt(cands, st, pr.Text, pr.Answer, pr.Followup))
 		pr.JudgeUsage.Add(u)
 		callErr = err
+		var na *llm.NoAnswerError
+		if errors.As(err, &na) {
+			callErr = nil // the classifier answered, with nothing to read: as an unreadable answer
+		}
 		if err != nil {
 			lastErr = err
 			continue
@@ -623,8 +629,12 @@ func textClassifier(ctx context.Context, tm llm.TextModel) Classifier {
 			u = llm.Usage{Calls: 1, InputTokens: tok.Input, CachedTokens: tok.Cached, OutputTokens: tok.Output}
 			u.ByModel = map[string]llm.Usage{tm.Name() + "/" + tm.Model(): u}
 		}
-		if err != nil {
-			return "", u, fmt.Errorf("the classifier couldn't be reached: %v", err)
+		var na *llm.NoAnswerError
+		switch {
+		case errors.As(err, &na):
+			return "", u, fmt.Errorf("the classifier gave no answer: %w", err) // the provider answered
+		case err != nil:
+			return "", u, fmt.Errorf("the classifier couldn't be reached: %w", err)
 		}
 		return text, u, nil
 	}

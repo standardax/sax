@@ -45,7 +45,7 @@ const openaiReasoningRoom = 16384
 func (o *openaiText) Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error) {
 	text, tok, why, err := o.complete(ctx, system, user, maxTokens)
 	if err == nil && why != "" && text == "" {
-		err = fmt.Errorf("the model stopped before answering (%s; %d of its output tokens were reasoning)", why, tok.Reasoning)
+		err = &NoAnswerError{Why: fmt.Sprintf("the model stopped before answering (%s; %d of its output tokens were reasoning)", why, tok.Reasoning)}
 	}
 	return text, tok, err
 }
