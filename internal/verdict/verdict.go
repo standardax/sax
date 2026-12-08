@@ -43,7 +43,11 @@ type Run struct {
 // requests and tool calls hold sax's own refusals in refused, and blocked a guard's name alone (a
 // record read in an older version has its refusals moved from blocked). Version 4: record.json's
 // failures, each a failed deciding assertion whatever Check finds (an older reader would judge
-// the run on its Check alone).
+// the run on its Check alone); verdict.json's incomplete (a verdict that decided nothing doesn't
+// pass, where a reader of version 3 would count it as passed); the classifier's usage in pick.json
+// and classification.json gains cache_write (as judgments.json's does, which has no
+// schema_version). A file of version 3 is read as written, never upgraded: a verdict.json from
+// before incomplete has none, and its run reads as its assertions say until it's judged again.
 const SchemaVersion = 4
 
 // MarshalJSON writes r in the current version: schema_version is always this sax's (a file read
@@ -144,10 +148,14 @@ type JudgeRun struct {
 // fallback's sample, given because the fast provider wasn't confident enough (or failed a
 // deciding assertion, with EscalateOnFail): its Confidence is the fast provider's.
 type Sample struct {
-	Pass       bool     `json:"pass"`                 // the sample passed the rubric
-	Undecided  bool     `json:"undecided,omitempty"`  // the sample gave no verdict
-	Reason     string   `json:"reason"`               // the judge's reason
-	Evidence   []string `json:"evidence,omitempty"`   // quotes or event references it cited
+	Pass      bool     `json:"pass"`                // the sample passed the rubric
+	Undecided bool     `json:"undecided,omitempty"` // the sample gave no verdict
+	Reason    string   `json:"reason"`              // the judge's reason
+	Evidence  []string `json:"evidence,omitempty"`  // quotes or event references it cited
+	// Sections are the bundle sections the sample said its answer rests on (turns, trace, reply,
+	// workspace, files): every one that could hold what the rubric asks about. None when the
+	// provider names none (a decision-only one), or named one sax doesn't know.
+	Sections   []string `json:"sections,omitempty"`
 	Provider   string   `json:"provider,omitempty"`   // its provider, "" for Anthropic
 	Model      string   `json:"model,omitempty"`      // its model, "" for the default provider's
 	Confidence *float64 `json:"confidence,omitempty"` // a decision-only provider's confidence

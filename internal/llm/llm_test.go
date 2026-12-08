@@ -113,7 +113,7 @@ func (usageProvider) Name() string     { return "stub" }
 func (usageProvider) Model() string    { return "m" }
 func (usageProvider) CheckAuth() error { return nil }
 func (usageProvider) Grade(ctx context.Context, _, _ string) verdict.Sample {
-	ReportUsage(ctx, "stub", "m", 10, 0, 2)
+	ReportUsage(ctx, "stub", "m", Tokens{Input: 10, Output: 2})
 	return verdict.Sample{Undecided: true, Reason: "unreadable reply"}
 }
 
@@ -167,5 +167,45 @@ func TestJudgeUsageCarriesCached(t *testing.T) {
 	}
 	if d := u.Since(Usage{}); d.CachedTokens != 90 || d.ByModel[Anthropic+"/m"].CachedTokens != 90 {
 		t.Errorf("since %+v", d)
+	}
+}
+
+// A judge call's cache writes are input, counted as cache writes: judgments.json's usage carries
+// them, by model too, so they're priced at the cache-write rate.
+func TestJudgeUsageCountsCacheWrites(t *testing.T) {
+	const key = "sk-ant-api03-TESTJUDGEKEY-0123456789abcdef"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		out, _ := json.Marshal(map[string]any{
+			"content": []map[string]any{{"type": "text", "text": `{"pass": true, "reason": "ok"}`}},
+			"usage":   map[string]int{"input_tokens": 10, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 100, "output_tokens": 20},
+		})
+		_, _ = w.Write(out)
+	}))
+	defer srv.Close()
+	t.Setenv("LLM_TEST_KEY", key)
+	dir := t.TempDir()
+	e := testEngine(t, Config{Model: "m", KeyRef: "LLM_TEST_KEY", Endpoint: srv.URL}, dir)
+	e.Grade(context.Background(), "rubric", "bundle", 1, Stakes{})
+	u := e.Usage()
+	m := u.ByModel[Anthropic+"/m"]
+	if u.InputTokens != 140 || u.CachedTokens != 30 || u.CacheWriteTokens != 100 || m.CacheWriteTokens != 100 || m.InputTokens != 140 {
+		t.Fatalf("usage %+v", u)
+	}
+	if d := u.Since(Usage{}); d.CacheWriteTokens != 100 || d.ByModel[Anthropic+"/m"].CacheWriteTokens != 100 {
+		t.Errorf("since %+v", d)
+	}
+	if disk, ok := ReadUsage(dir); !ok || disk.CacheWriteTokens != 100 || disk.ByModel[Anthropic+"/m"].CacheWriteTokens != 100 {
+		t.Errorf("judgments.json's usage %+v (%v)", disk, ok)
+	}
+}
+
+// ReportUsage hands the WithUsage function the call's Tokens whole: no kind is dropped on the way.
+func TestReportUsageCarriesEveryKind(t *testing.T) {
+	want := Tokens{Input: 100, Cached: 10, CacheWrite: 20, Output: 7, Reasoning: 3}
+	var got Tokens
+	ctx := WithUsage(context.Background(), func(_, _ string, t Tokens) { got = t })
+	ReportUsage(ctx, "stub", "m", want)
+	if got != want {
+		t.Errorf("reported %+v, want %+v", got, want)
 	}
 }

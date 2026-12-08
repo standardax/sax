@@ -46,7 +46,8 @@ func (e *Escalating) Grade(ctx context.Context, rubric, bundle string) verdict.S
 
 // accepts says whether the fast samples stand: decided, unanimous, each at least Threshold
 // confident (a sample without a Confidence only when Threshold is 0), and, with OnFail, not
-// failing a deciding assertion.
+// failing a deciding assertion; nor, on a bundle that cut a section, passing an assertion that
+// passes when the rubric isn't met without naming the sections the answer rests on.
 func (e *Escalating) accepts(samples []verdict.Sample, j Judgment, st Stakes) bool {
 	if j.Undecided || len(samples) == 0 {
 		return false
@@ -64,6 +65,11 @@ func (e *Escalating) accepts(samples []verdict.Sample, j Judgment, st Stakes) bo
 		}
 	}
 	if e.OnFail && st.Deciding && j.Pass == st.FailsWhen {
+		return false
+	}
+	if st.Cut && st.FailsWhen && j.Pass != st.FailsWhen && !j.SectionsKnown {
+		// The bundle cut a section and the fast answer would pass the assertion without saying
+		// what it rests on (a decision-only judge never does): the fallback names its sections.
 		return false
 	}
 	return true

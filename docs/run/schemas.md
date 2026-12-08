@@ -476,6 +476,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `undecided`, omitempty | boolean | the sample gave no verdict |
 | `reason` | string | the judge's reason |
 | `evidence`, omitempty | array of string | quotes or event references it cited |
+| `sections`, omitempty | array of string | Sections are the bundle sections the sample said its answer rests on (turns, trace, reply, workspace, files): every one that could hold what the rubric asks about. None when the provider names none (a decision-only one), or named one sax doesn't know. |
 | `provider`, omitempty | string | its provider, "" for Anthropic |
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
@@ -643,8 +644,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -688,8 +690,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -703,6 +706,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `undecided`, omitempty | boolean | the sample gave no verdict |
 | `reason` | string | the judge's reason |
 | `evidence`, omitempty | array of string | quotes or event references it cited |
+| `sections`, omitempty | array of string | Sections are the bundle sections the sample said its answer rests on (turns, trace, reply, workspace, files): every one that could hold what the rubric asks about. None when the provider names none (a decision-only one), or named one sax doesn't know. |
 | `provider`, omitempty | string | its provider, "" for Anthropic |
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
@@ -811,8 +815,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 

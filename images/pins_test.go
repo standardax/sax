@@ -59,9 +59,9 @@ func TestBrowserChromiumPinnedBySnapshot(t *testing.T) {
 	}
 }
 
-// The release workflow publishes every image a cloud backend pulls (the Makefile's PUSH_IMAGES), to the public
-// registry the Modal backend defaults to, and can't publish on its own: a person starts it by hand, and only on a
-// release tag in the public repository.
+// The release workflow publishes the images a cloud backend pulls that carry no proprietary agent CLI (the
+// Makefile's PUBLISH_IMAGES), to the public registry the Modal backend defaults to, and can't publish on its own: a
+// person starts it by hand, and only on a release tag in the public repository.
 func TestReleaseWorkflow(t *testing.T) {
 	b, err := os.ReadFile("../.github/workflows/release-images.yml")
 	if err != nil {
@@ -69,9 +69,51 @@ func TestReleaseWorkflow(t *testing.T) {
 	}
 	wf := string(b)
 	push := strings.Fields(value(t, "Makefile", `^PUSH_IMAGES = (.+)$`))
-	want := "image: [" + strings.Join(push, ", ") + "]"
-	if n := strings.Count(wf, want); n != 2 {
-		t.Errorf("the workflow's image lists (build and manifest) aren't PUSH_IMAGES: %d of 2 are %q", n, want)
+	publish := strings.Fields(value(t, "Makefile", `^PUBLISH_IMAGES = (.+)$`))
+	want := "image: [" + strings.Join(publish, ", ") + "]"
+	for _, job := range []string{"build", "manifest"} {
+		text := wf[strings.Index(wf, "\n  "+job+":\n")+1:]
+		if j := regexp.MustCompile(`\n  [\w-]+:\n`).FindStringIndex(text[1:]); j != nil {
+			text = text[:j[0]+1]
+		}
+		if n := strings.Count(text, "image: ["); n != 1 || !strings.Contains(text, want) {
+			t.Errorf("the %s job's image list isn't PUBLISH_IMAGES (%q)", job, want)
+		}
+	}
+	// The images carrying a proprietary agent CLI are built by users, never published, until a
+	// license review allows redistributing them (docs/guarantees.md, "Release bar"). Both sets are
+	// exact: what's published is an allowlist of images whose contents are open source or sax's
+	// own (Codex's CLI is Apache-2.0, OpenCode's and Pi's MIT), so publishing a new image, or one
+	// of the three, is a deliberate change here.
+	if !slices.Equal(publish, []string{"codex", "opencode", "pi", "chat", "proxy-base", "fake-oauth"}) {
+		t.Errorf("PUBLISH_IMAGES is %q: every image published must be cleared for redistribution here", publish)
+	}
+	var unpublished []string
+	for _, p := range push {
+		if !slices.Contains(publish, p) {
+			unpublished = append(unpublished, p)
+		}
+	}
+	for _, p := range publish {
+		if !slices.Contains(push, p) {
+			t.Errorf("PUBLISH_IMAGES has %s, which isn't in PUSH_IMAGES", p)
+		}
+	}
+	slices.Sort(unpublished)
+	if !slices.Equal(unpublished, []string{"agy", "claude-code", "cursor"}) {
+		t.Errorf("the images not published are %q, want exactly agy, claude-code and cursor (their CLIs are proprietary)", unpublished)
+	}
+	// A registry lookup is "not published" only when the registry says not found. GHCR answers a
+	// package never pushed with not found, to the release job's token; a denial (403, DENIED) means
+	// something else and stops the job, so it can never read as absent and republish a tag.
+	absent := regexp.MustCompile(`elif grep -qE '([^']*)' inspect.err; then\n\s*echo "published=false"`).FindAllStringSubmatch(wf, -1)
+	if len(absent) != 2 || strings.Count(wf, "published=false") != 2 {
+		t.Errorf("want each job's not-published pattern, and no other way to read a lookup as not published (%d patterns, %d writes)", len(absent), strings.Count(wf, "published=false"))
+	}
+	for _, m := range absent {
+		if p := strings.ToLower(m[1]); strings.Contains(p, "denied") || strings.Contains(p, "403") || strings.Contains(p, "forbidden") || strings.Contains(p, "401") || strings.Contains(p, "unauthorized") {
+			t.Errorf("a denied lookup reads as not published: %q", m[1])
+		}
 	}
 	if reg := value(t, "Makefile", `^REGISTRY \?= (.+)$`); !strings.Contains(wf, "REGISTRY: "+reg+"\n") || reg != "ghcr.io/standardax" {
 		t.Errorf("registry: Makefile %q, the workflow doesn't push to it or it isn't the public one", reg)
@@ -647,6 +689,29 @@ func TestImageInputsMoveTheTag(t *testing.T) {
 			t.Error("inputs.sum is out of date (a tag moved): go test ./images -run TestImageInputsMoveTheTag -update")
 		} else if err := os.WriteFile("inputs.sum", []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// `make push` never sends an image outside PUBLISH_IMAGES to sax's own registry (the Makefile's default),
+// so a maintainer's push by hand can't publish a proprietary agent CLI; to another registry it goes.
+func TestPushKeepsUnpublishedImagesOffSaxRegistry(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"-n", "push-claude-code"}, false},
+		{[]string{"-n", "push-cursor", "REGISTRY=ghcr.io/standardax/"}, false},
+		{[]string{"-n", "push"}, false},
+		{[]string{"-n", "push-claude-code", "REGISTRY=ghcr.io/example"}, true},
+		{[]string{"-n", "push-codex"}, true},
+	} {
+		out, err := makeCmd(t, c.args...).CombinedOutput()
+		if (err == nil) != c.ok {
+			t.Errorf("make %q: err %v, want ok=%v:\n%s", c.args, err, c.ok, out)
+		}
+		if !c.ok && !strings.Contains(string(out), "isn't published to ghcr.io/standardax") {
+			t.Errorf("make %q: no refusal:\n%s", c.args, out)
 		}
 	}
 }

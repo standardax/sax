@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,7 +45,9 @@ You get the rubric and an evidence bundle: the conversation (each message to the
 Judge only from the bundle. If the bundle doesn't show that the rubric is met, it isn't met.
 
 Answer with one JSON object and nothing else:
-{"pass": true or false, "reason": "one to three sentences on why", "evidence": ["short exact quotes from the bundle, or event labels such as [request 3]"]}`
+{"pass": true or false, "reason": "one to three sentences on why", "evidence": ["short exact quotes from the bundle, or event labels such as [request 3]"], "sections": ["the keys of the bundle's sections your answer rests on"]}
+
+The sections' keys are in square brackets in their headers: turns, trace, reply, workspace, files. In "sections", list every section that could hold what the rubric asks about, whether or not it does: not only where you found your answer.`
 
 // BundleLayout is what every judge is told about the bundle's layout: which lines are the
 // bundle's own, and what a cut means.
@@ -128,7 +131,7 @@ func (a *anthropicJudge) Grade(ctx context.Context, rubric, bundle string) verdi
 		if err != nil {
 			return verdict.Sample{}, ScrubErr(err, a.key.value), nil
 		}
-		ReportUsage(ctx, Anthropic, a.model, tok.Input, tok.Cached, tok.Output)
+		ReportUsage(ctx, Anthropic, a.model, tok)
 		s, perr := parseJudgeReply(text)
 		if perr != nil && stop == "max_tokens" {
 			perr = fmt.Errorf("the model reached its output limit (%d tokens) before a complete answer", judgeMaxTokens)
@@ -150,7 +153,7 @@ func (a *anthropicText) Complete(ctx context.Context, system, user string, maxTo
 	if err != nil {
 		return "", Tokens{}, ScrubErr(err, a.key.value)
 	}
-	ReportUsage(ctx, Anthropic, a.model, tok.Input, tok.Cached, tok.Output)
+	ReportUsage(ctx, Anthropic, a.model, tok)
 	return text, tok, nil
 }
 
@@ -331,6 +334,7 @@ func parseJudgeReply(text string) (verdict.Sample, error) {
 		Pass     *bool           `json:"pass"`
 		Reason   string          `json:"reason"`
 		Evidence json.RawMessage `json:"evidence"`
+		Sections json.RawMessage `json:"sections"`
 	}
 	// try decodes the JSON value at the start of s: the sample when it's an object with a boolean
 	// "pass", and how many bytes the value took (0 when none decodes).
@@ -362,6 +366,7 @@ func parseJudgeReply(text string) (verdict.Sample, error) {
 				out.Evidence = []string{one}
 			}
 		}
+		out.Sections = parseSections(r.Sections)
 		return out, true, int(dec.InputOffset())
 	}
 	t := strings.TrimSpace(text)
@@ -403,6 +408,43 @@ func parseJudgeReply(text string) (verdict.Sample, error) {
 		snippet = snippet[:cut] + "…"
 	}
 	return verdict.Sample{}, fmt.Errorf("no JSON object with a boolean \"pass\" in %q", snippet)
+}
+
+// BundleSections are the keys of the bundle's sections a judge's answer can rest on.
+var BundleSections = []string{"turns", "trace", "reply", "workspace", "files"}
+
+// parseSections reads a judge's "sections": an array of strings (or one string), each one of
+// BundleSections in any case. Anything else (a key sax doesn't know, a value that isn't a string)
+// makes the whole list unknown (nil), so the answer is read as resting on every section: a key
+// dropped could be the one that was cut.
+func parseSections(raw json.RawMessage) []string {
+	var items []any
+	if json.Unmarshal(raw, &items) != nil {
+		var one string
+		if json.Unmarshal(raw, &one) != nil || one == "" {
+			return nil
+		}
+		items = []any{one}
+	}
+	seen := map[string]bool{}
+	for _, it := range items {
+		v, ok := it.(string)
+		if !ok {
+			return nil
+		}
+		k := strings.ToLower(strings.TrimSpace(v))
+		if !slices.Contains(BundleSections, k) {
+			return nil
+		}
+		seen[k] = true
+	}
+	var out []string
+	for _, k := range BundleSections { // canonical order
+		if seen[k] {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // objectSpan is how many bytes of s, which starts with '{', its braces span (counting braces

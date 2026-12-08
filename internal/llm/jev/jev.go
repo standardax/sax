@@ -111,7 +111,7 @@ func (j *jevJudge) Grade(ctx context.Context, rubric, bundle string) verdict.Sam
 		if err := json.Unmarshal(rb, &r); err != nil {
 			return verdict.Sample{}, nil, fmt.Errorf("the API's response isn't JSON: %v", err)
 		}
-		llm.ReportUsage(ctx, llm.Jev, j.model, r.Usage.InputTokens, 0, r.Usage.OutputTokens)
+		llm.ReportUsage(ctx, llm.Jev, j.model, llm.Tokens{Input: r.Usage.InputTokens, Output: r.Usage.OutputTokens})
 		a, ok := r.Answers[llm.DecisionQuestion]
 		if !ok || a.Noul == nil {
 			names := make([]string, 0, len(r.Answers))
