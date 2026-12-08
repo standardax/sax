@@ -144,7 +144,9 @@ func TestLastCallsAfterDelete(t *testing.T) {
 			var got []checks.Call
 			api := func(u *url.URL) bool { return strings.EqualFold(u.Hostname(), "api.vendor.test") }
 			var plain []checks.Call
-			onFake(t, c.calls, func(r *sax.Record) { got, plain = checks.LastCallsConfirmingDeletes(r, api), checks.LastCalls(r, api) })
+			onFake(t, c.calls, func(r *sax.Record) {
+				got, plain = checks.LastCallsConfirmingDeletes(r, api, all), checks.LastCalls(r, api)
+			})
 			for _, p := range plain {
 				if p.AfterDelete {
 					t.Errorf("LastCalls marked %+v", p)
@@ -176,9 +178,12 @@ func TestConfirmingDeleteDecidesNothing(t *testing.T) {
 		f.Request("GET", agent, 404, "")
 		f.Request("DELETE", agent, 204, "")
 		f.Request("GET", agent, 404, "")
-	}, func(r *sax.Record) { got = checks.LastCallsConfirmingDeletes(r, onAPI) })
+	}, func(r *sax.Record) { got = checks.LastCallsConfirmingDeletes(r, onAPI, all) })
 	g := got[1]
 	if g.Method != "GET" || g.Status != 404 || g.AfterDelete || g.Calls != 2 || len(g.Errors) != 1 || g.Errors[0].N != 1 {
 		t.Errorf("GET %+v", g)
 	}
 }
+
+// all leaves every endpoint's confirming GETs neutral.
+func all(string, string) bool { return true }
