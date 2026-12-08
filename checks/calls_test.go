@@ -43,7 +43,8 @@ func TestLastCalls(t *testing.T) {
 }
 
 // What never got the API's own answer is left out: a guard's block, sax's refusal, the harness's
-// fetch, a redirect the client follows, another host; a long body is cut.
+// fetch, another host; so is what isn't a call's result: a redirect, HEAD, a 304, a WebSocket's
+// 101. A long body is cut.
 func TestLastCallsLeavesOut(t *testing.T) {
 	var got []checks.Call
 	onFake(t, func(f *sax.Fake) {
@@ -52,9 +53,14 @@ func TestLastCallsLeavesOut(t *testing.T) {
 		f.Request("GET", "https://api.vendor.test/v1/b", 404, "").By(sax.FromHarness)
 		f.Request("GET", "https://api.vendor.test/v1/files/f1", 302, "").RespHeader("Location", "https://files.vendor.test/f1")
 		f.Request("GET", "https://docs.vendor.test/v1/c", 404, "")
+		f.Request("HEAD", "https://api.vendor.test/v1/e", 405, "")
+		f.Request("GET", "https://api.vendor.test/v1/e", 304, "")
+		f.Request("GET", "https://api.vendor.test/v1/stream", 101, "")
 		f.Request("GET", "https://api.vendor.test/v1/d", 500, "").Response(strings.Repeat("é", 400))
+		// A response sax refused to deliver is judged by its recorded status.
+		f.Request("POST", "https://api.vendor.test/v1/f", 422, "").Refused("unreadable response")
 	}, func(r *sax.Record) { got = checks.LastCalls(r, onAPI) })
-	if len(got) != 1 || got[0].Endpoint() != "GET /v1/d" || len(got[0].Body) > 300 {
+	if len(got) != 2 || got[0].Endpoint() != "GET /v1/d" || len(got[0].Body) > 300 || got[1].Endpoint() != "POST /v1/f" {
 		t.Fatalf("got %+v", got)
 	}
 	if checks.LastCalls(nil, onAPI) != nil {

@@ -87,7 +87,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 
 ### Expected API statuses
 
-In keyed and accountless runs, each endpoint of the API the agent called must end in a 2xx without a GraphQL error
+In keyed and accountless runs, each endpoint of the API the agent called (an accountless task's: its `accountless.endpoints`' hosts) must end in a 2xx without a GraphQL error
 ([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. For a
 task whose right outcome isn't a success, `expect` says what is:
 

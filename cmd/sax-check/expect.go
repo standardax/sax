@@ -169,7 +169,10 @@ func (p packer) measuresCalls() bool {
 // proof is a record that breaks api-calls-succeed, for validate: a call to the first API host,
 // under api.base's path, answered with a status the task doesn't expect there.
 func (p packer) proof() sax.Proof {
-	host := strings.TrimPrefix(p.callHosts[0], "*.")
+	host := p.callHosts[0]
+	if rest, ok := strings.CutPrefix(host, "*."); ok {
+		host = "sax-check." + rest // a subdomain: what a "*." host matches
+	}
 	base := "/"
 	if !strings.HasPrefix(p.callHosts[0], "*.") && slices.Contains(p.siteHosts, strings.ToLower(host)) {
 		base = p.apiBase

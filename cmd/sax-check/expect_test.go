@@ -91,12 +91,14 @@ func TestAPICallsSucceedKeyless(t *testing.T) {
 	}
 }
 
-// Accountless runs are held to it like keyed ones, on the accountless endpoints' hosts.
+// Accountless runs are held to it like keyed ones, on the accountless endpoints' hosts only: the
+// keyed API's auth answer is expected there, as in a keyless run.
 func TestAPICallsSucceedAccountless(t *testing.T) {
 	c := crawlkit(t)
 	c.Accountless = &Accountless{Name: "instant scrape", Endpoints: []string{"POST claim.crawlkit.example/v1/identity"}}
 	c.Tasks = []Task{{ID: "quick", Accountless: true, Prompt: "Scrape a page without an account."}}
 	passed, apiFailed, pk := judgeTask(t, c, modeAccountless, func(f *sax.Fake) {
+		f.Request("GET", scrapeURL, 401, "") // the keyed API, without a key: not a failure here
 		f.Request("POST", "https://claim.crawlkit.example/v1/identity", 400, `{}`)
 	})
 	if passed || !apiFailed || pk.API == nil || len(pk.API.Unresolved) != 1 {
@@ -175,6 +177,17 @@ func TestAPICallsSucceedValidates(t *testing.T) {
 	c.Accountless = &Accountless{Name: "instant scrape", Endpoints: []string{"POST *.claim.crawlkit.example/v1/identity"}}
 	c.Tasks = []Task{{ID: "quick", Accountless: true, Prompt: "Scrape a page without an account."}}
 	saxtest.Validate(t, buildSuite(c, filepath.Dir(examplePath), ".", modeAccountless))
+	ap := c.packer(sax.Credential{}, c.Tasks[0], modeAccountless)
+	if !slices.Contains(ap.callHosts, "*.claim.crawlkit.example") || !ap.apiURL(mustURL(t, "https://eu.claim.crawlkit.example/v1/identity")) {
+		t.Errorf("accountless hosts %v", ap.callHosts)
+	}
+	// Its proof is a call api-calls-succeed reads: on a subdomain of the "*." host.
+	ap.callHosts = []string{"*.claim.crawlkit.example"}
+	var a *APICalls
+	saxtest.Judge(t, sax.Case{ID: "use/proof", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { a = ap.apiCalls(r) }}, ap.proof())
+	if a == nil || len(a.Unresolved) != 1 {
+		t.Errorf("proof on a wildcard host: %+v", a)
+	}
 }
 
 // expect is checked at load: empty lists, statuses outside 100-599, a bad endpoint key.

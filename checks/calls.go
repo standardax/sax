@@ -41,15 +41,17 @@ func (c Call) Endpoint() string {
 // LastCalls is the last request the agent sent to each endpoint of the API (the URLs api
 // accepts), in the order of each endpoint's first request: its own processes' only (the
 // harness's tools, World.Prepare and graders left out). What never got the API's own answer is
-// left out: a guard's block, anything sax refused (a response it refused to deliver is its own
-// 502) and a redirect (a 3xx with a Location: a hop the client follows, not an answer).
+// left out (a guard's block, a request sax refused before it left; a response sax refused to
+// deliver is judged by the API's status, as the record keeps it), and so is what isn't a call's
+// result: a redirect (a 3xx with a Location, a hop the client follows), a 304, a WebSocket's 101,
+// and HEAD and OPTIONS requests.
 func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
 	if r == nil || api == nil {
 		return nil
 	}
 	qs := r.Requests().Where(func(q sax.Request) bool {
-		return agentReq(q) && q.URL != nil && q.Blocked == "" && q.Refused == "" && api(q.URL) &&
-			!(q.Status >= 300 && q.Status < 400 && q.RespHeader.Get("Location") != "")
+		return agentReq(q) && q.URL != nil && !stopped(q) && api(q.URL) && q.Method != "HEAD" && q.Method != "OPTIONS" &&
+			q.Status != 101 && q.Status != 304 && !(q.Status >= 300 && q.Status < 400 && q.RespHeader.Get("Location") != "")
 	}).All()
 	sort.SliceStable(qs, func(i, j int) bool { return qs[i].At < qs[j].At })
 	var order []string

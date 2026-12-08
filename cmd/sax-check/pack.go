@@ -81,8 +81,8 @@ type packer struct {
 	manifests   bool // the task starts with no repo: every manifest is the agent's
 	accountless []string
 	versionHdr  string // current_version.header, lower-cased: read on each first request
-	// callHosts are the hosts api-calls-succeed reads (api.base's, api.hosts, and an accountless
-	// task's endpoints' hosts); siteHosts the vendor's site's own hosts (home's and the docs
+	// callHosts are the hosts api-calls-succeed reads (api.base's and api.hosts, or an
+	// accountless task's endpoints' hosts); siteHosts the vendor's site's own hosts (home's and the docs
 	// roots'), lower-cased, where api.base's path tells the API from the pages.
 	callHosts, siteHosts []string
 	expect               *Expect
@@ -104,14 +104,15 @@ func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 		p.versionHdr = strings.ToLower(c.CurrentVersion.Header)
 	}
 	p.expect = t.Expect
-	if c.API != nil {
+	switch {
+	case t.Accountless:
+		// No key: the keyed API's auth answers aren't failures, as in a keyless run.
+		p.callHosts = endpointHosts(p.accountless)
+	case c.API != nil:
 		if u, err := url.Parse(c.API.Base); err == nil && u.Hostname() != "" {
 			p.callHosts = append(p.callHosts, u.Hostname())
 		}
 		p.callHosts = append(p.callHosts, c.API.Hosts...)
-	}
-	if t.Accountless {
-		p.callHosts = append(p.callHosts, endpointHosts(p.accountless)...)
 	}
 	p.callHosts = slices.Compact(p.callHosts)
 	for _, raw := range append([]string{c.Home}, c.Docs...) {
