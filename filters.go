@@ -255,7 +255,8 @@ func quoteAll(xs []string) []string {
 	return out
 }
 
-// Method keeps the requests whose method is one of ms, in any case; "*" matches any.
+// Method keeps the requests whose literal method is one of ms, in any case; "*" matches any.
+// Method overrides (X-HTTP-Method-Override, _method) aren't read.
 func (x Requests) Method(ms ...string) Requests {
 	up := upperAll(ms)
 	return Requests{x.with(reqFilt(words(slotHead, joinOr(up, "or")).orInvalid(noneGiven(len(ms), "Method()", "methods")),
@@ -1232,7 +1233,7 @@ func filesSpec(base phrase, syn func(d *fileDraft)) *setSpec {
 func (x Files) Path(m Matcher) Files {
 	return Files{x.with(fileFilt(words(slotQual, "with a path "+describeM(m), m),
 		matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.path, true }),
-		func(s *synth, d *fileDraft) bool { return s.exTextInto(m, &d.path) }))}
+		func(s *synth, d *fileDraft) bool { d.pathM = append(d.pathM, m); return s.exTextInto(m, &d.path) }))}
 }
 
 // Except drops the files matching any of globs.
@@ -1279,13 +1280,22 @@ func fieldText(path string, m Matcher) string {
 	return "with" + pathText(path) + " " + d
 }
 
-// Changed keeps the files that differ from the starting state (after Prepare): new files count, and
-// so do deleted ones (in the starting snapshot, not at the end), which only Changed brings into a
-// set. A deleted file has no content: Content and Field never keep one.
+// Changed keeps the files edited or added since the starting state (after Prepare), never a
+// deleted one: Deleted keeps those, and Changed().Or(Deleted()) is both.
 func (x Files) Changed() Files {
-	out := x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy()),
+	return Files{x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy("Changed")),
 		predEval(func(e *File, _ *evMeta) bool { return e.changed() }),
-		func(_ *synth, d *fileDraft) bool { d.changed = true; return true }))
+		func(_ *synth, d *fileDraft) bool { d.changed = true; return true }))}
+}
+
+// Deleted keeps the files the starting snapshot (after Prepare) has and the end state doesn't,
+// which only Deleted brings into a set: none of the end state's files. A git-ignored one counts
+// only under IncludeIgnored, as any does. A deleted file has no content: Content and Field never
+// keep one, nor does Changed.
+func (x Files) Deleted() Files {
+	out := x.with(fileFilt(words(slotQual, "deleted since the start").orInvalid(x.spec.noStartWhy("Deleted")),
+		predEval(func(e *File, _ *evMeta) bool { return e.gone }), // keeps those an earlier Deleted brought in
+		func(_ *synth, d *fileDraft) bool { d.deleted = true; return true }))
 	var gone []File
 	var gmeta []evMeta
 	if out.gone != nil {
@@ -1296,31 +1306,40 @@ func (x Files) Changed() Files {
 		return Files{out}
 	}
 	type pair struct {
-		f File
-		m evMeta
+		f    File
+		m    evMeta
+		drop bool
 	}
 	var items, hidden []pair
+	inItems, hiddenAt := map[string]bool{}, map[string]int{}
 	for i := range out.items {
-		items = append(items, pair{out.items[i], out.meta[i]})
+		items = append(items, pair{f: out.items[i], m: out.meta[i]})
+		inItems[refKey(out.meta[i].ref)] = true
 	}
 	for i := range out.hidden {
-		hidden = append(hidden, pair{out.hidden[i], out.hmeta[i]})
-	}
-	have := map[string]bool{}
-	for _, m := range append(slices.Clone(out.meta), out.hmeta...) {
-		have[refKey(m.ref)] = true
+		hiddenAt[refKey(out.hmeta[i].ref)] = len(hidden)
+		hidden = append(hidden, pair{f: out.hidden[i], m: out.hmeta[i]})
 	}
 	for i := range gone {
 		m := gmeta[i]
-		if have[refKey(m.ref)] {
-			continue // already brought in by an earlier Changed (an Or of the two)
+		k := refKey(m.ref)
+		ignored := m.ignored
+		m.ignored = false
+		switch j, held := hiddenAt[k]; {
+		case inItems[k]:
+			continue // already brought in by an earlier Deleted (an Or of the two)
+		case held && ignored:
+			continue
+		case held:
+			// Held back by an earlier Deleted, not by this side of an Or (IncludeIgnored): it counts.
+			hidden[j].drop = true
 		}
-		have[refKey(m.ref)] = true
-		if m.ignored {
-			m.ignored = false
-			hidden = append(hidden, pair{gone[i], m})
+		if ignored {
+			hiddenAt[k] = len(hidden)
+			hidden = append(hidden, pair{f: gone[i], m: m})
 		} else {
-			items = append(items, pair{gone[i], m})
+			inItems[k] = true
+			items = append(items, pair{f: gone[i], m: m})
 		}
 	}
 	byPath := func(ps []pair) ([]File, []evMeta) {
@@ -1328,7 +1347,9 @@ func (x Files) Changed() Files {
 		var fs []File
 		var ms []evMeta
 		for _, p := range ps {
-			fs, ms = append(fs, p.f), append(ms, p.m)
+			if !p.drop {
+				fs, ms = append(fs, p.f), append(ms, p.m)
+			}
 		}
 		return fs, ms
 	}

@@ -115,7 +115,7 @@ func (g *geminiTools) Chat(ctx context.Context, req ChatRequest) (ChatResponse, 
 	out := ChatResponse{Message: Message{Role: "assistant"},
 		Usage: Tokens{Input: um.PromptTokenCount, Cached: um.CachedContentTokenCount,
 			Output: um.CandidatesTokenCount + um.ThoughtsTokenCount, Reasoning: um.ThoughtsTokenCount}}
-	ReportUsage(ctx, Gemini, g.model, out.Usage.Input, out.Usage.Cached, out.Usage.Output)
+	ReportUsage(ctx, Gemini, g.model, out.Usage)
 	if r.PromptFeedback.BlockReason != "" {
 		out.StopReason, out.RawStop = StopRefusal, "blocked: "+r.PromptFeedback.BlockReason
 		return out, nil

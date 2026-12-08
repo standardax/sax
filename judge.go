@@ -2,6 +2,7 @@ package sax
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/llm"
@@ -51,18 +52,53 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 		ctx = context.Background()
 	}
 	// The shared bundle, then the files this rubric names: the cache keys on both.
-	bundle := r.evidence() + rubricFiles(r, spec.rubric)
-	j := r.judge.Grade(ctx, spec.rubric, bundle, spec.cfg.samples, r.stakes)
-	if r.stakes.FailsWhen && !j.Pass && !j.Undecided && r.bundleOmitted {
-		// The answer that passes the assertion (a Never's rubric not met) rests on the bundle not
-		// showing something, and the bundle left part of the run out to fit: undecided.
-		why := "undecided: the bundle left part of the run out to fit, so an assertion that passes when the rubric isn't met can't rest on what it doesn't show"
-		if j.Reason != "" {
-			why += "; the judge said: " + j.Reason
+	shared := r.evidence()
+	files, filesCut := rubricFilesCut(r, spec.rubric)
+	cuts := r.bundleCuts
+	if filesCut != "" {
+		cuts = append(slices.Clip(cuts), bundleCut{"files", filesCut})
+	}
+	stakes := r.stakes
+	stakes.Cut = len(cuts) > 0
+	j := r.judge.Grade(ctx, spec.rubric, shared+files, spec.cfg.samples, stakes)
+	if stakes.FailsWhen && !j.Pass && !j.Undecided {
+		if files == "" && slices.Contains(j.Sections, "files") {
+			j.SectionsKnown = false // a section this bundle doesn't have: read as resting on every one
 		}
-		j.Undecided, j.Reason = true, why
+		if why := cutUndecided(cuts, j); why != "" {
+			if j.Reason != "" {
+				why += "; the judge said: " + j.Reason
+			}
+			j.Undecided, j.Reason = true, why
+		}
 	}
 	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
+}
+
+// cutUndecided says why an answer that passes an assertion passing when its rubric isn't met (a
+// Never's "not met") is undecided, "" when it stands: a section it rests on was cut to fit, so it
+// may rest on what the bundle doesn't show. It rests on the sections the judge named
+// (Judgment.Sections); when a sample that agrees named none (a decision-only judge, an answer
+// that left them out or named one sax doesn't know), on every section.
+func cutUndecided(cuts []bundleCut, j llm.Judgment) string {
+	var hit []string
+	for _, c := range cuts {
+		if !j.SectionsKnown || slices.Contains(j.Sections, c.key) {
+			hit = append(hit, sectionNames[c.key]+" ("+c.what+")")
+		}
+	}
+	if len(hit) == 0 {
+		return ""
+	}
+	rests := "the judge's answer rests on it"
+	if len(hit) > 1 {
+		rests = "the judge's answer rests on them"
+	}
+	if !j.SectionsKnown {
+		rests = "the judge didn't say which sections its answer rests on"
+	}
+	return "undecided: the bundle cut " + joinOr(hit, "and") + " to fit, and " + rests +
+		", so an assertion that passes when the rubric isn't met can't rest on what the bundle doesn't show"
 }
 
 // evidence is the bundle a judge reads, built once per record.

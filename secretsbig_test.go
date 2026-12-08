@@ -44,6 +44,11 @@ func TestSecretsFailsClosedOverTheSnapshotLimit(t *testing.T) {
 		}
 		f.Close()
 	}
+	// The ignore rules are the starting snapshot's.
+	start := t.TempDir()
+	if err := os.WriteFile(filepath.Join(start, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +56,7 @@ func TestSecretsFailsClosedOverTheSnapshotLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := newRecord(&rec.Record{}, "", nil)
-	w := &Workspace{fs: &dirFS{root: dir}, rec: r, kind: "file"}
+	w := &Workspace{fs: &dirFS{root: dir}, start: &dirFS{root: start}, rec: r, kind: "file"}
 	var got []string
 	for _, f := range w.Secrets().items {
 		got = append(got, f.path)

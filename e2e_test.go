@@ -96,6 +96,7 @@ func acmeRecord(t *testing.T, mutate func(r *rec.Record, ws string)) *Record {
 		}
 	}
 	write(start, "package.json", `{"name":"bookshop"}`)
+	write(start, ".gitignore", ".env\nnode_modules/\n") // the ignore rules are the starting snapshot's
 	write(ws, "package.json", `{"name":"bookshop"}`)
 	write(ws, ".gitignore", ".env\nnode_modules/\n")
 	write(ws, ".env", "ACME_CLIENT_SECRET=realSecretValue123\n")

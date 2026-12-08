@@ -748,6 +748,11 @@ func (f *Fake) Ask(turn, reply string)
 func (f *Fake) Command(line string, exit int, output string) *FakeEvent
     Command adds a command the agent ran itself.
 
+func (f *Fake) Delete(path string) *FakeEvent
+    Delete deletes a file of the workspace, as the agent's edit tool (an edit
+    whose Op is "delete"): a file of the case's Repo becomes one Files.Deleted
+    keeps.
+
 func (f *Fake) Edit(path, content string) *FakeEvent
     Edit writes a file in the workspace, as the agent's edit tool.
 
@@ -964,14 +969,20 @@ type Files struct{ Set[File] }
     Git-ignored files are left out unless IncludeIgnored is used.
 
 func (x Files) Changed() Files
-    Changed keeps the files that differ from the starting state (after Prepare):
-    new files count, and so do deleted ones (in the starting snapshot,
-    not at the end), which only Changed brings into a set. A deleted file has no
-    content: Content and Field never keep one.
+    Changed keeps the files edited or added since the starting state
+    (after Prepare), never a deleted one: Deleted keeps those, and
+    Changed().Or(Deleted()) is both.
 
 func (x Files) Content(m Matcher) Files
     Content keeps the files that exist and whose content matches m (never a
     deleted file, whatever m).
+
+func (x Files) Deleted() Files
+    Deleted keeps the files the starting snapshot (after Prepare) has and the
+    end state doesn't, which only Deleted brings into a set: none of the end
+    state's files. A git-ignored one counts only under IncludeIgnored, as any
+    does. A deleted file has no content: Content and Field never keep one,
+    nor does Changed.
 
 func (x Files) Except(globs ...string) Files
     Except drops the files matching any of globs.
@@ -2001,8 +2012,9 @@ func (x Requests) Latest() Requests
     Latest keeps the last event only.
 
 func (x Requests) Method(ms ...string) Requests
-    Method keeps the requests whose method is one of ms, in any case; "*"
-    matches any.
+    Method keeps the requests whose literal method is one of ms, in any case;
+    "*" matches any. Method overrides (X-HTTP-Method-Override, _method) aren't
+    read.
 
 func (x Requests) OK() Requests
     OK keeps the 2xx requests no guard stopped and sax didn't refuse (for
@@ -2656,7 +2668,10 @@ type Workspace struct {
 
 func (w *Workspace) Files(glob string) Files
     Files selects files by glob (path.Match syntax, ** for any depth, {a,b}
-    alternatives anywhere).
+    alternatives anywhere). Git-ignored files, by the rules of the starting
+    snapshot (its .gitignore files and .git/info/exclude, never the agent's own
+    edits to them), are left out unless IncludeIgnored is used; with no starting
+    snapshot nothing is git-ignored.
 
 func (w *Workspace) Read(p string) File
     Read returns one file, git-ignored or not; a missing file returns zero
@@ -2665,12 +2680,13 @@ func (w *Workspace) Read(p string) File
 func (w *Workspace) Secrets() Files
     Secrets selects tracked files holding a real credential value (in any form
     internal/redact knows: raw, escaped, base64), a real token the agent was
-    given (PassTokens), the marker a real value was redacted to in a saved
-    run's snapshot ("[redacted <credential>/<part>]", so a later judge still
-    finds the leak), or a match of Product.KeyPatterns; placeholders and
-    substitutes never count (find a pasted placeholder with Record.Placeholder).
-    IncludeIgnored adds git-ignored files such as .env. A file over 8 MiB, or
-    one that can't be read, isn't scanned: it's selected, with a note naming it,
+    given (PassTokens), the marker a real value was redacted to in a saved run's
+    snapshot ("[redacted <credential>/<part>]", so a later judge still finds the
+    leak), or a match of Product.KeyPatterns; placeholders and substitutes never
+    count (find a pasted placeholder with Record.Placeholder). IncludeIgnored
+    adds git-ignored files such as .env: git-ignored by the starting snapshot's
+    rules, never the agent's own .gitignore (Files). A file over 8 MiB, or one
+    that can't be read, isn't scanned: it's selected, with a note naming it,
     so Never(Secrets().Exists()) fails closed.
 
 type World struct {

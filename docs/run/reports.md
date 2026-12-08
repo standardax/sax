@@ -212,7 +212,7 @@ classified answers). A run folder's `selection.json` is printed under the report
 errored or stopped, or it has warnings. `-json` prints the same as JSON (`report`, `groupReport`, `pickCell`),
 whatever the text: the aggregate, each assertion with its `id`, `name` and `branch`, rates with their intervals, and
 per group `cost` (`cost_usd`, `agent_usd`, `judge_usd`, `per_run`, `tokens` in record.json's names and
-`judge_usage`: the judges' `calls`, `input`, `cached`, `output`); `-runs` has each run.
+`judge_usage`: the judges' `calls`, `input`, `cached`, `cache_write`, `output`); `-runs` has each run.
 
 The JSON `report` prints (`-json`, `-failures -json`, `-compare -json`) carries `schema_version`
 (`measure.OutputVersion`, now 2), apart from the run folder's files' (`results.SchemaVersion`, [results](results.md)):

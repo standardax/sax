@@ -197,6 +197,14 @@ func (f *Fake) Edit(path, content string) *FakeEvent {
 	return f.newEvent("edit", len(f.r.Edits)-1)
 }
 
+// Delete deletes a file of the workspace, as the agent's edit tool (an edit whose Op is "delete"):
+// a file of the case's Repo becomes one Files.Deleted keeps.
+func (f *Fake) Delete(path string) *FakeEvent {
+	f.ws.remove(path)
+	f.r.Edits = append(f.r.Edits, rec.Edit{Event: rec.Event{Source: string(FromHarness)}, Path: path, Op: "delete"})
+	return f.newEvent("edit", len(f.r.Edits)-1)
+}
+
 // Fetch adds a page the agent's fetch tool read, with its status.
 func (f *Fake) Fetch(rawURL string, status int) *FakeEvent {
 	f.r.Fetches = append(f.r.Fetches, rec.Fetch{Event: rec.Event{Source: string(FromHarness)}, URL: rawURL, Status: status})

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -180,13 +181,23 @@ func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	}
 }
 
-// Not covered, pinned: answers on a stream are paired by session and id alone. Two sessions of
-// the older SSE transport (no session header) with one id held leave both calls recorded as
-// unanswered errors, and an answer to a request the proxy didn't read completes a held call with
-// that id.
-func TestStreamAnswersPairedByIDAlone(t *testing.T) {
+// Answers on a stream are paired by session and id: two older-SSE-transport sessions (named by
+// their endpoints) with a call each under one id each get their own answer. Not covered, pinned:
+// with no session (an SSE server whose endpoint names none), two calls under one id are both
+// recorded as unanswered errors, and an answer to a request the proxy didn't read completes a held call with that id.
+func TestStreamAnswersPairedBySessionAndID(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
+	tr.SentIn(Scope{Session: "sse:sessionId=A", Exchange: 1, Asked: true}, parsed(t, call(1, "a")))
+	tr.SentIn(Scope{Session: "sse:sessionId=B", Exchange: 2, Asked: true}, parsed(t, call(1, "b")))
+	tr.ReceivedIn(Scope{Session: "sse:sessionId=B", Exchange: 3}, parsed(t, answer(1, "b's")))
+	tr.ReceivedIn(Scope{Session: "sse:sessionId=A", Exchange: 4}, parsed(t, answer(1, "a's")))
+	if got, want := recorded(lines), `b={"text":"b's"} a={"text":"a's"}`; got != want {
+		t.Errorf("per session: got %s, want %s", got, want)
+	}
+
+	lines = nil
+	tr = &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
 	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, call(1, "a")))
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, call(1, "b")))
 	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(1, "a's")))
@@ -195,6 +206,54 @@ func TestStreamAnswersPairedByIDAlone(t *testing.T) {
 	tr.ReceivedIn(Scope{Exchange: 6}, parsed(t, answer(2, "not c's")))
 	tr.Close()
 	if got, want := recorded(lines), `c={"text":"not c's"} a=(unanswered) b=(unanswered)`; got != want {
-		t.Errorf("got %s, want %s", got, want)
+		t.Errorf("no session: got %s, want %s", got, want)
+	}
+}
+
+// SSESession reads the session an endpoint event's URI names: sessionId or session_id, once.
+func TestSSESession(t *testing.T) {
+	for in, want := range map[string]string{
+		"/messages?sessionId=abc":                  "sessionId=abc",
+		"/messages/?session_id=0f1e":               "session_id=0f1e",
+		" https://h.test/m?x=1&sessionId=a%20b \n": "sessionId=a b",
+		"/messages":                                       "=",
+		"/messages?sessionId=":                            "=",
+		"/messages?sessionId=a&sessionId=a":               "=",
+		"/messages?sessionId=a&session_id=b":              "=",
+		"/messages?sessionId=a&x=%ZZ":                     "=",
+		"/messages?sessionId=a%0Ab":                       "=",
+		"/messages?sessionId=" + strings.Repeat("x", 257): "=",
+		"/messages/abc":                                   "=",
+		"/messages?sessionid=go1":                         "sessionid=go1",
+		"/messages?sessionId[]=a":                         "=",
+		"/messages?sessionId=a&sessionid=a":               "=",
+	} {
+		k, v := SSESession(in)
+		if got := k + "=" + v; got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// An event stream's endpoint events go to onEndpoint alone, its message events (unnamed or
+// "message") to on alone, other events to neither; an event's name ends with it.
+func TestSSEReaderEvents(t *testing.T) {
+	stream := "event: endpoint\ndata: /messages?sessionId=a\n\n" +
+		"event: endpoint\ndata: " + call(1, "not a message") + "\n\n" +
+		"data: " + answer(1, "unnamed") + "\n\n" +
+		"event: message\ndata: " + answer(2, "named") + "\n\n" +
+		"event: ping\ndata: " + answer(3, "other") + "\n\n" +
+		"data: " + answer(4, "after") + "\n\n"
+	var ends []string
+	var ids []string
+	rc := ResponseReaderEvents(io.NopCloser(strings.NewReader(stream)), "text/event-stream", 1<<20,
+		func(ms []Message) {
+			for _, m := range ms {
+				ids = append(ids, m.Key())
+			}
+		}, func(d string) { ends = append(ends, d) })
+	io.ReadAll(rc)
+	if len(ends) != 2 || ends[0] != "/messages?sessionId=a" || strings.Join(ids, ",") != "1,2,4" {
+		t.Errorf("endpoints %q, messages %v", ends, ids)
 	}
 }
