@@ -121,7 +121,7 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Whether the vendor had the whole request: one it had and never answered is charged (settleFunc).
 	var sent atomic.Bool
 	if settle != nil {
-		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&sent)))
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&sent, false)))
 	}
 	resp, err := base.RoundTrip(out)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -409,10 +410,18 @@ func (s *spender) cost(ch Charge, r guardReq) (float64, bool) {
 	}
 	// A server merging the query and the body may read the count from either: the larger counts,
 	// and one in the query that isn't a count leaves the request uncountable.
-	// "@root" names the body itself, which a query can't be: the query isn't read for it.
+	// "@root" names the body itself, which a query can't be: the query isn't read for it, unless a
+	// key could add to a root array where a server merges the query into the body (Laravel's
+	// json + query: "?1[to]=b" is a second item; "_json" a body's array in some frameworks): that
+	// can't be counted.
 	var qroot any = query.AbsentV
-	if r.u != nil && r.u.RawQuery != "" && ch.PerItem != "@root" && ch.PerBody != "@root" {
-		qroot = query.ParseForm(r.u.RawQuery)
+	atRoot := ch.PerItem == "@root" || ch.PerBody == "@root"
+	if r.u != nil && r.u.RawQuery != "" {
+		if !atRoot {
+			qroot = query.ParseForm(r.u.RawQuery)
+		} else if rootMergeKey(r.u.RawQuery) {
+			return ch.USD, false
+		}
 	}
 	if ch.PerItem != "" {
 		n, found := -1, false
@@ -453,6 +462,21 @@ func (s *spender) cost(ch Charge, r guardReq) (float64, bool) {
 	// No array or number at the path (a body in a format the proxy doesn't parse, or malformed):
 	// it can't be counted, so it pays once without a cap and is refused under one.
 	return ch.USD, false
+}
+
+// rootMergeKey reports whether a query has a top-level key a server merging it into a body that is
+// an array could read as an element: a number, or "_json".
+func rootMergeKey(rawQuery string) bool {
+	for k := range query.LenientForm(rawQuery) {
+		base := query.FormKey(k)[0]
+		if base == "_json" {
+			return true
+		}
+		if _, err := strconv.ParseUint(strings.TrimSpace(base), 10, 64); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // capClosed reports, holding mu, whether a charged request must be refused before it's priced:
@@ -540,7 +564,7 @@ func (s *spender) settle(cost float64, charged bool) {
 }
 
 // settleResponse charges a 2xx response priced from its body: USD times the number at
-// PerResponse in its JSON (decoded up to responseLimit; the body is restored for the agent). A
+// PerResponse in its JSON (decoded up to maxBody; the body is restored for the agent). A
 // count it can't read leaves the response uncounted, and so does a request the vendor had whole
 // (sent) that got no response: it may have been served and billed, at a count nobody saw.
 func (s *spender) settleResponse(ch Charge, resp *http.Response, sent bool) {
@@ -575,7 +599,10 @@ func (s *spender) responseCount(ch Charge, resp *http.Response) (float64, bool) 
 	if resp.Body == nil || streamed(resp) {
 		return 0, false
 	}
-	max := s.responseLimit()
+	max := s.maxBody
+	if max <= 0 {
+		max = 32 << 20
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	resp.Body = restoredBody(raw, resp.Body)
 	if err != nil || int64(len(raw)) > max {
@@ -598,27 +625,6 @@ func (s *spender) responseCount(ch Charge, resp *http.Response) (float64, bool) 
 		return 0, false
 	}
 	return n, true
-}
-
-// responseLimit is how much of a response is read for its count: maxBody (the record's cap), and
-// under a cap at least swapLimit, so an ordinary large page isn't left uncounted, closing the cap.
-// Under a cap such requests go one at a time (oneAtATime), so one such body is held at once.
-func (s *spender) responseLimit() int64 {
-	max := s.maxBody
-	if max <= 0 {
-		max = 32 << 20
-	}
-	if s.cap > 0 {
-		max = maxInt64(max, swapLimit)
-	}
-	return max
-}
-
-func maxInt64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
 }
 
 // streamed reports whether a response is a stream the proxy mustn't hold up to read a count from:
@@ -653,13 +659,22 @@ func (s *spender) write() bool {
 type settleFunc func(resp *http.Response, sent bool)
 
 // wroteTrace marks sent once the whole request was written to the vendor (WroteRequest with no
-// error): from then on the vendor may serve and bill it whether or not an answer comes back.
-func wroteTrace(sent *atomic.Bool) *httptrace.ClientTrace {
-	return &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) {
+// error): from then on the vendor may serve and bill it whether or not an answer comes back. A body
+// streamed on past what the proxy read (streamed) counts as sent once its headers are written: a
+// vendor may act on its start while the agent stalls the rest. The mark can come late (HTTP/2
+// reports it after its last frame, and a cancel can end the exchange first), or, written to a
+// connection the vendor had just closed, early: both are rare, and the early one charges, the safe
+// side for a cap.
+func wroteTrace(sent *atomic.Bool, streamed bool) *httptrace.ClientTrace {
+	t := &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) {
 		if i.Err == nil {
 			sent.Store(true)
 		}
 	}}
+	if streamed {
+		t.WroteHeaders = func() { sent.Store(true) }
+	}
+	return t
 }
 
 // paid reports whether a request is charged at its reserved price: a 2xx, or no response to a

@@ -645,7 +645,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	host, u, head, rest, scoped := e.host, e.u, e.head, e.rest, e.scoped
 	out := r.Clone(r.Context())
 	if e.settle != nil {
-		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&e.sent)))
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&e.sent, e.rest != nil)))
 	}
 	ou := *u
 	out.URL = &ou

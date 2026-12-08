@@ -14,6 +14,22 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 )
 
+// postWithin posts to u and returns its status, failing when no answer comes within 5 seconds (a
+// request let through to a stalled vendor, or a slot never given back).
+func postWithin(t *testing.T, e *testEnv, u string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "POST", u, strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatalf("no answer: %v", err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
 // abandon posts body to u and gives up once the vendor has the whole request (got), before any
 // answer: an agent's `curl --max-time` on a slow, billable call.
 func abandon(t *testing.T, e *testEnv, u string, got <-chan struct{}) {
@@ -64,8 +80,8 @@ func TestAbandonedChargedRequestIsCharged(t *testing.T) {
 	if s := readSpend(t, e.dir); s.Charged != 1 || s.USD != 1 || s.ReservedUSD != 0 {
 		t.Fatalf("abandoned: spend %+v", s) // a repeat would reach the stalled vendor
 	}
-	if resp, _ := e.post("https://api.crawl.test/v1/crawl", "application/json", []byte(`{}`)); resp.StatusCode != 402 {
-		t.Errorf("the repeat: %d, want the cap's 402", resp.StatusCode)
+	if code := postWithin(t, e, "https://api.crawl.test/v1/crawl"); code != 402 {
+		t.Errorf("the repeat: %d, want the cap's 402", code)
 	}
 
 	// Priced from the response: the count is unknown.
@@ -76,8 +92,8 @@ func TestAbandonedChargedRequestIsCharged(t *testing.T) {
 	if s := readSpend(t, e.dir); s.Uncounted != 1 {
 		t.Fatalf("response-priced, abandoned: spend %+v", s)
 	}
-	if resp, _ := e.post("https://api.crawl.test/v1/crawl", "application/json", []byte(`{}`)); resp.StatusCode != 402 {
-		t.Errorf("response-priced, the repeat: %d, want 402", resp.StatusCode)
+	if code := postWithin(t, e, "https://api.crawl.test/v1/crawl"); code != 402 {
+		t.Errorf("response-priced, the repeat: %d, want 402", code)
 	}
 
 	// The vendor reads the request and hangs up.
@@ -96,7 +112,6 @@ func TestAbandonedChargedRequestIsCharged(t *testing.T) {
 	// Never sent: no such host.
 	cfg = viaJSON(t, Config{VendorUSD: 5, Charges: []Charge{{Method: "POST", To: spec("gone.crawl.test", "/v1/crawl"), USD: 1}}})
 	e = newEnv(t, cfg, map[string]http.HandlerFunc{"api.crawl.test": echo})
-	e.p.LookupHost = func(context.Context, string) ([]string, error) { return []string{"93.184.215.14"}, nil }
 	if resp, _ := e.post("https://gone.crawl.test/v1/crawl", "application/json", []byte(`{}`)); resp.StatusCode != 502 {
 		t.Errorf("an unreachable host: %d, want 502", resp.StatusCode)
 	}
@@ -156,24 +171,11 @@ func TestRootPricedChargeWithAQuery(t *testing.T) {
 	if s := readSpend(t, e.dir); s.Charged != 2 || s.USD < 0.6999 || s.USD > 0.7001 || s.Uncounted != 0 {
 		t.Errorf("spend %+v", s)
 	}
-}
-
-// Under a cap, a response-priced charge reads its count past the record's body cap (max_body), up
-// to 32 MiB: an ordinary large page is counted, not left uncounted (which would close the cap).
-func TestResponsePricedLargePageCounted(t *testing.T) {
-	page := append([]byte(`{"pages":3,"text":"`), bytes.Repeat([]byte("a"), 2<<20)...)
-	page = append(page, `"}`...)
-	cfg := viaJSON(t, Config{VendorUSD: 5, Charges: []Charge{{Method: "POST", To: spec("api.docs.test", "/parse"), USD: 0.01, PerResponse: "pages"}}})
-	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.docs.test": func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(page)
-	}})
-	resp, b := e.post("https://api.docs.test/parse", "application/json", []byte(`{}`))
-	if resp.StatusCode != 200 || !bytes.Equal(b, page) {
-		t.Fatalf("%d, %d bytes", resp.StatusCode, len(b))
-	}
-	e.lines(1)
-	if s := readSpend(t, e.dir); s.Uncounted != 0 || s.Charged != 1 || s.USD < 0.0299 || s.USD > 0.0301 {
-		t.Errorf("spend %+v", s)
+	// A query key a server merging the query into the body reads as another element (Laravel:
+	// json + query) leaves it uncountable, refused under the cap.
+	for _, q := range []string{"?1[to]=b&2[to]=c", "?_json[0][to]=b"} {
+		if resp, _ := e.post("https://api.mail.test/emails/batch"+q, "application/json", []byte(`[{"to":"a"}]`)); resp.StatusCode != 402 {
+			t.Errorf("per item, %s: %d, want 402", q, resp.StatusCode)
+		}
 	}
 }
