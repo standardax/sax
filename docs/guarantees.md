@@ -399,8 +399,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   marker there and no claim. A run that crashed before its `record.json`, killed while its workspace was seeded
   included, and an upload that's going on or died at any point, list nothing, the agent's `record.json` in its
   workspace or snapshot, or the starting repo's, included; a run's files are read without following a symlink at their
-  name or waiting on a FIFO. `report` given folders that overlap reads each run once. `judge -store` fetches only a
-  committed run: no marker at the folder's root is not found, and a claim there is a run not wholly stored.
+  name or waiting on a FIFO. `report` given folders that overlap reads each run once. `judge -store` fetches a folder
+  only when its own root holds a marker and no claim: no marker there is not found, and a claim there is a run not
+  wholly stored (a folder inside a run's, such as a snapshot's subfolder, named by hand is checked at its own root).
   (`TestCommittedRuns`, `TestLocalRunFiles`, `TestSeedMarksTheRunFolderFirst`, `TestGCSFailedUploadListsNoRun`,
   `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`, `TestNestedPickRunsUnread`,
   `TestReportOverlappingFoldersCountOnce`, `TestLocalFetchRunNeedsACommittedRun`).
