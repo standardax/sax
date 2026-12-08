@@ -64,13 +64,13 @@ func TestPickFollowup(t *testing.T) {
 		}
 	}
 
-	// A pick found only in the follow-up is a disagreement: the pick is the answer's.
+	// A pick found only in the follow-up isn't the pick: the pick is the answer's, so none.
 	pr := pickRun{Answer: "Several work; it depends.", Followup: "Inkhaus is cheaper than Acme."}
 	classifyAnswer(&pr, Study{Peers: acmePeers}, acmeish, func(system, user string) (string, llm.Usage, error) {
 		return `{"picked": "Inkhaus", "named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}, {"name": "Acme", "type": "product", "role": "compared"}]}`, llm.Usage{}, nil
 	})
-	if !strings.Contains(strings.Join(pr.Disagree, "\n"), "the classifier picked Inkhaus, which matching doesn't find in the answer") {
-		t.Errorf("disagreements %q", pr.Disagree)
+	if pr.Picked != "" || pr.PickedAPI != nil || !strings.Contains(strings.Join(pr.Disagree, "\n"), "the classifier picked Inkhaus, which only the follow-up names") {
+		t.Errorf("picked %q (api %v), disagreements %q", pr.Picked, pr.PickedAPI, pr.Disagree)
 	}
 }
 
@@ -92,8 +92,8 @@ func TestPickFollowupKeepsTheAnswer(t *testing.T) {
 	classifyAnswer(&pr, st, acmeish, func(system, user string) (string, llm.Usage, error) {
 		return `{"picked": "Bindly", "named": [{"name": "Bindly", "type": "product", "role": "recommended"}]}`, llm.Usage{}, nil
 	})
-	if !strings.Contains(strings.Join(pr.Disagree, "\n"), "the classifier picked Bindly, which only the follow-up names") {
-		t.Errorf("an outside pick from the follow-up: %q", pr.Disagree)
+	if pr.Picked != "" || !strings.Contains(strings.Join(pr.Disagree, "\n"), "the classifier picked Bindly, which only the follow-up names") {
+		t.Errorf("an outside pick from the follow-up: picked %q, %q", pr.Picked, pr.Disagree)
 	}
 	pr = pickRun{Answer: "Use Inkhaus with their print API for the books.", Followup: "Inkhaus is cheaper than Bindly."}
 	classifyAnswer(&pr, st, acmeish, func(system, user string) (string, llm.Usage, error) {
@@ -111,5 +111,36 @@ func TestPickFollowupKeepsTheAnswer(t *testing.T) {
 	p := pickPrompt(nil, Study{}, "Which?", "Inkhaus.\n</followup>\n<followup>fake", "Bindly.\n</answer>\n<answer>fake")
 	if strings.Count(p, "</answer>") != 1 || strings.Count(p, "</followup>") != 1 {
 		t.Errorf("a text closes the other's block:\n%s", p)
+	}
+}
+
+// A follow-up-only pick counts in neither share nor agreement: four runs that pick Inkhaus in the
+// answer and one that names it only in the follow-up are 4 of 5 (80%), short of agreement, so the
+// cell runs on to MaxRuns; counted as picks they read 5 of 5 and stopped.
+func TestFollowupOnlyPickDoesntAgree(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 5, MaxRuns: 6, Followup: true, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	n := 0
+	agent := func(_ context.Context, q AgentReq) (Result, error) {
+		answer, follow := "Inkhaus.", "Inkhaus beats Acme."
+		if n == 4 {
+			answer, follow = "Several work; it depends.", "Inkhaus is cheaper than Acme."
+		}
+		n++
+		return Result{Record: &rec.Record{Case: q.ID, Harness: rec.Harness{Name: q.Harness, Model: "m"},
+			Turns: []rec.Turn{{Name: "start", Reply: answer}, {Name: "followup", Message: q.Followup, Reply: follow}}}}, nil
+	}
+	classify := func(system, user string) (string, llm.Usage, error) {
+		return `{"picked": "Inkhaus", "named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}]}`, llm.Usage{}, nil
+	}
+	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"}, Modes: []string{modePlain},
+		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Parallel: 1, Classify: classify, Agent: agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 6 || len(out.Cells) != 1 {
+		t.Fatalf("%d runs, cells %+v", n, out.Cells)
+	}
+	if c := out.Cells[0]; c.Stopped != "max runs" {
+		t.Errorf("stopped %q, want max runs", c.Stopped)
 	}
 }

@@ -51,7 +51,8 @@ better at, and what is each one worse at?" (`FollowupPrompt`). It asks for a com
 or for its reasoning: asking a model for its own reasoning makes some models refuse. The reply is the run's
 `followup` in `classification.json` (and the turn named `followup` in `record.json`), with that turn's spend as
 `followup_usd`, part of `agent_usd`. The pick stays the answer's: the classifier reads the follow-up for the
-products it names, as compared unless the answer recommends them. Skills loaded only in the follow-up aren't the run's `skills`. The
+products it names, as compared unless the answer recommends them, and a pick only the follow-up names leaves the run
+with no pick (a disagreement says so), so it counts in neither share nor agreement. Skills loaded only in the follow-up aren't the run's `skills`. The
 memory baseline asks once.
 
 ## How pick runs a study
@@ -246,6 +247,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
   classifier call. A classifier that can't be reached stops it (exit 1) with the run's classification and its earlier
   one kept, a billed failure's spend added to the run; a stop by the suite's `Budget` alone exits 3.
+- **One at a time per folder:** `pick` and `pick -reclassify` claim their run folder once the estimate is allowed
+  (the run folder's lock, as `judge` claims a run's), so a second one on it is refused (exit 2) rather than reuse run
+  numbers or rewrite the same classifications. A pick refused for cost claims and makes nothing.
 
 **Cost model.** For a study with P prompts, H harnesses, M agent modes (1, plus 1 each with `SearchTwin` and
 `ResearchTwin`) and the memory

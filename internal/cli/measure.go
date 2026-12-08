@@ -11,6 +11,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/srcscan"
@@ -173,6 +174,7 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
 		Product: s.Product, Studies: s.Picks, Budget: s.Budget, KeyPatterns: s.KeyPatterns,
 		Agent: PickAgent(s, o, agent), Classify: o.Classify, Memory: o.Memory, History: o.History, Cost: o.Cost,
+		LockDir: lockPickDir,
 	})
 }
 
@@ -193,8 +195,19 @@ func ReclassifyPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOpt
 	return measure.Reclassify(ctx, w, measure.PickConfig{
 		RunDir: o.Reclassify, Study: o.Study, JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
 		PricesFile: o.PricesFile, Product: s.Product, Studies: s.Picks, Budget: s.Budget, KeyPatterns: s.KeyPatterns,
-		Classify: o.Classify, Cost: o.Cost,
+		Classify: o.Classify, Cost: o.Cost, LockDir: lockPickDir,
 	})
+}
+
+// lockPickDir claims a pick run folder for one pick or -reclassify, as a run claims its folder
+// (runner.LockRunDir): a second one on it is refused. create makes it first.
+func lockPickDir(dir string, create bool) (func(), error) {
+	if create {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+	}
+	return runner.LockRunDir(dir)
 }
 
 // withTestHooks fills the classifier and memory baseline the options leave nil from testHooks.

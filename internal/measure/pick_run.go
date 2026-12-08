@@ -170,6 +170,11 @@ type PickConfig struct {
 	History []string
 	// Cost refuses to start past a spending cap (CostCheck).
 	Cost CostCheck
+	// LockDir claims the run folder for the command, once its estimate is allowed (nothing is
+	// claimed for a refusal or -estimate-only), so a second pick or -reclassify on it is refused
+	// rather than pick the same run numbers or rewrite the same classifications; create makes the
+	// folder first (pick; -reclassify's must exist). nil claims nothing (tests).
+	LockDir func(dir string, create bool) (release func(), err error)
 }
 
 // evidenceIn is what the cells' evidence reads: the suite's product, studies and KeyPatterns, and
@@ -844,11 +849,11 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return j
 	}
 
-	agentCells, memCells := pickCells(runDir, studies, o.Harnesses, o.Modes)
-	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
-	if err := o.Cost.Allow(w, est, unknown); err != nil {
+	agentCells, memCells, release, err := allowPicks(w, o, runDir, studies)
+	if err != nil {
 		return out, err
 	}
+	defer release()
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
@@ -1206,4 +1211,24 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// allowPicks is the studies' cells once their estimate is allowed (o.Cost), and the claim on the
+// run folder (o.LockDir) taken then, nothing claimed for a refusal: the cells' run numbers are read
+// again under it (another pick may have added runs while the estimate waited).
+func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study) (agentCells, memCells []*pickCellRun, release func(), err error) {
+	release = func() {}
+	agentCells, memCells = pickCells(runDir, studies, o.Harnesses, o.Modes)
+	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
+	if err := o.Cost.Allow(w, est, unknown); err != nil {
+		return nil, nil, release, err
+	}
+	if o.LockDir == nil {
+		return agentCells, memCells, release, nil
+	}
+	if release, err = o.LockDir(runDir, true); err != nil {
+		return nil, nil, func() {}, err
+	}
+	agentCells, memCells = pickCells(runDir, studies, o.Harnesses, o.Modes)
+	return agentCells, memCells, release, nil
 }

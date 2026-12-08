@@ -308,7 +308,12 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 		if i >= 0 && notProduct[strings.ToLower(picked)] != "" && resolveExact(picked, cands) < 0 {
 			i = -1 // the classifier typed it a benchmark, publication or the like: never a pick
 		}
+		followupOnlyPick := i >= 0 && !inAnswer[i] && inFollowup[i] || i < 0 && onlyInFollowup(pr, picked)
 		switch {
+		case followupOnlyPick:
+			// The pick is the first answer's: a product only the follow-up names (asked to
+			// compare) isn't it, so the run has no pick.
+			pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked %s, which only the follow-up names: the pick is the answer's, so none", picked))
 		case i >= 0:
 			c := cands[i]
 			pr.Picked, pr.PickedKind = c.name, c.kind
@@ -322,9 +327,6 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 			pr.NotProductPick = picked
 		default:
 			pr.Picked, pr.PickedKind = picked, "outside"
-			if onlyInFollowup(pr, picked) {
-				pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked %s, which only the follow-up names", picked))
-			}
 		}
 	} else if len(options) == 1 {
 		pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier picked nothing; the answer names only %s", cands[options[0]].name))
