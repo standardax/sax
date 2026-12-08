@@ -271,12 +271,38 @@ func TestNothingDecidedIsIncomplete(t *testing.T) {
 		}, []Option{Verdicts(Advise, Advise)}, false, true},
 		{"a baseline applies, the Check returned", func(t *T, r *Record) {}, []Option{baseline(false)}, false, true},
 		{"a baseline fails, the Check returned", func(t *T, r *Record) {}, []Option{baseline(true)}, false, false},
+		// An author's own group named like a baseline's is the Check's own.
+		{"the Check's group named baseline", func(t *T, r *Record) {
+			t.Run("baseline latency", func(t *T) { t.Never(cmd(r)) })
+		}, nil, true, false},
+		{"the Check's group named baseline, under a branch taken", func(t *T, r *Record) {
+			t.Run("baseline latency", func(t *T) { t.Branch(r.Commands().Exactly(0), func(t *T) { t.Never(cmd(r)) }) })
+		}, nil, true, false},
+		{"the Check's group named baseline, a Switch in it", func(t *T, r *Record) {
+			t.Run("baseline latency", func(t *T) { t.Switch(When(cmd(r), nil), Otherwise(func(t *T) { t.Never(cmd(r)) })) })
+		}, nil, true, false},
+		{"a baseline's group, the Check's own named baseline returned", func(t *T, r *Record) {
+			t.Run("baseline b", func(t *T) {})
+		}, []Option{baseline(false)}, false, true},
 	} {
 		c := Case{ID: "d/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: tc.check}
 		v := judgeCase(newFake("").record(), c, NewSuite(Product{}, append([]Option{Cases(c)}, tc.opts...)...))
 		if v.Passed() != tc.pass || (v.Incomplete != "") != tc.inc {
 			t.Errorf("%s: passed %v, incomplete %q; want pass %v, incomplete %v", tc.name, v.Passed(), v.Incomplete, tc.pass, tc.inc)
 		}
+	}
+	// validate reads an author's group named like a baseline's as the Check's own.
+	c0 := Case{ID: "d/group", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) {
+		t.Run("baseline latency", func(t *T) { t.Never(cmd(r)) })
+	}}
+	if f := strings.Join(validateWith(NewSuite(Product{}, Cases(c0)), nil).findings, "\n"); strings.Contains(f, "reaches no assertion") {
+		t.Errorf("a Check whose group is named baseline is a finding:\n%s", f)
+	}
+	// A baseline's Switch isn't the Check reaching one.
+	c1 := Case{ID: "d/empty", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) {}}
+	bs := Baseline("b", func(t *T, r *Record) { t.Switch(When(cmd(r), nil), Otherwise(func(t *T) { t.Never(cmd(r)) })) })
+	if f := strings.Join(validateWith(NewSuite(Product{}, Cases(c1), bs), nil).findings, "\n"); !strings.Contains(f, "reaches no assertion") {
+		t.Errorf("an empty Check beside a baseline's Switch isn't a finding:\n%s", f)
 	}
 	// A suite where nothing decides validates a Check of metrics alone.
 	c := Case{ID: "d/metrics", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) { t.Metric("n", 1) }}

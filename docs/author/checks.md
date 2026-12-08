@@ -24,7 +24,8 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
 `r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` keeps deleted files
 too (`t.Never(r.Workspace().Files("tests/**").Changed().Exists())` fails after `rm tests/test_pay.py`); `Content` and
-`Field` never keep a deleted one, and a `Where` sees it as a `File` that doesn't `Exist()`.
+`Field` never keep a deleted one, and a `Where` before `Changed()` sees it as a `File` that doesn't `Exist()`
+(without `Changed()`, a `Where` never sees one; it's called on deleted files at each `Changed()`, so keep it pure).
 
 **To check something happened at most N times:** `t.Never(created.MoreThan(2))`. A constraint is written as the
 violation.
@@ -114,6 +115,8 @@ or baselines from the same code that may have captured other state, unless the c
 can't tell which, and fails the test: name the suite with
 `saxtest.JudgeIn(t, s, c, proof)` (and `saxtest.DriveIn` for Drive). `res.Holds(description)` and
 `res.HoldsNamed(name)` (the `As` name) read whether one assertion held; the first applied match counts (an arm not taken doesn't shadow the one taken), else the first.
+`res.Failed()` says why a result doesn't pass, an incomplete verdict's reason included; the zero `saxtest.Result`
+was never judged and never passes.
 
 When validate says a constraint "can't be shown to break" (a `sax.Custom`, a `Where`, a `sax.MatchFunc`
 without an example), give it `.ProvedBy(func(f *sax.Fake) {...})`: a record in which the violation happens.

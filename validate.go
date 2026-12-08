@@ -402,18 +402,22 @@ func armSynth(base *judgeState, id int) []func(s *synth) bool {
 // checkReaches reports whether the Check itself (its baselines aside) reached an assertion, a
 // Branch or a Switch on the record st judged.
 func checkReaches(st *judgeState) bool {
-	own := func(group []string) bool { return len(group) == 0 || !strings.HasPrefix(group[0], "baseline ") }
 	for _, r := range st.results {
-		if own(r.group) {
+		if !r.baseline {
 			return true
 		}
 	}
 	for _, a := range st.arms {
-		if own(a.group) {
+		if !a.baseline {
 			return true
 		}
 	}
-	return len(st.switches) > 0
+	for _, sw := range st.switches {
+		if !sw.baseline {
+			return true
+		}
+	}
+	return false
 }
 
 func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {

@@ -1273,7 +1273,13 @@ func (x Files) Changed() Files {
 	out := x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy()),
 		predEval(func(e *File, _ *evMeta) bool { return e.changed() }),
 		func(_ *synth, d *fileDraft) bool { d.changed = true; return true }))
-	if len(out.gone) == 0 {
+	var gone []File
+	var gmeta []evMeta
+	if out.gone != nil {
+		gone, gmeta = out.gone() // the only place deleted files are evaluated
+	}
+	out.gone = nil
+	if len(gone) == 0 {
 		return Files{out}
 	}
 	type pair struct {
@@ -1291,17 +1297,17 @@ func (x Files) Changed() Files {
 	for _, m := range append(slices.Clone(out.meta), out.hmeta...) {
 		have[refKey(m.ref)] = true
 	}
-	for i := range out.gone {
-		m := out.gmeta[i]
+	for i := range gone {
+		m := gmeta[i]
 		if have[refKey(m.ref)] {
 			continue // already brought in by an earlier Changed (an Or of the two)
 		}
 		have[refKey(m.ref)] = true
 		if m.ignored {
 			m.ignored = false
-			hidden = append(hidden, pair{out.gone[i], m})
+			hidden = append(hidden, pair{gone[i], m})
 		} else {
-			items = append(items, pair{out.gone[i], m})
+			items = append(items, pair{gone[i], m})
 		}
 	}
 	byPath := func(ps []pair) ([]File, []evMeta) {
@@ -1315,7 +1321,6 @@ func (x Files) Changed() Files {
 	}
 	out.items, out.meta = byPath(items)
 	out.hidden, out.hmeta = byPath(hidden)
-	out.gone, out.gmeta = nil, nil
 	return Files{out}
 }
 
