@@ -281,7 +281,7 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 		} else {
 			err = cmd.Process.Signal(sig)
 		}
-		if err != nil && !errors.Is(err, syscall.ESRCH) && !errors.Is(err, os.ErrProcessDone) && t.Stderr != nil {
+		if err != nil && !groupGone(err) && !errors.Is(err, os.ErrProcessDone) && t.Stderr != nil {
 			fmt.Fprintf(t.Stderr, "signaling the server: %v\n", err)
 		}
 	}
