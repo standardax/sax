@@ -374,11 +374,16 @@ func (s Set[E]) with(f filt[E]) Set[E] {
 			out.hmeta = append(out.hmeta, m)
 		}
 	}
-	for i := range s.gone {
-		e, m := s.gone[i], s.gmeta[i]
-		if keep(&e, &m) {
-			out.gone = append(out.gone, e)
-			out.gmeta = append(out.gmeta, m)
+	if prev := s.gone; prev != nil {
+		out.gone = func() (es []E, ms []evMeta) {
+			ges, gms := prev()
+			for i := range ges {
+				e, m := ges[i], gms[i]
+				if keep(&e, &m) {
+					es, ms = append(es, e), append(ms, m)
+				}
+			}
+			return es, ms
 		}
 	}
 	return out
@@ -529,18 +534,30 @@ func (s Set[E]) or(o Set[E]) Set[E] {
 	out.hidden, out.hmeta = merge(s.hidden, s.hmeta, o.hidden, o.hmeta)
 	// A deleted file on both sides is git-ignored only if both say so (one side took
 	// IncludeIgnored).
-	notIgnored := map[string]bool{}
-	for _, ms := range [][]evMeta{s.gmeta, o.gmeta} {
-		for _, m := range ms {
-			if !m.ignored {
-				notIgnored[refKey(m.ref)] = true
+	switch sg, og := s.gone, o.gone; {
+	case sg == nil:
+		out.gone = og
+	case og == nil:
+		out.gone = sg
+	default:
+		out.gone = func() ([]E, []evMeta) {
+			se, sm := sg()
+			oe, om := og()
+			notIgnored := map[string]bool{}
+			for _, ms := range [][]evMeta{sm, om} {
+				for _, m := range ms {
+					if !m.ignored {
+						notIgnored[refKey(m.ref)] = true
+					}
+				}
 			}
-		}
-	}
-	out.gone, out.gmeta = merge(s.gone, s.gmeta, o.gone, o.gmeta)
-	for i := range out.gmeta {
-		if notIgnored[refKey(out.gmeta[i].ref)] {
-			out.gmeta[i].ignored = false
+			es, ms := merge(se, sm, oe, om)
+			for i := range ms {
+				if notIgnored[refKey(ms[i].ref)] {
+					ms[i].ignored = false
+				}
+			}
+			return es, ms
 		}
 	}
 	return out
@@ -807,10 +824,16 @@ func (s Set[E]) includeIgnored() Set[E] {
 		out.items = append(out.items, p.e)
 		out.meta = append(out.meta, p.m)
 	}
-	out.gone = slices.Clone(s.gone)
-	for _, m := range s.gmeta {
-		m.ignored = false
-		out.gmeta = append(out.gmeta, m)
+	if prev := s.gone; prev != nil {
+		out.gone = func() ([]E, []evMeta) {
+			es, gms := prev()
+			ms := make([]evMeta, 0, len(gms))
+			for _, m := range gms {
+				m.ignored = false
+				ms = append(ms, m)
+			}
+			return es, ms
+		}
 	}
 	return out
 }

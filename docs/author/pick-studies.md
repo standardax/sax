@@ -111,7 +111,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   recommended name only the follow-up holds is lowered to compared, and a pick matching finds only in the
   follow-up is a disagreement), and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
   "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool}` (asked twice at
-  most when unreadable). `type` is `product` or `service`, or `library`, `benchmark`,
+  most when unreadable, or when its model stops with no answer). `type` is `product` or `service`, or `library`, `benchmark`,
   `publication`, `directory` or `other`; `role` is `recommended`, `compared` or `absent` (mentioned only as missing:
   "the search found nothing on Inkhaus"). Only products and services the answer recommends or compares are named: a
   listed product always counts as a product, an unlisted library, benchmark, publication or directory is kept in
@@ -170,9 +170,11 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   its cell stopped, exit 3), and `-reclassify` classifies it later. A memory-baseline call holds its most (its prompt
   at a token per byte, its longest answer, for the API it calls) the same way: a call the cap can't hold stops its cell,
   nothing made or saved. A memory baseline with no model, a model it can't call, or no price under a cap is refused
-  once, its cell stopped, and `pick` exits 1; a harness with no memory baseline (Cursor) only says so. A failed
-  classifier call that was billed (an answer cut short while it reasoned) counts its tokens; an answer the classifier
-  couldn't be reached for is left unclassified, its cell stopped, and `pick` exits 1. A negative or non-finite spend
+  once, its cell stopped, and `pick` exits 1; a harness with no memory baseline (Cursor) only says so. A classifier
+  call that was billed counts its tokens, a failed one's too. An answer the classifier's model stops on with no text
+  (its output spent reasoning, a safety stop) is left unclassified, as an unreadable one is, a note saying why, and its
+  cell runs on; an answer the classifier couldn't be reached for is left unclassified, its cell stopped, and `pick`
+  exits 1. A negative or non-finite spend
   limit anywhere in the suite stops `run`, `fix` and `pick` before anything runs (exit 2; `-h` and `-estimate-only`
   still work). With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
@@ -247,7 +249,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   judge's key is read (so `-estimate-only` needs none), and the suite's `Budget` bounds the calls made: a classifier
   model with no price is refused under a `Budget`, since its spend couldn't be counted against it. A run's new
   `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
-  classifier call. A classifier that can't be reached stops it (exit 1) with the run's classification and its earlier
+  classifier call. A run the classifier's model gives no answer for is saved unclassified, and it goes on. A classifier
+  that can't be reached stops it (exit 1) with the run's classification and its earlier
   one kept, a billed failure's spend added to the run; a stop by the suite's `Budget` alone exits 3.
 - **One at a time per folder:** `pick` and `pick -reclassify` claim their run folder once the estimate is allowed
   (the run folder's lock, as `judge` claims a run's), so a second one on it is refused (exit 2) rather than reuse run

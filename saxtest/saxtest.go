@@ -42,12 +42,12 @@ func Judge(t testing.TB, c sax.Case, p sax.Proof, opts ...Option) Result {
 	t.Helper()
 	if c.Check == nil {
 		t.Errorf("saxtest: case %q has no Check", c.ID)
-		return Result{refused: true}
+		return Result{}
 	}
 	if ambiguous(t, "Judge", c) {
-		return Result{refused: true}
+		return Result{}
 	}
-	return Result{run: saxhook.Case(c, nil).Judge(p, stubOf(opts))}
+	return Result{run: saxhook.Case(c, nil).Judge(p, stubOf(opts)), judged: true}
 }
 
 // JudgeIn is Judge with the suite (its baselines and product) given explicitly; a nil suite means
@@ -56,9 +56,9 @@ func JudgeIn(t testing.TB, s *sax.Suite, c sax.Case, p sax.Proof, opts ...Option
 	t.Helper()
 	if c.Check == nil {
 		t.Errorf("saxtest: case %q has no Check", c.ID)
-		return Result{refused: true}
+		return Result{}
 	}
-	return Result{run: saxhook.Case(c, s).Judge(p, stubOf(opts))}
+	return Result{run: saxhook.Case(c, s).Judge(p, stubOf(opts)), judged: true}
 }
 
 // ambiguous fails t, and says so, when c's ID is in suites made in two places (or that judge it
@@ -240,20 +240,30 @@ func Findings(s *sax.Suite) []string {
 	return findings
 }
 
-// Result is a judged record.
+// Result is a judged record. The zero Result (a missing entry in a table of results) was never
+// judged, and never passes.
 type Result struct {
-	run     verdict.Run
-	refused bool // nothing was judged (no Check, an ambiguous ID): t has failed, and it never passes
+	run    verdict.Run
+	judged bool // false: nothing was judged (no Check, an ambiguous ID, the zero Result)
 }
 
-// Passed holds when every deciding assertion that applied passed (and none is undecided); never
-// when nothing was judged (the case has no Check, or its suite isn't known).
-func (r Result) Passed() bool { return !r.refused && r.run.Passed() }
+// Passed holds when every deciding assertion that applied passed (none undecided) and the
+// verdict decided something (it isn't incomplete); never when nothing was judged (the case has no
+// Check, its suite isn't known, or the Result is the zero one).
+func (r Result) Passed() bool { return r.judged && r.run.Passed() }
 
-// Failed lists the descriptions of failed deciding assertions, a constraint's prefixed
-// "never: " and an undecided judged one's "undecided: ". Advising assertions aren't listed.
+// Failed says why the result doesn't pass: "not judged" for a Result nothing was judged for;
+// else "incomplete: " and why, for a verdict that decided nothing, then the descriptions of
+// failed deciding assertions, a constraint's prefixed "never: " and an undecided judged one's
+// "undecided: ". Advising assertions aren't listed.
 func (r Result) Failed() []string {
+	if !r.judged {
+		return []string{"not judged"}
+	}
 	var out []string
+	if r.run.Incomplete != "" {
+		out = append(out, "incomplete: "+r.run.Incomplete)
+	}
 	for _, a := range r.run.Assertions {
 		if a.Pass || !a.Applied || !a.Decides() {
 			continue
@@ -304,8 +314,12 @@ func (r Result) holds(match func(verdict.Assertion) bool) bool {
 // verdict, matched events and location, and the metrics and notes.
 func (r Result) Run() results.Verdict { return r.run }
 
-// String lists every assertion and its verdict, for test failure messages.
+// String lists every assertion and its verdict, for test failure messages, and then why an
+// incomplete verdict decided nothing; "not judged" for a Result nothing was judged for.
 func (r Result) String() string {
+	if !r.judged {
+		return "not judged\n"
+	}
 	var sb strings.Builder
 	for _, a := range r.run.Assertions {
 		mark := "ok  "
@@ -327,6 +341,9 @@ func (r Result) String() string {
 		case a.Reason != "": // a code assertion's: why it panicked
 			fmt.Fprintf(&sb, "     %s\n", a.Reason)
 		}
+	}
+	if r.run.Incomplete != "" {
+		fmt.Fprintf(&sb, "incomplete: %s\n", r.run.Incomplete)
 	}
 	return sb.String()
 }

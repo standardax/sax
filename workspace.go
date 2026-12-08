@@ -255,20 +255,23 @@ func (w *Workspace) fileSet(spec *setSpec, deleted bool, keep func(p string, ign
 	gi := w.ignore()
 	now := w.fs.list()
 	if deleted && w.start != nil {
-		there := make(map[string]bool, len(now))
-		for _, p := range now {
-			there[p] = true
-		}
-		for _, p := range w.start.list() {
-			if there[p] {
-				continue
+		s.gone = func() (fs []File, ms []evMeta) { // listed only when Changed asks
+			there := make(map[string]bool, len(now))
+			for _, p := range now {
+				there[p] = true
 			}
-			ignored := gi.ignored(p)
-			if !keep(p, ignored) {
-				continue
+			for _, p := range w.start.list() {
+				if there[p] {
+					continue
+				}
+				ignored := gi.ignored(p)
+				if !keep(p, ignored) {
+					continue
+				}
+				fs = append(fs, File{path: p, ws: w, gone: true})
+				ms = append(ms, evMeta{ref: verdict.Event{Kind: w.kind, Index: -1, Path: p}, ignored: ignored})
 			}
-			s.gone = append(s.gone, File{path: p, ws: w, gone: true})
-			s.gmeta = append(s.gmeta, evMeta{ref: verdict.Event{Kind: w.kind, Index: -1, Path: p}, ignored: ignored})
+			return fs, ms
 		}
 	}
 	for _, p := range now {
