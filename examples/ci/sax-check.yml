@@ -40,8 +40,8 @@ env:
   SAX_REF: 629d6223308e0e4f491903d89a191485a3301f78
   # Which failing hard blockers fail the static job: blank for every one, or a space-separated
   # list of check IDs. The hard blockers (docs/check/checks.md, the Hard column): robots_purpose
-  # blocking_layer docs-redirects no_js_text default-client-ua error_format honest_404
-  # mcp-handshake mcp-oauth-metadata mcp-oauth-pkce mcp-resulttype mcp-tool-schema
+  # blocking_layer docs-sign-in docs-redirects no_js_text default-client-ua error_format
+  # honest_404 mcp-handshake mcp-oauth-metadata mcp-oauth-pkce mcp-resulttype mcp-tool-schema
   GATE_CHECKS: "" # CHANGE: e.g. "robots_purpose blocking_layer no_js_text"
 
 jobs:

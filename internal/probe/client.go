@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -513,7 +514,18 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 		if q.MaxBody > limit {
 			limit = min(q.MaxBody, 16<<20)
 		}
-		body, trunc, rerr := readCapped(resp.Body, limit)
+		var body []byte
+		var trunc bool
+		var rerr error
+		switch id, sse := postID(q), isSSE(resp.Header.Get("Content-Type")); {
+		case sse && q.Method == "POST" && id == "":
+			// A notification over SSE: no answer is owed, and a stream held open would run to the
+			// timeout. Its headers are the answer.
+		case sse && q.Method == "POST":
+			body, trunc, rerr = readSSE(resp.Body, limit, id)
+		default:
+			body, trunc, rerr = readCapped(resp.Body, limit)
+		}
 		resp.Body.Close()
 		r.ElapsedMS = time.Since(start).Milliseconds()
 		if rerr != nil {
@@ -645,6 +657,78 @@ func readCapped(rd io.Reader, n int64) ([]byte, bool, error) {
 		return b[:n], true, err
 	}
 	return b, false, err
+}
+
+// isSSE reports whether a content type is an SSE stream's (text/event-stream, parameters aside).
+func isSSE(contentType string) bool {
+	mt, _, err := mime.ParseMediaType(contentType)
+	return err == nil && mt == "text/event-stream"
+}
+
+// postID is a POST's JSON-RPC id as digits (the envelope allows only a numeric one), "" for a
+// notification or any other request.
+func postID(q Request) string {
+	if q.Method != "POST" {
+		return ""
+	}
+	var m struct {
+		ID json.Number `json:"id"`
+	}
+	if json.Unmarshal(q.Body, &m) != nil {
+		return ""
+	}
+	return m.ID.String()
+}
+
+// readSSE reads an MCP POST's SSE answer up to the event that answers request id (rpcAnswer) and
+// stops there: a server may hold the stream open after its answer. Events are dispatched only at
+// their blank line while the stream lasts. Past n bytes the read stops, truncated. A read that
+// fails after the answer arrived (the timeout cutting a held-open stream before the event's blank
+// line) still counts as answered, when what arrived holds it.
+func readSSE(rd io.Reader, n int64, id string) ([]byte, bool, error) {
+	answers := func(b []byte) bool { return rpcFind(b, func(d []byte) *rpcMsg { return rpcAnswer(d, id) }) != nil }
+	var buf []byte
+	chunk := make([]byte, 32<<10)
+	ev, line, pos := 0, 0, 0 // the event's start, the line's start, the next byte to look at
+	for {
+		k, err := rd.Read(chunk[:min(int64(len(chunk)), n+1-int64(len(buf)))])
+		buf = append(buf, chunk[:k]...)
+		// A blank line ends an event. A CR as the last byte read may be half a CRLF: it waits for
+		// the next read.
+		for pos < len(buf) {
+			c := buf[pos]
+			if c != '\n' && c != '\r' {
+				pos++
+				continue
+			}
+			if c == '\r' && pos+1 == len(buf) && err == nil {
+				break
+			}
+			end := pos + 1
+			if c == '\r' && end < len(buf) && buf[end] == '\n' {
+				end++
+			}
+			if pos == line { // a blank line
+				if ev < line && answers(buf[ev:line]) {
+					return buf, false, nil
+				}
+				ev = end
+			}
+			line, pos = end, end
+		}
+		if int64(len(buf)) > n {
+			return buf[:n], true, nil
+		}
+		if err == io.EOF {
+			return buf, false, nil
+		}
+		if err != nil {
+			if answers(buf) {
+				return buf, false, nil
+			}
+			return buf, false, err
+		}
+	}
 }
 
 // excerpt is the start of a body as text, for evidence.

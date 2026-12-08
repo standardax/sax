@@ -113,6 +113,7 @@ const (
 
 	RobotsPurpose   = "robots_purpose"
 	BlockingLayer   = "blocking_layer"
+	DocsSignIn      = "docs-sign-in"
 	DocsRedirects   = "docs-redirects"
 	NoJSText        = "no_js_text"
 	DocsFetchBloat  = "docs-fetch-bloat"
@@ -193,6 +194,7 @@ var All = []Check{
 
 	{RobotsPurpose, "robots.txt lets search and user agents in", StageFind, probeOnly, Hard, ar("AR-FIND-01")},
 	{BlockingLayer, "No bot wall stops agents a browser gets past", StageFind, probeOnly, Hard, ar("AR-FIND-01")},
+	{DocsSignIn, "Docs readable without signing in", StageFind, probeOnly, Hard, nil},
 	{DocsRedirects, "Docs don't redirect to another host", StageFind, probeOnly, Hard, nil},
 	{NoJSText, "Docs readable without JavaScript", StageFind, probeOnly, Hard, ar("AR-READ-01")},
 	{DocsFetchBloat, "Docs pages' size and share of text", StageFind, probeOnly, Fact, nil},

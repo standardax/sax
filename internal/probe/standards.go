@@ -269,7 +269,7 @@ func sitemapURLs(r *run) (urls, notes []string, skip string) {
 	if r.main != nil {
 		origins = append(origins, r.main.Scheme+"://"+r.main.Host)
 	}
-	for _, d := range r.docs {
+	for _, d := range r.openDocs() {
 		origins = append(origins, origin(cmp.Or(d.FinalURL, d.URL)))
 	}
 	origins = uniq(origins...)
@@ -630,11 +630,16 @@ type htmlPage struct {
 	base *url.URL
 }
 
-// standardPages are the home page and the docs roots that answered 200 with HTML.
+// standardPages are the home page and the docs roots that answered 200 with HTML, never a sign-in
+// page either was sent to.
 func (r *run) standardPages() []htmlPage {
 	var out []htmlPage
 	seen := map[string]bool{}
-	for _, p := range append([]*Response{r.home}, r.docs...) {
+	pages := r.openDocs()
+	if r.home != nil && signInRedirect(r.home) == "" {
+		pages = append([]*Response{r.home}, pages...)
+	}
+	for _, p := range pages {
 		if p == nil || !p.OK() || p.Status != 200 || !looksHTML(p.Body, p.Header["content-type"]) {
 			continue
 		}
@@ -685,7 +690,7 @@ func (r *run) homeLinks() Result {
 	links := anchors(string(r.home.Body), base)
 	var docsRoots, pricing []string
 	docsRoots = append(docsRoots, r.t.Docs...)
-	for _, d := range r.docs {
+	for _, d := range r.openDocs() {
 		if d.OK() {
 			docsRoots = append(docsRoots, d.FinalURL)
 		}

@@ -46,7 +46,7 @@ var clientInfo = map[string]string{"name": "sax-check", "version": "1"}
 type mcpAnswer struct {
 	method  string // server/discover or initialize
 	offered string // the protocol version offered
-	kind    string // ok, auth, rpc_error, not_mcp, http_error, no_response
+	kind    string // ok, auth, rpc_error, not_mcp, redirect, http_error, no_response
 	resp    *Response
 	result  map[string]any
 	session string
@@ -95,6 +95,10 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 	switch {
 	case !resp.OK():
 		return "no_response", msg
+	case redirectStatus(resp.Status) && redirectTarget(resp) != "":
+		// A redirect the probe didn't follow (to another origin, or past its hops): where the
+		// server is isn't settled, and the answer says nothing of MCP.
+		return "redirect", msg
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):
 		return "auth", msg
@@ -106,6 +110,21 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 		return "result", msg
 	}
 	return "http_error", msg
+}
+
+// redirectTarget is a redirect answer's Location, resolved against the URL that answered it and
+// cleaned for a report; "" without one.
+func redirectTarget(resp *Response) string {
+	loc := strings.TrimSpace(resp.Header["location"])
+	if loc == "" {
+		return ""
+	}
+	if base, err := url.Parse(cmp.Or(resp.FinalURL, resp.URL)); err == nil {
+		if u, err := base.Parse(loc); err == nil {
+			loc = u.String()
+		}
+	}
+	return mcptool.Clean(loc)
 }
 
 // serverDiscover asks server/discover on MCPNew.
@@ -163,10 +182,25 @@ func (r *run) mcpConnect() {
 	oldA := r.initialize(MCPOld)
 	hs.Evidence = appendN(hs.Evidence, oldA.resp.N)
 	desc := fmt.Sprintf("%s: %s; %s", r.t.MCP, newDesc, describe(oldA))
-	refused := func(a mcpAnswer) bool { return a.kind != "ok" && a.kind != "auth" && a.kind != "no_response" }
+	refused := func(a mcpAnswer) bool {
+		return a.kind != "ok" && a.kind != "auth" && a.kind != "no_response" && a.kind != "redirect"
+	}
 	switch {
 	case newA.kind == "ok" && oldA.kind == "ok", newA.kind == "auth" && oldA.kind == "auth", newA.kind == "ok" && oldA.kind == "auth":
 		hs.Status, hs.Summary = Pass, desc
+	case newA.kind == "redirect" || oldA.kind == "redirect":
+		// The configured URL sends MCP clients elsewhere, a redirect the probe doesn't follow
+		// (it never carries a POST to another origin): never a failure, and never "not MCP".
+		a := newA
+		if a.kind != "redirect" {
+			a = oldA
+		}
+		to := redirectTarget(a.resp)
+		hs.Status, hs.Details = NotSettled, []string{desc}
+		hs.Summary = fmt.Sprintf("%s redirects (%d) to %s: configure that URL", mcptool.Clean(r.t.MCP), a.resp.Status, to)
+		if to == mcptool.Clean(r.t.MCP) {
+			hs.Summary = fmt.Sprintf("%s redirects (%d) to itself", mcptool.Clean(r.t.MCP), a.resp.Status)
+		}
 	case oldA.kind == "ok" && refused(newA) && newA.method == "initialize":
 		// It completes the older handshake and refuses the newer one: a handshake-era server must
 		// answer a version it doesn't support with one it does.
@@ -234,6 +268,8 @@ func describe(a mcpAnswer) string {
 		return what + fmt.Sprintf("an error (%d): %s", a.resp.Status, mcptool.Clean(excerpt(a.resp.Body, 160)))
 	case "not_mcp":
 		return what + fmt.Sprintf("not MCP (%d %s)", a.resp.Status, mcptool.Clean(a.resp.Header["content-type"]))
+	case "redirect":
+		return what + fmt.Sprintf("redirects (%d) to %s", a.resp.Status, redirectTarget(a.resp))
 	}
 	return what + fmt.Sprintf("HTTP %d", a.resp.Status)
 }

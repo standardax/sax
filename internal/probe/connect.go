@@ -32,7 +32,7 @@ func (r *run) honest404() {
 	if r.main != nil {
 		bases = append(bases, r.main.Scheme+"://"+r.main.Host)
 	}
-	for _, d := range r.docs {
+	for _, d := range r.openDocs() {
 		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil {
 			bases = append(bases, u.Scheme+"://"+u.Host)
 		}
@@ -125,7 +125,8 @@ var (
 	signInSegments = map[string]bool{"login": true, "log-in": true, "log_in": true, "signin": true, "sign-in": true,
 		"sign_in": true, "auth": true, "sso": true}
 	// signInHosts are the first labels of a sign-in host (login.vendor.com).
-	signInHosts  = map[string]bool{"login": true, "signin": true, "auth": true, "sso": true, "accounts": true}
+	signInHosts = map[string]bool{"login": true, "log-in": true, "signin": true, "sign-in": true, "auth": true,
+		"sso": true, "accounts": true}
 	pageSuffixRE = regexp.MustCompile(`(?i)\.(html?|php|aspx?|jsp)$`)
 )
 
@@ -133,7 +134,9 @@ var (
 func ToSignIn(probed, final string) bool { return toSignIn(probed, final) }
 
 // toSignIn reports whether a request to probed was redirected to a sign-in page: final is another
-// URL, and its path has a sign-in segment probed's didn't, or its host is another, sign-in, host.
+// URL, and its path has a sign-in segment probed's didn't, or its host is another, sign-in, host,
+// or another host asked to authorize a client (OAuth's client_id with redirect_uri or
+// response_type in the query).
 func toSignIn(probed, final string) bool {
 	if final == "" || final == probed {
 		return false
@@ -145,6 +148,9 @@ func toSignIn(probed, final string) bool {
 	}
 	if !strings.EqualFold(pu.Hostname(), fu.Hostname()) {
 		if label, _, _ := strings.Cut(strings.ToLower(fu.Hostname()), "."); signInHosts[label] {
+			return true
+		}
+		if q := fu.Query(); q.Get("client_id") != "" && (q.Get("redirect_uri") != "" || q.Get("response_type") != "") {
 			return true
 		}
 	}
