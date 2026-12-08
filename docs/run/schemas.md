@@ -644,8 +644,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -689,8 +690,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -813,8 +815,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 

@@ -48,12 +48,17 @@ type CachedJudgment struct {
 // share.
 type Usage struct {
 	Calls       int `json:"calls"` // model calls made
-	InputTokens int `json:"input"` // input tokens, CachedTokens included
+	InputTokens int `json:"input"` // input tokens, CachedTokens and CacheWriteTokens included
 	// CachedTokens are the input tokens read from the provider's cache, a part of InputTokens
 	// priced at the cached rate.
-	CachedTokens int              `json:"cached,omitempty"`
-	OutputTokens int              `json:"output"`             // output tokens
-	ByModel      map[string]Usage `json:"by_model,omitempty"` // the same, per model
+	CachedTokens int `json:"cached,omitempty"`
+	// CacheWriteTokens are the input tokens written to the provider's cache, a part of
+	// InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a
+	// pick.json or classification.json that may carry it, and reads judgments.json's (which has
+	// no schema_version) as plain input.
+	CacheWriteTokens int              `json:"cache_write,omitempty"`
+	OutputTokens     int              `json:"output"`             // output tokens
+	ByModel          map[string]Usage `json:"by_model,omitempty"` // the same, per model
 }
 
 // errOldUsage is a usage in the names a sax before schema version 2 wrote.
@@ -85,6 +90,7 @@ func (u *Usage) Add(o Usage) {
 	u.Calls += o.Calls
 	u.InputTokens += o.InputTokens
 	u.CachedTokens += o.CachedTokens
+	u.CacheWriteTokens += o.CacheWriteTokens
 	u.OutputTokens += o.OutputTokens
 	for k, v := range o.ByModel {
 		if u.ByModel == nil {
@@ -111,20 +117,25 @@ func (u Usage) Clone() Usage {
 
 // Since is what u counts beyond before (an earlier Usage of the same engine).
 func (u Usage) Since(before Usage) Usage {
-	d := Usage{Calls: u.Calls - before.Calls, InputTokens: u.InputTokens - before.InputTokens,
-		CachedTokens: u.CachedTokens - before.CachedTokens, OutputTokens: u.OutputTokens - before.OutputTokens}
+	d := u.minus(before)
 	for k, m := range u.ByModel {
 		b := before.ByModel[k]
-		if m.Calls == b.Calls && m.InputTokens == b.InputTokens && m.CachedTokens == b.CachedTokens && m.OutputTokens == b.OutputTokens {
+		if m.Calls == b.Calls && m.InputTokens == b.InputTokens && m.CachedTokens == b.CachedTokens &&
+			m.CacheWriteTokens == b.CacheWriteTokens && m.OutputTokens == b.OutputTokens {
 			continue
 		}
 		if d.ByModel == nil {
 			d.ByModel = map[string]Usage{}
 		}
-		d.ByModel[k] = Usage{Calls: m.Calls - b.Calls, InputTokens: m.InputTokens - b.InputTokens,
-			CachedTokens: m.CachedTokens - b.CachedTokens, OutputTokens: m.OutputTokens - b.OutputTokens}
+		d.ByModel[k] = m.minus(b)
 	}
 	return d
+}
+
+// minus is u's counts less b's, without ByModel.
+func (u Usage) minus(b Usage) Usage {
+	return Usage{Calls: u.Calls - b.Calls, InputTokens: u.InputTokens - b.InputTokens, CachedTokens: u.CachedTokens - b.CachedTokens,
+		CacheWriteTokens: u.CacheWriteTokens - b.CacheWriteTokens, OutputTokens: u.OutputTokens - b.OutputTokens}
 }
 
 // Tokens counts a model's tokens where it reports them by kind (Codex, the Responses API). Its

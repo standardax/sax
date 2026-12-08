@@ -166,6 +166,6 @@ func (o *openaiTools) Chat(ctx context.Context, req ChatRequest) (ChatResponse, 
 	u := r.Usage
 	out.Usage = Tokens{Input: u.InputTokens, Cached: u.InputTokensDetails.CachedTokens, Output: u.OutputTokens,
 		Reasoning: u.OutputTokensDetails.ReasoningTokens}
-	ReportUsage(ctx, OpenAI, o.model, u.InputTokens, u.InputTokensDetails.CachedTokens, u.OutputTokens)
+	ReportUsage(ctx, OpenAI, o.model, out.Usage)
 	return out, nil
 }

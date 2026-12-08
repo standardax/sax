@@ -106,13 +106,14 @@ func (o *openaiText) complete(ctx context.Context, system, user string, maxToken
 		}
 	}
 	u := r.Usage
-	ReportUsage(ctx, OpenAI, o.model, u.InputTokens, u.InputTokensDetails.CachedTokens, u.OutputTokens)
+	tok := Tokens{Input: u.InputTokens, Cached: u.InputTokensDetails.CachedTokens, Output: u.OutputTokens,
+		Reasoning: u.OutputTokensDetails.ReasoningTokens} // OpenAI reports no cache writes
+	ReportUsage(ctx, OpenAI, o.model, tok)
 	why := ""
 	if r.Status == "incomplete" {
 		why = "incomplete: " + cmp.Or(r.IncompleteDetails.Reason, "no reason given")
 	}
-	return sb.String(), Tokens{Input: u.InputTokens, Cached: u.InputTokensDetails.CachedTokens, Output: u.OutputTokens,
-		Reasoning: u.OutputTokensDetails.ReasoningTokens}, why, nil
+	return sb.String(), tok, why, nil
 }
 
 // openaiJudge is a generative judge over the Responses API: the same prompt and JSON answer as
@@ -194,7 +195,7 @@ func (d *decisionsJudge) Grade(ctx context.Context, rubric, bundle string) verdi
 			return verdict.Sample{}, nil, fmt.Errorf("the API's response isn't JSON: %v", err)
 		}
 		// Cached input tokens are included in input_tokens; output isn't charged.
-		ReportUsage(ctx, OpenAIDecisions, d.model, r.Usage.InputTokens, 0, 0)
+		ReportUsage(ctx, OpenAIDecisions, d.model, Tokens{Input: r.Usage.InputTokens})
 		for _, a := range r.Answers {
 			if a.Type == "refusal" {
 				why := strings.TrimSpace(a.Refusal + " " + a.Reason)
