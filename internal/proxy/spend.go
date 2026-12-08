@@ -13,6 +13,7 @@ import (
 	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -321,6 +322,9 @@ type candidate struct {
 // alone aren't a reading here: a query naming a carve-out (?model=cheap) beside a body without the
 // key is the carve-out.
 func (s *spender) candidates(r guardReq) []candidate {
+	if !slices.ContainsFunc(s.charges, func(ch Charge) bool { return r.names(ch.To) }) {
+		return nil // no charge names the host: its body isn't parsed for them
+	}
 	specs := make([]pattern.Spec, len(s.charges))
 	for i, ch := range s.charges {
 		specs[i] = ch.To

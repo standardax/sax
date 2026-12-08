@@ -114,6 +114,8 @@ type admitIn struct {
 	header   http.Header
 	head     []byte
 	complete bool
+	// hold, when set (the live proxy), is the budget the body is decoded against (bodyHold).
+	hold *bodyHold
 }
 
 // admitted is admission's answer. gr is the request as the guards read it (built: once the path
@@ -175,7 +177,7 @@ func (pol *policy) admission(in admitIn) admitted {
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedQuery}
 		return a
 	}
-	a.gr, a.built = newGuardReq(in.r, in.host, in.u, in.q, in.header, in.head, in.complete), true
+	a.gr, a.built = newGuardReq(in.r, in.host, in.u, in.q, in.header, in.head, in.complete, in.hold), true
 	if pol.ambiguousBody(in.host, in.header, a.gr) {
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedBody}
 		return a

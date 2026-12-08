@@ -306,8 +306,11 @@ scanned). Bodies
 over 32 MiB and bodies with a `Content-Encoding` stream through unswapped. The bodies held whole at once (each up to 32 MiB) share 256 MiB, counted as they came, and with the copies made reading
 them for the guards (a decoded body, a second reading; a swapped copy isn't counted) counted for a request the guards
 pass: a request that would pass it gets a 503 `service_unavailable` (`TestRequestBodiesShareABudget`,
-`TestDecodedRequestBodiesShareTheBudget`). A request a guard or sax refuses gets its 403 whatever the budget: its decoded
-copy, made to evaluate the guards, isn't counted and is dropped when it's answered (`TestAdmissionHoldAfterGuards`). Matching uses the CONNECT target (or the absolute URL), not the `Host` header. Real values travel
+`TestDecodedRequestBodiesShareTheBudget`). A compressed body is decoded against that budget as it's read, so one that
+decodes past what's left stops there rather than being decoded whole first: unread, a guard reading bodies on its path
+blocks it (its 403 recorded), and any other gets the 503 (`TestDecodeStopsAtTheBudget`, `TestAdmissionHoldAfterGuards`);
+a request a guard or sax refuses otherwise gets its 403 whatever the budget. A request to a host no guard names isn't parsed for guards, nor one no charge names for
+charges (`TestUnnamedHostsBodiesNotParsed`). Matching uses the CONNECT target (or the absolute URL), not the `Host` header. Real values travel
 only over HTTPS, or over plain HTTP to loopback or to one of the run's services (`local_hosts`, set by the runner from
 World.Services): to any other host a plain-HTTP request keeps its placeholders.
 
