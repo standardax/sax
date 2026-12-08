@@ -51,27 +51,10 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			return out, fmt.Errorf("no pick study %q", o.Study)
 		}
 	}
-	var runs []pickRun
-	var webs map[string]*pickWeb
-	var todo []int
-	load := func() error {
-		var err error
-		if runs, webs, err = readPickRuns(o.RunDir); err != nil {
-			return err
-		}
-		todo = nil
-		for i, r := range runs {
-			_, known := studies[r.Study]
-			// A run left unclassified for cost (notClassifiedCap) has its answer: it's classified now.
-			complete := r.Incomplete == "" || strings.HasPrefix(r.Incomplete, notClassifiedCap)
-			if known && (o.Study == "" || r.Study == o.Study) && complete && strings.TrimSpace(r.Answer) != "" {
-				todo = append(todo, i)
-			}
-		}
-		if len(todo) == 0 {
-			return fmt.Errorf("no saved answer to classify under %s", o.RunDir)
-		}
-		return nil
+	runs, webs, todo := []pickRun(nil), map[string]*pickWeb(nil), []int(nil)
+	load := func() (err error) {
+		runs, webs, todo, err = pickTodo(o.RunDir, studies, o.Study)
+		return err
 	}
 	if err := load(); err != nil {
 		return out, err
@@ -365,4 +348,25 @@ func reloadCounted(load func() error, runs *[]pickRun, todo *[]int) error {
 	}
 	*todo = kept
 	return nil
+}
+
+// pickTodo reads the pick runs under dir and the indexes of those to classify: a known study's (study's
+// alone when given), complete or left unclassified for cost (notClassifiedCap), with an answer.
+func pickTodo(dir string, studies map[string]Study, study string) ([]pickRun, map[string]*pickWeb, []int, error) {
+	runs, webs, err := readPickRuns(dir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var todo []int
+	for i, r := range runs {
+		_, known := studies[r.Study]
+		complete := r.Incomplete == "" || strings.HasPrefix(r.Incomplete, notClassifiedCap)
+		if known && (study == "" || r.Study == study) && complete && strings.TrimSpace(r.Answer) != "" {
+			todo = append(todo, i)
+		}
+	}
+	if len(todo) == 0 {
+		return nil, nil, nil, fmt.Errorf("no saved answer to classify under %s", dir)
+	}
+	return runs, webs, todo, nil
 }
