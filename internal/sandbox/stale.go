@@ -47,8 +47,9 @@ const (
 
 // StaleMaxAge is how old a sax container or network must be to be swept when nothing says
 // whether its run is alive: another machine's run with no deadline, or one from before the
-// owner labels. On a host without file locks (Windows), a run has no owner label, so its own
-// run with no time limit is swept past this age too, live or not.
+// owner labels. On a host without file locks (owner_other.go: not Unix, which sax doesn't build
+// on), a run would have no owner label, so its own run with no time limit would be swept past this
+// age too, live or not.
 var StaleMaxAge = 12 * time.Hour
 
 // OwnerDir holds this machine's host ID and the lock file of every running sax process that

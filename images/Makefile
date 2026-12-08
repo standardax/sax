@@ -75,6 +75,11 @@ SCAN_VALUES ?=
 # example key ID, AKIAIOSFODNN7EXAMPLE.
 SCAN_ALLOW ?= (/node_modules/@aws-sdk/.*\.d\.ts$$|/test/|/tests/|/testdata/|/fixtures/|/__tests__/|/spec/|\.test\.|_test\.|/libgnutls\.so\.|^usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-(x64|arm64)/vendor/(x86_64|aarch64)-unknown-linux-musl/bin/codex$$|^usr/local/bin/agy$$)
 PUSH_IMAGES = claude-code codex agy opencode pi cursor chat proxy-base fake-oauth
+# What sax's releases publish to ghcr.io/standardax (.github/workflows/release-images.yml): PUSH_IMAGES but
+# claude-code, agy and cursor, whose agent CLIs are proprietary. They aren't published until a license review
+# allows redistributing them (docs/guarantees.md, "Release bar"): users build them, `make -C images claude-code`
+# for local Docker or `make -C images push REGISTRY=…` for their own registry.
+PUBLISH_IMAGES = codex opencode pi chat proxy-base fake-oauth
 
 .PHONY: all claude-code codex agy opencode pi cursor chat proxy-base browser fake-oauth latest-claude-code latest-codex latest-agy latest-opencode latest-pi latest-cursor latest-browser push
 
