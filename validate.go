@@ -419,15 +419,16 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 	base := e.judgeFake(newFake(e.repo))
 	e.sig = signature(base)
 
-	if !checkReaches(base) {
+	if codeRole, judgeRole := s.roles(); !checkReaches(base) && !(codeRole == Advise && judgeRole == Advise) {
 		// Nothing of the Check's own (the baselines' aside) ran on the empty record: an early
-		// return before any assertion, so every run would pass on nothing.
-		out = append(out, fmt.Sprintf("%s: on the empty record the Check reaches no assertion and no Branch or Switch (an early return before them?), so a run passes on nothing: assert first, or put the assertions under a Branch", c.ID))
+		// return before any assertion, so every run would decide nothing. A suite whose
+		// Verdicts are both Advise only measures: a Check of metrics alone is what it means.
+		out = append(out, fmt.Sprintf("%s: on the empty record the Check reaches no assertion and no Branch or Switch (an early return before them?), so a run decides nothing and is incomplete: assert first, or put the assertions under a Branch", c.ID))
 	}
 
 	for _, sw := range base.switches {
 		if !sw.hasOtherwise {
-			out = append(out, fmt.Sprintf("%s: %s:%d: a Switch without Otherwise (Otherwise(nil) says \"no requirement\")", c.ID, sw.file, sw.line))
+			out = append(out, fmt.Sprintf("%s: %s:%d: a Switch without Otherwise (Otherwise(nil) says \"no requirement\": a run that takes it, with nothing else of the Check deciding, decides nothing and is incomplete)", c.ID, sw.file, sw.line))
 		}
 	}
 

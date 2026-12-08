@@ -125,6 +125,19 @@ func Made(stopped, incomplete string, err error) bool {
 	return stopped == "" && incomplete == ""
 }
 
+// Incomplete is why a run is incomplete, "" when it isn't: its record's reason (sax didn't observe
+// all of it), else its verdict's (it decided nothing, verdict.Run.Incomplete). Either leaves the
+// run out of pass rates. v may be nil (a run not judged).
+func Incomplete(r *rec.Record, v *verdict.Run) string {
+	if r != nil && r.Incomplete != "" {
+		return r.Incomplete
+	}
+	if v != nil {
+		return v.Incomplete
+	}
+	return ""
+}
+
 // refusal is why err refused the run, or "".
 func refusal(err error) string {
 	var r *Refused

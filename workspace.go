@@ -245,13 +245,33 @@ func (w *Workspace) marked(sp *setSpec) *setSpec {
 	return sp
 }
 
-func (w *Workspace) fileSet(spec *setSpec, keep func(p string, ignored bool) bool) Files {
+// fileSet is the end state's files keep keeps, git-ignored ones hidden; with deleted, also the
+// starting snapshot's files keep keeps that the end state no longer has, for Changed (Set.gone).
+func (w *Workspace) fileSet(spec *setSpec, deleted bool, keep func(p string, ignored bool) bool) Files {
 	s := Set[File]{spec: spec, rec: w.rec}
 	if w == nil || w.fs == nil {
 		return Files{s}
 	}
 	gi := w.ignore()
-	for _, p := range w.fs.list() {
+	now := w.fs.list()
+	if deleted && w.start != nil {
+		there := make(map[string]bool, len(now))
+		for _, p := range now {
+			there[p] = true
+		}
+		for _, p := range w.start.list() {
+			if there[p] {
+				continue
+			}
+			ignored := gi.ignored(p)
+			if !keep(p, ignored) {
+				continue
+			}
+			s.gone = append(s.gone, File{path: p, ws: w, gone: true})
+			s.gmeta = append(s.gmeta, evMeta{ref: verdict.Event{Kind: w.kind, Index: -1, Path: p}, ignored: ignored})
+		}
+	}
+	for _, p := range now {
 		ignored := gi.ignored(p)
 		if !keep(p, ignored) {
 			continue
@@ -272,7 +292,7 @@ func (w *Workspace) fileSet(spec *setSpec, keep func(p string, ignored bool) boo
 // Files selects files by glob (path.Match syntax, ** for any depth, {a,b} alternatives anywhere).
 func (w *Workspace) Files(glob string) Files {
 	g := strings.TrimPrefix(glob, "./")
-	return w.fileSet(w.spec(g, "matching "+g+w.where), func(p string, _ bool) bool { return globMatch(g, p) })
+	return w.fileSet(w.spec(g, "matching "+g+w.where), true, func(p string, _ bool) bool { return globMatch(g, p) })
 }
 
 // Secrets selects tracked files holding a real credential value (in any form internal/redact
@@ -287,7 +307,7 @@ func (w *Workspace) Secrets() Files {
 	spec := w.marked(filesSpec(words(slotHead, "tracked file"+w.where+" holding a credential"), func(d *fileDraft) { d.secret, d.home = true, home }))
 	needles, fake := w.rec.secretNeedles()
 	pats := w.rec.keyPatterns()
-	return w.fileSet(spec, func(p string, ignored bool) bool {
+	return w.fileSet(spec, false, func(p string, ignored bool) bool {
 		b, err := w.fs.readMax(p, secretsScanMax)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -390,6 +410,7 @@ func (r *Record) keyPatterns() []*regexp.Regexp {
 type File struct {
 	path string
 	ws   *Workspace
+	gone bool // in the starting snapshot, not in the end state: deleted (Files.Changed)
 }
 
 // Path is the file's path, relative to the workspace's root.
@@ -543,6 +564,9 @@ func (f File) PDFPages() int {
 }
 
 func (f File) changed() bool {
+	if f.gone {
+		return true // deleted since the start
+	}
 	if f.ws == nil {
 		return false
 	}

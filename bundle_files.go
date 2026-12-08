@@ -112,6 +112,9 @@ func workspaceDiff(r *Record, limit int) string {
 	if len(hunks) == 0 {
 		b.WriteString("(none)\n")
 	}
+	if len(left) > 0 || len(list.String()) > limit/2 {
+		r.bundleOmitted = true // a file's diff, or files of the list, left out to fit
+	}
 	if len(left) > 0 {
 		fmt.Fprintf(&b, "(the diff of %d files isn't shown, over the section's limit: %s)\n", len(left), clip(strings.Join(left, ", "), 400))
 	}

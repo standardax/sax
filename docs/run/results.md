@@ -12,9 +12,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 
 ## A run's outcome, cost and stop
 
-- **Passed** (`results.Run.Passed`): judged, complete, and every applied deciding assertion passed.
+- **Passed** (`results.Run.Passed`): judged, complete, decided, and every applied deciding assertion passed.
 - **Incomplete:** `record.json`'s `incomplete` says why sax couldn't observe or finish the whole run (a timeout, an
-  interrupt, a refused Give in chat, a person that met a CAPTCHA, a package registry that didn't answer before the first turn, `environment: …`). Incomplete runs are left out of pass rates. A run whose agent never ran (its sandbox didn't start, or Drive never started it) isn't judged: its `verdict.json` has no assertions, only a note saying so.
+  interrupt, a refused Give in chat, a person that met a CAPTCHA, a package registry that didn't answer before the first turn, `environment: …`). A run is incomplete too when its verdict decided nothing: `verdict.json`'s `incomplete` says why (no deciding assertion of the Check applied; [checks](../author/checks.md#the-rules-that-matter)). Incomplete runs are left out of pass rates. A run whose agent never ran (its sandbox didn't start, or Drive never started it) isn't judged: its `verdict.json` has no assertions, only a note saying so.
 - **Stopped:** `stopped` names the limit that ended it: `timeout`, `turn limit`, `usd limit` (`Limits.USD`),
   `suite budget` (`sax.Budget`'s share) or `vendor budget` (`CaseVendorUSD`, `VendorBudget`). A stopped run is
   incomplete, not failed: the agent was cut off, not wrong. `fix` is the exception for the case's own limits: there

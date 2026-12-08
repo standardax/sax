@@ -29,7 +29,8 @@ func (t *T) Never(a Assertion) { t.record("never", a) }
 func (t *T) Branch(cond Assertion, body func(t *T)) { t.branch(cond, body) }
 
 // Switch applies the first arm whose condition holds; arms may overlap, and the first wins.
-// Validation reports a Switch without Otherwise; Otherwise(nil) says "no requirement".
+// Validation reports a Switch without Otherwise; Otherwise(nil) says "no requirement" (a run that
+// takes it, with no other deciding assertion of the Check applied, decides nothing: incomplete).
 func (t *T) Switch(arms ...Arm) { t.switchArms(arms) }
 
 // Arm is one arm of a Switch.

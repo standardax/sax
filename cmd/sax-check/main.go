@@ -768,7 +768,7 @@ func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick 
 				}
 			}
 		case !pick && r.Record != nil && r.Classification == nil:
-			why = r.Record.Incomplete
+			why = measure.Incomplete(r.Record, r.Verdict)
 		default:
 			continue
 		}

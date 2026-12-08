@@ -258,8 +258,8 @@ type Run struct {
 	Classification *Classification
 }
 
-// Passed reports whether a case run passed: it was judged, every deciding assertion passed and
-// sax could observe the whole run.
+// Passed reports whether a case run passed: it was judged, its verdict decided (Verdict.Incomplete
+// empty), every applied deciding assertion passed, and sax could observe the whole run.
 func (r Run) Passed() bool {
 	return r.Record != nil && r.Verdict != nil && r.Record.Incomplete == "" && r.Verdict.Passed()
 }
