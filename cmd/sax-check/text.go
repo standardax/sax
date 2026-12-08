@@ -216,8 +216,6 @@ func sampleLine(r *Report) string {
 	return out
 }
 
-// summaryLine counts every check once, by its result: sax's own checks, the published-standards
-// checks counted in their own fold.
 // probeLine is the header's count of the probe's requests: those sent, and those its envelope
 // refused to send when there are any.
 func probeLine(r *Report) string {
@@ -228,6 +226,8 @@ func probeLine(r *Report) string {
 	return s
 }
 
+// summaryLine counts every check once, by its result: sax's own checks, the published-standards
+// checks counted in their own fold.
 func summaryLine(all []CheckResult) string {
 	n := map[string]int{}
 	var cs []CheckResult
