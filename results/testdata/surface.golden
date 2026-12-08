@@ -673,6 +673,7 @@ type Verdict (not comparable) struct
 	Notes []string `json:"notes,omitempty"`
 	CheckNotes int `json:"check_notes,omitempty"`
 	RunPassed *bool `json:"passed,omitempty"`
+	Incomplete string `json:"incomplete,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (T) Passed() bool
 type VerdictEvent (comparable) struct
