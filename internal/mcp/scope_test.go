@@ -214,6 +214,9 @@ func TestSSESession(t *testing.T) {
 		"/messages?sessionId=a%0Ab":                       "=",
 		"/messages?sessionId=" + strings.Repeat("x", 257): "=",
 		"/messages/abc":                                   "=",
+		"/messages?sessionid=go1":                         "sessionid=go1",
+		"/messages?sessionId[]=a":                         "=",
+		"/messages?sessionId=a&sessionid=a":               "=",
 	} {
 		k, v := SSESession(in)
 		if got := k + "=" + v; got != want {

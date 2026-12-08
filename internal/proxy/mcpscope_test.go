@@ -118,8 +118,6 @@ func TestSSESessionScope(t *testing.T) {
 	for q, want := range map[string]string{
 		"sessionId=A":  sseSession("sessionId", "A"),
 		"session_id=B": sseSession("session_id", "B"),
-		"sessionId=Z":  "", // never issued
-		"session_id=A": "", // issued under the other key
 	} {
 		if s, ok := p.scope("vendor", post(q, nil)); !ok || s.Session != want {
 			t.Errorf("%s: %+v %v, want %q", q, s, ok, want)
@@ -128,10 +126,23 @@ func TestSSESessionScope(t *testing.T) {
 	if s, ok := p.scope("other", post("sessionId=A", nil)); !ok || s.Session != "" {
 		t.Errorf("another server's: %+v %v", s, ok)
 	}
+	// A stream's session never comes from its request's query: the server opens a new one.
+	get := guardReq{method: http.MethodGet, header: http.Header{}, bodyOK: true, u: &url.URL{Path: "/sse", RawQuery: "sessionId=A"}}
+	if s, ok := p.scope("vendor", get); !ok || s.Session != "" {
+		t.Errorf("a GET naming a session: %+v %v", s, ok)
+	}
+	// An unparsable query that names no session isn't refused.
+	if _, ok := p.scope("vendor", post("x=%ZZ", nil)); !ok {
+		t.Error("an unparsable query naming no session was refused")
+	}
 	p.issued("vendor", headerSession("H"))
 	for name, gr := range map[string]guardReq{
 		"repeated":         post("sessionId=A&sessionId=A", nil),
 		"two values":       post("sessionId=A&sessionId=B", nil),
+		"an empty one too": post("sessionId=&sessionId=A", nil),
+		"a look-alike key": post("sessionId[]=A", nil),
+		"another spelling": post("session_id=a", nil),
+		"never issued":     post("sessionId=Z", nil),
 		"both keys":        post("sessionId=A&session_id=B", nil),
 		"a bad escape":     post("sessionId=A&x=%ZZ", nil),
 		"a semicolon":      post("a=1;sessionId=A", nil),

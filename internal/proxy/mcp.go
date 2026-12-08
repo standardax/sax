@@ -344,11 +344,12 @@ func headerSession(id string) string      { return "hdr:" + id }
 func sseSession(key, value string) string { return "sse:" + key + "=" + value }
 
 // scope is the mcp.Scope of a new exchange to server: a fresh exchange number, and its session
-// when the request names one the server issued: its Mcp-Session-Id header, or the older SSE
-// transport's session query. ok is false for a request whose session can't be read for certain
-// on a server that issued SSE sessions (its session query given twice, both keys, a query that
-// doesn't parse, or both an issued header and an issued query): the server might run it in a
-// session its answers would then complete calls of, so it's refused.
+// when the request names one the server issued: its Mcp-Session-Id header, or a POST's older SSE
+// transport session query. On a server that issued SSE sessions, ok is false for a POST whose
+// session can't be read for certain (mcp.SSESessionQuery: a session key given twice or two of
+// them, a session-like key, an unparsable query naming "session"), that names an SSE session the
+// server never issued, or names both an issued header and an SSE session: the server might run
+// it in a session whose answers would then complete another call, so it's refused.
 func (p *Proxy) scope(server string, gr guardReq) (sc mcp.Scope, ok bool) {
 	s := &p.mcp
 	s.mu.Lock()
@@ -361,22 +362,21 @@ func (p *Proxy) scope(server string, gr guardReq) (sc mcp.Scope, ok bool) {
 	if !s.sseIssued[server] || gr.u == nil {
 		return sc, true
 	}
-	raw := gr.u.RawQuery
-	q, err := url.ParseQuery(raw)
-	if err != nil || strings.Contains(raw, ";") {
-		return sc, false
+	if !sc.Asked {
+		// A stream's session is the one its own endpoint event names (response), never what its
+		// request says: a server opens a new session for a GET whatever its query.
+		return sc, true
 	}
-	n, key, value := 0, "", ""
-	for _, k := range mcp.SSESessionKeys {
-		if vs := q[k]; len(vs) > 0 {
-			n += len(vs)
-			key, value = k, vs[0]
-		}
-	}
+	key, value, ok := mcp.SSESessionQuery(gr.u.RawQuery)
 	switch {
-	case n > 1:
+	case !ok:
 		return sc, false
-	case n == 1 && s.sessions[server][sseSession(key, value)]:
+	case key != "" && !s.sessions[server][sseSession(key, value)]:
+		// A session the server never named as given: it may still read it as one it did (another
+		// spelling of the same id), whose answers would then complete another call. No client
+		// sends one.
+		return sc, false
+	case key != "":
 		if sc.Session != "" {
 			return sc, false // an issued header and an issued SSE session
 		}
@@ -663,7 +663,7 @@ func (x *mcpExchange) response(resp *http.Response) {
 		}
 	}
 	resp.Body = mcp.ResponseReaderEvents(resp.Body, ct, swapLimit, func(msgs []mcp.Message) { x.receivedIn(sc, msgs) }, onEndpoint)
-	if mt, _, _ := mime.ParseMediaType(ct); (mt == "application/json" || mt == "text/event-stream") && resp.StatusCode != http.StatusAccepted {
+	if mt, _, _ := mime.ParseMediaType(ct); mt == "application/json" || mt == "text/event-stream" {
 		// Its answers came on it: once it ends, its requests' placeholders go (Tracker.Done).
 		done := x.scope
 		resp.Body = &doneBody{ReadCloser: resp.Body, done: func() { x.t.Done(done) }}

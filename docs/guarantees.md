@@ -494,9 +494,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   sessions, or two exchanges, using one id never take each other's results there (`TestRemoteMCPPairsPerSession`,
   `TestTrackerAnswerStaysInItsExchange`). An answer on a stream (a GET, the older SSE transport's) completes a call only
   when it's the one request held under its session (one the server issued: an `Mcp-Session-Id`, or the older SSE
-  transport's `sessionId` or `session_id` its endpoint event names, which no header can name) and id; a request whose
-  session query can't be read for certain (given twice, both keys, a query that doesn't parse, or beside an issued
-  `Mcp-Session-Id`) on a server that issued SSE sessions is refused (`ambiguous query`); a payload using one id twice, or a
+  transport's `sessionId`, `session_id` or `sessionid` its endpoint event names, which no header can name, and which
+  only a POST's query, never a stream's request, claims) and id; on a server that issued SSE sessions, a POST naming a
+  session it never issued as given, one whose session can't be read for certain (a session key twice, two of them, a
+  key a server may read as one such as `sessionId[]`, an unparsable query naming a session) or beside an issued
+  `Mcp-Session-Id` is refused (`ambiguous query`); a payload using one id twice, or a
   tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestRemoteMCPSSEPairsPerSession`,
   `TestRemoteMCPSSEAmbiguousSessionRefused`, `TestSSESessionScope`, `TestSSESession`, `TestSSEReaderEvents`,
   `TestSessionsCapped`, `TestMCPSessionMustBeIssued`,
@@ -597,7 +599,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A remote MCP
 server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
-its session otherwise (in its path, under another query key) has no session, so two of its sessions with one id held
+its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
+sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
 leave both calls unanswered, and an answer to a request the proxy didn't read (a body it can't parse, on a server
 with no tool guards) can complete a held call with the same id (pinned by `TestStreamAnswersPairedBySessionAndID`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
 MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to

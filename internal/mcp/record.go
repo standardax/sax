@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -511,8 +512,21 @@ func (r *sseReader) lineDone(l []byte) {
 func (r *sseReader) Close() error { return r.rc.Close() }
 
 // SSESessionKeys are the query keys an older SSE transport's endpoint names its session by:
-// the TypeScript SDK's sessionId, the Python SDK's session_id.
-var SSESessionKeys = []string{"sessionId", "session_id"}
+// the TypeScript SDK's sessionId, the Python SDK's session_id, the Go SDK's sessionid.
+var SSESessionKeys = []string{"sessionId", "session_id", "sessionid"}
+
+// SessionLikeKey reports whether a query key may name a session to some server: folded to lower
+// case without anything but letters and digits it begins "sessionid" (sessionId[], session_id[0],
+// SESSION-ID…), so a server's own parser may read it as one of SSESessionKeys.
+func SessionLikeKey(k string) bool {
+	var b strings.Builder
+	for _, r := range strings.ToLower(k) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return strings.HasPrefix(b.String(), "sessionid")
+}
 
 // maxSSESession bounds an SSE session's value.
 const maxSSESession = 256
@@ -526,21 +540,39 @@ func SSESession(endpoint string) (key, value string) {
 	if err != nil {
 		return "", ""
 	}
-	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil {
-		return "", ""
-	}
-	n := 0
-	for _, k := range SSESessionKeys {
-		if vs := q[k]; len(vs) > 0 {
-			n += len(vs)
-			key, value = k, vs[0]
-		}
-	}
-	if n != 1 || value == "" || len(value) > maxSSESession || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+	key, value, ok := SSESessionQuery(u.RawQuery)
+	if !ok || key == "" || value == "" || len(value) > maxSSESession || strings.IndexFunc(value, unicode.IsControl) >= 0 {
 		return "", ""
 	}
 	return key, value
+}
+
+// SSESessionQuery reads the SSE session a query names (SSESessionKeys): key and value when it
+// names one once (key "" when it names none), and ok false when that can't be read for certain:
+// it names a session more than once or by two keys, an empty value counting as one.
+//
+// Any other key that may name a session to a server (SessionLikeKey) makes it uncertain too, as
+// does a query that doesn't parse and holds "session" in any case.
+func SSESessionQuery(rawQuery string) (key, value string, ok bool) {
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil || strings.Contains(rawQuery, ";") {
+		return "", "", !strings.Contains(strings.ToLower(rawQuery), "session")
+	}
+	n := 0
+	for k, vs := range q {
+		if !SessionLikeKey(k) {
+			continue
+		}
+		if !slices.Contains(SSESessionKeys, k) {
+			return "", "", false
+		}
+		n += len(vs)
+		key, value = k, vs[0]
+	}
+	if n > 1 {
+		return "", "", false
+	}
+	return key, value, true
 }
 
 // ReadLines reads a tool-call record's calls, skipping lines it can't parse and end lines: for

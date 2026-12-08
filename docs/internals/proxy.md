@@ -172,11 +172,13 @@ write), whenever the config has a remote server, and a call arriving after it co
 (a tracker made after the trackers were taken to close is closed already).
 Calls are matched to responses by id within a scope (`mcp.Scope`): the session and the HTTP exchange. The session is
 the request's `Mcp-Session-Id` (`hdr:<id>`), only when the server issued it on a response, or, for the older SSE
-transport, the `sessionId` or `session_id` query (`sse:<key>=<value>`, `mcp.SSESession`) the server's `endpoint`
-event named on a 2xx stream with no session of its own, which then also scopes that stream's answers; the two kinds
-never name each other. On a server that issued an SSE session, a request whose session query can't be read for
-certain (given twice, both keys, a query `url.ParseQuery` refuses or with a `;`, or beside an issued
-`Mcp-Session-Id`) is refused (403, `ambiguous query`), its calls recorded as refused. An event stream's
+transport, a POST's `sessionId`, `session_id` or `sessionid` query (`sse:<key>=<value>`, `mcp.SSESession`) the
+server's `endpoint` event named on a 2xx stream with no session of its own, which then also scopes that stream's
+answers (a stream's own request never names its session); the two kinds never name each other. On a server that
+issued an SSE session, a POST naming a session the server never issued as given, or whose session can't be read for
+certain (`mcp.SSESessionQuery`: a session key twice or two of them, a key a server's parser may read as one, such as
+`sessionId[]` (`mcp.SessionLikeKey`), a query `url.ParseQuery` refuses or with a `;` that names a session), or beside
+an issued `Mcp-Session-Id`, is refused (403, `ambiguous query`), its calls recorded as refused. An event stream's
 `endpoint` events are never read as JSON-RPC, and events named other than `message` are ignored. A POST's answers complete only the calls it sent; a
 stream that sent nothing (a GET, the older SSE transport's) completes a call only when it's the one request pending
 under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart; a request other
