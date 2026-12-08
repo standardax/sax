@@ -78,8 +78,9 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code
-   checks read a request's literal method and exact path, not the overrides and loose paths guards read.
+9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
+   its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+   not the overrides and loose paths guards read.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -545,6 +546,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
   path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
   `TestEvidenceTopDomains`, `TestSentences`).
+- A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
+  decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
+  (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -1078,8 +1082,14 @@ guards did, and parser-differential hardening is frozen.
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
   (`TestGraphQLOldRecordAndRefusedResponse`).
+- A verdict this sax writes that decided nothing (verdict.json's `incomplete`) never reads as a pass: its files are
+  schema version 4, so a sax that reads only up to version 3 refuses them rather than count it as passed, and every
+  reader refuses a version newer than its own (`TestCheckFileVersions`, `TestSchemaVersion`). A version-3 verdict
+  that carries `incomplete` is honored (`TestVersion3VerdictsReadAsWritten`); one without it is the gap below.
 
-**Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
+**Not covered:** a version-3 verdict.json written before `incomplete` existed is read as written, never upgraded
+(which assertions came from baselines isn't recorded, so whether it decided can't be worked out): its run passes as
+its assertions say until `sax judge` judges it again (`TestVersion3VerdictsReadAsWritten` pins it). A GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
 record's cap, an `errors` that isn't an array, a batch operation the response array has no element for, and an auth
 error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
@@ -1176,9 +1186,13 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
+  With a follow-up, the most is both calls' (the answer's and the follow-up's, each with its retry), before the
+  answer and after it, and in `pick -reclassify` (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
   The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
   cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
-  `TestMemoryBaselinePricesCacheWrites`).
+  `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and
+  their spend prices them at the table's cache-write rate (`TestJudgeUsageCountsCacheWrites`,
+  `TestClassifierCountsCacheWrites`, `TestUsageUSDPricesCacheWrites`).
   A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
   else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
   `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).
@@ -1195,6 +1209,8 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
+**Not covered:** judgments.json has no `schema_version`, so a sax before version 4 reads its usage's cache writes as
+plain input (underpricing the write premium alone) and drops `cache_write` if it saves the file again, after which
+this sax prices those tokens as plain input too. A run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule can't tell no network from a site that answers nothing to anyone.

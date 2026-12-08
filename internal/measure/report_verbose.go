@@ -128,7 +128,11 @@ func costRows(t *table, g textfmt.Glyphs, b []groupReport) {
 		if u.Calls == 0 {
 			return g.None
 		}
-		return fmt.Sprintf("%s %s %s/%s tok", plural(u.Calls, "call"), g.Sep, thousands(u.InputTokens), thousands(u.OutputTokens))
+		s := fmt.Sprintf("%s %s %s/%s tok", plural(u.Calls, "call"), g.Sep, thousands(u.InputTokens), thousands(u.OutputTokens))
+		if u.CacheWriteTokens > 0 {
+			s += fmt.Sprintf(" (%s in written to cache)", thousands(u.CacheWriteTokens))
+		}
+		return s
 	}
 	for _, m := range models {
 		name := m

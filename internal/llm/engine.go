@@ -312,24 +312,26 @@ func Majority(samples []verdict.Sample) Judgment {
 // text model the run's judging pays for (sax's Session.PersonaReply).
 func (e *Engine) Counting(ctx context.Context) context.Context { return WithUsage(ctx, e.addUsage) }
 
-func (e *Engine) addUsage(provider, model string, in, cached, out int) {
+func (e *Engine) addUsage(provider, model string, t Tokens) {
 	defer e.save() // usage is kept even when no decided sample follows
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	u := &e.cache.Usage
 	u.Calls++
-	u.InputTokens += in
-	u.CachedTokens += cached
-	u.OutputTokens += out
+	u.InputTokens += t.Input
+	u.CachedTokens += t.Cached
+	u.CacheWriteTokens += t.CacheWrite
+	u.OutputTokens += t.Output
 	if u.ByModel == nil {
 		u.ByModel = map[string]Usage{}
 	}
 	k := provider + "/" + model
 	m := u.ByModel[k]
 	m.Calls++
-	m.InputTokens += in
-	m.CachedTokens += cached
-	m.OutputTokens += out
+	m.InputTokens += t.Input
+	m.CachedTokens += t.Cached
+	m.CacheWriteTokens += t.CacheWrite
+	m.OutputTokens += t.Output
 	u.ByModel[k] = m
 }
 

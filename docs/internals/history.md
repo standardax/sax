@@ -128,11 +128,6 @@ Decided in December 2026 and left for later on purpose; listed so they aren't lo
   Resolving through the backend needs an image-resolution method on `sandbox.Backend`: after the first tag.
 - **An end-to-end walkthrough** of how a matcher or filter declaration becomes an evaluated assertion,
   a synthesized example and a reported result. After the first tag, once the API it walks through has settled.
-- **Cache writes in the judge's and text models' usage.** The chat harness asks Anthropic to cache and counts and
-  prices cache writes on their own (`TestAnthropicTurnCachesAndPricesTheCache`). The other calls' usage
-  (`llm.ReportUsage` and `llm.Usage`: the judge's engine and judgments.json, the pick classifier, the memory baseline,
-  the person) still prices no cache writes: none of those calls asks for caching, so there are none to price. It needs
-  its own count and price once one does.
 - **`internal/sandbox` split** into the contract and helpers a backend uses, and `internal/sandbox/docker`.
   It only helps a third backend's author find the contract; Modal works with the package as it is. After the tag.
 - **Refusing a bad backend tag before it's pushed.** `tools/release modal` checks what it tags, and

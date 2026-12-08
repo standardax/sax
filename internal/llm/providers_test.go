@@ -84,7 +84,7 @@ func TestOpenAIDecisions(t *testing.T) {
 	})
 	p := judgeWith(t, Config{Provider: OpenAIDecisions, Endpoint: srv.URL})
 	var u Usage
-	ctx := WithUsage(context.Background(), func(pr, m string, in, cached, out int) { u.Calls++; u.InputTokens += in; u.OutputTokens += out })
+	ctx := WithUsage(context.Background(), func(pr, m string, t Tokens) { u.Calls++; u.InputTokens += t.Input; u.OutputTokens += t.Output })
 	s := p.Grade(ctx, "the rubric", "the bundle")
 	if !s.Pass || s.Confidence == nil || *s.Confidence != 0.83 || s.Reason != "" || s.Provider != OpenAIDecisions || s.Model != "gpt-6-luna" {
 		t.Fatalf("p=0.83: %+v", s)
