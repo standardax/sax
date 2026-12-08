@@ -47,11 +47,11 @@ keeps its label, the last turn whole. Each section's header names its key: `turn
 `files`. The bundle records each section it cut to fit: the turns (turns cut, or a message or reply over its 8,000
 bytes), the trace (parts below the per-item caps, command lines, events), the final reply (over 12,000 bytes), the
 workspace diff (files' diffs left out, the file list cut), and a rubric's files (files over the section's limit, a
-file too large or cut by lines, a name's further matches; that rubric's alone). The judge also names the sections
+file too large, cut by lines, unreadable or binary, a name's further matches; that rubric's alone). The judge also names the sections
 its answer rests on: every one that could hold what the rubric asks about. A judged assertion that passes when its
 rubric isn't met (a `Never`, a `Require` of a `.Not()`, a `Branch` on a `.Not()`) is undecided when the judge says
 "not met" and a section its answer rests on was cut, or when it named none (a decision-only judge, an answer
-without them or naming a key sax doesn't know): it may rest on what the bundle doesn't show, so the run doesn't pass,
+without them, naming a key sax doesn't know, or `files` when the rubric has no files section): it may rest on what the bundle doesn't show, so the run doesn't pass,
 and the reason names the cut. An escalating judge's fast answer that would pass such an assertion on a cut bundle
 without naming its sections goes to the fallback. This rests on the judge naming its sections honestly: a
 best-effort rule, failing safe when it names none. The trace's per-item caps, and large, binary and big git-ignored

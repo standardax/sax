@@ -62,6 +62,9 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	stakes.Cut = len(cuts) > 0
 	j := r.judge.Grade(ctx, spec.rubric, shared+files, spec.cfg.samples, stakes)
 	if stakes.FailsWhen && !j.Pass && !j.Undecided {
+		if files == "" && slices.Contains(j.Sections, "files") {
+			j.SectionsKnown = false // a section this bundle doesn't have: read as resting on every one
+		}
 		if why := cutUndecided(cuts, j); why != "" {
 			if j.Reason != "" {
 				why += "; the judge said: " + j.Reason

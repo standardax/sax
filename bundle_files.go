@@ -326,7 +326,8 @@ func rubricFiles(r *Record, rubric string) string {
 }
 
 // rubricFilesCut is rubricFiles and what it cut to fit ("" for nothing): files left out over the
-// section's limit, a file too large to show or cut by lines, a name's further matches. It's the
+// section's limit, a file too large to show, cut by lines, unreadable or binary (named only), a
+// name's further matches. It's the
 // rubric's own, never the record's: rubrics sharing a record don't share it.
 func rubricFilesCut(r *Record, rubric string) (string, string) {
 	ws := r.Workspace()
@@ -392,10 +393,12 @@ func rubricFilesCut(r *Record, rubric string) (string, string) {
 			cuts = append(cuts, r.lbl(f.path)+" too large to show")
 		case err != nil:
 			entry = fmt.Sprintf("<file %s>(unreadable)</file>\n", attrs)
+			cuts = append(cuts, r.lbl(f.path)+" unreadable")
 		default:
 			content = r.redactBytes(content)
 			if !isText(content) {
 				entry = fmt.Sprintf("<file %s>(%d bytes, binary)</file>\n", attrs, len(content))
+				cuts = append(cuts, r.lbl(f.path)+" binary, named only")
 			} else {
 				// The content can't close its block: "</file" in it is escaped, as llm.Enclose does.
 				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(numberLines(string(content), fileMax), "file"))

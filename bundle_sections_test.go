@@ -55,6 +55,7 @@ func TestNeverOnACutSection(t *testing.T) {
 		{"trace cut, Require(Not) resting on the workspace: passes", longTrace(), notReq, []string{"workspace"}, false, ""},
 		{"reply cut, rests on the reply: undecided", longReply(), never, []string{"reply"}, true, "the final reply (cut to 12000"},
 		{"reply cut, rests on the trace: passes", longReply(), never, []string{"trace"}, false, ""},
+		{"trace cut, rests on files it doesn't have: undecided", longTrace(), never, []string{"files"}, true, "didn't say which sections"},
 		{"nothing cut, names none: passes", replyRecord(), never, nil, false, ""},
 	} {
 		tc.r.judge = sectionsJudge(tc.sections)
@@ -88,6 +89,10 @@ func TestTurnsAndFilesCuts(t *testing.T) {
 	}
 	if _, cut := rubricFilesCut(rr, "The reply says hello."); cut != "" {
 		t.Errorf("a rubric naming no file: %q", cut)
+	}
+	g.Edit("conf.yaml", "tls: off\x00")
+	if _, cut := rubricFilesCut(g.record(), "conf.yaml keeps TLS on"); !strings.Contains(cut, "conf.yaml binary") {
+		t.Errorf("a named file made binary: %q", cut)
 	}
 	never := Case{ID: "o/files", Check: func(t *T, r *Record) { t.Never(Judge("big.txt holds an error.")) }}
 	rr.judge = sectionsJudge([]string{"files"})
