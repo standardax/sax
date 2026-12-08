@@ -10,6 +10,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/saxtest"
 )
 
@@ -272,5 +273,125 @@ func TestAPICallsSucceedReport(t *testing.T) {
 	}
 	if got := cheque(checkOf(t, report(modeKeyed, run3("a", "codex", "t", Pack{Mode: modeKeyed})), checkcatalog.APICallsSucceed)); got != "not_tested (runs judged before this check; run -report -rejudge)" {
 		t.Errorf("judged before: %s", got)
+	}
+}
+
+// Answers the task doesn't expect, before an endpoint's last call succeeded, are kept as
+// recovered: every one in the run, past the first success too, and none the task expects there
+// (a 404 an expect names). Endpoints the API served are kept for spec drift, GraphQL's aside.
+func TestAPICallsRecovered(t *testing.T) {
+	cfg := crawlkit(t)
+	cfg.Tasks[0].Expect = &Expect{Endpoints: map[string][]int{"GET /v2/jobs/{id}": {200, 404}}}
+	passed, _, pk := judgeTask(t, cfg, modeKeyed, func(f *sax.Fake) {
+		f.Request("POST", scrapeURL, 422, `{}`).Response(`{"error":"url is required"}`)
+		f.Request("POST", scrapeURL, 201, `{"url":"https://example.com"}`)
+		f.Request("POST", scrapeURL, 422, `{"url":3}`)
+		f.Request("POST", scrapeURL, 201, `{"url":"https://example.org"}`)
+		f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_7f3a9c21", 404, "")
+		f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_7f3a9c21", 200, "")
+		f.Request("POST", "https://api.crawlkit.example/graphql", 200, `{"query":"mutation { scrape(url: \"x\") { id } }"}`).
+			Response(`{"errors":[{"message":"url is invalid"}],"data":null}`)
+		f.Request("POST", "https://api.crawlkit.example/graphql", 200, `{"query":"mutation { scrape(url: \"y\") { id } }"}`).
+			Response(`{"data":{"scrape":{"id":"s1"}}}`)
+		f.Request("POST", "https://api.crawlkit.example/graphql", 200, `{"id":"persisted-7"}`)
+	})
+	if !passed || pk.API == nil || len(pk.API.Unresolved) != 0 {
+		t.Fatalf("passed %v, %+v", passed, pk.API)
+	}
+	rec := pk.API.Recovered
+	if len(rec) != 2 || rec[0].Endpoint() != "POST /v2/scrape" || len(rec[0].Errors) != 1 ||
+		rec[0].Errors[0] != (checks.ErrorCount{Status: 422, N: 2}) || rec[0].Body != "" {
+		t.Fatalf("recovered %+v", rec)
+	}
+	if rec[1].Endpoint() != "POST /graphql mutation" || rec[1].Errors[0].GraphQLError != sax.GraphQLError {
+		t.Errorf("GraphQL recovered %+v", rec[1])
+	}
+	want := []ServedCall{{"POST", "/v2/scrape", "api.crawlkit.example"}, {"GET", "/v2/jobs/{id}", "api.crawlkit.example"}}
+	// A call on /graphql that isn't read as GraphQL (a persisted query) isn't spec drift either.
+	if !slices.Equal(pk.API.Served, want) {
+		t.Errorf("served %+v", pk.API.Served)
+	}
+}
+
+// Recovered answers are api-calls-succeed's Facts, per endpoint, host and status, with the runs
+// that showed them out of those measured and the answers counted; the check still passes.
+func TestRecoveredReport(t *testing.T) {
+	rec := func(n int) Pack {
+		return Pack{Mode: modeKeyed, API: &APICalls{Recovered: []checks.Call{{Method: "POST", Path: "/v2/scrape",
+			Host: "api.crawlkit.example", Status: 201, Calls: n + 1, Errors: []checks.ErrorCount{{Status: 422, N: n}}}}}}
+	}
+	clean := Pack{Mode: modeKeyed, API: &APICalls{}}
+	b := newBuilder(crawlkit(t), modeKeyed)
+	for _, r := range []taskRun{run3("a", "claude-code", "t", rec(2)), run3("b", "claude-code", "t", rec(1)), run3("c", "codex", "t", clean)} {
+		b.runs = append(b.runs, r)
+		b.nByH[r.harness]++
+	}
+	b.addRuns(nil, false)
+	rep := b.finish()
+	r := checkOf(t, rep, checkcatalog.APICallsSucceed)
+	want := "POST /v2/scrape on api.crawlkit.example answered 422 before succeeding in 2/3 runs (3 answers)"
+	if r.Result != resPass || r.Detail != want {
+		t.Errorf("result %s, detail %q", r.Result, r.Detail)
+	}
+	fs := findings(rep, checkcatalog.APICallsSucceed)
+	if len(fs) != 1 || fs[0].Status != stFact {
+		t.Errorf("rows %+v", fs)
+	}
+	// An endpoint whose last call ended in a status the task expects that isn't a 2xx.
+	gone := Pack{Mode: modeKeyed, API: &APICalls{Recovered: []checks.Call{{Method: "GET", Path: "/v2/jobs/{id}",
+		Host: "api.crawlkit.example", Status: 404, Calls: 2, Errors: []checks.ErrorCount{{Status: 500, N: 1}}}}}}
+	b = newBuilder(crawlkit(t), modeKeyed)
+	b.runs, b.nByH["codex"] = []taskRun{run3("a", "codex", "t", gone)}, 1
+	b.addRuns(nil, false)
+	if fs := findings(b.finish(), checkcatalog.APICallsSucceed); len(fs) != 1 ||
+		fs[0].Text != "GET /v2/jobs/{id} on api.crawlkit.example answered 500 before its last call ended 404 as expected in 1/1 runs (1 answer)" {
+		t.Errorf("expected 404: %+v", fs)
+	}
+}
+
+// Spec drift: an endpoint keyed runs got served that the configured spec lacks is a Fact of
+// first-request-validity, naming the spec's path one leading segment away; one the spec lists,
+// an accountless run's, or a report without a configured spec says nothing.
+func TestSpecDrift(t *testing.T) {
+	spec := probe.ParseSpec("https://api.crawlkit.example/openapi.json", []byte(`{"openapi":"3.0.0","paths":{"/user/credits/info":{"get":{}},"/v2/scrape":{"post":{}}}}`))
+	served := func(mode string) Pack {
+		return Pack{Mode: mode, API: &APICalls{Served: []ServedCall{{"GET", "/v1/user/credits/info", "api.crawlkit.example"},
+			{"POST", "/v2/scrape", "api.crawlkit.example"}, {"GET", "/v2/usage", "api.crawlkit.example"}}}}
+	}
+	report := func(configured bool, runs ...taskRun) *Report {
+		b := newBuilder(crawlkit(t), modeKeyed)
+		for _, r := range runs {
+			b.runs = append(b.runs, r)
+			b.nByH[r.harness]++
+		}
+		b.addRuns(spec, configured)
+		return b.finish()
+	}
+	rep := report(true, run3("a", "codex", "t", served(modeKeyed)), run3("b", "codex", "t", Pack{Mode: modeKeyed, API: &APICalls{}}))
+	var texts []string
+	for _, f := range findings(rep, checkcatalog.FirstRequestValidity) {
+		if f.Status == stFact && strings.HasPrefix(f.Text, "spec drift") {
+			texts = append(texts, f.Text)
+		}
+	}
+	want := []string{
+		"spec drift: GET /v1/user/credits/info on api.crawlkit.example succeeded but isn't in the OpenAPI spec, which lists GET /user/credits/info (1/2 runs)",
+		"spec drift: GET /v2/usage on api.crawlkit.example succeeded but isn't in the OpenAPI spec (1/2 runs)",
+	}
+	if !slices.Equal(texts, want) {
+		t.Errorf("rows %q", texts)
+	}
+	if r := checkOf(t, rep, checkcatalog.FirstRequestValidity); r.Result != resPass || !strings.HasPrefix(r.Detail, "spec drift: GET /v1/user") {
+		t.Errorf("result %s, detail %q", r.Result, r.Detail)
+	}
+	for name, rep := range map[string]*Report{
+		"not configured": report(false, run3("a", "codex", "t", served(modeKeyed))),
+		"accountless":    report(true, run3("a", "codex", "t", served(modeAccountless))),
+	} {
+		for _, f := range findings(rep, checkcatalog.FirstRequestValidity) {
+			if strings.HasPrefix(f.Text, "spec drift") {
+				t.Errorf("%s: %s", name, f.Text)
+			}
+		}
 	}
 }

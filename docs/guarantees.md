@@ -992,7 +992,8 @@ envelope ([sax-check](check/README.md)):
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request got no answer, exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
   `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). robots.txt keeping the probe off the API's paths is
-  a warning naming the checks it left Not tested (`TestRobotsOnTheAPIWarns`).
+  a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
+  then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
 **Not covered:** a pick run can pass its share of the cap by its last turn (the follow-up, in a study with one), and
 an answer over 24 KB (an answer and follow-up over 48 KB) can cost its classifier more than was held. The network rule can't tell no network from a site that answers nothing to anyone.

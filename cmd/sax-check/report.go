@@ -296,6 +296,9 @@ type builder struct {
 	// the product; pickHarness each pick run's harness.
 	pickN, pickProduct map[string]int
 	pickHarness        map[string]string
+	// robotsOn and robotsIDs are the API's hosts whose robots.txt kept the probe off the API's
+	// paths, and the probe's checks it left Not tested or unsettled for it (probeWarnings).
+	robotsOn, robotsIDs []string
 }
 
 func newBuilder(c *Config, mode string) *builder {
@@ -472,8 +475,7 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 	}
 	sort.Strings(ids)
 	sort.Strings(on)
-	b.warnOnce(fmt.Sprintf("robots.txt on %s keeps the probe (%s) off the API's paths, so the probe left these checks Not tested: %s",
-		strings.Join(on, ", "), probe.RobotsToken, strings.Join(ids, ", ")), false)
+	b.robotsOn, b.robotsIDs = on, ids // warned in finish, once runs may have answered some
 }
 
 // loadRuns reads a mode's task runs: those Walk read when it fails too, with its error.
@@ -802,7 +804,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&invented, false, "")
 	b.promote(&dots, false, "")
 	b.promote(&authErr, false, "")
-	b.addUnresolved()
+	b.addCallFacts(spec, specConfigured)
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")
 	b.runFacts(official)
@@ -974,7 +976,7 @@ func (b *builder) runFacts(official map[string]bool) {
 		b.add(Finding{Stage: "Run", Check: checkcatalog.KeyedExecutionFriction, Status: stUntested, Source: b.source,
 			Text: "needs a credential (-keyed): retries, re-uploads and errors past the first call never happen in a keyless run"})
 	} else {
-		b.factRow("Run", checkcatalog.KeyedExecutionFriction, "reached a successful call:", func(r taskRun) []string {
+		b.factRow("Run", checkcatalog.KeyedExecutionFriction, "reached first successful call:", func(r taskRun) []string {
 			if r.pack.Friction == nil {
 				return nil
 			}
@@ -1221,6 +1223,7 @@ func vendorPagesOpened(r *results.Record, domains []string) []string {
 
 // finish orders the stages and writes each one's line.
 func (b *builder) finish() *Report {
+	b.addRobotsEvidence()
 	s := &b.rep.Spend
 	s.Agents, s.Judge, s.Vendor, s.Tasks, s.Pick = usd(s.Agents), usd(s.Judge), usd(s.Vendor), usd(s.Tasks), usd(s.Pick)
 	s.Cost = usd(s.Agents + s.Judge)
@@ -1285,6 +1288,7 @@ func (b *builder) finish() *Report {
 	}
 	b.rep.Harnesses = b.harnesses()
 	b.rep.Checks = b.checkResults()
+	b.robotsResults(b.rep.Checks)
 	return b.rep
 }
 

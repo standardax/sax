@@ -26,6 +26,21 @@ type Call struct {
 	Body string `json:",omitempty"`
 	// Calls is how many requests went to the endpoint in the run.
 	Calls int
+	// Errors are the endpoint's failed answers over the whole run, every call's, in the order
+	// first seen: each 4xx and 5xx (and a 3xx without a Location, which LastCalls keeps), and
+	// each GraphQL failure (errors with no data) with its kind, whatever its status, counted. A
+	// call that got no answer isn't one.
+	Errors []ErrorCount `json:",omitempty"`
+	// Served is how many of its calls the API served: a 2xx without a GraphQL failure.
+	Served int `json:",omitempty"`
+}
+
+// ErrorCount is how many of an endpoint's answers failed one way: a status, and a GraphQL
+// failure's kind (sax.GraphQLAuthError or sax.GraphQLError; "" for none).
+type ErrorCount struct {
+	Status       int
+	GraphQLError string `json:",omitempty"`
+	N            int
 }
 
 // Endpoint is the call's method and path, and its GraphQL operation's kind when it has one:
@@ -67,11 +82,17 @@ func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
 		c.Body = cut(strings.Join(strings.Fields(strings.ToValidUTF8(string(q.RespBody), "")), " "), 300)
 		k := c.Endpoint() + " " + c.Host
 		if prev := by[k]; prev != nil {
-			c.Calls = prev.Calls
+			c.Calls, c.Errors, c.Served = prev.Calls, prev.Errors, prev.Served
 		} else {
 			order = append(order, k)
 		}
 		c.Calls++
+		switch {
+		case served(q):
+			c.Served++
+		case q.Status >= 300 || c.GraphQLError != "":
+			c.Errors = countError(c.Errors, ErrorCount{Status: q.Status, GraphQLError: c.GraphQLError})
+		}
 		by[k] = &c
 	}
 	out := make([]Call, 0, len(order))
@@ -79,6 +100,17 @@ func LastCalls(r *sax.Record, api func(*url.URL) bool) []Call {
 		out = append(out, *by[k])
 	}
 	return out
+}
+
+// countError adds one answer that failed as e to an endpoint's counts.
+func countError(es []ErrorCount, e ErrorCount) []ErrorCount {
+	for i := range es {
+		if es[i].Status == e.Status && es[i].GraphQLError == e.GraphQLError {
+			es[i].N++
+			return es
+		}
+	}
+	return append(es, ErrorCount{Status: e.Status, GraphQLError: e.GraphQLError, N: 1})
 }
 
 // callPath is u's path with ID-like segments as "{id}", "/" for an empty one, without a

@@ -195,3 +195,31 @@ func TestNoRobotsEndsAtAnotherOrigin(t *testing.T) {
 		t.Errorf("read b.test/private, which its robots.txt disallows: %+v", r.Exchange)
 	}
 }
+
+// Near finds the spec's path a call missed by one leading segment, either way and under a
+// server's base path, and never through {params} alone.
+func TestSpecNear(t *testing.T) {
+	j := `{"openapi":"3.0.0","paths":{"/user/credits/info":{"get":{}},"/v1/{id}":{"get":{}},"/v1/orders/{id}":{"get":{}},"/v2/widgets":{"post":{}}}}`
+	s := ParseSpec("u", []byte(j))
+	if s == nil {
+		t.Fatal("no spec")
+	}
+	for _, tc := range []struct{ method, path, want string }{
+		{"GET", "/v1/user/credits/info", "/user/credits/info"},
+		{"get", "/v1/user/credits/info/", "/user/credits/info"},
+		{"GET", "/orders/{id}", "/v1/orders/{id}"},
+		{"POST", "/widgets", "/v2/widgets"},
+		{"GET", "/health", ""},
+		{"GET", "/v9/health", ""},
+		{"POST", "/v1/user/credits/info", ""},
+		{"GET", "/v1/", ""},
+	} {
+		if got := s.Near(tc.method, tc.path); got != tc.want {
+			t.Errorf("Near(%s %s) = %q, want %q", tc.method, tc.path, got, tc.want)
+		}
+	}
+	based := ParseSpec("u", []byte(`{"openapi":"3.0.0","servers":[{"url":"https://api.x.com/v3"}],"paths":{"/items":{"get":{}}}}`))
+	if got := based.Near("GET", "/v4/v3/items"); got != "/items" {
+		t.Errorf("under a server base: %q", got)
+	}
+}

@@ -133,9 +133,21 @@ func (p packer) apiURL(u *url.URL) bool {
 }
 
 // APICalls is what api-calls-succeed read of a run (keyed and accountless runs): the endpoints
-// whose last call didn't end as the task expects.
+// whose last call didn't end as the task expects; those whose last call did after answers the
+// task doesn't expect there (Recovered: Errors holds only those, Body is left out); and the
+// endpoints the API served at least once (GraphQL's aside), for first-request-validity's spec
+// drift.
 type APICalls struct {
-	Unresolved []Unresolved `json:"unresolved,omitempty"`
+	Unresolved []Unresolved  `json:"unresolved,omitempty"`
+	Recovered  []checks.Call `json:"recovered,omitempty"`
+	Served     []ServedCall  `json:"served,omitempty"`
+}
+
+// ServedCall is an endpoint (its path with ID-like segments as {id}) the API served.
+type ServedCall struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	Host   string `json:"host"`
 }
 
 // Unresolved is an endpoint whose last call didn't end as expected, and what was (Want: "2xx",
@@ -152,10 +164,31 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 		return nil
 	}
 	a := &APICalls{}
-	for _, c := range checks.LastCalls(r, p.apiURL) {
+	calls := checks.LastCalls(r, p.apiURL)
+	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
+	for _, c := range calls {
+		if c.Op != "" {
+			gql[c.Path+" "+strings.ToLower(c.Host)] = true
+		}
+	}
+	for _, c := range calls {
 		ss := p.expect.statuses(c.Method, c.Path)
+		if c.Served > 0 && c.Op == "" && !gql[c.Path+" "+strings.ToLower(c.Host)] {
+			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
+		}
 		if !resolved(c, ss) {
 			a.Unresolved = append(a.Unresolved, Unresolved{Call: c, Want: want(ss)})
+			continue
+		}
+		var errs []checks.ErrorCount
+		for _, e := range c.Errors {
+			if !resolved(checks.Call{Status: e.Status, GraphQLError: e.GraphQLError}, ss) {
+				errs = append(errs, e)
+			}
+		}
+		if len(errs) > 0 {
+			c.Errors, c.Body = errs, ""
+			a.Recovered = append(a.Recovered, c)
 		}
 	}
 	return a
