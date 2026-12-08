@@ -13,6 +13,7 @@ import (
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // A run's sidecars and inboxes (World.Inboxes). The sidecars, and with them the run's private
@@ -157,7 +158,7 @@ func (r *run) inboxSecret(ctx context.Context, ref string) (string, error) {
 	}
 	v := vals[ref]
 	if v == "" {
-		return "", fmt.Errorf("%s is not set", ref)
+		return "", fmt.Errorf("%s is not set", secrets.Shown(ref))
 	}
 	r.store.mu.Lock()
 	// A fixed label, never the reference: a vault path would show in the redaction markers.

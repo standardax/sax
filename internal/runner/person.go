@@ -24,6 +24,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // World.Person: the human on consent, device-code and sign-up pages, run beside the sandbox.
@@ -194,10 +195,10 @@ func (r *run) loadAccounts(vals map[string]string) error {
 		for part, ref := range a.Secrets {
 			v := vals[ref]
 			if v == "" {
-				return fmt.Errorf("account %s: %s is not set", a.Name, ref)
+				return fmt.Errorf("account %s: %s is not set", a.Name, secrets.Shown(ref))
 			}
 			if len(v) < redact.MinLen {
-				return fmt.Errorf("account %s: %s is shorter than %d characters, too short to redact reliably", a.Name, ref, redact.MinLen)
+				return fmt.Errorf("account %s: %s is shorter than %d characters, too short to redact reliably", a.Name, secrets.Shown(ref), redact.MinLen)
 			}
 			parts[part] = v
 		}

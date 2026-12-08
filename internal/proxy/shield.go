@@ -123,13 +123,14 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 	// an echo spelled with escapes isn't caught as it streams (heldType). A stream, and anything
 	// past scanLimit, is redacted as it streams.
 	held := resp.ContentLength < 0 && inScope && !harness && heldType(resp.Header.Values("Content-Type"))
+	failed := false // the body's read failed partway (below): it streams, ending in that error
 	if (resp.ContentLength >= 0 && resp.ContentLength <= scanLimit) || held {
 		br := &budgetReader{r: resp.Body, used: &p.heldBytes, max: p.headBudget}
 		raw, err := io.ReadAll(io.LimitReader(br, scanLimit+1))
 		br.done = true
 		*taken = br.taken
 		busy := errors.Is(err, errBusy)
-		failed := err != nil && !busy
+		failed = err != nil && !busy
 		if failed {
 			// The body broke off: what was read, then the same error, never a second read of a
 			// body that already failed (which could read as its end). Where that isn't refused,
@@ -215,6 +216,14 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 			resp.Body = restoredBody(raw, resp.Body) // longer than it said: stream it
 		}
 	}
+	return p.streamShielded(resp, enc, failed, harness, refuse)
+}
+
+// streamShielded is shieldBody's streaming end: the body decoded (enc, when encoded) and redacted
+// as it streams with the values current at each read (redact.LiveReader), its trailers checked
+// at its end. failed says its read already failed partway (a failedBody).
+func (p *Proxy) streamShielded(resp *http.Response, enc string, failed, harness bool, refuse func(string) error) error {
+	encoded := enc != "" && enc != "identity"
 	body := io.Reader(resp.Body)
 	closer := io.Closer(resp.Body)
 	orig := resp.Body
@@ -222,6 +231,12 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 		head := &headRecorder{r: resp.Body}
 		dec, err := decoder(enc, head)
 		if err != nil {
+			if failed {
+				// The body broke off before its encoding's header ended: those few bytes (a gzip
+				// name or comment could hold the start of a value) go nowhere, only the error.
+				resp.Body = failedBody(nil, errUpstreamBody, resp.Body)
+				return refuse(enc + ": " + err.Error())
+			}
 			resp.Body = restoredBody(head.buf, resp.Body)
 			return refuse(enc + ": " + err.Error())
 		}

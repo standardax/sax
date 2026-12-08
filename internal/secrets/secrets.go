@@ -240,7 +240,11 @@ func (e *RefusedError) Error() string {
 func (e *RefusedError) Unwrap() error { return ErrRefused }
 
 // Describe is how messages name a reference: the variable for a name, else the URI.
+// A value that doesn't read as a reference (Shown) is told by its length alone.
 func Describe(ref string) string {
+	if !looksLikeRef(ref) {
+		return Shown(ref)
+	}
 	if Scheme(ref) == "" {
 		return "the variable " + ref
 	}
@@ -248,14 +252,14 @@ func Describe(ref string) string {
 }
 
 // Shown is how a message names a reference that may be a pasted secret (a key given where its
-// variable belongs): the reference itself only when it reads as one, else its length alone, "the
-// value given (N characters, not shown)". A reference reads as one when Check accepts it, nothing in it
+// variable belongs): the reference itself only when it reads as one, else its length alone, "(a
+// value of N characters, not shown)". A reference reads as one when Check accepts it, nothing in it
 // is shaped like a key (redact.KeyShapedRE), and a variable's name is upper case
 // (OPENAI_API_KEY) whose parts between underscores are words: none over 16 characters, none of 12
 // or more mixing letters and digits. A long run of letters and digits is a key, not a name.
 func Shown(ref string) string {
 	if !looksLikeRef(ref) {
-		return fmt.Sprintf("the value given (%d characters, not shown)", len(ref))
+		return fmt.Sprintf("(a value of %d characters, not shown)", len(ref))
 	}
 	return ref
 }

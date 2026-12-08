@@ -577,7 +577,7 @@ func SavedCredEnv(r *rec.Record, creds []CredentialSpec, res *secrets.Resolver) 
 					return nil, fmt.Errorf("credential %s: %v (a Signing credential's real value, for Exec)", decl.Name, err)
 				}
 				if v == "" {
-					return nil, fmt.Errorf("credential %s: %s is not set (a Signing credential's real value, for Exec)", decl.Name, ref)
+					return nil, fmt.Errorf("credential %s: %s is not set (a Signing credential's real value, for Exec)", decl.Name, secrets.Shown(ref))
 				}
 				real[part] = v
 			} else if ph[part] == "" {
