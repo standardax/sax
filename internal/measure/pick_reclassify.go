@@ -51,21 +51,13 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			return out, fmt.Errorf("no pick study %q", o.Study)
 		}
 	}
-	runs, webs, err := readPickRuns(o.RunDir)
-	if err != nil {
+	runs, webs, todo := []pickRun(nil), map[string]*pickWeb(nil), []int(nil)
+	load := func() (err error) {
+		runs, webs, todo, err = pickTodo(o.RunDir, studies, o.Study)
+		return err
+	}
+	if err := load(); err != nil {
 		return out, err
-	}
-	var todo []int
-	for i, r := range runs {
-		_, known := studies[r.Study]
-		// A run left unclassified for cost (notClassifiedCap) has its answer: it's classified now.
-		complete := r.Incomplete == "" || strings.HasPrefix(r.Incomplete, notClassifiedCap)
-		if known && (o.Study == "" || r.Study == o.Study) && complete && strings.TrimSpace(r.Answer) != "" {
-			todo = append(todo, i)
-		}
-	}
-	if len(todo) == 0 {
-		return out, fmt.Errorf("no saved answer to classify under %s", o.RunDir)
 	}
 	prices, err := price.Table(o.PricesFile)
 	if err != nil {
@@ -102,6 +94,16 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	}
 	if err := o.Cost.Allow(w, est, !priced); err != nil {
 		return out, err
+	}
+	if o.LockDir != nil {
+		release, err := o.LockDir(o.RunDir, false)
+		if err != nil {
+			return out, err
+		}
+		defer release()
+		if err := reloadCounted(load, &runs, &todo); err != nil {
+			return out, err
+		}
 	}
 	if o.Classify == nil {
 		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
@@ -325,4 +327,46 @@ func reclassifyNotes(done, n int, spent float64, unpriced, stopped string) []str
 		notes = append(notes, "stopped: "+stopped)
 	}
 	return notes
+}
+
+// reloadCounted reads the runs again (load) under the folder's claim, so what another -reclassify
+// wrote while the estimate waited (its classifier usage) is kept, and keeps to classify only the
+// runs the estimate counted: runs a pick added meanwhile weren't allowed for.
+func reloadCounted(load func() error, runs *[]pickRun, todo *[]int) error {
+	counted := map[string]bool{}
+	for _, i := range *todo {
+		counted[(*runs)[i].Dir] = true
+	}
+	if err := load(); err != nil {
+		return err
+	}
+	kept := (*todo)[:0]
+	for _, i := range *todo {
+		if counted[(*runs)[i].Dir] {
+			kept = append(kept, i)
+		}
+	}
+	*todo = kept
+	return nil
+}
+
+// pickTodo reads the pick runs under dir and the indexes of those to classify: a known study's (study's
+// alone when given), complete or left unclassified for cost (notClassifiedCap), with an answer.
+func pickTodo(dir string, studies map[string]Study, study string) ([]pickRun, map[string]*pickWeb, []int, error) {
+	runs, webs, err := readPickRuns(dir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var todo []int
+	for i, r := range runs {
+		_, known := studies[r.Study]
+		complete := r.Incomplete == "" || strings.HasPrefix(r.Incomplete, notClassifiedCap)
+		if known && (study == "" || r.Study == study) && complete && strings.TrimSpace(r.Answer) != "" {
+			todo = append(todo, i)
+		}
+	}
+	if len(todo) == 0 {
+		return nil, nil, nil, fmt.Errorf("no saved answer to classify under %s", dir)
+	}
+	return runs, webs, todo, nil
 }

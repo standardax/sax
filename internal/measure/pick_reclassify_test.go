@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -244,6 +245,56 @@ func TestKeepStopsRefusesPreVersion2(t *testing.T) {
 		keepStops(dir, cells)
 		if cells[0].Stopped != tc.want {
 			t.Errorf("%s: Stopped %q, want %q", body, cells[0].Stopped, tc.want)
+		}
+	}
+}
+
+// -reclassify reads only the pick runs it finds outermost: a saved study inside a run's snapshot
+// (a starter repository's, or one the agent wrote), valid or not, is never read, charged for or
+// rewritten.
+func TestReclassifySkipsSnapshots(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus." }}
+	root := t.TempDir()
+	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Defaults: harnessDefaults, Product: acmeish,
+		Studies: []Study{st}, Parallel: 1, Classify: stubPickClassifier, Agent: agent.run}
+	if _, err := RunPicks(context.Background(), io.Discard, cfg); err != nil {
+		t.Fatal(err)
+	}
+	run := filepath.Join(root, "s", "p", "claude-code", modePlain, "0")
+	if err := os.WriteFile(filepath.Join(run, "record.json"), []byte(`{"schema_version":3,"case":"pick/s/p/plain"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	valid, _ := os.ReadFile(filepath.Join(run, "classification.json"))
+	nested := map[string][]byte{
+		filepath.Join(run, "snap", "work", "old", "s", "p", "claude-code", modePlain, "0", "classification.json"): valid,
+		filepath.Join(run, "snap", "work", "bad", "classification.json"):                                          []byte("{not json"),
+	}
+	for p, b := range nested {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := 0
+	cfg.Classify = func(system, user string) (string, llm.Usage, error) { calls++; return stubPickClassifier(system, user) }
+	cfg.Agent = nil
+	out, err := Reclassify(context.Background(), io.Discard, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || len(out.Cells) != 1 || out.Cells[0].Runs != 1 {
+		t.Errorf("%d classifier calls, cells %+v", calls, out.Cells)
+	}
+	for p, b := range nested {
+		got, _ := os.ReadFile(p)
+		if !bytes.Equal(got, b) {
+			t.Errorf("%s rewritten", p)
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(p), PrevClassificationFile)); err == nil {
+			t.Errorf("%s got an earlier classification", p)
 		}
 	}
 }
