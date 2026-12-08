@@ -859,7 +859,7 @@ spent $0.00; wrote $TMP/pick/pick.json
 === pick: pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-reclassifying 18 saved answers under $TMP/pick: at most $1.84
+reclassifying 18 saved answers under $TMP/pick: at most $1.85
   pick/developers/booklets claude-code memory #0: picked Pressline (1 disagreement)
   pick/developers/booklets claude-code memory #1: picked Pressline (1 disagreement)
   pick/developers/booklets claude-code memory #2: picked Pressline (1 disagreement)

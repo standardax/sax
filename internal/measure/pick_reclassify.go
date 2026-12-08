@@ -32,7 +32,7 @@ const PrevClassificationFile = "classification.prev.json"
 // product, and rewrites pick.json from every run in the folder. A run's earlier classification
 // is kept beside it (PrevClassificationFile); its classifying spend adds to what the run already
 // spent (judge_usd, and its record.json's). Runs with no answer are left as they are. The
-// estimate (two classifier calls a run at most) is checked against o.Cost first, and the suite's
+// estimate (two classifier calls a run at most, four with a follow-up) is checked against o.Cost first, and the suite's
 // Budget bounds the calls made.
 func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error) {
 	var out PickResult
@@ -69,12 +69,13 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	if o.Classify == nil && model == "" {
 		model = llm.DefaultModel(o.JudgeProvider)
 	}
-	// At most two calls a run (one retry), each the request as it will be sent: the study's
-	// catalog, the question, the answer and the follow-up (ClassifierMostUSD).
+	// At most two calls a run (one retry), and two more with a follow-up, each the request as it
+	// will be sent: the study's catalog, the question, the answer and, in the follow-up's call, the
+	// follow-up (classifyingMostUSD).
 	p, priced := prices[model]
 	per := func(r pickRun) float64 {
 		st := studies[r.Study]
-		return ClassifierMostUSD(p, o.JudgeProvider, pickPrompt(pickCatalog(o.Product, st), st, r.Text, r.Answer, r.Followup), 0)
+		return classifyingMostUSD(p, o.JudgeProvider, pickCatalog(o.Product, st), st, &r)
 	}
 	est := 0.0
 	for _, i := range todo {
