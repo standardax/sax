@@ -27,7 +27,8 @@ func TestTapUnansweredCallIsError(t *testing.T) {
 	if _, err := (&Tap{Server: "notes", Record: &record, Stdin: strings.NewReader(client), Stdout: io.Discard, Stderr: io.Discard}).Run(ctx, []string{"/bin/sh", "-c", "read line; exit 0"}); err != nil {
 		t.Fatal(err)
 	}
-	ls, err := ParseLines(record.Bytes(), true, true)
+	sess, err := ParseSession(record.Bytes(), true, true)
+	ls := sess.Calls
 	if err != nil || len(ls) != 1 {
 		t.Fatalf("%d calls, %v\n%s", len(ls), err, record.String())
 	}
