@@ -80,14 +80,17 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		} else {
 			add("harness key "+h, "pass", keyEnv+" is set")
 		}
-		pm := harness.PriceModel(h, model)
-		switch _, priced := price.Default()[pm]; {
-		case pm == "":
+		// Priced as the runner prices it (harness.Def.PriceName): OpenCode's and Pi's
+		// provider/model under the model ID when the table names only that.
+		d, _ := harness.Lookup(h)
+		name := d.PriceName(model, price.Default())
+		switch _, priced := price.Default()[name]; {
+		case d.SelfPriced:
 			add("pricing "+h, "pass", h+" reports its own cost")
-		case priced:
-			add("pricing "+h, "pass", fmt.Sprintf("%s priced as %s", h, pm))
+		case name != "" && priced:
+			add("pricing "+h, "pass", fmt.Sprintf("%s priced as %s", h, name))
 		default:
-			add("pricing "+h, "fail", fmt.Sprintf("no price for %s's model %s: its spend couldn't be counted against the cap", h, pm))
+			add("pricing "+h, "fail", fmt.Sprintf("no price for %s's model %s: its spend couldn't be counted against the cap", h, cmp.Or(harness.PriceModel(h, model), "(none named)")))
 		}
 	}
 	if o.pick {

@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -12,7 +13,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -393,6 +396,32 @@ func PriceModel(name, model string) string {
 		return d.Defaults.Model
 	}
 	return d.PriceModel
+}
+
+// PriceName is the name prices prices d's run of model under, before the run: "" for a harness
+// that reports its own cost (Claude Code) or isn't an agent. The model is the one asked for, else
+// d's default, else the one it's known to choose (Codex's). A tools-only harness's (chat's) loses
+// its provider prefix ("anthropic:"). A harness whose model names its provider (OpenCode, Pi) is
+// priced under provider/model when the table has it, else under the model ID alone: Anthropic's
+// and OpenAI's models are priced under their own names, for every harness. A model is never
+// stripped to nothing, so a malformed one stays unpriced rather than unnamed.
+func (d Def) PriceName(model string, prices map[string]price.Price) string {
+	if !d.Agent || d.SelfPriced {
+		return ""
+	}
+	model = cmp.Or(model, d.Defaults.Model, d.PriceModel)
+	if d.ToolsOnly {
+		if _, bare := llm.ProviderOf(model); bare != "" {
+			model = bare
+		}
+	}
+	if d.Providers == nil {
+		return model
+	}
+	if _, ok := prices[model]; ok {
+		return model
+	}
+	return cmp.Or(ModelID(model), model)
 }
 
 // KeyEnv is a harness's default key variable for a model: chat's is its provider's.
