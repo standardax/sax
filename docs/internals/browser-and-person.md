@@ -6,7 +6,7 @@ The mechanics of `World.Browser` and `World.Person`. How a suite uses them is in
 
 A case with `World.Browser` gets a headless Chromium driven through a Playwright server, as the sidecar `browser`:
 
-- **The image** `sax/browser:4` (`make -C images browser`; `runner.BrowserImage`): `node:22-bookworm-slim` pinned by
+- **The image** `sax/browser:5` (`make -C images browser`; `runner.BrowserImage`): `node:22-bookworm-slim` pinned by
   digest, Debian's `chromium` at a pinned version installed from a pinned snapshot of Debian's security archive
   (`CHROMIUM_SNAPSHOT`, snapshot.debian.org: the live archive keeps only the current build; `make -C images
   latest-browser` takes the current one with a snapshot of now; the image's labels name both) and `playwright-core` 1.65.2 (no dependencies), installed at build time: nothing is
