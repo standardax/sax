@@ -727,7 +727,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			}
 			if refused {
 				refusedMem += b2i(!mem.noBaseline) // fails the command: a model, a callable one, a price
-				c.stopOnce(pr.Incomplete) // every run of the cell would be refused alike
+				c.stopOnce(pr.Incomplete)          // every run of the cell would be refused alike
 			}
 			c.runs = append(c.runs, pr)
 		}
