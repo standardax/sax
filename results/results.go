@@ -297,6 +297,9 @@ func Walk(root string) ([]Run, error) {
 	var dirs []string
 	for _, f := range files {
 		d := filepath.Dir(filepath.FromSlash(f))
+		if d == filepath.Clean(root) {
+			d = root // a run at root keeps the folder as given
+		}
 		if !seen[d] {
 			seen[d] = true
 			dirs = append(dirs, d)

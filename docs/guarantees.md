@@ -342,7 +342,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   (`proxy/out/ca.pem`, written before the agent's first command) or an upload's claim, never reads below it, and reads
   it only once it's committed: a marker there and no claim. A run that crashed before its `record.json`, and an upload
   that's going on or died at any point, list nothing, the agent's `record.json` in its workspace or snapshot included;
-  a run's files are read without following a symlink at their name or waiting on a FIFO (`TestCommittedRuns`,
+  a run's files are read without following a symlink at their name or waiting on a FIFO. (`TestCommittedRuns`,
   `TestLocalRunFiles`, `TestGCSFailedUploadListsNoRun`, `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`,
   `TestNestedPickRunsUnread`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
@@ -492,7 +492,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
   `TestGradingTrustWarnings`).
 
-**Not covered:** a check is as trustworthy as the code its grading command runs. A grading command still runs as the
+**Not covered:** a run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
+run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
+and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it
+exits 1 and its `selection.json` names the error). A check is as trustworthy as the code its grading command runs. A grading command still runs as the
 agent's user with `SAX_CHECKS` set, on what the agent left: one that runs code the agent wrote (`npm test`, a
 `conftest.py`, a Makefile, a module `node -e` imports, a git filter, diff driver or textconv the repository's
 configuration names, a `~/.curlrc` or `~/.jq`, a program on a PATH folder the agent filled during its session) can
