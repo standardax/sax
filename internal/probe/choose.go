@@ -17,13 +17,16 @@ var legalAmountRE = regexp.MustCompile(`(?i)\b(share capital|capital social|capi
 // legalLookback is how many characters before an amount legalAmountRE reads.
 const legalLookback = 48
 
-// pricesIn is the amounts in text that read as prices: each priceRE match, spaces and a trailing comma removed, unless
-// the legalLookback characters before it name a company's capital.
+// pricesIn is the amounts in text that read as prices: each priceRE match, spaces and a trailing
+// comma removed, unless the legalLookback characters before it, after the amount before it, name a
+// company's capital (so a price after the capital's amount stays).
 func pricesIn(text string) []string {
 	var found []string
+	prev := 0 // where the amount before ends
 	for _, m := range priceRE.FindAllStringIndex(text, -1) {
 		// Only the bytes the lookback can reach are decoded: a long page has many amounts.
-		before := []rune(strings.ToValidUTF8(text[max(0, m[0]-4*legalLookback):m[0]], ""))
+		before := []rune(strings.ToValidUTF8(text[max(prev, m[0]-4*legalLookback):m[0]], ""))
+		prev = m[1]
 		if legalAmountRE.MatchString(string(before[max(0, len(before)-legalLookback):])) {
 			continue
 		}
