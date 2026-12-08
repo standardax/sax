@@ -531,7 +531,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		}
 		rel, _ := filepath.Rel(filepath.Dir(dir), r.Dir)
 		tr := taskRun{dir: rel, harness: h, task: task, model: r.Record.Harness.Model, usd: r.Record.AgentUSD}
-		if r.Record.Incomplete != "" || pk == nil {
+		if measure.Incomplete(r.Record, r.Verdict) != "" || pk == nil {
 			counts[k].Incomplete++
 			// Its mode is its folder's (keyless/, keyed/, accountless/): it saved no pack.
 			tr.pack.Mode = filepath.Base(dir)

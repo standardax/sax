@@ -14,11 +14,12 @@ import (
 
 // evMeta is what every event has, kept beside the typed event.
 type evMeta struct {
-	ref  verdict.Event
-	at   time.Duration
-	turn string
-	src  Source
-	x    any // per-kind extras (*reqX for requests)
+	ref     verdict.Event
+	at      time.Duration
+	turn    string
+	src     Source
+	x       any  // per-kind extras (*reqX for requests)
+	ignored bool // a deleted file (Set.gone) that's git-ignored
 }
 
 func refKey(e verdict.Event) string {
@@ -373,6 +374,13 @@ func (s Set[E]) with(f filt[E]) Set[E] {
 			out.hmeta = append(out.hmeta, m)
 		}
 	}
+	for i := range s.gone {
+		e, m := s.gone[i], s.gmeta[i]
+		if keep(&e, &m) {
+			out.gone = append(out.gone, e)
+			out.gmeta = append(out.gmeta, m)
+		}
+	}
 	return out
 }
 
@@ -519,6 +527,22 @@ func (s Set[E]) or(o Set[E]) Set[E] {
 	}
 	out.items, out.meta = merge(s.items, s.meta, o.items, o.meta)
 	out.hidden, out.hmeta = merge(s.hidden, s.hmeta, o.hidden, o.hmeta)
+	// A deleted file on both sides is git-ignored only if both say so (one side took
+	// IncludeIgnored).
+	notIgnored := map[string]bool{}
+	for _, ms := range [][]evMeta{s.gmeta, o.gmeta} {
+		for _, m := range ms {
+			if !m.ignored {
+				notIgnored[refKey(m.ref)] = true
+			}
+		}
+	}
+	out.gone, out.gmeta = merge(s.gone, s.gmeta, o.gone, o.gmeta)
+	for i := range out.gmeta {
+		if notIgnored[refKey(out.gmeta[i].ref)] {
+			out.gmeta[i].ignored = false
+		}
+	}
 	return out
 }
 
@@ -782,6 +806,11 @@ func (s Set[E]) includeIgnored() Set[E] {
 	for _, p := range ps {
 		out.items = append(out.items, p.e)
 		out.meta = append(out.meta, p.m)
+	}
+	out.gone = slices.Clone(s.gone)
+	for _, m := range s.gmeta {
+		m.ignored = false
+		out.gmeta = append(out.gmeta, m)
 	}
 	return out
 }

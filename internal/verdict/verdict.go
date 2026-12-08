@@ -25,6 +25,13 @@ type Run struct {
 	// the record (the run, judge); nil (left out) where a verdict is written without one, and in
 	// files written before version 2. Passed (the method) is the assertions' part alone.
 	RunPassed *bool `json:"passed,omitempty"`
+	// Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of
+	// the case's Check applied to the run (a Check that returned before its assertions, a Branch
+	// not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and
+	// is left out of pass rates, as a run with an incomplete record is. A case that can't decide
+	// (every assertion of its Check advises, or none and the suite's Verdicts are both Advise)
+	// isn't incomplete.
+	Incomplete string `json:"incomplete,omitempty"`
 }
 
 // SchemaVersion is the version of the run folder's files (record.json, verdict.json,
@@ -167,9 +174,13 @@ func (a Assertion) Decides() bool { return a.Role != RoleAdvises }
 // Judged reports whether a model graded (or was to grade) the assertion.
 func (a Assertion) Judged() bool { return a.Source == SourceJudged }
 
-// Passed reports whether every applied, deciding assertion passed. An undecided deciding
-// assertion makes the run not pass; advising assertions never affect it.
+// Passed reports whether the verdict decided (Incomplete is empty) and every applied, deciding
+// assertion passed. An undecided deciding assertion makes the run not pass; advising assertions
+// never affect it.
 func (r Run) Passed() bool {
+	if r.Incomplete != "" {
+		return false
+	}
 	for _, a := range r.Assertions {
 		if !a.Applied || !a.Decides() {
 			continue

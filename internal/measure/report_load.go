@@ -78,6 +78,9 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 	}
 	structured := out.HasTokens
 	if v != nil && err == nil {
+		if out.Incomplete == "" {
+			out.Incomplete = v.Incomplete // a verdict that decided nothing: incomplete, out of pass rates
+		}
 		out.Passed = v.Passed() && out.Incomplete == ""
 		out.Assertions, out.Metrics = v.Assertions, v.Metrics
 		for _, n := range v.Notes {

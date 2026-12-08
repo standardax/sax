@@ -59,7 +59,7 @@ type LiveReport struct {
 // liveRunState is the state of a case whose Reference ran: incomplete, failed or verified.
 func liveRunState(c LiveCase) LiveState {
 	switch {
-	case c.Record != nil && c.Record.Incomplete != "":
+	case c.Record != nil && measure.Incomplete(c.Record, c.Verdict) != "":
 		return LiveIncomplete
 	case c.Verdict != nil && !c.Verdict.Passed():
 		return LiveFailed
@@ -361,8 +361,8 @@ func printLiveFailure(w io.Writer, c LiveCase, g textfmt.Glyphs) {
 	reason := c.Reason
 	switch {
 	case c.State == LiveIncomplete && c.Record != nil:
-		reason = c.Record.Incomplete
-		if c.Record.Stopped != "" {
+		reason = measure.Incomplete(c.Record, c.Verdict)
+		if c.Record.Stopped != "" && c.Record.Incomplete != "" {
 			reason = "stopped by the " + c.Record.Stopped + ": " + reason
 		}
 	case c.State == LiveFailed:

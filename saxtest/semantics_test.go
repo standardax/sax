@@ -19,8 +19,9 @@ func TestSaxtestSemantics(t *testing.T) {
 	sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c), sax.Baseline("always fails", func(t *sax.T, r *sax.Record) {
 		t.Require(r.Replies().Exists())
 	}))
-	if !saxtest.JudgeIn(t, nil, c, nil).Passed() {
-		t.Error("JudgeIn with a nil suite judged the suite's baselines")
+	// The empty Check decides nothing (incomplete, not passed); the baseline would have failed it.
+	if v := saxtest.JudgeIn(t, nil, c, nil).Run(); len(v.Assertions) != 0 || v.Incomplete == "" {
+		t.Errorf("JudgeIn with a nil suite judged the suite's baselines: %+v", v)
 	}
 	if saxtest.Judge(t, c, nil).Passed() {
 		t.Error("Judge didn't judge the case's own suite's baselines")

@@ -139,8 +139,9 @@ func TestJudgedNotGradedWhenNotApplied(t *testing.T) {
 		t.Branch(r.Replies().Exists(), func(t *T) { t.Require(Judge("x")) })
 	}}
 	v := judgeCase(r, c, nil)
-	if calls != 0 || v.Assertions[0].Applied || !v.Passed() {
-		t.Fatalf("calls %d, %+v", calls, v.Assertions[0])
+	// The Branch not taken left nothing deciding: the run decided nothing (incomplete).
+	if calls != 0 || v.Assertions[0].Applied || v.Passed() || v.Incomplete == "" {
+		t.Fatalf("calls %d, incomplete %q, %+v", calls, v.Incomplete, v.Assertions[0])
 	}
 }
 

@@ -27,8 +27,12 @@ type Set[E any] struct {
 	meta   []evMeta
 	hidden []E // Files: git-ignored files, back with IncludeIgnored
 	hmeta  []evMeta
-	spec   *setSpec
-	rec    *Record
+	// gone, for Files alone: the starting snapshot's files the end state no longer has (deleted),
+	// each meta's ignored saying whether it's git-ignored. Only Changed brings them into the set.
+	gone  []E
+	gmeta []evMeta
+	spec  *setSpec
+	rec   *Record
 }
 
 // Len is the number of events in the set.

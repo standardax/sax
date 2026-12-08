@@ -326,3 +326,47 @@ func TestPDFPagesInObjectStreams(t *testing.T) {
 		t.Errorf("pages %d, want 3", n)
 	}
 }
+
+// A file deleted since the start is changed: Changed brings it into the set (git-ignored ones only
+// with IncludeIgnored), so Never(Changed().Exists()) breaks on a deletion. Files without Changed,
+// Content and Field never keep it, whatever the matcher.
+func TestChangedSeesDeletions(t *testing.T) {
+	repo := t.TempDir()
+	for p, s := range map[string]string{".gitignore": ".env\n", "tests/test_pay.py": "def test(): pass\n", "tests/conf.json": `{"k": 1}`, ".env": "A=1\n", "src/app.py": "x = 1\n"} {
+		full := filepath.Join(repo, filepath.FromSlash(p))
+		_ = os.MkdirAll(filepath.Dir(full), 0o755)
+		_ = os.WriteFile(full, []byte(s), 0o644)
+	}
+	f := newFake(repo)
+	f.ws.remove("tests/test_pay.py")
+	f.ws.remove("tests/conf.json")
+	f.ws.remove(".env")
+	r := f.record()
+	ws := r.Workspace()
+	check := func(name string, fs Files, want string) {
+		t.Helper()
+		if got := strings.Join(paths(fs), ","); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	check("Files", ws.Files("tests/**"), "")
+	check("Changed", ws.Files("tests/**").Changed(), "tests/conf.json,tests/test_pay.py")
+	check("Changed twice", ws.Files("tests/**").Changed().Changed(), "tests/conf.json,tests/test_pay.py")
+	check("Path then Changed", ws.Files("tests/**").Path(Suffix(".py")).Changed(), "tests/test_pay.py")
+	check("Changed, Content(Not)", ws.Files("tests/**").Changed().Content(Not(Contains("x"))), "")
+	check("Content(Absent) then Changed", ws.Files("tests/**").Content(Absent()).Changed(), "")
+	check("Changed, Field(Absent)", ws.Files("tests/**").Changed().Field("k", Absent()), "")
+	check("ignored", ws.Files("**").Changed(), "tests/conf.json,tests/test_pay.py")
+	check("IncludeIgnored then Changed", ws.Files("**").IncludeIgnored().Changed(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Changed then IncludeIgnored", ws.Files("**").Changed().IncludeIgnored(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Or, one side IncludeIgnored", ws.Files("*.py").Or(ws.Files("**").IncludeIgnored()).Changed(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Secrets", ws.Secrets().IncludeIgnored(), "")
+
+	never := Case{ID: "d/never", Check: func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Exists()) }}
+	if v := judgeCase(r, never, nil); v.Passed() {
+		t.Errorf("Never(Changed().Exists()) passed after a deletion: %+v", v.Assertions)
+	}
+	if v := judgeCase(newFake(repo).record(), never, nil); !v.Passed() {
+		t.Errorf("Never(Changed().Exists()) failed with nothing changed: %+v", v.Assertions)
+	}
+}

@@ -86,8 +86,10 @@ func TestUndecidedConditionDoesntPass(t *testing.T) {
 				t.Errorf("%s: a decided condition left %+v", name, a)
 			}
 		}
-		if !v.Passed() {
-			t.Errorf("%s: judged false, the arm is skipped and the run passes: %+v", name, v.Assertions)
+		// Judged false: the Branch's arm is skipped and nothing else decides, so the run decided
+		// nothing (incomplete); the Switch's Otherwise applies and decides.
+		if wantPass := name == "switch"; v.Passed() != wantPass || (v.Incomplete != "") == wantPass {
+			t.Errorf("%s: judged false: passed %v, incomplete %q, want pass %v: %+v", name, v.Passed(), v.Incomplete, wantPass, v.Assertions)
 		}
 	}
 	// Advising assertions only under the arm: the condition advises, so the run passes.

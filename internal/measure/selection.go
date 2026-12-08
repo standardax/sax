@@ -563,7 +563,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		}
 		// Failed runs and runs a case limit stopped are results; a run that couldn't be made (an
 		// error, no record, a budget's stop) fails the command. A refusal doesn't.
-		if row.verdict != "REFUSED" && (r == nil || !Made(r.Stopped, r.Incomplete, err)) {
+		if row.verdict != "REFUSED" && (r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err)) {
 			ok = false
 			if r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced) {
 				failed = true
@@ -629,8 +629,8 @@ func selectionOutcome(w io.Writer, c CaseMeta, dir string, labels map[string]str
 		if !v.Passed() {
 			row.verdict = "FAILED"
 		}
-		if r.Incomplete != "" {
-			row.verdict, row.detail = "INCOMPLETE", r.Incomplete
+		if inc := Incomplete(r, &v); inc != "" {
+			row.verdict, row.detail = "INCOMPLETE", inc
 		}
 	}
 	fmt.Fprintln(w, repeatLine(rr, -1))

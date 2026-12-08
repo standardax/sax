@@ -9,6 +9,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1235,20 +1236,21 @@ func (x Files) Except(globs ...string) Files {
 		func(_ *synth, d *fileDraft) bool { d.except = append(d.except, globs...); return true }))}
 }
 
-// Content keeps the files that exist and whose content matches m.
+// Content keeps the files that exist and whose content matches m (never a deleted file, whatever m).
 func (x Files) Content(m Matcher) Files {
 	return Files{x.with(fileFilt(words(slotQual, "with content "+describeM(m), m),
-		matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.Text(), e.Exists() }),
+		notGone(matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.Text(), e.Exists() })),
 		func(s *synth, d *fileDraft) bool {
 			d.hasContent = s.exTextInto(m, &d.content)
 			return d.hasContent
 		}))}
 }
 
-// Field keeps the JSON, YAML or TOML files whose field at path matches m.
+// Field keeps the JSON, YAML or TOML files whose field at path matches m (never a deleted file,
+// whatever m).
 func (x Files) Field(path string, m Matcher) Files {
 	return Files{x.with(fileFilt(words(slotQual, fieldText(path, m), m),
-		pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() }),
+		notGone(pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() })),
 		func(s *synth, d *fileDraft) bool {
 			return s.exInto(m, func(v any) { d.fields = setPath(d.fields, path, v) })
 		}))}
@@ -1264,9 +1266,55 @@ func fieldText(path string, m Matcher) string {
 	return "with" + pathText(path) + " " + d
 }
 
-// Changed keeps the files that differ from the starting state (after Prepare); new files count.
+// Changed keeps the files that differ from the starting state (after Prepare): new files count, and
+// so do deleted ones (in the starting snapshot, not at the end), which only Changed brings into a
+// set. A deleted file has no content: Content and Field never keep one.
 func (x Files) Changed() Files {
-	return Files{x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy()),
+	out := x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy()),
 		predEval(func(e *File, _ *evMeta) bool { return e.changed() }),
-		func(_ *synth, d *fileDraft) bool { d.changed = true; return true }))}
+		func(_ *synth, d *fileDraft) bool { d.changed = true; return true }))
+	if len(out.gone) == 0 {
+		return Files{out}
+	}
+	type pair struct {
+		f File
+		m evMeta
+	}
+	var items, hidden []pair
+	for i := range out.items {
+		items = append(items, pair{out.items[i], out.meta[i]})
+	}
+	for i := range out.hidden {
+		hidden = append(hidden, pair{out.hidden[i], out.hmeta[i]})
+	}
+	for i := range out.gone {
+		m := out.gmeta[i]
+		if m.ignored {
+			m.ignored = false
+			hidden = append(hidden, pair{out.gone[i], m})
+		} else {
+			items = append(items, pair{out.gone[i], m})
+		}
+	}
+	byPath := func(ps []pair) ([]File, []evMeta) {
+		sort.SliceStable(ps, func(i, j int) bool { return ps[i].m.ref.Path < ps[j].m.ref.Path })
+		var fs []File
+		var ms []evMeta
+		for _, p := range ps {
+			fs, ms = append(fs, p.f), append(ms, p.m)
+		}
+		return fs, ms
+	}
+	out.items, out.meta = byPath(items)
+	out.hidden, out.hmeta = byPath(hidden)
+	out.gone, out.gmeta = nil, nil
+	return Files{out}
+}
+
+// notGone is eval that never keeps a deleted file.
+func notGone(eval evalFn[File]) evalFn[File] {
+	return func(r *Record) func(e *File, m *evMeta) bool {
+		keep := eval(r)
+		return func(e *File, m *evMeta) bool { return !e.gone && keep(e, m) }
+	}
 }

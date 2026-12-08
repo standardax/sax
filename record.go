@@ -54,6 +54,9 @@ type Record struct {
 	stakes     llm.Stakes      // the assertion being evaluated: whether it decides, and what fails it
 	bundleOnce sync.Once
 	bundle     string // the evidence a judge reads
+	// bundleOmitted: the bundle left a whole event or turn out, or hid one's content entirely, to
+	// fit its room (fitItems), so it can't show that something didn't happen.
+	bundleOmitted bool
 	// red is the run's redactor (the run folder's markers), set for a run's Check and sax judge;
 	// nil redacts the record's values as "[redacted]". redVals and redKeys are the bundle's
 	// passes, made once (redactors).

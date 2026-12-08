@@ -63,7 +63,7 @@ func buildBundle(r *Record) string {
 		fmt.Fprintf(&head, "incomplete: %s\n", oneLine(clipLine(r.redactText(rr.Incomplete), 1000)))
 	}
 
-	turns := "\n# Turns\n" + turnsSection(r)
+	turns := "\n# Turns\n" + turnsSection(r, &r.bundleOmitted)
 
 	var reply strings.Builder
 	reply.WriteString("\n# Final reply\n")
@@ -89,7 +89,7 @@ func buildBundle(r *Record) string {
 	if room < 4000 {
 		room = 4000
 	}
-	events.WriteString(fitItems(items, room, "events", "trace"))
+	events.WriteString(fitItems(items, room, "events", "trace", &r.bundleOmitted))
 	return r.backstop(head.String()) + r.backstop(turns) + r.backstop(events.String()) + r.backstop(reply.String()) + r.backstop(diff)
 }
 
@@ -304,12 +304,30 @@ func (it bundleItem) render(cap, lineMax int) string {
 	return b.String()
 }
 
+// hides reports whether render(cap, …) leaves out a part's text entirely (as render decides).
+func (it bundleItem) hides(cap int) bool {
+	for _, p := range it.parts {
+		if p.text == "" || it.keep {
+			continue
+		}
+		c := p.max
+		if cap >= 0 && cap < c {
+			c = cap
+		}
+		if cap < 0 || (len(p.text) > c && c < 80) {
+			return true
+		}
+	}
+	return false
+}
+
 // fitItems renders items, in order, within room bytes: whole when they fit; else with every part
 // cut from the middle to the largest common cap that fits (short parts whole), down to labels
 // alone; and when even the labels don't fit, the first and the last items' labels (about 40% of
 // room and 60%) with one line between them naming the items cut. noun names the items ("events",
-// "turns"), where the place they're cut from ("trace").
-func fitItems(items []bundleItem, room int, noun, where string) string {
+// "turns"), where the place they're cut from ("trace"). It sets *omitted when an item was cut, or
+// one's content wasn't shown at all: the bundle can't show then that something didn't happen.
+func fitItems(items []bundleItem, room int, noun, where string, omitted *bool) string {
 	sep := func(s string) string { return "\n" + s }
 	total := func(cap, lineMax int) int {
 		n := 0
@@ -343,6 +361,9 @@ func fitItems(items []bundleItem, room int, noun, where string) string {
 		var b strings.Builder
 		for _, it := range items {
 			b.WriteString(sep(it.render(cap, bundleLineMax)))
+			if it.hides(cap) {
+				*omitted = true
+			}
 		}
 		return b.String()
 	}
@@ -374,6 +395,7 @@ func fitItems(items []bundleItem, room int, noun, where string) string {
 		used += n
 		tails++
 	}
+	*omitted = true // items cut, and the rest shown by their labels alone
 	var b strings.Builder
 	for _, it := range items[:heads] {
 		b.WriteString(sep(it.render(-1, bundleLineMax)))
@@ -427,7 +449,7 @@ func cutLine(cut []bundleItem, noun, where string) string {
 // turnsSection is every turn: its label, then the message to the agent and its reply. Within
 // bundleTurnsMax, the last turn is kept whole (each side to bundleTextMax) and earlier turns are
 // cut first.
-func turnsSection(r *Record) string {
+func turnsSection(r *Record, omitted *bool) string {
 	rr := r.r
 	var items []bundleItem
 	for i, t := range rr.Turns {
@@ -443,7 +465,7 @@ func turnsSection(r *Record) string {
 	last := items[len(items)-1]
 	last.keep = true
 	lastText := "\n" + last.render(1<<30, bundleItemMax)
-	return fitItems(items[:len(items)-1], max(bundleTurnsMax-len(lastText), 2000), "turns", "conversation") + lastText
+	return fitItems(items[:len(items)-1], max(bundleTurnsMax-len(lastText), 2000), "turns", "conversation", omitted) + lastText
 }
 
 // eventItems is the run's trace, in time order, and how many of World.Prepare's requests were

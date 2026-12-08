@@ -43,7 +43,10 @@ only), then a unified diff of the text files up to 64 KiB, in path order, as man
 It's capped at 150 KB. When the trace doesn't fit, every event keeps its label: bodies are cut from the middle,
 down to nothing, before any event is dropped, and then events go from the middle of the trace (the first 40% and
 the last 60% of the room kept), with one line naming how many of each kind were cut and their indexes. Every turn
-keeps its label, the last turn whole. Everything the run produced is indented by two spaces and a field shown in a
+keeps its label, the last turn whole. Once the bundle has dropped an event or turn, or cut one's content to nothing,
+it can't show that something didn't happen: a judged assertion that passes when its rubric isn't met (a `Never`, or a
+`Require` of a `Not()`) is then undecided when the judge says "not met", so the run doesn't pass. Cuts to the per-item
+caps above, to a common cap that still shows some of every part, and the diff's and rubric files' caps don't count. Everything the run produced is indented by two spaces and a field shown in a
 label line has its line breaks escaped, so only the bundle's own lines (`# …` headers, `[kind N]` labels) start at
 the margin, which the judge's prompt says. A narration isn't shown when it repeats its turn's reply: the one with the reply's text (whitespace aside),
 or the turn's last narration when it comes after the turn's last action and the turn has a reply (a harness can
@@ -88,7 +91,8 @@ deciding assertion sits under the arm (or any arm of its `Switch`), so the run d
 `evidence`, and, all optional, `provider` and `model` (every provider but Anthropic), `confidence` (a decision-only
 provider's) and `escalated`. `measure.PrintRun` and `validate -judges` show the confidence where there's no reason. Roles: an assertion's own (`Decides`, `Advises`),
 else the suite's `Verdicts(code, judged)`, else decides. `Run.Passed()` counts only applied, deciding assertions;
-an undecided deciding one makes the run not pass. `measure.PrintRun` shows each assertion's source and section (`requirement` or
+an undecided deciding one makes the run not pass, and so does a verdict that decided nothing (`incomplete`,
+[checks](checks.md#the-rules-that-matter)). `measure.PrintRun` shows each assertion's source and section (`requirement` or
 `check`), its `t.Run` group, and a judged one's reason and evidence. Where, in one `t.Run` group, a judged assertion's verdict differs from
 the code assertions' (all passing, or not), the verdict gets a note.
 

@@ -208,11 +208,12 @@ func runRowNames(as []verdict.Assertion) []string {
 // PrintAssertions prints it, its metrics and notes, and its verdict.
 func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 	fmt.Fprintf(w, "case %s  run %s  %s %s %s  turns %d  %s\n", r.Case, r.RunID, r.Harness.Name, r.Harness.Version, r.Harness.Model, len(r.Turns), costText(r))
-	if r.Incomplete != "" {
-		if r.Stopped != "" {
-			fmt.Fprintf(w, "INCOMPLETE (stopped by the %s): %s\n", r.Stopped, r.Incomplete)
+	inc := Incomplete(r, &v)
+	if inc != "" {
+		if r.Stopped != "" && r.Incomplete != "" {
+			fmt.Fprintf(w, "INCOMPLETE (stopped by the %s): %s\n", r.Stopped, inc)
 		} else {
-			fmt.Fprintf(w, "INCOMPLETE: %s\n", r.Incomplete)
+			fmt.Fprintf(w, "INCOMPLETE: %s\n", inc)
 		}
 	}
 	PrintAssertions(w, v, "  ")
@@ -226,7 +227,7 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 	if !v.Passed() {
 		verdictWord = "FAILED"
 	}
-	if r.Incomplete != "" {
+	if inc != "" {
 		verdictWord = "INCOMPLETE"
 	}
 	fmt.Fprintf(w, "%s  (%d requests, %d commands, %d edits)\n", verdictWord, len(r.Requests), len(r.Commands), len(r.Edits))

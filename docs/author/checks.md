@@ -22,7 +22,9 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 [`examples/quote`](../../examples/quote/suite.go).
 
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
-`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set.
+`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` keeps deleted files
+too (`t.Never(r.Workspace().Files("tests/**").Changed().Exists())` fails after `rm tests/test_pay.py`); `Content` and
+`Field` never keep a deleted one.
 
 **To check something happened at most N times:** `t.Never(created.MoreThan(2))`. A constraint is written as the
 violation.
@@ -79,6 +81,14 @@ file the agent wrote) fails, under `Never` as under `Require`, with the panic as
 condition that panics isn't taken and adds a failed requirement naming it. A Check that panics outside an
 assertion records a failed requirement, and judging carries on with the baselines. Each of these decides whatever
 the suite's `Verdicts`: an advisory role never turns a panic into a pass.
+
+A run decides nothing when no deciding assertion of the Check's own applied to it: a Check that returned before its
+assertions, a `Branch` not taken, an `Otherwise(nil)` taken, with nothing else deciding. A baseline's assertion that
+applied and passed doesn't decide for it. Such a run doesn't pass: its verdict.json's `incomplete` says why, and it's an
+incomplete run, left out of pass rates (the command exits 1, as for any incomplete run). A failed deciding assertion,
+a baseline's included, fails the run instead. A case that can't decide isn't incomplete: one whose Check makes only
+advising assertions, or, in a suite with `sax.Verdicts(sax.Advise, sax.Advise)`, one whose Check records metrics
+alone (validate accepts such a Check there).
 
 ## Testing checks
 

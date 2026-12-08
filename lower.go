@@ -196,7 +196,8 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 	s := e.in(env.SuiteDir)
 	c, err := caseOf(s, ref)
 	if err != nil {
-		return verdict.Run{Notes: []string{err.Error()}}
+		// No Check to run: the verdict decides nothing, so the run doesn't pass.
+		return verdict.Run{Notes: []string{err.Error()}, Incomplete: "nothing decided: " + err.Error()}
 	}
 	rr := newRecord(r, env.RunDir, env.Secrets).withProduct(&s.product)
 	rr.judge, rr.ctx, rr.red = env.Judge, ctx, env.Redactor
@@ -209,6 +210,9 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 	}
 	installExec(rr, exec)
 	v := judgeCase(rr, *c, s)
+	if ref.Pick != nil {
+		v.Incomplete = "" // a pick run's Check is empty: its classification, not a verdict, is its result
+	}
 	v.Notes = append(v.Notes, rr.takeNotes()...)
 	return v
 }

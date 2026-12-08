@@ -53,6 +53,15 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	// The shared bundle, then the files this rubric names: the cache keys on both.
 	bundle := r.evidence() + rubricFiles(r, spec.rubric)
 	j := r.judge.Grade(ctx, spec.rubric, bundle, spec.cfg.samples, r.stakes)
+	if r.stakes.FailsWhen && !j.Pass && !j.Undecided && r.bundleOmitted {
+		// The answer that passes the assertion (a Never's rubric not met) rests on the bundle not
+		// showing something, and the bundle left part of the run out to fit: undecided.
+		why := "undecided: the bundle left part of the run out to fit, so an assertion that passes when the rubric isn't met can't rest on what it doesn't show"
+		if j.Reason != "" {
+			why += "; the judge said: " + j.Reason
+		}
+		j.Undecided, j.Reason = true, why
+	}
 	return outcome{ok: j.Pass && !j.Undecided, undecided: j.Undecided, j: &j}
 }
 
