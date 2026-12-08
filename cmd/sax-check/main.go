@@ -280,9 +280,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	} else {
 		// 1. The static probe.
 		fmt.Fprintf(stderr, "sax-check: reading %s's public surfaces (1 request a second per host)…\n", c.Product)
-		// One client for the vendor and its peers: one request cap (300) over the whole probe.
-		pc := probe.New(probeOptions)
-		prep = probe.Run(ctx, pc, c.target(selectedStandards(o.standards, c)))
+		var pc *probe.Client
+		prep, pc = staticProbe(ctx, c, o)
 		if err := writeJSON(filepath.Join(o.runDir, "probe.json"), prep); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -320,6 +319,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				b.readFailed(stderr, fmt.Sprintf("reading the %s runs: %v; the report covers the runs read", m, err))
 			}
 		}
+		b.addKeyedTools()
 		b.addRuns(prep.Spec, prep.SpecConfigured)
 		if o.noPick {
 			b.pickSkipped = "-no-pick"
@@ -920,6 +920,15 @@ func checkHarnesses(v string) error {
 		}
 	}
 	return nil
+}
+
+// staticProbe runs the static probe on vendor.json's public surfaces, and returns its client for
+// the peers. It takes nothing from the mode: under -keyed too it holds no credential (probe.Request
+// has no field for one, and neither Options nor Target carries one).
+func staticProbe(ctx context.Context, c *Config, o options) (*probe.Report, *probe.Client) {
+	// One client for the vendor and its peers: one request cap (300) over the whole probe.
+	pc := probe.New(probeOptions)
+	return probe.Run(ctx, pc, c.target(selectedStandards(o.standards, c))), pc
 }
 
 // probeOptions are the static probe's: the envelope's defaults (tests shorten its pacing).

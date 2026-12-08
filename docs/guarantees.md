@@ -1082,7 +1082,15 @@ envelope ([sax-check](check/README.md)):
   is never a pass (`TestMCPToolsSignIn`).
 - It never sends a credential: a request can't carry an `Authorization`, `Cookie` or API-key header (the client has
   no field for one), and a URL with credentials in it is refused (`TestEnvelopeRefuses`; every probe test fails on a
-  credential header reaching the fake site, `TestProbeFindsEachDefect`).
+  credential header reaching the fake site, `TestProbeFindsEachDefect`). That holds under `-keyed` too, with the key's
+  secret set: the probe takes nothing from the mode (`TestProbeKeyedSendsNoCredential`). When the probe was asked to
+  sign in before listing an MCP server's tools, the tool checks read a keyed run's own `tools/list` answer from its
+  redacted `record.json` instead, never by sending the key: only an answer to a POST to the configured `mcp` URL
+  exactly (scheme, host, port, path and query), answered 2xx with the request's own id, by a request no guard
+  blocked or sax refused, the harness's own and a fix run's candidate answers aside; each row says it came from a
+  keyed run and names the requests; and `mcp-resulttype` reads its pages only when the probe's own
+  `server/discover` confirmed 2026-07-28, never on a version header the agent sent alone (`TestKeyedToolList`,
+  `TestKeyedToolListIgnores`, `TestKeyedToolListPages`, `TestRPCResult`).
 - It reaches only public addresses over HTTPS on port 443: loopback, private, link-local, CGNAT and other
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,

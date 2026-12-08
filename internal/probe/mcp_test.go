@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -132,8 +133,12 @@ func TestMCPToolsSignIn(t *testing.T) {
 		t.Errorf("listing: %s", rs["listing_keyless"].Summary)
 	}
 	want(t, rs, "mcp-oauth-metadata", Pass)
-	if r := want(t, rs, "mcp-resulttype", Pass); !strings.Contains(r.Summary, "only server/discover") {
+	if r := want(t, rs, "mcp-resulttype", Pass); !strings.Contains(r.Summary, "only server/discover") || !ResultTypeSkippedList(r) {
 		t.Errorf("resulttype: %s", r.Summary)
+	}
+	// sax-check reads these two through ListingAsksSignIn and ResultTypeSkippedList, never by their wording.
+	if !ListingAsksSignIn(rs["listing_keyless"]) {
+		t.Errorf("ListingAsksSignIn misses %q", rs["listing_keyless"].Summary)
 	}
 
 	var many []string
@@ -143,6 +148,35 @@ func TestMCPToolsSignIn(t *testing.T) {
 	rs, _ = probeSite(t, &site{mcp: "ok", mcpTools: "[" + strings.Join(many, ",") + "]", mcpPageSize: 3, mcpPageAuth: 2}, true)
 	if r := want(t, rs, "mcp-tool-schema", NotSettled); !strings.Contains(r.Summary, "page 2 asks for sign-in") {
 		t.Errorf("sign-in on page 2: %+v", r)
+	}
+	if ListingAsksSignIn(rs["listing_keyless"]) {
+		t.Errorf("a list read up to page 2's sign-in reads as no list: %q", rs["listing_keyless"].Summary)
+	}
+}
+
+// RPCResult matches a response's id by type and value, in JSON or an SSE stream, and gives only
+// a non-null result.
+func TestRPCResult(t *testing.T) {
+	for _, tc := range []struct {
+		body, id string
+		ok       bool
+	}{
+		{`{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`, `1`, true},
+		{`{"jsonrpc":"2.0","id":"a\/b","result":{}}`, `"a/b"`, true},
+		{"data: {\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{}}\n\n", `3`, true},
+		{`{"jsonrpc":"2.0","id":"1","result":{}}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":1,"result":{}}`, `"1"`, false},
+		{`{"jsonrpc":"2.0","id":1,"result":null}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":1,"error":{"code":1}}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":null,"result":{}}`, `null`, false},
+		{`{"jsonrpc":"2.0","id":true,"result":{}}`, `true`, false},
+	} {
+		if _, ok := RPCResult([]byte(tc.body), json.RawMessage(tc.id)); ok != tc.ok {
+			t.Errorf("%s for id %s: %v", tc.body, tc.id, ok)
+		}
+	}
+	if p := ResultTypeProblem(json.RawMessage(`{"resultType":"task\u001b[2J"}`)); !strings.Contains(p, "resultType is") || strings.ContainsRune(p, 0x1b) {
+		t.Errorf("ResultTypeProblem: %q", p)
 	}
 }
 
