@@ -44,7 +44,7 @@ func Table(path string) (map[string]Price, error) {
 
 // Load reads a price table: a JSON object from model name to {"input", "cached_input",
 // "cache_write", "output"}, each in US dollars per million tokens. A model without cached_input
-// pays input for cached tokens too, and one without cache_write pays input for cache writes.
+// pays input for cached tokens too, and one without cache_write pays input for cache writes (as does a cache_write of 0).
 func Load(path string) (map[string]Price, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

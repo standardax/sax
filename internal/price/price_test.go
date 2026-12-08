@@ -53,6 +53,11 @@ func TestCost(t *testing.T) {
 	if got := p.Cost(Tokens{Input: 10, Cached: 8, CacheWrite: 8}); got != (8*0.1+8*2.5)/1e6 {
 		t.Fatalf("reads and writes over input: cost %v", got)
 	}
+	// No write price (a Price built by hand, or "cache_write": 0): writes as input, as before.
+	p = Price{Input: 2, CachedInput: 0.1, Output: 10}
+	if got, want := p.Cost(Tokens{Input: 1000, Cached: 600, CacheWrite: 300}), p.Cost(Tokens{Input: 1000, Cached: 600}); got != want {
+		t.Fatalf("no write price: cost %v, as input %v", got, want)
+	}
 }
 
 // The built-in table is the one PRICES.md sources: every model in it has a row there with the same

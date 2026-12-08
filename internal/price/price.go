@@ -7,7 +7,7 @@ package price
 type Price struct {
 	Input       float64 // uncached input
 	CachedInput float64 // input read from the cache (Load: Input when the table gives none)
-	CacheWrite  float64 // input written to the cache, a 5-minute write (Load: Input when the table gives none)
+	CacheWrite  float64 // input written to the cache, a 5-minute write; 0 prices it as Input (and Load fills Input in when the table gives none)
 	Output      float64 // reasoning (thinking) included
 }
 
@@ -28,7 +28,11 @@ func (p Price) Cost(t Tokens) float64 {
 	// so a cost is the same on every platform.
 	in := float64(float64(uncached) * p.Input)
 	cached := float64(float64(t.Cached) * p.CachedInput)
-	write := float64(float64(t.CacheWrite) * p.CacheWrite)
+	w := p.CacheWrite
+	if w == 0 { // a table that gives no write price, or a Price built by hand: as input
+		w = p.Input
+	}
+	write := float64(float64(t.CacheWrite) * w)
 	out := float64(float64(t.Output) * p.Output)
 	return (in + cached + write + out) / 1e6
 }
