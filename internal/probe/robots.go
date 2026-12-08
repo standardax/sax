@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -143,17 +142,25 @@ func parseRobots(s string) []robotsGroup {
 // anywhere), in order, each once.
 func robotsSitemaps(s string) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimPrefix(s, "\ufeff"), "\n") {
+		if len(out) >= maxSitemapLines {
+			break
+		}
 		if i := strings.IndexByte(line, '#'); i >= 0 {
 			line = line[:i]
 		}
 		k, v, ok := strings.Cut(line, ":")
-		if v = strings.TrimSpace(v); ok && strings.EqualFold(strings.TrimSpace(k), "sitemap") && v != "" && !slices.Contains(out, v) {
+		if v = strings.TrimSpace(v); ok && strings.EqualFold(strings.TrimSpace(k), "sitemap") && v != "" && !seen[v] {
+			seen[v] = true
 			out = append(out, v)
 		}
 	}
 	return out
 }
+
+// maxSitemapLines is the most Sitemap: lines kept from one robots.txt.
+const maxSitemapLines = 50
 
 // Allows reports whether token may read path (with its query): the groups naming token (or "*"
 // when none does) merged, the longest matching rule winning, allow on a tie.

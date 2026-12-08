@@ -166,3 +166,11 @@ func TestStandardsNoRobotsWarning(t *testing.T) {
 		}
 	}
 }
+
+// Text a site controls (a server card's name, a JSON-LD type) can't reorder a report line: format
+// characters are shown escaped, as control characters are.
+func TestOneLineEscapesFormatCharacters(t *testing.T) {
+	if got := oneLine("card\u202Eevil\u200B"); got != `card\u202eevil\u200b` {
+		t.Errorf("oneLine = %q", got)
+	}
+}

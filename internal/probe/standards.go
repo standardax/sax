@@ -111,7 +111,7 @@ func (r *run) readWellKnown(w wellKnown) Result {
 	res := Result{Status: Fact}
 	urls, notes, skip := w.candidates(r)
 	if skip != "" {
-		res.Status, res.Summary, res.Details = NotChecked, skip, notes
+		res.Status, res.Summary, res.Details = NotChecked, skip, capNotes(notes)
 		return res
 	}
 	var found, invalid, missing, unread []string
@@ -145,6 +145,10 @@ func (r *run) readWellKnown(w wellKnown) Result {
 			continue
 		}
 		what, err := w.parse(r, resp)
+		if errors.Is(err, errCutBeforeRoot) {
+			unread = append(unread, fmt.Sprintf("%s is %s: not parsed", where, err))
+			continue
+		}
 		if err != nil {
 			invalid = append(invalid, fmt.Sprintf("%s doesn't parse as %s: %s", where, w.what, err))
 			continue
@@ -172,9 +176,21 @@ func (r *run) readWellKnown(w wellKnown) Result {
 	default:
 		res.Status, res.Summary = NotChecked, "nothing to read"
 	}
-	res.Details = append(res.Details, notes...)
+	res.Details = append(res.Details, capNotes(notes)...)
 	return res
 }
+
+// capNotes keeps a check's first 5 notes on what wasn't read, and counts the rest.
+func capNotes(notes []string) []string {
+	if len(notes) <= 6 {
+		return notes
+	}
+	return append(notes[:5:5], fmt.Sprintf("and %d more", len(notes)-5))
+}
+
+// errCutBeforeRoot is a sitemap cut at a read cap before its root element: not checked, never
+// invalid.
+var errCutBeforeRoot = errors.New("cut off at the read cap before its root element")
 
 // isGzip reports whether a body starts with gzip's magic number.
 func isGzip(b []byte) bool { return len(b) >= 2 && b[0] == 0x1f && b[1] == 0x8b }
@@ -318,7 +334,7 @@ func parseSitemap(_ *run, resp *Response) (string, error) {
 		data = out
 	}
 	dec := xml.NewDecoder(bytes.NewReader(data))
-	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil } // URLs are ASCII
+	dec.CharsetReader = singleByteCharset
 	root, locs := "", 0
 	for {
 		tok, err := dec.Token()
@@ -328,6 +344,9 @@ func parseSitemap(_ *run, resp *Response) (string, error) {
 		if err != nil {
 			if cut && root != "" {
 				break // the rest is past the cap
+			}
+			if cut {
+				return "", errCutBeforeRoot
 			}
 			return "", errors.New(oneLineErr(err))
 		}
@@ -343,6 +362,9 @@ func parseSitemap(_ *run, resp *Response) (string, error) {
 			}
 		}
 	}
+	if root == "" && cut {
+		return "", errCutBeforeRoot
+	}
 	if root == "" {
 		return "", errors.New("no XML element")
 	}
@@ -354,6 +376,22 @@ func parseSitemap(_ *run, resp *Response) (string, error) {
 		kind += fmt.Sprintf(" (cut off at the read cap: at least %d)", locs)
 	}
 	return kind, nil
+}
+
+// singleByteCharset reads a sitemap that declares another encoding than UTF-8 as a single-byte
+// one (ISO-8859-1, windows-1252, ASCII: every byte one character), so text in it can't make a
+// sitemap that parses read as invalid. Only its structure and its loc count are read, so a
+// windows-1252 punctuation byte read as its ISO-8859-1 neighbor changes nothing.
+func singleByteCharset(_ string, in io.Reader) (io.Reader, error) {
+	b, err := io.ReadAll(in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]rune, len(b))
+	for i, c := range b {
+		out[i] = rune(c)
+	}
+	return strings.NewReader(string(out)), nil
 }
 
 func oneLineErr(err error) string { return strings.Join(strings.Fields(err.Error()), " ") }
@@ -777,7 +815,7 @@ func (r *run) jsonLD() Result {
 	}
 	if len(invalid) > 0 {
 		res := pagesResult(pages, nil, "")
-		res.Status, res.Observed, res.Summary, res.Details = Fact, ObservedInvalid, strings.Join(invalid, "; "), found
+		res.Status, res.Observed, res.Summary, res.Details = Fact, ObservedInvalid, strings.Join(capNotes(invalid), "; "), found
 		return res
 	}
 	return pagesResult(pages, found, "no JSON-LD block on the home page or the docs roots")

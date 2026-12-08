@@ -113,7 +113,7 @@ func TestStandardsFound(t *testing.T) {
 		"vendor.test/robots.txt": {body: "User-agent: *\nAllow: /\nSitemap: http://cdn.elsewhere.test/sitemap.xml\nSitemap: http://vendor.test/sitemap-main.xml\n"},
 		"vendor.test/":           {ctype: "text/html", body: homePage, link: `<http://vendor.test/.well-known/api-catalog>; rel="api-catalog", <http://vendor.test/x,y>; rel="other"; title="a, b"`},
 		"vendor.test/sitemap-main.xml": {ctype: "application/xml", body: `<?xml version="1.0" encoding="ISO-8859-1"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` +
-			`<url><loc>http://vendor.test/</loc></url><url><loc>http://vendor.test/pricing</loc></url></urlset>`},
+			`<url><loc>http://vendor.test/</loc></url><url><loc>http://vendor.test/pricing</loc><image:title>Caf` + "\xe9" + `</image:title></url></urlset>`},
 		"vendor.test/.well-known/ai-catalog.json": {ctype: "application/json", body: `{"specVersion":"1.0","entries":[` +
 			`{"identifier":"urn:air:vendor.test:mcp","displayName":"Vendor MCP","type":"application/mcp-server-card+json","url":"http://elsewhere.test/card.json"},` +
 			`{"identifier":"urn:air:vendor.test:mcp2","displayName":"Vendor MCP","type":"application/mcp-server-card+json","url":"http://mcp.vendor.test/card.json"}]}`},
@@ -247,6 +247,17 @@ func TestStandardsTruncated(t *testing.T) {
 	if r := observed(t, rs, checkcatalog.AICatalog, NotChecked); !strings.Contains(r.Summary, "over the probe's 512 KiB read cap: not parsed") {
 		t.Errorf("ai-catalog: %s", r.Summary)
 	}
+
+	// A sitemap cut before its root element (a long comment first) isn't checked, never invalid.
+	s = &docSite{files: map[string]docFile{
+		"vendor.test/sitemap.xml": {ctype: "application/xml", body: "<!--" + strings.Repeat("x", 600<<10) + "--><urlset></urlset>"},
+	}}
+	tg := stdTarget()
+	tg.Docs = nil
+	rs, _ = probeStandards(t, s, tg)
+	if r := observed(t, rs, checkcatalog.Sitemap, NotChecked); !strings.Contains(r.Summary, "before its root element") {
+		t.Errorf("sitemap cut before its root: %s", r.Summary)
+	}
 }
 
 // robots.txt is obeyed for every document: a disallowed one isn't read, and the check isn't
@@ -334,5 +345,25 @@ func TestLinkHeaderParsing(t *testing.T) {
 	}
 	if got := robotsSitemaps("Sitemap: https://a.test/s.xml # main\nUser-agent: *\nsitemap:https://a.test/s.xml\nSITEMAP: https://b.test/t.xml\n"); !slices.Equal(got, []string{"https://a.test/s.xml", "https://b.test/t.xml"}) {
 		t.Errorf("robotsSitemaps = %v", got)
+	}
+}
+
+// A robots.txt's Sitemap: lines are kept once each, at most maxSitemapLines, and a check lists at
+// most 5 of the URLs it didn't read.
+func TestStandardsNotesCapped(t *testing.T) {
+	var b strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&b, "Sitemap: http://cdn%d.elsewhere.test/s.xml\n", i)
+	}
+	if n := len(robotsSitemaps(b.String())); n != maxSitemapLines {
+		t.Errorf("%d sitemaps kept, want %d", n, maxSitemapLines)
+	}
+	s := &docSite{files: map[string]docFile{"vendor.test/robots.txt": {body: b.String()}}}
+	tg := stdTarget()
+	tg.Docs = nil
+	rs, _ := probeStandards(t, s, tg)
+	r := observed(t, rs, checkcatalog.Sitemap, NotChecked)
+	if len(r.Details) != 6 || r.Details[5] != "and 45 more" {
+		t.Errorf("sitemap's details: %d, last %q", len(r.Details), r.Details[len(r.Details)-1])
 	}
 }

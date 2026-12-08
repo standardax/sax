@@ -506,15 +506,17 @@ func plural(n int, word string) string {
 	return strconv.Itoa(n) + " " + word + "s"
 }
 
-// oneLine is s with every control character (a newline, a carriage return, an escape) shown
-// escaped, so a text from a run stays on its row.
+// oneLine is s with every control character (a newline, a carriage return, an escape) and format
+// character (a bidirectional override, a zero-width space) shown escaped, so a text from a run
+// stays on its row and reads in its own order.
 func oneLine(s string) string {
-	if !strings.ContainsFunc(s, unicode.IsControl) {
+	hidden := func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
+	if !strings.ContainsFunc(s, hidden) {
 		return s
 	}
 	var b strings.Builder
 	for _, r := range s {
-		if unicode.IsControl(r) {
+		if hidden(r) {
 			q := strconv.QuoteRune(r)
 			b.WriteString(q[1 : len(q)-1])
 			continue

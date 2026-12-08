@@ -986,8 +986,8 @@ envelope ([sax-check](check/README.md)):
   (each with its origin's robots.txt and up to 4 redirects, inside the 300), with GET and the same envelope, after
   every other check, and never for a peer (`TestStandardsRequestBudget`, `TestStandardsOffForPeers`). They obey
   robots.txt (`TestStandardsObeyRobots`). A URL found inside a document or a page (a robots.txt `Sitemap:` line, an
-  AI Catalog's entry, an advertised link) is read only on the vendor's hosts, the API's or the MCP server's, and
-  listed otherwise; a redirect from one follows the envelope's rules like any other (`TestStandardsFound`). A body cut
+  AI Catalog's entry, an advertised link) is read only on the vendor's hosts (the configured ones, and where the home page and docs roots redirect),
+  the API's or the MCP server's, and listed otherwise; a redirect from one follows the envelope's rules like any other (`TestStandardsFound`). A body cut
   at the read cap is never reported invalid (`TestStandardsTruncated`), and a gzip body's decompressed size is capped
   at 4 MiB.
 - It sends at most one request a second to any host, and at most 300 in all, the peers' included
