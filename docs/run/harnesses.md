@@ -12,6 +12,11 @@
 | `cursor` | the Cursor CLI (`cursor-agent`) in the sandbox | `CURSOR_API_KEY` | Cursor's own (the account's default) |
 | `chat` | a chat client's agent: the world's MCP servers only, no shell, no files | the model's provider's | `claude-sonnet-5-5` |
 
+Each harness runs in its image, which you build from `images/` on the machine whose Docker runs it:
+`make -C images proxy-base claude-code codex agy opencode pi cursor chat` builds them all (name only the ones you
+run). sax publishes no image of Claude Code, Cursor or agy, whose CLIs are proprietary; on Modal, push your own
+([running on Modal](modal.md)).
+
 `sax.lock` (written by `pin`) pins each harness's image, version and model ([lock](lock.md)). How each harness is
 driven and turned into the record is in [the harness drivers](../internals/harnesses.md); adding one is in
 [extend/harnesses.md](../extend/harnesses.md).
