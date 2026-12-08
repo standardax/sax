@@ -20,11 +20,15 @@ func TestTaskRunsAs(t *testing.T) {
 	} {
 		p := filepath.Join(dir, name)
 		os.WriteFile(p, []byte(c.status), 0o600)
-		if got := taskRunsAs(p, "1000"); got != c.want {
-			t.Errorf("%s: %v", name, got)
+		if got, err := taskRunsAs(p, "1000"); got != c.want || err != nil {
+			t.Errorf("%s: %v %v", name, got, err)
 		}
 	}
-	if taskRunsAs(filepath.Join(dir, "gone"), "1000") {
-		t.Error("a task that's gone")
+	if got, err := taskRunsAs(filepath.Join(dir, "gone"), "1000"); got || err != nil {
+		t.Errorf("a task that's gone: %v %v", got, err)
+	}
+	// A status that can't be read (here a folder) is an error, never a task taken for gone.
+	if _, err := taskRunsAs(dir, "1000"); err == nil {
+		t.Error("an unreadable status: no error")
 	}
 }

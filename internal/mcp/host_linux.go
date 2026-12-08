@@ -3,6 +3,7 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -59,11 +60,18 @@ func userPIDs(uid int) ([]int, error) {
 			continue
 		}
 		tasks, err := os.ReadDir(filepath.Join("/proc", e.Name(), "task"))
-		if err != nil {
+		if gone(err) {
 			continue // gone since the listing
 		}
+		if err != nil {
+			return nil, fmt.Errorf("reading process %d: %w", pid, err)
+		}
 		for _, t := range tasks {
-			if taskRunsAs(filepath.Join("/proc", e.Name(), "task", t.Name(), "status"), want) {
+			mine, err := taskRunsAs(filepath.Join("/proc", e.Name(), "task", t.Name(), "status"), want)
+			if err != nil {
+				return nil, fmt.Errorf("reading process %d: %w", pid, err)
+			}
+			if mine {
 				out = append(out, pid)
 				break
 			}
@@ -72,12 +80,21 @@ func userPIDs(uid int) ([]int, error) {
 	return out, nil
 }
 
+// gone reports an error reading /proc that says the process or task has gone (only that may
+// be skipped: any other leaves it possibly running).
+func gone(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH)
+}
+
 // taskRunsAs reports whether the task whose status file is at path is live and has uid among its
-// uids.
-func taskRunsAs(path, uid string) bool {
+// uids; a task gone is not.
+func taskRunsAs(path, uid string) (bool, error) {
 	b, err := os.ReadFile(path)
+	if gone(err) {
+		return false, nil
+	}
 	if err != nil {
-		return false // gone
+		return false, err
 	}
 	mine, zombie := false, false
 	for _, l := range strings.Split(string(b), "\n") {
@@ -90,5 +107,5 @@ func taskRunsAs(path, uid string) bool {
 			}
 		}
 	}
-	return mine && !zombie
+	return mine && !zombie, nil
 }
