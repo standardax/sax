@@ -234,11 +234,11 @@ func (f *fixer) serve(p *Proxy, w http.ResponseWriter, e *entry, r *http.Request
 	if f.cfg.Cassette == "" {
 		return false
 	}
-	key := cassetteKey(r.Method, u, r.Header.Get("Accept"))
+	key := cassetteKey(r.Method, u, e.orig.Get("Accept"))
 	ent, ok := f.read(key)
 	if !ok && r.Method == http.MethodHead {
 		// A HEAD is answered from the GET of the same page when only that was recorded.
-		if ent, ok = f.read(cassetteKey(http.MethodGet, u, r.Header.Get("Accept"))); ok {
+		if ent, ok = f.read(cassetteKey(http.MethodGet, u, e.orig.Get("Accept"))); ok {
 			ent.Length = int64(len(ent.Body))
 		}
 	}
@@ -633,7 +633,7 @@ func (p *Proxy) serveStored(w http.ResponseWriter, e *entry, r *http.Request, en
 		e.settle(nil)
 		e.settle = nil
 	}
-	status, h, body := replayed(ent, r.Method, r.Header.Get("Range"))
+	status, h, body := replayed(ent, r.Method, e.orig.Get("Range"))
 	for k, vs := range h {
 		w.Header()[k] = vs
 	}
@@ -682,7 +682,7 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return
 	}
-	status, hdr, body := replayed(got, r.Method, r.Header.Get("Range"))
+	status, hdr, body := replayed(got, r.Method, e.orig.Get("Range"))
 	resp.StatusCode, resp.Status = status, fmt.Sprintf("%d %s", status, http.StatusText(status))
 	resp.Header = hdr
 	resp.Body = io.NopCloser(bytes.NewReader(body))

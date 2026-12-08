@@ -313,8 +313,11 @@ World.Services): to any other host a plain-HTTP request keeps its placeholders.
 and Check's `Requests().To`) matches a request in canonical form (`internal/pattern`): the host lowercased without a
 trailing dot (`api.acmeprint.example.` is `api.acmeprint.example`), the path cleaned (`path.Clean`: `/./a`, `//a` and `/x/../a` are
 `/a`). The path isn't cleaned or canonicalized before it's forwarded (a placeholder in it is never swapped: no
-placement names the path). The headers change only so: `Host` is the target's; `Expect`, `Proxy-Authorization`,
-`Proxy-Connection`, the hop-by-hop headers and an `Upgrade` to anything but a WebSocket are dropped; on the agent's
+placement names the path). The headers change only so: `Host` is the target's; before anything reads them (`prepare`'s
+`hopByHop`), every header a `Connection` value names, `Expect`, the hop-by-hop headers (`Proxy-Authorization`,
+`Proxy-Connection` among them) and an `Upgrade` to anything but a WebSocket are dropped, so admission, the guards, the
+swaps and the record read the header the upstream gets (`TestForwardedIsAdmitted`), and the agent's trailers aren't
+forwarded (`TestRequestTrailersDropped`); on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
 WebSocket's `Sec-WebSocket-Extensions` are dropped and
 `Accept-Encoding` narrowed to the codings the proxy reads (a `fix` cassette's miss also drops the conditional
