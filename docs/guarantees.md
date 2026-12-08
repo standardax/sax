@@ -1089,7 +1089,7 @@ envelope ([sax-check](check/README.md)):
   exactly (scheme, host, port, path and query), answered 2xx with the request's own id, by a request no guard
   blocked or sax refused, the harness's own and a fix run's candidate answers aside; each row says it came from a
   keyed run and names the requests; and `mcp-resulttype` reads its pages only when the probe's own
-  `server/discover` confirmed 2026-07-28, never on a version header the agent sent alone (`TestKeyedToolList`,
+  `server/discover` confirmed 2026-07-28, and only for pages asked as a 2026-07-28 client asks (one version header, the same version in `_meta`, no session), never on a version header alone (`TestKeyedToolList`,
   `TestKeyedToolListIgnores`, `TestKeyedToolListPages`, `TestRPCResult`).
 - It reaches only public addresses over HTTPS on port 443: loopback, private, link-local, CGNAT and other
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned

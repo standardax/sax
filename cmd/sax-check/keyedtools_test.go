@@ -37,9 +37,9 @@ func signInProbe() *probe.Report {
 }
 
 func listReq(id, cursor string, status int, resp string) rec.Request {
-	params := `{}`
+	params := `{"_meta":{"io.modelcontextprotocol/protocolVersion":"` + probe.MCPNew + `"}}`
 	if cursor != "" {
-		params = `{"cursor":"` + cursor + `"}`
+		params = `{"cursor":"` + cursor + `","_meta":{"io.modelcontextprotocol/protocolVersion":"` + probe.MCPNew + `"}}`
 	}
 	return rec.Request{Event: rec.Event{Source: "shell"}, Method: "POST", URL: keyedMCP,
 		Header: map[string][]string{"Mcp-Protocol-Version": {probe.MCPNew}},
@@ -213,8 +213,13 @@ func TestKeyedToolListIgnores(t *testing.T) {
 		"an error": func(q *rec.Request) {
 			q.RespBody = []byte(`{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"x"}}`)
 		},
-		"null tools":     func(q *rec.Request) { q.RespBody = []byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":null}}`) },
-		"a cursor 5":     func(q *rec.Request) { q.Body = bytes.Replace(q.Body, []byte(`{}`), []byte(`{"cursor":5}`), 1) },
+		"null tools": func(q *rec.Request) { q.RespBody = []byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":null}}`) },
+		"a cursor 5": func(q *rec.Request) {
+			q.Body = bytes.Replace(q.Body, []byte(`{"_meta"`), []byte(`{"cursor":5,"_meta"`), 1)
+		},
+		"a filter": func(q *rec.Request) {
+			q.Body = bytes.Replace(q.Body, []byte(`{"_meta"`), []byte(`{"toolset":"read","_meta"`), 1)
+		},
 		"no id":          func(q *rec.Request) { q.Body = bytes.Replace(q.Body, []byte(`"id":1,`), nil, 1) },
 		"a null id resp": func(q *rec.Request) { q.RespBody = []byte(strings.Replace(ok, `"id":1`, `"id":null`, 1)) },
 	} {
@@ -223,6 +228,27 @@ func TestKeyedToolListIgnores(t *testing.T) {
 		mod(&q)
 		if _, got, _ := listExchange(q, want); got {
 			t.Errorf("%s: read as the tool list", name)
+		}
+	}
+	// A page counts as asked on 2026-07-28 only with one version header, the same version in its
+	// _meta, and no session.
+	if p, _, _ := listExchange(base, want); p.protocol != probe.MCPNew {
+		t.Errorf("a 2026-07-28 request: %q", p.protocol)
+	}
+	for name, mod := range map[string]func(*rec.Request){
+		"no _meta": func(q *rec.Request) { q.Body = []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`) },
+		"a session": func(q *rec.Request) {
+			q.Header = map[string][]string{"MCP-Protocol-Version": {probe.MCPNew}, "Mcp-Session-Id": {"s"}}
+		},
+		"two values": func(q *rec.Request) {
+			q.Header = map[string][]string{"MCP-Protocol-Version": {probe.MCPNew, "2025-11-25"}}
+		},
+		"no header": func(q *rec.Request) { q.Header = nil },
+	} {
+		q := base
+		mod(&q)
+		if p, got, _ := listExchange(q, want); !got || p.protocol != "" {
+			t.Errorf("%s: read %v, protocol %q", name, got, p.protocol)
 		}
 	}
 	if _, _, bad := listExchange(listReq("1", "", 200, ok[:30]), want); !bad {

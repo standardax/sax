@@ -135,16 +135,18 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 ### Keyed tool lists
 
 The probe never sends a credential, so a server that asks for sign-in before `tools/list` leaves the tool checks
-Not tested. With keyed runs in the run folder (`-keyed`, or `-report` on a folder that has them), they're run on a
+Not tested. With keyed runs in the run folder's `keyed/` (this run's under `-keyed`, or an earlier one's), they're run on a
 keyed run's own `tools/list` answer instead, read from its `record.json`: a POST to `mcp` exactly (scheme, host,
-port, path and query), answered 2xx with the request's id and a `tools` array. Pages follow `nextCursor` through
+port, path and query), answered 2xx with the request's id and a `tools` array, its params only a cursor and `_meta` (never a filter). Pages follow `nextCursor` through
 the same run's later requests, within the probe's bounds; a page the run didn't ask for leaves the list partial.
 The first whole list in folder order is used, else the first partial one. Each row starts "from a keyed run's own
 `tools/list` answer" and names the requests (`keyed/…/record.json#requests[i]`), the check's detail too. The
 order check needs the run to have listed the first page twice. `mcp-resulttype` reads the pages only when the
-probe's `server/discover` already confirmed 2026-07-28 and every page was asked on it. With no keyed answer the
+probe's `server/discover` already confirmed 2026-07-28 and every page was asked as a 2026-07-28 client asks (one
+`MCP-Protocol-Version` header, the same version in `_meta`, no session). With no keyed answer the
 checks stay Not tested, and the reason says no keyed run listed the tools. Records keep bodies up to 1 MiB, so a
 larger answer is cut and isn't read.
+
 ## Run
 
 | ID | From | Finding when | Answers |

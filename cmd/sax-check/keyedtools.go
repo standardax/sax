@@ -130,15 +130,25 @@ func listExchange(q results.Request, want string) (p listPage, ok, bad bool) {
 		return p, false, false
 	}
 	m := msgs[0]
-	var params struct {
-		Cursor json.RawMessage `json:"cursor"`
-	}
+	// Only a cursor and _meta: params a server may read as a filter (a narrowed list) aren't the list.
+	var params map[string]json.RawMessage
 	if ps := bytes.TrimSpace(m.Params); len(ps) > 0 && string(ps) != "null" {
 		if json.Unmarshal(ps, &params) != nil {
 			return p, false, false
 		}
 	}
-	switch c := bytes.TrimSpace(params.Cursor); {
+	var cur, meta json.RawMessage
+	for k, v := range params {
+		switch k {
+		case "cursor":
+			cur = v
+		case "_meta":
+			meta = v
+		default:
+			return p, false, false
+		}
+	}
+	switch c := bytes.TrimSpace(cur); {
 	case len(c) == 0 || string(c) == "null" || string(c) == `""`:
 		p.first = true
 	case c[0] == '"':
@@ -157,12 +167,29 @@ func listExchange(q results.Request, want string) (p listPage, ok, bad bool) {
 		return p, false, true
 	}
 	p.next, p.result, p.size = r["nextCursor"], res, len(res)
-	for k, vs := range q.Header {
-		if strings.EqualFold(k, "MCP-Protocol-Version") && len(vs) > 0 {
-			p.protocol = vs[0]
+	p.protocol = askedOn(q.Header, meta)
+	return p, true, false
+}
+
+// askedOn is the protocol version a tools/list request was asked on as a 2026-07-28 client asks:
+// one MCP-Protocol-Version header, the same version in its _meta, and no session (2026-07-28 is
+// stateless). Anything else is "": a header alone never says the request was on 2026-07-28.
+func askedOn(h map[string][]string, meta json.RawMessage) string {
+	var hv []string
+	for k, vs := range h {
+		switch {
+		case strings.EqualFold(k, "Mcp-Session-Id"):
+			return ""
+		case strings.EqualFold(k, "MCP-Protocol-Version"):
+			hv = append(hv, vs...)
 		}
 	}
-	return p, true, false
+	var m map[string]json.RawMessage
+	var mv string
+	if len(hv) != 1 || json.Unmarshal(meta, &m) != nil || json.Unmarshal(m["io.modelcontextprotocol/protocolVersion"], &mv) != nil || mv != hv[0] {
+		return ""
+	}
+	return hv[0]
 }
 
 // chain is the list a record's exchanges read: its first first-page answer, then each page whose
