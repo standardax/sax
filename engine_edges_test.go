@@ -12,7 +12,7 @@ import (
 
 // findingsOf validates one case's Check.
 func findingsOf(check func(t *T, r *Record)) string {
-	c := Case{ID: "s3/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
 	return strings.Join(validateWith(NewSuite(Product{}, Cases(c)), nil).findings, "\n")
 }
 
@@ -200,7 +200,7 @@ func TestJSONRPCIDsExact(t *testing.T) {
 
 // validateCaseOf validates one case in a suite with the given options.
 func validateCaseOf(check func(t *T, r *Record), opts ...Option) validation {
-	c := Case{ID: "s3/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
 	return validateWith(NewSuite(Product{}, append([]Option{Cases(c)}, opts...)...), nil)
 }
 
@@ -218,7 +218,7 @@ func TestEmptyCheckIsAFinding(t *testing.T) {
 			t.Errorf("no finding (%d options):\n%s", len(opts), f)
 		}
 	}
-	c := Case{ID: "s3/case", Check: early}
+	c := Case{ID: "edge/case", Check: early}
 	v := judgeCase(newFake("").record(), c, NewSuite(Product{}, Cases(c)))
 	if !strings.Contains(strings.Join(v.Notes, "\n"), "no deciding assertion applied") {
 		t.Errorf("no note: %q", v.Notes)
@@ -281,7 +281,7 @@ func TestHoldsJudgeNeedsTheJudge(t *testing.T) {
 // turning the analyzer off with a warning; a data-driven suite whose IDs aren't constants isn't
 // held to a literal per ID.
 func TestValidateWithoutTheSource(t *testing.T) {
-	c := Case{ID: "s3/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) { t.Require(r.Commands().Exists()) }}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: func(t *T, r *Record) { t.Require(r.Commands().Exists()) }}
 	s := NewSuite(Product{}, Cases(c))
 	f, _ := toolChecks(s, t.TempDir(), "")
 	if !strings.Contains(strings.Join(f, "\n"), "determinism: no Go source") {
@@ -292,7 +292,7 @@ func TestValidateWithoutTheSource(t *testing.T) {
 		t.Errorf("a data-driven suite is held to a literal per ID: %q", f)
 	}
 	f, _ = toolChecks(s, "testdata/analyze/clean", "")
-	if !strings.Contains(strings.Join(f, "\n"), `no case literal with the ID "s3/case"`) {
+	if !strings.Contains(strings.Join(f, "\n"), `no case literal with the ID "edge/case"`) {
 		t.Errorf("a suite validated against another suite's source: %q", f)
 	}
 }

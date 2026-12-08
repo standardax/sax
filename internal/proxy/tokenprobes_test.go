@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Probes of canonical token responses from a security review, kept as tests.
+// Probes of canonical token responses, kept as tests.
 
 const tokenProbeReal = "REALOPAQUE99887766554433221100"
 

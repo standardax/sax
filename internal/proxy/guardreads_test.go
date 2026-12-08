@@ -64,7 +64,7 @@ func runProbes(t *testing.T, e *testEnv, host string, probes []readProbe) {
 	}
 }
 
-// The review's probes (method overrides): a guard on DELETE stops a POST any override names
+// Method overrides: a guard on DELETE stops a POST any override names
 // DELETE, in a header (any of its names, any case, "_" for "-", a list) or a field of the query, a
 // form, a multipart body or JSON; and an undecodable or too-big form body, which could carry one.
 // An override naming a method no guard names passes.
@@ -114,7 +114,7 @@ func TestGuardReadsMethodOverrides(t *testing.T) {
 	}
 }
 
-// The review's probes (paths): a guard on /v1/orders stops /V1/Orders, /v1/orders.json,
+// Path spellings: a guard on /v1/orders stops /V1/Orders, /v1/orders.json,
 // /v1/orders%20 and /v1/orders., as servers routing loosely read them; an Except never exempts
 // more when read loosely; a pattern isn't stripped, so a guard on Slack's chat.delete leaves
 // chat.postMessage alone; a parameter keeps its case for its condition.
@@ -153,7 +153,7 @@ func TestGuardPathsMatchLoosely(t *testing.T) {
 	})
 }
 
-// The review's probes (charges and MCP endpoints read loosely): a charge on /v1/crawl is charged
+// Charges and MCP endpoints read loosely: a charge on /v1/crawl is charged
 // on /V1/Crawl, and a tool guard on a server at /mcp checks calls to /MCP.
 func TestChargesAndMCPEndpointsMatchLoosely(t *testing.T) {
 	host := "api.vendor.test"
@@ -188,7 +188,7 @@ func TestChargesAndMCPEndpointsMatchLoosely(t *testing.T) {
 	}
 }
 
-// The review's probes (body conditions and the query): a body condition holds where its key is in
+// Body conditions and the query: a body condition holds where its key is in
 // the query (Slack reads query arguments on POST; Flask, Rails, PHP merge them), typed values
 // compared by text; a negative condition isn't met by a query that lacks its key.
 func TestBodyConditionsReadTheQuery(t *testing.T) {
@@ -291,7 +291,7 @@ func TestChargesReadTheQueryAndOverrides(t *testing.T) {
 	})
 }
 
-// The review's probe (a WebSocket on a GraphQL endpoint): an upgrade is refused on a path a guard
+// A WebSocket on a GraphQL endpoint: an upgrade is refused on a path a guard
 // reading the body matches, whatever the guard's method, and on a charged path; elsewhere it
 // passes to the upstream.
 func TestWebSocketUpgradeRefusedWhereBodiesAreGuarded(t *testing.T) {
@@ -321,7 +321,7 @@ func TestWebSocketUpgradeRefusedWhereBodiesAreGuarded(t *testing.T) {
 	})
 }
 
-// The review's probes (query keys): a guard on ?action=delete stops every spelling a server family
+// Query keys: a guard on ?action=delete stops every spelling a server family
 // reads as action (case, brackets, a NUL, a trailing space) and a NUL in its value; GraphQL's
 // parameters spelled otherwise on a GraphQL-guarded host; a multiline GraphQL GET still passes.
 func TestQueryKeyVariantsRefused(t *testing.T) {
@@ -494,7 +494,7 @@ func TestSDKTrafficStillPasses(t *testing.T) {
 	})
 }
 
-// Blocks, the offline evaluation, refuses what the proxy refuses on the review's probes.
+// Blocks, the offline evaluation, refuses what the proxy refuses on the probes above.
 func TestBlocksReadsAsTheProxy(t *testing.T) {
 	host := "api.vendor.test"
 	q := spec(host, "/v1/run")
@@ -534,7 +534,7 @@ func TestBlocksReadsAsTheProxy(t *testing.T) {
 	}
 }
 
-// An independent review's probes: a Rails route takes any format suffix (and a pattern's
+// Server-family readings: a Rails route takes any format suffix (and a pattern's
 // own known suffix is optional), a query naming a cheap carve-out can't hide a body a server reads
 // as the costly request, an S3 streaming upload isn't read as any method, and a keyless cap counts
 // a path in another case.
@@ -641,7 +641,7 @@ func chunkBody(parts ...string) string {
 	return b.String()
 }
 
-// A second review's probes: a body marked as S3's streaming framing is read both ways (a
+// S3 framing and overlapping charges: a body marked as S3's streaming framing is read both ways (a
 // server ignoring the framing reads a multipart boundary a chunk opens; MinIO unwraps it on the
 // sha header alone), and a request several charges may apply to is never undercharged.
 func TestGuardReadProbesStreamingFraming(t *testing.T) {

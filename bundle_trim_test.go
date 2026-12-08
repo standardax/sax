@@ -34,7 +34,7 @@ func TestBundleKeepsTheLastCommand(t *testing.T) {
 }
 
 // An offending command between a few hundred others stays: every label fits before any event is
-// dropped (Neon's middle flood).
+// dropped (a flood of commands in the middle of a run).
 func TestBundleMiddleFloodKeepsEveryLabel(t *testing.T) {
 	f := newFake("")
 	for i := 0; i < 75; i++ {

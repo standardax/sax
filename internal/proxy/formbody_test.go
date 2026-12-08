@@ -87,7 +87,7 @@ func TestAmbiguousFormBodiesAreRefused(t *testing.T) {
 	}
 }
 
-// The bypasses an independent review of the form rules found (each reached the server before),
+// The bypasses of the form rules found (each reached the server before),
 // and the legitimate bodies it found refused: refused and passed as each family reads them, online
 // and offline (docs/internals/proxy.md, "Form bodies").
 func TestFormFamilyBypassesRefused(t *testing.T) {

@@ -384,7 +384,7 @@ func TestChildEnvKeepsTheProxy(t *testing.T) {
 }
 
 // Whatever Parse reads, an exact-key, last-wins reader (JavaScript's, Python's) reads the same
-// method and tool: the differential a review found.
+// method and tool: a parser differential, closed.
 func FuzzParseAgreesWithExactReader(f *testing.F) {
 	for _, s := range []string{
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"a","arguments":{}}}`,

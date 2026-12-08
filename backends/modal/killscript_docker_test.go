@@ -19,7 +19,7 @@ libc = ctypes.CDLL("libc.so.6", use_errno=True)
 def worker():
     while True:
         try:
-            with open("/tmp/sax-rev230b-heartbeat", "w") as f:
+            with open("/tmp/sax-zombie-heartbeat", "w") as f:
                 f.write(str(time.time()))
         except OSError:
             pass
@@ -73,9 +73,9 @@ func TestKillScriptReachesAZombieLeadersThreads(t *testing.T) {
 	if out, code := run("root", p.argv...); code != 0 {
 		t.Fatalf("killScript: exit %d: %s", code, out)
 	}
-	a, _ := run("root", "/bin/cat", "/tmp/sax-rev230b-heartbeat")
+	a, _ := run("root", "/bin/cat", "/tmp/sax-zombie-heartbeat")
 	time.Sleep(500 * time.Millisecond)
-	b, _ := run("root", "/bin/cat", "/tmp/sax-rev230b-heartbeat")
+	b, _ := run("root", "/bin/cat", "/tmp/sax-zombie-heartbeat")
 	if a != b {
 		t.Errorf("an agent thread is still running after killScript succeeded (heartbeat %s -> %s)", a, b)
 	}

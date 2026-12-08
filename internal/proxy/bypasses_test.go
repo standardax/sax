@@ -1,7 +1,6 @@
 package proxy
 
-// Regression tests for proxy bypasses a review found, each a bypass shape the reviewers proved,
-// inverted.
+// Regression tests for proxy bypasses found and proved, each bypass shape inverted.
 
 import (
 	"bufio"

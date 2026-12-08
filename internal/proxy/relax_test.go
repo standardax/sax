@@ -13,7 +13,7 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 )
 
-// Queue item 6 (the 2026-12-07 refusal count): an encoded separator is refused only where a
+// Strictness kept to where it's needed: an encoded separator is refused only where a
 // boundary (a guard or its Except, a charge, an MCP endpoint, a keyless cap, a harness path entry,
 // an auth_code or device_code scope) names a path on the host. A credential's scope alone draws
 // none: the request goes, with that credential's placeholder unswapped.

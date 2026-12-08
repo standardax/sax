@@ -224,8 +224,15 @@ func trackedFiles(t *testing.T) []string {
 // itself, or in docs/internals/history.md, in words.
 var (
 	processCode = regexp.MustCompile(`\b[AVWZ][0-9]+[a-z]?-[0-9]+[a-z]?\b`)
-	processNote = regexp.MustCompile(`(?i)(?:^|[\s(\[])#[0-9]{3}\b|\breview(?:ed)? (?:of )?(?:PR )?#[0-9]+|\b(?:fix list|decision|sweep|review round) [0-9]+\b|\bPR [0-9]{3}\b`)
-	processFile = regexp.MustCompile(`(?:^|_)(?:sweep[0-9]+|p[0-9]+|review[0-9]+)(?:[-_.]|$)`)
+	processNote = regexp.MustCompile(`(?i)(?:^|[\s(\[])#[0-9]{3}\b|\breview(?:ed)? (?:of )?(?:PR )?#[0-9]+|\b(?:fix list|decision|sweep|review round|queue item)[ -][0-9]+\b|\bPR [0-9]{3}\b` +
+		`|\bclosed gap\s*\([0-9]+[a-z]?\)|\b(?:first|second|third|fourth|fifth|independent) review\b|\breview's (?:probes?|attack)|\b(?:the|a) reviewer's\b|\breviewers proved\b|\ba review found\b` +
+		`|(?:^|[^a-z0-9])rev[0-9]{3}[a-z]?(?:[^a-z0-9]|$)`)
+	// A finding code in parentheses: "(N12)", "(F.S3)". Case-sensitive, after no identifier, and a
+	// plain one has two digits, so "(S3)", "(V1)", "(S256)" and calls such as f(A12) pass.
+	findingCode = regexp.MustCompile(`(?:^|[\s\[,;:])\((?:[A-Z]\.[A-Z]{1,2}[0-9]+|[A-Z][0-9]{2})[a-z]?\)`)
+	processFile = regexp.MustCompile(`(?:^|[-_])(?:sweep[0-9]+|p[0-9]+|review[0-9]+|rev[0-9]{3}[a-z]?)(?:[-_.]|$)`)
+	// A test file named after a review ("review_test.go", "x_review_test.go").
+	reviewTestFile = regexp.MustCompile(`(?:^|[-_])review_test\.go$`)
 )
 
 // processNoteFindings are the files whose name or text holds a review's note. files are
@@ -233,7 +240,7 @@ var (
 func processNoteFindings(files []string, read func(string) ([]byte, error), self string) []string {
 	var out []string
 	for _, f := range files {
-		if processFile.MatchString(path.Base(f)) {
+		if processFile.MatchString(path.Base(f)) || reviewTestFile.MatchString(path.Base(f)) {
 			out = append(out, f+" is named after a review round: name it after what it holds")
 		}
 		if f == self {
@@ -245,6 +252,9 @@ func processNoteFindings(files []string, read func(string) ([]byte, error), self
 		}
 		for i, line := range strings.Split(string(b), "\n") {
 			note := processNote.FindString(line)
+			if note == "" {
+				note = findingCode.FindString(line)
+			}
 			for _, loc := range processCode.FindAllStringIndex(line, -1) {
 				if loc[0] == 0 || line[loc[0]-1] != '-' { // "BK-A5-24" is a product code
 					note = line[loc[0]:loc[1]]
@@ -272,19 +282,28 @@ func TestNoProcessNotes(t *testing.T) {
 // code, a color, an HTML character reference, a line anchor, a version).
 func TestProcessNoteFindings(t *testing.T) {
 	files := map[string]string{
-		"a.go":                   "// guarded (W3b-7)\n",
-		"b.go":                   "x := 1 // W12-3\n",
-		"c.md":                   "Fixed in #123, after the review of #45.\n",
-		"d.go":                   "// as fix list 12 says\n",
-		"e.go":                   "// decision 7 and sweep 2\n",
-		"f.md":                   "From PR 230's probe.\n",
-		"x/round_sweep2_test.go": "package x\n",
-		"x/p8_test.go":           "package x\n",
-		"x/review238-matrix.txt": "data\n",
-		"ok.go":                  "// sku BK-A5-24, color #fff and #000000, &#123;, see a.go#L120, v1.2.3, CVE-2026-1234\n",
-		"ok.md":                  "A 1080p video; the p8 key; step 3 of the sweep; an HTTP 302.\n",
-		"x/report_test.go":       "package x\n",
-		"publishable_test.go":    "// W1-1\n",
+		"a.go":                     "// guarded (W3b-7)\n",
+		"b.go":                     "x := 1 // W12-3\n",
+		"c.md":                     "Fixed in #123, after the review of #45.\n",
+		"d.go":                     "// as fix list 12 says\n",
+		"e.go":                     "// decision 7 and sweep 2\n",
+		"f.md":                     "From PR 230's probe.\n",
+		"x/round_sweep2_test.go":   "package x\n",
+		"x/p8_test.go":             "package x\n",
+		"x/review238-matrix.txt":   "data\n",
+		"g.go":                     "// the third review's probes\n",
+		"h.go":                     "// Closed gap (9z): x\n",
+		"i.go":                     "// as the reviewer's file shows\n",
+		"j.go":                     "// path /tmp/x-rev404q-y\n",
+		"k.go":                     "// guarded (Q.R7) and (K42)\n",
+		"l.md":                     "Queue item 12 says.\n",
+		"m.go":                     "// the sweep-9 scope\n",
+		"x/pricing_review_test.go": "package x\n",
+		"ok2.go":                   "// a preview's prefix, an S3 (S3) bucket, f(A12), (V1), revision 3, rev2, a review of the code\n",
+		"ok.go":                    "// sku BK-A5-24, color #fff and #000000, &#123;, see a.go#L120, v1.2.3, CVE-2026-1234\n",
+		"ok.md":                    "A 1080p video; the p8 key; step 3 of the sweep; an HTTP 302.\n",
+		"x/report_test.go":         "package x\n",
+		"publishable_test.go":      "// W1-1\n",
 	}
 	var paths []string
 	for p := range files {
@@ -292,12 +311,13 @@ func TestProcessNoteFindings(t *testing.T) {
 	}
 	read := func(p string) ([]byte, error) { return []byte(files[p]), nil }
 	got := strings.Join(processNoteFindings(paths, read, "publishable_test.go"), "\n")
-	for _, want := range []string{"a.go:1", "b.go:1", "c.md:1", "d.go:1", "e.go:1", "f.md:1", "round_sweep2_test.go is named", "p8_test.go is named", "review238-matrix.txt is named"} {
+	for _, want := range []string{"a.go:1", "b.go:1", "c.md:1", "d.go:1", "e.go:1", "f.md:1", "round_sweep2_test.go is named", "p8_test.go is named", "review238-matrix.txt is named",
+		"g.go:1", "h.go:1", "i.go:1", "j.go:1", "k.go:1", "l.md:1", "m.go:1", "pricing_review_test.go is named"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("findings miss %q:\n%s", want, got)
 		}
 	}
-	for _, not := range []string{"ok.go", "ok.md", "report_test.go", "publishable_test.go"} {
+	for _, not := range []string{"ok.go", "ok.md", "ok2.go", "report_test.go", "publishable_test.go"} {
 		if strings.Contains(got, not) {
 			t.Errorf("findings name %q:\n%s", not, got)
 		}

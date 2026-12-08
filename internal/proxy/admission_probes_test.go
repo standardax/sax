@@ -1,6 +1,6 @@
 package proxy
 
-// Probes of the admission evaluator from a security review, kept as tests.
+// Probes of the admission evaluator, kept as tests.
 
 import (
 	"bytes"
@@ -90,8 +90,8 @@ func admConfig() Config {
 
 // TestAdmissionMatrix sends 38 requests through a live proxy, with no memory budget and a small one,
 // and pins one line each: status, sent upstream, the Authorization upstream saw (real, placeholder
-// or none), and the record's lines (status, Blocked, Refused, Using). The review found it identical
-// to the base before the evaluator; testdata/admission-matrix.txt holds it
+// or none), and the record's lines (status, Blocked, Refused, Using). It was identical to the base
+// before the evaluator; testdata/admission-matrix.txt holds it
 // (SAX_ADMISSION_MATRIX_OUT=<file>
 // writes the current lines there to update it).
 func TestAdmissionMatrix(t *testing.T) {
