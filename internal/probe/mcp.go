@@ -93,7 +93,7 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 
 // serverDiscover asks server/discover on MCPNew.
 func (r *run) serverDiscover() mcpAnswer {
-	resp := r.post(rpcBody(1, "server/discover", map[string]any{"_meta": newMeta()}), MCPNew, "", 0)
+	resp := r.post(rpcBody(1, "server/discover", discoverParams{Meta: newMeta()}), MCPNew, "", 0)
 	a := mcpAnswer{method: "server/discover", offered: MCPNew, resp: resp}
 	kind, msg := classify(resp, 1)
 	a.kind = kind
@@ -109,8 +109,8 @@ func (r *run) serverDiscover() mcpAnswer {
 
 // initialize sends the handshake-era initialize offering version.
 func (r *run) initialize(version string) mcpAnswer {
-	resp := r.post(rpcBody(1, "initialize", map[string]any{"protocolVersion": version, "capabilities": map[string]any{},
-		"clientInfo": clientInfo}), "", "", 0)
+	resp := r.post(rpcBody(1, "initialize", initializeParams{ProtocolVersion: version, Capabilities: map[string]any{},
+		ClientInfo: clientInfo}), "", "", 0)
 	a := mcpAnswer{method: "initialize", offered: version, resp: resp, session: resp.Header["mcp-session-id"]}
 	kind, msg := classify(resp, 1)
 	a.kind = kind
@@ -174,18 +174,18 @@ func (r *run) mcpConnect() {
 
 	listing := Result{ID: checkcatalog.ListingKeyless, Stage: "Connect", Status: Fact}
 	switch {
+	case newA.kind == "ok":
+		// The newer handshake completed without sign-in: its client lists the tools, whatever the
+		// older version asks.
+		listing.Summary, listing.Evidence = r.mcpTools(newA, disc)
+		if oldA.kind == "auth" && !r.oauthRead {
+			r.oauth(oldA)
+		}
 	case newA.kind == "auth" || oldA.kind == "auth":
 		listing.Summary = "the server asks for sign-in before listing its tools"
 		r.oauth(firstAuth(newA, oldA))
-		if disc.stateless {
-			r.resultType(disc, nil)
-		}
-	case newA.kind == "ok" || oldA.kind == "ok":
-		a := newA
-		if a.kind != "ok" {
-			a = oldA
-		}
-		listing.Summary, listing.Evidence = r.mcpTools(a, disc)
+	case oldA.kind == "ok":
+		listing.Summary, listing.Evidence = r.mcpTools(oldA, disc)
 	default:
 		listing.Status, listing.Summary = NotChecked, "the handshake didn't complete"
 	}
@@ -223,6 +223,7 @@ func describe(a mcpAnswer) string {
 
 // oauth reads the protected-resource and authorization-server metadata behind an auth answer.
 func (r *run) oauth(a mcpAnswer) {
+	r.oauthRead = true
 	cm := Result{ID: checkcatalog.MCPOAuthMetadata, Stage: "Connect", Hard: true}
 	pk := Result{ID: checkcatalog.MCPOAuthPKCE, Stage: "Connect", Hard: true}
 	off := Result{ID: checkcatalog.OfflineAccess, Stage: "Connect", Status: Fact}

@@ -142,12 +142,9 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 			l.partial = fmt.Sprintf("still more after %d pages", maxPages)
 			return l
 		}
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
+		params := listParams{Cursor: cursor}
 		if a.stateless {
-			params["_meta"] = newMeta()
+			params.Meta = newMeta()
 		}
 		id := 1 + page
 		resp := r.post(rpcBody(id, "tools/list", params), a.proto, a.session, MCPPageMaxBody)

@@ -133,6 +133,8 @@ type run struct {
 	linked []*Response
 	// mcpPosts counts the MCP POSTs sent, against MCPMaxRequests.
 	mcpPosts int
+	// oauthRead is whether OAuth discovery ran (once a run).
+	oauthRead bool
 }
 
 // Run reads t's surfaces and runs every check. Its report's evidence is the requests this run

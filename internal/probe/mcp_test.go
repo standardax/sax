@@ -270,3 +270,16 @@ func TestRPCResponseMatchesID(t *testing.T) {
 		t.Errorf("SSE: %+v", m)
 	}
 }
+
+// A server whose 2026-07-28 discovery answers without sign-in is listed, though the older
+// initialize asks for sign-in; OAuth discovery still reads that 401.
+func TestMCPStatelessListedDespiteOldSignIn(t *testing.T) {
+	rs, _ := probeSite(t, &site{mcp: "ok", mcpOldAuth: true}, true)
+	want(t, rs, "mcp-handshake", Pass)
+	want(t, rs, "mcp-tool-schema", Pass)
+	want(t, rs, "mcp-resulttype", Pass)
+	want(t, rs, "mcp-oauth-metadata", Pass)
+	if !strings.Contains(rs["listing_keyless"].Summary, "agents can list the tools") {
+		t.Errorf("listing: %s", rs["listing_keyless"].Summary)
+	}
+}

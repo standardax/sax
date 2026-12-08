@@ -24,7 +24,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"slices"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -228,13 +228,44 @@ func (c *Client) allowedAddr(ip netip.Addr) bool {
 	return netguard.Public(ip)
 }
 
+// The params of the MCP messages the probe sends. Their JSON names are the keys a message's params
+// may hold (mcpParams); a string field takes a string, a map field an object.
+type (
+	initializeParams struct {
+		ProtocolVersion string            `json:"protocolVersion"`
+		Capabilities    map[string]any    `json:"capabilities"`
+		ClientInfo      map[string]string `json:"clientInfo"`
+	}
+	discoverParams struct {
+		Meta map[string]any `json:"_meta"`
+	}
+	listParams struct {
+		Cursor string         `json:"cursor,omitempty"`
+		Meta   map[string]any `json:"_meta,omitempty"`
+	}
+)
+
 // mcpParams are the JSON-RPC methods a POST may carry (the MCP handshake, discovery and the tool
-// list), each with the params keys it may hold.
-var mcpParams = map[string][]string{
-	"initialize":                {"protocolVersion", "capabilities", "clientInfo"},
-	"server/discover":           {"_meta"},
+// list), each with its params' type (nil: none).
+var mcpParams = map[string]reflect.Type{
+	"initialize":                reflect.TypeFor[initializeParams](),
+	"server/discover":           reflect.TypeFor[discoverParams](),
 	"notifications/initialized": nil,
-	"tools/list":                {"cursor", "_meta"},
+	"tools/list":                reflect.TypeFor[listParams](),
+}
+
+// paramField is the field of params type t whose JSON name is key.
+func paramField(t reflect.Type, key string) (reflect.StructField, bool) {
+	if t == nil {
+		return reflect.StructField{}, false
+	}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name == key {
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
 }
 
 // maxPostBody is the largest MCP message the probe sends.
@@ -284,23 +315,20 @@ func mcpMessage(b []byte) (string, error) {
 			return refuse("params isn't an object")
 		}
 		for k, v := range params {
-			if !slices.Contains(allowed, k) {
+			f, known := paramField(allowed, k)
+			if !known {
 				return refuse(method + " doesn't take " + strconv.Quote(k))
 			}
 			var ok bool
-			switch k {
-			case "cursor", "protocolVersion":
+			if f.Type.Kind() == reflect.String {
 				var s string
 				ok = json.Unmarshal(v, &s) == nil
-			case "_meta":
-				var meta map[string]json.RawMessage
-				ok = json.Unmarshal(v, &meta) == nil && meta != nil
-				for mk := range meta {
-					ok = ok && strings.HasPrefix(mk, "io.modelcontextprotocol/")
-				}
-			default: // capabilities, clientInfo
+			} else {
 				var o map[string]json.RawMessage
 				ok = json.Unmarshal(v, &o) == nil && o != nil
+				for mk := range o {
+					ok = ok && (k != "_meta" || strings.HasPrefix(mk, "io.modelcontextprotocol/"))
+				}
 			}
 			if !ok {
 				return refuse(strconv.Quote(k) + " has the wrong form")

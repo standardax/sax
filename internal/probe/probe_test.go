@@ -52,6 +52,7 @@ type site struct {
 	mcpSSE         bool   // answers come as SSE, after a notification and a server request with the same id
 	mcpBig         bool   // the tools/list answer is over 4 MiB
 	mcpReorder     bool   // a second listing gives the tools in another order
+	mcpOldAuth     bool   // initialize offering 2025-06-18 asks for sign-in
 	mcpLists       int
 	mcpPosts       []mcpPost
 	stale          string // a phrase the docs page names
@@ -381,6 +382,10 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(`{` + typ + `"supportedVersions":["2026-07-28","2025-11-25"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"vendor"}}}`)
 	case "initialize":
+		if s.mcpOldAuth && version == MCPOld {
+			s.unauthorized(w)
+			return
+		}
 		if s.mcp == "old-only" && version != MCPOld {
 			rpcError(200, -32602, "Unsupported protocol version")
 			return
