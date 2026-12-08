@@ -164,9 +164,16 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 		return nil
 	}
 	a := &APICalls{}
-	for _, c := range checks.LastCalls(r, p.apiURL) {
+	calls := checks.LastCalls(r, p.apiURL)
+	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
+	for _, c := range calls {
+		if c.Op != "" {
+			gql[c.Path+" "+strings.ToLower(c.Host)] = true
+		}
+	}
+	for _, c := range calls {
 		ss := p.expect.statuses(c.Method, c.Path)
-		if c.Served > 0 && c.Op == "" {
+		if c.Served > 0 && c.Op == "" && !gql[c.Path+" "+strings.ToLower(c.Host)] {
 			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
 		}
 		if !resolved(c, ss) {

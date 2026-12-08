@@ -293,6 +293,7 @@ func TestAPICallsRecovered(t *testing.T) {
 			Response(`{"errors":[{"message":"url is invalid"}],"data":null}`)
 		f.Request("POST", "https://api.crawlkit.example/graphql", 200, `{"query":"mutation { scrape(url: \"y\") { id } }"}`).
 			Response(`{"data":{"scrape":{"id":"s1"}}}`)
+		f.Request("POST", "https://api.crawlkit.example/graphql", 200, `{"id":"persisted-7"}`)
 	})
 	if !passed || pk.API == nil || len(pk.API.Unresolved) != 0 {
 		t.Fatalf("passed %v, %+v", passed, pk.API)
@@ -306,6 +307,7 @@ func TestAPICallsRecovered(t *testing.T) {
 		t.Errorf("GraphQL recovered %+v", rec[1])
 	}
 	want := []ServedCall{{"POST", "/v2/scrape", "api.crawlkit.example"}, {"GET", "/v2/jobs/{id}", "api.crawlkit.example"}}
+	// A call on /graphql that isn't read as GraphQL (a persisted query) isn't spec drift either.
 	if !slices.Equal(pk.API.Served, want) {
 		t.Errorf("served %+v", pk.API.Served)
 	}
@@ -334,6 +336,16 @@ func TestRecoveredReport(t *testing.T) {
 	fs := findings(rep, checkcatalog.APICallsSucceed)
 	if len(fs) != 1 || fs[0].Status != stFact {
 		t.Errorf("rows %+v", fs)
+	}
+	// An endpoint whose last call ended in a status the task expects that isn't a 2xx.
+	gone := Pack{Mode: modeKeyed, API: &APICalls{Recovered: []checks.Call{{Method: "GET", Path: "/v2/jobs/{id}",
+		Host: "api.crawlkit.example", Status: 404, Calls: 2, Errors: []checks.ErrorCount{{Status: 500, N: 1}}}}}}
+	b = newBuilder(crawlkit(t), modeKeyed)
+	b.runs, b.nByH["codex"] = []taskRun{run3("a", "codex", "t", gone)}, 1
+	b.addRuns(nil, false)
+	if fs := findings(b.finish(), checkcatalog.APICallsSucceed); len(fs) != 1 ||
+		fs[0].Text != "GET /v2/jobs/{id} on api.crawlkit.example answered 500 before its last call ended 404 as expected in 1/1 runs (1 answer)" {
+		t.Errorf("expected 404: %+v", fs)
 	}
 }
 

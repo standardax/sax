@@ -38,7 +38,11 @@ func (b *builder) addRecovered() {
 				t.see(k, "Run", checkcatalog.APICallsSucceed, "", r)
 				answers[k] += e.N
 				o := t.m[k]
-				o.text = fmt.Sprintf("%s on %s answered %d%s before succeeding", c.Endpoint(), c.Host, e.Status, graphQLFailText(e.GraphQLError))
+				how := "before succeeding"
+				if c.Status/100 != 2 {
+					how = fmt.Sprintf("before its last call ended %d as expected", c.Status)
+				}
+				o.text = fmt.Sprintf("%s on %s answered %d%s %s", c.Endpoint(), c.Host, e.Status, graphQLFailText(e.GraphQLError), how)
 			}
 		}
 	}

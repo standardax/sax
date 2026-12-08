@@ -14,7 +14,7 @@ import (
 var robotsChecks = []string{checkcatalog.AuthErrorClarity, checkcatalog.ErrorFormat}
 
 // addRobotsEvidence adds, for each of robotsChecks robots.txt kept the probe from, a Fact row per
-// answer the API's refusals gave agents (checks.AuthAnswers, credentialed runs): endpoint,
+// answer the API's refusals gave agents (checks.AuthAnswers, in runs that carry a key or its placeholder: keyed and keyless): endpoint,
 // status, a GraphQL auth code, content type, and the runs that got it.
 func (b *builder) addRobotsEvidence() {
 	var t tally
