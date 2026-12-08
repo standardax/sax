@@ -161,7 +161,7 @@ type Skill struct {
 
 // Service is a container beside the sandbox, on the run's private network with nothing published
 // on the host: the agent, Prepare and Grade reach it at Name:Port. Its use today is sax's fake
-// OAuth server ("sax/fake-oauth:5") for World.Person; a vendor's local emulator works the same
+// OAuth server ("sax/fake-oauth:6") for World.Person; a vendor's local emulator works the same
 // way. It starts before Reset and must be listening on Port within two minutes; it's removed after Cleanup, its logs kept in the run folder. Its
 // memory is capped at 512 MiB. Env is the service's own: the agent sees it only where World.Env
 // puts it. The agent's connections to it are direct TCP, not recorded; HTTP to it from a client
@@ -169,7 +169,7 @@ type Skill struct {
 // reaches the service straight, unrecorded.
 type Service struct {
 	Name  string // lowercase letters, digits and -, starting with a letter
-	Image string // "sax/fake-oauth:5"
+	Image string // "sax/fake-oauth:6"
 	Port  int
 	Env   map[string]string
 }

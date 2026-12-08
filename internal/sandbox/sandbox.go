@@ -57,7 +57,7 @@ import (
 
 // DefaultProxyImage is the image the proxy runs in when Spec.ProxyImage is empty
 // (images/proxy: Debian slim with the system CA roots).
-const DefaultProxyImage = "sax/proxy-base:2"
+const DefaultProxyImage = "sax/proxy-base:3"
 
 // The agent's workspace and home, as paths in its environment, for any backend.
 const (
