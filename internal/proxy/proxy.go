@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -963,6 +964,19 @@ func (p *Proxy) respondBody(w http.ResponseWriter, e *entry, status int, b []byt
 // read the record next (the runner does as soon as a turn ends), and the request must be in it.
 func (p *Proxy) finish(e *entry) {
 	e.once.Do(func() {
+		defer func() {
+			// Recording the request failed (a bug in redacting it): the line is lost, counted as
+			// a failed write is, so the record is incomplete rather than missing it silently. The
+			// panic's own text is kept only when it's the runtime's (an index, never content).
+			if v := recover(); v != nil {
+				why := "recording the request failed"
+				if re, ok := v.(runtime.Error); ok {
+					why += ": " + re.Error()
+				}
+				p.rec.fail(errors.New(why))
+				p.logf("%s", why)
+			}
+		}()
 		if e.settle != nil {
 			// No upstream response came to settle it: the proxy answered itself. An error is never
 			// charged, unless the vendor had the whole request (e.sent) and its answer never came

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -238,7 +240,16 @@ func (r *run) hostRecords(ctx context.Context, server string, final bool) ([]mcp
 	var perr error
 	cut, err := mcp.ReadHostRecords(pr, mcp.MaxHostRecords, func(name string, b []byte) error {
 		ls, err := mcp.ParseLines(b, final, true)
-		lines = append(lines, ls...)
+		for _, l := range ls {
+			if l.Call.Server != server || l.Call.Source != mcp.Source(server) {
+				// A line in this server's own record naming another: never taken for that one's.
+				if err == nil {
+					err = errors.New("a line names another server")
+				}
+				continue
+			}
+			lines = append(lines, l)
+		}
 		if err != nil && perr == nil {
 			perr = fmt.Errorf("%s: %w", name, err)
 		}
@@ -411,6 +422,16 @@ func (r *run) setupMCP() ([]Mount, error) {
 	return mounts, nil
 }
 
+// mcpLocalServer reports whether name is one of the world's local (sidecar) servers.
+func (r *run) mcpLocalServer(name string) bool {
+	for _, s := range r.spec.MCP {
+		if s.Name == name && s.Local() {
+			return true
+		}
+	}
+	return false
+}
+
 // mcpServer reports whether name is one of the world's servers, whose calls the harness's
 // report doesn't give.
 func (r *run) mcpServer(name string) bool {
@@ -442,7 +463,14 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 		// The proxy still runs at collect (it writes unanswered calls at shutdown): a last line
 		// caught mid-write isn't a loss; its write errors go to record-status.json.
 		ls, perr := mcp.ParseLines(b, false, false)
-		lines = append(lines, ls...)
+		for _, l := range ls {
+			if r.mcpLocalServer(l.Call.Server) {
+				// The proxy records remote servers' calls only: a local one's are in its sidecar.
+				r.toolCallsUnread("the MCP servers' tool calls may be missing some: the proxy's record names a local server")
+				continue
+			}
+			lines = append(lines, l)
+		}
 		if perr != nil {
 			r.toolCallsUnread("the remote MCP servers' tool calls may be missing some: " + perr.Error())
 		}
@@ -476,7 +504,10 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 	calls := make([]rec.ToolCall, 0, len(lines))
 	for _, l := range lines {
 		if !r.mcpServer(l.Call.Server) || l.Call.Source != mcp.Source(l.Call.Server) {
-			continue // not one of this world's servers' records
+			// The records are sax's own (the proxy's, the sidecars'): a line naming another server
+			// is a damaged record, and the calls it stood for are missing.
+			r.toolCallsUnread("the MCP servers' tool calls may be missing some: a record line names a server or source that isn't the world's")
+			continue
 		}
 		c := l.Call
 		c.At = r.sandboxAt(l.T)
@@ -484,6 +515,29 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 		calls = append(calls, c)
 	}
 	return calls
+}
+
+// checkUnreadToolCalls makes the run incomplete when a tool call's arguments or result can't be
+// kept redacted as they were (redact.UnreadJSON: a key pattern matched across their members): a
+// check on them would judge a stand-in. Every call is checked, the harness's own and rejected ones
+// too, with the redactor the save uses.
+func (r *run) checkUnreadToolCalls() {
+	red := r.redactor()
+	unread := func(b []byte) bool {
+		return len(b) > 0 && bytes.Equal(red.JSON(b), redact.UnreadJSON)
+	}
+	for _, c := range r.rec.ToolCalls {
+		if unread(c.Args) || unread(c.Result) {
+			r.toolCallsUnread("a tool call's arguments or result couldn't be kept: a key pattern matched across their JSON")
+			return
+		}
+	}
+	for _, c := range r.rec.Rejected {
+		if unread(c.Args) {
+			r.toolCallsUnread("a rejected tool call's arguments couldn't be kept: a key pattern matched across their JSON")
+			return
+		}
+	}
 }
 
 // noteOnce adds a note to the run's, once.

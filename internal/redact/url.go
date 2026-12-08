@@ -14,16 +14,20 @@ var urlTextRE = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.\-]*:(?:\\?/){2}(?:[^\s?
 // byte offsets, left to right: each URL gives one span, or two when it has userinfo (before it,
 // and after it), which is left out, so a URI's password is still redacted.
 func structuralSpans(s string) [][2]int {
-	if !strings.Contains(s, "://") && !strings.Contains(s, `:\/\/`) {
+	if !strings.Contains(s, ":/") && !strings.Contains(s, `:\/`) {
 		return nil
 	}
 	var out [][2]int
 	for _, m := range urlTextRE.FindAllStringIndex(s, -1) {
 		u := s[m[0]:m[1]]
 		c := strings.IndexByte(u, ':')
-		sep := c + 3 // past "://"
-		if strings.HasPrefix(u[c+1:], `\/`) {
-			sep = c + 5 // past ":\/\/"
+		sep := c + 1 // past ":", then each slash as it's written ("/" or "\/")
+		for range 2 {
+			if strings.HasPrefix(u[sep:], `\/`) {
+				sep += 2
+			} else {
+				sep++
+			}
 		}
 		auth := u[sep:]
 		if k := strings.IndexAny(auth, `/\`); k >= 0 {
@@ -87,22 +91,24 @@ func (r *Redactor) replace(s string) string {
 	return b.String()
 }
 
-// URL redacts a URL as String does, except that its scheme, host and path are redacted with
-// Structural (no learned value rewrites them); its userinfo, query and fragment get every value
-// and rule. A userinfo whose redaction would reach into the scheme becomes Redacted whole. For a
-// field that holds a URL and nothing else (a request's), where text scanning could stop early.
+// URL redacts a URL as String does, except that a learned value (Secret.Learned) never rewrites
+// its scheme, host or path; its userinfo, query and fragment get every value. The configured values
+// and the rules then apply to the whole URL, as String's would, so a key pattern or a configured
+// value that is a whole URL (a webhook's) still matches it; the rules see the userinfo on its
+// own, so a match that starts there never takes the host and path. A
+// userinfo whose redaction would reach into the scheme becomes Redacted whole. For a field that
+// holds a URL and nothing else (a request's), where text scanning could stop early.
 func (r *Redactor) URL(s string) string {
 	if r == nil {
 		return s
-	}
-	if r.fixed == nil {
-		return r.String(s)
 	}
 	head, tail := s, ""
 	if i := strings.IndexAny(s, "?#"); i >= 0 {
 		head, tail = s[:i], s[i:]
 	}
-	fixed := r.fixed
+	base := r.Structural() // r itself when nothing is learned
+	vals := r.ValuesOnly()
+	fixedVals := vals.Structural()
 	scheme, rest := "", head
 	if i := strings.Index(head, "://"); i >= 0 {
 		scheme, rest = head[:i+3], head[i+3:]
@@ -115,17 +121,34 @@ func (r *Redactor) URL(s string) string {
 	if at := strings.LastIndex(auth, "@"); at >= 0 {
 		userinfo, rest = rest[:at+1], rest[at+1:]
 	}
-	out := fixed.String(scheme)
-	if userinfo != "" {
-		if u := r.String(scheme + userinfo); strings.HasPrefix(u, scheme) {
-			out += u[len(scheme):]
-		} else {
-			out += Redacted + "@"
+	user := func(red *Redactor) string {
+		if userinfo == "" {
+			return ""
 		}
+		if u := red.String(scheme + userinfo); strings.HasPrefix(u, scheme) {
+			return u[len(scheme):]
+		}
+		return Redacted + "@"
 	}
-	out += fixed.String(rest)
-	if tail != "" {
-		out += r.String(tail)
+	sv, rv, tv := fixedVals.String(scheme), fixedVals.String(rest), vals.String(tail)
+	assembled := sv + user(vals) + rv + tv
+	if cv := fixedVals.String(assembled); cv != assembled {
+		// A configured value that spans the pieces (a whole URL's): redacted with all of it.
+		return base.String(cv)
 	}
-	return out
+	if userinfo == "" {
+		return base.String(assembled)
+	}
+	// The rules run on the URL without its userinfo, which gets its own pass: a match that starts
+	// in the userinfo never takes the host and path.
+	res, ui := base.String(sv+rv+tv), user(r)
+	if !strings.HasPrefix(res, sv) {
+		return res // a rule took the URL from its scheme on, userinfo and all
+	}
+	// A rule that matches only the userinfo and what follows together (written for a whole URL
+	// with its userinfo) still takes the whole.
+	if whole := base.String(assembled); whole != assembled && res == sv+rv+tv && ui == user(vals) {
+		return whole
+	}
+	return sv + ui + res[len(sv):]
 }

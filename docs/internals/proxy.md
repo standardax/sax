@@ -163,7 +163,9 @@ their responses, read as they stream to the client (decoded first when gzip or d
 line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `source` `mcp:<name>`, its arguments, its
 result (structured content, or `{"text"}` joining its text blocks, or a JSON-RPC error's message), `is_error` and
 `blocked`, arguments and results redacted string by string where they're JSON (`redact.JSONStrings`: a key pattern
-that can match past a quote never breaks them). A line that can't be marshalled or written counts against
+that can match past a quote never breaks them; one matching across members makes them `redact.UnreadJSON`, which the
+runner counts as unread, making the run incomplete). An event-stream line past 32 MiB makes its event unread, as an
+event past 32 MiB does. A line that can't be marshalled or written counts against
 `record-status.json`, as a lost `requests.jsonl` line does. A call never answered is written, with no result, at shutdown. Calls are
 matched to responses by id per server.
 
