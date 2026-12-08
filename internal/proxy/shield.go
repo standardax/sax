@@ -129,19 +129,24 @@ func (p *Proxy) shieldBody(resp *http.Response, method string, inScope, harness 
 		br.done = true
 		*taken = br.taken
 		busy := errors.Is(err, errBusy)
-		if err != nil && !busy {
-			resp.Body = restoredBody(raw, resp.Body)
+		failed := err != nil && !busy
+		if failed {
+			// The body broke off: what was read, then the same error, never a second read of a
+			// body that already failed (which could read as its end). Where that isn't refused,
+			// it streams below through the redaction, never raw.
+			resp.Body = failedBody(raw, err, resp.Body)
 			if rerr := refuse("reading: " + err.Error()); rerr != nil {
 				return fmt.Errorf("%w (%w)", rerr, errUpstreamBody)
 			}
-			return nil
 		}
-		if busy && (held || inScope) && !harness && !p.sec.agentRedactor().Empty() {
+		if !failed && busy && (held || inScope) && !harness && !p.sec.agentRedactor().Empty() {
 			// Past the budget of bodies held: one in scope can't be checked whole.
 			resp.Body = restoredBody(raw, resp.Body)
 			return fmt.Errorf("%w: too many bodies held at once", errUnreadableResponse)
 		}
-		if busy {
+		if failed {
+			// streams, below: resp.Body is failedBody's
+		} else if busy {
 			resp.Body = restoredBody(raw, resp.Body) // streams, below
 		} else if len(raw) <= scanLimit {
 			// Read to its end: the trailers (HTTP/2's, announced or not) have arrived. The values
@@ -500,3 +505,17 @@ func heldType(cts []string) bool {
 	}
 	return jsonType(cts[0]) || strings.HasPrefix(mt, "text/") || strings.HasSuffix(mt, "javascript") || strings.HasSuffix(mt, "+xml")
 }
+
+// failedBody is a body whose read failed with err after read: read, then err on every later
+// read, closing rest (the body that failed) on Close.
+func failedBody(read []byte, err error, rest io.ReadCloser) io.ReadCloser {
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(read), &errReader{err: err}), rest}
+}
+
+// errReader returns err on every read.
+type errReader struct{ err error }
+
+func (r *errReader) Read([]byte) (int, error) { return 0, r.err }

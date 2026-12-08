@@ -158,7 +158,10 @@ index, a line a section.
   prefix in at least half its letters and digits (`TestTokenPrefixBounds`, `TestStandInsNeverTheRealValue`,
   `TestTokenJWTs`).
 - A real value a server echoes back, from any host, in headers, trailers or body, encoded, compressed or split across
-  chunks: the proxy replaces it with the placeholder or substitute before the agent gets the response. The shield
+  chunks: the proxy replaces it with the placeholder or substitute before the agent gets the response, also when the
+  body breaks off partway (a body of known length that fails is redacted as it streams, and the start of a value
+  held back when a stream fails is dropped, never passed on: `TestKnownLengthReadErrorStillRedacted`,
+  `TestStreamDropsHeldTailOnReadError`). The shield
   matches a value's own forms (raw, escaped, its own four base64 encodings, inside `Basic <base64>`), not the value
   inside a longer base64 text at other offsets, which the record still redacts (below): rewriting legitimate response
   data mid-run distorts what a run measures, and a vendor echoing a secret base64-encoded at an odd offset is rare.
@@ -294,6 +297,10 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestRecordBodyHoldingAFormInItsBase64`, `TestBackstopStillRedactsUnwalkedBase64`, `TestScrubBase64KeepsAlignment`,
   `TestPackumentWithExampleURIsSaves`).
 - A Signing value or a passed token (`TestSigningRedactedOnly`, `TestPassTokens`).
+- A key given where its variable's name belongs (`-harness-key-env claude-code=sk-…`, `-judge-key-env`, a
+  credential's secret): sax's messages, sax-check's precheck and its saved report name a reference only when it reads
+  as one, and otherwise give its length alone (`TestHarnessKeyEnvNeverEchoed`, `TestShown`, `TestPerHarnessFlags`,
+  `TestHarnessKeyErrorNeverNamesAPastedKey`).
 - An MCP OAuth credential's tokens and client secret in the run's own files: the first and every one the proxy
   refreshed in the run (in the proxy's record and logs, transcripts, `record.json`, `verdict.json` and the
   snapshots), nor its list of refreshed tokens (`rotated-tokens.json`, never copied out, removed at Stop). A saved

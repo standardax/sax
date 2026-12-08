@@ -192,7 +192,12 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		}
 		h, v, ok := strings.Cut(kv, "=")
 		if !ok || !envRE.MatchString(v) {
-			fmt.Fprintf(stderr, "-harness-key-env: %q must be harness=VARIABLE\n", kv)
+			// Never the entry itself: it's most often the key, pasted where its variable belongs.
+			who := "an entry"
+			if _, known := harness.Lookup(h); ok && known {
+				who = "the entry for " + h
+			}
+			fmt.Fprintf(stderr, "-harness-key-env: %s (%d characters, not shown) must be harness=VARIABLE, naming the variable that holds the key\n", who, len(kv))
 			return o, 2, false
 		}
 		o.harnessKeys[h] = v

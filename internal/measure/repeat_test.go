@@ -162,6 +162,13 @@ func TestPerHarnessFlags(t *testing.T) {
 	if _, err := PerHarness("model", "cursor=a", []string{"codex"}); err == nil {
 		t.Fatal("a harness not run should be refused")
 	}
+	// A key flag's errors never quote what was given: most often the key itself.
+	for _, v := range []string{"sk-ant-madeUpKey0123456789", "bWFkZS11cC1rZXk=", "codex=sk-ant-madeUpKey0123456789,x"} {
+		_, err := PerHarness("harness-key-env", v, []string{"claude-code", "codex"})
+		if err == nil || strings.Contains(err.Error(), "madeUp") || strings.Contains(err.Error(), "bWFkZS11") {
+			t.Errorf("%q: %v", v, err)
+		}
+	}
 }
 
 func TestPlanCheck(t *testing.T) {

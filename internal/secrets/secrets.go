@@ -27,6 +27,7 @@ import (
 	"sync"
 
 	"github.com/standardax/sax/internal/optin"
+	"github.com/standardax/sax/internal/redact"
 )
 
 // Source resolves the references of one scheme, in one batch (one op call, parallel API calls).
@@ -244,6 +245,42 @@ func Describe(ref string) string {
 		return "the variable " + ref
 	}
 	return ref
+}
+
+// Shown is how a message names a reference that may be a pasted secret (a key given where its
+// variable belongs): the reference itself only when it reads as one, else its length alone, "the
+// value given (N characters, not shown)". A reference reads as one when Check accepts it, nothing in it
+// is shaped like a key (redact.KeyShapedRE), and a variable's name is upper case
+// (OPENAI_API_KEY) whose parts between underscores are words: none over 16 characters, none of 12
+// or more mixing letters and digits. A long run of letters and digits is a key, not a name.
+func Shown(ref string) string {
+	if !looksLikeRef(ref) {
+		return fmt.Sprintf("the value given (%d characters, not shown)", len(ref))
+	}
+	return ref
+}
+
+// conventionalVar is a variable's name as people write one: upper case, digits, underscores.
+var conventionalVar = regexp.MustCompile(`^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$`)
+
+func looksLikeRef(ref string) bool {
+	if ref == "" || Check(ref) != nil || redact.KeyShapedRE.MatchString(ref) {
+		return false
+	}
+	if Scheme(ref) != "" {
+		return true
+	}
+	if !conventionalVar.MatchString(ref) {
+		return false
+	}
+	for _, part := range strings.Split(ref, "_") {
+		digits := strings.IndexFunc(part, func(c rune) bool { return c >= '0' && c <= '9' }) >= 0
+		letters := strings.IndexFunc(part, func(c rune) bool { return c >= 'A' && c <= 'Z' }) >= 0
+		if len(part) > 16 || (len(part) >= 12 && digits && letters) {
+			return false
+		}
+	}
+	return true
 }
 
 // Resolver resolves references through its sources and caches the values for its lifetime.
