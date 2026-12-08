@@ -717,7 +717,8 @@ func readSSE(rd io.Reader, n int64, id string) ([]byte, bool, error) {
 			line, pos = end, end
 		}
 		if int64(len(buf)) > n {
-			return buf[:n], true, nil
+			// At the cap: an answer whole within it (its blank line yet to come) still counts.
+			return buf[:n], !answers(buf[:n]), nil
 		}
 		if err == io.EOF {
 			return buf, false, nil

@@ -388,6 +388,11 @@ func TestReadSSEChunkBoundaries(t *testing.T) {
 	if m := rpcResponse(body, 1); m == nil || m.Result["ok"] != true {
 		t.Errorf("the answer doesn't read: %q", body)
 	}
+	// The answer whole within the cap, its blank line past it: answered, not truncated.
+	ans := "data: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n"
+	if body, trunc, err := readSSE(strings.NewReader(ans+strings.Repeat("x", 100)), int64(len(ans)), "1"); trunc || err != nil || string(body) != ans {
+		t.Errorf("an answer within the cap: truncated %v, err %v, %q", trunc, err, body)
+	}
 	// Over the cap before an answer: cut, truncated.
 	body, trunc, _ = readSSE(strings.NewReader(strings.Repeat(": keepalive\n\n", 100)), 64, "1")
 	if !trunc || len(body) != 64 {
