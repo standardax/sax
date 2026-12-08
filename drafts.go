@@ -314,10 +314,8 @@ func (d *toolDraft) finish(s *synth, _ int) (*FakeEvent, bool) {
 	}
 	e := s.f.ToolCall(or(d.server, "ax"), or(d.tool, "ax_tool"), args, result)
 	if d.unanswered {
-		e.unanswered()
-		if d.result != nil {
-			s.f.r.ToolCalls[e.i].Result = []byte(result) // a WithResult on the no-response text
-		}
+		e.unanswered() // its result is the no-response text: a WithResult must match that
+
 	}
 	if d.isError {
 		s.f.r.ToolCalls[e.i].IsError = true

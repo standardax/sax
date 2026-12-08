@@ -61,7 +61,7 @@ index, a line a section.
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
-   answers the MCP recorders couldn't read recorded as unanswered errors and calls they couldn't pair counted as OK,
+   answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
 4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
@@ -469,8 +469,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   connection dropped, that answered an HTTP error with no JSON-RPC, or that the client gave up waiting on) is recorded
   as an error, `unanswered`, with the result "no response: the request ended without a JSON-RPC answer", so
   `ToolCalls().OK()` never counts it and `Errors()` and `Unanswered()` do (`TestTapUnansweredCallIsError`,
-  `TestUnansweredRemoteCallsAreErrors`, `TestTrackerCloseMarksUnanswered`, `TestUnansweredToolCalls`). A record from
-  before this has such calls with no result and `is_error` false, and is read as it is.
+  `TestUnansweredRemoteCallsAreErrors`, `TestTrackerCloseMarksUnanswered`, `TestUnansweredToolCalls`). So is a call
+  whose answer can't be paired (a `tools/call` sent as a notification, one in a payload using its id twice, one past
+  `mcp.MaxHeld`), so a client can't make a call count as OK by sending it unpairable
+  (`TestTrackerUnpairableCallsAreUnanswered`).
 - A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
   its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or as unanswered errors. The
   proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
@@ -583,10 +585,8 @@ request the proxy didn't read (a body it can't parse, on a server with no tool g
 the same id (pinned by `TestStreamAnswersPairedByIDAlone`). A call that was answered, but whose answer the recorder
 couldn't read (an encoding the proxy didn't ask for, a body or event past its cap, a content type other than JSON or
 an event stream, a stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another
-payload's reused id), is recorded as an unanswered error. A call whose answer can't be paired at all (a `tools/call`
-sent as a notification, a call in a payload using its id twice, a call past `mcp.MaxHeld`) is recorded at once with no
-result, neither an error nor unanswered, so `ToolCalls().OK()` counts it (pinned by
-`TestTrackerUnpairableCallsAreNotErrors`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
+payload's reused id), is recorded as an unanswered error. A record written before sax recorded unanswered calls has
+them with no result and `is_error` false, and is read as it is: judged again, `OK()` counts them; Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
 file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
 run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
 and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it

@@ -430,7 +430,7 @@ func FuzzParseAgreesWithExactReader(f *testing.F) {
 }
 
 // A tools/call sent as a notification (no id) gets no answer to wait for: it's recorded at once,
-// with no result.
+// unanswered.
 func TestTrackerRecordsANotificationCall(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
@@ -439,7 +439,7 @@ func TestTrackerRecordsANotificationCall(t *testing.T) {
 		t.Fatal("not parsed")
 	}
 	tr.Sent(msgs)
-	if len(lines) != 1 || lines[0].Call.Tool != "wipe" || string(lines[0].Call.Args) != `{"all":true}` || lines[0].Call.Result != nil {
+	if len(lines) != 1 || lines[0].Call.Tool != "wipe" || string(lines[0].Call.Args) != `{"all":true}` || !unanswered(lines[0]) {
 		t.Fatalf("lines: %+v", lines)
 	}
 	tr.Close()

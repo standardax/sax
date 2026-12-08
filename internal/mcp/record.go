@@ -83,8 +83,6 @@ type pendingCall struct {
 	args     json.RawMessage
 	exchange uint64
 	seq      uint64 // send order, for Close
-	// unanswered: a late call (SentIn) the record can't have an answer for (sent after Close).
-	unanswered bool
 }
 
 func (t *Tracker) now() time.Time {
@@ -121,8 +119,8 @@ func (t *Tracker) Sent(msgs []Message) { t.SentIn(Scope{}, msgs) }
 
 // SentIn notes the client's messages that went to the server in scope s: its requests wait for
 // their responses; a tools/call sent as a notification (no id), which gets none, is recorded at
-// once, as is every tools/call of a payload that uses its id twice (their answers can't be told
-// apart).
+// once as unanswered, as is every tools/call of a payload that uses its id twice (their answers
+// can't be told apart), one past MaxHeld and one sent after Close.
 func (t *Tracker) SentIn(s Scope, msgs []Message) {
 	at := t.now()
 	uses := map[string]int{}
@@ -136,13 +134,10 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 	defer func() {
 		t.mu.Unlock()
 		for _, p := range late {
-			if p.unanswered {
-				t.emit(p.t, unansweredCall(p.tool, p.args))
-				continue
-			}
-			// Its answer can't be paired: its outcome is unknown, so it's neither an error nor
-			// unanswered (docs/guarantees.md, "Not covered").
-			t.emit(p.t, rec.ToolCall{Tool: p.tool, Args: p.args})
+			// No answer to it will be read (a notification, an id used twice, past MaxHeld, after
+			// Close): recorded as unanswered, never as a success, so a client can't turn a call
+			// into an OK one by sending it unpairable.
+			t.emit(p.t, unansweredCall(p.tool, p.args))
 		}
 	}()
 	for _, m := range msgs {
@@ -153,8 +148,7 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 		dup := m.HasID() && uses[m.Key()] > 1
 		full := t.held >= MaxHeld
 		if isCall && (t.closed || !m.HasID() || dup || full) {
-			// Sent after Close, with an id: nothing will read its answer, so the record has none.
-			late = append(late, pendingCall{t: at, tool: tool, args: args, unanswered: t.closed && m.HasID()})
+			late = append(late, pendingCall{t: at, tool: tool, args: args})
 			if !dup {
 				continue
 			}
@@ -182,8 +176,7 @@ func (t *Tracker) SentIn(s Scope, msgs []Message) {
 }
 
 // MaxHeld is the most requests a tracker holds waiting for their answers: past it, a tools/call
-// is recorded at once, with no result (its outcome unknown), and answers on a stream complete no
-// call.
+// is recorded at once, unanswered, and answers on a stream complete no call.
 const MaxHeld = 1 << 14
 
 // Done notes that exchange s's response has ended: an answer to its requests can no longer come

@@ -176,9 +176,9 @@ when the server issued it on a response) and the HTTP exchange. A POST's answers
 stream that sent nothing (a GET, the older SSE transport's) completes a call only when it's the one request pending
 under its session and id (every id'd request is held, a `tools/call` or not, to tell answers apart; a request other
 than a call is let go when its exchange's JSON or event-stream response ends, `Tracker.Done`). A payload using one id
-twice has its calls under it written at once, with no result and not as errors (their outcome is unknown), with
-placeholders held under the id. A tracker holds at most `mcp.MaxHeld` requests: past it a call is written at once, the
-same way, and stream answers complete nothing; the proxy keeps at most
+twice has its calls under it written at once, unanswered, with placeholders held under the id (as is a `tools/call`
+sent as a notification). A tracker holds at most `mcp.MaxHeld` requests: past it a call is written at once, unanswered,
+and stream answers complete nothing; the proxy keeps at most
 4096 issued session ids a server.
 
 **MCP OAuth tokens** (`internal/proxy/mcpoauth.go`, `internal/mcpauth`). An `mcp_oauth` credential carries `"oauth"`,

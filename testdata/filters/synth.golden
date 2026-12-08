@@ -650,7 +650,7 @@ tool_calls.Unanswered: synthesized, holds true
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 tool_calls.Unanswered WithResult: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"
-  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response"},"server":"ax","source":"harness","tool":"create_map","turn":"start","unanswered":true}]
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response: the request ended without a JSON-RPC answer"},"server":"ax","source":"harness","tool":"create_map","turn":"start","unanswered":true}]
   turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
 tool_calls.WithArg: synthesized, holds true
   ended: "2026-01-01T00:00:02Z"

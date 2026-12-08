@@ -106,18 +106,18 @@ func TestTrackerStreamAnswers(t *testing.T) {
 }
 
 // A payload using one id twice can't have its answers told apart: its calls under that id are
-// recorded at once, with no result (their outcome unknown), and no answer completes them.
+// recorded at once, unanswered, and no answer completes them.
 func TestTrackerBatchReusingAnID(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
 	x := Scope{Exchange: 1, Asked: true}
 	tr.SentIn(x, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "a")+`,`+call(2, "b")+`]`))
-	if got, want := recorded(lines), `a=`; got != want {
+	if got, want := recorded(lines), `a=(unanswered)`; got != want {
 		t.Fatalf("at once: got %s, want %s", got, want)
 	}
 	tr.ReceivedIn(x, parsed(t, `[{"jsonrpc":"2.0","id":1,"result":{}},`+answer(1, "a's")+`,`+answer(2, "b's")+`]`))
 	tr.Close()
-	if got, want := recorded(lines), `a= b={"text":"b's"}`; got != want {
+	if got, want := recorded(lines), `a=(unanswered) b={"text":"b's"}`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -131,7 +131,7 @@ func TestTrackerBatchReuseBlocksStreamAnswers(t *testing.T) {
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `[{"jsonrpc":"2.0","id":1,"method":"ping"},`+call(1, "read")+`]`))
 	tr.ReceivedIn(Scope{Exchange: 3}, parsed(t, answer(1, "ok")))
 	tr.Close()
-	if got, want := recorded(lines), `read= delete=(unanswered)`; got != want {
+	if got, want := recorded(lines), `read=(unanswered) delete=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
@@ -152,8 +152,8 @@ func TestTrackerDoneDropsPlaceholders(t *testing.T) {
 	}
 }
 
-// Past MaxHeld nothing more is held: a call is recorded at once, with no result (its outcome
-// unknown), and a stream's answers complete nothing, since they can't be told apart from answers
+// Past MaxHeld nothing more is held: a call is recorded at once, unanswered, and a stream's
+// answers complete nothing, since they can't be told apart from answers
 // to requests not held: a call held before then is recorded unanswered.
 func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	var lines []Line
@@ -170,12 +170,12 @@ func TestTrackerHoldsAtMostMaxHeld(t *testing.T) {
 	b.WriteString("]")
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, b.String()))
 	tr.SentIn(Scope{Exchange: 3, Asked: true}, parsed(t, call(`"y"`, "over")))
-	if got, want := recorded(lines), `over=`; got != want {
+	if got, want := recorded(lines), `over=(unanswered)`; got != want {
 		t.Fatalf("at once: got %s, want %s", got, want)
 	}
 	tr.ReceivedIn(Scope{Exchange: 4}, parsed(t, answer(`"x"`, "ok")))
 	tr.Close()
-	if got, want := recorded(lines), `over= held=(unanswered)`; got != want {
+	if got, want := recorded(lines), `over=(unanswered) held=(unanswered)`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }

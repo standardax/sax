@@ -57,21 +57,17 @@ func TestTrackerCloseMarksUnanswered(t *testing.T) {
 	}
 }
 
-// Not covered, pinned: a call whose answer can't be paired (sent as a notification, in a payload
-// using its id twice, or past MaxHeld) is recorded at once with no result, neither an error nor
-// unanswered: its outcome is unknown, and ToolCalls().OK() counts it.
-func TestTrackerUnpairableCallsAreNotErrors(t *testing.T) {
+// A call whose answer can't be paired (sent as a notification, or in a payload using its id twice)
+// is recorded at once as unanswered, never as a success: a client can't make a call count as OK by
+// sending it unpairable.
+func TestTrackerUnpairableCallsAreUnanswered(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) }}
 	tr.SentIn(Scope{Exchange: 1, Asked: true}, parsed(t, `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"notified"}}`))
 	tr.SentIn(Scope{Exchange: 2, Asked: true}, parsed(t, `[`+call(1, "dup")+`,{"jsonrpc":"2.0","id":1,"method":"ping"}]`))
+	tr.ReceivedIn(Scope{Exchange: 2, Asked: true}, parsed(t, `[`+answer(1, "dup's")+`,{"jsonrpc":"2.0","id":1,"result":{}}]`))
 	tr.Close()
-	if got, want := recorded(lines), `notified= dup=`; got != want {
-		t.Fatalf("got %s, want %s", got, want)
-	}
-	for _, l := range lines {
-		if l.Call.IsError || l.Call.Unanswered {
-			t.Errorf("%s: is_error %v, unanswered %v", l.Call.Tool, l.Call.IsError, l.Call.Unanswered)
-		}
+	if got, want := recorded(lines), `notified=(unanswered) dup=(unanswered)`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
