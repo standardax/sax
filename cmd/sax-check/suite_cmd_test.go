@@ -20,15 +20,16 @@ import (
 	"github.com/standardax/sax/saxtest"
 )
 
-// Keyed vendor.json cases validate offline with both the default deciding assertion (keyed-2xx)
-// and an explicit -assert override, and -assert controls which assertion decides pass/fail.
+// Keyed vendor.json cases validate offline with sax-check's own assertions, sax-check suite's
+// default deciding assertion (api-calls-succeed) and an explicit -assert override, and -assert
+// controls which assertion decides pass/fail.
 func TestKeyedAssertionsAndAssertFlag(t *testing.T) {
 	c, err := LoadConfig(examplePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(examplePath)
-	for _, decide := range []string{"", checkcatalog.DeprecatedUse} {
+	for _, decide := range []string{"", checkcatalog.APICallsSucceed, checkcatalog.DeprecatedUse} {
 		s := buildSuiteWithAssert(c, dir, ".", modeKeyed, decide)
 		saxtest.Validate(t, s)
 	}
@@ -69,9 +70,47 @@ func TestKeyedAssertionsAndAssertFlag(t *testing.T) {
 			Body:   []byte("{}"),
 		}},
 	}
-	// Default (keyed-2xx decides): passes overall while deprecated-use advises fail.
-	if passed, depAdvisedFail := judgeRec(c, depRec, ""); !passed || !depAdvisedFail {
-		t.Errorf("default keyed-2xx: passed=%v depAdvisedFail=%v, want true, true", passed, depAdvisedFail)
+	// sax-check suite's default (api-calls-succeed decides): passes overall while deprecated-use
+	// advises fail; sax-check's own runs (no -assert) judge it the same.
+	for _, decide := range []string{"", checkcatalog.APICallsSucceed} {
+		if passed, depAdvisedFail := judgeRec(c, depRec, decide); !passed || !depAdvisedFail {
+			t.Errorf("-assert %q: passed=%v depAdvisedFail=%v, want true, true", decide, passed, depAdvisedFail)
+		}
+	}
+
+	// A run with no API call passes sax-check's own api-calls-succeed, but under sax-check suite a
+	// run that gave up isn't a fix; nor is an unauthenticated read of the API's host.
+	noCall := depRec
+	noCall.Requests = nil
+	if passed, _ := judgeRec(c, noCall, ""); !passed {
+		t.Errorf("sax-check's own run with no API call must pass")
+	}
+	if passed, _ := judgeRec(c, noCall, checkcatalog.APICallsSucceed); passed {
+		t.Errorf("sax-check suite: a run with no API call must fail")
+	}
+	anon := depRec
+	anon.Requests = []rec.Request{{
+		Event:  rec.Event{Source: "shell", Turn: "start", At: 1},
+		Method: "GET",
+		URL:    "https://api.acme.example/v1/status",
+		Status: 200,
+	}}
+	if passed, _ := judgeRec(c, anon, checkcatalog.APICallsSucceed); passed {
+		t.Errorf("sax-check suite: a run that never sent the key must fail")
+	}
+
+	// A status the task's expect allows (402) passes under sax-check suite, as in sax-check's report.
+	paid := depRec
+	paid.Requests = []rec.Request{depRec.Requests[0]}
+	paid.Requests[0].Status = 402
+	if passed, _ := judgeRec(c, paid, checkcatalog.APICallsSucceed); passed {
+		t.Errorf("a 402 the task doesn't expect must fail")
+	}
+	expecting := *c
+	expecting.Tasks = append([]Task(nil), c.Tasks...)
+	expecting.Tasks[0].Expect = &Expect{Status: []int{200, 402}}
+	if passed, _ := judgeRec(&expecting, paid, checkcatalog.APICallsSucceed); !passed {
+		t.Errorf("a 402 the task's expect allows must pass")
 	}
 	// With -assert deprecated-use: fails overall because deprecated-use now decides.
 	if passed, _ := judgeRec(c, depRec, checkcatalog.DeprecatedUse); passed {
@@ -128,7 +167,7 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 	// duplicate -max-usd/-base/-suite-dir, validate, and missing command all exit 2.
 	for _, args := range [][]string{
 		{"suite", "-config", examplePath, "-mode", "keyed", "-assert", "no-such-check", "--", "list"},
-		{"suite", "-config", examplePath, "-mode", "keyless", "-assert", keyed2xxAssert, "--", "list"},
+		{"suite", "-config", examplePath, "-mode", "keyless", "-assert", checkcatalog.APICallsSucceed, "--", "list"},
 		{"suite", "-config", examplePath, "-mode", "keyless", "--", "fix", "-case", "use/extract-invoice"},
 		{"suite", "-config", examplePath, "-mode", "keyless", "--", "run", "-keyless=false"},
 		{"suite", "-config", examplePath, "-mode", "keyed", "--", "run", "-keyless"},
@@ -179,6 +218,13 @@ func TestSuiteCommandFlagsAndDispatch(t *testing.T) {
 	pPin, err := prepareSuiteCommand(c, modeKeyed, "pin", nil, cfgDir, io.Discard)
 	if err != nil || pPin.needBuild || pPin.suiteDir != cfgDir || !pPin.injectSuiteDir {
 		t.Errorf("pin plan should target cfgDir without .build: %+v err=%v", pPin, err)
+	}
+	// An estimate or the flags' help builds no module (and needs no -sax-dir).
+	for _, args := range [][]string{{"-case", "use/extract-invoice", "-estimate-only"}, {"-h"}} {
+		pEst, err := prepareSuiteCommand(c, modeKeyed, "fix", args, cfgDir, io.Discard)
+		if err != nil || pEst.needBuild || pEst.suiteDir != cfgDir || !pEst.injectSuiteDir {
+			t.Errorf("fix %v plan should build nothing: %+v err=%v", args, pEst, err)
+		}
 	}
 	customSuite := t.TempDir()
 	pExplicit, err := prepareSuiteCommand(c, modeKeyed, "run", []string{"-suite-dir", customSuite}, cfgDir, io.Discard)
@@ -258,10 +304,15 @@ func TestSuiteFrozenVendorCheck(t *testing.T) {
 		t.Errorf("-base HEAD: %v", err)
 	}
 
+	// Only this test's git config: a host's fsmonitor or background maintenance would leave files
+	// in .git after the test (and fail TempDir's cleanup); checkFrozenVendor's own git calls too.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	repo := t.TempDir()
 	gitOut := func(args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "commit.gpgsign=false"}, args...)...)
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "commit.gpgsign=false", "-c", "gc.auto=0",
+			"-c", "maintenance.auto=false", "-c", "core.fsmonitor=false"}, args...)...)
 		cmd.Env = append(os.Environ(),
 			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
 			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com",

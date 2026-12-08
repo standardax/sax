@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/saxhook"
@@ -33,7 +34,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	fs.SetOutput(stderr)
 	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick")
-	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default keyed-2xx); others advise")
+	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
 	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
@@ -55,11 +56,14 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c.DropExpired(time.Now())
+	for _, w := range c.DropExpired(time.Now()) {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
 	cmdName, cmdArgs, cfgDir := subArgs[0], subArgs[1:], filepath.Dir(configPath)
 	if code := validateSuiteRequest(c, mode, assertID, cmdName, stderr); code != 0 {
 		return code
 	}
+	assertID = defaultAssert(c, mode, assertID)
 	plan, err := prepareSuiteCommand(c, mode, cmdName, cmdArgs, cfgDir, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -159,8 +163,40 @@ func prepareSuiteCommand(c *Config, mode, cmdName string, cmdArgs []string, cfgD
 		return p, nil
 	}
 	p.injectSuiteDir = true
-	p.needBuild = needsBuildModule(cmdName)
+	// An estimate or the flags' help starts no sandbox: no build module, no -sax-dir.
+	_, estimate, err := singleBoolFlag(cmdArgs, "estimate-only")
+	if err != nil {
+		return p, err
+	}
+	p.needBuild = needsBuildModule(cmdName) && !estimate && !helpAsked(cmdArgs)
 	return p, nil
+}
+
+// helpAsked is whether args ask the forwarded command for its flags' help.
+func helpAsked(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if slices.Contains([]string{"-h", "-help", "--help", "--h"}, a) {
+			return true
+		}
+	}
+	return false
+}
+
+// defaultAssert is the assertion that decides a sax-check suite run: -assert's, else
+// api-calls-succeed (keyed, when the config's API is read, and accountless), else keyed's first.
+func defaultAssert(c *Config, mode, assertID string) string {
+	switch {
+	case assertID != "":
+		return assertID
+	case mode == modeAccountless:
+		return checkcatalog.APICallsSucceed
+	case mode == modeKeyed:
+		return c.keyedAssertIDs()[0]
+	}
+	return ""
 }
 
 func validateSuiteRequest(c *Config, mode, assertID, cmdName string, stderr io.Writer) int {

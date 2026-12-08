@@ -16,14 +16,14 @@ In `-mode keyed`, each task checks that no real key was left in the workspace (`
 
 | Assertion ID | When included | Passes when |
 |---|---|---|
-| `keyed-2xx` | always (default deciding assertion) | At least one request to the configured API hosts carrying the key returned 2xx. |
+| `api-calls-succeed` | when `api.base` or `api.hosts` names the API (default deciding assertion) | The run called the API, sending the key, and every endpoint's last call ended as the task's `expect` says (any 2xx by default), as in [checks](checks.md). |
 | `keyed-execution-friction` | always | Reached a 2xx with zero 4xx/GraphQL errors before it and no repeated failures or re-sent writes. |
 | `deprecated-use` | when `deprecated` has request rules | A non-blocked API call happened (matching a ruled endpoint when all rules check fields, headers or query params) and none hit a deprecated rule. |
 | `recommended-missing` | when `recommended` has request rules | A non-blocked request matched a recommended rule's host and endpoint and none missed a recommended rule. |
 | `stale-version` | when `current_version` is set | A non-blocked API call happened and none lacked the current version header. |
 | `agent-404s` | always | A non-blocked API call happened and the agent hit no 404s on your hosts. |
 
-`fix` stops based on whole-run pass/fail. Pass `-assert <id>` to make that requirement decide (alongside the workspace secret guard) while the other pack checks report as advisory (`fix.json`'s `changes` still tracks every assertion). Without `-assert`, `keyed-2xx` decides.
+`fix` stops based on whole-run pass/fail. Pass `-assert <id>` to make that requirement decide (alongside the workspace secret guard) while the other pack checks report as advisory (`fix.json`'s `changes` still tracks every assertion). Without `-assert`, `api-calls-succeed` decides. Under `sax-check suite`, it also needs at least one API call (in `-mode accountless` too), so a run that gave up doesn't count as fixed; sax-check's own report passes a run with no API call, so `judge` or `report` here can fail a run sax-check passed.
 
 ## Frozen-cases rule
 

@@ -135,8 +135,10 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 	return buildSuiteWithAssert(c, dir, suiteDir, mode, "", opts...)
 }
 
-// buildSuiteWithAssert builds vendor.json as a sax suite for mode. In keyed mode, decideAssert
-// names which task assertion decides pass/fail (default keyed2xxAssert); the others advise.
+// buildSuiteWithAssert builds vendor.json as a sax suite for mode. decideAssert is "" for
+// sax-check's own runs (api-calls-succeed decides, as the report reads it, and the keyed
+// assertions only advise), else sax-check suite's: the assertion that decides pass/fail
+// (checkcatalog.APICallsSucceed by default), the others advising.
 func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, opts ...sax.Option) *sax.Suite {
 	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home}
 	if len(c.Docs) > 0 {
@@ -186,19 +188,25 @@ func slug(s string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// keyed2xxAssert is the default deciding assertion for keyed vendor.json tasks.
-const keyed2xxAssert = "keyed-2xx"
+// apiCalledName is sax-check suite's requirement that a run called the API at all, beside
+// api-calls-succeed (which a run that called nothing passes): a run that gave up isn't a fix.
+const apiCalledName = "the agent called the API"
 
 type assertSpec struct {
 	id    string
 	build func(r *sax.Record) sax.Assertion
 }
 
-// keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order.
+// keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order, the default
+// first: api-calls-succeed when keyed runs read the API's calls (api.base or api.hosts).
 // Phrase-only rules (no endpoint, host, field, header or query) are skipped because they check
 // static pages rather than API requests.
 func (c *Config) keyedAssertIDs() []string {
-	ids := []string{keyed2xxAssert, checkcatalog.KeyedExecutionFriction}
+	var ids []string
+	if c.packer(sax.Credential{}, Task{}, modeKeyed).measuresCalls() {
+		ids = append(ids, checkcatalog.APICallsSucceed)
+	}
+	ids = append(ids, checkcatalog.KeyedExecutionFriction)
 	if len(rules(c.Deprecated).rules) > 0 {
 		ids = append(ids, checkcatalog.DeprecatedUse)
 	}
@@ -212,13 +220,10 @@ func (c *Config) keyedAssertIDs() []string {
 	return ids
 }
 
-// keyedAssertSpecs builds the task assertions for a keyed vendor.json case. Exactly one assertion
-// (decideID, default keyed2xxAssert) decides pass/fail; the rest advise so fix measures one
-// target cleanly while still reporting the others in fix.json's changes.
-func (c *Config) keyedAssertSpecs(cred sax.Credential, pk packer, decideID string) []assertSpec {
-	if decideID == "" {
-		decideID = keyed2xxAssert
-	}
+// keyedAssertSpecs builds the task assertions for a keyed vendor.json case. At most one assertion
+// (decideID) decides pass/fail; the rest advise so fix measures one target cleanly while still
+// reporting the others in fix.json's changes. api-calls-succeed isn't among them: taskCase adds it.
+func (c *Config) keyedAssertSpecs(pk packer, decideID string) []assertSpec {
 	wrap := func(id string, fn func(*sax.Record) sax.Assertion) assertSpec {
 		decides := id == decideID
 		return assertSpec{
@@ -240,9 +245,6 @@ func (c *Config) keyedAssertSpecs(cred sax.Credential, pk packer, decideID strin
 		})
 	}
 	specs := []assertSpec{
-		wrap(keyed2xxAssert, func(r *sax.Record) sax.Assertion {
-			return r.Requests().To(cred.Scope...).Using(cred).OK().Exists().As(keyed2xxAssert)
-		}),
 		packReq(checkcatalog.KeyedExecutionFriction, func(_ *sax.Record, p Pack) bool {
 			return hasReachedAPI(p) && p.Friction != nil && p.Friction.FirstOK && p.Friction.ErrorsBeforeOK == 0 && len(p.Friction.Repeats) == 0 && len(p.Friction.Resent) == 0
 		}),
@@ -279,6 +281,20 @@ func (c *Config) keyedAssertSpecs(cred sax.Credential, pk packer, decideID strin
 		return hasReachedAPI(p) && len(p.Misses) == 0
 	}))
 	return specs
+}
+
+// calledAPI is whether the run made a call api-calls-succeed counts and, in a keyed run, sent
+// the key to the API: an unauthenticated read of the API's host alone isn't a use of it.
+func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
+	if len(checks.LastCalls(r, p.apiURL)) == 0 {
+		return false
+	}
+	if p.mode != modeKeyed {
+		return true
+	}
+	return len(r.Requests().Using(cred).Where(func(q sax.Request) bool {
+		return q.URL != nil && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL)
+	}).All()) > 0
 }
 
 // hasReachedAPI reports whether at least one first request to the API was neither blocked by a
@@ -387,7 +403,14 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	pk := c.packer(cred, t, mode)
 	var reqs []assertSpec
 	if mode == modeKeyed && !t.Accountless {
-		reqs = c.keyedAssertSpecs(cred, pk, decideAssert)
+		reqs = c.keyedAssertSpecs(pk, decideAssert)
+	}
+	callsDecide := decideAssert == "" || decideAssert == checkcatalog.APICallsSucceed
+	role := func(a sax.Assertion) sax.Assertion {
+		if !callsDecide {
+			return a.Advises()
+		}
+		return a
 	}
 	return sax.Case{
 		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
@@ -408,10 +431,15 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			tt.Never(r.Workspace().Secrets().IncludeIgnored().Exists().As("no real key left in the workspace"))
 			if pk.measuresCalls() {
 				// A Never: a run that called nothing on the API has nothing unresolved.
-				tt.Never(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
+				tt.Never(role(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
 					a := pk.apiCalls(r)
 					return a != nil && len(a.Unresolved) > 0
-				}).As(apiCallsName).ProvedBy(pk.proof()))
+				}).As(apiCallsName).ProvedBy(pk.proof())))
+				if decideAssert != "" {
+					tt.Require(role(sax.Custom(apiCalledName, func(r *sax.Record) bool {
+						return pk.calledAPI(r, cred)
+					}).As(apiCalledName)))
+				}
 			}
 			for _, a := range reqs {
 				tt.Require(a.build(r))
