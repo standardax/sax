@@ -297,7 +297,7 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		if vp != nil {
 			out = *vp
 		}
-		return out, &r, fmt.Errorf("saving verdict.json: %w", err)
+		return runner.NotSaved(out), &r, fmt.Errorf("saving verdict.json: %w", err)
 	}
 	v = *vp
 	if st != nil && st.Name() != "local" {

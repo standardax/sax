@@ -413,6 +413,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   (`TestCommittedRuns`, `TestLocalRunFiles`, `TestSeedMarksTheRunFolderFirst`, `TestGCSFailedUploadListsNoRun`,
   `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`, `TestNestedPickRunsUnread`,
   `TestReportOverlappingFoldersCountOnce`, `TestLocalFetchRunNeedsACommittedRun`).
+- A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
+  `"passed": false`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
+  files couldn't be saved"), never the zero verdict, which would pass (`TestFailedRecordSaveNeverPasses`,
+  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with

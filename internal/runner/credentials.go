@@ -382,12 +382,17 @@ func WriteRedactedJSON[T any](red *redact.Redactor, path string, v any, out *T) 
 	if err != nil {
 		return err
 	}
+	var x T
 	if out != nil {
-		var x T
 		if err := json.Unmarshal(b, &x); err != nil {
 			return err
 		}
-		*out = x
 	}
-	return os.WriteFile(path, b, 0o600)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return err
+	}
+	if out != nil {
+		*out = x // only what was saved is returned as saved
+	}
+	return nil
 }
