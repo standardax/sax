@@ -713,6 +713,13 @@ func runGit(dir string, args ...string) (string, error) {
 	return string(b), err
 }
 
+// DirChanges lists dir's uncommitted changes (untracked files included) and its changes since
+// the merge base with base (main, else master, when base is ""). inGit is false for a folder
+// outside git, which has none.
+func DirChanges(dir, base string) (changes []string, inGit bool, err error) {
+	return dirChanges(runGit, dir, base)
+}
+
 // dirChanges lists dir's uncommitted changes (untracked files included) and its changes since
 // the merge base with base (main, else master, when base is ""). inGit is false for a folder
 // outside git, which has none.

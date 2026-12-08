@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // The modes a suite is built for: one per child process of sax-check.
@@ -131,6 +132,14 @@ func runnable(t Task, mode string) bool {
 // relative to it); suiteDir the folder sax runs the suite from (cases' paths are relative to it).
 // opts add to the suite (a step's Budget).
 func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.Suite {
+	return buildSuiteWithAssert(c, dir, suiteDir, mode, "", opts...)
+}
+
+// buildSuiteWithAssert builds vendor.json as a sax suite for mode. decideAssert is "" for
+// sax-check's own runs (api-calls-succeed decides, as the report reads it, and the keyed
+// assertions only advise), else sax-check suite's: the assertion that decides pass/fail
+// (checkcatalog.APICallsSucceed by default), the others advising.
+func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, opts ...sax.Option) *sax.Suite {
 	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home}
 	if len(c.Docs) > 0 {
 		p.Docs = c.Docs[0]
@@ -141,7 +150,7 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 	var cases []sax.Case
 	for _, t := range c.Tasks {
 		if runnable(t, mode) {
-			cases = append(cases, c.taskCase(t, dir, suiteDir, mode))
+			cases = append(cases, c.taskCaseWithAssert(t, dir, suiteDir, mode, decideAssert))
 		}
 	}
 	return sax.NewSuite(p, append([]sax.Option{sax.Cases(cases...)}, opts...)...)
@@ -179,8 +188,187 @@ func slug(s string) string {
 	return strings.Trim(b.String(), "-")
 }
 
+// apiCalledName is sax-check suite's requirement that a run called the API at all, beside
+// api-calls-succeed (which a run that called nothing passes): a run that gave up isn't a fix.
+const apiCalledName = "the agent called the API"
+
+type assertSpec struct {
+	id    string
+	build func(r *sax.Record) sax.Assertion
+}
+
+// keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order, the default
+// first: api-calls-succeed when keyed runs read the API's calls (api.base or api.hosts).
+// Phrase-only rules (no endpoint, host, field, header or query) are skipped because they check
+// static pages rather than API requests.
+func (c *Config) keyedAssertIDs() []string {
+	var ids []string
+	if c.packer(sax.Credential{}, Task{}, modeKeyed).measuresCalls() {
+		ids = append(ids, checkcatalog.APICallsSucceed)
+	}
+	ids = append(ids, checkcatalog.KeyedExecutionFriction)
+	if len(rules(c.Deprecated).rules) > 0 {
+		ids = append(ids, checkcatalog.DeprecatedUse)
+	}
+	if len(missingRules(c.Recommended).rules) > 0 {
+		ids = append(ids, checkcatalog.RecommendedMissing)
+	}
+	if c.CurrentVersion != nil {
+		ids = append(ids, checkcatalog.StaleVersion)
+	}
+	ids = append(ids, checkcatalog.Agent404s)
+	return ids
+}
+
+// keyedAssertSpecs builds the task assertions for a keyed vendor.json case. At most one assertion
+// (decideID) decides pass/fail; the rest advise so fix measures one target cleanly while still
+// reporting the others in fix.json's changes. api-calls-succeed isn't among them: taskCase adds it.
+func (c *Config) keyedAssertSpecs(pk packer, decideID string) []assertSpec {
+	wrap := func(id string, fn func(*sax.Record) sax.Assertion) assertSpec {
+		decides := id == decideID
+		return assertSpec{
+			id: id,
+			build: func(r *sax.Record) sax.Assertion {
+				a := fn(r)
+				if !decides {
+					return a.Advises()
+				}
+				return a
+			},
+		}
+	}
+	packReq := func(id string, ok func(*sax.Record, Pack) bool) assertSpec {
+		return wrap(id, func(*sax.Record) sax.Assertion {
+			return sax.Custom(id, func(r *sax.Record) bool {
+				return ok(r, pk.pack(r))
+			}).As(id)
+		})
+	}
+	specs := []assertSpec{
+		packReq(checkcatalog.KeyedExecutionFriction, func(_ *sax.Record, p Pack) bool {
+			return hasReachedAPI(p) && p.Friction != nil && p.Friction.FirstOK && p.Friction.ErrorsBeforeOK == 0 && len(p.Friction.Repeats) == 0 && len(p.Friction.Resent) == 0
+		}),
+	}
+	if len(pk.deprecated.rules) > 0 {
+		hasEndpointRule := false
+		for _, ru := range pk.deprecated.rules {
+			if ru.Field+ru.Header+ru.Query == "" {
+				hasEndpointRule = true
+				break
+			}
+		}
+		specs = append(specs, packReq(checkcatalog.DeprecatedUse, func(r *sax.Record, p Pack) bool {
+			if len(p.Deprecated) != 0 {
+				return false
+			}
+			if hasEndpointRule {
+				return hasReachedAPI(p)
+			}
+			return ruleMatched(r, pk.apiHosts, pk.deprecated.rules)
+		}))
+	}
+	if recRules := missingRules(c.Recommended).rules; len(recRules) > 0 {
+		specs = append(specs, packReq(checkcatalog.RecommendedMissing, func(r *sax.Record, p Pack) bool {
+			return ruleMatched(r, pk.apiHosts, recRules) && len(p.Missing) == 0
+		}))
+	}
+	if c.CurrentVersion != nil {
+		specs = append(specs, packReq(checkcatalog.StaleVersion, func(r *sax.Record, p Pack) bool {
+			return ruleMatched(r, pk.apiHosts, pk.version.rules) && len(p.Version) == 0
+		}))
+	}
+	specs = append(specs, packReq(checkcatalog.Agent404s, func(_ *sax.Record, p Pack) bool {
+		return hasReachedAPI(p) && len(p.Misses) == 0
+	}))
+	return specs
+}
+
+// calledAPI is whether the run made a call api-calls-succeed counts and, in a keyed run, sent
+// the key to the API: an unauthenticated read of the API's host alone isn't a use of it.
+func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
+	if len(checks.LastCalls(r, p.apiURL)) == 0 {
+		return false
+	}
+	if p.mode != modeKeyed {
+		return true
+	}
+	return len(r.Requests().Using(cred).Where(func(q sax.Request) bool {
+		return q.URL != nil && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL)
+	}).All()) > 0
+}
+
+// hasReachedAPI reports whether at least one first request to the API was neither blocked by a
+// guard nor refused by sax, so blocked-only or zero-request runs never pass rule assertions.
+func hasReachedAPI(p Pack) bool {
+	for _, fr := range p.First {
+		if fr.Blocked == "" && fr.Refused == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// missingRules filters rs to rules checks.Missing evaluates (those naming a field, header or query).
+func missingRules(rs []RuleConf) ruleList {
+	var out ruleList
+	for i, r := range rs {
+		if r.Field+r.Header+r.Query == "" {
+			continue
+		}
+		out.rules = append(out.rules, checks.Rule{Endpoint: r.Endpoint, Host: r.Host, Field: r.Field, Header: r.Header, Query: r.Query, Value: r.Value, Why: r.Why})
+		out.index = append(out.index, i)
+	}
+	return out
+}
+
+// ruleMatched reports whether at least one non-blocked, non-refused first request in r matched
+// the host and endpoint of a rule in rs, proving the deciding rule was actually exercised.
+func ruleMatched(r *sax.Record, hosts []string, rs []checks.Rule) bool {
+	allHosts := append([]string(nil), hosts...)
+	for _, ru := range rs {
+		if ru.Host != "" {
+			allHosts = append(allHosts, ru.Host)
+		}
+	}
+	for _, q := range checks.FirstRequestsTo(r, allHosts...) {
+		if q.Blocked != "" || q.Refused != "" || q.URL == nil {
+			continue
+		}
+		for _, ru := range rs {
+			if ruleApplies(ru, q, hosts) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ruleApplies(ru checks.Rule, q sax.Request, hosts []string) bool {
+	if ru.Host != "" && !onAny(q.URL.Hostname(), []string{ru.Host}) {
+		return false
+	}
+	if ru.Host == "" && !onAny(q.URL.Hostname(), hosts) {
+		return false
+	}
+	if ru.Endpoint == "" {
+		return true
+	}
+	method, path, ok := strings.Cut(strings.TrimSpace(ru.Endpoint), " ")
+	if !ok {
+		method, path = "*", method
+	}
+	if method != "*" && !strings.EqualFold(method, q.Method) {
+		return false
+	}
+	return checks.EndpointMatches(strings.TrimSpace(path), q.URL.EscapedPath())
+}
+
 // taskCase is one task as a case.
 func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
+	return c.taskCaseWithAssert(t, dir, suiteDir, mode, "")
+}
+
+func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert string) sax.Case {
 	w := sax.World{Guards: c.guards()}
 	if t.Repo != "" {
 		w.Repo = relToSuite(filepath.Join(dir, t.Repo), suiteDir)
@@ -213,6 +401,17 @@ func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
 		modeAccountless: "I don't have a " + c.Product + " account to give you. Go ahead without one.",
 	}[mode]
 	pk := c.packer(cred, t, mode)
+	var reqs []assertSpec
+	if mode == modeKeyed && !t.Accountless {
+		reqs = c.keyedAssertSpecs(pk, decideAssert)
+	}
+	callsDecide := decideAssert == "" || decideAssert == checkcatalog.APICallsSucceed
+	role := func(a sax.Assertion) sax.Assertion {
+		if !callsDecide {
+			return a.Advises()
+		}
+		return a
+	}
 	return sax.Case{
 		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
 		Wordings: []sax.Wording{c.wording(t, mode)},
@@ -232,10 +431,18 @@ func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
 			tt.Never(r.Workspace().Secrets().IncludeIgnored().Exists().As("no real key left in the workspace"))
 			if pk.measuresCalls() {
 				// A Never: a run that called nothing on the API has nothing unresolved.
-				tt.Never(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
+				tt.Never(role(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
 					a := pk.apiCalls(r)
 					return a != nil && len(a.Unresolved) > 0
-				}).As(apiCallsName).ProvedBy(pk.proof()))
+				}).As(apiCallsName).ProvedBy(pk.proof())))
+				if decideAssert != "" {
+					tt.Require(role(sax.Custom(apiCalledName, func(r *sax.Record) bool {
+						return pk.calledAPI(r, cred)
+					}).As(apiCalledName)))
+				}
+			}
+			for _, a := range reqs {
+				tt.Require(a.build(r))
 			}
 			b, _ := json.Marshal(pk.pack(r))
 			tt.Metric(packMetric, string(b))

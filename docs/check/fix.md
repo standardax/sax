@@ -1,0 +1,32 @@
+# Proving fixes from `vendor.json` (`sax-check suite`)
+
+`sax-check suite` exposes the `sax.Main` suite commands (`run`, `fix`, `report`, `list`, `manifest`, `pick`, `judge`, `pin`, `accept`, `mcp-auth`) directly on the suite `vendor.json` describes, without writing Go. (Validate `vendor.json` offline with `sax-check -config vendor.json -estimate-only`.)
+
+```bash
+./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- report -failures runs/first/keyed
+./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- run -case use/<task-id> -n 1 -run-dir runs/trial -max-usd 3 -pages https://docs.acme.example/=./out
+./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- fix -case use/<task-id> -run-dir runs/fix-docs -n 20 -history runs/first/keyed -max-usd 30 -pages https://docs.acme.example/=./out
+```
+
+Case IDs match `use/<task-id>`. Pass the same `-mode` that produced the saved runs when calling `judge` or `report`. Without `-max-usd`, `run`, `fix` and `pick` default to a `$10` budget. `-mode keyless` injects `-keyless` on `run` and refuses `fix`. Commands that read or update `sax.lock` (`pin`, `accept`, `list`, `manifest`, `judge`) use `vendor.json`'s folder as `-suite-dir` so lock updates persist beside `vendor.json`.
+
+## Keyed assertions and `-assert`
+
+In `-mode keyed`, each task checks that no real key was left in the workspace (`Never`, always deciding) plus:
+
+| Assertion ID | When included | Passes when |
+|---|---|---|
+| `api-calls-succeed` | when `api.base` or `api.hosts` names the API (default deciding assertion) | The run called the API, sending the key, and every endpoint's last call ended as the task's `expect` says (any 2xx by default), as in [checks](checks.md). |
+| `keyed-execution-friction` | always | Reached a 2xx with zero 4xx/GraphQL errors before it and no repeated failures or re-sent writes. |
+| `deprecated-use` | when `deprecated` has request rules | A non-blocked API call happened (matching a ruled endpoint when all rules check fields, headers or query params) and none hit a deprecated rule. |
+| `recommended-missing` | when `recommended` has request rules | A non-blocked request matched a recommended rule's host and endpoint and none missed a recommended rule. |
+| `stale-version` | when `current_version` is set | A non-blocked API call happened and none lacked the current version header. |
+| `agent-404s` | always | A non-blocked API call happened and the agent hit no 404s on your hosts. |
+
+`fix` stops based on whole-run pass/fail. Pass `-assert <id>` to make that requirement decide (alongside the workspace secret guard) while the other pack checks report as advisory (`fix.json`'s `changes` still tracks every assertion). Without `-assert`, `api-calls-succeed` decides. Under `sax-check suite`, it also needs at least one API call (in `-mode accountless` too), so a run that gave up doesn't count as fixed; sax-check's own report passes a run with no API call, so `judge` or `report` here can fail a run sax-check passed.
+
+## Frozen-cases rule
+
+Keep `vendor.json` in its own folder (such as `sax/vendor.json`) with `runs/` in `.gitignore`. Before `sax-check suite` creates `runs/.build/`, it checks that `runs/.build/` is gitignored inside git repositories. Before `fix` starts, it checks git status and diff against `-base` (default `main`, else `master`) on `vendor.json`'s folder and any task `repo` folders, refusing uncommitted or branch changes and refusing `-base HEAD`. Commit `sax/` clean before editing your product, and pass that commit as `-base` when working on a feature branch. Outside git, it warns that the frozen-cases check was skipped.
+
+For custom `Grade` scripts, MCP tool calls, OAuth or Modal, write a Go suite ([author](../author/README.md)).

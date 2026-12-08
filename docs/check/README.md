@@ -11,10 +11,11 @@ sax-check -config vendor.json                  # probe, keyless runs, pick study
 sax-check -config vendor.json -static-only     # the probe only: no agent, no model spend
 sax-check -config vendor.json -json            # the same report as JSON
 sax-check -config vendor.json -v               # each check's ID, every finding's text and its evidence
+sax-check suite -config vendor.json -- fix ... # run sax suite commands directly (docs/check/fix.md)
 ```
 
 The config is in [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules
-live in [checks](checks.md) and AgentReady coverage in [standards](standards.md).
+live in [checks](checks.md), AgentReady coverage in [standards](standards.md), and proving fixes directly from `vendor.json` in [fix](fix.md).
 
 ## What it does, in order
 
