@@ -8,7 +8,7 @@ approve. Each run's values as JSON are `report -runs`; their fields are in [sche
 Reads run folders with no network (`loadRunsFrom`, through a `Store`'s `List` and `ReadFile`: the local disk, or
 `-store gs://…`'s bucket, where `<dir>` is a relative name in it): a folder with `classification.json` is a pick run; one with
 `record.json` a case run (with `verdict.json`; without it the run counts as one that couldn't be made); nothing
-below a run folder is read. Case runs are grouped by `-group` (`case`, the default; `harness`, `model`, `wording`, or
+below a run folder is read, and a run that crashed or whose upload didn't finish isn't one ([storage](../extend/storage.md)). Case runs are grouped by `-group` (`case`, the default; `harness`, `model`, `wording`, or
 any case label as `key=value`, labels read from the suite) and harness.
 
 A fix's folder (holding `fix.json`) given alone prints fix's report, as `fix` printed it (`-json`: `fix.json` as it

@@ -12,12 +12,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -194,27 +196,29 @@ func saveReclassified(old, nr pickRun) error {
 	return writeRecord()
 }
 
-// readPickRuns reads every classification.json under dir, in path order, and what each agent
-// run's record shows of the web, by its Dir.
+// readPickRuns reads the classification.json of every committed pick run under dir (store.Local's
+// RunFiles: never one inside a run's folder, such as a saved study in the agent's snapshot), in
+// path order, and what each agent run's record shows of the web, by its Dir. Both files are read
+// as the local store reads them: regular files only, never through a symlink nor blocking on a
+// FIFO.
 func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
-	var paths []string
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() && d.Name() == "classification.json" {
-			paths = append(paths, p)
-		}
-		return nil
-	})
+	ctx := context.Background()
+	files, err := store.Local{}.RunFiles(ctx, dir)
 	if err != nil {
 		return nil, nil, err
+	}
+	var paths []string
+	for _, f := range files {
+		if path.Base(f) == "classification.json" {
+			paths = append(paths, filepath.FromSlash(f))
+		}
 	}
 	sort.Strings(paths)
 	var out []pickRun
 	webs := map[string]*pickWeb{}
 	for _, p := range paths {
-		b, err := os.ReadFile(p)
+		runDir := filepath.Dir(p)
+		b, err := (store.Local{}).ReadFile(ctx, runDir, "classification.json")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -225,8 +229,8 @@ func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 		if err := json.Unmarshal(b, &r); err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", p, err)
 		}
-		r.Dir = filepath.Dir(p)
-		if w := backfillFromRecord(&r, func() ([]byte, error) { return os.ReadFile(filepath.Join(r.Dir, "record.json")) }, true); w != nil {
+		r.Dir = runDir
+		if w := backfillFromRecord(&r, func() ([]byte, error) { return (store.Local{}).ReadFile(ctx, runDir, "record.json") }, true); w != nil {
 			webs[r.Dir] = w
 		}
 		out = append(out, r)

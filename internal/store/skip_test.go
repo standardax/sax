@@ -35,6 +35,13 @@ func TestSkipped(t *testing.T) {
 		"start/notes.incomplete":                         false,
 		"proxy/out/.requests.jsonl.123.tmp":              true,
 		".sax-upload":                                    true,
+		"snap/work/sub/.git":                             false, // a submodule's pointer file
+		"snap/work/foo.git":                              false,
+		".git":                                           false,
+		"snap/work/.git/":                                false, // the folder form PutRun's walk asks
+		"snap/work/.git/objects/":                        true,
+		"snap/work/a.git/objects/":                       true,
+		"snap/work/objects/x.git":                        false,
 	} {
 		if got := Skipped(rel); got != want {
 			t.Errorf("Skipped(%q) = %v, want %v", rel, got, want)

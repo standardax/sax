@@ -146,9 +146,8 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 		}
 		has := map[string]map[string]bool{} // folder → the run files it holds
 		for _, f := range files {
-			dir, name := path.Split(f)
+			dir, name := path.Dir(f), path.Base(f) // "." for a run at the folder given
 			if name == "classification.json" || name == "record.json" {
-				dir = strings.TrimSuffix(dir, "/")
 				if has[dir] == nil {
 					has[dir] = map[string]bool{}
 				}

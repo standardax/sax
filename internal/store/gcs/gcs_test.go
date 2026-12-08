@@ -337,3 +337,152 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 		}
 	}
 }
+
+// An upload that fails at any point leaves no run for readers, nothing below its folder included
+// (an agent's record.json and proxy CA in its snapshot), and a run FetchRun refuses: until the
+// claim is deleted, the folder is part of a run. A run beside it still lists, and a finished
+// upload does.
+func TestGCSFailedUploadListsNoRun(t *testing.T) {
+	tree := map[string]string{
+		"record.json": "{}", "classification.json": "{}", "verdict.json": "{}", "proxy/out/ca.pem": "ca",
+		"snap/work/record.json": "{}", "snap/work/proxy/out/ca.pem": "ca", "snap/work/a": "a",
+	}
+	for _, c := range []struct{ name, method, object string }{
+		{"the claim", "POST", store.ClaimFile},
+		{"a snapshot file", "POST", "snap/work/a"},
+		{"record.json", "POST", "record.json"},
+		{"classification.json", "POST", "classification.json"},
+		{"the claim's delete", "DELETE", store.ClaimFile},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, g := standIn(t)
+			ctx := context.Background()
+			ok := t.TempDir()
+			writeTree(t, ok, map[string]string{"record.json": "{}"})
+			if err := st.PutRun(ctx, "runs/ok", ok, nil); err != nil {
+				t.Fatal(err)
+			}
+			local := t.TempDir()
+			writeTree(t, local, tree)
+			g.SetFault(func(r *http.Request) gcptest.Fault {
+				name := r.URL.Query().Get("name")
+				if r.Method == "DELETE" {
+					name = r.URL.Path
+				}
+				if r.Method == c.method && strings.HasSuffix(name, "runs/r/"+c.object) {
+					return gcptest.Fault{Status: 403}
+				}
+				return gcptest.Fault{}
+			})
+			err := st.PutRun(ctx, "runs/r", local, nil)
+			if err == nil {
+				t.Fatal("the upload succeeded")
+			}
+			if c.method == "DELETE" && !strings.Contains(err.Error(), "gs://bkt/sax-dev-tests/runs/r/"+store.ClaimFile) {
+				t.Errorf("a failed commit doesn't name the claim to delete: %v", err)
+			}
+			got, err := st.RunFiles(ctx, "runs")
+			if err != nil || strings.Join(got, ",") != "runs/ok/record.json" {
+				t.Errorf("listed %v %v, want the finished run alone", got, err)
+			}
+			fetched := filepath.Join(t.TempDir(), "f")
+			if err := st.FetchRun(ctx, "runs/r", fetched); err == nil {
+				t.Error("FetchRun fetched a run not wholly stored")
+			} else if c.object != store.ClaimFile || c.method == "DELETE" {
+				if errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "isn't wholly stored") {
+					t.Errorf("FetchRun: %v", err)
+				}
+				if _, serr := os.Stat(fetched); serr == nil {
+					t.Error("a refused fetch made its folder")
+				}
+			}
+			// Once the folder's claim is gone (the upload was finished by hand), the run lists.
+			g.SetFault(nil)
+			if c.method == "DELETE" {
+				if err := st.Bucket.Delete(ctx, "sax-dev-tests/runs/r/"+store.ClaimFile, nil); err != nil {
+					t.Fatal(err)
+				}
+				got, _ := st.RunFiles(ctx, "runs")
+				if strings.Join(got, ",") != "runs/ok/record.json,runs/r/classification.json,runs/r/record.json" {
+					t.Errorf("after the claim's removal: %v", got)
+				}
+			}
+		})
+	}
+}
+
+// The claim's delete that landed with its answer lost (its retry finds nothing) commits the run.
+func TestGCSPutRunCommitLandedDelete(t *testing.T) {
+	st, g := standIn(t)
+	ctx := context.Background()
+	local := t.TempDir()
+	writeTree(t, local, map[string]string{"record.json": "{}"})
+	var n atomic.Int32
+	g.SetFault(func(r *http.Request) gcptest.Fault {
+		if r.Method == "DELETE" && strings.HasSuffix(r.URL.Path, "/"+store.ClaimFile) && n.Add(1) == 1 {
+			return gcptest.Fault{Status: 503, Landed: true}
+		}
+		return gcptest.Fault{}
+	})
+	if err := st.PutRun(ctx, "runs/r", local, nil); err != nil {
+		t.Fatalf("a commit whose answer was lost: %v", err)
+	}
+	if got, _ := st.RunFiles(ctx, "runs"); strings.Join(got, ",") != "runs/r/record.json" {
+		t.Errorf("listed %v", got)
+	}
+}
+
+// A claim or proxy CA the agent wrote in its workspace neither hides its run nor blocks a fetch:
+// nothing inside a run's folder counts.
+func TestGCSAgentFilesInsideARun(t *testing.T) {
+	st, _ := standIn(t)
+	ctx := context.Background()
+	local := t.TempDir()
+	writeTree(t, local, map[string]string{"record.json": "{}", "snap/work/" + store.ClaimFile: "x", "snap/work/sub/proxy/out/ca.pem": "x", "snap/work/sub/record.json": "{}"})
+	if err := st.PutRun(ctx, "runs/r", local, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.RunFiles(ctx, "runs"); err != nil || strings.Join(got, ",") != "runs/r/record.json" {
+		t.Errorf("listed %v %v", got, err)
+	}
+	if err := st.FetchRun(ctx, "runs/r", filepath.Join(t.TempDir(), "f")); err != nil {
+		t.Errorf("FetchRun: %v", err)
+	}
+}
+
+// A listing's own prefix can't be taken for a run's folder by what's under it: a ca.pem right
+// under a prefix ending in proxy/out names no run above the prefix.
+func TestGCSRunFilesPrefixLikeARunsFolder(t *testing.T) {
+	st, g := standIn(t)
+	ctx := context.Background()
+	g.SetObject("bkt", "sax-dev-tests/x/proxy/out/ca.pem", []byte("ca"))
+	g.SetObject("bkt", "sax-dev-tests/x/proxy/out/r1/record.json", []byte("{}"))
+	g.SetObject("bkt", "sax-dev-tests/y/proxy/ca.pem", []byte("ca"))
+	g.SetObject("bkt", "sax-dev-tests/y/proxy/r2/record.json", []byte("{}"))
+	for prefix, want := range map[string]string{"x/proxy/out": "x/proxy/out/r1/record.json", "y/proxy": "y/proxy/r2/record.json", "x/proxy": "x/proxy/out/r1/record.json"} {
+		if got, err := st.RunFiles(ctx, prefix); err != nil || strings.Join(got, ",") != want {
+			t.Errorf("RunFiles(%q) = %v %v, want %s", prefix, got, err, want)
+		}
+	}
+}
+
+// A file named .git (a submodule's pointer) or ending in .git is uploaded like any other, never a
+// crash: only folders are git folders.
+func TestGCSPutRunGitFileLeaf(t *testing.T) {
+	st, g := standIn(t)
+	ctx := context.Background()
+	local := t.TempDir()
+	writeTree(t, local, map[string]string{"record.json": "{}", "snap/work/sub/.git": "gitdir: ../.git/modules/sub\n", "snap/work/foo.git": "x", "snap/work/.git/objects/ab/cd": "z"})
+	if err := st.PutRun(ctx, "runs/r", local, nil); err != nil {
+		t.Fatal(err)
+	}
+	names := strings.Join(g.Names("bkt"), ",")
+	for _, want := range []string{"runs/r/snap/work/sub/.git", "runs/r/snap/work/foo.git"} {
+		if !strings.Contains(names, want) {
+			t.Errorf("%s not uploaded: %s", want, names)
+		}
+	}
+	if strings.Contains(names, "objects") {
+		t.Errorf("a git object store was uploaded: %s", names)
+	}
+}
