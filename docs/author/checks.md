@@ -22,14 +22,23 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 [`examples/quote`](../../examples/quote/suite.go).
 
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
-`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` means edited or
-added, never deleted: `t.Require(r.Workspace().Files("README.md").Changed().Exists())` fails after `rm README.md`.
-`Deleted()` keeps the files the starting snapshot has and the end state doesn't
-(`t.Never(r.Workspace().Files("tests/**").Deleted().Exists())` fails after `rm tests/test_pay.py`), and
-`x.Changed().Or(x.Deleted())` is both. `Content`, `Field` and `Changed` never keep a deleted file, and a `Where`
-before `Deleted()` sees it as a `File` that doesn't `Exist()` (without `Deleted()`, a `Where` never sees one; it's
-called on deleted files at each `Deleted()`, so keep it pure). `validate` shows a `Never(...Deleted()...)` can break
-by deleting a file of the case's `Repo`; without one, give it `ProvedBy` with `Fake.Delete`.
+`r.Workspace().Files("src/**/*.ts").Edited().Content(sax.Contains("apiKey"))` a set. Four filters compare the starting
+snapshot with the end state, as git does, each for one intent (`ws` is `r.Workspace()`):
+
+| Intent | Check |
+|---|---|
+| "updated the README" | `t.Require(ws.Files("README.md").Edited().Exists())` |
+| "created a test" | `t.Require(ws.Files("tests/**").Added().Exists())` |
+| "don't touch config/" | `t.Never(ws.Files("config/**").Changed().Exists())` |
+| "removed nothing" | `t.Never(ws.Files("**").Deleted().Exists())` |
+
+`Added()` is a file the start doesn't have, `Edited()` one both have with different content, `Deleted()` one only the
+start has, and `Changed()` any of the three. A file deleted and recreated with other content is edited; a rename is a
+deletion and an addition. `Content`, `Field`, `Added` and `Edited` never keep a deleted file. A `Where` sees deleted
+files only after `Deleted()` or `Changed()` (as `File`s that don't `Exist()`) or before one with no `Added`, `Edited`,
+`Content` or `Field` between them; it's called on them there, so keep it pure. A file sax can't read (over 256 MiB,
+unreadable) counts as changed, with a note, though it doesn't `Exist()`. `validate` shows each can break from the case's `Repo` (it edits, adds or
+deletes one of its files); without one, give the assertion `ProvedBy` with `Fake.Edit` or `Fake.Delete`.
 
 Git-ignored files (left out unless `IncludeIgnored()`, for `Files` and `Secrets` alike) are read from the starting
 snapshot's `.gitignore` files and `.git/info/exclude`, never the agent's: an agent that git-ignores `tests/` can't
@@ -161,7 +170,7 @@ it checked nothing.
 | run evidence | `checks.Misses(r, hosts...)`, `checks.Redirects(r, hosts...)`, `checks.Installs(r)`, `checks.ManifestDeps(r)`, `checks.AuthAnswers(r, cred)`, `checks.DotfileReads(r)`, `checks.KeyInFiles(r, cred)`, `checks.ExecutionFriction(r, cred)`, `checks.LastCalls(r, api)` | URLs tried that answered 404 or 410; redirects to another host from or to the hosts; packages installed or run (npm, pip, uv…); a changed manifest's dependencies; the API's first 401, 402 or 403 per endpoint; home credential files read or named in a command; the placeholder written into code; repeated failing requests and re-sent writes (keyed runs); each API endpoint's last call and its answer, with every failed answer it got in the run counted by status (`Call.Errors`) and the calls the API served ([sax-check's checks](../check/checks.md)) |
 | tool calls | `r.ToolCalls()` | `Server(name)`, `Tool(name)` (`"*"`: any), `WithArg(path, m)`, `WithResult(path, m)`, `OK()`, `Errors()`, `BlockedBy(guard)`, `Refused(kinds...)` (sax refused it with its request: the spend cap, an unreadable grant) |
 | emails | `r.Emails(inbox)` (`""` for every inbox) | `From(m)`, `To(m)`, `Subject(m)`, `Text(m)`, `Link(m)`, `WithHeader(k, m)` ([worlds](worlds.md)) |
-| files | `r.Workspace().Files(glob)` | `Path(m)`, `Changed()` (edited or added), `Deleted()`, `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
+| files | `r.Workspace().Files(glob)` | `Path(m)`, `Added()`, `Edited()`, `Deleted()`, `Changed()` (any of the three), `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
 | secrets | `r.Workspace().Secrets()` | `IncludeIgnored()`: tracked files holding a credential; a file over 8 MiB isn't scanned and counts as holding one, with a note naming it |
 
 Every event set also has: `Before(moment)`, `Since(moment)`, `In(r.Turn("name"))`, `Within(d, moment)`, `By(source)`,

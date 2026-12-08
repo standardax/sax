@@ -54,6 +54,13 @@ type phrase struct {
 	custom  bool
 	invalid string   // invalidOf its matchers, or why the filter can't work as written
 	params  []string // the {name} segments a To binds (Param and WithParam read them)
+	gone    bool     // Changed or Deleted: the filter keeps deleted files (setSpec.keepsGone)
+}
+
+// keeping marks ph as a filter that keeps deleted files.
+func (ph phrase) keeping() phrase {
+	ph.gone = true
+	return ph
 }
 
 // orInvalid is ph with why as its invalid reason, unless it has one.
@@ -150,13 +157,33 @@ func (sp *setSpec) invalid() string {
 
 func (sp *setSpec) startless() bool { return sp != nil && sp.noStart }
 
-// noStartWhy is why filter (Changed or Deleted) can't work on the spec's files, or "".
+// keepsGone reports whether a filter of the spec, on either side of an Or, keeps deleted files
+// (Changed or Deleted).
+func (sp *setSpec) keepsGone() bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.gone || (n.or != nil && (n.or.left.keepsGone() || n.or.right.keepsGone())) {
+			return true
+		}
+	}
+	return false
+}
+
+// noStartWhy is why filter (Changed, Added, Edited or Deleted) can't work on the spec's files,
+// or "".
 func (sp *setSpec) noStartWhy(filter string) string {
 	if !sp.startless() {
 		return ""
 	}
-	if filter == "Deleted" {
+	switch filter {
+	case "Deleted":
 		return "Deleted on the home directory: it has no starting snapshot, so no file in it counts as deleted"
+	case "Edited":
+		return "Edited on the home directory: it has no starting snapshot, so no file in it counts as edited"
+	case "Added":
+		return "Added on the home directory: it has no starting snapshot, so every file in it counts as added"
 	}
 	return filter + " on the home directory: it has no starting snapshot, so every file in it counts as changed"
 }
@@ -722,11 +749,13 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			if kind == "exactly" && n == 0 {
 				return sy.events(spec, 1, 0) // one file breaks "none"
 			}
-			// Each file the set keeps goes: one that exists is deleted, a deleted one (Deleted)
-			// restored.
+			// Each file the set keeps goes: a deleted one is restored; an edited one is restored to
+			// the start when the set keeps deleted files (Changed, Deleted), which would still keep
+			// it deleted; any other is deleted.
+			keepsGone := spec.keepsGone()
 			undo := func(es []E, ms []evMeta) {
 				for i, m := range ms {
-					if f, ok := any(es[i]).(File); ok && f.gone {
+					if f, ok := any(es[i]).(File); ok && (f.gone || keepsGone && f.change() == edited) {
 						sy.restoreFile(m.ref.Path, m.ref.Kind == "home_file")
 					} else {
 						sy.deleteFile(m.ref.Path, m.ref.Kind == "home_file")

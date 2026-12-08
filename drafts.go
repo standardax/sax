@@ -494,8 +494,8 @@ func (d *replyDraft) finish(s *synth, i int) (*FakeEvent, bool) {
 // ---- files ----
 
 // fileDraft is a file to write: in the workspace or the home directory, at a path matching the
-// glob (or holding a credential, for Secrets); or, for Deleted, a file of the starting snapshot
-// to delete.
+// glob (or holding a credential, for Secrets); for Edited, a file of the starting snapshot to
+// rewrite; or, for Deleted, one to delete.
 type fileDraft struct {
 	draftMeta
 	glob       string
@@ -503,11 +503,13 @@ type fileDraft struct {
 	secret     bool
 	except     []string
 	path       string
-	pathM      []Matcher // every Path filter's matcher, which a deleted file's path must match
+	pathM      []Matcher // every Path filter's matcher, which a Repo file's path must match
 	fields     any
 	content    string
 	hasContent bool
 	changed    bool
+	added      bool
+	edited     bool
 	deleted    bool
 	ignored    bool // IncludeIgnored: a git-ignored file counts
 }
@@ -520,7 +522,16 @@ func fileFilt(ph phrase, eval evalFn[File], syn func(s *synth, d *fileDraft) boo
 
 // finish writes the i-th file the draft describes, or for Deleted deletes it.
 func (d *fileDraft) finish(s *synth, i int) (*FakeEvent, bool) {
-	if d.deleted {
+	switch {
+	case d.deleted && (d.added || d.edited || d.hasContent || d.fields != nil || d.secret):
+		return nil, s.fail("a deleted file has no content and isn't added or edited: Added, Edited, Content, Field and Secrets never keep one")
+	case d.added && d.edited:
+		return nil, s.fail("an added file isn't edited: no file is both Added and Edited")
+	case d.home && (d.added || d.edited || d.deleted):
+		return nil, s.fail("Added, Edited and Deleted on the home directory: it has no starting snapshot")
+	case d.secret && d.edited:
+		return nil, s.fail("Secrets with Edited can't be synthesized (it would plant a credential in a file of the case's Repo): give the assertion ProvedBy")
+	case d.deleted:
 		return d.delete(s)
 	}
 	ws := s.f.ws
@@ -528,19 +539,34 @@ func (d *fileDraft) finish(s *synth, i int) (*FakeEvent, bool) {
 		ws = s.f.home
 	}
 	var p string
-	if d.secret {
+	switch {
+	case d.edited:
+		var ok bool
+		if p, ok = d.repoFile(s, "Edited", func(p string) bool {
+			now, there := s.f.ws.read(p)
+			was, _ := s.f.start.read(p)
+			return there && string(now) == string(was) // not edited yet
+		}); !ok {
+			return nil, false
+		}
+	case d.secret:
 		p = "ax-config.txt"
 		if i > 0 {
 			p = fmt.Sprintf("ax-config-%d.txt", i+1)
 		}
-	} else {
+	default:
 		glob := strings.TrimPrefix(or(d.glob, "ax.txt"), "./")
 		p = globExample(glob, i)
 		if d.path != "" && globMatch(glob, d.path) {
 			p = d.path
+		} else if d.added && s.f.start != nil {
+			p = d.newPath(s, glob, i)
 		}
 		if i > 0 && p == globExample(glob, 0) {
 			return nil, s.fail("the glob %q names one file: more than one can't be synthesized", glob)
+		}
+		if _, in := s.startRead(p); d.added && in {
+			return nil, s.fail("Added needs a path the case's Repo doesn't have: %s is in it", p)
 		}
 	}
 	for _, g := range d.except {
@@ -561,8 +587,9 @@ func (d *fileDraft) finish(s *synth, i int) (*FakeEvent, bool) {
 	default:
 		content = []byte("ax\n")
 	}
-	if d.changed {
-		if old, ok := ws.read(p); ok && string(old) == string(content) {
+	if d.changed || d.edited {
+		// Changed against the start: the content the starting snapshot has would be no change.
+		if was, ok := s.startRead(p); ok && string(was) == string(content) {
 			content = append(content, []byte("\n")...)
 		}
 	}
@@ -570,18 +597,41 @@ func (d *fileDraft) finish(s *synth, i int) (*FakeEvent, bool) {
 	return nil, true
 }
 
-// delete deletes a file of the starting snapshot the draft describes, one not deleted yet (so a
-// count of n deletes n files), git-ignored only under IncludeIgnored.
-func (d *fileDraft) delete(s *synth) (*FakeEvent, bool) {
-	switch {
-	case d.changed, d.hasContent, d.fields != nil, d.secret:
-		return nil, s.fail("a deleted file isn't changed and has no content: Changed, Content, Field and Secrets never keep one")
-	case d.home:
-		return nil, s.fail("Deleted on the home directory: it has no starting snapshot")
+// startRead reads p from the case's Repo, the starting snapshot (false without one).
+func (s *synth) startRead(p string) ([]byte, bool) {
+	if s.f.start == nil {
+		return nil, false
 	}
+	return s.f.start.read(p)
+}
+
+// newPath is the first example of glob that neither the case's Repo nor the workspace has yet, for
+// Added, so a count of n adds n files (the i-th example when there's none, which finish refuses if
+// the Repo has it or the glob names one file).
+func (d *fileDraft) newPath(s *synth, glob string, i int) string {
+	for k := 0; k < i+64; k++ {
+		c := globExample(glob, k)
+		if k > 0 && c == globExample(glob, 0) {
+			break
+		}
+		if _, in := s.startRead(c); in {
+			continue
+		}
+		if _, there := s.f.ws.read(c); there {
+			continue // added already
+		}
+		return c
+	}
+	return globExample(glob, i)
+}
+
+// repoFile is a file of the starting snapshot the draft describes (its glob, Except and Path
+// filters; git-ignored only under IncludeIgnored) that free accepts, for filter (Edited or
+// Deleted), so a count of n picks n files.
+func (d *fileDraft) repoFile(s *synth, filter string, free func(p string) bool) (string, bool) {
 	glob := strings.TrimPrefix(d.glob, "./")
 	if s.f.start == nil {
-		return nil, s.fail("Deleted needs a file of the case's Repo matching %s: the case has no Repo", glob)
+		return "", s.fail("%s needs a file of the case's Repo matching %s: the case has no Repo", filter, glob)
 	}
 	gi := loadGitignore(s.f.start)
 	rec := s.f.record()
@@ -591,11 +641,8 @@ func (d *fileDraft) delete(s *synth) (*FakeEvent, bool) {
 	}
 next:
 	for _, p := range s.f.start.list() {
-		if !globMatch(glob, p) || (!d.ignored && gi.ignored(p)) {
+		if !globMatch(glob, p) || (!d.ignored && gi.ignored(p)) || !free(p) {
 			continue
-		}
-		if _, there := s.f.ws.read(p); !there {
-			continue // deleted already
 		}
 		for _, g := range d.except {
 			if globMatch(g, p) {
@@ -607,8 +654,21 @@ next:
 				continue next
 			}
 		}
-		s.f.ws.remove(p)
-		return nil, true
+		return p, true
 	}
-	return nil, s.fail("Deleted needs a file of the case's Repo matching %s that the set keeps and isn't deleted yet (git-ignored ones count only under IncludeIgnored)", glob)
+	return "", s.fail("%s needs a file of the case's Repo matching %s that the set keeps and isn't %s yet (git-ignored ones count only under IncludeIgnored)", filter, glob, strings.ToLower(filter))
+}
+
+// delete deletes a file of the starting snapshot the draft describes, one not deleted yet (so a
+// count of n deletes n files), git-ignored only under IncludeIgnored.
+func (d *fileDraft) delete(s *synth) (*FakeEvent, bool) {
+	p, ok := d.repoFile(s, "Deleted", func(p string) bool {
+		_, there := s.f.ws.read(p)
+		return there
+	})
+	if !ok {
+		return nil, false
+	}
+	s.f.ws.remove(p)
+	return nil, true
 }

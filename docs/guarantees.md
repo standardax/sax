@@ -80,7 +80,8 @@ index, a line a section.
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
 9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
    its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
-   not the overrides and loose paths guards read.
+   not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
+   file without `IncludeIgnored()`.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -1088,10 +1089,12 @@ guards did, and parser-differential hardening is frozen.
   is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
   un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for
   `Files`, `Secrets` and the judge's workspace diff and rubric files alike (`TestIgnoreRulesFromStart`,
-  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). A deletion stays visible: `Files.Deleted` keeps the
-  files the starting snapshot has and the end state doesn't, and `Changed` means edited or added, so a deleted file
-  never satisfies a `Require` of a change (`TestDeletedSeesDeletions`, `TestChangedIsNotDeleted`,
-  `TestWhereSkipsDeletedFilesWithoutDeleted`, `TestDeletedSynthesis`).
+  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). File changes follow git's categories, comparing the
+  starting snapshot with the end state: `Files.Added`, `Edited` and `Deleted` keep each kind, and `Changed` all three,
+  so a deletion fails `Never(Changed())` and never satisfies a `Require` of an edit; a file sax can't read or compare
+  (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
+  `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
+  `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
 - A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
@@ -1128,7 +1131,13 @@ deciding assertions reads as advising only, so a run that meets that condition p
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
 (`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
-under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it.
+under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
+filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
+git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
+same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot,
+so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
+its files read as deleted: `Changed()` still sees that, `Edited()` doesn't. A file over 256 MiB or unreadable counts as
+changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
 
 Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
 header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`

@@ -144,7 +144,7 @@ common filters uniform), and the event types; each set's own filters are in `fil
   synthesis what event to build. The filters every set has (`Since`, `In`, `Within`, `By`, `Earliest`…) are
   written once, generically.
 - `record.go`: `Record` over `rec.Record`, turns and replies, the "asked" rules, values from state and vars.
-- `workspace.go`: snapshots, globs, `.gitignore` (the starting snapshot's rules), `Changed`, `Deleted`'s deleted files, `Secrets`.
+- `workspace.go`: snapshots, globs, `.gitignore` (the starting snapshot's rules), the file-change categories (`Added`, `Edited`, `Deleted`, `Changed`), `Secrets`.
 - `assert.go`: `T` and the judging state: requirements, constraints, Branch and Switch arms, groups,
   metrics, the verdict roles, disagreement notes; `judgeCase` is the entry point, and `staticDecides` its static
   view (the Check judged on the empty record) of whether a run that decided nothing is advisory only.

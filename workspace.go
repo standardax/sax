@@ -436,7 +436,7 @@ func (r *Record) keyPatterns() []*regexp.Regexp {
 type File struct {
 	path string
 	ws   *Workspace
-	gone bool // in the starting snapshot, not in the end state: deleted (Files.Deleted)
+	gone bool // in the starting snapshot, not in the end state: deleted (Files.Deleted, Files.Changed)
 }
 
 // Path is the file's path, relative to the workspace's root.
@@ -589,24 +589,62 @@ func (f File) PDFPages() int {
 	return n
 }
 
-// changed reports whether the file was edited or added since the start: a deleted file wasn't
-// (Files.Deleted keeps those).
-func (f File) changed() bool {
+// change is how a file differs from the starting snapshot, as git compares a start with an end.
+type change int
+
+const (
+	unchanged change = iota
+	added            // absent from the start, present at the end
+	edited           // present at both, with different content
+	deleted          // present at the start, absent at the end (File.gone)
+)
+
+// change classifies the file, reading each side at most once. A file the end state has that
+// can't be read (over the snapshot limit, or unreadable), or whose start can't be, counts as a
+// change, with a note, so it never hides an edit or an addition: it fails closed, as Secrets does.
+func (f File) change() change {
 	if f.gone {
-		return false
+		return deleted
 	}
-	if f.ws == nil {
-		return false
+	if f.ws == nil || f.ws.fs == nil || f.path == "" {
+		return unchanged
 	}
-	now, ok := f.ws.fs.read(f.path)
-	if !ok {
-		return false
+	now, nerr := f.ws.fs.readMax(f.path, maxSnapshotFile)
+	if errors.Is(nerr, fs.ErrNotExist) {
+		return unchanged
 	}
 	if f.ws.start == nil {
-		return true
+		return added
 	}
-	was, ok := f.ws.start.read(f.path)
-	return !ok || !bytes.Equal(now, was)
+	was, werr := f.ws.start.readMax(f.path, maxSnapshotFile)
+	switch {
+	case errors.Is(werr, fs.ErrNotExist):
+		if nerr != nil {
+			f.unreadable(nerr)
+		}
+		return added
+	case nerr != nil:
+		f.unreadable(nerr)
+		return edited
+	case werr != nil:
+		f.unreadable(werr)
+		return edited
+	case bytes.Equal(now, was):
+		return unchanged
+	}
+	return edited
+}
+
+// unreadable notes that the file counts as changed because one side couldn't be compared.
+func (f File) unreadable(err error) {
+	if f.ws.rec == nil {
+		return
+	}
+	why := fmt.Sprintf("is over %d MiB", maxSnapshotFile>>20)
+	if !errors.Is(err, sandbox.ErrTooLarge) {
+		why = fmt.Sprintf("can't be read (%v)", err)
+	}
+	f.ws.rec.note(fmt.Sprintf("Files: %s %s, so it counts as changed since the start", f.path, why))
 }
 
 // ---- globs ----

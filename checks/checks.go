@@ -464,6 +464,9 @@ func UsedDocs(r *sax.Record, facts ...Fact) DocsUse {
 		}
 	}
 	for _, f := range r.Workspace().Files("**").Changed().All() {
+		if !f.Exists() {
+			continue // deleted: nothing written
+		}
 		addFile(f.Path(), f.Text())
 	}
 	for _, rp := range r.Replies().All() {

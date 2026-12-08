@@ -968,21 +968,33 @@ type Files struct{ Set[File] }
     Files is a set of workspace files (not events: it has no turn filters).
     Git-ignored files are left out unless IncludeIgnored is used.
 
+func (x Files) Added() Files
+    Added keeps the files added since the starting state (after Prepare):
+    ones it doesn't have that the end state does. A file deleted and written
+    again is edited, or unchanged, never added.
+
 func (x Files) Changed() Files
-    Changed keeps the files edited or added since the starting state
-    (after Prepare), never a deleted one: Deleted keeps those, and
-    Changed().Or(Deleted()) is both.
+    Changed keeps the files changed in any way since the starting state (after
+    Prepare), as git compares a start with an end: added, edited or deleted
+    (Added, Edited and Deleted keep each). A deleted file has no content:
+    a Where after Changed sees it as a File that doesn't Exist. A file sax can't
+    read or compare (over 256 MiB, unreadable) counts as changed, with a note.
 
 func (x Files) Content(m Matcher) Files
     Content keeps the files that exist and whose content matches m (never a
     deleted file, whatever m).
 
 func (x Files) Deleted() Files
-    Deleted keeps the files the starting snapshot (after Prepare) has and the
-    end state doesn't, which only Deleted brings into a set: none of the end
-    state's files. A git-ignored one counts only under IncludeIgnored, as any
-    does. A deleted file has no content: Content and Field never keep one,
-    nor does Changed.
+    Deleted keeps the files the starting snapshot (after Prepare) has and
+    the end state doesn't: none of the end state's files. Only Deleted and
+    Changed bring deleted files into a set. A git-ignored one counts only under
+    IncludeIgnored, as any does. A deleted file has no content: Content, Field,
+    Added and Edited never keep one.
+
+func (x Files) Edited() Files
+    Edited keeps the files edited since the starting state (after Prepare):
+    ones both it and the end state have, with different content. A file deleted
+    and written again with other content is edited, as git sees it.
 
 func (x Files) Except(globs ...string) Files
     Except drops the files matching any of globs.
