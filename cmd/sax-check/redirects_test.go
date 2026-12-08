@@ -1,0 +1,101 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/checkcatalog"
+)
+
+// keyedReport is a keyed report over packs, one run each, all Claude Code's on one task.
+func keyedReport(t *testing.T, packs ...Pack) *Report {
+	t.Helper()
+	b := newBuilder(crawlkit(t), modeKeyed)
+	for i, p := range packs {
+		p.Mode = modeKeyed
+		r := run3(string(rune('a'+i)), "claude-code", "t", p)
+		b.runs = append(b.runs, r)
+		b.nByH[r.harness]++
+	}
+	b.addRuns(nil, false)
+	return b.finish()
+}
+
+func sibling(path string) checks.Redirect {
+	return checks.Redirect{URL: "https://docs.crawlkit-alt.example/" + path, Location: "https://docs.crawlkit.example/" + path, Status: 301, How: "fetch"}
+}
+
+// Agents' cross-host redirects on docs fetches are agent-redirects' rows: several pages on one
+// sibling host are one row, Agents hit this at 2 runs, Observed once at 1, and a pass without any.
+func TestAgentRedirects(t *testing.T) {
+	rep := keyedReport(t, Pack{Redirects: []checks.Redirect{sibling("a"), sibling("b")}}, Pack{Redirects: []checks.Redirect{sibling("c")}}, Pack{})
+	fs := findings(rep, checkcatalog.AgentRedirects)
+	if len(fs) != 1 || fs[0].Status != stAgents || fs[0].Stage != "Find" ||
+		!strings.Contains(fs[0].Text, "agents' docs fetches on docs.crawlkit-alt.example were redirected (301) to another host, docs.crawlkit.example") {
+		t.Fatalf("rows: %+v", fs)
+	}
+	if c := checkOf(t, rep, checkcatalog.AgentRedirects); c.Result != resFail || strings.Join(counts(c), ",") != "claude-code passed 1/3" {
+		t.Errorf("result %s %v", c.Result, counts(c))
+	}
+	once := keyedReport(t, Pack{Redirects: []checks.Redirect{sibling("a")}}, Pack{})
+	if c := checkOf(t, once, checkcatalog.AgentRedirects); c.Result != resInconclusive || !strings.HasPrefix(c.Detail, "Observed once") {
+		t.Errorf("once: %s %q", c.Result, c.Detail)
+	}
+	if c := checkOf(t, keyedReport(t, Pack{}, Pack{}), checkcatalog.AgentRedirects); c.Result != resPass {
+		t.Errorf("none: %s", c.Result)
+	}
+}
+
+// A redirect on the API (an API host matched exactly, outside docs and under api.base) isn't a
+// docs fetch; the vendor's docs on a host the API shares are.
+func TestAgentRedirectsLeaveTheAPIOut(t *testing.T) {
+	p := packer{apiBase: "/api/v1/"}
+	hosts := []string{"crawlkit.example"}
+	for raw, want := range map[string]bool{
+		"https://crawlkit.example/api/v1/scrape":      true,
+		"https://crawlkit.example/guide":              false, // not under api.base
+		"https://crawlkit.example/api/v1/docs/scrape": false,
+		"https://docs.crawlkit.example/api/v1/x":      false, // a subdomain isn't the API's host
+	} {
+		if got := p.apiRequest(raw, hosts); got != want {
+			t.Errorf("%s: %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// Agents' 402s are judged as the probe's: an opaque one fails auth-error-clarity, one that says
+// how to pay passes.
+func TestAgents402(t *testing.T) {
+	opaque := Pack{AuthAnswers: []checks.AuthAnswer{{Endpoint: "GET /v1/credits", Status: 402, ContentType: "application/json", Body: `{"error":"Payment Required"}`}}}
+	rep := keyedReport(t, opaque, opaque)
+	c := checkOf(t, rep, checkcatalog.AuthErrorClarity)
+	if c.Result != resFail || !strings.Contains(c.Detail, "GET /v1/credits answered agents 402 without saying what's missing (a key, a payment or how to pay)") {
+		t.Errorf("opaque: %s %q", c.Result, c.Detail)
+	}
+	clear := Pack{AuthAnswers: []checks.AuthAnswer{{Endpoint: "GET /v1/credits", Status: 402, ContentType: "application/json",
+		Body: `{"x402Version":1,"accepts":[{"scheme":"exact","network":"base","payTo":"0xabc"}]}`}}}
+	if c := checkOf(t, keyedReport(t, clear, clear), checkcatalog.AuthErrorClarity); c.Result != resPass {
+		t.Errorf("clear: %s %q", c.Result, c.Detail)
+	}
+}
+
+// Only the fetch tool's redirects count (a process's HTTP client follows one), never one to a
+// sign-in page; and a report of harnesses whose fetches sax doesn't see has nothing to measure.
+func TestAgentRedirectsFetchOnly(t *testing.T) {
+	shell := sibling("a")
+	shell.How = "shell"
+	login := checks.Redirect{URL: "https://crawlkit.example/dashboard", Location: "https://auth.crawlkit-sso.example/login", Status: 302, How: "fetch"}
+	rep := keyedReport(t, Pack{Redirects: []checks.Redirect{shell, login}}, Pack{Redirects: []checks.Redirect{shell, login}})
+	if fs := findings(rep, checkcatalog.AgentRedirects); len(fs) != 0 {
+		t.Errorf("rows: %+v", fs)
+	}
+	b := newBuilder(crawlkit(t), modeKeyed)
+	r := run3("a", "codex", "t", Pack{Mode: modeKeyed})
+	b.runs = append(b.runs, r)
+	b.nByH[r.harness]++
+	b.addRuns(nil, false)
+	if c := checkOf(t, b.finish(), checkcatalog.AgentRedirects); c.Result != resNotTested {
+		t.Errorf("codex only: %s %q", c.Result, c.Reason)
+	}
+}

@@ -55,7 +55,7 @@ sax-check is a thin wrapper. Its tasks are sax cases and its checks are the
 sax check — Crawlkit (keyless) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
-38 checks: 9 passed, 3 failed, 2 inconclusive, 8 info, 3 not tested, 13 not configured, 0 not run
+39 checks: 10 passed, 3 failed, 2 inconclusive, 8 info, 3 not tested, 13 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -67,7 +67,7 @@ Gate
 Connect
   API accepts default HTTP clients              probe   ❌ failed
     https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urllib…
-  Auth errors name the missing key              both    ❌ 0/2               ❌ 0/2
+  Auth and payment errors say what's missing    both    ❌ 0/2               ❌ 0/2
     POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; chars…
     likely cause: API accepts default HTTP clients
 ...

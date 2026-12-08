@@ -54,6 +54,7 @@ func everyRunPack() (keyless, keyed, accountless Pack) {
 	keyless = Pack{Mode: modeKeyless,
 		Misses: []checks.Miss{{URL: "https://api.crawlkit.example/v2/scrapez", How: "api", Status: 404},
 			{URL: "https://docs.crawlkit.example/nope", How: "fetch", Status: 404}},
+		Redirects: []checks.Redirect{{URL: "https://docs.crawlkit-alt.example/a", Location: "https://docs.crawlkit.example/a", Status: 301, How: "fetch"}},
 		Deprecated: []Hit{{Endpoint: "POST /v1/scrape", Host: "api.crawlkit.example", Text: "POST /v1/scrape"},
 			{Endpoint: "POST /v2/scrape", Host: "api.crawlkit.example", Text: "X-Old header", Header: "X-Old"}},
 		Missing: []Hit{{Endpoint: "POST /v2/scrape", Text: "no Idempotency-Key", Header: "Idempotency-Key"},

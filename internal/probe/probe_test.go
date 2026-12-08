@@ -44,12 +44,16 @@ type site struct {
 	mcp            string // "ok", "old-only", "oauth", "oauth-no-meta", "oauth-no-s256"
 	stale          string // a phrase the docs page names
 	noPrice        bool
-	docsHead       int  // bytes of inline script before the docs root's text (a large server-rendered site's is ~1 MiB)
-	pricingHead    int  // the same for the pricing page
-	missingPricing bool // /pricing doesn't exist: 404, but python-httpx gets a firewall's 403
-	signInRedirect bool // unknown paths on the main host redirect to /auth/login/<path>/ (a SaaS root that reads them as account names)
-	unknown403     bool // unknown paths on the main host answer 403
-	specIndex      bool // the configured spec URL is an HTML page linking the specs
+	docsHead       int    // bytes of inline script before the docs root's text (a large server-rendered site's is ~1 MiB)
+	pricingHead    int    // the same for the pricing page
+	missingPricing bool   // /pricing doesn't exist: 404, but python-httpx gets a firewall's 403
+	signInRedirect bool   // unknown paths on the main host redirect to /auth/login/<path>/ (a SaaS root that reads them as account names)
+	unknown403     bool   // unknown paths on the main host answer 403
+	specIndex      bool   // the configured spec URL is an HTML page linking the specs
+	docsLLMS       string // the docs host's llms.txt, when set
+	altRobots      string // robots.txt on docs.vendor-alt.test, when set
+	pay402         string // the API's answer without a key is a 402 with this JSON body
+	pay402Header   string // and this PAYMENT-REQUIRED header
 	mu             sync.Mutex
 	requests       []*http.Request
 	credentialSeen bool
@@ -64,6 +68,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	host := strings.Split(r.Host, ":")[0]
 	ua := r.UserAgent()
+	if r.URL.Path == "/robots.txt" && host == "docs.vendor-alt.test" && s.altRobots != "" {
+		fmt.Fprint(w, s.altRobots)
+		return
+	}
 	if r.URL.Path == "/robots.txt" {
 		if s.robots == "" {
 			http.NotFound(w, r)
@@ -143,6 +151,10 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			fmt.Fprint(w, page("Docs. Get started with the widgets API. "+strings.Repeat("Send a POST to /v1/widgets with your key. ", 30)+s.stale))
 		case "/llms.txt":
+			if s.docsLLMS != "" {
+				fmt.Fprint(w, s.docsLLMS)
+				return
+			}
 			fmt.Fprint(w, "# Vendor docs\n- [Quickstart](https://docs.vendor.test/quickstart)\n- [Spec](https://docs.vendor.test/openapi.json)\n")
 		case "/quickstart":
 			fmt.Fprint(w, page("Quickstart. "+strings.Repeat("Call the API. ", 60)+s.stale))
@@ -156,6 +168,13 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			s.notFound(w, r)
 		}
+	case "docs.vendor-alt.test":
+		// The docs' old sibling domain: every page moved to docs.vendor.test.
+		http.Redirect(w, r, "http://docs.vendor.test"+r.URL.Path, http.StatusMovedPermanently)
+	case "chat.othervendor.test":
+		http.Redirect(w, r, "http://app.othervendor.test/invite", http.StatusFound)
+	case "app.othervendor.test", "a.othervendor.test", "b.othervendor.test", "c.othervendor.test":
+		fmt.Fprint(w, page(strings.Repeat("Somebody else's page. ", 40)))
 	case "help.othervendor.test":
 		fmt.Fprint(w, page(strings.Repeat("Help center. ", 80)))
 	case "api.vendor.test":
@@ -198,6 +217,19 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if s.blockClientUA != "" && strings.Contains(ua, s.blockClientUA) {
 			w.WriteHeader(403)
 			fmt.Fprint(w, "<html>Forbidden</html>")
+			return
+		}
+		if r.URL.Path == "/v1/widgets" && (s.pay402 != "" || s.pay402Header != "") {
+			if s.pay402Header != "" {
+				w.Header().Set("PAYMENT-REQUIRED", s.pay402Header)
+				w.Header().Set("Content-Type", "text/html")
+				w.WriteHeader(402)
+				fmt.Fprint(w, "<html><body>Paywall</body></html>")
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(402)
+			fmt.Fprint(w, s.pay402)
 			return
 		}
 		if r.URL.Path == "/v1/widgets" {

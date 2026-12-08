@@ -89,6 +89,7 @@ const (
 	GuessedURLs     = "guessed-urls"
 	OpenAPIFindable = "openapi-findable"
 	Agent404s       = "agent-404s"
+	AgentRedirects  = "agent-redirects"
 
 	PricingText    = "pricing_text"
 	StalePages     = "stale-pages"
@@ -152,6 +153,7 @@ var All = []Check{
 	{GuessedURLs, "Paths agents guess answer", StageFind, probeOnly, Fact, ar("AR-READ-07")},
 	{OpenAPIFindable, "OpenAPI spec findable", StageFind, probeOnly, Fact, ar("AR-ACT-02")},
 	{Agent404s, "URLs agents tried exist", StageFind, agentsOnly, Finding, nil},
+	{AgentRedirects, "Agents' docs fetches stay on one host", StageFind, agentsOnly, Finding, nil},
 
 	{PricingText, "Pricing readable as text", StageChoose, probeOnly, Fact, ar("AR-READ-11")},
 	{StalePages, "Pages that name deprecated use", StageChoose, probeOnly, Fact, nil},
@@ -163,7 +165,7 @@ var All = []Check{
 	{NoAccountPathUsed, "Agents use the no-account path", StageSignUp, agentsOnly, Fact, nil},
 
 	{DefaultClientUA, "API accepts default HTTP clients", StageConnect, probeOnly, Hard, nil},
-	{AuthErrorClarity, "Auth errors name the missing key", StageConnect, []string{SourceProbe, SourceAgents}, Finding, nil},
+	{AuthErrorClarity, "Auth and payment errors say what's missing", StageConnect, []string{SourceProbe, SourceAgents}, Finding, nil},
 	{ErrorFormat, "API errors are JSON", StageConnect, probeOnly, Hard, nil},
 	{Honest404, "Unknown paths answer 404", StageConnect, probeOnly, Hard, ar("AR-READ-02")},
 	{MCPHandshake, "MCP server completes the current handshake", StageConnect, probeOnly, Hard, ar("AR-ACT-03", "AR-ACT-10")},

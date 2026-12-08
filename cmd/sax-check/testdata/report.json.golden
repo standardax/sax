@@ -371,6 +371,20 @@
       ]
     },
     {
+      "check": "agent-redirects",
+      "name": "Agents' docs fetches stay on one host",
+      "stage": "Find",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        }
+      ]
+    },
+    {
       "check": "pricing_text",
       "name": "Pricing readable as text",
       "stage": "Choose",
@@ -458,7 +472,7 @@
     },
     {
       "check": "auth-error-clarity",
-      "name": "Auth errors name the missing key",
+      "name": "Auth and payment errors say what's missing",
       "stage": "Connect",
       "source": "probe+agents",
       "result": "fail",

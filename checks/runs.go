@@ -452,25 +452,29 @@ func ExecutionFriction(r *sax.Record, c sax.Credential) Friction {
 	return f
 }
 
-// AuthAnswer is one 401 or 403 the vendor's API gave the agent, or one GraphQL auth failure
+// AuthAnswer is one 401, 402 or 403 the vendor's API gave the agent, or one GraphQL auth failure
 // (sax.GraphQLAuthError), whatever its status.
 type AuthAnswer struct {
 	Endpoint, ContentType, WWWAuthenticate string
-	Status                                 int
-	Body                                   string // up to 2 KB, cut at a character's boundary
+	// PaymentRequired is an x402 PAYMENT-REQUIRED header's value, up to 2 KB ("" without one).
+	PaymentRequired string `json:",omitempty"`
+	Status          int
+	Body            string // up to 2 KB, cut at a character's boundary
 	// GraphQLCode is a GraphQL auth failure's code (sax.GraphQLOp.ErrorCode: "UNAUTHENTICATED",
 	// "status 401", "message"…), "" for an answer that isn't one.
 	GraphQLCode string `json:",omitempty"`
 }
 
-// AuthAnswers is the first 401 or 403, or GraphQL auth failure, the API (c's scope and token
-// URL) gave each endpoint of the agent's requests (the harness's and World.Prepare's left out),
-// the proxy's own refusals aside.
+// AuthAnswers is the first 401, 402 or 403, or GraphQL auth failure, the API (c's scope and
+// token URL) gave each endpoint of the agent's requests (the harness's and World.Prepare's left
+// out), the proxy's own refusals aside (sax's spend cap's 402 among them). A 402 is a paid API's
+// answer for want of a key or a payment (x402).
 func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 	var out []AuthAnswer
 	seen := map[string]bool{}
 	for _, q := range credRequests(r, c) {
-		if stopped(q) || q.URL == nil || !authRefused(q) {
+		// A 402 counts only as the API sent it: never one sax answered for itself.
+		if stopped(q) || q.URL == nil || !authRefused(q) && (q.Status != 402 || q.Refused != "") {
 			continue
 		}
 		ep := q.Method + " " + idPath(q.URL.EscapedPath())
@@ -482,24 +486,31 @@ func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 		if gqlKind(q) == sax.GraphQLAuthError {
 			a.GraphQLCode = q.GraphQL.ErrorCode
 		}
-		if len(a.Body) > 2048 {
-			n := 2048
-			for n > 0 && !utf8.RuneStart(a.Body[n]) {
-				n--
-			}
-			a.Body = a.Body[:n]
-		}
+		a.Body = cut(a.Body, 2048)
 		for k, vs := range q.RespHeader {
 			switch strings.ToLower(k) {
 			case "content-type":
 				a.ContentType = strings.Join(vs, ", ")
 			case "www-authenticate":
 				a.WWWAuthenticate = strings.Join(vs, ", ")
+			case "payment-required":
+				a.PaymentRequired = cut(strings.Join(vs, ", "), 2048)
 			}
 		}
 		out = append(out, a)
 	}
 	return out
+}
+
+// cut is s up to n bytes, cut at a character's boundary.
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // homeSecretRE matches a path to a file in a home folder that commonly holds credentials.
