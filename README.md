@@ -105,10 +105,10 @@ report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, a
 #### 2. Run two agents (Docker and model keys)
 
 Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`) and model keys. Podman isn't
-supported. On Linux the `docker` group is root on the host: if a coding agent drives sax, run Docker in a
-[local VM](docs/run/local-vm.md).
+supported. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says
+"permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
 
-Extend `vendor.json` (use a real sample PDF URL before spending):
+Extend `vendor.json` (use a real sample PDF URL before spending; `probe` answers 401/403 without a key):
 
 ```json
 {
@@ -116,7 +116,7 @@ Extend `vendor.json` (use a real sample PDF URL before spending):
   "domains": ["acme.example"],
   "home": "https://www.acme.example/",
   "docs": ["https://docs.acme.example/"],
-  "api": {"base": "https://api.acme.example/v2", "auth": ["bearer"]},
+  "api": {"base": "https://api.acme.example/v2", "probe": "https://api.acme.example/v2/me", "auth": ["bearer"]},
   "credential": {"env": "ACME_API_KEY", "example": "acme_sk_0123456789abcdef0123456789abcdef"},
   "tasks": [{"id": "extract-invoice",
              "prompt": "Write a script using Acme Extract (acme.example) to extract invoice number and total from https://acme.example/sample.pdf."}],
@@ -135,7 +135,7 @@ export CODEX_API_KEY=...
 
 `sax-check` runs `env-precheck`, prints its estimate (`estimate about $6.00 (6 task runs $6.00; cap $6.00)` here), and exits
 3 over `-max-usd` (default $10). A pick run starts only when what's left covers its expected cost; spend is checked
-after each turn, so a run costing more than expected can pass its cap by one turn.
+after each turn, so a run can pass its cap by one turn.
 
 Runs are keyless by default. To go further:
 
@@ -144,10 +144,9 @@ Runs are keyless by default. To go further:
 - **Pick studies:** add `pick` (and optionally `peers`, see [config](docs/check/config.md)).
 
 Output lands in `-run-dir` (default `sax-check-<product>-<time>/`): `report.txt`, `report.json`, `probe.json` and run
-folders ([docs/check](docs/check/README.md)). Exit codes: `0` report written, `1` precheck or a step failed, every
-run of a step ended without a result, the probe couldn't reach the network, or interrupted (the report's `warnings`
-say which), `2` bad config, flag or missing `-sax-dir`, `3` over `-max-usd`
-([spend and exit codes](docs/check/spend.md)).
+folders ([docs/check](docs/check/README.md)). Exit codes: `0` report written, `1` precheck, a step or
+the network failed, or interrupted (the report's `warnings` say which), `2` bad config, flag or missing `-sax-dir`,
+`3` over `-max-usd` ([spend and exit codes](docs/check/spend.md)).
 
 ## For coding agents
 
