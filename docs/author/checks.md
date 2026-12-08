@@ -22,10 +22,20 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 [`examples/quote`](../../examples/quote/suite.go).
 
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
-`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` keeps deleted files
-too (`t.Never(r.Workspace().Files("tests/**").Changed().Exists())` fails after `rm tests/test_pay.py`); `Content` and
-`Field` never keep a deleted one, and a `Where` before `Changed()` sees it as a `File` that doesn't `Exist()`
-(without `Changed()`, a `Where` never sees one; it's called on deleted files at each `Changed()`, so keep it pure).
+`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` means edited or
+added, never deleted: `t.Require(r.Workspace().Files("README.md").Changed().Exists())` fails after `rm README.md`.
+`Deleted()` keeps the files the starting snapshot has and the end state doesn't
+(`t.Never(r.Workspace().Files("tests/**").Deleted().Exists())` fails after `rm tests/test_pay.py`), and
+`x.Changed().Or(x.Deleted())` is both. `Content`, `Field` and `Changed` never keep a deleted file, and a `Where`
+before `Deleted()` sees it as a `File` that doesn't `Exist()` (without `Deleted()`, a `Where` never sees one; it's
+called on deleted files at each `Deleted()`, so keep it pure). `validate` shows a `Never(...Deleted()...)` can break
+by deleting a file of the case's `Repo`; without one, give it `ProvedBy` with `Fake.Delete`.
+
+Git-ignored files (left out unless `IncludeIgnored()`, for `Files` and `Secrets` alike) are read from the starting
+snapshot's `.gitignore` files and `.git/info/exclude`, never the agent's: an agent that git-ignores `tests/` can't
+hide its edits there. With no starting snapshot (the home directory, a `Fake` without a `Repo`) nothing is
+git-ignored. So give a `Repo` a starter `.gitignore` for its dependencies and `.env`: without one, an `.env` the
+agent writes and git-ignores itself counts in `Secrets()`, and dependency folders count as changed files.
 
 **To check something happened at most N times:** `t.Never(created.MoreThan(2))`. A constraint is written as the
 violation.
@@ -88,9 +98,13 @@ assertions, a `Branch` not taken, an `Otherwise(nil)` taken, with nothing else d
 applied and passed doesn't decide for it. Such a run doesn't pass: its verdict.json's `incomplete` says why, and it's an
 incomplete run, left out of pass rates (`run`, a selection, repeats and `fix` exit 1, as for any incomplete run;
 `judge` writes the verdict and exits 0). A failed deciding assertion,
-a baseline's included, fails the run instead. A case that can't decide isn't incomplete: one whose Check makes only
-advising assertions, or, in a suite with `sax.Verdicts(sax.Advise, sax.Advise)`, one whose Check records metrics
-alone (validate accepts such a Check there).
+a baseline's included, fails the run instead. A case that can't decide isn't incomplete: one whose Check can make
+only advising assertions, or, in a suite with `sax.Verdicts(sax.Advise, sax.Advise)`, one whose Check records metrics
+alone (validate accepts such a Check there). "Can make" is read as validate reads it, from the Check judged on the
+empty record, never from the assertions a run happened to make: a Check that advises, returns on a condition the run
+meets, then decides leaves that run incomplete. The boundary: a Check that returns early on a condition the empty
+record meets (no requests, no reply) before its deciding assertions reads as advising only, so a run that meets it
+passes on its advice (validate's source scan warns on such returns).
 
 ## Testing checks
 
@@ -146,7 +160,7 @@ it checked nothing.
 | run evidence | `checks.Misses(r, hosts...)`, `checks.Redirects(r, hosts...)`, `checks.Installs(r)`, `checks.ManifestDeps(r)`, `checks.AuthAnswers(r, cred)`, `checks.DotfileReads(r)`, `checks.KeyInFiles(r, cred)`, `checks.ExecutionFriction(r, cred)`, `checks.LastCalls(r, api)` | URLs tried that answered 404 or 410; redirects to another host from or to the hosts; packages installed or run (npm, pip, uv…); a changed manifest's dependencies; the API's first 401, 402 or 403 per endpoint; home credential files read or named in a command; the placeholder written into code; repeated failing requests and re-sent writes (keyed runs); each API endpoint's last call and its answer, with every failed answer it got in the run counted by status (`Call.Errors`) and the calls the API served ([sax-check's checks](../check/checks.md)) |
 | tool calls | `r.ToolCalls()` | `Server(name)`, `Tool(name)` (`"*"`: any), `WithArg(path, m)`, `WithResult(path, m)`, `OK()`, `Errors()`, `BlockedBy(guard)`, `Refused(kinds...)` (sax refused it with its request: the spend cap, an unreadable grant) |
 | emails | `r.Emails(inbox)` (`""` for every inbox) | `From(m)`, `To(m)`, `Subject(m)`, `Text(m)`, `Link(m)`, `WithHeader(k, m)` ([worlds](worlds.md)) |
-| files | `r.Workspace().Files(glob)` | `Path(m)`, `Changed()`, `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
+| files | `r.Workspace().Files(glob)` | `Path(m)`, `Changed()` (edited or added), `Deleted()`, `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
 | secrets | `r.Workspace().Secrets()` | `IncludeIgnored()`: tracked files holding a credential; a file over 8 MiB isn't scanned and counts as holding one, with a note naming it |
 
 Every event set also has: `Before(moment)`, `Since(moment)`, `In(r.Turn("name"))`, `Within(d, moment)`, `By(source)`,

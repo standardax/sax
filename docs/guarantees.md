@@ -1062,6 +1062,18 @@ guards did, and parser-differential hardening is frozen.
 
 ## Judging
 
+- The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
+  is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`, never the end state's, for
+  `Files`, `Secrets` and the judge's workspace diff and rubric files alike (`TestIgnoreRulesFromStart`,
+  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). A deletion stays visible: `Files.Deleted` keeps the
+  files the starting snapshot has and the end state doesn't, and `Changed` means edited or added, so a deleted file
+  never satisfies a `Require` of a change (`TestDeletedSeesDeletions`, `TestChangedIsNotDeleted`,
+  `TestWhereSkipsDeletedFilesWithoutDeleted`, `TestDeletedSynthesis`).
+- A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
+  read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
+  run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
+  `TestNothingDecidedIsIncomplete`).
+
 - A GraphQL error sax reads in full never reads as success, and a REST request whose body isn't a GraphQL document is
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
   classified (`auth`, `error`, `partial`); an auth
@@ -1081,6 +1093,12 @@ record's cap, an `errors` that isn't an array, a batch operation the response ar
 error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
 whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
 (`TestClassifyGraphQLResponse` pins these).
+
+**Not covered:** a Check that returns early on a condition the empty record meets (no requests, no reply) before its
+deciding assertions reads as advising only, so a run that meets that condition passes on its advice
+(`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
+`.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
+(`TestSecrets` pins it).
 
 ## The static probe (sax-check)
 

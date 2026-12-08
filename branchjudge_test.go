@@ -1,6 +1,9 @@
 package sax
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // A judge used only in a Branch or When condition still needs the judge's key before a run: an
 // undecided condition skips its arm (or takes Otherwise), so it decides which requirements apply.
@@ -50,8 +53,9 @@ func TestConditionIsEvaluatedAsDeciding(t *testing.T) {
 		t.Switch(When(cond, nil))
 	}}
 	judgeCase(replyRecord(), c, nil)
-	if len(deciding) != 2 || !deciding[0] || !deciding[1] {
-		t.Fatalf("conditions evaluated with Deciding = %v, want [true true]", deciding)
+	// The static view (the Check judged on the empty record) evaluates them first, as deciding too.
+	if len(deciding) != 4 || slices.Contains(deciding, false) {
+		t.Fatalf("conditions evaluated with Deciding = %v, want [true true true true]", deciding)
 	}
 }
 

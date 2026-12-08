@@ -93,9 +93,9 @@ type setSpec struct {
 	noun  string
 	draft func() eventDraft // a new draft of the kind's event
 	nodes []node
-	// noStart, for files, says why Changed can't work: their directory has no starting snapshot
-	// (the home directory), so every file in it would count as changed.
-	noStart string
+	// noStart, for files, says their directory has no starting snapshot (the home directory), so
+	// Changed and Deleted can't work on them (noStartWhy).
+	noStart bool
 }
 
 func (sp *setSpec) add(n node) *setSpec {
@@ -114,6 +114,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 		out.kind, out.noun, out.draft = sp.kind, sp.noun, sp.draft
 	}
 	out.nodes = []node{{phrase: phrase{slot: slotOr}, or: &orNode{left: sp, right: o}}}
+	out.noStart = sp.startless() || o.startless()
 	return out
 }
 
@@ -147,11 +148,17 @@ func (sp *setSpec) invalid() string {
 	return ""
 }
 
-func (sp *setSpec) noStartWhy() string {
-	if sp == nil {
+func (sp *setSpec) startless() bool { return sp != nil && sp.noStart }
+
+// noStartWhy is why filter (Changed or Deleted) can't work on the spec's files, or "".
+func (sp *setSpec) noStartWhy(filter string) string {
+	if !sp.startless() {
 		return ""
 	}
-	return sp.noStart
+	if filter == "Deleted" {
+		return "Deleted on the home directory: it has no starting snapshot, so no file in it counts as deleted"
+	}
+	return filter + " on the home directory: it has no starting snapshot, so every file in it counts as changed"
 }
 
 // binds reports whether the spec has a To before now that binds the {name} segment name, on
@@ -715,12 +722,19 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			if kind == "exactly" && n == 0 {
 				return sy.events(spec, 1, 0) // one file breaks "none"
 			}
-			for _, m := range items.meta {
-				sy.deleteFile(m.ref.Path, m.ref.Kind == "home_file")
+			// Each file the set keeps goes: one that exists is deleted, a deleted one (Deleted)
+			// restored.
+			undo := func(es []E, ms []evMeta) {
+				for i, m := range ms {
+					if f, ok := any(es[i]).(File); ok && f.gone {
+						sy.restoreFile(m.ref.Path, m.ref.Kind == "home_file")
+					} else {
+						sy.deleteFile(m.ref.Path, m.ref.Kind == "home_file")
+					}
+				}
 			}
-			for _, m := range items.hmeta {
-				sy.deleteFile(m.ref.Path, m.ref.Kind == "home_file")
-			}
+			undo(items.items, items.meta)
+			undo(items.hidden, items.hmeta)
 			return true
 		}
 		switch kind {
@@ -805,8 +819,13 @@ func (s Set[E]) atFirst() Moment {
 }
 
 func (s Set[E]) includeIgnored() Set[E] {
-	// Synthesis writes files nothing ignores, so there's nothing to build.
-	n := node{phrase: phrase{text: "including git-ignored files"}, synth: func(*synth, eventDraft) bool { return true }}
+	// Synthesis writes files nothing ignores; a deleted one may be git-ignored (fileDraft.delete).
+	n := node{phrase: phrase{text: "including git-ignored files"}, synth: func(_ *synth, d eventDraft) bool {
+		if fd, ok := d.(*fileDraft); ok {
+			fd.ignored = true
+		}
+		return true
+	}}
 	out := Set[E]{spec: s.spec.add(n), rec: s.rec}
 	type pair struct {
 		e E
