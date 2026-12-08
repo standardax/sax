@@ -32,7 +32,7 @@ standard's scanner or import its results.
 | `AR-READ-11` | SHOULD | `pricing_text` | In part, observed: the prices (amounts in $, €, £, USD, EUR or GBP) the pricing page shows as text without JavaScript (a Fact). Plans, a free tier and limits aren't read apart. |
 | `AR-ACT-01` | SHOULD | `mcp-oauth-metadata`, `mcp-oauth-pkce` | In part: OAuth discovery for the MCP server (RFC 9728 protected-resource metadata, RFC 8414 or OpenID metadata with PKCE S256). Self-serve keys and the API's own OAuth aren't checked. |
 | `AR-ACT-02` | SHOULD | `openapi-findable` | In part, observed: where an OpenAPI or Swagger document was found and whether it parses (JSON, or YAML by a line scan), as a Fact. Operation IDs, typed errors and documented rate limits aren't checked. |
-| `AR-ACT-03` | SHOULD | `mcp-handshake`, `mcp-oauth-metadata`, `mcp-oauth-pkce` | In part: the configured MCP server completes the Streamable HTTP handshake, and its OAuth sign-in is discoverable with PKCE. Whether it sits at `/mcp`, and its MCP Registry listing, aren't checked. |
+| `AR-ACT-03` | SHOULD | `mcp-handshake`, `mcp-oauth-metadata`, `mcp-oauth-pkce` | In part: the configured MCP server completes the Streamable HTTP handshake (`server/discover` on 2026-07-28, `initialize` on the handshake-era versions), and its OAuth sign-in is discoverable with PKCE. Whether it sits at `/mcp`, and its MCP Registry listing, aren't checked. |
 | `AR-ACT-10` | MUST | `mcp-handshake` | In part: the MCP branch of "an MCP server or a CLI". A passing handshake meets it; a failing or missing one doesn't fail it, since a CLI isn't checked. |
 
 Not covered yet:
@@ -53,6 +53,9 @@ Not covered yet:
 | `AR-ACT-07` | WebMCP tools on `document.modelContext` | SHOULD | Needs a browser running the page. |
 | `AR-ACT-08` | agents can pay | MAY | Needs a payment, outside the probe's read-only envelope. |
 | `AR-ACT-09` | an NLWeb `/ask` endpoint | MAY | Needs a POST outside the probe's envelope. |
+
+The MCP tool checks (`mcp-resulttype` and the `mcp-tool-*` checks) answer no AgentReady requirement: its spec has none
+for a server's tool list.
 
 AgentReady retired `AR-READ-10` (an `AGENTS.md` at the site root); sax-check doesn't check it.
 

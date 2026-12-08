@@ -557,6 +557,54 @@
       "reason": "no mcp in vendor.json"
     },
     {
+      "check": "mcp-resulttype",
+      "name": "MCP 2026-07-28 results say resultType",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-tool-schema",
+      "name": "MCP tools match the spec's tool shape",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-tool-metadata",
+      "name": "MCP tool names, descriptions and hints",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-tool-list",
+      "name": "MCP tool list's size and order",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-tool-catch-all",
+      "name": "MCP tools for arbitrary code or requests",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
+      "check": "mcp-tool-injection",
+      "name": "MCP descriptions free of steering wording",
+      "stage": "Connect",
+      "source": "probe",
+      "result": "not_configured",
+      "reason": "no mcp in vendor.json"
+    },
+    {
       "check": "first-request-validity",
       "name": "First requests go to real endpoints",
       "stage": "Run",

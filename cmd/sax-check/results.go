@@ -239,7 +239,8 @@ func (b *builder) probeInput(id string) string {
 	c := b.c
 	switch id {
 	case checkcatalog.MCPHandshake, checkcatalog.MCPOAuthMetadata, checkcatalog.MCPOAuthPKCE,
-		checkcatalog.OfflineAccess, checkcatalog.ListingKeyless:
+		checkcatalog.OfflineAccess, checkcatalog.ListingKeyless, checkcatalog.MCPResultType, checkcatalog.MCPToolSchema,
+		checkcatalog.MCPToolMetadata, checkcatalog.MCPToolList, checkcatalog.MCPToolCatchAll, checkcatalog.MCPToolInjection:
 		if c.MCP == "" {
 			return "no mcp in vendor.json"
 		}
@@ -287,6 +288,14 @@ func (b *builder) probeCandidate(id string) (result, reason, text string) {
 			return resNotRun, "interrupted", ""
 		case id == checkcatalog.MCPOAuthMetadata || id == checkcatalog.MCPOAuthPKCE || id == checkcatalog.OfflineAccess:
 			return resNotTested, "the MCP server's answers named no OAuth sign-in to read", ""
+		case id == checkcatalog.MCPResultType:
+			if _, ran := b.probeOf(checkcatalog.MCPHandshake); ran {
+				return resNotTested, "the server answered no server/discover on 2026-07-28 without sign-in", ""
+			}
+		case mcpToolCheck(id):
+			if l, ran := b.probeOf(checkcatalog.ListingKeyless); ran && !strings.HasPrefix(l.Summary, "agents can list") {
+				return resNotTested, "the tools list wasn't read: " + l.Summary, ""
+			}
 		}
 		return resNotTested, "no result in probe.json", ""
 	}
@@ -308,6 +317,16 @@ func (b *builder) probeCandidate(id string) (result, reason, text string) {
 		return resInconclusive, "", text
 	}
 	return resNotTested, text, ""
+}
+
+// mcpToolCheck reports the checks run on a tool list the probe read.
+func mcpToolCheck(id string) bool {
+	switch id {
+	case checkcatalog.MCPToolSchema, checkcatalog.MCPToolMetadata, checkcatalog.MCPToolList, checkcatalog.MCPToolCatchAll,
+		checkcatalog.MCPToolInjection:
+		return true
+	}
+	return false
 }
 
 func (b *builder) probeResult(r *CheckResult, c checkcatalog.Check) {

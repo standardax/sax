@@ -10,105 +10,199 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/mcptool"
 )
 
-// The protocol versions the handshake offers, newest first.
+// The protocol versions the handshake offers. MCPNew is stateless: a client asks server/discover
+// first, then falls back to initialize on the newest handshake-era version, MCPFallback, as the
+// official SDKs do. MCPOld is the handshake-era version every server should still answer.
 const (
-	MCPNew = "2026-07-28"
-	MCPOld = "2025-06-18"
+	MCPNew      = "2026-07-28"
+	MCPFallback = "2025-11-25"
+	MCPOld      = "2025-06-18"
 )
 
-// mcpAnswer is one initialize's outcome.
+// knownVersions are the protocol versions an initialize answer may settle on; the version then
+// goes back to the server as the MCP-Protocol-Version header, so no other value is taken.
+var knownVersions = []string{MCPNew, MCPFallback, MCPOld, "2025-03-26", "2024-11-05"}
+
+// versionList is a server's supported versions as a report prints them: each cleaned, at most 5.
+func versionList(vs []string) string {
+	var out []string
+	for i, v := range vs {
+		if i == 5 {
+			out = append(out, fmt.Sprintf("and %d more", len(vs)-5))
+			break
+		}
+		out = append(out, mcptool.Clean(v))
+	}
+	return "[" + strings.Join(out, " ") + "]"
+}
+
+// clientInfo is how the probe names itself in an MCP request.
+var clientInfo = map[string]string{"name": "sax-check", "version": "1"}
+
+// mcpAnswer is one handshake request's outcome.
 type mcpAnswer struct {
+	method  string // server/discover or initialize
+	offered string // the protocol version offered
 	kind    string // ok, auth, rpc_error, not_mcp, http_error, no_response
 	resp    *Response
 	result  map[string]any
 	session string
+	// proto is the version the answer settles on; stateless is true only for a server/discover
+	// whose supportedVersions include MCPNew.
+	proto     string
+	stateless bool
+	// resultType is the result's resultType ("" when absent or not a string).
+	resultType string
 }
 
-func (r *run) initialize(version string) mcpAnswer {
-	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":%q,"capabilities":{},"clientInfo":{"name":"sax-check","version":"1"}}}`, version)
-	resp := r.c.Do(r.ctx, Request{Method: "POST", URL: r.t.MCP, Body: []byte(body), Check: "mcp-connect", NoRobots: true})
-	a := mcpAnswer{resp: resp, session: resp.Header["mcp-session-id"]}
-	msg := rpcMessage(resp.Body)
+// newMeta is the _meta a 2026-07-28 request carries.
+func newMeta() map[string]any {
+	return map[string]any{"io.modelcontextprotocol/protocolVersion": MCPNew,
+		"io.modelcontextprotocol/clientInfo": clientInfo, "io.modelcontextprotocol/clientCapabilities": map[string]any{}}
+}
+
+// rpcBody is a JSON-RPC message, built by json.Marshal so no value the server sent (a cursor)
+// is ever spliced into the request's text. An id of 0 is a notification.
+func rpcBody(id int, method string, params any) []byte {
+	m := map[string]any{"jsonrpc": "2.0", "method": method}
+	if id != 0 {
+		m["id"] = id
+	}
+	if params != nil {
+		m["params"] = params
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+// post sends one MCP message, counted against the run's MCP request cap.
+func (r *run) post(body []byte, proto, session string, maxBody int64) *Response {
+	if r.mcpPosts >= MCPMaxRequests {
+		return &Response{Exchange: Exchange{Check: "mcp-connect", Method: "POST", URL: r.t.MCP,
+			Refused: fmt.Sprintf("the probe's MCP request cap (%d) was reached", MCPMaxRequests)}}
+	}
+	r.mcpPosts++
+	return r.c.Do(r.ctx, Request{Method: "POST", URL: r.t.MCP, Body: body, MCPProtocol: proto, MCPSession: session,
+		Check: "mcp-connect", NoRobots: true, MaxBody: maxBody})
+}
+
+// classify reads an answer's kind and, for a result, the result.
+func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
+	msg = rpcResponse(resp.Body, id)
 	switch {
 	case !resp.OK():
-		a.kind = "no_response"
+		return "no_response", msg
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):
-		a.kind = "auth"
+		return "auth", msg
 	case looksHTML(resp.Body, resp.Header["content-type"]) || resp.Status == 404 || resp.Status == 405 || resp.Status == 410:
-		a.kind = "not_mcp"
-	case msg != nil && msg["error"] != nil:
+		return "not_mcp", msg
+	case msg != nil && msg.Error != nil:
+		return "rpc_error", msg
+	case msg != nil && msg.Result != nil:
+		return "result", msg
+	}
+	return "http_error", msg
+}
+
+// serverDiscover asks server/discover on MCPNew.
+func (r *run) serverDiscover() mcpAnswer {
+	resp := r.post(rpcBody(1, "server/discover", discoverParams{Meta: newMeta()}), MCPNew, "", 0)
+	a := mcpAnswer{method: "server/discover", offered: MCPNew, resp: resp}
+	kind, msg := classify(resp, 1)
+	a.kind = kind
+	if kind == "result" {
 		a.kind = "rpc_error"
-	case msg != nil && msg["result"] != nil:
-		res, _ := msg["result"].(map[string]any)
-		if _, ok := res["protocolVersion"]; ok {
-			a.kind, a.result = "ok", res
-		} else {
-			a.kind = "rpc_error"
+		if slices.Contains(strs(msg.Result["supportedVersions"]), MCPNew) {
+			a.kind, a.result, a.proto, a.stateless = "ok", msg.Result, MCPNew, true
+			a.resultType, _ = msg.Result["resultType"].(string)
 		}
-	default:
-		a.kind = "http_error"
 	}
 	return a
 }
 
-// rpcMessage is the JSON-RPC message in a body: JSON, or the first SSE data line that parses.
-func rpcMessage(b []byte) map[string]any {
-	var m map[string]any
-	if json.Unmarshal(b, &m) == nil {
-		return m
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if d, ok := strings.CutPrefix(strings.TrimSpace(line), "data:"); ok {
-			if json.Unmarshal([]byte(strings.TrimSpace(d)), &m) == nil {
-				return m
-			}
+// initialize sends the handshake-era initialize offering version.
+func (r *run) initialize(version string) mcpAnswer {
+	resp := r.post(rpcBody(1, "initialize", initializeParams{ProtocolVersion: version, Capabilities: map[string]any{},
+		ClientInfo: clientInfo}), "", "", 0)
+	a := mcpAnswer{method: "initialize", offered: version, resp: resp, session: resp.Header["mcp-session-id"]}
+	kind, msg := classify(resp, 1)
+	a.kind = kind
+	if kind == "result" {
+		a.kind = "rpc_error"
+		if v, ok := msg.Result["protocolVersion"].(string); ok && slices.Contains(knownVersions, v) {
+			a.kind, a.result, a.proto = "ok", msg.Result, v
 		}
 	}
-	return nil
+	return a
 }
 
 var resourceMetaRE = regexp.MustCompile(`resource_metadata\s*=\s*"([^"]+)"`)
 
-// mcpConnect: the hosted MCP server completes the handshake on both protocol versions, and an
-// OAuth server tells a client how to sign in.
+// mcpConnect: the hosted MCP server completes the handshake, on 2026-07-28 or the handshake-era
+// versions; an OAuth server tells a client how to sign in; and a tool list read without sign-in
+// is checked (mcpTools).
 func (r *run) mcpConnect() {
 	if r.t.MCP == "" {
 		return
 	}
 	hs := Result{ID: checkcatalog.MCPHandshake, Stage: "Connect", Hard: true}
-	newA, oldA := r.initialize(MCPNew), r.initialize(MCPOld)
-	hs.Evidence = appendN(appendN(hs.Evidence, newA.resp.N), oldA.resp.N)
-	desc := fmt.Sprintf("%s: initialize offering %s → %s; offering %s → %s", r.t.MCP, MCPNew, describe(newA), MCPOld, describe(oldA))
+	disc := r.serverDiscover()
+	newA, newDesc := disc, describe(disc)
+	hs.Evidence = appendN(hs.Evidence, disc.resp.N)
+	if disc.kind != "ok" && disc.kind != "auth" && disc.kind != "no_response" {
+		// Any other answer to server/discover: a 2026-07-28 client falls back to initialize on the
+		// newest handshake-era version.
+		newA = r.initialize(MCPFallback)
+		hs.Evidence = appendN(hs.Evidence, newA.resp.N)
+		newDesc += "; " + describe(newA)
+	}
+	oldA := r.initialize(MCPOld)
+	hs.Evidence = appendN(hs.Evidence, oldA.resp.N)
+	desc := fmt.Sprintf("%s: %s; %s", r.t.MCP, newDesc, describe(oldA))
+	refused := func(a mcpAnswer) bool { return a.kind != "ok" && a.kind != "auth" && a.kind != "no_response" }
 	switch {
 	case newA.kind == "ok" && oldA.kind == "ok", newA.kind == "auth" && oldA.kind == "auth", newA.kind == "ok" && oldA.kind == "auth":
 		hs.Status, hs.Summary = Pass, desc
-	case oldA.kind == "ok" && newA.kind != "ok" && newA.kind != "auth" && newA.kind != "no_response":
-		// It completes the older handshake and refuses the newer one: a server must answer a version
-		// it doesn't support with one it does.
-		hs.Status, hs.Summary = Fail, desc+": a server must answer a version it doesn't support with one it does"
+	case oldA.kind == "ok" && refused(newA) && newA.method == "initialize":
+		// It completes the older handshake and refuses the newer one: a handshake-era server must
+		// answer a version it doesn't support with one it does.
+		hs.Status, hs.Summary = Fail, desc+fmt.Sprintf(": a server must answer a version it doesn't support (%s) with one it does", MCPFallback)
 	case newA.kind == "not_mcp" && oldA.kind == "not_mcp":
 		hs.Status, hs.Summary = Fail, desc+": the configured URL isn't an MCP endpoint"
+	case refused(newA) && oldA.kind == "auth":
+		hs.Status, hs.Summary = NotSettled, desc+fmt.Sprintf(": the newer versions are refused before sign-in, %s asks for sign-in. "+
+			"A client that falls back to %s reaches sign-in; whether the server speaks the newer versions behind it can't be read without an account", MCPOld, MCPOld)
+	case newA.kind == "auth" && refused(oldA):
+		hs.Status, hs.Summary = NotSettled, desc+fmt.Sprintf(": the newer versions ask for sign-in, %s is refused before it. "+
+			"Clients on %s or later reach sign-in; whether a %s-only client does can't be read without an account", MCPOld, MCPFallback, MCPOld)
+	case newA.kind == "ok" && refused(oldA):
+		hs.Status, hs.Summary = NotSettled, desc+fmt.Sprintf(": the server speaks %s and refuses %s; clients on the newer version connect, "+
+			"and whether refusing the older one leaves any client out can't be read from here", mcptool.Clean(newA.proto), MCPOld)
 	default:
-		// Mixed answers (one asks for sign-in, the other errors) can't tell a broken handshake from
-		// a request the probe got wrong for that version.
+		// Other mixes (no answer to one) can't tell a broken handshake from a request the probe
+		// couldn't complete.
 		hs.Status, hs.Summary = NotSettled, desc
 	}
 	r.add(hs)
 
 	listing := Result{ID: checkcatalog.ListingKeyless, Stage: "Connect", Status: Fact}
 	switch {
+	case newA.kind == "ok":
+		// The newer handshake completed without sign-in: its client lists the tools, whatever the
+		// older version asks.
+		listing.Summary, listing.Evidence = r.mcpTools(newA, disc)
+		if oldA.kind == "auth" && !r.oauthRead {
+			r.oauth(oldA)
+		}
 	case newA.kind == "auth" || oldA.kind == "auth":
 		listing.Summary = "the server asks for sign-in before listing its tools"
 		r.oauth(firstAuth(newA, oldA))
-	case newA.kind == "ok" || oldA.kind == "ok":
-		a := newA
-		if a.kind != "ok" {
-			a = oldA
-		}
-		listing.Summary, listing.Evidence = r.listTools(a)
+	case oldA.kind == "ok":
+		listing.Summary, listing.Evidence = r.mcpTools(oldA, disc)
 	default:
 		listing.Status, listing.Summary = NotChecked, "the handshake didn't complete"
 	}
@@ -125,41 +219,28 @@ func firstAuth(as ...mcpAnswer) mcpAnswer {
 }
 
 func describe(a mcpAnswer) string {
+	what := fmt.Sprintf("%s offering %s → ", a.method, a.offered)
 	switch a.kind {
 	case "ok":
-		return fmt.Sprintf("answers %v", a.result["protocolVersion"])
+		if a.stateless {
+			return what + "supports " + versionList(strs(a.result["supportedVersions"]))
+		}
+		return what + "answers " + mcptool.Clean(a.proto)
 	case "auth":
-		return fmt.Sprintf("asks for sign-in (%d)", a.resp.Status)
+		return what + fmt.Sprintf("asks for sign-in (%d)", a.resp.Status)
 	case "no_response":
-		return "no answer (" + cmp.Or(a.resp.Error, a.resp.Refused) + ")"
+		return what + "no answer (" + cmp.Or(a.resp.Error, a.resp.Refused) + ")"
 	case "rpc_error":
-		return fmt.Sprintf("a JSON-RPC error (%d): %s", a.resp.Status, excerpt(a.resp.Body, 160))
+		return what + fmt.Sprintf("an error (%d): %s", a.resp.Status, mcptool.Clean(excerpt(a.resp.Body, 160)))
 	case "not_mcp":
-		return fmt.Sprintf("not MCP (%d %s)", a.resp.Status, a.resp.Header["content-type"])
+		return what + fmt.Sprintf("not MCP (%d %s)", a.resp.Status, mcptool.Clean(a.resp.Header["content-type"]))
 	}
-	return fmt.Sprintf("HTTP %d", a.resp.Status)
-}
-
-// listTools sends notifications/initialized and tools/list on a's session.
-func (r *run) listTools(a mcpAnswer) (string, []int) {
-	ev := []int{a.resp.N}
-	proto, _ := a.result["protocolVersion"].(string)
-	n := r.c.Do(r.ctx, Request{Method: "POST", URL: r.t.MCP, Body: []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`),
-		MCPProtocol: proto, MCPSession: a.session, Check: "mcp-connect", NoRobots: true})
-	l := r.c.Do(r.ctx, Request{Method: "POST", URL: r.t.MCP, Body: []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`),
-		MCPProtocol: proto, MCPSession: a.session, Check: "mcp-connect", NoRobots: true})
-	ev = appendN(appendN(ev, n.N), l.N)
-	msg := rpcMessage(l.Body)
-	res, _ := msg["result"].(map[string]any)
-	tools, ok := res["tools"].([]any)
-	if !ok {
-		return fmt.Sprintf("the handshake completed without sign-in; tools/list answered %d without a tool list", l.Status), ev
-	}
-	return fmt.Sprintf("agents can list the tools without signing in: %d tools", len(tools)), ev
+	return what + fmt.Sprintf("HTTP %d", a.resp.Status)
 }
 
 // oauth reads the protected-resource and authorization-server metadata behind an auth answer.
 func (r *run) oauth(a mcpAnswer) {
+	r.oauthRead = true
 	cm := Result{ID: checkcatalog.MCPOAuthMetadata, Stage: "Connect", Hard: true}
 	pk := Result{ID: checkcatalog.MCPOAuthPKCE, Stage: "Connect", Hard: true}
 	off := Result{ID: checkcatalog.OfflineAccess, Stage: "Connect", Status: Fact}

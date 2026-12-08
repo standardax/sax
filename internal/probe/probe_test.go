@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -41,7 +43,18 @@ type site struct {
 	flips          map[string]int
 	forbidAll      bool   // the API answers every unauthenticated request a plain 403
 	htmlAuthError  bool   // the API's 401 is an HTML page
-	mcp            string // "ok", "old-only", "oauth", "oauth-no-meta", "oauth-no-s256"
+	mcp            string // "ok" (2026-07-28 and older), "legacy" (no server/discover), "old-only", "oauth", "oauth-no-meta", "oauth-no-s256", "auth-old-error-new"
+	mcpTools       string // the tools/list "tools" array (default goodTools)
+	mcpPageSize    int    // tools per tools/list page (default all on one)
+	mcpNoType      bool   // 2026-07-28 results carry no resultType
+	mcpPageAuth    int    // this tools/list page answers 401 (0: none)
+	mcpRepeat      bool   // the second page's cursor is the first's again
+	mcpSSE         bool   // answers come as SSE, after a notification and a server request with the same id
+	mcpBig         bool   // the tools/list answer is over 4 MiB
+	mcpReorder     bool   // a second listing gives the tools in another order
+	mcpOldAuth     bool   // initialize offering 2025-06-18 asks for sign-in
+	mcpLists       int
+	mcpPosts       []mcpPost
 	stale          string // a phrase the docs page names
 	noPrice        bool
 	docsHead       int    // bytes of inline script before the docs root's text (a large server-rendered site's is ~1 MiB)
@@ -307,11 +320,26 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method", 405)
 		return
 	}
-	var buf [4096]byte
-	n, _ := r.Body.Read(buf[:])
-	body := string(buf[:n])
-	if s.mcp == "auth-old-error-new" {
-		if strings.Contains(body, MCPNew) {
+	raw, _ := io.ReadAll(r.Body)
+	var req struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Params struct {
+			ProtocolVersion string                     `json:"protocolVersion"`
+			Cursor          string                     `json:"cursor"`
+			Meta            map[string]json.RawMessage `json:"_meta"`
+		} `json:"params"`
+	}
+	_ = json.Unmarshal(raw, &req)
+	s.mu.Lock()
+	s.mcpPosts = append(s.mcpPosts, mcpPost{method: req.Method, proto: r.Header.Get("MCP-Protocol-Version"),
+		mcpMethod: r.Header.Get("Mcp-Method"), session: r.Header.Get("Mcp-Session-Id"), meta: req.Params.Meta != nil, cursor: req.Params.Cursor})
+	s.mu.Unlock()
+	version := req.Params.ProtocolVersion
+	stateless := r.Header.Get("MCP-Protocol-Version") == MCPNew
+	switch s.mcp {
+	case "auth-old-error-new":
+		if req.Method == "server/discover" || version == MCPFallback {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(422)
 			fmt.Fprint(w, `{"jsonrpc":"2.0","error":{"code":-32600,"message":"The request body does not conform to the MCP schema."}}`)
@@ -319,39 +347,110 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(401)
 		return
-	}
-	switch s.mcp {
 	case "oauth-bare":
 		w.WriteHeader(401) // names nothing, but its metadata answers at the well-known path
 		return
 	case "oauth", "oauth-no-meta", "oauth-no-s256":
-		if s.mcp == "oauth-no-meta" {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="mcp"`)
-		} else {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="http://mcp.vendor.test/.well-known/oauth-protected-resource/mcp"`)
-		}
-		w.WriteHeader(401)
+		s.unauthorized(w)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	switch {
-	case strings.Contains(body, `"initialize"`):
-		if s.mcp == "old-only" && strings.Contains(body, MCPNew) {
-			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Unsupported protocol version"}}`)
+	answer := func(result string) {
+		if s.mcpSSE {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprintf(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{}}\n\n")
+			fmt.Fprintf(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":%s,\"method\":\"roots/list\"}\n\n", req.ID)
+			fmt.Fprintf(w, "event: message\ndata: {\"jsonrpc\":\"2.0\",\ndata: \"id\":%s,\"result\":%s}\n\n", req.ID, result)
 			return
 		}
-		v := MCPOld
-		if strings.Contains(body, MCPNew) {
-			v = MCPNew
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, req.ID, result)
+	}
+	rpcError := func(status, code int, msg string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":%d,"message":%q}}`, req.ID, code, msg)
+	}
+	typ := `"resultType":"complete",`
+	if s.mcpNoType || !stateless {
+		typ = ""
+	}
+	switch req.Method {
+	case "server/discover":
+		if s.mcp != "ok" {
+			rpcError(400, -32601, "Method not found")
+			return
+		}
+		answer(`{` + typ + `"supportedVersions":["2026-07-28","2025-11-25"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"vendor"}}}`)
+	case "initialize":
+		if s.mcpOldAuth && version == MCPOld {
+			s.unauthorized(w)
+			return
+		}
+		if s.mcp == "old-only" && version != MCPOld {
+			rpcError(200, -32602, "Unsupported protocol version")
+			return
 		}
 		w.Header().Set("Mcp-Session-Id", "s1")
-		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":%q,"capabilities":{},"serverInfo":{"name":"vendor"}}}`, v)
-	case strings.Contains(body, "tools/list"):
-		fmt.Fprint(w, `{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"},{"name":"b"}]}}`)
+		answer(fmt.Sprintf(`{"protocolVersion":%q,"capabilities":{},"serverInfo":{"name":"vendor"}}`, version))
+	case "tools/list":
+		s.mu.Lock()
+		s.mcpLists++
+		lists := s.mcpLists
+		s.mu.Unlock()
+		var all []json.RawMessage
+		_ = json.Unmarshal([]byte(cmp.Or(s.mcpTools, goodTools)), &all)
+		if s.mcpReorder && lists > 1 && len(all) > 1 {
+			all[0], all[1] = all[1], all[0]
+		}
+		size := cmp.Or(s.mcpPageSize, max(len(all), 1))
+		page := 0
+		if c, ok := strings.CutPrefix(req.Params.Cursor, "page-"); ok {
+			page, _ = strconv.Atoi(c)
+		}
+		if s.mcpPageAuth == page+1 {
+			s.unauthorized(w)
+			return
+		}
+		lo, hi := min(page*size, len(all)), min((page+1)*size, len(all))
+		tools, _ := json.Marshal(all[lo:hi])
+		if s.mcpBig {
+			tools = []byte(`[{"name":"big","description":"` + strings.Repeat("x", 5<<20) + `","inputSchema":{"type":"object"}}]`)
+		}
+		next := ""
+		if hi < len(all) {
+			cur := fmt.Sprintf("page-%d", page+1)
+			if s.mcpRepeat && page == 1 {
+				cur = "page-1"
+			}
+			next = fmt.Sprintf(`,"nextCursor":%q`, cur)
+		}
+		answer(`{` + typ + `"tools":` + string(tools) + next + `}`)
 	default:
 		w.WriteHeader(202)
 	}
 }
+
+// mcpPost is one MCP POST the fake server got.
+type mcpPost struct {
+	method, proto, mcpMethod, session, cursor string
+	meta                                      bool
+}
+
+func (s *site) unauthorized(w http.ResponseWriter) {
+	if s.mcp == "oauth-no-meta" {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="mcp"`)
+	} else {
+		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="http://mcp.vendor.test/.well-known/oauth-protected-resource/mcp"`)
+	}
+	w.WriteHeader(401)
+}
+
+// goodTools is a made-up server's well-formed tool list.
+const goodTools = `[
+ {"name":"widget_get","title":"Get a widget","description":"Read one widget by its ID.","inputSchema":{"type":"object","properties":{"id":{"type":"string","description":"The widget's ID."}}},"annotations":{"readOnlyHint":true}},
+ {"name":"widget_create","title":"Create a widget","description":"Create a widget.","inputSchema":{"type":"object","properties":{"label":{"type":"string","description":"Its label."}}},"annotations":{"readOnlyHint":false,"destructiveHint":false}},
+ {"name":"widget_list","title":"List widgets","description":"List the workspace's widgets.","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}
+]`
 
 // bigPage is a server-rendered page whose head carries n bytes of inline script (JavaScript with a
 // price literal in it) before its body's text, as large server-rendered sites do.
@@ -426,7 +525,7 @@ func TestProbeCleanSitePasses(t *testing.T) {
 	if rep.Spec == nil || !rep.SpecConfigured || !rep.Spec.Has("POST", "/v1/widgets") || !rep.Spec.Has("GET", "/v1/widgets/abc") || rep.Spec.Has("POST", "/v2/widgets") {
 		t.Errorf("spec: %+v", rep.Spec)
 	}
-	if !strings.Contains(rs["pricing_text"].Summary, "$49") || !strings.Contains(rs["listing_keyless"].Summary, "2 tools") {
+	if !strings.Contains(rs["pricing_text"].Summary, "$49") || !strings.Contains(rs["listing_keyless"].Summary, "3 tools") {
 		t.Errorf("facts: %q / %q", rs["pricing_text"].Summary, rs["listing_keyless"].Summary)
 	}
 	if !strings.Contains(rs["stale-pages"].Summary, "none of") {
