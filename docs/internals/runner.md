@@ -12,8 +12,8 @@ user owns its writable mounts), never from the host's.
 
 - **Redaction** is `internal/redact`'s, the one place that knows a value's forms ([the proxy](proxy.md)). The runner
   replaces each with `[redacted <credential>/<part>]` (a passed token: `[redacted <credential>/<field>]`) in turn
-  transcripts as they're written, `record.json`, `verdict.json` and the judge's evidence bundle (which uses
-  `[redacted]`). `record.json`'s `[]byte` fields (bodies, live bodies, tool calls' arguments and results, grading's
+  transcripts as they're written, `record.json`, `verdict.json` and the judge's evidence bundle (the same markers, and `[redacted]`
+  for a value only the record knows). `record.json`'s `[]byte` fields (bodies, live bodies, tool calls' arguments and results, grading's
   requests) are redacted as bytes before the record is marshaled, since in the JSON they're base64,
   where a value's text can't be found (and replacing inside it would corrupt the encoding); the marshaled text is
   redacted too. A local MCP server's tool calls are redacted as the runner reads its sidecar's records. `runSuiteCase` and
@@ -73,7 +73,7 @@ user owns its writable mounts), never from the host's.
 
 ## Attributing requests to turns
 
-The proxy and the MCP relay stamp each line with the sandbox's clock; the run's start and its turns' starts are the
+The proxy and a local MCP server's `mcp-host` stamp each line with the sandbox's clock; the run's start and its turns' starts are the
 host's. Right after the sandbox starts, the runner reads the sandbox's clock (`/bin/date` through `Exec`, system folders
 on PATH: never a `date` the agent planted) and, when it
 is more than 2 s off the host's (a Docker VM's clock after the host slept), takes the difference off every line's time

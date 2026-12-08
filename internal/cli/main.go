@@ -73,11 +73,12 @@ func Commands() []string {
 // exit code (docs/run/README.md, "Exit codes"):
 //
 //   - 0: the command did its job. A failed run, a failed verdict, a run a case limit stopped: results.
-//   - 1: a run couldn't be made, saved or finished once runs had started, or a cap or budget
-//     stopped runs (measure.Made, measure.RunFailed); validate: a finding or a failed -live reference;
-//     a panic.
+//   - 1: a run couldn't be made, saved or finished once runs had started, or a budget stopped
+//     runs with a spend unknown (measure.Made, measure.RunFailed); validate: a finding or a failed
+//     -live reference; a panic.
 //   - 2: a usage error, or a refusal before anything ran (measure.Refused, runner.Refusal).
-//   - 3: runs refused for their estimated cost (-max-usd).
+//   - 3: runs refused for their estimated cost (-max-usd), or stopped by a spend cap alone, every
+//     spend known.
 //
 // -h prints to stdout and returns 0. Its context is cancelled on SIGINT and SIGTERM, so runs in
 // flight tear down.

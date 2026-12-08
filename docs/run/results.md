@@ -114,6 +114,6 @@ and `blocked` a guard's name alone; a record before version 3 wrote those refusa
 moved to `refused` (its requests', tool calls' and Grade commands' requests'), so a reader sees one meaning in every
 version. A reader of version 2 would take a refusal for a request no one stopped. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
 readers (`report`, `-failures`, `judge`, `pick -reclassify`) check the files the same way. `Run.Passed` is a judged, complete run whose deciding assertions passed. The command's exit code says whether runs
-could be made (1 for an error or a cap's stop, 2 for a refusal before anything ran: [exit codes](README.md#exit-codes)); a
+could be made (1 for an error, 2 for a refusal before anything ran, 3 for a spend cap's stop or refusal: [exit codes](README.md#exit-codes)); a
 failed run is a result, read from its folder. `TestRealFilesRoundTrip` reads saved runs' files (redacted) with every field known and writes them back
-unchanged; `TestVersion1FilesRead` reads the same files as version 1 wrote them into the same values.
+unchanged; `TestVersion1FilesRefused` checks the same files as version 1 wrote them are refused, not misread.

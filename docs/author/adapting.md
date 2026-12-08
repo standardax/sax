@@ -117,7 +117,7 @@ for _, chk := range checks {
 
   ```go
   cmd := exec.Command("go", "run", "./cmd/<vendor>", "run", "-case", id, "-n", "3", "-run-dir", dir)
-  _ = cmd.Run() // exit 1: a run couldn't be made or a cap stopped runs; failed runs are results (exit 0)
+  _ = cmd.Run() // exit 1: a run couldn't be made; 3: a spend cap stopped runs; failed runs are results (exit 0)
   sel, _ := results.LoadSelection(dir) // what ran, what was skipped or stopped, and why
   runs, _ := results.Walk(dir)         // every run folder: r.Record, r.Verdict, r.Passed()
   ```
@@ -130,5 +130,5 @@ for _, chk := range checks {
   `group`, `pass`, `role` and `reason` for their fields. sax's built-in price table has the default models (Claude
   Code's, Codex's `gpt-6.2-sol`, agy's, the judge's `claude-opus-5-5`); give `-prices <file>` (USD per million tokens,
   `{"<model>": {"input", "cached_input", "output"}}`, laid over the built-in table) for any other model. A run with
-  `Limits.USD`, `Limits.VendorUSD` or a suite budget whose model has no price is refused rather than counted as $0.
+  `Limits.USD` or a suite budget whose model has no price is refused rather than counted as $0.
   The judge's spend can be many times the agent's.

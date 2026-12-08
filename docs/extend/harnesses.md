@@ -73,8 +73,9 @@ The driver's session is a `harness.Session` (`internal/harness`): `NewSession` r
 - `Events`: the turn's commands, edits, fetches, searches, skill loads, file reads, tool calls, narrations and
   rejected calls, each in the order the agent started them, with `At` as an offset from the turn's start (the runner
   sets `Turn` and the source).
-- `CostUSD` when the harness reports dollars, else `Usage` (the turn's own tokens, not a running total) for the
-  price table; `Unpriced` names a model the table lacks, which stops a capped run.
+- `CostUSD`, the turn's cost: the harness's own dollars, or the driver's pricing of the turn's tokens with the
+  session's price table (the runner adds what the driver says and prices nothing itself), and `Usage`, the turn's own
+  tokens (not a running total); `Unpriced` names a model the table lacks, which stops a capped run.
 - `Version` and `Model` when the harness says them; `Raw`, the transcript as received (kept redacted); `Notes` for
   the run's notes, in order, with `NoteOnce` naming those kept only the first time the session gives them (a
   model with no price: `NoPrice`), and `Cut`, what of the turn's output the driver cut, which the runner notes first.

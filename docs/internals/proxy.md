@@ -312,8 +312,8 @@ World.Services): to any other host a plain-HTTP request keeps its placeholders.
 **Canonical paths and hosts.** Every pattern (guards and their `except`, charges, MCP endpoints, scopes, token URLs,
 and Check's `Requests().To`) matches a request in canonical form (`internal/pattern`): the host lowercased without a
 trailing dot (`api.acmeprint.example.` is `api.acmeprint.example`), the path cleaned (`path.Clean`: `/./a`, `//a` and `/x/../a` are
-`/a`). The path isn't cleaned or canonicalized before it's forwarded (placeholders in scope are still
-swapped in it). The headers change only so: `Host` is the target's; `Expect`, `Proxy-Authorization`,
+`/a`). The path isn't cleaned or canonicalized before it's forwarded (a placeholder in it is never swapped: no
+placement names the path). The headers change only so: `Host` is the target's; `Expect`, `Proxy-Authorization`,
 `Proxy-Connection`, the hop-by-hop headers and an `Upgrade` to anything but a WebSocket are dropped; on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
 WebSocket's `Sec-WebSocket-Extensions` are dropped and
@@ -691,7 +691,8 @@ and recorded (its URL redacted, with its source). A CONNECT to an address, or to
 filter refuses, gets the same `502 Bad Gateway` there, so the answer can't tell a private name from a missing one
 (the record can: only the filter's is `refused`); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
 or dialed inside the tunnel). The lookup goes to the proxy's own resolver whatever the name: a name the agent chose
-leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded, also a tunnel that
+leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded (once the record has failed, `record-error.json` says so and the run is
+incomplete), also a tunnel that
 closes before it carries a request (a `CONNECT` line, status 200; `TestConnectRecorded`). A request made to the proxy itself, not through it (`GET http://proxy:3128/`),
 gets a plain `404 page not found`. Error bodies never name sax or the proxy (an agent shouldn't learn it is in
 a test from them): upstream failures say what happened ("could not connect to X", for a name that doesn't resolve as for a refused
@@ -786,5 +787,5 @@ the credentials swapped (`scope.go` `scoped`); `person` also gets no swap of the
 **Encodings** a real value is found and replaced in: one list, `internal/redact` (`TextForms`,
 `Base64Forms`, `Forms`, and Basic pairs per `Set`; the package doc lists them). A new redacted form goes in
 `internal/redact` alone. The swap's forms of a placeholder are its own: raw, query- and path-escaped and
-JSON-escaped, one swapper for each part of a request (`body.go`: `rawReplacer`, `queryReplacer`,
-`pathReplacer` and the body's); a new one goes there and in `containsAny`'s fast path.
+JSON-escaped, one swapper for each part of a request (`body.go`: `rawReplacer`, `queryReplacer` and the
+body's); a new one goes there.
