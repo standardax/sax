@@ -77,7 +77,8 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL.
+9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code
+   checks read a request's literal method and exact path, not the overrides and loose paths guards read.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -1060,6 +1061,15 @@ record's cap, an `errors` that isn't an array, a batch operation the response ar
 error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
 whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
 (`TestClassifyGraphQLResponse` pins these).
+
+Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
+header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`
+doesn't keep a `POST` whose `X-HTTP-Method-Override` header or `_method` field (query, form or JSON) says `DELETE`,
+though a server may run it as one and guards and charges read it so (pinned by `TestMethodIsTheLiteralMethod`), and
+`To` matches the path exactly. A check about what a server did should also look for the overrides that server accepts
+(`WithHeader("X-HTTP-Method-Override", sax.Fold("DELETE"))`, `WithQuery("_method", …)`, `WithBody("_method", …)`);
+to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
+override).
 
 ## The static probe (sax-check)
 
