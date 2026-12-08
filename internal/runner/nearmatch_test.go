@@ -291,3 +291,56 @@ func TestScrubBase64Fallback(t *testing.T) {
 		t.Errorf("scrubbed %q (%q, %v)", got, raw, err)
 	}
 }
+
+// One scrub replaces the bytes under each form with the marker padded to their length modulo 3,
+// so the base64 after the last form is the original's from the next 4-character group on, for
+// values shorter and longer than the marker, a form of each at every offset, two forms the cover
+// merges, and a form at the body's end, whatever the body's length modulo 3.
+func TestScrubBase64KeepsAlignment(t *testing.T) {
+	cases := map[string]int{}
+	for _, value := range []string{"orchidp1", "orchidpass", "orchidpass77", "orchidpass7777"} {
+		red := redact.New([]redact.Set{{{Value: value}}}, redact.Options{})
+		// A near-copy: the first letter capitalized, so only forms inside a longer base64 match.
+		near := strings.ToUpper(value[:1]) + value[1:]
+		for _, layout := range []string{"one", "merged", "end"} {
+			for pad := range 6 {
+				var body string
+				switch layout {
+				case "one":
+					body = strings.Repeat("p", pad) + "say " + near + " here; " + strings.Repeat("tail text ", 8)
+				case "merged":
+					body = strings.Repeat("p", pad) + near + near + " " + strings.Repeat("tail text ", 8)
+				case "end":
+					body = strings.Repeat("tail text ", 8) + strings.Repeat("p", pad) + near
+				}
+				enc := base64.StdEncoding.EncodeToString([]byte(body))
+				spans := red.Spans(enc)
+				if len(spans) == 0 {
+					continue
+				}
+				cases[layout]++
+				got := scrubBase64(red, enc)
+				if sp := red.Spans(got); len(sp) > 0 {
+					t.Errorf("%s %s pad %d: a form is left at %v", value, layout, pad, sp)
+				}
+				raw, err := base64.StdEncoding.DecodeString(got)
+				if err != nil || string(raw) == scrubMarker || !strings.Contains(string(raw), scrubMarker) {
+					t.Errorf("%s %s pad %d: scrubbed to %q (%v)", value, layout, pad, raw, err)
+					continue
+				}
+				if len(raw)%3 != len(body)%3 {
+					t.Errorf("%s %s pad %d: length %d, the body's %d (mod 3 differs)", value, layout, pad, len(raw), len(body))
+				}
+				from := (spans[len(spans)-1][1] + 3) / 4 * 4
+				if from < len(enc) && !strings.HasSuffix(got, enc[from:]) {
+					t.Errorf("%s %s pad %d: the encoding after the last form changed", value, layout, pad)
+				}
+			}
+		}
+	}
+	for _, layout := range []string{"one", "merged", "end"} {
+		if cases[layout] < 4 {
+			t.Errorf("%s: only %d bodies whose base64 holds a form", layout, cases[layout])
+		}
+	}
+}

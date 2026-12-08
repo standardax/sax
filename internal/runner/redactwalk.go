@@ -193,9 +193,12 @@ const scrubMarker = redact.Redacted
 
 // scrubBase64 is the standard base64 enc with no form of red's values in it: each span where one
 // lies (redact.Spans) has the bytes it encodes replaced with scrubMarker, and the bytes encoded
-// again, until none is left (after a few rounds, the whole is scrubMarker's). enc is the base64 of
-// bytes the walk redacted, so what a span covers holds no real value, only a near-copy; the
-// encoding stays whole, and the record still reads back.
+// again, until none is left (after a few rounds, the whole is scrubMarker's). The marker is padded
+// with spaces to the covered bytes' length modulo 3, so every byte after it keeps its place in
+// base64's 3-byte groups: the encoding after it is unchanged and no new near-copy lines up there
+// (a body with hundreds of near-copies is scrubbed in one round, not cut to the marker). enc is
+// the base64 of bytes the walk redacted, so what a span covers holds no real value, only a
+// near-copy; the encoding stays whole, and the record still reads back.
 func scrubBase64(red *redact.Redactor, enc string) string {
 	for range 4 {
 		spans := red.Spans(enc)
@@ -219,9 +222,13 @@ func scrubBase64(red *redact.Redactor, enc string) string {
 				out = append(out, raw[j])
 				continue
 			}
-			out = append(out, scrubMarker...)
 			for j+1 < len(raw) && cover[j+1] {
 				j++
+			}
+			// raw[:j+1] became out: keep len(out) ≡ j+1 (mod 3), the alignment of what follows.
+			out = append(out, scrubMarker...)
+			for len(out)%3 != (j+1)%3 {
+				out = append(out, ' ')
 			}
 		}
 		enc = base64.StdEncoding.EncodeToString(out)

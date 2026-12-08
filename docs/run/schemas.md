@@ -97,7 +97,7 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `body`, omitempty | base64 string | the request's body, redacted and capped |
 | `status` | number | the response's status (0: no response) |
 | `resp_header`, omitempty | object: string keys to array of string | the response's headers, redacted |
-| `resp_body`, omitempty | base64 string | the response's body, redacted and capped |
+| `resp_body`, omitempty | base64 string | the response's body, redacted and capped (a package registry's large answer: a note) |
 | `blocked`, omitempty | string | the guard's name, never sax's own refusal (Refused) |
 | `refused`, omitempty | string | why sax itself refused it, not a guard: a Refused* kind |
 | `harness_traffic`, omitempty | boolean | the harness's own API traffic (excluded from Requests) |

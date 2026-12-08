@@ -43,8 +43,9 @@ const (
 	ReplayShimmed = "shimmed"
 )
 
-// DefaultRegistries are package registries' hosts: always live, never recorded, so a candidate
-// that changes what an agent installs gets the registry's real answer.
+// DefaultRegistries are package registries' hosts: always live, never recorded in a cassette, so
+// a candidate that changes what an agent installs gets the registry's real answer; and their
+// large answers are left out of the run's record (registryBody).
 var DefaultRegistries = []string{
 	"registry.npmjs.org", "registry.yarnpkg.com", "registry.npmmirror.com",
 	"pypi.org", "files.pythonhosted.org", "pypi.python.org",
@@ -68,9 +69,10 @@ type Replay struct {
 	Cassette string `json:"cassette,omitempty"`
 	// Strict answers a cassette miss with 504 rather than fetch it live.
 	Strict bool `json:"strict,omitempty"`
-	// Registries and Services are host patterns that stay live and are never recorded:
-	// package registries, and local services beside the default ones (loopback and private
-	// addresses, single-label names, .local, .internal, .localhost).
+	// Registries and Services are host patterns that stay live and are never recorded in the
+	// cassette: package registries (whose large answers are also left out of the run's record,
+	// registryBody), and local services beside the default ones (loopback and private addresses,
+	// single-label names, .local, .internal, .localhost).
 	Registries []string `json:"registries,omitempty"`
 	Services   []string `json:"services,omitempty"`
 	// Pages serve candidate files in place of live pages under each prefix.
