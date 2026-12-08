@@ -298,14 +298,16 @@ func TestPickMaxUSD(t *testing.T) {
 	agent := &fakePickAgent{calls: map[string]int{}, cost: 1, answer: func(string, string, int) string { return "Inkhaus." }}
 	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Defaults: harnessDefaults, Product: acmeish,
 		Studies: []Study{st}, Classify: stubPickClassifier, Agent: agent.run})
-	wantRunFailed(t, err) // a run that wasn't made or a cap's stop: exit 1, the output still written
-	if out.Cells[0].Runs != 3 || !strings.Contains(out.Cells[0].Stopped, "study s's MaxUSD is spent") {
+	wantCapStopped(t, err) // a cap's stop alone: exit 3, the output still written
+	// Two runs of $1 leave $0.50, less than the $1 a run of the cell spends: no third run, which
+	// would have ended at $3 of $2.50.
+	if out.Cells[0].Runs != 2 || !strings.Contains(out.Cells[0].Stopped, "study s's MaxUSD has $0.50 left, less than a run is expected to cost") {
 		t.Fatalf("%+v", out.Cells[0])
 	}
 	if c := agent.seen[0]; !c.BudgetSet || c.BudgetLeft != 2.5 || c.Timeout != pickRunTimeout || c.ID != "pick/s/p/plain" {
 		t.Fatalf("the first run's cap: %+v", c)
 	}
-	if out.SpentUSD != 3 {
+	if out.SpentUSD != 2 {
 		t.Fatalf("spent %v", out.SpentUSD)
 	}
 }

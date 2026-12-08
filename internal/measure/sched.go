@@ -15,8 +15,10 @@ import (
 // isn't spent or held by a run in flight, divided by the free slots), and holds that much until
 // it ends. A job with a reserve (a pick run: its classifier's most) starts only when what's left
 // is more than the reserve, and gets a share of at least twice it where it can (dividing by fewer
-// slots); its
-// run's own cap is the share less the reserve. So runs in flight are never allotted more than a
+// slots); its run's own cap is the share less the reserve. A job with an expected cost (a pick
+// run: what its run is expected to spend plus its reserve) starts only when its share covers that,
+// dividing by fewer slots where it can; else it waits for runs in flight, or its own cell stops
+// (another cell may cost less). So runs in flight are never allotted more than a
 // cap together; each run's spend is checked against its share after each turn, so a run can pass
 // its share by its last turn, and its judging, after the run, can pass it too. With one slot a
 // run gets all that's left, as a single run always did.
@@ -34,7 +36,12 @@ type job struct {
 	// it starts only when its share of what's left of every cap is more than reserve, and its
 	// run's own cap is that share less reserve (run is given the whole share).
 	reserve float64
-	run     func(capUSD float64, capSet bool) (cost float64, unpriced string)
+	// expect, when over 0, is what the job's run is expected to cost, its reserve's spend
+	// included (a pick run: its cell's earlier runs, else a typical run at its model's price): under
+	// a cap it starts only when its share of what's left covers that, so a run isn't started that
+	// would most likely end past the cap.
+	expect float64
+	run    func(capUSD float64, capSet bool) (cost float64, unpriced string)
 	// after, if set, runs once run has returned, holding the scheduler's lock, before the source
 	// hears the job finished: where a run's result updates what next reads.
 	after func()
@@ -103,7 +110,15 @@ const (
 	gateGo gateVerdict = iota
 	gateWait
 	gateStop
+	// gateSkip stops the offered job's own cell, not the scope: what's left is less than its run
+	// is expected to cost, and a cheaper job (another mode, harness or model) may still fit.
+	gateSkip
 )
+
+// jobStopper is a jobSource that can stop the offered job's own cell (gateSkip).
+type jobStopper interface {
+	stopJob(j *job, reason string)
+}
 
 // admit decides whether a job may start now: go (with its cap), wait for runs in flight, or stop
 // (a scope's cap is reached or can't be checked; scope names it).
@@ -139,9 +154,19 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 		// the run at least its reserve again (a pick run's agent as much as its classifier's
 		// most): the last runs run fewer at once, each with room to answer, rather than stop with
 		// money left or start with next to nothing.
+		floor := max(2*j.reserve, j.expect)
 		slots := max(free, 1)
-		for slots > 1 && left/float64(slots) < 2*j.reserve {
+		for slots > 1 && left/float64(slots) < floor {
 			slots--
+		}
+		if j.expect > 0 && left/float64(slots) < j.expect {
+			// What's left is less than the run is expected to cost: started, it would most
+			// likely end past the cap, which is checked only after each turn.
+			if inflight > 0 {
+				return gateWait, 0, false, "", ""
+			}
+			return gateSkip, 0, false, sc, fmt.Sprintf("the %s has $%.2f left, less than a run is expected to cost with its classifier's most ($%.2f; $%.2f spent of $%.2f)",
+				scopeName(sc), left, j.expect, g.spent[sc], c)
 		}
 		if share := left / float64(slots); capUSD <= 0 || share < capUSD {
 			capUSD = share
@@ -176,6 +201,20 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 		j.vendorSet = true
 	}
 	return gateGo, capUSD, capSet, "", ""
+}
+
+// capsOnly reports whether every spend the gate counted is known: no run's spend unknown, no
+// vendor charge uncounted. A cap reached then is a cap's stop, not one closed by an unknown spend.
+func (g *spendGate) capsOnly() bool {
+	if g.unpriced > 0 || len(g.unknown) > 0 {
+		return false
+	}
+	for _, n := range g.vuncounted {
+		if n > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func scopeName(sc string) string {
@@ -294,6 +333,13 @@ func schedule(ctx context.Context, src jobSource, gate *spendGate, parallel int)
 			continue
 		case gateStop:
 			src.stop(scope, reason)
+			continue
+		case gateSkip:
+			if js, ok := src.(jobStopper); ok {
+				js.stopJob(j, reason)
+			} else {
+				src.stop(scope, reason)
+			}
 			continue
 		}
 		if interrupt() {

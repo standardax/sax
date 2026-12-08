@@ -31,7 +31,7 @@ live in [checks](checks.md), AgentReady coverage in [standards](standards.md), a
    says why. The models are `-model` and `-judge-model`'s, else those of a `sax.lock` beside `vendor.json` (which
    also supplies default harness images), else the defaults: env-precheck checks those, and the runs use them.
 3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each task run at its cap
-   and each pick run at about $0.10, its classifier included. Over `-max-usd` (default $10), sax-check exits 3
+   and each pick run as a typical run at its model's price. Over `-max-usd` (default $10), sax-check exits 3
    before any run unless `-yes` ([spend and exit codes](spend.md#the-estimate)).
 4. **The cap.** `-max-usd` is the ceiling, whatever the estimate: each step runs with what's left as its Budget, and
    a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs

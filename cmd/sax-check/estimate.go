@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/results"
@@ -18,7 +20,8 @@ import (
 // the ceiling.
 type estimate struct {
 	tasks, pickAgents, pickClassifier, pickHistory float64
-	taskRuns, pickRuns, fromHistory                int // fromHistory: runs priced from earlier runs' spend
+	taskRuns, pickRuns, fromHistory                int      // fromHistory: runs priced from earlier runs' spend
+	flat                                           []string // harnesses whose pick runs are priced flat: no price for their model
 }
 
 func (e estimate) total() float64 { return e.tasks + e.pickAgents + e.pickClassifier + e.pickHistory }
@@ -42,6 +45,9 @@ func (e estimate) parts() string {
 	}
 	if e.fromHistory > 0 {
 		ps = append(ps, fmt.Sprintf("%s priced from what the runs already in -run-dir spent", plural(e.fromHistory, "run")))
+	}
+	if len(e.flat) > 0 {
+		ps = append(ps, fmt.Sprintf("%s pick runs at a flat $%.2f an agent run (no price for the model)", strings.Join(e.flat, ", "), pickAgentUSD))
 	}
 	if len(ps) == 0 {
 		return "nothing to run"
@@ -91,9 +97,11 @@ func mean(xs []float64) float64 {
 // estimate is what the agent runs are expected to spend. A task run is priced at the mean of
 // what earlier runs of its mode and harness in -run-dir spent, never more than its cap
 // (limits.usd), else at its cap. A pick run is priced at the mean of what its harness's earlier
-// pick runs of its mode spent (agent and classifier), else at pickAgentUSD plus classifyUSD (a
-// typical classification at the classifier's price).
-func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, h history, classifyUSD float64) estimate {
+// pick runs of its mode spent (agent and classifier), else at a typical run of its mode at its
+// harness's model's price (measure.PickRunTypicalUSD; models[h], else the harness's default)
+// plus classifyUSD (a typical classification at the classifier's price, PickClassifierFollowup
+// times it with a follow-up), or pickAgentUSD for the agent when the model has no price.
+func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, h history, classifyUSD float64, models map[string]string) estimate {
 	var e estimate
 	limit := c.limits().USD
 	for _, m := range modes {
@@ -117,6 +125,7 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 	if pick {
 		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
 		for _, hn := range harnesses {
+			p, priced := agentPrice(hn, models[hn])
 			for _, pm := range c.Pick.pickModes() {
 				e.pickRuns += k
 				if xs := h.pick[hn+"|"+pm]; len(xs) > 0 {
@@ -126,7 +135,12 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 				}
 				agent, classify := pickAgentUSD, classifyUSD
 				if c.Pick.Followup {
-					agent, classify = 2*agent, 2*classify // a second turn, and its reply to classify
+					agent, classify = 2*agent, measure.PickClassifierFollowup*classify
+				}
+				if priced {
+					agent = measure.PickRunTypicalUSD(p, pm, c.Pick.Followup)
+				} else if !slices.Contains(e.flat, hn) {
+					e.flat = append(e.flat, hn)
 				}
 				e.pickAgents += float64(k) * agent
 				e.pickClassifier += float64(k) * classify
@@ -136,11 +150,32 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 	return e
 }
 
-// pickAgentUSD is a first pick study's estimate of one agent run (its classifier apart): Claude
-// Code pick runs on Sonnet 5.5 spent about $0.04 an agent run in a 30-run measurement, $0.054
-// with an Opus 5.5 classifier; this leaves headroom for longer research runs. Runs on a larger
-// model spend more (Opus 5.5 agents about $0.22): once -run-dir holds pick runs, their own cost
-// is the estimate, and -max-usd caps the spend whatever the estimate.
+// runModels are the harnesses' models as the runs will use them: -model's, else sax.lock's
+// ("" for the harness's own default).
+func runModels(o options, suiteDir string) map[string]string {
+	lock := readLock(suiteDir)
+	out := map[string]string{}
+	for _, h := range splitHarnesses(o.harness) {
+		out[h] = cmp.Or(o.models[h], lock.Harnesses[h].Model)
+	}
+	return out
+}
+
+// agentPrice is the price of the model harness h's runs use: model, else the harness's default,
+// else the one it's known to choose (Codex's), as the price table names it.
+func agentPrice(h, model string) (price.Price, bool) {
+	if model == "" {
+		model = harness.DefaultsOf(h).Model
+	}
+	if model == "" {
+		model = harness.PriceModel(h, "")
+	}
+	return measure.ModelPrice(price.Default(), model)
+}
+
+// pickAgentUSD is a pick agent run's estimate when its model has no price: Claude Code pick runs
+// on Sonnet 5.5 spent about $0.04 an agent run in a 30-run measurement; this leaves headroom for
+// longer runs. -max-usd caps the spend whatever the estimate.
 const pickAgentUSD = 0.07
 
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
@@ -204,7 +239,7 @@ func runEstimateOnly(c *Config, o options, mode string, warns []string, stdout, 
 		}
 	}
 	modes, pick := planSteps(c, o, mode)
-	est := c.estimate(splitHarnesses(o.harness), o.n, modes, pick, historyOf(prior), classifierRunUSD(c, filepath.Dir(o.config), o.judgeProvider, o.judgeModel))
+	est := c.estimate(splitHarnesses(o.harness), o.n, modes, pick, historyOf(prior), classifierRunUSD(c, filepath.Dir(o.config), o.judgeProvider, o.judgeModel), runModels(o, filepath.Dir(o.config)))
 	total := est.total()
 	fits := total <= o.maxUSD
 	if o.maxUSD == 0 {

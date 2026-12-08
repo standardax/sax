@@ -134,7 +134,8 @@ export CODEX_API_KEY=...
 ```
 
 `sax-check` runs `env-precheck`, prints its estimate (`estimate about $6.00 (6 task runs $6.00; cap $6.00)` here), and exits
-3 over `-max-usd` (default $10). Spend is checked after each turn, so a run can pass its cap by up to one turn.
+3 over `-max-usd` (default $10). A pick run starts only when what's left covers its expected cost; spend is checked
+after each turn, so a run costing more than expected can pass its cap by one turn.
 
 Runs are keyless by default. To go further:
 

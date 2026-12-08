@@ -160,7 +160,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
   a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, 48 KB
   with a follow-up, at the classifier's price) before it starts: it starts only when what's left is more than that, and its agent's cap
-  is what's left less it. With a cap, a classifier model without a price is refused before any run. Each
+  is what's left less it; nor unless what's left also covers what its agent is expected to spend (its cell's runs so
+  far, else a typical run of its mode at its model's price), or its cell stops (a cell that costs less runs on). A
+  study a cap alone stopped short exits 3. With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
   classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
   sum, which counts toward the caps (`followup_usd` is the follow-up turn's part of `agent_usd`); a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from

@@ -288,7 +288,7 @@ func TestEstimateFromHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := historyOf(rs)
-	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02)
+	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02, map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"})
 	// claude-code's plain pick runs from history; its research runs (if any) and codex's at the default.
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
 	modes := 1
