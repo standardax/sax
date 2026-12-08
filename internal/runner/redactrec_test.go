@@ -282,3 +282,46 @@ func TestVerdictSaysPassed(t *testing.T) {
 		}
 	}
 }
+
+// A record.json that couldn't be saved never leaves a verdict.json that says the run passed, and
+// the returned verdict doesn't pass.
+func TestFailedRecordSaveNeverPasses(t *testing.T) {
+	r := secretRun(t)
+	if err := os.Mkdir(filepath.Join(r.runDir, "record.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.save(r.runDir, verdict.Run{})
+	if err == nil {
+		t.Fatal("saved over a directory")
+	}
+	b, rerr := os.ReadFile(filepath.Join(r.runDir, "verdict.json"))
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	var v verdict.Run
+	if err := json.Unmarshal(b, &v); err != nil || v.RunPassed == nil || *v.RunPassed {
+		t.Errorf("verdict.json says passed: %s (%v)", b, err)
+	}
+	if res.Verdict.Passed() || res.Record != nil {
+		t.Errorf("the returned verdict passes, or the unsaved record is returned: %+v %v", res.Verdict, res.Record)
+	}
+}
+
+// A verdict.json that couldn't be saved never returns a verdict that passes (a zero verdict.Run
+// passes).
+func TestFailedVerdictSaveNeverPasses(t *testing.T) {
+	r := secretRun(t)
+	if err := os.Mkdir(filepath.Join(r.runDir, "verdict.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.save(r.runDir, verdict.Run{Notes: []string{"unsaved"}})
+	if err == nil {
+		t.Fatal("saved over a directory")
+	}
+	if res.Verdict.Passed() || res.Verdict.RunPassed == nil || *res.Verdict.RunPassed {
+		t.Errorf("the returned verdict passes: %+v", res.Verdict)
+	}
+	if len(res.Verdict.Notes) != 0 {
+		t.Errorf("the unsaved verdict is returned as saved: %+v", res.Verdict)
+	}
+}
