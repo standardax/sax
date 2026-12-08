@@ -481,6 +481,13 @@ func jobExpect(c *pickCellRun, model string, prices map[string]price.Price, rese
 	return 0
 }
 
+// stopOnce stops the cell for why, unless it's stopped already.
+func (c *pickCellRun) stopOnce(why string) {
+	if c.stopped == "" {
+		c.stopped = why
+	}
+}
+
 func (c *pickCellRun) bounds() (min, max int) {
 	min, max = c.st.MinRuns, c.st.MaxRuns
 	if min <= 0 {
@@ -710,22 +717,17 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			}
 			if unreachable {
 				unreached++
-				if c.stopped == "" {
-					c.stopped = "the classifier couldn't be reached" // its next answers couldn't be classified either
-				}
+				c.stopOnce("the classifier couldn't be reached") // its next answers couldn't be classified either
 			}
 			if pr.Incomplete != "" && !capRun && !mem.noBaseline {
 				otherIncomplete++
 			}
+			if refused && mem.noBaseline {
+				noBaseline++ // the harness has none: a result, said in pick.json's notes
+			}
 			if refused {
-				if mem.noBaseline {
-					noBaseline++ // the harness has none: a result, said in pick.json's notes
-				} else {
-					refusedMem++ // fails the command: a model to give, a model it can call, or a price
-				}
-				if c.stopped == "" {
-					c.stopped = pr.Incomplete // every run of the cell would be refused alike
-				}
+				refusedMem += b2i(!mem.noBaseline) // fails the command: a model, a callable one, a price
+				c.stopOnce(pr.Incomplete) // every run of the cell would be refused alike
 			}
 			c.runs = append(c.runs, pr)
 		}
@@ -1197,4 +1199,11 @@ func overClassifying(p price.Price, provider string, cands []pickCand, st Study,
 		return fmt.Sprintf("%s classifying an answer may cost $%.4f, more than is left of the run's share of the cap ($%.4f)", notClassifiedCap, most, max(left, 0))
 	}
 	return ""
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
