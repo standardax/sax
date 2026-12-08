@@ -51,7 +51,8 @@ default user agent the probe sent and saw refused (`python-urllib`, `python-requ
 when that isn't the task's endpoint there's no link. The link never changes either check's result or counts.
 
 **The summary** counts every check once: `46 checks: 10 passed, 3 failed, 2 inconclusive, 8 info, 4 not tested, 19
-not configured, 0 not run`.
+not configured, 0 not run`. The [published standards' checks](#published-standards) aren't in it: they have their
+own line.
 
 ### Statuses
 
@@ -148,6 +149,31 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 | `guards` | run | never: a Fact (requests a config guard blocked) | |
 | `refusals` | run | never: a Fact (requests sax itself refused, not a guard: an ambiguous request, a response it wouldn't deliver; the keyless cap aside) | |
 
+## Published standards
+
+What a site publishes for agents that an outside standard names, read by the probe after every other check, at most
+10 documents: only for the standards selected (`-standards` or vendor.json's `standards`; all by default), never for
+a peer. Each is a Fact that says whether the document or markup was **found**, **not found** (a 404, or an HTML page
+where a document should be) or **invalid** (it's there, claims its format, and doesn't parse), or Not tested (robots.txt,
+the read cap, no answer). None is ever a finding. The report folds them into one line, "Also checked: published
+standards (n)", showing only invalid rows; `-v` lists them all. Requirements and what each covers are in
+[standards](standards.md).
+
+| ID | From | Found when | Answers |
+|---|---|---|---|
+| `sitemap` | probe: on the main host and each docs host (3 at most), the first sitemap robots.txt's `Sitemap:` lines name on the vendor's hosts, else `/sitemap.xml`; gzip read too | XML whose root is a `urlset` or a `sitemapindex` (the `loc`s counted, a sitemap cut at the read cap counted as far as read); the details say when robots.txt names none | `AR-FIND-03` |
+| `ai-catalog` | probe: the catalog the home page advertises (`rel="ai-catalog"`) on the vendor's hosts, then `/.well-known/ai-catalog.json` | a JSON object with an `entries` array of objects (their types listed, entries lacking a required field counted); the details say whether the home page advertises it in a `<link>` tag and in its `Link` header | `AR-FIND-04` |
+| `api-catalog` | probe: the catalog the home page advertises (`rel="api-catalog"`), then `/.well-known/api-catalog` on the main host and on the API's | an RFC 9264 linkset: a JSON object with a `linkset` array of objects | `RFC9727` |
+| `home-links` | probe: the home page already read (up to 4 MiB) | an `<a href>` to a docs root (`docs`, or where one redirected); the summary says whether it links the pricing page too | `AR-READ-03` |
+| `discovery-links` | probe: the home page and the docs roots already read | a link (`<a>`, `<link>` or a `Link` header) to `llms.txt`, a `/.well-known/` file, an OpenAPI or Swagger file or `AGENTS.md` on the vendor's, the API's or the MCP server's hosts | `AR-READ-06` |
+| `json-ld` | probe: the same pages | a `<script type="application/ld+json">` block that parses as a JSON object or array (its `@type`s listed); a block that doesn't parse is invalid | `AR-READ-08` |
+| `markdown-mirror` | probe: the same pages | a `<link rel="alternate" type="text/markdown">` or the same `Link` header; the mirror isn't read | `AR-READ-09` |
+| `mcp-server-card` | probe, with `mcp`: `<mcp>/server-card`, `/.well-known/mcp/server-card.json` on its host, then a card the AI Catalog lists on the vendor's hosts | a JSON object with a non-empty `name` (SEP-2127) | `AR-ACT-04` |
+
+URLs found inside a document or a page (a `Sitemap:` line, a catalog's entry, an advertised link) are read only on
+the vendor's hosts (`domains`, the main and docs roots' domains), the API's and the MCP server's; others are listed,
+never read. robots.txt is obeyed for every read.
+
 ## Not in v1, and why
 
 - **`signup-answer`** (an answer-only agent graded against the vendor's ground truth): needs a judged rubric with an
@@ -164,5 +190,6 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
   client's 30-second connect timeout on a cold start): the probe reaches only remote servers and never runs a
   vendor's code, and agents' runs record a server's tool calls, not how long it took to start and answer
   `initialize`. Reporting it needs that time recorded first.
-- **Other static checks** (Markdown negotiation, `llms.txt` size and links, page metadata, response
-  time): left out. They're not hard blockers, and as Facts they'd crowd the report.
+- **Other static checks** (`llms.txt` size and links, Markdown served by content negotiation, response time): left
+  out. They're not hard blockers, and as Facts they'd crowd the report. The published documents and page metadata
+  outside standards name are [their own fold](#published-standards).

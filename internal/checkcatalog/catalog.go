@@ -22,6 +22,10 @@ const (
 	Finding Kind = "finding"
 	// Fact is context only, never a defect.
 	Fact Kind = "fact"
+	// Standard is a published standard's requirement, observed by the probe: always info, never
+	// a defect, run only when its standard is selected (sax-check -standards) and reported apart
+	// from sax's own checks, folded (docs/check/standards.md).
+	Standard Kind = "standard"
 )
 
 // Where a check's evidence comes from: a Finding's Source is one of these.
@@ -49,9 +53,35 @@ var Stages = []string{StageGate, StageFind, StageChoose, StageSignUp, StageConne
 // docs/check/standards.md).
 const AgentReady = "agentready"
 
+// IETF is the IETF's RFCs' name in a Ref, for discovery documents an RFC defines that no other
+// standard sax maps asks for (RFC 9727's API catalog). Its IDs are "RFC" and the number.
+const IETF = "ietf"
+
 // standards are the outside standards a Ref may name, each with the form of its IDs.
 var standards = map[string]*regexp.Regexp{
 	AgentReady: regexp.MustCompile(`^AR-(FIND|READ|ACT)-[0-9]{2}$`),
+	IETF:       regexp.MustCompile(`^RFC[1-9][0-9]*$`),
+}
+
+// Standards are the names of the outside standards sax knows, sorted: what sax-check -standards
+// and vendor.json's "standards" select from.
+func Standards() []string {
+	out := make([]string, 0, len(standards))
+	for s := range standards {
+		out = append(out, s)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Selected reports whether c answers a requirement of one of the standards named.
+func (c Check) Selected(names []string) bool {
+	for _, r := range c.Refs {
+		if slices.Contains(names, r.Standard) {
+			return true
+		}
+	}
+	return false
 }
 
 // Ref is one outside standard's requirement a check answers.
@@ -91,6 +121,14 @@ const (
 	Agent404s       = "agent-404s"
 	AgentRedirects  = "agent-redirects"
 
+	Sitemap        = "sitemap"
+	AICatalog      = "ai-catalog"
+	APICatalog     = "api-catalog"
+	HomeLinks      = "home-links"
+	DiscoveryLinks = "discovery-links"
+	JSONLD         = "json-ld"
+	MarkdownMirror = "markdown-mirror"
+
 	PricingText    = "pricing_text"
 	StalePages     = "stale-pages"
 	PickShare      = "pick-share"
@@ -115,6 +153,7 @@ const (
 	MCPToolList      = "mcp-tool-list"
 	MCPToolCatchAll  = "mcp-tool-catch-all"
 	MCPToolInjection = "mcp-tool-injection"
+	MCPServerCard    = "mcp-server-card"
 
 	FirstRequestValidity   = "first-request-validity"
 	AuthConventionMatch    = "auth-convention-match"
@@ -161,6 +200,13 @@ var All = []Check{
 	{OpenAPIFindable, "OpenAPI spec findable", StageFind, probeOnly, Fact, ar("AR-ACT-02")},
 	{Agent404s, "URLs agents tried exist", StageFind, agentsOnly, Finding, nil},
 	{AgentRedirects, "Agents' docs fetches stay on one host", StageFind, agentsOnly, Finding, nil},
+	{Sitemap, "Sitemap listed in robots.txt", StageFind, probeOnly, Standard, ar("AR-FIND-03")},
+	{AICatalog, "AI Catalog published", StageFind, probeOnly, Standard, ar("AR-FIND-04")},
+	{APICatalog, "API catalog published (RFC 9727)", StageFind, probeOnly, Standard, []Ref{{IETF, "RFC9727"}}},
+	{HomeLinks, "Home page links the docs", StageFind, probeOnly, Standard, ar("AR-READ-03")},
+	{DiscoveryLinks, "Discovery files linked from pages", StageFind, probeOnly, Standard, ar("AR-READ-06")},
+	{JSONLD, "JSON-LD on the home page and docs", StageFind, probeOnly, Standard, ar("AR-READ-08")},
+	{MarkdownMirror, "Markdown mirror advertised", StageFind, probeOnly, Standard, ar("AR-READ-09")},
 
 	{PricingText, "Pricing readable as text", StageChoose, probeOnly, Fact, ar("AR-READ-11")},
 	{StalePages, "Pages that name deprecated use", StageChoose, probeOnly, Fact, nil},
@@ -186,6 +232,7 @@ var All = []Check{
 	{MCPToolList, "MCP tool list's size and order", StageConnect, probeOnly, Fact, nil},
 	{MCPToolCatchAll, "MCP tools for arbitrary code or requests", StageConnect, probeOnly, Fact, nil},
 	{MCPToolInjection, "MCP descriptions free of steering wording", StageConnect, probeOnly, Fact, nil},
+	{MCPServerCard, "MCP server card published", StageConnect, probeOnly, Standard, ar("AR-ACT-04")},
 
 	{FirstRequestValidity, "First requests go to real endpoints", StageRun, agentsOnly, Finding, nil},
 	{AuthConventionMatch, "Agents send the key the API's way", StageRun, agentsOnly, Finding, nil},
