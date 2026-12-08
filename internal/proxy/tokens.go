@@ -145,6 +145,9 @@ func heldToken(body []byte, named func(k string) bool) bool {
 	if dec.Decode(&doc) != nil {
 		return false
 	}
+	if _, err := dec.Token(); err != io.EOF {
+		return true // text after the document (ambiguousTokens refuses it first): never read as none
+	}
 	var holds func(v any) bool
 	holds = func(v any) bool {
 		switch x := v.(type) {
