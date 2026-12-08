@@ -297,6 +297,10 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		if vp != nil {
 			out = *vp
 		}
+		if fi, serr := os.Lstat(filepath.Join(dir, "verdict.json")); serr == nil && fi.Mode().IsRegular() {
+			// The file is replaced whole or not at all: the earlier judging's is still there.
+			err = fmt.Errorf("%w; verdict.json is left as it was, from the earlier judging", err)
+		}
 		return runner.NotSaved(out), &r, fmt.Errorf("saving verdict.json: %w", err)
 	}
 	v = *vp

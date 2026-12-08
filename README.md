@@ -19,7 +19,7 @@ Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
 Reports come as text for people and JSON for CI and coding agents. Standard AX is Apache 2.0. Install from a checkout
-with Go 1.27+.
+with Go 1.27+. sax builds and runs on macOS and Linux only.
 
 ## How it works
 
