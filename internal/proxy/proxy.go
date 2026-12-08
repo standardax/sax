@@ -945,6 +945,12 @@ func (p *Proxy) finish(e *entry) {
 			switch {
 			case e.respCap != nil:
 				c := e.respCap
+				if p.registryBody(e, c.n, len(respDec)) {
+					// A package registry's large answer: left out, a note and its size in its place.
+					rq.RespBody = registryNote(c.n)
+					e.truncate("resp_body", c.n)
+					break
+				}
 				if !respOK {
 					rq.RespBody = nil
 					if c.n > 0 {

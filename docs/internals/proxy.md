@@ -212,8 +212,13 @@ The proxy writes, in `out_dir`:
   {"body": <bytes>, "resp_body": <bytes>}}`, with `Event.At`, `Event.Turn` and `Event.Source` left empty (the runner
   fills them from the time) and real values replaced by placeholders or substitutes everywhere, headers and bodies
   included. `t` is when the request arrived; a line is written when its response ends (a WebSocket's when it closes,
-  or as the proxy shuts down with it open; the harness's own at the 101), so lines aren't in `t` order. `truncated` appears only when a body was cut to `max_body`, giving its full size (a
-  response's as sent, encoded). `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
+  or as the proxy shuts down with it open; the harness's own at the 101), so lines aren't in `t` order. `truncated` appears only when a body was cut to `max_body` or left out, giving its full size (a
+  response's as sent, encoded). A package registry's answer over 16 KiB (`RegistryBodyMax`, as sent or decoded) on a
+  `DefaultRegistries` host or one of `replay.registries`, not HTML or Markdown, and not the harness's, a remote MCP
+  server's or on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a charge's),
+  is recorded as the note `[sax: a package registry's
+  response body, <n> bytes as sent, not recorded]` with its size in `truncated`; the agent gets it whole, and
+  `learnObtained` still reads it. `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
   `Content-Encoding` the agent sent, and `resp_header` is the response's header as the agent got it: with its
   `Content-Encoding` when the body went back as it came, without it when the proxy decoded the body for the agent (one
   it redacted, streamed decoded, or a shim replaced). A body the proxy can't decode (an unknown encoding, or several) isn't recorded (its size is

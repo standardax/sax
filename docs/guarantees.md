@@ -281,9 +281,11 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
   in, so a key pattern never corrupts one, a field's name or a time (`TestKeyPatternNeverCorruptsRecordBodies`), nor
   does a value's near-copy in it whose base64 matches one of the value's forms (a form inside a longer base64
-  doesn't cover the value's edge bits): the bytes under such a match are replaced with `[redacted]` and encoded
-  again, so the file holds no form and still reads back (`TestRecordBodyNearMatchStillSaves`, `TestRecordBodyHoldingAFormInItsBase64`,
-  `TestBackstopStillRedactsUnwalkedBase64`).
+  doesn't cover the value's edge bits): the bytes under such a match are replaced with `[redacted]`, padded to keep
+  the bytes after it in their base64 groups, and encoded again, so the file holds no form, still reads back, and keeps
+  the rest of the body, even one with hundreds of near-copies (`TestRecordBodyNearMatchStillSaves`,
+  `TestRecordBodyHoldingAFormInItsBase64`, `TestBackstopStillRedactsUnwalkedBase64`, `TestScrubBase64KeepsAlignment`,
+  `TestPackumentWithExampleURIsSaves`).
 - A Signing value or a passed token (`TestSigningRedactedOnly`, `TestPassTokens`).
 - An MCP OAuth credential's tokens and client secret in the run's own files: the first and every one the proxy
   refreshed in the run (in the proxy's record and logs, transcripts, `record.json`, `verdict.json` and the
@@ -370,6 +372,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestHarnessHostsOfTheRunningHarness`,
   `TestHarnessHostsLeaveGuardedHosts`, `TestRecording`,
   `TestHarnessPassThrough`, `TestMCPToolCallsInTheRecord`, `TestBrowserSource`, `TestCompressedRequestBodyRecorded`).
+  A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
+  Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
+  charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
+  agent gets it whole, and the secrets in it are still learned (`TestRegistryBodiesLeftOut`).
   A line the proxy can't write is never lost silently: `record-error.json` (`proxy.RecordErrorFile`) says how many
   and why (counting the lines of requests already in flight then, which may still reach their server), as does
   `record-status.json`, overwritten in place so a full disk still records it, and every request arriving after it is

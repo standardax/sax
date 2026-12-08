@@ -311,7 +311,7 @@ type Request struct {
 	Body       []byte              `json:"body,omitempty"`            // the request's body, redacted and capped
 	Status     int                 `json:"status"`                    // the response's status (0: no response)
 	RespHeader map[string][]string `json:"resp_header,omitempty"`     // the response's headers, redacted
-	RespBody   []byte              `json:"resp_body,omitempty"`       // the response's body, redacted and capped
+	RespBody   []byte              `json:"resp_body,omitempty"`       // the response's body, redacted and capped (a package registry's large answer: a note)
 	Blocked    string              `json:"blocked,omitempty"`         // the guard's name, never sax's own refusal (Refused)
 	Refused    string              `json:"refused,omitempty"`         // why sax itself refused it, not a guard: a Refused* kind
 	Harness    bool                `json:"harness_traffic,omitempty"` // the harness's own API traffic (excluded from Requests)
