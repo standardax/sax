@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/mcptool"
 )
 
 // passwordInputRE is a password field in a page's markup: an input whose type is password,
@@ -13,18 +14,25 @@ import (
 var passwordInputRE = regexp.MustCompile(`(?is)<input\b[^>]*\btype\s*=\s*(?:"password"|'password'|password(?:[\s/>]))`)
 
 // signInRedirect is where a read was sent to sign in: the first hop (or the final URL) that is a
-// sign-in page, by toSignIn; "" when none is. Each hop counts, since a redirect the envelope
-// refused to follow (robots.txt on the sign-in host) leaves no final URL.
+// sign-in page, by toSignIn, cleaned for a report; "" when none is. Each hop counts, since a
+// redirect the envelope refused to follow (robots.txt on the sign-in host) leaves no final URL;
+// but a read that ended on a page with text to read (a round trip through a single sign-on check
+// back to the docs, an authentication guide under /auth) wasn't kept out.
 func signInRedirect(p *Response) string {
+	to := ""
 	for _, h := range p.Hops {
 		if toSignIn(p.URL, h.Location) {
-			return h.Location
+			to = h.Location
+			break
 		}
 	}
-	if toSignIn(p.URL, p.FinalURL) {
-		return p.FinalURL
+	if to == "" && toSignIn(p.URL, p.FinalURL) {
+		to = p.FinalURL
 	}
-	return ""
+	if to == "" || p.OK() && p.Status >= 200 && p.Status < 300 && len(visibleText(string(p.Body))) >= 500 {
+		return ""
+	}
+	return mcptool.Clean(to)
 }
 
 // passwordWall reports whether a page answered with a sign-in form: a password field outside
@@ -44,7 +52,7 @@ func passwordWall(p *Response) bool {
 // 403 isn't sign-in: a firewall answers so too (signInUnsure).
 func behindSignIn(d *Response) string {
 	if to := signInRedirect(d); to != "" {
-		return fmt.Sprintf("%s redirects to a sign-in page, %s", d.URL, to)
+		return fmt.Sprintf("%s redirects to a sign-in page, %s", mcptool.Clean(d.URL), to)
 	}
 	if !d.OK() || kind(d) == "challenge" {
 		return ""

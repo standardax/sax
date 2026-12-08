@@ -1067,6 +1067,7 @@ func TestToSignIn(t *testing.T) {
 		{"https://docs.a.test/", "https://id.example.test/authorize?client_id=c&redirect_uri=https%3A%2F%2Fdocs.a.test%2F", true},
 		{"https://docs.a.test/", "https://id.example.test/start?client_id=c&response_type=code", true},
 		{"https://docs.a.test/", "https://id.example.test/start?client_id=c", false},
+		{"https://docs.a.test/", "/start?client_id=c&response_type=code", false},
 		{"https://docs.a.test/x?client_id=c&response_type=code", "https://docs.a.test/x?client_id=c&response_type=code&y=1", false},
 	}
 	for _, c := range cases {

@@ -150,7 +150,7 @@ func toSignIn(probed, final string) bool {
 		if label, _, _ := strings.Cut(strings.ToLower(fu.Hostname()), "."); signInHosts[label] {
 			return true
 		}
-		if q := fu.Query(); q.Get("client_id") != "" && (q.Get("redirect_uri") != "" || q.Get("response_type") != "") {
+		if q := fu.Query(); fu.Host != "" && q.Get("client_id") != "" && (q.Get("redirect_uri") != "" || q.Get("response_type") != "") {
 			return true
 		}
 	}

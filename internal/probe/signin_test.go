@@ -203,6 +203,34 @@ func TestDocsSignInSignals(t *testing.T) {
 	}
 }
 
+// A read that only passes through sign-in and ends on docs with text (a single sign-on check that
+// sends the reader back, an authentication guide under /auth) isn't behind sign-in.
+func TestDocsSignInRoundTripReadable(t *testing.T) {
+	docs := page("Docs. " + strings.Repeat("Send a POST to /v1/widgets with your key. ", 30))
+	for name, c := range map[string]struct{ root, login http.HandlerFunc }{
+		"through sign-in and back": {
+			func(rw http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("checked") != "" {
+					fmt.Fprint(rw, docs)
+					return
+				}
+				http.Redirect(rw, r, "/login?return=%2F%3Fchecked%3D1", http.StatusFound)
+			},
+			func(rw http.ResponseWriter, r *http.Request) { http.Redirect(rw, r, "/?checked=1", http.StatusFound) },
+		},
+		"an auth guide": {
+			func(rw http.ResponseWriter, r *http.Request) { http.Redirect(rw, r, "/login", http.StatusFound) },
+			func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, docs) },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rs, _ := probeWall(t, &wallSite{site: &site{}, root: c.root, login: c.login, sso: http.NotFound})
+			want(t, rs, "docs-sign-in", Pass)
+			want(t, rs, "no_js_text", Pass)
+		})
+	}
+}
+
 // A clean site's docs answer without sign-in.
 func TestDocsSignInPasses(t *testing.T) {
 	rs, _ := probeSite(t, &site{robots: "User-agent: *\nAllow: /\n"}, false)

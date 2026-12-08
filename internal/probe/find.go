@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/mcptool"
 )
 
 // robotsPurpose: robots.txt doesn't block search or user-action agents.
@@ -162,7 +163,7 @@ func (r *run) docsRedirects() {
 				// Sent to sign in: an account's page, not docs (as agent-redirects reads agents'
 				// redirects). Listed, never counted.
 				for _, h := range p.Hops {
-					signIn = append(signIn, fmt.Sprintf("a redirect to sign-in, not counted: %s redirects (%d) to %s", h.URL, h.Status, h.Location))
+					signIn = append(signIn, fmt.Sprintf("a redirect to sign-in, not counted: %s redirects (%d) to %s", mcptool.Clean(h.URL), h.Status, mcptool.Clean(h.Location)))
 				}
 				if !group.linked {
 					walled++
@@ -420,11 +421,9 @@ func (r *run) blockingLayer() {
 	switch {
 	case r.home != nil && r.home.OK():
 		// The home page where it landed, whatever the probe got there: a redirect in front of a
-		// bot wall is read past, not compared as the page. A sign-in page isn't the home page:
-		// the configured URL is compared instead.
-		if signInRedirect(r.home) != "" {
-			pages = append(pages, r.home.URL)
-		} else {
+		// bot wall is read past, not compared as the page. A home page sent to sign-in isn't
+		// compared: the sign-in host isn't read again.
+		if signInRedirect(r.home) == "" {
 			pages = append(pages, cmp.Or(r.home.FinalURL, r.home.URL))
 		}
 	case r.main != nil:
