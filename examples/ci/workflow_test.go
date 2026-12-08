@@ -236,6 +236,9 @@ func TestCheckWorkflowUsesRealFlags(t *testing.T) {
 	if !used[0]["-static-only"] || used[1]["-static-only"] {
 		t.Errorf("the static job's command (%v) must be -static-only and the full one's (%v) not", used[0], used[1])
 	}
+	if !regexp.MustCompile(`(?m)^  SAX_REF: [0-9a-f]{40}$`).MatchString(text) {
+		t.Error("SAX_REF isn't a commit: the full job runs that sax with the repository's model keys")
+	}
 	if !used[1]["-max-usd"] || used[1]["-yes"] {
 		t.Errorf("the full job must run under -max-usd and never -yes: %v", used[1])
 	}
