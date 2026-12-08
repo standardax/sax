@@ -229,15 +229,9 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 		"--user", user,
 		"--init",
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		"-w", dir,
 	)
-	if s.Stdin != nil {
-		args = append(args, "-i")
-	}
 	args = append(args, resourceArgs(s.Resources, daemonCPUs(ctx))...)
-	args = append(args, envArgs(env)...)
-	args = append(args, s.Image)
-	args = append(args, s.Argv...)
+	args = append(args, s.Image, "/bin/sleep", "infinity")
 
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -253,7 +247,7 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 		}
 		return res, ctx.Err()
 	}
-	if _, err := docker(rctx, env, args...); err != nil {
+	if _, err := docker(rctx, nil, args...); err != nil {
 		if rctx.Err() != nil {
 			return timedOut(ExecResult{})
 		}
@@ -275,36 +269,44 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 			return ExecResult{}, err
 		}
 	}
+	if _, err := docker(rctx, nil, "start", name); err != nil {
+		if rctx.Err() != nil {
+			return timedOut(ExecResult{})
+		}
+		return ExecResult{}, err
+	}
 
-	sargs := []string{"start", "-a"}
+	eargs := []string{"exec", "-u", user, "-w", dir}
 	if s.Stdin != nil {
-		sargs = append(sargs, "-i")
+		eargs = append(eargs, "-i")
 	}
-	cmd := exec.CommandContext(rctx, "docker", append(sargs, name)...)
-	if s.Stdin != nil {
-		cmd.Stdin = bytes.NewReader(s.Stdin)
+	eargs = append(eargs, envArgs(env)...)
+	eargs = append(eargs, name)
+	eargs = append(eargs, s.Argv...)
+	res, err := runExec(rctx, eargs, ExecOptions{Env: env, Stdin: s.Stdin})
+	if err != nil {
+		if rctx.Err() != nil {
+			return timedOut(res)
+		}
+		return res, err
 	}
-	var stdout, stderr CapBuffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
-	res := ExecResult{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Truncated: stdout.Truncated() || stderr.Truncated()}
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-	case rctx.Err() != nil:
-		return timedOut(res)
-	case errors.As(err, &ee):
-		res.ExitCode = ee.ExitCode()
-		// The docker CLI's own failures (the container wouldn't start, the daemon unreachable)
-		// aren't the command's.
-		if cliFailure(res.ExitCode, res.Stderr) {
-			return res, fmt.Errorf("sandbox: docker start: %s", strings.TrimSpace(string(res.Stderr)))
+	if res.ExitCode == 137 && oomKilled(ctx, name, user) {
+		res.Stderr = append(res.Stderr, fmt.Sprintf("\nsax: the command ran out of memory (its limit is %s; raise it with -agent-resources)", s.Resources.MemoryLimit())...)
+	}
+	if hasWritableMount(s.Mounts) {
+		// Stop the idle container (and any leftover background process) before copying writable mounts back.
+		kctx, kcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		out, kerr := dockerCombined(kctx, "kill", name)
+		if kerr != nil {
+			// docker kill refuses a container that has already stopped (its init killed, say),
+			// which is as good: copy back only once Docker says nothing in it still runs.
+			running, ierr := docker(kctx, nil, "inspect", "-f", "{{.State.Running}}", name)
+			if ierr != nil || strings.TrimSpace(string(running)) != "false" {
+				kcancel()
+				return res, fmt.Errorf("sandbox: offline: stopping the container before copying back: %v: %s", kerr, strings.TrimSpace(string(out)))
+			}
 		}
-		if res.ExitCode == 137 && oomKilled(ctx, name) {
-			res.Stderr = append(res.Stderr, fmt.Sprintf("\nsax: the command ran out of memory (its limit is %s; raise it with -agent-resources)", s.Resources.MemoryLimit())...)
-		}
-	default:
-		return res, fmt.Errorf("sandbox: docker start: %w", err)
+		kcancel()
 	}
 	// Copying the writable mounts back has its own time, outside the command's: a command that
 	// finished just inside its timeout still has what it wrote kept.
@@ -334,12 +336,47 @@ func RootUser(user string) bool {
 	return u == "root" || strings.TrimLeft(u, "0") == "" && u != ""
 }
 
-// oomKilled reports whether Docker says the container's process was killed for memory.
-func oomKilled(ctx context.Context, name string) bool {
+// hasWritableMount reports whether any mount in ms needs to be copied back after the command.
+func hasWritableMount(ms []Mount) bool {
+	for _, m := range ms {
+		if !m.ReadOnly {
+			return true
+		}
+	}
+	return false
+}
+
+// oomKilled reports whether the kernel killed a process in name's container for memory. It reads
+// the cgroup v2 oom_kill counter while the idle container still keeps its cgroup alive (avoiding
+// the systemd scope-teardown race on State.OOMKilled), falling back to docker inspect when
+// memory.events isn't available.
+func oomKilled(ctx context.Context, name, user string) bool {
 	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	out, err := docker(ictx, nil, "inspect", "-f", "{{.State.OOMKilled}}", name)
+	args := append([]string{"exec", "-u", user, "-w", "/"}, sysEnvArgs()...)
+	args = append(args, name, "/bin/cat", "/sys/fs/cgroup/memory.events")
+	if out, err := docker(ictx, nil, args...); err == nil {
+		if n, ok := cgroupOOMKills(out); ok {
+			return n > 0
+		}
+	}
+	// The fallback has its own time: an exec that hung to its deadline mustn't leave it none.
+	nctx, ncancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer ncancel()
+	out, err := docker(nctx, nil, "inspect", "-f", "{{.State.OOMKilled}}", name)
 	return err == nil && strings.TrimSpace(string(out)) == "true"
+}
+
+// cgroupOOMKills parses the oom_kill counter from a cgroup v2 memory.events file.
+func cgroupOOMKills(b []byte) (int, bool) {
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "oom_kill "); ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+				return n, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // OfflineCopyBackTimeout bounds copying an offline command's writable mounts back to the host,
