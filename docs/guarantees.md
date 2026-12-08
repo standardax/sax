@@ -949,12 +949,12 @@ envelope ([sax-check](check/README.md)):
   id (none on the notification), and params holding only its method's keys (a string `cursor`, a `_meta` of
   `io.modelcontextprotocol/` keys). Any other method, body or JSON-RPC message is refused before anything is sent
   (`TestEnvelopeRefuses`, `TestEnvelopeMCPMessages`, `TestProbeCleanSitePasses`). Its MCP headers are the protocol
-  version, the session ID, and on 2026-07-28 `Mcp-Method`, set from the checked body's method, never by a caller
+  version (one of the published ones, never another value a server answers), the session ID, and on 2026-07-28 `Mcp-Method`, set from the checked body's method, never by a caller
   (`TestMCPDiscoverFirstStateless`).
 - It reads an MCP server's tool list within bounds: at most 10 pages, 4 MiB a page and 8 MiB in all, stopping on a
-  cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP requests in a run; every message
+  cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP messages in a run; every message
   is built by `json.Marshal` (a server's cursor is never spliced into text), and an answer is the response with the
-  request's numeric id, never a notification or the server's own request (`TestMCPPaging`, `TestMCPRequestCap`,
+  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request (`TestMCPPaging`, `TestMCPRequestCap`,
   `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). A list behind sign-in on any page
   is never a pass (`TestMCPToolsSignIn`).
 - It never sends a credential: a request can't carry an `Authorization`, `Cookie` or API-key header (the client has

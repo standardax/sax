@@ -147,7 +147,7 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 			params.Meta = newMeta()
 		}
 		id := 1 + page
-		resp := r.post(rpcBody(id, "tools/list", params), a.proto, a.session, MCPPageMaxBody)
+		resp := r.post(rpcBody(id, "tools/list", params), a.proto, a.session, int64(min(MCPPageMaxBody, max(MCPListMaxBytes-total, 1))))
 		l.ev = appendN(l.ev, resp.N)
 		kind, msg := classify(resp, id)
 		var why string
@@ -155,7 +155,7 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 		case kind == "no_response":
 			why = "no answer (" + firstOf(resp.Error, resp.Refused) + ")"
 		case resp.Truncated:
-			why = fmt.Sprintf("an answer over %d MiB", MCPPageMaxBody>>20)
+			why = fmt.Sprintf("an answer over %d MiB (the page's cap, or what was left of %d MiB for the list)", MCPPageMaxBody>>20, MCPListMaxBytes>>20)
 		case kind == "auth" || kind == "rpc_error" && rpcSignIn(msg):
 			if page == 1 {
 				l.signIn, l.authAt = true, resp

@@ -306,7 +306,7 @@ func mcpMessage(b []byte) (string, error) {
 	switch {
 	case method == "notifications/initialized" && m["id"] != nil:
 		return refuse("a notification has no id")
-	case method != "notifications/initialized" && json.Unmarshal(m["id"], &id) != nil:
+	case method != "notifications/initialized" && (json.Unmarshal(m["id"], &id) != nil || !numeric(m["id"])):
 		return refuse("a request's id must be a number")
 	}
 	if p, ok := m["params"]; ok {
@@ -336,6 +336,12 @@ func mcpMessage(b []byte) (string, error) {
 		}
 	}
 	return method, nil
+}
+
+// numeric reports a JSON number (not null, which unmarshals into a float64 too).
+func numeric(r json.RawMessage) bool {
+	r = bytes.TrimSpace(r)
+	return len(r) > 0 && (r[0] == '-' || r[0] >= '0' && r[0] <= '9')
 }
 
 // oneObjectNoDuplicates checks b is one JSON object with no key repeated in any object, and

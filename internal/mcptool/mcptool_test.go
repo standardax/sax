@@ -62,7 +62,6 @@ func TestSchemaShape(t *testing.T) {
 	bad := map[string]string{
 		"not an object":        `"widget_get"`,
 		"no name":              `{"inputSchema":{"type":"object"}}`,
-		"empty name":           `{"name":"","inputSchema":{"type":"object"}}`,
 		"name not a string":    `{"name":5,"inputSchema":{"type":"object"}}`,
 		"no inputSchema":       `{"name":"a"}`,
 		"null inputSchema":     `{"name":"a","inputSchema":null}`,
@@ -135,6 +134,17 @@ func TestMetadata(t *testing.T) {
 	}
 	if r.Status != Fact {
 		t.Errorf("status %s", r.Status)
+	}
+}
+
+// An empty name is no shape failure (clients take it), but it's named.
+func TestEmptyNameIsAFact(t *testing.T) {
+	ts := tools(t, `[{"name":"","inputSchema":{"type":"object"}}]`)
+	if r := schema(ts, ListInfo{Pages: 1}); r.Status != Pass {
+		t.Errorf("schema: %+v", r)
+	}
+	if r := metadata(ts); !strings.Contains(strings.Join(r.Details, " "), `named outside the spec's form`) {
+		t.Errorf("metadata: %+v", r)
 	}
 }
 

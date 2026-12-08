@@ -22,6 +22,23 @@ const (
 	MCPOld      = "2025-06-18"
 )
 
+// knownVersions are the protocol versions an initialize answer may settle on; the version then
+// goes back to the server as the MCP-Protocol-Version header, so no other value is taken.
+var knownVersions = []string{MCPNew, MCPFallback, MCPOld, "2025-03-26", "2024-11-05"}
+
+// versionList is a server's supported versions as a report prints them: each cleaned, at most 5.
+func versionList(vs []string) string {
+	var out []string
+	for i, v := range vs {
+		if i == 5 {
+			out = append(out, fmt.Sprintf("and %d more", len(vs)-5))
+			break
+		}
+		out = append(out, mcptool.Clean(v))
+	}
+	return "[" + strings.Join(out, " ") + "]"
+}
+
 // clientInfo is how the probe names itself in an MCP request.
 var clientInfo = map[string]string{"name": "sax-check", "version": "1"}
 
@@ -116,7 +133,7 @@ func (r *run) initialize(version string) mcpAnswer {
 	a.kind = kind
 	if kind == "result" {
 		a.kind = "rpc_error"
-		if v, ok := msg.Result["protocolVersion"].(string); ok && v != "" {
+		if v, ok := msg.Result["protocolVersion"].(string); ok && slices.Contains(knownVersions, v) {
 			a.kind, a.result, a.proto = "ok", msg.Result, v
 		}
 	}
@@ -164,7 +181,7 @@ func (r *run) mcpConnect() {
 			"Clients on %s or later reach sign-in; whether a %s-only client does can't be read without an account", MCPOld, MCPFallback, MCPOld)
 	case newA.kind == "ok" && refused(oldA):
 		hs.Status, hs.Summary = NotSettled, desc+fmt.Sprintf(": the server speaks %s and refuses %s; clients on the newer version connect, "+
-			"and whether refusing the older one leaves any client out can't be read from here", newA.proto, MCPOld)
+			"and whether refusing the older one leaves any client out can't be read from here", mcptool.Clean(newA.proto), MCPOld)
 	default:
 		// Other mixes (no answer to one) can't tell a broken handshake from a request the probe
 		// couldn't complete.
@@ -206,7 +223,7 @@ func describe(a mcpAnswer) string {
 	switch a.kind {
 	case "ok":
 		if a.stateless {
-			return what + fmt.Sprintf("supports %v", strs(a.result["supportedVersions"]))
+			return what + "supports " + versionList(strs(a.result["supportedVersions"]))
 		}
 		return what + "answers " + mcptool.Clean(a.proto)
 	case "auth":

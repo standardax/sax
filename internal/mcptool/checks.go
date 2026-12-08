@@ -47,9 +47,6 @@ func shapeProblem(raw json.RawMessage) string {
 	if json.Unmarshal(m["name"], &name) != nil || isNull(m["name"]) {
 		return "no name, or one that isn't a string"
 	}
-	if name == "" {
-		return "an empty name"
-	}
 	for _, k := range []string{"title", "description"} {
 		if !isNull(m[k]) && !isString(m[k]) {
 			return k + " isn't a string"
@@ -109,6 +106,12 @@ func objectSchema(s json.RawMessage) string {
 	return ""
 }
 
+func nameOf(raw json.RawMessage) json.RawMessage {
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &m)
+	return m["name"]
+}
+
 func isString(r json.RawMessage) bool {
 	var s string
 	return json.Unmarshal(r, &s) == nil
@@ -130,7 +133,10 @@ func metadata(tools []Tool) Result {
 	seen := map[string]int{}
 	for _, t := range tools {
 		if t.Name == "" {
-			continue // the shape check names it
+			if isString(nameOf(t.Raw)) {
+				badName = append(badName, `""`) // an empty name: clients take it, but it names nothing
+			}
+			continue // a missing name is the shape check's
 		}
 		q := quote(t.Name)
 		if !nameRE.MatchString(t.Name) {

@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -231,6 +232,7 @@ func TestEnvelopeMCPMessages(t *testing.T) {
 		"a nested duplicate":    `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"a","cursor":"b"}}`,
 		"trailing data":         `{"jsonrpc":"2.0","id":1,"method":"tools/list"}{"jsonrpc":"2.0","id":2,"method":"tools/call"}`,
 		"a string id":           `{"jsonrpc":"2.0","id":"1","method":"tools/list"}`,
+		"a null id":             `{"jsonrpc":"2.0","id":null,"method":"tools/list"}`,
 		"a notification's id":   `{"jsonrpc":"2.0","id":1,"method":"notifications/initialized"}`,
 		"params a list":         `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":[]}`,
 		"a case-folded key":     `{"jsonrpc":"2.0","id":1,"Method":"tools/list"}`,
@@ -268,6 +270,17 @@ func TestRPCResponseMatchesID(t *testing.T) {
 	sse := "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"roots/list\"}\n\ndata: {\"jsonrpc\":\"2.0\",\r\ndata: \"id\":2,\"result\":{\"tools\":[]}}\r\n\r\n"
 	if m := rpcResponse([]byte(sse), 2); m == nil || m.Result == nil {
 		t.Errorf("SSE: %+v", m)
+	}
+}
+
+// A server's versions are cleaned and capped in the summary, and an initialize answer naming a
+// version that isn't published isn't taken (it would go back out as a header).
+func TestMCPServerVersionsCleaned(t *testing.T) {
+	if got := versionList([]string{"2026-07-28", "x\x1b[31m\ny", "a", "b", "c", "d", "e"}); got != "[2026-07-28 x[31m y a b c and 2 more]" {
+		t.Errorf("versionList = %q", got)
+	}
+	if slices.Contains(knownVersions, "2026-07-28\r\nX: y") {
+		t.Error("an unknown version accepted")
 	}
 }
 
