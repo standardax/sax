@@ -447,6 +447,7 @@ func TestOfflineOOMDetection(t *testing.T) {
 		{name: "plain exit 137 not flagged as oom", eventsOut: "low 0\noom 0\noom_kill 0\n", inspect: "true", wantOOM: false},
 		{name: "cgroup v1 fallback inspect true", eventsRC: 1, inspect: "true", wantOOM: true},
 		{name: "cgroup v1 fallback inspect false", eventsRC: 1, inspect: "false", wantOOM: false},
+		{name: "unreadable memory.events falls back to inspect", eventsOut: "garbage\n", inspect: "true", wantOOM: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -619,5 +620,105 @@ func TestKillAlreadyStopped(t *testing.T) {
 	t.Setenv("FAKE_KILL_OUT", "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?")
 	if err := s.Kill(context.Background()); err == nil {
 		t.Error("Kill without a daemon succeeded")
+	}
+}
+
+func TestCgroupOOMKills(t *testing.T) {
+	for _, tc := range []struct {
+		in     string
+		n      int
+		wantOK bool
+	}{
+		{"low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n", 0, true},
+		{"oom 3\noom_kill 3\n", 3, true},
+		{"oom_kill 2  \n", 2, true},
+		{"oom_group_kill 2\n", 0, false},
+		{"oom_kill many\n", 0, false},
+		{"", 0, false},
+	} {
+		if n, ok := cgroupOOMKills([]byte(tc.in)); n != tc.n || ok != tc.wantOK {
+			t.Errorf("cgroupOOMKills(%q) = %d, %v, want %d, %v", tc.in, n, ok, tc.n, tc.wantOK)
+		}
+	}
+}
+
+// With a writable mount, RunOffline reads memory.events, then stops the container, then copies
+// back; a kill that fails copies back only once Docker says the container isn't running.
+func TestOfflineKillBeforeCopyBack(t *testing.T) {
+	cases := []struct {
+		name       string
+		killRC     int
+		inspectRC  int
+		inspectOut string
+		wantLog    string
+		wantErr    bool
+	}{
+		{name: "kill succeeds", wantLog: "exec events kill copyback"},
+		{name: "already stopped", killRC: 1, inspectOut: "false", wantLog: "exec events kill running copyback"},
+		{name: "still running", killRC: 1, inspectOut: "true", wantLog: "exec events kill running", wantErr: true},
+		{name: "inspect fails", killRC: 1, inspectRC: 1, wantLog: "exec events kill running", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			log := filepath.Join(dir, "log")
+			tarFile := filepath.Join(dir, "out.tar")
+			writeTar(t, tarFile, "out/", "")
+			script := fmt.Sprintf(`#!/bin/sh
+log=%q
+case "$1" in
+create) echo fakeid ;;
+exec)
+  for a in "$@"; do
+    if [ "$a" = "/sys/fs/cgroup/memory.events" ]; then echo events >> "$log"; echo "oom_kill 1"; exit 0; fi
+  done
+  echo exec >> "$log"; exit 137 ;;
+kill)
+  echo kill >> "$log"
+  if [ %d -ne 0 ]; then echo "Error response from daemon: cannot kill container" >&2; exit %d; fi ;;
+inspect)
+  case "$3" in
+  *Running*) echo running >> "$log"; if [ %d -ne 0 ]; then exit %d; fi; echo %q ;;
+  *) echo false ;;
+  esac ;;
+cp)
+  if [ "$2" = - ] || { [ "$2" = -a ] && [ "$3" = - ]; }; then cat > /dev/null; exit 0; fi
+  echo copyback >> "$log"; cat %q ;;
+esac
+exit 0
+`, log, tc.killRC, tc.killRC, tc.inspectRC, tc.inspectRC, tc.inspectOut, tarFile)
+			bin := filepath.Join(dir, "bin")
+			if err := os.MkdirAll(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			fakeDockerPath(t, bin)
+			mk := func(n string) string {
+				p := filepath.Join(dir, n)
+				if err := os.MkdirAll(p, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return p
+			}
+			res, err := RunOffline(context.Background(), OfflineSpec{
+				Image: "img", Workspace: mk("w"), Home: mk("h"), Argv: []string{"node", "-e", "boom"},
+				Resources: Resources{Memory: 64 << 20}, Mounts: []Mount{{Host: mk("o"), Container: "/out"}},
+			})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("RunOffline error = %v, want error %v", err, tc.wantErr)
+			}
+			if !strings.Contains(string(res.Stderr), "ran out of memory") {
+				t.Errorf("no OOM message: %q", res.Stderr)
+			}
+			b, rerr := os.ReadFile(log)
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			if got := strings.Join(strings.Fields(string(b)), " "); got != tc.wantLog {
+				t.Errorf("docker calls %q, want %q", got, tc.wantLog)
+			}
+		})
 	}
 }
