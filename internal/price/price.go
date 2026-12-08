@@ -6,19 +6,20 @@ package price
 // Price is a model's price in US dollars per million tokens.
 type Price struct {
 	Input       float64 // uncached input
-	CachedInput float64
+	CachedInput float64 // input read from the cache (Load: Input when the table gives none)
+	CacheWrite  float64 // input written to the cache, a 5-minute write (Load: Input when the table gives none)
 	Output      float64 // reasoning (thinking) included
 }
 
 // Tokens is one call's or turn's tokens in the Responses API's accounting: Input includes
-// Cached, and Output includes reasoning.
+// Cached and CacheWrite, and Output includes reasoning.
 type Tokens struct {
-	Input, Cached, Output int64
+	Input, Cached, CacheWrite, Output int64
 }
 
-// Cost prices t: uncached input, cached input and output. Cache writes aren't priced separately.
+// Cost prices t: uncached input, cached input, cache writes and output.
 func (p Price) Cost(t Tokens) float64 {
-	uncached := t.Input - t.Cached
+	uncached := t.Input - t.Cached - t.CacheWrite
 	if uncached < 0 {
 		uncached = 0
 	}
@@ -27,6 +28,7 @@ func (p Price) Cost(t Tokens) float64 {
 	// so a cost is the same on every platform.
 	in := float64(float64(uncached) * p.Input)
 	cached := float64(float64(t.Cached) * p.CachedInput)
+	write := float64(float64(t.CacheWrite) * p.CacheWrite)
 	out := float64(float64(t.Output) * p.Output)
-	return (in + cached + out) / 1e6
+	return (in + cached + write + out) / 1e6
 }

@@ -138,7 +138,7 @@ func (t *turn) result(name string) harness.TurnResult {
 	out := t.TurnResult
 	if t.iterations > 0 { // a turn with no model response reported no usage: none, not 0 tokens
 		u := t.usage
-		out.Usage = &rec.Usage{Input: int64(u.Input), Cached: int64(u.Cached), Output: int64(u.Output), Reasoning: int64(u.Reasoning)}
+		out.Usage = &rec.Usage{Input: int64(u.Input), Cached: int64(u.Cached), CacheWrite: int64(u.CacheWrite), Output: int64(u.Output), Reasoning: int64(u.Reasoning)}
 	}
 	if !t.priced && t.iterations > 0 { // unpriced only after a response: before one, nothing was spent
 		out.Unpriced = t.Model
@@ -296,7 +296,7 @@ func (s *Session) turn(ctx context.Context, message string) (out turn, err error
 	defer func() {
 		out.Raw = []byte(tr.b.String())
 		if p, ok := s.prices[out.Model]; ok {
-			out.CostUSD = p.Cost(price.Tokens{Input: int64(out.usage.Input), Cached: int64(out.usage.Cached), Output: int64(out.usage.Output)})
+			out.CostUSD = p.Cost(price.Tokens{Input: int64(out.usage.Input), Cached: int64(out.usage.Cached), CacheWrite: int64(out.usage.CacheWrite), Output: int64(out.usage.Output)})
 			out.priced = true
 		}
 	}()

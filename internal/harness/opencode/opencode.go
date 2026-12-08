@@ -189,7 +189,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.Model = s.name
 	}
 	if pr, ok := common.LookupPrice(s.prices, tr.Model); ok {
-		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, Output: tr.usage.Output}), true
+		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output}), true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"opencode", "--version"}, common.LastFieldNoV) // "1.19.6"

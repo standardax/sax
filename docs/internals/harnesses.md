@@ -534,7 +534,13 @@ the transcript (`iteration_cap`) and the notes say it was hit. A response that s
 limit, a refusal) ends the turn with a note. Each response's output limit is 8192 tokens (Gemini's plus its
 thinking room, as `Complete`'s). The conversation is kept across turns; each provider's own form of an assistant
 message (Anthropic's content blocks, OpenAI's output items with their reasoning, Gemini's content with its thought
-signatures) is sent back as it came.
+signatures) is sent back as it came. On Anthropic, each request marks three prompt-caching breakpoints (`cache_control`
+`ephemeral`, the 5-minute cache): the system prompt (which caches the tools before it; the last tool when there's no
+system prompt) and the last block of the last two user messages (never a blank text block, an empty tool result or
+replayed assistant content), so each request reads what the previous one sent and writes only what it adds, even
+after a turn of many parallel tool calls. OpenAI and Gemini cache on their own. The turn's usage counts cache reads
+(`cached`) and writes (`cache_write`), and its cost prices writes at the table's `cache_write`
+([prices](../../internal/price/PRICES.md)).
 
 **Tools.** On the first turn each server's session starts (`initialize` at protocol `2025-06-18`, client
 `sax-chat`, no client capabilities; `notifications/initialized`; every page of `tools/list`, at most 100: a server still paging is refused), in parallel. Each tool

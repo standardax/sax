@@ -89,7 +89,7 @@ type ChatResponse struct {
 	Message    Message
 	StopReason string
 	RawStop    string // the provider's own stop reason
-	Usage      Tokens // Input includes Cached; Output includes Reasoning
+	Usage      Tokens // Input includes Cached and CacheWrite; Output includes Reasoning
 }
 
 // NewToolModel makes a provider's tool model. The key is resolved as the judge's is, through
