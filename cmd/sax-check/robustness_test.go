@@ -292,3 +292,238 @@ func TestPickOnlyHeader(t *testing.T) {
 		t.Errorf("cost: %s", cost)
 	}
 }
+
+// -estimate-only validates vendor.json and prints the estimate without creating -run-dir, probing
+// the network, calling Docker or checking keys; exits 0 whether the estimate fits -max-usd or not.
+func TestEstimateOnly(t *testing.T) {
+	oldDocker := gateDocker
+	gateDocker = func(context.Context, string, string) (string, error) {
+		t.Fatal("docker must not run under -estimate-only")
+		return "", nil
+	}
+	defer func() { gateDocker = oldDocker }()
+
+	// Refused with -static-only or -report.
+	for _, extra := range []string{"-static-only", "-report"} {
+		var errb bytes.Buffer
+		if code := run(context.Background(), []string{"-config", examplePath, "-run-dir", t.TempDir(), "-estimate-only", extra}, io.Discard, &errb); code != 2 {
+			t.Errorf("-estimate-only %s: exit %d, want 2: %s", extra, code, errb.String())
+		}
+	}
+
+	// Text output when over cap: exit 0, creates no -run-dir, names -max-usd.
+	missingDir := filepath.Join(t.TempDir(), "not-created")
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"-config", examplePath, "-run-dir", missingDir, "-estimate-only", "-max-usd", "2"}, &out, &errb); code != 0 {
+		t.Fatalf("-estimate-only over cap: exit %d: %s", code, errb.String())
+	}
+	if _, err := os.Stat(missingDir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("-estimate-only created %s", missingDir)
+	}
+	if !strings.Contains(out.String(), "over (pass -max-usd") {
+		t.Errorf("text output: %s", out.String())
+	}
+
+	// JSON output when it fits: exit 0 and structured fields.
+	out.Reset()
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-json", "-max-usd", "20"}, &out, &errb); code != 0 {
+		t.Fatalf("-estimate-only -json: exit %d: %s", code, errb.String())
+	}
+	var got estimateOutput
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("json %q: %v", out.String(), err)
+	}
+	if !got.Fits || got.TaskRuns != 6 || got.PickRuns != 10 || got.MaxUSD != 20 || !(got.EstimateUSD > 0) {
+		t.Errorf("estimate JSON: %+v", got)
+	}
+
+	// -estimate-only works without -sax-dir even on a checkout build, and stays quiet on -max-usd 0.
+	out.Reset()
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-max-usd", "0"}, &out, &errb); code != 0 {
+		t.Fatalf("-estimate-only -max-usd 0: exit %d: %s", code, errb.String())
+	}
+	if strings.Contains(errb.String(), "static probe") {
+		t.Errorf("-estimate-only -max-usd 0 printed static probe notice: %q", errb.String())
+	}
+
+	// -estimate-only -keyed refuses when credential.secret is missing.
+	noSecret := writeConfig(t, func(m map[string]any) {
+		delete(m["credential"].(map[string]any), "secret")
+	})
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", noSecret, "-estimate-only", "-keyed"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "credential.secret") {
+		t.Errorf("-estimate-only -keyed without secret: exit %d, err %q", code, errb.String())
+	}
+
+	// -estimate-only reads history from an existing -run-dir.
+	histDir := t.TempDir()
+	recDir := filepath.Join(histDir, "keyless", "use_extract-invoice", "claude-code", "0")
+	if err := os.MkdirAll(recDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(recDir, "record.json"), []byte(`{"schema_version":3,"case":"use/extract-invoice","harness":{"name":"claude-code"},"agent_usd":0.10}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-run-dir", histDir, "-estimate-only", "-harness", "claude-code", "-no-pick"}, &out, &errb); code != 0 {
+		t.Fatalf("-estimate-only with history: exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "priced from what the runs already in -run-dir spent") || !strings.Contains(out.String(), "$0.30") {
+		t.Errorf("history estimate: %s", out.String())
+	}
+}
+
+// -judge-provider validates text providers, overrides sax.lock's provider without leaking a stale
+// model from another provider, checks matching -judge-model, and enriches gate hints.
+func TestJudgeProvider(t *testing.T) {
+	// Unknown and decision-only providers are refused before the probe (exit 2).
+	for _, p := range []string{"bogus", "openai-decisions"} {
+		var errb bytes.Buffer
+		if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", p}, io.Discard, &errb); code != 2 {
+			t.Errorf("-judge-provider %s: exit %d, want 2: %s", p, code, errb.String())
+		}
+	}
+	// A Claude -judge-model with -judge-provider openai is refused (exit 2).
+	var errb bytes.Buffer
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", "openai", "-judge-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 {
+		t.Errorf("mismatched judge model: exit %d, want 2: %s", code, errb.String())
+	}
+	// With -judge-provider openai and no -judge-model, an Anthropic model pinned in sax.lock is
+	// ignored (not sent to OpenAI) and refuseBeforeProbe asks for -judge-model (exit 2).
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"claude-opus-5-5"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, m := classifier(dir, "openai", "")
+	if p != "openai" || m != "" {
+		t.Errorf("classifier with -judge-provider openai and anthropic lock: provider=%q model=%q", p, m)
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", "openai"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-judge-model") {
+		t.Errorf("openai without -judge-model: exit %d, err %q", code, errb.String())
+	}
+	// envPrecheck checks OPENAI_API_KEY when -judge-provider openai -judge-model gpt-6.2-sol is set, and prints actionable hints when keys/images are missing.
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"CODEX_API_KEY": "y", "OPENAI_API_KEY": "z"}
+	okDocker := func(context.Context, string, string) (string, error) { return "", nil }
+	g := envPrecheck(context.Background(), c, gateOptions{
+		harnesses: []string{"codex"}, mode: modeKeyless, suiteDir: dir, pick: true,
+		docker: okDocker, getenv: func(k string) string { return env[k] },
+		judgeProvider: "openai", judgeModel: "gpt-6.2-sol", proxy: func(context.Context) error { return nil },
+	})
+	if gateFailed(g) {
+		t.Errorf("openai-only precheck failed: %+v", g)
+	}
+	// sax.lock with provider and model (no flags) still resolves both.
+	lockDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(lockDir, "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"gpt-6.2-sol"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if lp, lm := classifier(lockDir, "", ""); lp != "openai" || lm != "gpt-6.2-sol" {
+		t.Errorf("classifier from sax.lock: provider=%q model=%q", lp, lm)
+	}
+
+	// Missing keys and missing image give clear fix hints; non-image docker errors (permission denied) don't suggest building images.
+	g2 := envPrecheck(context.Background(), c, gateOptions{
+		harnesses: []string{"codex"}, mode: modeKeyless, suiteDir: t.TempDir(), pick: true,
+		docker: func(context.Context, string, string) (string, error) { return "No such image", errors.New("exit 125") },
+		getenv: func(string) string { return "" },
+		proxy:  func(context.Context) error { return nil },
+	})
+	byName := map[string]string{}
+	for _, x := range g2 {
+		byName[x.Name] = x.Detail
+	}
+	if !strings.Contains(byName["harness key codex"], "codex=OPENAI_API_KEY") {
+		t.Errorf("codex hint: %q", byName["harness key codex"])
+	}
+	if !strings.Contains(byName["classifier key"], "-judge-provider openai") {
+		t.Errorf("classifier hint: %q", byName["classifier key"])
+	}
+	foundImgHint := false
+	for k, v := range byName {
+		if strings.HasPrefix(k, "sandbox ") && strings.Contains(v, "make -C <sax>/images proxy-base codex") {
+			foundImgHint = true
+		}
+	}
+	if !foundImgHint {
+		t.Errorf("missing image hint: %+v", byName)
+	}
+	// Unpriced classifier model is refused under -estimate-only too (never silently $0 / fits: true).
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-json", "-judge-provider", "openai", "-judge-model", "gpt-unpriced-test"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "no price for the pick classifier's model") {
+		t.Errorf("unpriced classifier under -estimate-only: exit %d, err %q", code, errb.String())
+	}
+	// Mismatched provider/model pair in sax.lock (without flags) is also refused under -estimate-only.
+	badLockCfg := writeConfig(t, func(map[string]any) {})
+	if err := os.WriteFile(filepath.Join(filepath.Dir(badLockCfg), "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"claude-opus-5-5"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", badLockCfg, "-estimate-only"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "sax.lock's judge.model") {
+		t.Errorf("mismatched sax.lock pair under -estimate-only: exit %d, err %q", code, errb.String())
+	}
+	// Pinned custom image missing on daemon prints pinned-tag guidance instead of default make -C target.
+	pinnedDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(pinnedDir, "sax.lock"), []byte(`{"harnesses":{"codex":{"image":"ghcr.io/example/custom-codex:v1"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gPinned := envPrecheck(context.Background(), c, gateOptions{
+		harnesses: []string{"codex"}, mode: modeKeyless, suiteDir: pinnedDir, pick: false,
+		docker: func(context.Context, string, string) (string, error) { return "No such image", errors.New("exit 125") },
+		getenv: func(string) string { return "y" },
+		proxy:  func(context.Context) error { return nil },
+	})
+	foundPinned := false
+	for _, x := range gPinned {
+		if x.Name == "sandbox ghcr.io/example/custom-codex:v1" {
+			foundPinned = true
+			if strings.Contains(x.Detail, "make -C") || !strings.Contains(x.Detail, "pinned in sax.lock") {
+				t.Errorf("pinned image hint: %q", x.Detail)
+			}
+		}
+	}
+	if !foundPinned {
+		t.Errorf("expected pinned image gate row: %+v", gPinned)
+	}
+	gPerm := envPrecheck(context.Background(), c, gateOptions{
+		harnesses: []string{"codex"}, mode: modeKeyless, suiteDir: t.TempDir(), pick: false,
+		docker: func(context.Context, string, string) (string, error) {
+			return "permission denied while trying to connect to the docker API", errors.New("exit 125")
+		},
+		getenv: func(string) string { return "y" },
+		proxy:  func(context.Context) error { return nil },
+	})
+	for _, x := range gPerm {
+		if strings.HasPrefix(x.Name, "sandbox ") && strings.Contains(x.Detail, "make -C") {
+			t.Errorf("permission denied shouldn't suggest make -C: %q", x.Detail)
+		}
+	}
+}
+
+// Under -max-usd 0 no classifier runs: an unpriced classifier model still gets the free static
+// report, while a model of another provider than the classifier's is refused as before.
+func TestMaxUSDZeroSkipsClassifierPrice(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options{config: examplePath, harness: "claude-code,codex", judgeModel: "anthropic/claude-opus-5-5"}
+	if code := refuseBeforeProbe(c, o, io.Discard); code != 0 {
+		t.Errorf("-max-usd 0, unpriced classifier: exit %d, want 0", code)
+	}
+	o.maxUSD = 10
+	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
+		t.Errorf("-max-usd 10, unpriced classifier: exit %d, want 2", code)
+	}
+	o.maxUSD, o.judgeModel = 0, "gpt-6.2-sol"
+	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
+		t.Errorf("-max-usd 0, another provider's model: exit %d, want 2", code)
+	}
+}

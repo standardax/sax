@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/measure"
@@ -140,12 +144,12 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 const pickAgentUSD = 0.07
 
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
-// mean length), 0 without a pick study or a price for its model (env-precheck refuses that).
-func classifierRunUSD(c *Config, lock lockFile, judgeModel string) float64 {
+// mean length), 0 without a pick study or a price for its model (refuseBeforeProbe and envPrecheck refuse that).
+func classifierRunUSD(c *Config, suiteDir, judgeProvider, judgeModel string) float64 {
 	if c.Pick == nil || len(c.Pick.Prompts) == 0 {
 		return 0
 	}
-	_, model := classifier(lock, judgeModel)
+	_, model := classifier(suiteDir, judgeProvider, judgeModel)
 	p, ok := price.Default()[model]
 	if !ok {
 		return 0
@@ -155,4 +159,82 @@ func classifierRunUSD(c *Config, lock lockFile, judgeModel string) float64 {
 		t += measure.ClassifierTypicalUSD(p, pr.Text)
 	}
 	return t / float64(len(c.Pick.Prompts))
+}
+
+// estimateOutput is -estimate-only -json's output.
+type estimateOutput struct {
+	EstimateUSD float64 `json:"estimate_usd"`
+	MaxUSD      float64 `json:"max_usd"`
+	Fits        bool    `json:"fits"`
+	TaskRuns    int     `json:"task_runs"`
+	PickRuns    int     `json:"pick_runs"`
+	Parts       string  `json:"parts"`
+}
+
+// planSteps returns the task modes and whether the pick study will run for o and mode.
+func planSteps(c *Config, o options, mode string) (modes []string, pick bool) {
+	for _, t := range c.Tasks {
+		m := mode
+		if t.Accountless {
+			if !o.accountless {
+				continue
+			}
+			m = modeAccountless
+		}
+		if !slices.Contains(modes, m) {
+			modes = append(modes, m)
+		}
+	}
+	return modes, !o.noPick && c.Pick != nil
+}
+
+// runEstimateOnly computes and prints the offline cost estimate without creating -run-dir,
+// probing the network, calling Docker or checking keys. It exits 0 whether the estimate fits
+// -max-usd or not, matching sax's own -estimate-only.
+func runEstimateOnly(c *Config, o options, mode string, warns []string, stdout, stderr io.Writer) int {
+	for _, w := range warns {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
+	var prior []results.Run
+	if o.runDir != "" {
+		var err error
+		if prior, err = walkRuns(o.runDir); err != nil {
+			fmt.Fprintf(stderr, "can't read earlier runs in %s: %v\n", o.runDir, err)
+			return 1
+		}
+	}
+	modes, pick := planSteps(c, o, mode)
+	est := c.estimate(splitHarnesses(o.harness), o.n, modes, pick, historyOf(prior), classifierRunUSD(c, filepath.Dir(o.config), o.judgeProvider, o.judgeModel))
+	total := est.total()
+	fits := total <= o.maxUSD
+	if o.maxUSD == 0 {
+		fits = total == 0
+	}
+	if o.asJSON {
+		out := estimateOutput{
+			EstimateUSD: math.Round(total*10000) / 10000,
+			MaxUSD:      o.maxUSD,
+			Fits:        fits,
+			TaskRuns:    est.taskRuns,
+			PickRuns:    est.pickRuns,
+			Parts:       est.parts(),
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(out); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if fits {
+		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; cap $%.2f): fits\n", total, est.parts(), o.maxUSD)
+	} else {
+		need := int(math.Ceil(total))
+		if need < 1 {
+			need = 1
+		}
+		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; cap $%.2f): over (pass -max-usd %d)\n", total, est.parts(), o.maxUSD, need)
+	}
+	return 0
 }

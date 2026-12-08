@@ -6,7 +6,9 @@ Read this when you set `-max-usd`, read sax-check's estimate, or script around i
 ## The estimate
 
 sax-check prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
-pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the cap](#the-cap)).
+pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the cap](#the-cap)). Pass `-estimate-only`
+to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network, calling Docker or
+checking keys (exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals).
 
 - **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run by
@@ -42,10 +44,12 @@ $10.00)`.
 The same contract as `sax.Main`'s ([exit codes](../run/README.md#exit-codes)). Whenever a report is written, the
 reason for a non-zero exit is in its warnings, at the top of the text report and in report.json's `warnings`.
 
-- **0:** the report is written. Findings are results, not failures. Also `-h`, which prints the flags.
-- **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-judge-model` of another
-  provider than the classifier's (`sax.lock`'s judge provider, else Anthropic), a `-sax-dir` that isn't a sax
-  checkout.
+- **0:** the report is written (findings are results, not failures), `-estimate-only` printed the estimate, or `-h` printed the flags.
+- **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-judge-provider` that isn't a
+  text provider or has no default model without `-judge-model`, a `-judge-model` of another provider than the
+  classifier's (`-judge-provider`, else `sax.lock`'s judge provider, else Anthropic), a classifier model with no price
+  (unless `-max-usd` is 0), `-keyed` without
+  `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`).
 - **3:** the estimate is over `-max-usd` (nothing runs and no report is written), or a step was refused for cost
   (the report is written).
 - **1:** anything else, the report still written:

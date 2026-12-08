@@ -51,8 +51,6 @@ var longFuncs = map[string]struct {
 	"cmd/sax-check/config.go:Config.Validate":          {210, "one finding per field of vendor.json, in the file's order"},
 	"internal/runner/blindprobe.go:BlindProbe":         {142, "a test's probe of the agent's view: one check after another"},
 	"backends/modal/instance.go:Backend.Start":         {185, "Modal's start: deferred with the Modal package split"},
-	"cmd/sax-check/main.go:run":                        {181, "sax-check's steps, in order; 181: peers' evidence written to peers.json"},
-	"cmd/sax-check/main.go:agentRuns":                  {163, "sax-check's agent runs per harness"},
 	"internal/harness/codex/rollout.go:webCall.events": {162, "one case per kind of Codex web call"},
 	"manifest.go:buildCaseManifest":                    {154, "one manifest section per part of the world"},
 }
