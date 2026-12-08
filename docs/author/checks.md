@@ -37,7 +37,7 @@ start has, and `Changed()` any of the three. A file deleted and recreated with o
 deletion and an addition. `Content`, `Field`, `Added` and `Edited` never keep a deleted file. A `Where` sees deleted
 files only after `Deleted()` or `Changed()` (as `File`s that don't `Exist()`) or before one with no `Added`, `Edited`,
 `Content` or `Field` between them; it's called on them there, so keep it pure. A file sax can't read (over 256 MiB,
-unreadable) counts as changed, with a note. `validate` shows each can break from the case's `Repo` (it edits, adds or
+unreadable) counts as changed, with a note, though it doesn't `Exist()`. `validate` shows each can break from the case's `Repo` (it edits, adds or
 deletes one of its files); without one, give the assertion `ProvedBy` with `Fake.Edit` or `Fake.Delete`.
 
 Git-ignored files (left out unless `IncludeIgnored()`, for `Files` and `Secrets` alike) are read from the starting

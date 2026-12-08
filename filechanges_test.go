@@ -75,6 +75,19 @@ func TestFileChangeCategories(t *testing.T) {
 		}
 	}
 
+	// Not covered: a Repo file the starting rules ignore changes only under IncludeIgnored, though
+	// git would show a tracked one.
+	h := newFake(writeTree(t, map[string]string{".gitignore": "*.lock\n", "deps.lock": "v1\n", "old.lock": "x\n"}))
+	h.Edit("deps.lock", "v2\n")
+	h.Delete("old.lock")
+	hw := h.record().Workspace()
+	if got := strings.Join(paths(hw.Files("**").Changed()), ","); got != "" {
+		t.Errorf("Changed of start-ignored files = %q, want none", got)
+	}
+	if got := strings.Join(paths(hw.Files("**").IncludeIgnored().Changed()), ","); got != "deps.lock,old.lock" {
+		t.Errorf("IncludeIgnored().Changed() = %q", got)
+	}
+
 	// Without a starting snapshot every file is added: none is edited or deleted.
 	g := newFake("")
 	g.Edit("a.txt", "a\n")

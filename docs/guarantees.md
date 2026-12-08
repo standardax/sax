@@ -1130,7 +1130,13 @@ deciding assertions reads as advising only, so a run that meets that condition p
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
 (`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
-under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it.
+under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
+filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
+git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
+same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot
+(`TestSnapshotsLeaveOutDependencies`), so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
+its files read as deleted: `Changed()` still sees that, `Edited()` doesn't. A file over 256 MiB or unreadable counts as
+changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
 
 Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
 header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`
