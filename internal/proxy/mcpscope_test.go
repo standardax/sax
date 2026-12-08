@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -69,19 +71,95 @@ func TestRemoteMCPPairsPerSession(t *testing.T) {
 	}
 }
 
-// A request's Mcp-Session-Id is its session only when the server issued it.
+// A request's Mcp-Session-Id is its session only when the server issued it, and never names an
+// SSE session (the two are kept apart).
 func TestMCPSessionMustBeIssued(t *testing.T) {
 	p := &Proxy{}
 	gr := guardReq{method: http.MethodPost, header: http.Header{mcpSessionHeader: {"made-up"}}, bodyOK: true}
-	if s := p.scope("vendor", gr); s.Session != "" || !s.Asked {
+	scope := func(server string, gr guardReq) mcp.Scope {
+		t.Helper()
+		s, ok := p.scope(server, gr)
+		if !ok {
+			t.Fatalf("refused: %+v", gr)
+		}
+		return s
+	}
+	if s := scope("vendor", gr); s.Session != "" || !s.Asked {
 		t.Errorf("a made-up session: %+v", s)
 	}
-	p.issued("vendor", "made-up")
-	if s := p.scope("other", gr); s.Session != "" {
+	p.issued("vendor", headerSession("made-up"))
+	if s := scope("other", gr); s.Session != "" {
 		t.Errorf("another server's session: %+v", s)
 	}
-	if s := p.scope("vendor", gr); s.Session != "made-up" {
+	if s := scope("vendor", gr); s.Session != headerSession("made-up") {
 		t.Errorf("an issued session: %+v", s)
+	}
+	p.issued("vendor", sseSession("sessionId", "A"))
+	forged := guardReq{method: http.MethodPost, header: http.Header{mcpSessionHeader: {"sse:sessionId=A"}}, bodyOK: true, u: &url.URL{Path: "/messages"}}
+	if s := scope("vendor", forged); s.Session != "" {
+		t.Errorf("a header naming an SSE session: %+v", s)
+	}
+}
+
+// The older SSE transport's session is its endpoint's sessionId (or session_id) query, once the
+// server issued it; a request whose session query can't be read for certain, on a server that
+// issued SSE sessions, is refused.
+func TestSSESessionScope(t *testing.T) {
+	p := &Proxy{}
+	post := func(rawQuery string, header http.Header) guardReq {
+		return guardReq{method: http.MethodPost, header: header, bodyOK: true, u: &url.URL{Path: "/messages", RawQuery: rawQuery}}
+	}
+	if s, ok := p.scope("vendor", post("sessionId=A&sessionId=A", nil)); !ok || s.Session != "" {
+		t.Errorf("before any SSE session, a query is read as before: %+v %v", s, ok)
+	}
+	if !p.issued("vendor", sseSession("sessionId", "A")) || !p.issued("vendor", sseSession("session_id", "B")) {
+		t.Fatal("not held")
+	}
+	for q, want := range map[string]string{
+		"sessionId=A":  sseSession("sessionId", "A"),
+		"session_id=B": sseSession("session_id", "B"),
+		"sessionId=Z":  "", // never issued
+		"session_id=A": "", // issued under the other key
+	} {
+		if s, ok := p.scope("vendor", post(q, nil)); !ok || s.Session != want {
+			t.Errorf("%s: %+v %v, want %q", q, s, ok, want)
+		}
+	}
+	if s, ok := p.scope("other", post("sessionId=A", nil)); !ok || s.Session != "" {
+		t.Errorf("another server's: %+v %v", s, ok)
+	}
+	p.issued("vendor", headerSession("H"))
+	for name, gr := range map[string]guardReq{
+		"repeated":         post("sessionId=A&sessionId=A", nil),
+		"two values":       post("sessionId=A&sessionId=B", nil),
+		"both keys":        post("sessionId=A&session_id=B", nil),
+		"a bad escape":     post("sessionId=A&x=%ZZ", nil),
+		"a semicolon":      post("a=1;sessionId=A", nil),
+		"header and query": post("sessionId=A", http.Header{mcpSessionHeader: {"H"}}),
+	} {
+		if _, ok := p.scope("vendor", gr); ok {
+			t.Errorf("%s: not refused", name)
+		}
+	}
+	if s, ok := p.scope("vendor", post("", http.Header{mcpSessionHeader: {"H"}})); !ok || s.Session != headerSession("H") {
+		t.Errorf("a header alone: %+v %v", s, ok)
+	}
+}
+
+// Past maxSessions a new session isn't held, and says so (so an SSE stream and its posts agree on
+// no session); one already held still is.
+func TestSessionsCapped(t *testing.T) {
+	p := &Proxy{}
+	for i := 0; i < maxSessions; i++ {
+		if !p.issued("vendor", headerSession(strconv.Itoa(i))) {
+			t.Fatalf("session %d not held", i)
+		}
+	}
+	if p.issued("vendor", sseSession("sessionId", "new")) {
+		t.Error("a session past the cap was held")
+	}
+	if !p.issued("vendor", headerSession("0")) {
+		t.Error("a session already held, at the cap")
 	}
 }
 

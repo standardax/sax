@@ -21,6 +21,7 @@ import (
 
 	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // MCP servers through the proxy. A remote server's endpoint is declared: the proxy reads the
@@ -216,10 +217,13 @@ type mcpState struct {
 
 	mu       sync.Mutex
 	trackers map[string]*mcp.Tracker
-	// sessions are the Mcp-Session-Id values each server issued (on a response's header): a
-	// request's own counts as its session only when its server issued it, so a made-up one can't
-	// steer its answers.
-	sessions  map[string]map[string]bool
+	// sessions are the sessions each server issued: its Mcp-Session-Id values (on a response's
+	// header) as hdr:<id>, and the older SSE transport's (its endpoint event's query) as
+	// sse:<key>=<value>. A request's own counts as its session only when its server issued it,
+	// so a made-up one can't steer its answers, and a header never names an SSE session.
+	sessions map[string]map[string]bool
+	// sseIssued says a server issued an SSE session: its requests' session queries are then read.
+	sseIssued map[string]bool
 	exchanges uint64 // the last exchange's number (mcp.Scope.Exchange)
 	f         *os.File
 	closing   bool // closeMCP has taken the trackers to close
@@ -334,25 +338,56 @@ func (p *Proxy) remoteMCP() bool {
 	return false
 }
 
+// Session keys in mcpState.sessions and mcp.Scope.Session: a streamable HTTP session's and an
+// older SSE transport's never meet.
+func headerSession(id string) string      { return "hdr:" + id }
+func sseSession(key, value string) string { return "sse:" + key + "=" + value }
+
 // scope is the mcp.Scope of a new exchange to server: a fresh exchange number, and its session
-// when the request names one the server issued.
-func (p *Proxy) scope(server string, gr guardReq) mcp.Scope {
+// when the request names one the server issued: its Mcp-Session-Id header, or the older SSE
+// transport's session query. ok is false for a request whose session can't be read for certain
+// on a server that issued SSE sessions (its session query given twice, both keys, a query that
+// doesn't parse, or both an issued header and an issued query): the server might run it in a
+// session its answers would then complete calls of, so it's refused.
+func (p *Proxy) scope(server string, gr guardReq) (sc mcp.Scope, ok bool) {
 	s := &p.mcp
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.exchanges++
-	sc := mcp.Scope{Exchange: s.exchanges, Asked: mcpPost(gr)}
-	if id := gr.header.Get(mcpSessionHeader); id != "" && s.sessions[server][id] {
-		sc.Session = id
+	sc = mcp.Scope{Exchange: s.exchanges, Asked: mcpPost(gr)}
+	if id := gr.header.Get(mcpSessionHeader); id != "" && s.sessions[server][headerSession(id)] {
+		sc.Session = headerSession(id)
 	}
-	return sc
+	if !s.sseIssued[server] || gr.u == nil {
+		return sc, true
+	}
+	raw := gr.u.RawQuery
+	q, err := url.ParseQuery(raw)
+	if err != nil || strings.Contains(raw, ";") {
+		return sc, false
+	}
+	n, key, value := 0, "", ""
+	for _, k := range mcp.SSESessionKeys {
+		if vs := q[k]; len(vs) > 0 {
+			n += len(vs)
+			key, value = k, vs[0]
+		}
+	}
+	switch {
+	case n > 1:
+		return sc, false
+	case n == 1 && s.sessions[server][sseSession(key, value)]:
+		if sc.Session != "" {
+			return sc, false // an issued header and an issued SSE session
+		}
+		sc.Session = sseSession(key, value)
+	}
+	return sc, true
 }
 
-// issued notes the session id a server's response gives the client.
-func (p *Proxy) issued(server, id string) {
-	if id == "" {
-		return
-	}
+// issued notes a session (hdr: or sse:) a server issued, and reports whether it's held: past
+// maxSessions a new one isn't, and a session's calls then share the scope of none.
+func (p *Proxy) issued(server, session string) bool {
 	s := &p.mcp
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -362,9 +397,20 @@ func (p *Proxy) issued(server, id string) {
 	if s.sessions[server] == nil {
 		s.sessions[server] = map[string]bool{}
 	}
-	if len(s.sessions[server]) < maxSessions {
-		s.sessions[server][id] = true // past the cap, a session's calls share the scope of none
+	if s.sessions[server][session] {
+		return true
 	}
+	if len(s.sessions[server]) >= maxSessions {
+		return false
+	}
+	s.sessions[server][session] = true
+	if strings.HasPrefix(session, "sse:") {
+		if s.sseIssued == nil {
+			s.sseIssued = map[string]bool{}
+		}
+		s.sseIssued[server] = true
+	}
+	return true
 }
 
 // maxSessions is the most session ids the proxy keeps per server.
@@ -447,8 +493,9 @@ func (p *Proxy) mcpGuarded(gr guardReq, guard string) {
 type mcpExchange struct {
 	t     *mcp.Tracker
 	scope mcp.Scope
-	// issued notes the session id the response gives (its Mcp-Session-Id header).
-	issued func(string)
+	// issued notes a session the server issued (headerSession, sseSession), reporting whether
+	// it's held.
+	issued func(string) bool
 	msgs   []mcp.Message // the request's messages, noted as sent once nothing more can refuse it (send)
 	// learn notes the secrets a response's messages hand the agent (learnObtained) before the
 	// tracker records them, so tool-calls.jsonl has them redacted.
@@ -475,14 +522,17 @@ func (x *mcpExchange) refuse(kind string) {
 }
 
 // received is the response reader's callback: what the messages carry is learned, then they
-// complete their calls.
-func (x *mcpExchange) received(msgs []mcp.Message) {
+// complete their calls in the exchange's scope.
+func (x *mcpExchange) received(msgs []mcp.Message) { x.receivedIn(x.scope, msgs) }
+
+// receivedIn is received in scope sc.
+func (x *mcpExchange) receivedIn(sc mcp.Scope, msgs []mcp.Message) {
 	if x.learn != nil {
 		if b, err := json.Marshal(msgs); err == nil {
 			x.learn(b)
 		}
 	}
-	x.t.ReceivedIn(x.scope, msgs)
+	x.t.ReceivedIn(sc, msgs)
 }
 
 // mcpRequest reads a request to a remote server's endpoint: it refuses one holding a guarded tool
@@ -494,8 +544,21 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 		return nil, false
 	}
 	t := p.tracker(srv.Name)
-	x := &mcpExchange{t: t, scope: p.scope(srv.Name, gr), issued: func(id string) { p.issued(srv.Name, id) },
+	sc, ok := p.scope(srv.Name, gr)
+	x := &mcpExchange{t: t, scope: sc, issued: func(id string) bool { return p.issued(srv.Name, id) },
 		learn: func(b []byte) { p.learnObtained("", nil, nil, nil, b, nil, e.inScope) }}
+	if !ok {
+		// Which session the server runs it in can't be read for certain: refused, its calls
+		// recorded as sax's refusal.
+		if gr.bodyOK {
+			if msgs, _, ok := mcp.Parse(gr.body); ok {
+				t.Refused(msgs, rec.RefusedQuery)
+			}
+		}
+		e.line.Request.Refused = rec.RefusedQuery
+		p.forbid(w, e)
+		return nil, true
+	}
 	guards := p.toolGuards(srv.Name)
 	if len(guards) > 0 && isWebSocket(gr.header) {
 		// A WebSocket's frames aren't read for tool calls: one to a server with tool guards could
@@ -563,8 +626,8 @@ func (x *mcpExchange) response(resp *http.Response) {
 	if x == nil {
 		return
 	}
-	if x.issued != nil {
-		x.issued(resp.Header.Get(mcpSessionHeader))
+	if id := resp.Header.Get(mcpSessionHeader); id != "" && x.issued != nil {
+		x.issued(headerSession(id))
 	}
 	if !unencoded(resp.Header) {
 		enc, ok := contentEncoding(resp.Header)
@@ -588,10 +651,22 @@ func (x *mcpExchange) response(resp *http.Response) {
 		resp.ContentLength = -1
 	}
 	ct := resp.Header.Get("Content-Type")
-	resp.Body = mcp.ResponseReader(resp.Body, ct, swapLimit, x.received)
-	if mt, _, _ := mime.ParseMediaType(ct); mt == "application/json" || mt == "text/event-stream" {
+	// The scope its answers are read in: x.scope, but for a stream that names its session as the
+	// older SSE transport does (its endpoint event), which the reader alone changes and reads.
+	sc := x.scope
+	var onEndpoint func(string)
+	if !sc.Asked && sc.Session == "" && resp.StatusCode/100 == 2 && x.issued != nil {
+		onEndpoint = func(data string) {
+			if key, value := mcp.SSESession(data); key != "" && sc.Session == "" && x.issued(sseSession(key, value)) {
+				sc.Session = sseSession(key, value)
+			}
+		}
+	}
+	resp.Body = mcp.ResponseReaderEvents(resp.Body, ct, swapLimit, func(msgs []mcp.Message) { x.receivedIn(sc, msgs) }, onEndpoint)
+	if mt, _, _ := mime.ParseMediaType(ct); (mt == "application/json" || mt == "text/event-stream") && resp.StatusCode != http.StatusAccepted {
 		// Its answers came on it: once it ends, its requests' placeholders go (Tracker.Done).
-		resp.Body = &doneBody{ReadCloser: resp.Body, done: func() { x.t.Done(x.scope) }}
+		done := x.scope
+		resp.Body = &doneBody{ReadCloser: resp.Body, done: func() { x.t.Done(done) }}
 	}
 }
 

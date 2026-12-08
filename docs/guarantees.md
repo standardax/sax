@@ -489,8 +489,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestTrackerAfterCloseIsClosed`). An answer on a POST's own response completes only a call that POST sent, so two
   sessions, or two exchanges, using one id never take each other's results there (`TestRemoteMCPPairsPerSession`,
   `TestTrackerAnswerStaysInItsExchange`). An answer on a stream (a GET, the older SSE transport's) completes a call only
-  when it's the one request held under its session (one the server issued) and id; a payload using one id twice, or a
-  tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestMCPSessionMustBeIssued`,
+  when it's the one request held under its session (one the server issued: an `Mcp-Session-Id`, or the older SSE
+  transport's `sessionId` or `session_id` its endpoint event names, which no header can name) and id; a request whose
+  session query can't be read for certain (given twice, both keys, a query that doesn't parse, or beside an issued
+  `Mcp-Session-Id`) on a server that issued SSE sessions is refused (`ambiguous query`); a payload using one id twice, or a
+  tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestRemoteMCPSSEPairsPerSession`,
+  `TestRemoteMCPSSEAmbiguousSessionRefused`, `TestSSESessionScope`, `TestSSESession`, `TestSSEReaderEvents`,
+  `TestSessionsCapped`, `TestMCPSessionMustBeIssued`,
   `TestTrackerStreamAnswers`, `TestTrackerBatchReusingAnID`, `TestTrackerBatchReuseBlocksStreamAnswers`,
   `TestTrackerDoneDropsPlaceholders`, `TestTrackerHoldsAtMostMaxHeld`, `TestTrackerReusedIDEmittedOnce`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
   can write (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`, `TestMCPSidecar`, `TestMCPRecordsOnlyFromSidecars`,
@@ -587,10 +592,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradingTrustWarnings`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A remote MCP
-server's answers on a stream are paired by session and id alone: the older SSE transport's sessions carry no session
-header, so two of its sessions with one id held leave both calls unanswered, and an answer to a request the proxy
-didn't read (a body it can't parse, on a server with no tool guards) can complete a held call with the same id
-(pinned by `TestStreamAnswersPairedByIDAlone`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
+server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
+its session otherwise (in its path, under another query key) has no session, so two of its sessions with one id held
+leave both calls unanswered, and an answer to a request the proxy didn't read (a body it can't parse, on a server
+with no tool guards) can complete a held call with the same id (pinned by `TestStreamAnswersPairedBySessionAndID`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
 MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
 a server still starting keeps the run from failing as "didn't start" (a check on the call's result still fails); and
 an agent that opens enough sessions to exhaust the sidecar's processes, before any session served, makes a start

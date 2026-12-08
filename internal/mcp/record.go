@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -105,7 +108,8 @@ type Tracker struct {
 	closed   bool // Close ran: a call sent since can't be answered, and is recorded at once
 }
 
-// Scope is where messages passed: the session (a server-issued Mcp-Session-Id, "" when none) and
+// Scope is where messages passed: the session (one the server issued, "" when none: the proxy's
+// hdr:<Mcp-Session-Id>, or sse:<key>=<value> for the older SSE transport's endpoint query) and
 // the HTTP exchange (a number the proxy gives each; 0 for a stdio server's one stream). Asked says
 // the exchange's own request was one the server answers on its response (a POST): its answers
 // complete only the calls it sent. An exchange that sent nothing (a GET's stream, the older SSE
@@ -361,10 +365,18 @@ func (t *Tracker) Close() {
 // on: an event stream's events as they arrive, a JSON body once it ends (up to limit bytes).
 // Any other content type passes through unread.
 func ResponseReader(rc io.ReadCloser, contentType string, limit int, on func([]Message)) io.ReadCloser {
+	return ResponseReaderEvents(rc, contentType, limit, on, nil)
+}
+
+// ResponseReaderEvents is ResponseReader that also gives onEndpoint (when set) the data of each of
+// an event stream's endpoint events (the older SSE transport's: the URI the client posts to),
+// never to on. An event stream's message events (unnamed or "message") go to on; events of any
+// other name to neither.
+func ResponseReaderEvents(rc io.ReadCloser, contentType string, limit int, on func([]Message), onEndpoint func(string)) io.ReadCloser {
 	mt, _, _ := mime.ParseMediaType(contentType)
 	switch mt {
 	case "text/event-stream":
-		return &sseReader{rc: rc, on: on}
+		return &sseReader{rc: rc, on: on, onEndpoint: onEndpoint}
 	case "application/json":
 		return &jsonReader{rc: rc, on: on, limit: limit}
 	}
@@ -409,13 +421,15 @@ func (r *jsonReader) Close() error { return r.rc.Close() }
 
 // sseReader reads server-sent events as they pass: each event's data is a JSON-RPC payload.
 type sseReader struct {
-	rc    io.ReadCloser
-	on    func([]Message)
-	line  []byte
-	data  bytes.Buffer
-	over  bool // the event's data passed sseLimit: it isn't read
-	cut   bool // the line being read passed the limit: its event is over
-	limit int  // sseLimit when 0
+	rc         io.ReadCloser
+	on         func([]Message)
+	onEndpoint func(string)
+	event      string // the event's name (its event: line), "" for none
+	line       []byte
+	data       bytes.Buffer
+	over       bool // the event's data passed sseLimit: it isn't read
+	cut        bool // the line being read passed the limit: its event is over
+	limit      int  // sseLimit when 0
 }
 
 // sseLimit is the most of one event's data the reader keeps, and of one line.
@@ -453,6 +467,7 @@ func (r *sseReader) Read(b []byte) (int, error) {
 	if err == io.EOF {
 		// An event not ended by a blank line is dropped, as the event-stream spec says.
 		r.data.Reset()
+		r.event = ""
 	}
 	return n, err
 }
@@ -460,12 +475,24 @@ func (r *sseReader) Read(b []byte) (int, error) {
 func (r *sseReader) lineDone(l []byte) {
 	if len(l) == 0 {
 		if r.data.Len() > 0 && !r.over {
-			if msgs, _, ok := Parse(r.data.Bytes()); ok {
-				r.on(msgs)
+			switch r.event {
+			case "", "message":
+				if msgs, _, ok := Parse(r.data.Bytes()); ok {
+					r.on(msgs)
+				}
+			case "endpoint":
+				if r.onEndpoint != nil {
+					r.onEndpoint(r.data.String())
+				}
 			}
 		}
 		r.data.Reset()
 		r.over = false
+		r.event = ""
+		return
+	}
+	if v, ok := bytes.CutPrefix(l, []byte("event:")); ok {
+		r.event = string(bytes.TrimPrefix(v, []byte(" ")))
 		return
 	}
 	if v, ok := bytes.CutPrefix(l, []byte("data:")); ok && !r.over {
@@ -482,6 +509,39 @@ func (r *sseReader) lineDone(l []byte) {
 }
 
 func (r *sseReader) Close() error { return r.rc.Close() }
+
+// SSESessionKeys are the query keys an older SSE transport's endpoint names its session by:
+// the TypeScript SDK's sessionId, the Python SDK's session_id.
+var SSESessionKeys = []string{"sessionId", "session_id"}
+
+// maxSSESession bounds an SSE session's value.
+const maxSSESession = 256
+
+// SSESession is the session an older SSE transport's endpoint event names (its data, a URI
+// reference): the one SSESessionKeys key its query holds, once, as key and value. A query that
+// doesn't parse, holds none, or holds both keys or one twice, or a value empty, over 256 bytes or
+// holding a control character names none ("", "").
+func SSESession(endpoint string) (key, value string) {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil {
+		return "", ""
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", ""
+	}
+	n := 0
+	for _, k := range SSESessionKeys {
+		if vs := q[k]; len(vs) > 0 {
+			n += len(vs)
+			key, value = k, vs[0]
+		}
+	}
+	if n != 1 || value == "" || len(value) > maxSSESession || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return "", ""
+	}
+	return key, value
+}
 
 // ReadLines reads a tool-call record's calls, skipping lines it can't parse and end lines: for
 // tests and tools. The runner reads with ParseLines and ParseSession.
