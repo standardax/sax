@@ -645,7 +645,7 @@ func (r *run) collect() {
 	if r.spec.Replay != nil && r.sb != nil {
 		r.notes = append(r.notes, replayNotes(r.rec.Requests, r.spec.Replay.Strict)...)
 	}
-	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls())
+	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(true))
 	if r.personaCalls > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("persona: %d simulated user message(s) written (their spend is the judge's)", r.personaCalls))
 	}
@@ -765,7 +765,7 @@ func (r *run) now() *rec.Record {
 	r.readMail()
 	cp := *r.rec
 	cp.Requests, cp.Issued = r.readProxy()
-	cp.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls())
+	cp.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(false))
 	cp.Fetches = withBrowserFetches(cp.Fetches, cp.Requests)
 	cp.Workspace = "work"
 	cp.Home = "home"

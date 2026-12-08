@@ -1,15 +1,17 @@
 package mcp
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"sync"
 	"time"
 
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/redact"
 )
 
 // ToolCallsFile is the proxy's record of remote servers' tool calls, beside requests.jsonl, and the
@@ -21,6 +23,15 @@ const ToolCallsFile = "tool-calls.jsonl"
 type Line struct {
 	T    time.Time    `json:"t"`
 	Call rec.ToolCall `json:"call"`
+	// End, on a local server's session record only, is its last line (Tap.Run): a record
+	// without one, or whose End counts lost lines, is incomplete (ParseLines). Call is empty then.
+	End *SessionEnd `json:"end,omitempty"`
+}
+
+// SessionEnd ends a session's record: how many lines it couldn't write, and the first error.
+type SessionEnd struct {
+	Lost  int    `json:"lost,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 // Source is the record's source for a server's tool calls and its own HTTP traffic.
@@ -31,9 +42,14 @@ func Source(server string) string { return "mcp:" + server }
 type Tracker struct {
 	Server string
 	Emit   func(Line)
-	// Redact, if set, is applied to arguments and results before they're emitted.
+	// Redact, if set, is applied to arguments and results before they're emitted, string by
+	// string where they're JSON (redact.JSONStrings), so a rule that can match past a quote never
+	// breaks them: a plain bytes redactor, never one that is JSON-aware itself.
 	Redact func([]byte) []byte
-	Now    func() time.Time // default time.Now
+	// RedactKey, if set, is applied to the JSON objects' keys instead (without the secrets the
+	// agent obtained, so one can't rename a key).
+	RedactKey func([]byte) []byte
+	Now       func() time.Time // default time.Now
 
 	mu      sync.Mutex
 	pending map[string]pendingCall
@@ -58,11 +74,16 @@ func (t *Tracker) emit(at time.Time, c rec.ToolCall) {
 	c.Source = Source(t.Server)
 	c.Server = t.Server
 	if t.Redact != nil {
+		f := func(s string) string { return string(t.Redact([]byte(s))) }
+		var kf func(string) string
+		if t.RedactKey != nil {
+			kf = func(s string) string { return string(t.RedactKey([]byte(s))) }
+		}
 		if c.Args != nil {
-			c.Args = t.Redact(c.Args)
+			c.Args = redact.JSONStrings(c.Args, f, kf)
 		}
 		if c.Result != nil {
-			c.Result = t.Redact(c.Result)
+			c.Result = redact.JSONStrings(c.Result, f, kf)
 		}
 	}
 	if t.Emit != nil {
@@ -294,16 +315,69 @@ func (r *sseReader) lineDone(l []byte) {
 
 func (r *sseReader) Close() error { return r.rc.Close() }
 
-// ReadLines reads a tool-call record, skipping lines it can't parse.
+// ReadLines reads a tool-call record's calls, skipping lines it can't parse and end lines: for
+// tests and tools. The runner reads with ParseLines.
 func ReadLines(b []byte) []Line {
+	out, _ := ParseLines(b, false, false)
+	return out
+}
+
+// ParseLines reads a tool-call record's calls (end lines left out), with an error, naming a line
+// by its number and never its content, when the record may be missing calls: a line that isn't a
+// whole Line (a call naming its server, or an end line, never both or neither), an end line
+// counting lost lines, or a line after the end. A record that is final (no
+// session writes to it any more) also fails on a last line with no newline, and with requireEnd (a
+// local server's session record) on having no end line; one that isn't may be mid-write, so its
+// unfinished last line is skipped. The calls it could read are returned with the error.
+func ParseLines(b []byte, final, requireEnd bool) ([]Line, error) {
 	var out []Line
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	sc.Buffer(make([]byte, 0, 1<<20), 256<<20)
-	for sc.Scan() {
+	var first error
+	fail := func(err error) {
+		if first == nil {
+			first = err
+		}
+	}
+	ended := false
+	rest := b
+	for n := 1; len(rest) > 0; n++ {
+		line := rest
+		nl := bytes.IndexByte(rest, '\n')
+		if nl >= 0 {
+			line, rest = rest[:nl], rest[nl+1:]
+		} else {
+			rest = nil
+			if !final {
+				break // being written
+			}
+			fail(fmt.Errorf("line %d has no end: the record was cut short", n))
+		}
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
 		var l Line
-		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Call.Server != "" {
+		if err := json.Unmarshal(line, &l); err != nil {
+			fail(fmt.Errorf("line %d isn't a whole record line", n))
+			continue
+		}
+		switch {
+		case ended:
+			fail(fmt.Errorf("line %d comes after the session's end", n))
+		case l.End != nil && l.Call.Server == "":
+			ended = true
+			if l.End.Lost > 0 {
+				fail(fmt.Errorf("the session lost %d line(s) it couldn't write: %s", l.End.Lost, l.End.Error))
+			}
+			continue
+		case l.End != nil || l.Call.Server == "":
+			fail(fmt.Errorf("line %d isn't a call or an end", n))
+			continue
+		}
+		if !ended {
 			out = append(out, l)
 		}
 	}
-	return out
+	if final && requireEnd && !ended {
+		fail(errors.New("the session's record has no end: it stopped before writing it"))
+	}
+	return out, first
 }

@@ -56,7 +56,9 @@ index, a line a section.
    substitution doesn't read; a vendor's own substring oracles; the model provider's compressed traffic.
 2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
    over 64 MiB in the snapshots aren't redacted; the browser's screenshot; secrets the agent obtained in unlisted
-   shapes; real values in forms `redact` doesn't know; a run killed with SIGKILL leaves unredacted files.
+   shapes; real values in forms `redact` doesn't know; a run killed with SIGKILL leaves unredacted files; a value
+   the agent sends as a bearer token is redacted from header values, query values, body text, commands and transcripts (never from a URL's
+   host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
@@ -303,11 +305,29 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
 - A secret the agent obtained itself that the proxy saw, only in these shapes: JSON fields in a scope named exactly
   `password`, `secret`, `client_secret`, `api_key`, `apikey`, `access_token`, `refresh_token`, `id_token`,
   `private_key` or `smtp_password` (any case, snake case only; a PEM private key whole and each of its lines,
-  `TestPEMPrivateKeyLearned`), bearer tokens it sent, URIs' passwords, matches of
+  `TestPEMPrivateKeyLearned`), bearer tokens it sent (of the characters tokens use: letters, digits, `-._~+/=:|`),
+  URIs' passwords, matches of
   `Product.KeyPatterns`, in bodies and WebSocket messages alike (`TestObtainedSecretsRedactedFromTheRecord`,
   `TestWebSocketObtainedSecretsLearned`,
   `TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`,
-  `TestPatternsAndURIPasswords`, `TestOutOfScopeFieldsNotLearned`).
+  `TestPatternsAndURIPasswords`, `TestOutOfScopeFieldsNotLearned`). A value no one keeps secret isn't learned: a
+  field's name, one character repeated, a run (`12345678`), a well-known example password (`password`, `changeme`),
+  a short one that says it's an example (`example`, `placeholder`, `your_`), or one holding JSON's punctuation (a
+  quote, a backslash, a brace, a bracket, a comma, an angle bracket), which could otherwise stand for a piece of a
+  body's structure (`TestTrivialValuesNotLearned`).
+- The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
+  can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
+  files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, nor
+  a JSON key in a tool call's arguments, so sending a
+  path as a bearer token doesn't hide a later request to it from a check
+  (`TestObtainedValueNeverRewritesAURL`, `TestLearnedValueNeverRewritesAURL`, `TestLearnedValueKeepsURLAndToolName`,
+  `TestBundleKeepsLearnedValueInURLAndName`). A tool call's arguments and result are redacted string by string, so a
+  key pattern never breaks their JSON or takes the other arguments with it (`TestToolCallArgsStayJSONUnderAGreedyPattern`,
+  `TestRecordToolArgsStayJSON`, `TestJSONStrings`); a key pattern written across quotes (`"token":"…"`) still takes
+  its match, the whole redacted as text. What it can still hide this way: the same value as a header value, a query
+  value, text in a body or in a command line or transcript, where a real secret must be redacted, and a file edited
+  only by swapping one such value for another drops out of the judge's diff. In return, a secret the agent obtained
+  that stands in a URL's scheme, host or path (a webhook URL's token) stays there in what the run keeps.
 - A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
   (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
   (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`
@@ -337,7 +357,8 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
 redacted, only counted (uploaded only as above); the browser's screenshot isn't redacted and is never uploaded; a secret
 the agent obtained in any other shape stays, seen by the proxy or not: a cookie (`Set-Cookie`), a header other than
 `Authorization: Bearer` (`X-API-Key`), a form field, a JSON field under another name (`accessToken`, `api_token`,
-`secret_key`), matching no `KeyPatterns` and in no URI; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
+`secret_key`), matching no `KeyPatterns` and in no URI; a secret the agent obtained in a URL's scheme, host or
+path, or as a name (above); a trivial value (above); a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
 base64, `\x` escapes), from a server's echo or from a value the agent holds (a `Signing` credential's); a run killed with
 SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy container until the next `run`, `pick`,
 `fix` or `validate -live` sweeps it (another machine's run with no time limit: once it's 12 hours old).
@@ -406,7 +427,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A local MCP server's tool calls are recorded in its own container, by `mcp-host` as root, in a folder neither the
   agent nor the server's own user can read or write; the runner reads them from there (`mcp-host records`), after
   ending every session (`mcp-host stop`) once the agent's processes are stopped, so no call lands after the read, and
-  redacts them. The agent's container has no folder for records, and no tool call is read from anywhere the agent
+  redacts them. Each session's record ends with a line saying how many lines it couldn't write; a record without
+  it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
+  cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
+  (`TestTapEndsItsRecord`, `TestParseLines`, `TestLostToolCallsAreIncomplete`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
   can write (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`, `TestMCPSidecar`, `TestMCPRecordsOnlyFromSidecars`,
   `TestHostStopQuiesces`, `TestHostRecordsStream`).
 - A WebSocket's messages, both ways, are recorded on its request, redacted and capped, also when it's still open as

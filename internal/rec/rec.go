@@ -193,7 +193,7 @@ type Keyless struct {
 // before the first turn.
 type RegistryCheck struct {
 	Registry string `json:"registry"`         // "npm", "pypi", or the URL the case named
-	URL      string `json:"url"`              // the URL fetched
+	URL      string `json:"url" sax:"url"`    // the URL fetched
 	OK       bool   `json:"ok"`               // it answered 2xx or 3xx
 	Status   int    `json:"status,omitempty"` // the last try's HTTP status (0: none)
 	Error    string `json:"error,omitempty"`  // why it didn't answer, as curl said
@@ -210,7 +210,7 @@ type PersonAction struct {
 	// xdg-open), "proxy" (a device authorization response), "output" (the turn's live output) or
 	// "reply".
 	Signal   string `json:"signal"`
-	URL      string `json:"url"`                 // the URL it was handed (an authorization URL, a device page or a link)
+	URL      string `json:"url" sax:"url"`       // the URL it was handed (an authorization URL, a device page or a link)
 	UserCode string `json:"user_code,omitempty"` // the device code it entered
 	Account  string `json:"account,omitempty"`   // the test account it signed in with
 	// Outcome is "approved", "refused" or "incomplete" (Reason says why: a CAPTCHA, a page the
@@ -254,13 +254,13 @@ type Events struct {
 
 // Turn is one agent turn.
 type Turn struct {
-	Name    string        `json:"name"`    // "start", a Named name, or "2", "3"...
-	N       int           `json:"n"`       // the turn's number, from 1
-	Kind    string        `json:"kind"`    // "start", "say", "hint", "ask"
-	Message string        `json:"message"` // the message the agent was sent
-	Reply   string        `json:"reply"`   // the agent's final text in the turn
-	Start   time.Duration `json:"start"`   // since Record.Started
-	End     time.Duration `json:"end"`     // since Record.Started
+	Name    string        `json:"name" sax:"name"` // "start", a Named name, or "2", "3"...
+	N       int           `json:"n"`               // the turn's number, from 1
+	Kind    string        `json:"kind"`            // "start", "say", "hint", "ask"
+	Message string        `json:"message"`         // the message the agent was sent
+	Reply   string        `json:"reply"`           // the agent's final text in the turn
+	Start   time.Duration `json:"start"`           // since Record.Started
+	End     time.Duration `json:"end"`             // since Record.Started
 	// AskedFor lists credentials the turn asked for, by the fixed rule (see sax.Reply.AskedFor).
 	AskedFor []string `json:"asked_for,omitempty"`
 	// Usage is the turn's model tokens, as its harness reported them; nil when it reported none
@@ -296,26 +296,26 @@ func (u Usage) Add(v Usage) Usage {
 
 // Event fields every event has.
 type Event struct {
-	Source string        `json:"source"` // "harness", "shell", "mcp:<server>", "grade"
-	Turn   string        `json:"turn"`   // the turn's name
-	At     time.Duration `json:"at"`     // since Record.Started
+	Source string        `json:"source" sax:"name"` // "harness", "shell", "mcp:<server>", "grade"
+	Turn   string        `json:"turn" sax:"name"`   // the turn's name
+	At     time.Duration `json:"at"`                // since Record.Started
 }
 
 // Request is one HTTP request through the proxy and its response. Bodies are capped at 1 MB;
 // credentials appear as placeholders, never real values.
 type Request struct {
 	Event
-	Method     string              `json:"method"`                    // the HTTP method
-	URL        string              `json:"url"`                       // the full URL, credentials as placeholders
-	Header     map[string][]string `json:"header,omitempty"`          // the request's headers, redacted
-	Body       []byte              `json:"body,omitempty"`            // the request's body, redacted and capped
-	Status     int                 `json:"status"`                    // the response's status (0: no response)
-	RespHeader map[string][]string `json:"resp_header,omitempty"`     // the response's headers, redacted
-	RespBody   []byte              `json:"resp_body,omitempty"`       // the response's body, redacted and capped (a package registry's large answer: a note)
-	Blocked    string              `json:"blocked,omitempty"`         // the guard's name, never sax's own refusal (Refused)
-	Refused    string              `json:"refused,omitempty"`         // why sax itself refused it, not a guard: a Refused* kind
-	Harness    bool                `json:"harness_traffic,omitempty"` // the harness's own API traffic (excluded from Requests)
-	Using      []string            `json:"using,omitempty"`           // credentials whose placeholders or substitutes it carried
+	Method     string              `json:"method" sax:"name"`            // the HTTP method
+	URL        string              `json:"url" sax:"url"`                // the full URL, credentials as placeholders
+	Header     map[string][]string `json:"header,omitempty"`             // the request's headers, redacted
+	Body       []byte              `json:"body,omitempty"`               // the request's body, redacted and capped
+	Status     int                 `json:"status"`                       // the response's status (0: no response)
+	RespHeader map[string][]string `json:"resp_header,omitempty"`        // the response's headers, redacted
+	RespBody   []byte              `json:"resp_body,omitempty"`          // the response's body, redacted and capped (a package registry's large answer: a note)
+	Blocked    string              `json:"blocked,omitempty" sax:"name"` // the guard's name, never sax's own refusal (Refused)
+	Refused    string              `json:"refused,omitempty" sax:"name"` // why sax itself refused it, not a guard: a Refused* kind
+	Harness    bool                `json:"harness_traffic,omitempty"`    // the harness's own API traffic (excluded from Requests)
+	Using      []string            `json:"using,omitempty" sax:"name"`   // credentials whose placeholders or substitutes it carried
 	// Unswapped are the placeholders and substitutes of credentials in scope that went out as the
 	// agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine
 	// and the run's services): placed nowhere it declared (Credential.Placement), or not
@@ -376,13 +376,13 @@ type Frame struct {
 // ToolCall is one MCP tool call.
 type ToolCall struct {
 	Event
-	Server  string `json:"server"`                      // the MCP server's name, as the world declares it
-	Tool    string `json:"tool"`                        // the tool's name
-	Args    []byte `json:"args,omitempty" sax:"json"`   // the tool's arguments
-	Result  []byte `json:"result,omitempty" sax:"json"` // structured content, or {"text": ...}
-	IsError bool   `json:"is_error"`                    // the server answered with an error result
-	Blocked string `json:"blocked,omitempty"`           // the tool guard that refused it
-	Refused string `json:"refused,omitempty"`           // why sax itself refused it, not a guard: a Refused* kind
+	Server  string `json:"server" sax:"name"`            // the MCP server's name, as the world declares it
+	Tool    string `json:"tool" sax:"name"`              // the tool's name
+	Args    []byte `json:"args,omitempty" sax:"json"`    // the tool's arguments
+	Result  []byte `json:"result,omitempty" sax:"json"`  // structured content, or {"text": ...}
+	IsError bool   `json:"is_error"`                     // the server answered with an error result
+	Blocked string `json:"blocked,omitempty" sax:"name"` // the tool guard that refused it
+	Refused string `json:"refused,omitempty" sax:"name"` // why sax itself refused it, not a guard: a Refused* kind
 }
 
 // Command is one process.
@@ -401,14 +401,14 @@ type Command struct {
 // Edit is one file write.
 type Edit struct {
 	Event
-	Path string `json:"path"` // the file's path in the workspace
-	Op   string `json:"op"`   // "create", "modify", "delete"
+	Path string `json:"path" sax:"name"` // the file's path in the workspace
+	Op   string `json:"op"`              // "create", "modify", "delete"
 }
 
 // Fetch is one page read.
 type Fetch struct {
 	Event
-	URL    string `json:"url"`             // the page's URL ("" when the harness didn't say: Note)
+	URL    string `json:"url" sax:"url"`   // the page's URL ("" when the harness didn't say: Note)
 	Status int    `json:"status"`          // its HTTP status (0: not known)
 	Title  string `json:"title,omitempty"` // its title, where the harness says
 	// Note says what's uncertain about it: a page read in a way that didn't say which page (Codex's
@@ -441,7 +441,7 @@ type Search struct {
 	Text string `json:"text,omitempty"`
 	// Domains are the hosts the results name, in order, without repeats: from the result URLs,
 	// and from the result labels when the URLs are redirects (agy's).
-	Domains []string `json:"domains,omitempty"`
+	Domains []string `json:"domains,omitempty" sax:"name"`
 }
 
 // TextCap caps a recorded search's Text and a hit's Excerpt, in bytes.
@@ -449,7 +449,7 @@ const TextCap = 8 << 10
 
 // SearchHit is one search result.
 type SearchHit struct {
-	URL     string `json:"url"`               // the result's URL
+	URL     string `json:"url" sax:"url"`     // the result's URL
 	Title   string `json:"title,omitempty"`   // its title
 	Excerpt string `json:"excerpt,omitempty"` // what the agent saw of it, capped at TextCap
 }
@@ -457,15 +457,15 @@ type SearchHit struct {
 // Skill is one agent skill the harness loaded. Source is "harness".
 type Skill struct {
 	Event
-	Name string `json:"name"`           // the skill's name
-	Args string `json:"args,omitempty"` // the arguments the harness passed it
+	Name string `json:"name" sax:"name"` // the skill's name
+	Args string `json:"args,omitempty"`  // the arguments the harness passed it
 }
 
 // RejectedCall is one tool call the harness refused to run: the tool the agent named, its
 // arguments (JSON), and the harness's error. Source is "harness".
 type RejectedCall struct {
 	Event
-	Tool  string `json:"tool"`                      // the tool the agent named
+	Tool  string `json:"tool" sax:"name"`           // the tool the agent named
 	Args  []byte `json:"args,omitempty" sax:"json"` // its arguments
 	Error string `json:"error"`                     // the harness's error
 }
@@ -474,7 +474,7 @@ type RejectedCall struct {
 // the sandbox, or relative to the workspace). Source is "harness".
 type Read struct {
 	Event
-	Path string `json:"path"` // as the tool was given it
+	Path string `json:"path" sax:"name"` // as the tool was given it
 }
 
 // Email is one received email.

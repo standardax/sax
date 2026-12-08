@@ -52,6 +52,10 @@ var KeyShapedRE = regexp.MustCompile(`\b(?:(?:sk|pk|rk)-(?:[a-z._\-]{5,}[A-Z0-9*
 type Secret struct {
 	Value string
 	To    string // "" for Redacted
+	// Learned is a value learned from what the agent sent or got (a secret it obtained itself),
+	// which the agent can choose: it's never redacted from a URL's scheme, host or path, nor from a
+	// name (Structural, URL).
+	Learned bool
 }
 
 // Set is related values, such as one credential's parts: base64 of "a:b" for every two of them
@@ -101,6 +105,10 @@ type Redactor struct {
 	patTo string
 	uris  bool
 	keep  []string
+	// learned are the forms only learned values have (Secret.Learned), and fixed the same
+	// Redactor without the learned values (Structural); both nil when there are none.
+	learned map[string]bool
+	fixed   *Redactor
 }
 
 // TextForms are a value's forms in a URL, a form body or a JSON string: raw, query-escaped and
@@ -228,22 +236,50 @@ func New(sets []Set, o Options) *Redactor {
 	if o.OwnBase64 {
 		b64 = b64Enc[:ownB64]
 	}
-	for _, set := range sets {
-		for _, s := range set {
-			if len(s.Value) < minLen {
+	// Configured values' forms come first: a form a learned value shares with one isn't
+	// learned-only, and keeps the configured replacement (pairs is sorted stably below).
+	var fixedSets []Set
+	learnedFrom := 0 // pairs from here on are learned values'
+	for pass := 0; pass < 2; pass++ {
+		if pass == 1 {
+			learnedFrom = len(pairs)
+		}
+		for _, set := range sets {
+			var part Set
+			for _, s := range set {
+				if s.Learned == (pass == 1) {
+					part = append(part, s)
+				}
+			}
+			if len(part) == 0 {
 				continue
 			}
-			add(textEnc, s.Value, to(s))
-			add(b64, s.Value, to(s))
-		}
-		for _, a := range set {
-			for _, b := range set {
-				if a == b || len(a.Value) < minLen || len(b.Value) < minLen {
+			if pass == 0 {
+				fixedSets = append(fixedSets, part)
+			}
+			for _, s := range part {
+				if len(s.Value) < minLen {
 					continue
 				}
-				add(b64, a.Value+":"+b.Value, to(a)+":"+to(b))
+				add(textEnc, s.Value, to(s))
+				add(b64, s.Value, to(s))
+			}
+			for _, a := range part {
+				for _, b := range part {
+					if a == b || len(a.Value) < minLen || len(b.Value) < minLen {
+						continue
+					}
+					add(b64, a.Value+":"+b.Value, to(a)+":"+to(b))
+				}
 			}
 		}
+	}
+	fromLearned := map[string]bool{}
+	for _, p := range pairs[learnedFrom:] {
+		fromLearned[p[0]] = true
+	}
+	for _, p := range pairs[:learnedFrom] {
+		delete(fromLearned, p[0])
 	}
 	r := &Redactor{keys: o.KeyShaped, to: map[string]string{}, pats: o.Patterns, patTo: o.PatternTo, uris: o.URIPasswords}
 	if r.patTo == "" {
@@ -270,7 +306,28 @@ func New(sets []Set, o Options) *Redactor {
 		}
 	}
 	r.rep = strings.NewReplacer(args...)
+	for f := range fromLearned {
+		if seen[f] && r.to[f] != f {
+			if r.learned == nil {
+				r.learned = map[string]bool{}
+			}
+			r.learned[f] = true
+		}
+	}
+	if r.learned != nil {
+		r.fixed = New(fixedSets, o)
+	}
 	return r
+}
+
+// Structural is r without its learned values (Secret.Learned): what a name, and a URL's scheme,
+// host and path, are redacted with, so a value the agent chose and sent as a secret can't hide
+// one. r itself when it has none.
+func (r *Redactor) Structural() *Redactor {
+	if r == nil || r.fixed == nil {
+		return r
+	}
+	return r.fixed
 }
 
 // Strings is a Redactor for plain values, each becoming to ("" for Redacted), each its own Set.
@@ -291,7 +348,7 @@ func (r *Redactor) String(s string) string {
 		return s
 	}
 	s = basicRE.ReplaceAllStringFunc(s, func(m string) string { return MapBasic(m, r.rep.Replace) })
-	s = r.rep.Replace(s)
+	s = r.replace(s)
 	if r.keys {
 		s = KeyShapedRE.ReplaceAllStringFunc(s, func(m string) string {
 			if r.keptKey(m) {
@@ -554,5 +611,6 @@ func (r *Redactor) ValuesOnly() *Redactor {
 	}
 	c := *r
 	c.pats, c.uris, c.keys = nil, false, false
+	c.fixed = r.fixed.ValuesOnly()
 	return &c
 }

@@ -138,7 +138,9 @@ func (s *secretStore) redactor() *redact.Redactor {
 	}
 	s.mu.Lock()
 	for _, p := range s.passed {
-		sets = append(sets, redact.Set{{Value: p.Real, To: redact.Marker(p.Credential, p.Field)}})
+		// A secret the agent obtained is the agent's to choose: it never rewrites a URL's scheme,
+		// host or path, nor a name (redact.Secret.Learned).
+		sets = append(sets, redact.Set{{Value: p.Real, To: redact.Marker(p.Credential, p.Field), Learned: p.Credential == proxy.ObtainedCredential}})
 	}
 	keep := append(append([]string(nil), s.issued...), s.keep...)
 	s.mu.Unlock()

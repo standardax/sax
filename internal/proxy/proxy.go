@@ -426,7 +426,7 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	e.rawURL = u.String()
 	e.line.Request = rec.Request{
 		Method:  r.Method,
-		URL:     p.sec.redact(e.rawURL),
+		URL:     p.sec.redactURL(e.rawURL),
 		Header:  p.sec.redactHeader(e.orig),
 		Harness: harness,
 		Using:   p.sec.using(e.requestHay()),
@@ -973,7 +973,7 @@ func (p *Proxy) finish(e *entry) {
 				p.learnObtained("", nil, nil, nil, e.ws.text(), nil, e.inScope)
 			}
 			// Learned now: what was recorded when the request came is redacted again.
-			rq.URL = p.sec.redact(rq.URL)
+			rq.URL = p.sec.redactURL(e.rawURL)
 			rq.Header = p.sec.redactHeader(rq.Header)
 			if e.liveHeader != nil {
 				rq.LiveRespHeader = p.sec.redactHeader(e.liveHeader)
@@ -983,7 +983,7 @@ func (p *Proxy) finish(e *entry) {
 				http.Header(rq.Header).Del("Cookie")
 			}
 		} else {
-			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.URL, rq.Header)
+			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.Header)
 		}
 		rq.RespHeader = p.sec.redactHeader(e.respHeader)
 		if e.noCookies {

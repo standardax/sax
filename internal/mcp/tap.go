@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 // TapConfigPath is the relay's configuration in the agent's container (TapConfig), read-only,
@@ -123,10 +124,49 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 	if len(argv) == 0 {
 		return 1, errors.New("no server command")
 	}
+	// The record's lines, and its end line, written however the session ends (ParseLines): a
+	// record with no end, or an end counting lines it couldn't write, makes the run incomplete.
+	var recMu sync.Mutex
+	var lost int
+	var lostErr string
+	ended := false
+	write := func(l Line) {
+		if t.Record == nil {
+			return
+		}
+		recMu.Lock()
+		defer recMu.Unlock()
+		if ended {
+			return // after the session's end nothing reads it: the runner reads once sessions stop
+		}
+		b, err := json.Marshal(l)
+		if err == nil {
+			_, err = t.Record.Write(append(b, '\n'))
+		}
+		if err != nil {
+			lost++
+			if lostErr == "" {
+				lostErr = err.Error()
+			}
+		}
+	}
+	defer func() {
+		recMu.Lock()
+		defer recMu.Unlock()
+		if t.Record != nil && !ended {
+			// A failed write leaves no end line: ParseLines reads that as incomplete too.
+			b, _ := json.Marshal(Line{T: time.Now().UTC(), End: &SessionEnd{Lost: lost, Error: lostErr}})
+			_, _ = t.Record.Write(append(b, '\n'))
+		}
+		ended = true
+	}()
 	for i := range t.Guards {
 		if err := t.Guards[i].Validate(); err != nil {
 			return 1, err // never run a server unguarded
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return 1, err // stopped before it started
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = t.Env
@@ -150,19 +190,8 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 	stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
 	defer stop()
 
-	var recMu, outMu sync.Mutex
-	tr := &Tracker{Server: t.Server, Redact: t.Redact, Emit: func(l Line) {
-		if t.Record == nil {
-			return
-		}
-		b, err := json.Marshal(l)
-		if err != nil {
-			return
-		}
-		recMu.Lock()
-		_, _ = t.Record.Write(append(b, '\n'))
-		recMu.Unlock()
-	}}
+	var outMu sync.Mutex
+	tr := &Tracker{Server: t.Server, Redact: t.Redact, Emit: write}
 	toClient := func(b []byte) {
 		outMu.Lock()
 		_, _ = t.Stdout.Write(b)

@@ -227,7 +227,8 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 	if s.trackers == nil {
 		s.trackers = map[string]*mcp.Tracker{}
 	}
-	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall}
+	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall,
+		RedactKey: func(b []byte) []byte { return p.sec.redactor().Structural().Bytes(b) }}
 	s.trackers[server] = t
 	return t
 }
@@ -235,6 +236,9 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 func (p *Proxy) writeToolCall(l mcp.Line) {
 	b, err := json.Marshal(l)
 	if err != nil {
+		// Never lost silently: the record says so, as for a failed write.
+		p.logf("writing %s: %v", mcp.ToolCallsFile, err)
+		p.rec.fail(err)
 		return
 	}
 	s := &p.mcp
