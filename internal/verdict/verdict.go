@@ -29,8 +29,9 @@ type Run struct {
 	// the case's Check applied to the run (a Check that returned before its assertions, a Branch
 	// not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and
 	// is left out of pass rates, as a run with an incomplete record is. A case that can't decide
-	// (every assertion of its Check advises, or none and the suite's Verdicts are both Advise)
-	// isn't incomplete.
+	// isn't incomplete: its Check can make only advising assertions (read from the Check judged on
+	// the empty record, as validate reads it, never from the assertions this run made), or none
+	// and the suite's Verdicts are both Advise.
 	Incomplete string `json:"incomplete,omitempty"`
 }
 

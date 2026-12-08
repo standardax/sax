@@ -556,8 +556,9 @@ func (st *judgeState) roleOf(a Assertion) Role {
 }
 
 // verdict is the run's verdict, Incomplete included (nothingDecided, from where each assertion
-// was made: the Check or a baseline).
-func (st *judgeState) verdict() verdict.Run {
+// was made: the Check or a baseline). canDecide is the static view (staticDecides): the Check can
+// make a deciding assertion.
+func (st *judgeState) verdict(canDecide bool) verdict.Run {
 	var run verdict.Run
 	var fromBaseline []bool // parallel to run.Assertions
 	for _, r := range st.results {
@@ -626,7 +627,7 @@ func (st *judgeState) verdict() verdict.Run {
 	run.Assertions = append(run.Assertions, conds...)
 	fromBaseline = append(fromBaseline, condBaseline...)
 	run.Metrics = st.metrics
-	run.Incomplete = nothingDecided(run.Assertions, fromBaseline, st.codeRole == Advise && st.judgeRole == Advise && len(run.Metrics) > 0)
+	run.Incomplete = nothingDecided(run.Assertions, fromBaseline, st.codeRole == Advise && st.judgeRole == Advise && len(run.Metrics) > 0, canDecide)
 	run.Notes = append(append([]string(nil), st.notes...), disagreements(run.Assertions)...)
 	run.CheckNotes = len(run.Notes)
 	return run
@@ -949,18 +950,43 @@ func judgeCase(r *Record, c Case, s *Suite) verdict.Run {
 	if s != nil {
 		r.withProduct(&s.product)
 	}
+	// The static view runs first, so a Check's side effects (a test's captured values) are the
+	// run's own.
+	canDecide := staticDecides(c, s)
 	codeRole, judgeRole := s.roles()
-	return judge(r, c, s.baselineChecks(), codeRole, judgeRole).verdict()
+	return judge(r, c, s.baselineChecks(), codeRole, judgeRole).verdict(canDecide)
+}
+
+// staticDecides is the static view of a case: whether its Check can make a deciding assertion,
+// read as validate reads it, by judging the empty record (the case's Repo, no judge, no
+// baselines), never from the run being judged. A deciding assertion counts whether it applied
+// or not (one under an arm not taken is listed too), and so does a panic. It isn't cached: it runs
+// the Check once more, on a record with no requests and no judge.
+func staticDecides(c Case, s *Suite) bool {
+	codeRole, judgeRole := s.roles()
+	rec := newFake(s.repoDir(c.World.Repo)).record()
+	if s != nil {
+		rec.withProduct(&s.product)
+	}
+	st := judge(rec, c, nil, codeRole, judgeRole)
+	for _, r := range st.results {
+		if !r.baseline && st.roleOf(r.a) != Advise {
+			return true
+		}
+	}
+	return false
 }
 
 // nothingDecided says why a verdict decided nothing ("" when it decided): no assertion of the
 // Check's own (fromBaseline, parallel to as, marks a baseline's, as validate's checkReaches reads
 // them; a group's name doesn't make one) that decides applied to
 // the run. A failed deciding assertion, a baseline's too, decides (the run fails, not incomplete).
-// A case that can't decide isn't incomplete: every assertion its Check made advises (advisory
+// A case that can't decide isn't incomplete: its Check can make no deciding assertion (canDecide,
+// the static view: staticDecides) and every assertion it made on this run advises (advisory
 // only), or it made none and recorded a metric in a suite whose Verdicts are both Advise
-// (measured: measurement only).
-func nothingDecided(as []verdict.Assertion, fromBaseline []bool, measured bool) string {
+// (measured: measurement only). The static view only adds incompleteness: a deciding assertion
+// this run made that didn't apply makes it incomplete whatever the static view says.
+func nothingDecided(as []verdict.Assertion, fromBaseline []bool, measured, canDecide bool) string {
 	made, decides := false, false
 	for i, a := range as {
 		if a.Applied && a.Decides() && (a.Undecided || !a.Pass) {
@@ -977,7 +1003,7 @@ func nothingDecided(as []verdict.Assertion, fromBaseline []bool, measured bool) 
 			decides = true
 		}
 	}
-	if !decides && (made || measured) {
+	if !decides && !canDecide && (made || measured) {
 		return ""
 	}
 	return "nothing decided: no deciding assertion of the Check applied to this run (did the Check return before its assertions, or take a Branch without Otherwise, or an Otherwise(nil)?), so it neither passes nor fails"

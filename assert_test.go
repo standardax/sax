@@ -49,7 +49,7 @@ func TestT(t *testing.T) {
 			t.Note("unreachable")
 		}
 	}}
-	run := judge(r, c, []baseline{{"bl", func(t *T, r *Record) { t.Require(r.Replies().Exists()) }}}, 0, 0).verdict()
+	run := judge(r, c, []baseline{{"bl", func(t *T, r *Record) { t.Require(r.Replies().Exists()) }}}, 0, 0).verdict(false)
 	type want struct {
 		kind, desc  string
 		group       string
@@ -106,7 +106,7 @@ func TestMetricRecordedTwice(t *testing.T) {
 		t.Metric("calls", 2)
 		t.Metric("calls", 3)
 		t.Run("g", func(t *T) { t.Metric("calls", 4) }) // another group: another metric
-	}}, nil, 0, 0).verdict()
+	}}, nil, 0, 0).verdict(false)
 	if len(run.Metrics) != 4 {
 		t.Errorf("metrics %+v", run.Metrics)
 	}
@@ -121,7 +121,7 @@ func TestCheckPanics(t *testing.T) {
 		t.Require(r.Requests().Exists())
 		var m map[string]int
 		m["x"] = 1
-	}}, nil, 0, 0).verdict()
+	}}, nil, 0, 0).verdict(false)
 	if len(run.Assertions) != 2 || run.Assertions[1].Pass || !strings.Contains(run.Assertions[1].Description, "panicked") {
 		t.Errorf("%+v", run.Assertions)
 	}

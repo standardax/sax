@@ -315,6 +315,8 @@ func TestWorkspaceDiffSkipsBinaryAndLargeIgnored(t *testing.T) {
 	f.start = newMemFS(nil)
 	f.start.(*memFS).write("keep.txt", []byte("same\n"))
 	f.start.(*memFS).write("edit.txt", []byte("old\n"))
+	// The ignore rules are the starting snapshot's (the agent's own .gitignore hides nothing).
+	f.start.(*memFS).write(".gitignore", []byte("node_modules/\n"))
 	f.ws = newMemFS(nil)
 	f.ws.write("keep.txt", []byte("same\n"))
 	f.ws.write("edit.txt", []byte("new\n"))
