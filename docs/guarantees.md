@@ -68,7 +68,7 @@ index, a line a section.
    unrecorded, a client reaching a sidecar straight is unrecorded.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
-7. [Guards](#guards): trailers, batch endpoints' inner requests, MCP methods other than `tools/call`, compatibility
+7. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call`, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
    miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
@@ -747,8 +747,9 @@ not that it's measured.
   any: an unreachable host's or a lookup's failure, an upstream body that broke while the proxy read it (each a 502),
   a bad port's 400 and a busy proxy's 503.
 - Patterns match a request's canonical host and path, and a path servers disagree on is refused with "ambiguous
-  path" rather than guessed: a `..` segment or an encoded `.` one on a host any guard, charge, MCP endpoint, scope or
-  token URL names; an encoded `/` or `\`, a `\`, a `;` path parameter or an encoded NUL on a host where a guard (or
+  path" rather than guessed: a `..` segment or an encoded `.` one, or a raw `#` (which Go's server keeps in the path
+  and the upstream gets as `%23`), on a host any guard, charge, MCP endpoint, scope or token URL names
+  (`TestHashInTheRequestTarget`); an encoded `/` or `\`, a `\`, a `;` path parameter or an encoded NUL on a host where a guard (or
   its `except`), a charge, an MCP endpoint, a keyless entry, a harness path entry or an `auth_code`/`device_code`
   credential's scope names a path. A credential's scope or token URL alone draws no such boundary: npm's scoped
   packages (`/@scope%2fname`) pass, and on a host where a credential's scope or token URL names a path such a request
@@ -764,6 +765,12 @@ not that it's measured.
   charge or such a pattern names (anywhere on that host, a raw `%` included), is refused with "ambiguous query"
   (`TestSemicolonQueryOnAChargeOnlyHost`, `TestCanonicalPathsMatch`, `TestAmbiguousPathsAreRefused`, `TestAmbiguousQueriesAreRefused`, `TestTrailingDotHost`,
   `TestRepeatedQueryKeyRefused`).
+- The request the upstream gets is the request admission read: its method, its path and query, its header and its
+  body, apart from the placeholders swapped and the header changes the proxy makes for its own reading (docs/internals/proxy.md,
+  "Canonical paths and hosts"). A header a `Connection` value names, the hop-by-hop headers and `Expect` are dropped
+  before anything reads the request, so a guard never reads a header the server doesn't get, and the record keeps the
+  header the server got; the agent's trailers aren't forwarded (`TestForwardedIsAdmitted`,
+  `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
   (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a
@@ -864,7 +871,7 @@ not that it's measured.
   budget the two caps together never pass the run's share, grading's allowance held first
   (`TestGradeVendorUSDBudgetSplit`). A cap never stops a run; only the cross-run budgets do.
 
-**Not covered:** a request's trailers (after a chunked body) are forwarded but no guard reads them. Vendor budgets
+**Not covered:** Vendor budgets
 across runs (`VendorBudget`, `Limits.CaseVendorUSD`) have no reservation shared between invocations: runs another
 invocation holds in flight aren't seen, and a run whose process dies abruptly (SIGKILL, a crash) before its spend is
 added to the folder's ledger is never counted (Ctrl-C still counts it). Tool guards act on `tools/call` alone: `resources/read`, `prompts/get`, `completion/complete` and

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -87,6 +88,8 @@ type Proxy struct {
 	// by hand).
 	pol     *policy
 	polOnce sync.Once
+	// onAdmission, set only by tests, sees each request as admission reads it.
+	onAdmission func(in admitIn)
 
 	// side is the transparent side's sockets (transparent.go); listenAt, set only by tests, is
 	// where it binds a port (default ":<port>").
@@ -413,9 +416,10 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		e.releaseHead = func() { p.heldBytes.Add(-held.taken) }
 	}
 	head, rest := e.head, e.rest
+	// The header as the upstream will get it, before anything reads it: admission, the guards,
+	// the swaps and the record read the request that's forwarded (hopByHop).
 	e.orig = r.Header.Clone()
-	e.orig.Del("Proxy-Authorization")
-	e.orig.Del("Proxy-Connection")
+	hopByHop(e.orig)
 	e.usingBody = head
 	e.rawURL = u.String()
 	e.line.Request = rec.Request{
@@ -446,6 +450,55 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		e.reqBody, e.reqTotal = nil, func() int64 { return 0 }
 	}
 	return e
+}
+
+// hopRequestHeaders are the hop-by-hop headers httputil.ReverseProxy deletes from every request it
+// forwards (Go's own list), beside those a Connection header names.
+var hopRequestHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
+	"Te", "Trailer", "Transfer-Encoding", "Upgrade"}
+
+// hopByHop makes h the header the upstream gets, as httputil.ReverseProxy would make it, so that
+// nothing reads a header the upstream never gets: every header a Connection value names goes
+// (Connection: X-Mode would hide X-Mode from the server after a guard read it), and so do the
+// hop-by-hop headers (hopRequestHeaders), Expect (the proxy reads the body itself) and an upgrade to any
+// protocol but a WebSocket (h2c, a custom one would leave a raw stream the proxy can't read, record
+// or guard). Te: trailers and a WebSocket upgrade (a Connection token "upgrade", and "websocket"
+// among the Upgrade values) are put back as ReverseProxy puts an upgrade back, the WebSocket's as
+// "websocket" alone. Running it
+// again, as ReverseProxy does, changes nothing.
+func hopByHop(h http.Header) {
+	trailers := listHasToken(h["Te"], "trailers")
+	ws := listHasToken(h["Connection"], "upgrade") && isWebSocket(h)
+	for _, v := range h["Connection"] {
+		for _, name := range strings.Split(v, ",") {
+			if name = textproto.TrimString(name); name != "" {
+				h.Del(name)
+			}
+		}
+	}
+	for _, name := range hopRequestHeaders {
+		h.Del(name)
+	}
+	h.Del("Expect")
+	if trailers {
+		h.Set("Te", "trailers")
+	}
+	if ws {
+		h.Set("Connection", "Upgrade")
+		h.Set("Upgrade", "websocket")
+	}
+}
+
+// listHasToken reports whether any of vs, read as a comma-separated list, holds token (any case).
+func listHasToken(vs []string, token string) bool {
+	for _, v := range vs {
+		for _, t := range strings.Split(v, ",") {
+			if strings.EqualFold(textproto.TrimString(t), token) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // requestHay is e's request as the placeholder scans read it, with the body Using reads now
@@ -493,7 +546,11 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		p.badGateway(w, e)
 		return false
 	}
-	a := p.policy().admission(admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil})
+	in := admitIn{r: r, target: e.target, host: e.host, u: e.u, q: e.q, header: e.orig, head: e.head, complete: e.rest == nil}
+	if p.onAdmission != nil {
+		p.onAdmission(in)
+	}
+	a := p.policy().admission(in)
 	e.encodedSep = a.encodedSep
 	if a.built {
 		e.gr = a.gr
@@ -566,7 +623,7 @@ func (p *Proxy) reserveSpend(w http.ResponseWriter, r *http.Request, e *entry) b
 	// read whole (an upload) passes, but its response is read as a grant's (unreadGrant).
 	e.grants = p.grantCreds(e.scoped, e.line.Request.Using)
 	e.likelyGrant = len(e.grants) > 0 && r.Method == http.MethodPost &&
-		(p.tokenEndpoint(host, u.Path) || gr.either(func(b []byte) bool { return carriesGrantType(e.q, r.Header.Get("Content-Type"), b, gr.bodyOK) }))
+		(p.tokenEndpoint(host, u.Path) || gr.either(func(b []byte) bool { return carriesGrantType(e.q, e.orig.Get("Content-Type"), b, gr.bodyOK) }))
 	e.unreadGrant = len(e.grants) > 0 && r.Method == http.MethodPost && !gr.bodyOK
 	e.secretCreds = p.secretCreds(e)
 	if (e.likelyGrant || e.unreadGrant && gr.undecodable) && !gr.bodyOK {
@@ -590,18 +647,12 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	out.Host = host
 	out.RequestURI = ""
 	out.Header = e.orig.Clone()
-	out.Header.Del("Expect")
+	// The agent's trailers aren't forwarded: nothing reads them, and a server may merge them into
+	// the header (hopByHop drops the Trailer header that announces them).
+	out.Trailer = nil
 	if e.preview != nil {
 		// The candidate's preview, fetched in place of the origin; the record keeps the origin's URL.
 		out.URL, out.Host = e.preview.url, e.preview.url.Host
-	}
-	// Only a WebSocket upgrade goes upstream, as "websocket" alone: any other protocol (h2c, a
-	// custom one) would leave a raw stream the proxy can't read, record or guard, so its Upgrade is
-	// dropped and the request goes as plain HTTP.
-	if isWebSocket(out.Header) {
-		out.Header.Set("Upgrade", "websocket")
-	} else {
-		out.Header.Del("Upgrade")
 	}
 	if !e.harness {
 		if p.credHost(host) {
@@ -683,7 +734,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	}
 
 	e.tokenCreds = p.tokenCreds(e.scheme, host, u.Path, e.q, e.line.Request.Using)
-	if len(e.grants) > 0 && e.gr.bodyOK && e.gr.either(func(b []byte) bool { return grantRequest(r.Method, e.q, r.Header.Get("Content-Type"), b) }) {
+	if len(e.grants) > 0 && e.gr.bodyOK && e.gr.either(func(b []byte) bool { return grantRequest(r.Method, e.q, e.orig.Get("Content-Type"), b) }) {
 		e.tokenCreds = append(e.tokenCreds, e.grants...)
 	}
 	return out

@@ -42,10 +42,11 @@ func Blocks(g Guard, r *http.Request) (bool, error) {
 	if u.Path == "" {
 		u.Path = "/"
 	}
-	h := r.Header
+	h := r.Header.Clone()
 	if h == nil {
 		h = http.Header{}
 	}
+	hopByHop(h) // as the proxy reads it (prepare): the header the upstream would get
 	var body []byte
 	if r.Body != nil {
 		b, err := io.ReadAll(io.LimitReader(r.Body, swapLimit+1))

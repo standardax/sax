@@ -6,6 +6,7 @@ package proxy
 import (
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
@@ -149,13 +150,15 @@ func (pol *policy) admission(in admitIn) admitted {
 	}
 	raw := rawPath(in.r)
 	a.encodedSep = encodedSeparator(raw, in.u.Path)
-	if (dotSegment(raw) && pol.policyHost(in.host)) || (a.encodedSep && pol.boundaryHost(in.host)) {
+	if ((dotSegment(raw) || strings.Contains(raw, "#")) && pol.policyHost(in.host)) || (a.encodedSep && pol.boundaryHost(in.host)) {
 		// Servers disagree on what "..", "\", ";" and an encoded "/" or "." mean, so a path holding one
 		// could reach a different resource than the one the guards, charges, MCP endpoints and
 		// scopes matched: a ".." segment (or an encoded "." or ".." segment) is refused on a host
 		// any of them names, an encoded "/" or "\" (or a "\") on a host where a boundary names a
 		// path. A credential's scope alone draws no boundary: there the path goes, but a credential
-		// whose scope names a path isn't swapped in it (withheld), and it's read as in scope.
+		// whose scope names a path isn't swapped in it (withheld), and it's read as in scope. A raw
+		// "#" is refused where a ".." is: no client sends a fragment, and a server reading the
+		// "%23" the upstream gets as one would serve the path before it.
 		a.refusal = &refusal{status: http.StatusForbidden, Refused: rec.RefusedPath}
 		return a
 	}
