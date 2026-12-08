@@ -90,3 +90,49 @@ func TestLocalFallbackFolderIsPerUser(t *testing.T) {
 		t.Errorf("with XDG_RUNTIME_DIR: %s", d)
 	}
 }
+
+// A wait for a held name is told once, with the holder's process ID, and the name is taken once
+// it's free; a released lock no longer names its last holder.
+func TestLocalTellsTheWait(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "locks")
+	name := "sax-test-" + randomHex(6)
+	unlock, err := Local{Dir: dir}.Acquire(context.Background(), []string{name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type told struct {
+		name string
+		pid  int
+	}
+	got := make(chan told, 4)
+	done := make(chan error, 1)
+	go func() {
+		u, err := Local{Dir: dir, Waiting: func(n string, pid int) { got <- told{n, pid} }}.Acquire(context.Background(), []string{name})
+		if err == nil {
+			u()
+		}
+		done <- err
+	}()
+	select {
+	case w := <-got:
+		if w.name != name || w.pid != os.Getpid() {
+			t.Errorf("told %+v, want %s and this process's ID %d", w, name, os.Getpid())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait wasn't told")
+	}
+	time.Sleep(500 * time.Millisecond) // more tries, no more telling
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := len(got); n != 0 {
+		t.Errorf("told %d more times", n)
+	}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if pid := holderPID(filepath.Join(dir, e.Name())); pid != 0 {
+			t.Errorf("%s still names pid %d after release", e.Name(), pid)
+		}
+	}
+}

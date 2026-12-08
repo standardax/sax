@@ -93,7 +93,10 @@ func Pad(s string, n int) string {
 	return s
 }
 
-// Clip is s cut to n columns, ending in ell when it was cut.
+// Clip is s cut to n columns, ending in ell when it was cut. A cut that would fall inside a word
+// moves back to the space before it, when that space is in the kept text's last third with text
+// before it, and a clause's trailing ",", ";" or ":" goes too; otherwise (a long URL) it falls
+// between characters.
 func Clip(s string, n int, ell string) string {
 	if Width(s) <= n {
 		return s
@@ -101,15 +104,31 @@ func Clip(s string, n int, ell string) string {
 	keep := n - Width(ell)
 	var b strings.Builder
 	w := 0
+	next := rune(0) // the first rune left out
+	space, spaceW, text := -1, 0, false
 	for _, r := range s {
 		rw := RuneWidth(r)
 		if w+rw > keep {
+			next = r
 			break
 		}
+		if r == ' ' && text {
+			space, spaceW = b.Len(), w
+		}
+		text = text || r != ' '
 		b.WriteRune(r)
 		w += rw
 	}
-	return strings.TrimRight(b.String(), " ") + ell
+	out := b.String()
+	atWord := next == ' '
+	if !atWord && space >= 0 && 3*spaceW >= 2*keep {
+		out, atWord = out[:space], true
+	}
+	out = strings.TrimRight(out, " ")
+	if atWord {
+		out = strings.TrimRight(out, ",;:")
+	}
+	return out + ell
 }
 
 // NoBreak joins two words Wrap keeps on one line.

@@ -97,7 +97,7 @@ func guardUnsupported(g Guard) string {
 }
 
 // liveAllowed refuses a case with Live credentials (real money or real data) unless the run was
-// asked for with -live.
+// asked for with -allow-live.
 func liveAllowed(c Case, live bool) error {
 	names := liveCredentials(c)
 	if len(names) == 0 || live {

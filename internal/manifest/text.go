@@ -384,7 +384,7 @@ func printScope(w io.Writer, m Manifest, g textfmt.Glyphs) {
 	if len(live) == 0 {
 		rows(w, "Live creds", []string{"none"})
 	} else {
-		rows(w, "LIVE", []string{strings.Join(live, ", ") + ": real money or real data; runs only with -live"})
+		rows(w, "LIVE", []string{strings.Join(live, ", ") + ": real money or real data; runs only with -allow-live"})
 	}
 }
 

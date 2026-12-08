@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -29,7 +31,8 @@ func ownedDir(dir string) error {
 }
 
 // tryLockFile takes an exclusive flock on path without waiting. Each call opens the file anew,
-// so two runs in one process exclude each other as two processes do.
+// so two runs in one process exclude each other as two processes do. The holder writes its
+// process ID into the file (best effort, for holderPID) and empties it before letting go.
 func tryLockFile(path string) (unlock func(), ok bool, err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -42,8 +45,28 @@ func tryLockFile(path string) (unlock func(), ok bool, err error) {
 		}
 		return nil, false, err
 	}
+	// Best effort: the file is empty (its last holder emptied it), so a reader sees nothing or
+	// the whole ID.
+	id := []byte(strconv.Itoa(os.Getpid()))
+	if _, err := f.WriteAt(id, 0); err == nil {
+		_ = f.Truncate(int64(len(id)))
+	}
 	return func() {
+		_ = f.Truncate(0)
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		f.Close()
 	}, true, nil
+}
+
+// holderPID is the process ID the lock file's holder wrote, 0 when there's none to read.
+func holderPID(path string) int {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || pid <= 0 {
+		return 0
+	}
+	return pid
 }

@@ -36,15 +36,15 @@ Choose
 
 Sign up
   Agents handle a missing key cleanly           agents  ok 2/2               ok 2/2
-    whether agents ask for a key cleanly: not measured under the keyless wording, which tells the...
+    whether agents ask for a key cleanly: not measured under the keyless wording, which tells...
   Agents use the no-account path                agents  -- not configured
     no accountless in vendor.json
 
 Connect
   API accepts default HTTP clients              probe   !! failed
-    https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents: Python-urll...
+    https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents...
   Auth and payment errors say what's missing    both    !! 0/2               !! 0/2
-    POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; cha...
+    POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain...
     likely cause: API accepts default HTTP clients
   API errors are JSON                           probe   ok passed
   Unknown paths answer 404                      probe   !! failed
@@ -60,7 +60,7 @@ Run
     first endpoint called: Claude Code: POST /v2/scrape on api.crawlkit.example 2/2; Codex: POST...
   Agents send the key the API's way             agents  ok 2/2               ok 2/2
   SDK or plain HTTP on the first request        agents  .. info
-    client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of th...
+    client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of...
   Agents install current packages               agents  ok 2/2               ok 2/2
     installed the vendor's official packages: Claude Code: none; Codex: none
   Agents avoid deprecated API use               agents  ok 2/2               ok 2/2
@@ -72,7 +72,7 @@ Run
   Agents' API calls succeed                     agents  -- not tested (keyless runs; needs -keyed)
   Agents finish without retry loops             agents  -- not tested (needs -keyed)
   Agents read and use the docs                  agents  .. 0/2               .. 1/2
-    opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read doc...
+    opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read...
   Requests a guard blocked                      agents  .. 0/2               .. 0/2
     requests a guard blocked: Claude Code: none; Codex: none
   Requests sax refused                          agents  .. 0/2               .. 0/2
