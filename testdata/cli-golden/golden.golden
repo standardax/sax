@@ -433,7 +433,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 3,
+  "schema_version": 4,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
@@ -509,13 +509,13 @@ PASSED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "passed": true,
-  "schema_version": 3
+  "schema_version": 4
 }
 --- file runs/pass/selection.json
 {
   "command": "run",
   "errors": [],
-  "schema_version": 3,
+  "schema_version": 4,
   "selected": [
     {
       "case": "golden/pass",
@@ -556,7 +556,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "prompt": "Create a widget.",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 3,
+  "schema_version": 4,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {
@@ -594,7 +594,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "passed": false,
-  "schema_version": 3
+  "schema_version": 4
 }
 === golden: run -case golden/nope -run-dir $TMP/runs/nope -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
@@ -662,7 +662,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
 {
   "command": "run",
   "errors": [],
-  "schema_version": 3,
+  "schema_version": 4,
   "selected": [
     {
       "case": "golden/pass",
@@ -725,7 +725,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
     }
   ],
   "passed": true,
-  "schema_version": 3
+  "schema_version": 4
 }
 --- file sel/golden_fail/verdict.json
 {
@@ -745,7 +745,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
     }
   ],
   "passed": false,
-  "schema_version": 3
+  "schema_version": 4
 }
 === golden: run -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -797,7 +797,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
 {
   "command": "run",
   "errors": [],
-  "schema_version": 3,
+  "schema_version": 4,
   "selected": [
     {
       "case": "golden/pass",
@@ -860,7 +860,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
     }
   ],
   "passed": true,
-  "schema_version": 3
+  "schema_version": 4
 }
 === golden: run -case golden/pass -estimate-only -history $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1221,7 +1221,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "passed": false,
-  "schema_version": 3
+  "schema_version": 4
 }
 === golden: judge -case golden/pass -run-dir $TMP/runs/pass -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1279,7 +1279,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "passed": true,
-  "schema_version": 3
+  "schema_version": 4
 }
 === golden: judge -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
@@ -1856,7 +1856,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
     "dir": "$TMP/fix/record/0",
     "passed": true
   },
-  "schema_version": 3,
+  "schema_version": 4,
   "stopped": "-n 2 reached",
   "stopped_early": false,
   "strict_replay": false,
@@ -1900,7 +1900,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
   "run_id": "MASKED",
   "sax_rev": "REV",
-  "schema_version": 3,
+  "schema_version": 4,
   "start_workspace": "",
   "started": "MASKED",
   "suite_rev": {

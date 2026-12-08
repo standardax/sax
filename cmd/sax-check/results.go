@@ -275,6 +275,9 @@ func (b *builder) probeInput(id string) string {
 
 // probeOf is the probe's result for a check, if it has one.
 func (b *builder) probeOf(id string) (probe.Result, bool) {
+	if r, ok := b.keyedTools[id]; ok {
+		return r, true // a keyed run's tools/list answer stands in for the probe's (addKeyedTools)
+	}
 	if b.probe != nil {
 		for _, r := range b.probe.Results {
 			if r.ID == id {
@@ -308,7 +311,7 @@ func (b *builder) probeCandidate(id string) (result, reason, text string) {
 			}
 		case mcpToolCheck(id):
 			if l, ran := b.probeOf(checkcatalog.ListingKeyless); ran && !strings.HasPrefix(l.Summary, "agents can list") {
-				return resNotTested, "the tools list wasn't read: " + l.Summary, ""
+				return resNotTested, "the tools list wasn't read: " + l.Summary + b.keyedNone, ""
 			}
 		}
 		return resNotTested, "no result in probe.json", ""
@@ -319,6 +322,9 @@ func (b *builder) probeCandidate(id string) (result, reason, text string) {
 	}
 	switch pr.Status {
 	case probe.Pass:
+		if _, keyed := b.keyedTools[id]; keyed {
+			return resPass, "", pr.Summary // where its list came from
+		}
 		return resPass, "", ""
 	case probe.Fail:
 		if pr.Hard {

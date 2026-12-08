@@ -149,3 +149,17 @@ func TestCommonParent(t *testing.T) {
 		}
 	}
 }
+
+// A code assertion's reason (what sax saw fail the run: record.json's failures) shows in its
+// sample as why:, in the text and the JSON; a judged one's stays judge:.
+func TestFailuresShowCodeReasons(t *testing.T) {
+	dir := t.TempDir()
+	a := verdict.Assertion{Kind: "require", Description: `the MCP server "files" started (it answered initialize or took a tool call)`,
+		Group: []string{"the run"}, Applied: true, Source: verdict.SourceCode, Reason: "MCP server files didn't start before the client gave up (31s)"}
+	writeFailRun(t, filepath.Join(dir, "use_quote", "codex", "0"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "codex", Model: "gpt-6.2-sol"},
+		Failures: []rec.Failure{{What: a.Description, Why: a.Reason}}}, &verdict.Run{Assertions: []verdict.Assertion{a}})
+	out := failuresText(t, store.Local{}, []string{dir}, false)
+	if !strings.Contains(out, "why: MCP server files didn't start before the client gave up (31s)") || strings.Contains(out, "judge: MCP server") {
+		t.Errorf("text:\n%s", out)
+	}
+}
