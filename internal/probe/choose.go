@@ -10,13 +10,9 @@ import (
 
 var priceRE = regexp.MustCompile(`(?:[$€£]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|GBP)\b)`)
 
-var (
-	// footerTags: a page's footer holds its legal lines (share capital, registration), not prices.
-	footerTags = elementTags("footer")
-	// legalAmountRE is legal text naming a company's capital, read just before an amount: that
-	// amount isn't a price.
-	legalAmountRE = regexp.MustCompile(`(?i)(share capital|capital social|capitale sociale|cap\.?\s*soc|stammkapital|grundkapital|registered capital|capital stock)`)
-)
+// legalAmountRE is legal text naming a company's capital (a footer's registration line), read just
+// before an amount: that amount isn't a price.
+var legalAmountRE = regexp.MustCompile(`(?i)\b(share capital|capital social|capitale sociale|cap\.?\s*soc\b|stammkapital|grundkapital|registered capital|capital stock)`)
 
 // legalLookback is how many characters before an amount legalAmountRE reads.
 const legalLookback = 48
@@ -26,7 +22,8 @@ const legalLookback = 48
 func pricesIn(text string) []string {
 	var found []string
 	for _, m := range priceRE.FindAllStringIndex(text, -1) {
-		before := []rune(text[:m[0]])
+		// Only the bytes the lookback can reach are decoded: a long page has many amounts.
+		before := []rune(strings.ToValidUTF8(text[max(0, m[0]-4*legalLookback):m[0]], ""))
 		if legalAmountRE.MatchString(string(before[max(0, len(before)-legalLookback):])) {
 			continue
 		}
@@ -58,7 +55,7 @@ func (r *run) pricingText() {
 	}
 	text := string(resp.Body)
 	if looksHTML(resp.Body, resp.Header["content-type"]) {
-		text = visibleTextWithout(text, footerTags...)
+		text = visibleText(text)
 	}
 	prices := uniq(pricesIn(text)...)
 	switch {

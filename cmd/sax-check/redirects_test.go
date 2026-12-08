@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 )
@@ -132,5 +133,21 @@ func TestAgentRedirectsNeedFetchReads(t *testing.T) {
 	codex.addRuns(nil, false)
 	if c := checkOf(t, codex.finish(), checkcatalog.AgentRedirects); c.Result != resInfo {
 		t.Errorf("codex with a shell redirect: %s %q", c.Result, c.Reason)
+	}
+}
+
+// A run's fetch-tool docs reads leave out the API's own requests (under api.base's path on a host
+// the docs share) and a redirect to a sign-in page: neither reads the docs.
+func TestFetchReadsLeaveTheAPIAndSignInOut(t *testing.T) {
+	cfg := crawlkit(t)
+	cfg.API.Base = "https://crawlkit.example/api/v1"
+	_, _, pk := judgeTask(t, cfg, modeKeyed, func(f *sax.Fake) {
+		f.Request("GET", "https://crawlkit.example/api/v1/scrape", 200, "").By(sax.FromHarness)
+		f.Request("GET", "https://crawlkit.example/dashboard", 302, "").By(sax.FromHarness).RespHeader("Location", "https://auth.crawlkit-sso.example/login")
+		f.Request("GET", "https://docs.crawlkit.example/guide", 200, "").By(sax.FromHarness)
+		f.Request("GET", "https://docs.crawlkit.example/other", 200, "")
+	})
+	if pk.FetchReads == nil || *pk.FetchReads != 1 {
+		t.Errorf("fetch reads %v", pk.FetchReads)
 	}
 }

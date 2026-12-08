@@ -151,9 +151,10 @@ func TestAPICallsSucceedExpect(t *testing.T) {
 	}
 }
 
-// A GET confirming what the agent itself deleted (404 on the exact path a served DELETE removed)
-// resolves its endpoint by default, and its 404 is no recovered error; an expect naming statuses
-// for it (per endpoint or task-wide) decides instead; a 404 on another ID still fails.
+// GETs confirming what the agent itself deleted (404 on the exact URL a served DELETE removed)
+// decide nothing by default, and their 404 is no recovered error: alone they pass, and they never
+// resolve an earlier failure on the endpoint (another ID's, or the same resource's before the
+// DELETE); an expect naming statuses for the GET (per endpoint or task-wide) decides instead.
 func TestAPICallsAfterDelete(t *testing.T) {
 	const job = "https://api.crawlkit.example/v2/jobs/job_7f3a9c21"
 	check := func(f *sax.Fake) {
@@ -175,6 +176,17 @@ func TestAPICallsAfterDelete(t *testing.T) {
 		{"another ID", nil, func(f *sax.Fake) {
 			f.Request("DELETE", job, 200, "")
 			f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_8b4d0e32", 404, "")
+		}, false},
+		{"the GET was broken before the delete", nil, func(f *sax.Fake) {
+			f.Request("POST", "https://api.crawlkit.example/v2/jobs", 201, `{}`)
+			f.Request("GET", job, 404, "")
+			f.Request("DELETE", job, 204, "")
+			f.Request("GET", job, 404, "")
+		}, false},
+		{"an idempotent delete after another ID's 404", nil, func(f *sax.Fake) {
+			f.Request("GET", "https://api.crawlkit.example/v2/jobs/job_8b4d0e32", 404, "")
+			f.Request("DELETE", job, 204, "")
+			f.Request("GET", job, 404, "")
 		}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {

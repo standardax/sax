@@ -285,7 +285,7 @@ type builder struct {
 	// shellRedirects: the agents' own processes met a redirect to another host on the docs
 	// (agent-redirects' Facts, addRedirects).
 	shellRedirects bool
-	wasInterrupted          bool // interrupted() said so already
+	wasInterrupted bool // interrupted() said so already
 	// probe is the static probe's report, its requests included (likelyCause reads them).
 	probe *probe.Report
 	// hits are, per check, the runs (task and pick) a promoted row rests on: they didn't pass.

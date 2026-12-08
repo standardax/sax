@@ -8,6 +8,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/probe"
 )
 
 // Pack is what the check pack reads from one task run, recorded as its packMetric. Everything
@@ -178,7 +179,13 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Misses[i].How = "api"
 		}
 	}
-	fetches := checks.FetchToolReads(r, p.domains...)
+	fetches := 0
+	for _, f := range checks.FetchToolReads(r, p.domains...) {
+		// The API's own requests and a redirect to a sign-in page read no docs.
+		if !p.apiRequest(f.URL, hosts) && (f.Location == "" || !probe.ToSignIn(f.URL, f.Location)) {
+			fetches++
+		}
+	}
 	out.FetchReads = &fetches
 	for _, d := range checks.Redirects(r, p.domains...) {
 		if !p.apiRequest(d.URL, hosts) {

@@ -58,24 +58,38 @@ func Redirects(r *sax.Record, hosts ...string) []Redirect {
 	return out
 }
 
-// FetchToolReads is how many of the harness's own fetch-tool requests (GET or HEAD, answered,
-// not stopped) read the docs: on hosts (each with its subdomains), or redirected to another host
-// there. The same requests Redirects reads (API hosts outside a docs path, robots.txt and
-// sitemaps left out). A harness whose web tool fetches from the model provider's side has none.
-func FetchToolReads(r *sax.Record, hosts ...string) int {
-	n := 0
+// FetchRead is one docs read by the harness's own fetch tool: its URL, and where the answer
+// redirected it when that's another host ("" otherwise), each without query, fragment or user
+// info.
+type FetchRead struct {
+	URL, Location string
+}
+
+// FetchToolReads is the harness's own fetch-tool requests (GET or HEAD, answered, not stopped)
+// that read the docs: on hosts (each with its subdomains), or redirected to another host there.
+// The same requests Redirects reads (API hosts outside a docs path, robots.txt and sitemaps left
+// out). A harness whose web tool fetches from the model provider's side has none.
+func FetchToolReads(r *sax.Record, hosts ...string) []FetchRead {
+	var out []FetchRead
 	for _, q := range r.Requests().All() {
 		how, ok := docsRead(q)
 		if !ok || how != "fetch" || q.Status == 0 {
 			continue
 		}
-		if onHosts(q.URL.Hostname(), hosts) {
-			n++
-		} else if loc := crossHostLocation(q); loc != nil && redirectStatus(q.Status) && onHosts(loc.Hostname(), hosts) {
-			n++
+		u := url.URL{Scheme: q.URL.Scheme, Host: q.URL.Host, Path: q.URL.Path}
+		var loc *url.URL
+		if redirectStatus(q.Status) {
+			loc = crossHostLocation(q)
+		}
+		switch {
+		case loc != nil && (onHosts(q.URL.Hostname(), hosts) || onHosts(loc.Hostname(), hosts)):
+			to := url.URL{Scheme: loc.Scheme, Host: loc.Host, Path: loc.Path}
+			out = append(out, FetchRead{URL: u.String(), Location: to.String()})
+		case onHosts(q.URL.Hostname(), hosts):
+			out = append(out, FetchRead{URL: u.String()})
 		}
 	}
-	return n
+	return out
 }
 
 // docsRead reports whether q is a docs read Redirects and FetchToolReads look at, and how it was

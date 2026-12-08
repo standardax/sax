@@ -89,8 +89,8 @@ func want(ss []int) string {
 }
 
 // resolved is whether call c ended in what's expected: a status in ss and no GraphQL failure;
-// when ss is nil (no expect for it), any 2xx, or a 404 or 410 to a GET checking what the agent
-// itself had just deleted (checks.Call.AfterDelete).
+// when ss is nil (no expect for it), any 2xx, or an endpoint whose every call confirmed a delete
+// (checks.Call.AfterDelete).
 func resolved(c checks.Call, ss []int) bool {
 	if c.GraphQLError != "" {
 		return false
@@ -166,6 +166,16 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 	}
 	a := &APICalls{}
 	calls := checks.LastCalls(r, p.apiURL)
+	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing.
+	neutral := map[string]checks.Call{}
+	for _, c := range checks.LastCallsConfirmingDeletes(r, p.apiURL) {
+		neutral[c.Endpoint()+" "+strings.ToLower(c.Host)] = c
+	}
+	for i, c := range calls {
+		if n, ok := neutral[c.Endpoint()+" "+strings.ToLower(c.Host)]; ok && p.expect.statuses(c.Method, c.Path) == nil {
+			calls[i] = n
+		}
+	}
 	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
 	for _, c := range calls {
 		if c.Op != "" {

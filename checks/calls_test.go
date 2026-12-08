@@ -96,9 +96,10 @@ func TestLastCallsCountsErrors(t *testing.T) {
 	}
 }
 
-// A GET answered 404 or 410 to the exact path a served DELETE just removed is AfterDelete, not an
-// error: across a trailing slash and the host's case, after a double DELETE; never for another ID,
-// after a failed DELETE, or once something was served there again.
+// LastCallsConfirmingDeletes: a GET answered 404 or 410 on the exact URL a served DELETE just
+// removed is neutral, and an endpoint of only such calls AfterDelete, not an error: across a
+// trailing slash and the host's case, after a double DELETE; never for another ID or query, after
+// a failed DELETE, or once something was served there again. LastCalls never marks one.
 func TestLastCallsAfterDelete(t *testing.T) {
 	const agent = "https://api.vendor.test/v1/agents/agt_7f3a9c21"
 	for _, c := range []struct {
@@ -129,12 +130,21 @@ func TestLastCallsAfterDelete(t *testing.T) {
 			f.Request("GET", agent, 404, "")
 		}, false},
 		{"no delete", func(f *sax.Fake) { f.Request("GET", agent, 404, "") }, false},
+		{"another query", func(f *sax.Fake) {
+			f.Request("DELETE", "https://api.vendor.test/v1/items?id=1", 200, "")
+			f.Request("GET", "https://api.vendor.test/v1/items?id=2", 404, "")
+		}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var got []checks.Call
-			onFake(t, c.calls, func(r *sax.Record) {
-				got = checks.LastCalls(r, func(u *url.URL) bool { return strings.EqualFold(u.Hostname(), "api.vendor.test") })
-			})
+			api := func(u *url.URL) bool { return strings.EqualFold(u.Hostname(), "api.vendor.test") }
+			var plain []checks.Call
+			onFake(t, c.calls, func(r *sax.Record) { got, plain = checks.LastCallsConfirmingDeletes(r, api), checks.LastCalls(r, api) })
+			for _, p := range plain {
+				if p.AfterDelete {
+					t.Errorf("LastCalls marked %+v", p)
+				}
+			}
 			var get *checks.Call
 			for i := range got {
 				if got[i].Method == "GET" {
@@ -148,5 +158,22 @@ func TestLastCallsAfterDelete(t *testing.T) {
 				t.Errorf("GET %+v, want AfterDelete %v", get, c.after)
 			}
 		})
+	}
+}
+
+// A confirming GET never replaces an endpoint's last call: a 404 on the same resource before its
+// DELETE, or on another ID, still decides it.
+func TestConfirmingDeleteDecidesNothing(t *testing.T) {
+	const agent = "https://api.vendor.test/v1/agents/agt_7f3a9c21"
+	var got []checks.Call
+	onFake(t, func(f *sax.Fake) {
+		f.Request("POST", "https://api.vendor.test/v1/agents", 201, `{}`)
+		f.Request("GET", agent, 404, "")
+		f.Request("DELETE", agent, 204, "")
+		f.Request("GET", agent, 404, "")
+	}, func(r *sax.Record) { got = checks.LastCallsConfirmingDeletes(r, onAPI) })
+	g := got[1]
+	if g.Method != "GET" || g.Status != 404 || g.AfterDelete || g.Calls != 2 || len(g.Errors) != 1 || g.Errors[0].N != 1 {
+		t.Errorf("GET %+v", g)
 	}
 }

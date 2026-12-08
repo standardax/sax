@@ -1,6 +1,7 @@
 package checks_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -66,10 +67,12 @@ func TestFetchToolReads(t *testing.T) {
 		redirect(9, "harness", "GET", "https://vendor.test/sitemap.xml", 200, ""),
 		redirect(10, "harness", "HEAD", "https://vendor.test/g", 200, ""),
 	}}
-	var n int
-	judgeRec(t, r, func(rr *sax.Record) { n = checks.FetchToolReads(rr, "vendor.test") })
-	if n != 3 {
-		t.Errorf("FetchToolReads %d, want 3", n)
+	var got []checks.FetchRead
+	judgeRec(t, r, func(rr *sax.Record) { got = checks.FetchToolReads(rr, "vendor.test") })
+	want := []checks.FetchRead{{URL: "https://docs.vendor.test/a"}, {URL: "https://docs.vendor-alt.test/b", Location: "https://docs.vendor.test/b"},
+		{URL: "https://vendor.test/g"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("FetchToolReads %+v, want %+v", got, want)
 	}
 }
 
