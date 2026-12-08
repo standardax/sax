@@ -1,0 +1,82 @@
+# Using and integrating Standard AX
+
+How Standard AX's tools fit together, which command to run for each goal, and how to integrate `sax` into your repository and workflow.
+
+## How the tools fit together
+
+```mermaid
+flowchart LR
+    cfg["sax/vendor.json"] --> check["sax-check (Probe + Measure)"]
+    check --> suite["sax-check suite (Fix + Prove, no Go)"]
+    suite -.->|"when you outgrow vendor.json"| go["Go suite (package sax)"]
+```
+
+Standard AX has one measurement engine behind three entry points:
+
+1. **`sax-check`** reads a `vendor.json` file, runs the static probe and check pack, and writes a five-stage report (**Find, Choose, Sign up, Connect, Run**). No Go code required.
+2. **`sax-check suite`** runs suite commands (for example `run`, `fix`, `report`, `list`, `pin`, and `accept`; full list in [fix from vendor.json](check/fix.md)) directly on `vendor.json` without writing Go.
+3. **A Go suite (`package sax`)** replaces `vendor.json` with a small Go module (`./cmd/<suite>`) when you need custom outcome grading, MCP tool calls, OAuth, stateful fixtures, Modal sandboxes, or PR-scoped CI ([authoring](author/README.md)).
+
+Start with `vendor.json`. Graduate to a Go suite only when you hit one of the triggers below.
+
+## Which tool for what
+
+Stages (**Find, Choose, Sign up, Connect, Run**) are how `sax-check` groups findings in a report. The four modes below are the jobs you run:
+
+| Mode | Goal | Use | Needs | Cost & speed | Read |
+|---|---|---|---|---|---|
+| **Probe** | Check public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP handshake, auth errors | `sax-check -config sax/vendor.json -static-only` | Go 1.27+ | $0, seconds | [docs/check](check/README.md) |
+| **Measure** (keyless + pick) | See first-call choices and which product agents pick over peers | `sax-check -config sax/vendor.json` | Docker + model keys | Paid (default $10 cap), minutes | [docs/check](check/README.md), [spend](check/spend.md) |
+| **Measure** (keyed) | See retries, execution friction, and post-first-call failures | `sax-check -config sax/vendor.json -keyed` (or Go suite `run`) | Docker, model keys, test API key | Paid (capped), minutes | [docs/check](check/README.md), [docs/run](run/README.md) |
+| **Fix and prove** | Test a docs, error shim, SDK, CLI, or skill change before shipping | `sax-check suite -config sax/vendor.json -mode keyed -- fix` (or Go suite `fix`) | Docker, model keys, test API key, clean committed `sax/`, candidate flag | Paid (paired A/B until settled) | [docs/check/fix.md](check/fix.md), [docs/improve](improve/README.md) |
+| **Repeat and guard** | Re-check after deployments and releases, or watch PRs touching docs and suite | Scheduled `sax-check` ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)); Go suite `validate` + `run -changed` in PR CI | Optional `sax.lock` (+ CI secrets for paid runs) | $0 probe and `validate`; capped paid runs | [examples/ci](../examples/ci/README.md), [lock](run/lock.md) |
+
+## Integrating sax into your repo
+
+### Where files live
+
+Keep `sax/` inside your product repository, separate from your clone of `github.com/standardax/sax`:
+
+- **With `vendor.json`:** commit `sax/vendor.json`, `sax/.gitignore` (ignoring `runs/`), and `sax/sax.lock` (if pinned). Commit `sax/` clean before editing product files so `fix`'s frozen-cases check can verify the test didn't change alongside the fix.
+- **With a Go suite:** `sax/` is its own Go module (`sax/go.mod`, `sax/cmd/<product>`, `sax/sax.lock`, `sax/testdata/manifest.golden`, and `sax/.gitignore` ignoring `runs/`).
+
+Standard AX has no tagged release yet. Install `sax-check` from a separate checkout of `github.com/standardax/sax` (`GOBIN="$PWD/.bin" go install ./cmd/sax-check`) and pass `-sax-dir <sax>` when running outside that checkout.
+
+### Where runs execute
+
+Start locally, then move execution off laptops when runs grow:
+
+1. **Go only:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
+2. **Local Docker (or VM):** agent runs need Docker 23+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
+3. **Remote Docker or Modal:** point `DOCKER_HOST` at a [remote Docker host](run/remote-docker.md) for parallel runs, or use [Modal](run/modal.md) (Go suites) for cloud sandboxes.
+
+### CI and release cadence
+
+- **Go suites in PR CI:** [`examples/ci/sax.yml`](../examples/ci/README.md#a-go-suite-saxyml) triggers on PRs matching its `paths` filter (`docs/**`, `sax/**`). It runs `validate` offline ($0, fails the PR on suite errors) and `run -changed origin/<base>` under a spend cap, posting the checklist as the job summary. Over-cap refusals or stops (exit 3) are warnings; a partly unknown estimate, a refused config or flag (exit 2), or a run sax couldn't make (exit 1) fails the job. Completed runs exit `0` and report failures in the summary, because individual runs are stochastic.
+- **`vendor.json` on a schedule:** [`examples/ci/sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check) runs the free `-static-only` probe after deployments and daily, failing the job when the probe can't run or a hard blocker fails (a `jq` gate on `report.json`), and the capped keyless check weekly (`-max-usd`, never `-yes`; model keys only), which fails on exit 1 or 2 and warns on exit 3. Findings never change sax-check's exit code: `0` means the report was written, `1` means precheck or a step failed (the report is still written with the reason in `warnings`), `2` means a bad config or flag, and `3` means the estimate exceeded `-max-usd` or a step was refused or stopped for cost ([exit codes](check/spend.md#exit-codes)). Pin models and images in `sax/sax.lock` with `sax-check suite -config sax/vendor.json -- pin -harness claude-code,codex` (without `-harness`, a new lock pins `claude-code` alone) ([lock](run/lock.md)) so release-to-release runs stay comparable.
+
+## Humans and coding agents
+
+- **Humans** own test API keys, spend approval (`-max-usd`), CI secrets, and shipping changes to docs, APIs, SDKs, or skills.
+- **Coding agents** drive the skills in [skills/README.md](../skills/README.md) (`sax-setup`, `sax-fix`, `sax-author`), run free probes and `-estimate-only` checks first, and report findings with quoted evidence from `report.json` or `report -failures -json`.
+
+## When to graduate from `vendor.json` to a Go suite
+
+Stay on `vendor.json` until you need any of these:
+
+1. **Outcome grading:** keyed `sax-check` checks HTTP status (`api-calls-succeed`), execution friction, and request rules, not whether the agent's final answer or generated artifact is right. A 200 with wrong content passes. Custom `Grade` scripts and `Check` assertions live in a Go suite.
+2. **MCP tool calls or OAuth:** `vendor.json`'s `mcp` field checks only the static handshake and tool metadata. Running agents against an MCP server or testing a fake OAuth flow requires a Go suite.
+3. **Stateful fixtures or multi-turn personas:** custom seed repos with live graders, inboxes, databases, browsers, or simulated user follow-ups (`PersonaReply`).
+4. **PR-scoped CI (`validate` and `run -changed`):** selecting only the cases whose docs or source files changed in a PR ([`sax.yml`](../examples/ci/README.md#a-go-suite-saxyml)). Scheduled checks of a `vendor.json` don't need one ([`sax-check.yml`](../examples/ci/README.md#a-vendorjson-sax-check)).
+5. **Modal sandboxes or custom extensions:** running on [Modal](run/modal.md) or adding custom harnesses, judges, inboxes, or secret backends ([docs/extend](extend/README.md)).
+
+When you hit one of those, follow [docs/author](author/README.md) or [skills/sax-author/SKILL.md](../skills/sax-author/SKILL.md).
+
+## Documentation map
+
+- **Config-driven checks (`vendor.json`):** [docs/check](check/README.md) · [config](check/config.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md)
+- **Go suites:** [docs/author](author/README.md) · [examples/notes](../examples/notes/suite.go) · [examples/ci](../examples/ci/README.md)
+- **Running and results:** [docs/run](run/README.md) · [flags](run/flags.md) · [reports](run/reports.md) · [harnesses](run/harnesses.md) · [schemas](run/schemas.md) · [local VM](run/local-vm.md) · [Modal](run/modal.md)
+- **Proving fixes:** [docs/improve](improve/README.md) · [fix reference](improve/fix.md) · [CLI wrappers](improve/cli-wrapper.md)
+- **Extending and internals:** [docs/extend](extend/README.md) · [docs/internals](internals/README.md) · [architecture](architecture.md) · [guarantees](guarantees.md)
+- **Coding-agent skills:** [skills/README.md](../skills/README.md)
