@@ -26,9 +26,14 @@ type Judgment struct {
 	Pass, Undecided bool
 	Reason          string
 	Evidence        []string
-	Model           string
-	Samples         []verdict.Sample
-	Cached          bool
+	// Sections are the bundle sections the decided samples said their answers rest on (their
+	// union, in BundleSections' order); SectionsKnown says every sample that agrees with the
+	// verdict named at least one (false when undecided).
+	Sections      []string
+	SectionsKnown bool
+	Model         string
+	Samples       []verdict.Sample
+	Cached        bool
 }
 
 // Engine grades rubrics: samples, majority and the run folder's cache.
@@ -169,6 +174,9 @@ func keyFor(p JudgeProvider, rubric, bundle string) string {
 type Stakes struct {
 	Deciding  bool
 	FailsWhen bool
+	// Cut: the bundle cut a section to fit, so an answer that passes the assertion (FailsWhen's
+	// opposite) stands only when it names the sections it rests on, none of them cut.
+	Cut bool
 }
 
 // Grade returns the majority of n samples, reusing cached ones. With an Escalating provider, the
@@ -273,6 +281,24 @@ func Majority(samples []verdict.Sample) Judgment {
 		if s.Undecided == j.Undecided && (j.Undecided || s.Pass == j.Pass) {
 			j.Reason, j.Evidence = s.Reason, s.Evidence
 			break
+		}
+	}
+	seen := map[string]bool{}
+	j.SectionsKnown = !j.Undecided
+	for _, s := range samples {
+		if s.Undecided {
+			continue
+		}
+		for _, k := range s.Sections {
+			seen[k] = true
+		}
+		if s.Pass == j.Pass && len(s.Sections) == 0 {
+			j.SectionsKnown = false
+		}
+	}
+	for _, k := range BundleSections {
+		if seen[k] {
+			j.Sections = append(j.Sections, k)
 		}
 	}
 	if j.Undecided && n > 1 {

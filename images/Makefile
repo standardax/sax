@@ -75,6 +75,11 @@ SCAN_VALUES ?=
 # example key ID, AKIAIOSFODNN7EXAMPLE.
 SCAN_ALLOW ?= (/node_modules/@aws-sdk/.*\.d\.ts$$|/test/|/tests/|/testdata/|/fixtures/|/__tests__/|/spec/|\.test\.|_test\.|/libgnutls\.so\.|^usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-(x64|arm64)/vendor/(x86_64|aarch64)-unknown-linux-musl/bin/codex$$|^usr/local/bin/agy$$)
 PUSH_IMAGES = claude-code codex agy opencode pi cursor chat proxy-base fake-oauth
+# What sax's releases publish to ghcr.io/standardax (.github/workflows/release-images.yml): PUSH_IMAGES but
+# claude-code, agy and cursor, whose agent CLIs are proprietary. They aren't published until a license review
+# allows redistributing them (docs/guarantees.md, "Release bar"): users build them, `make -C images claude-code`
+# for local Docker or `make -C images push REGISTRY=…` for their own registry.
+PUBLISH_IMAGES = codex opencode pi chat proxy-base fake-oauth
 
 .PHONY: all claude-code codex agy opencode pi cursor chat proxy-base browser fake-oauth latest-claude-code latest-codex latest-agy latest-opencode latest-pi latest-cursor latest-browser push
 
@@ -234,15 +239,21 @@ TAG_fake-oauth = fake-oauth:$(FAKE_OAUTH_TAG)
 push: $(addprefix push-,$(PUSH_IMAGES))
 
 # scan-<image> makes no file: make mustn't treat it as an intermediate one to remove.
-.PRECIOUS: scan-%
+.PRECIOUS: scan-% push-allowed-%
 
 # tag-<image> prints the image's name and tag after its prefix (the release workflow reads it).
 tag-%:
 	@test -n "$(TAG_$*)" || { echo "no image $*" >&2; exit 1; }
 	@echo $(TAG_$*)
 
-push-%: scan-%
+# An image outside PUBLISH_IMAGES is never pushed to sax's own registry, by hand or otherwise: push it to yours
+# (REGISTRY=…). Checked first, so a serial make builds nothing; under -j the build may run, but the push never does.
+push-%: push-allowed-% scan-%
 	docker push $(REGISTRY)/sax-$(TAG_$*)
+
+push-allowed-%:
+	$(if $(and $(filter ghcr.io/standardax,$(patsubst %/,%,$(REGISTRY))),$(filter-out $(PUBLISH_IMAGES),$*)),$(error $* isn't published to ghcr.io/standardax (its agent CLI is proprietary): push it to your own registry with REGISTRY=…))
+	@:
 
 scan-%:
 	@test -n "$(TAG_$*)" || { echo "no image $*" >&2; exit 1; }
