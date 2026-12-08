@@ -220,7 +220,7 @@ func (s *skippingInstance) CopySkipped() int { n := s.n; s.n = 0; return n }
 // The files a snapshot's CopyOut skipped are in the run's notes.
 func TestCopyOutNotesSkippedFiles(t *testing.T) {
 	r := &run{sb: &skippingInstance{fakeInstance: &fakeInstance{files: map[string]string{"/work/a": "a"}}, n: 2}, spec: Spec{KeepDependencies: true}}
-	if err := r.snapshot(context.Background(), sandbox.AgentWork, filepath.Join(t.TempDir(), "work"), "snap/work", "snapshot of /work"); err != nil {
+	if err := r.snapshot(context.Background(), sandbox.AgentWork, filepath.Join(t.TempDir(), "work"), "snap/work", "snapshot of /work", nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.notes) != 1 || !strings.Contains(r.notes[0], "snapshot of /work: 2 files left out") {

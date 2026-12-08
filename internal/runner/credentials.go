@@ -376,7 +376,10 @@ func SavedRedactor(ctx context.Context, creds []CredentialSpec, person *PersonSp
 // the redacted JSON back into out (when not nil). v is redacted as a value (redactValue): every
 // string field as text and every []byte (a record's bodies, arguments and results, base64 in the
 // JSON) as bytes, so a rule (a KeyPattern) never cuts into an encoding, a field's name or a time;
-// the values' forms are then replaced once more in the JSON itself. On an error out is left as it was.
+// the values' forms are then replaced once more in the JSON itself. The file is replaced whole: written
+// to a temporary file in the same folder, then renamed into place (a read-only file or a symlink at
+// path is replaced, never written through), so on an error the file at path is left as it was and
+// out too.
 func WriteRedactedJSON[T any](red *redact.Redactor, path string, v any, out *T) error {
 	b, err := redactedJSON(red, v, true)
 	if err != nil {
@@ -388,11 +391,34 @@ func WriteRedactedJSON[T any](red *redact.Redactor, path string, v any, out *T) 
 			return err
 		}
 	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
+	if err := replaceFile(path, b); err != nil {
 		return err
 	}
 	if out != nil {
 		*out = x // only what was saved is returned as saved
 	}
 	return nil
+}
+
+// replaceFile replaces path with b, readable only by the owner, through a temporary file in the
+// same folder renamed into place; on an error the temporary file is removed and path is untouched.
+func replaceFile(path string, b []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp") // 0600
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
 }

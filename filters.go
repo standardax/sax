@@ -1252,22 +1252,22 @@ func (x Files) Except(globs ...string) Files {
 
 // Content keeps the files that exist and whose content matches m (never a deleted file, whatever m).
 func (x Files) Content(m Matcher) Files {
-	return Files{x.with(fileFilt(words(slotQual, "with content "+describeM(m), m),
+	return Files{dropGone(x.with(fileFilt(words(slotQual, "with content "+describeM(m), m),
 		notGone(matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.Text(), e.Exists() })),
 		func(s *synth, d *fileDraft) bool {
 			d.hasContent = s.exTextInto(m, &d.content)
 			return d.hasContent
-		}))}
+		})))}
 }
 
 // Field keeps the JSON, YAML or TOML files whose field at path matches m (never a deleted file,
 // whatever m).
 func (x Files) Field(path string, m Matcher) Files {
-	return Files{x.with(fileFilt(words(slotQual, fieldText(path, m), m),
+	return Files{dropGone(x.with(fileFilt(words(slotQual, fieldText(path, m), m),
 		notGone(pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() })),
 		func(s *synth, d *fileDraft) bool {
 			return s.exInto(m, func(v any) { d.fields = setPath(d.fields, path, v) })
-		}))}
+		})))}
 }
 
 // fieldText describes Files.Field: "with <path> <matcher>", or for the whole file (an empty path)
@@ -1280,26 +1280,57 @@ func fieldText(path string, m Matcher) string {
 	return "with" + pathText(path) + " " + d
 }
 
-// Changed keeps the files edited or added since the starting state (after Prepare), never a
-// deleted one: Deleted keeps those, and Changed().Or(Deleted()) is both.
+// Changed keeps the files changed in any way since the starting state (after Prepare), as git
+// compares a start with an end: added, edited or deleted (Added, Edited and Deleted keep each).
+// A deleted file has no content: a Where after Changed sees it as a File that doesn't Exist. A file
+// sax can't read or compare (over 256 MiB, unreadable) counts as changed, with a note.
 func (x Files) Changed() Files {
-	return Files{x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy("Changed")),
-		predEval(func(e *File, _ *evMeta) bool { return e.changed() }),
-		func(_ *synth, d *fileDraft) bool { d.changed = true; return true }))}
+	return withGone(x.with(fileFilt(words(slotQual, "changed since the start").orInvalid(x.spec.noStartWhy("Changed")).keeping(),
+		predEval(func(e *File, _ *evMeta) bool { return e.change() != unchanged }),
+		func(_ *synth, d *fileDraft) bool { d.changed = true; return true })))
 }
 
-// Deleted keeps the files the starting snapshot (after Prepare) has and the end state doesn't,
-// which only Deleted brings into a set: none of the end state's files. A git-ignored one counts
-// only under IncludeIgnored, as any does. A deleted file has no content: Content and Field never
-// keep one, nor does Changed.
+// Added keeps the files added since the starting state (after Prepare): ones it doesn't have that
+// the end state does. A file deleted and written again is edited, or unchanged, never added.
+func (x Files) Added() Files {
+	return Files{dropGone(x.with(fileFilt(words(slotQual, "added since the start").orInvalid(x.spec.noStartWhy("Added")),
+		predEval(func(e *File, _ *evMeta) bool { return e.change() == added }),
+		func(_ *synth, d *fileDraft) bool { d.added = true; return true })))}
+}
+
+// Edited keeps the files edited since the starting state (after Prepare): ones both it and the
+// end state have, with different content. A file deleted and written again with other content is
+// edited, as git sees it.
+func (x Files) Edited() Files {
+	return Files{dropGone(x.with(fileFilt(words(slotQual, "edited since the start").orInvalid(x.spec.noStartWhy("Edited")),
+		predEval(func(e *File, _ *evMeta) bool { return e.change() == edited }),
+		func(_ *synth, d *fileDraft) bool { d.edited = true; return true })))}
+}
+
+// Deleted keeps the files the starting snapshot (after Prepare) has and the end state doesn't:
+// none of the end state's files. Only Deleted and Changed bring deleted files into a set. A
+// git-ignored one counts only under IncludeIgnored, as any does. A deleted file has no content:
+// Content, Field, Added and Edited never keep one.
 func (x Files) Deleted() Files {
-	out := x.with(fileFilt(words(slotQual, "deleted since the start").orInvalid(x.spec.noStartWhy("Deleted")),
-		predEval(func(e *File, _ *evMeta) bool { return e.gone }), // keeps those an earlier Deleted brought in
-		func(_ *synth, d *fileDraft) bool { d.deleted = true; return true }))
+	return withGone(x.with(fileFilt(words(slotQual, "deleted since the start").orInvalid(x.spec.noStartWhy("Deleted")).keeping(),
+		predEval(func(e *File, _ *evMeta) bool { return e.gone }), // keeps those an earlier Deleted or Changed brought in
+		func(_ *synth, d *fileDraft) bool { d.deleted = true; return true })))
+}
+
+// dropGone is s without its deleted files: a filter that never keeps one drops them, so a later
+// Deleted or Changed doesn't list them, nor call an earlier Where on them.
+func dropGone(s Set[File]) Set[File] {
+	s.gone = nil
+	return s
+}
+
+// withGone brings the deleted files the set keeps (Set.gone) into it, for Deleted and Changed:
+// the only place deleted files are evaluated.
+func withGone(out Set[File]) Files {
 	var gone []File
 	var gmeta []evMeta
 	if out.gone != nil {
-		gone, gmeta = out.gone() // the only place deleted files are evaluated
+		gone, gmeta = out.gone()
 	}
 	out.gone = nil
 	if len(gone) == 0 {
@@ -1327,11 +1358,12 @@ func (x Files) Deleted() Files {
 		m.ignored = false
 		switch j, held := hiddenAt[k]; {
 		case inItems[k]:
-			continue // already brought in by an earlier Deleted (an Or of the two)
+			continue // already brought in by an earlier Deleted or Changed (an Or of the two)
 		case held && ignored:
 			continue
 		case held:
-			// Held back by an earlier Deleted, not by this side of an Or (IncludeIgnored): it counts.
+			// Held back by an earlier Deleted or Changed, not by this side of an Or
+			// (IncludeIgnored): it counts.
 			hidden[j].drop = true
 		}
 		if ignored {

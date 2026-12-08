@@ -28,7 +28,7 @@ run on the remote daemon.
    itself. The proxy base, each harness you run, and the browser and fake OAuth server when a case uses them:
 
    ```
-   make -C images proxy-base claude-code codex
+   make -C images proxy-base claude-code codex agy
    ```
 
    `sax.lock`'s images, or `-image`, name the tags that must be there. Mailpit and services' images are pulled by

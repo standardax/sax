@@ -144,7 +144,7 @@ common filters uniform), and the event types; each set's own filters are in `fil
   synthesis what event to build. The filters every set has (`Since`, `In`, `Within`, `By`, `Earliest`…) are
   written once, generically.
 - `record.go`: `Record` over `rec.Record`, turns and replies, the "asked" rules, values from state and vars.
-- `workspace.go`: snapshots, globs, `.gitignore` (the starting snapshot's rules), `Changed`, `Deleted`'s deleted files, `Secrets`.
+- `workspace.go`: snapshots, globs, `.gitignore` (the starting snapshot's rules), the file-change categories (`Added`, `Edited`, `Deleted`, `Changed`), `Secrets`.
 - `assert.go`: `T` and the judging state: requirements, constraints, Branch and Switch arms, groups,
   metrics, the verdict roles, disagreement notes; `judgeCase` is the entry point, and `staticDecides` its static
   view (the Check judged on the empty record) of whether a run that decided nothing is advisory only.
@@ -275,7 +275,7 @@ every branch is reachable, judged assertions listed or graded with `-judges`).
   proxy as a `proxy.Keyless` (scope, token URL, placeholders, cap; never a real value) in place of a
   `proxy.Credential`, and the record's `keyless` counts and note after the session.
 - `snapshot.go`: the snapshots leave out dependency and cache folders (`DependencyDirs`, `DependencyPaths`, a
-  `target` beside a `Cargo.toml`) through `Instance.CopyOutOmitting`, and what a copy wrote anyway removed after; the record's
+  `target` beside each `Cargo.toml` of the start snapshot of /work, `startTargets`) through `Instance.CopyOutOmitting`, and what a copy wrote anyway removed after; the record's
   `Omitted`; `Spec.KeepDependencies` keeps them.
 - `gitrepo.go`, `skills.go`: `World.Repo` as a git repository, `World.RepoGit` and `World.Skills`.
 - `Case.Exclusive`'s locks are `internal/lock`'s; `Spec.Locks` chooses (nil: local files).
