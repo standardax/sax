@@ -111,7 +111,7 @@ func runCommand(c command, s *suite.Suite, args []string) (code int) {
 			code = 1
 		}
 	}()
-	if c.name == "run" || c.name == "fix" || c.name == "pick" {
+	if (c.name == "run" || c.name == "fix" || c.name == "pick") && !helpOrEstimate(args) {
 		if errs := s.LimitErrors(); len(errs) > 0 {
 			for _, e := range errs {
 				fmt.Fprintln(os.Stderr, "sax:", e)
@@ -841,4 +841,16 @@ func Interruptible() context.Context {
 		stopSignals()
 	}()
 	return ctx
+}
+
+// helpOrEstimate reports whether args ask for a command's flags or its estimate only: nothing paid
+// runs, so a suite's invalid spend limit doesn't stop them.
+func helpOrEstimate(args []string) bool {
+	for _, a := range args {
+		switch strings.TrimLeft(a, "-") {
+		case "h", "help", "estimate-only", "estimate-only=true":
+			return true
+		}
+	}
+	return false
 }

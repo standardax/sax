@@ -293,6 +293,9 @@ func keepStops(dir string, cells []pickCell) {
 	for i := range cells {
 		c := &cells[i]
 		c.Stopped = stops[cellKey(c.Study, c.Prompt, c.Harness, c.Mode, c.WebSearch)]
+		if strings.HasPrefix(c.Stopped, notClassifiedCap) {
+			c.Stopped = "" // its answer is classified now: that stop no longer says why the cell ended
+		}
 	}
 }
 
@@ -304,6 +307,7 @@ func keepClassification(old, nr pickRun, delta llm.Usage, prices map[string]pric
 		return old, nil
 	}
 	kept := old
+	kept.AgentUSD = nr.AgentUSD // agentSpend's: a classification from before the split keeps its agent's spend
 	kept.JudgeUsage = nr.JudgeUsage
 	kept.JudgeUSD, kept.JudgeUnpriced = UsageUSD(kept.JudgeUsage, prices)
 	kept.CostUSD = kept.AgentUSD + kept.JudgeUSD

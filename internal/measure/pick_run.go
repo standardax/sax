@@ -317,9 +317,9 @@ type memoryCall struct {
 	model     string // the harness's model (the price table's, the run's Model)
 	callModel string // the name sent to the API (HarnessDefaults.APIModel when set)
 	why       string // why it can't be made ("" when it can): no model, a model it can't call
-	// uncallable: why is the harness's or the model's (no API to ask it alone, Cursor's): the
-	// cell has no answer, which is a result, not a failure.
-	uncallable bool
+	// noBaseline: the harness has no memory baseline (no API to ask its models alone, Cursor's):
+	// the cell has no answer, which is a result, not a failure.
+	noBaseline bool
 	price      price.Price // model's price, when priced
 	priced     bool
 	most       float64 // the most the call can cost (memoryMaxCost), when priced
@@ -339,7 +339,7 @@ func resolveMemory(harness, prompt string, def HarnessDefaults, prices map[strin
 		m.callModel = def.APIModel // the API's name for the harness's model
 	}
 	if why := memoryUncallable(harness, m.model); why != "" {
-		m.why, m.uncallable = "memory baseline: "+why, true
+		m.why, m.noBaseline = "memory baseline: "+why, harnessapi.Of(harness).NoMemoryBaseline != ""
 	} else if m.model == "" {
 		m.why = fmt.Sprintf("no model for %s's memory baseline: give -model %s=<model>, or run the study's agent modes first", harness, harness)
 	}
@@ -658,6 +658,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	refusedMem := 0      // memory-baseline calls refused before they were made (no model, no price under a cap, over it)
 	notMade := 0         // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
 	unreached := 0       // answers not classified because the classifier couldn't be reached
+	noBaseline := 0      // memory cells of a harness that has no memory baseline
 	otherIncomplete := 0 // runs incomplete but not by a cap's stop (counted in after): no CapStopped then
 	// chosenModels count, by harness, the models a harness that chooses its own (Codex) used in
 	// its agent runs: its memory baseline asks the one it chose most.
@@ -709,13 +710,18 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			}
 			if unreachable {
 				unreached++
+				if c.stopped == "" {
+					c.stopped = "the classifier couldn't be reached" // its next answers couldn't be classified either
+				}
 			}
-			if pr.Incomplete != "" && !capRun {
+			if pr.Incomplete != "" && !capRun && !mem.noBaseline {
 				otherIncomplete++
 			}
 			if refused {
-				if mem.why == "" || !mem.uncallable {
-					refusedMem++ // fails the command: a model to give, or a price
+				if mem.noBaseline {
+					noBaseline++ // the harness has none: a result, said in pick.json's notes
+				} else {
+					refusedMem++ // fails the command: a model to give, a model it can call, or a price
 				}
 				if c.stopped == "" {
 					c.stopped = pr.Incomplete // every run of the cell would be refused alike
@@ -871,7 +877,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		pc.Stopped = stopped[cellKey(pc.Study, pc.Prompt, pc.Harness, pc.Mode)]
 	}
 	out.SpentUSD = gate.spent["budget"]
-	out.Notes = pickNotes(all, refusedMem)
+	out.Notes = pickNotes(all, refusedMem+noBaseline)
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writePickFile(runDir, out); err != nil {
 		return out, Failed(err)
