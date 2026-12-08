@@ -320,6 +320,9 @@ func parseSitemap(_ *run, resp *Response) (string, error) {
 	data, cut := resp.Body, resp.Truncated
 	if isGzip(data) {
 		zr, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil && cut {
+			return "", errCutBeforeRoot // a header longer than the read cap (a huge name or extra field)
+		}
 		if err != nil {
 			return "", fmt.Errorf("gzip: %v", err)
 		}
