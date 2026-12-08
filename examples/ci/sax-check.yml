@@ -167,11 +167,38 @@ jobs:
             cat "$RUNNER_TEMP/full/report.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the report and runs
+      - name: Keep the report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: sax-check-full
-          path: ${{ runner.temp }}/full
+          name: sax-check-full-report
+          path: |
+            ${{ runner.temp }}/full/report.json
+            ${{ runner.temp }}/full/report.txt
+            ${{ runner.temp }}/full/report-v.txt
+            ${{ runner.temp }}/full/probe.json
+            ${{ runner.temp }}/full/peers.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep the runs
+        # Only once sax-check exited 0 or 3: every step ended normally, its runs torn down and
+        # redacted. A job killed part way (a timeout, a cancel), a step that crashed (exit 1) or a
+        # refusal (2) keeps the report alone: a run cut short can hold files teardown would have
+        # removed. The paths the store never uploads are left out even so.
+        if: always() && (steps.check.outputs.exit == '0' || steps.check.outputs.exit == '3')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sax-check-full-runs
+          path: |
+            ${{ runner.temp }}/full
+            !**/proxy/proxy.json
+            !**/proxy/out/passed-tokens.json
+            !**/proxy/out/rotated-tokens.json
+            !**/mcp/**
+            !**/person/**
+            !**/.exec-*/**
+            !**/sax-ref/context.json
+            !**/.git/objects/**
+            !**/*.git/objects/**
           if-no-files-found: ignore
           retention-days: 14

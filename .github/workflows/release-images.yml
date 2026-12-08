@@ -14,7 +14,7 @@
 # that passes. Each new image is built per platform on a runner of that platform, loaded and scanned for credentials
 # (images/secretscan, through `make -C images scan-<image>`), and only then pushed under a per-platform tag;
 # what's pushed is what was scanned. The digest that push printed is handed to the last job, which makes the
-# version's tag from the two platforms' digests (never from the per-platform tags, which a later run could move),
+# version's tag from the two platforms' digests (each image's configuration checked built for its platform; never from the per-platform tags, which a later run could move),
 # annotated with this repository, the commit and the release, and checks the result. Releases run one at a time.
 # The packages are made public in the organization's package settings once, by a person: this workflow never
 # changes visibility.
@@ -189,6 +189,10 @@ jobs:
             # attestations): either way the image is read by its digest, never by a tag.
             docker buildx imagetools inspect --raw "$repo@$pushed" > "pushed-$arch.json"
             image=$(go run ./tools/imageindex platform "linux/$arch" "$pushed" < "pushed-$arch.json")
+            # The image's own configuration, read by its digest, says it's built for this platform:
+            # a mislabeled build is never published under the wrong one.
+            docker buildx imagetools inspect --format '{{json .Image}}' "$repo@$image" > "config-$arch.json"
+            go run ./tools/imageindex config "linux/$arch" < "config-$arch.json"
             want="$want${want:+,}linux/$arch=$image"
             sources+=("$repo@$pushed")
           done

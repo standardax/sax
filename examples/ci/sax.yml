@@ -74,8 +74,8 @@ jobs:
           code=$?
           cat "$RUNNER_TEMP/run.err" >&2
           echo "exit=$code" >> "$GITHUB_OUTPUT"
-          # 0: runs made (failed runs are results); 1: a run couldn't be made or a cap stopped
-          # runs; 3: refused before anything ran, for its estimated cost.
+          # 0: runs made (failed runs are results); 1: a run couldn't be made or saved; 3: refused
+          # before anything ran, for its estimated cost, or a cap stopped runs, every spend known.
           if [ "$code" -eq 3 ]; then
             why=$(tail -n 1 "$RUNNER_TEMP/run.err")
             if grep -q "part of the estimate is unknown" "$RUNNER_TEMP/run.err"; then
@@ -84,16 +84,20 @@ jobs:
               echo "::error::sax refused to start: part of the estimate is unknown ($why). Give each case Limits.USD, or pass -history."
               exit 1
             fi
-            echo "::warning::sax refused to start: the estimate is over \$$MAX_USD ($why). Raise MAX_USD or select fewer cases."
+            echo "::warning::sax refused to start, or stopped, for cost under \$$MAX_USD ($why). Raise MAX_USD or select fewer cases."
             exit 0
           fi
           exit "$code"
       - name: Post the report
-        if: always() && steps.run.outputs.exit != '3'
+        if: always()
         working-directory: ${{ env.SUITE_DIR }}
         run: |
           if [ ! -d "$RUNNER_TEMP/runs" ]; then
-            echo "No case's pages or sources changed: nothing ran." >> "$GITHUB_STEP_SUMMARY"
+            if [ "${{ steps.run.outputs.exit }}" = "3" ]; then
+              echo "sax refused to start for cost: nothing ran." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "No case's pages or sources changed: nothing ran." >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
           go run "$SUITE_CMD" report -json "$RUNNER_TEMP/runs" > "$RUNNER_TEMP/report.json"
@@ -109,13 +113,33 @@ jobs:
             echo '```'
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the runs
+      - name: Keep the report
         if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sax-report
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep the runs
+        # Only once sax exited 0 or 3: every run torn down and redacted. A job killed part way (a
+        # timeout, a cancel) or a sax that failed or crashed (1, 2) keeps the report alone: a run cut
+        # short can hold files teardown would have removed. The paths the store never uploads are
+        # left out even so.
+        if: always() && (steps.run.outputs.exit == '0' || steps.run.outputs.exit == '3')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sax-runs
           path: |
             ${{ runner.temp }}/runs
-            ${{ runner.temp }}/report.json
+            !**/proxy/proxy.json
+            !**/proxy/out/passed-tokens.json
+            !**/proxy/out/rotated-tokens.json
+            !**/mcp/**
+            !**/person/**
+            !**/.exec-*/**
+            !**/sax-ref/context.json
+            !**/.git/objects/**
+            !**/*.git/objects/**
           if-no-files-found: ignore
           retention-days: 14

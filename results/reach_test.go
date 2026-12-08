@@ -64,16 +64,26 @@ func TestEveryReachableTypeIsNamed(t *testing.T) {
 			}
 		}
 	}
+	// The package loaded is results itself, whole: its entry points are there and walked (no
+	// count floor, which an API made smaller would trip).
+	if s.pkg.Path() != module+"/results" {
+		t.Fatalf("loaded %s, not results", s.pkg.Path())
+	}
 	scope := s.pkg.Scope()
-	roots := 0
+	for _, name := range []string{"Walk", "Load", "LoadSelection", "Run", "Record", "Verdict", "Classification"} {
+		if obj := scope.Lookup(name); obj == nil {
+			t.Fatalf("results has no %s: the package didn't load whole", name)
+		}
+	}
 	for _, name := range scope.Names() {
 		if obj := scope.Lookup(name); obj.Exported() {
 			walk(obj.Type())
-			roots++
 		}
 	}
-	if roots < 100 {
-		t.Fatalf("only %d exported names in results: the package didn't load whole", roots)
+	for _, name := range []string{"Run", "Record", "Verdict"} {
+		if !seen[types.Unalias(scope.Lookup(name).Type())] {
+			t.Errorf("%s wasn't walked", name)
+		}
 	}
 	for _, p := range s.problem {
 		t.Error(p)

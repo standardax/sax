@@ -95,3 +95,47 @@ func TestPlatform(t *testing.T) {
 		}
 	}
 }
+
+// config checks an image's configuration (imagetools inspect --format '{{json .Image}}', read by
+// the image's digest) is for the platform it's published under: a mislabeled build can't be
+// assembled into the index under the wrong platform.
+func TestConfig(t *testing.T) {
+	cfg := func(os, arch, variant string) string {
+		v := ""
+		if variant != "" {
+			v = `,"variant":"` + variant + `"`
+		}
+		return `{"created":"2026-12-01T00:00:00Z","os":"` + os + `","architecture":"` + arch + `"` + v + `,"config":{"Cmd":["/bin/sh"]}}`
+	}
+	for _, c := range []struct {
+		platform, doc string
+		ok            bool
+	}{
+		{"linux/amd64", cfg("linux", "amd64", ""), true},
+		{"linux/arm64", cfg("linux", "arm64", ""), true},
+		{"linux/arm64", cfg("linux", "arm64", "v8"), true},
+		{"linux/arm64", cfg("linux", "amd64", ""), false},
+		{"linux/amd64", cfg("linux", "arm64", ""), false},
+		{"linux/amd64", cfg("linux", "amd64", "v8"), false},
+		{"linux/arm64", cfg("linux", "arm64", "v7"), false},
+		{"linux/amd64", cfg("windows", "amd64", ""), false},
+		{"linux/amd64", cfg("", "amd64", ""), false},
+		{"linux/amd64", cfg("linux", "", ""), false},
+		{"linux/amd64", `{}`, false},
+		{"linux/amd64", `null`, false},
+		{"linux/amd64", `{"linux/amd64":` + cfg("linux", "amd64", "") + `}`, false}, // an index's map, not one image
+		{"linux/amd64", `not json`, false},
+	} {
+		_, err := run([]string{"config", c.platform}, strings.NewReader(c.doc))
+		var u usageError
+		if (err == nil) != c.ok || errors.As(err, &u) {
+			t.Errorf("%s %s: %v", c.platform, c.doc, err)
+		}
+	}
+	var u usageError
+	for _, args := range [][]string{{"config"}, {"config", "windows/amd64"}, {"config", "linux/amd64", "extra"}} {
+		if _, err := run(args, strings.NewReader("{}")); !errors.As(err, &u) {
+			t.Errorf("%v: %v, want a usage error", args, err)
+		}
+	}
+}

@@ -359,3 +359,98 @@ func TestCheckWorkflowGate(t *testing.T) {
 		t.Errorf("gate on a clean report: %v, want nothing", got)
 	}
 }
+
+// runExclusions are the paths a run folder's artifact leaves out, anywhere in it, as the store never
+// uploads them (store.Skipped): what a run's teardown removes (real values: the proxy's config and
+// tokens, the MCP servers' and the person's folders, a reference run's context, offline Exec's
+// scratch copies) and what redaction can't read (git object stores). The live work/ and home/ stay:
+// a glob can't tell them from snap/work/, the agent's end state.
+var runExclusions = []string{
+	"!**/proxy/proxy.json", "!**/proxy/out/passed-tokens.json", "!**/proxy/out/rotated-tokens.json",
+	"!**/mcp/**", "!**/person/**", "!**/.exec-*/**", "!**/sax-ref/context.json",
+	"!**/.git/objects/**", "!**/*.git/objects/**",
+}
+
+// uploadStep is an upload-artifact step of a workflow: its if:, artifact name and paths.
+type uploadStep struct{ cond, name string }
+
+// uploadSteps reads a workflow's upload-artifact steps, by text (the core module takes no YAML
+// dependency): each step starts at "      - ", its with: keys at ten spaces, a block path's lines
+// at twelve.
+func uploadSteps(t *testing.T, workflow string) map[uploadStep][]string {
+	t.Helper()
+	b, err := os.ReadFile(workflow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[uploadStep][]string{}
+	for _, step := range regexp.MustCompile(`(?m)^      - `).Split(string(b), -1) {
+		if !strings.Contains(step, "uses: actions/upload-artifact@") {
+			continue
+		}
+		var u uploadStep
+		var paths []string
+		inPath := false
+		for _, line := range strings.Split(step, "\n") {
+			trimmed := strings.TrimSpace(line)
+			switch {
+			case strings.HasPrefix(line, "        if: "):
+				u.cond = strings.TrimPrefix(line, "        if: ")
+			case strings.HasPrefix(line, "          name: "):
+				u.name = strings.TrimPrefix(line, "          name: ")
+			case strings.HasPrefix(line, "          path: |"):
+				inPath = true
+				continue
+			case strings.HasPrefix(line, "          path: "):
+				paths = append(paths, strings.TrimPrefix(line, "          path: "))
+			}
+			if inPath {
+				if !strings.HasPrefix(line, "            ") {
+					inPath = false
+				} else {
+					paths = append(paths, trimmed)
+				}
+			}
+		}
+		out[u] = paths
+	}
+	return out
+}
+
+// A run folder is kept as an artifact only once sax (or sax-check) exited 0 or 3, every run torn
+// down and redacted: a job killed part way (a timeout, a cancel past the grace) or a crash can
+// leave real values that teardown would have removed. Even then the paths the store never uploads
+// are left out. The reports are kept on their own, whatever happened, under a name of their own.
+func TestRunFoldersUploadedOnlyAfterACleanExit(t *testing.T) {
+	runFolder := regexp.MustCompile(`^\$\{\{ runner\.temp \}\}/(runs|full)/?$`)
+	for w, step := range map[string]string{workflow: "run", checkWorkflow: "check"} {
+		names := map[string]bool{}
+		runUploads := 0
+		for u, paths := range uploadSteps(t, w) {
+			if names[u.name] {
+				t.Errorf("%s: two artifacts named %s", w, u.name)
+			}
+			names[u.name] = true
+			folder := false
+			for _, p := range paths {
+				folder = folder || runFolder.MatchString(p)
+			}
+			if !folder {
+				continue
+			}
+			runUploads++
+			want := "always() && (steps." + step + ".outputs.exit == '0' || steps." + step + ".outputs.exit == '3')"
+			if u.cond != want {
+				t.Errorf("%s: %s uploads a run folder if %q, want %q", w, u.name, u.cond, want)
+			}
+			for _, x := range runExclusions {
+				if !slices.Contains(paths, x) {
+					t.Errorf("%s: %s doesn't leave out %s", w, u.name, x)
+				}
+			}
+		}
+		if runUploads != 1 {
+			t.Errorf("%s: %d run folder uploads, want 1", w, runUploads)
+		}
+	}
+}

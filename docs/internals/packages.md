@@ -89,7 +89,7 @@ Everything else serves one of these.
 | `cmd/fake-oauth` | 240 | The fake OAuth server's command (image `sax/fake-oauth:6`), a service for the simulated person's tests and cases: `serve`, `init` (each init replaces the configuration), `health`. | fakeoauth |
 | `tools/gendocs` | 650 | Writes the generated reference, `docs/run/flags.md` and `docs/run/schemas.md` (`go generate`, `generate.go`). | cli, results, sax |
 | `tools/release` | 350 | Tags a release: sax's `vX.Y.Z`, then the Modal backend's `backends/modal/vX.Y.Z` one commit later, its `go.mod` requiring that sax and its `go.sum` holding its lines; `check` is the release guard's (docs/run/modal.md, "Releasing"). Never pushes. | saxmod |
-| `tools/imageindex` | 220 | Checks the image indexes `release-images.yml` publishes: a published version is reused only if it holds exactly linux/amd64 and linux/arm64 and is annotated with this repository as its source (a shape check, not a signature); a new one must hold the digests the run pushed. | — |
+| `tools/imageindex` | 220 | Checks the image indexes `release-images.yml` publishes: a published version is reused only if it holds exactly linux/amd64 and linux/arm64 and is annotated with this repository as its source (a shape check, not a signature); a new one must hold the digests the run pushed, each image's configuration built for the platform it's published under. | — |
 
 Two directions are fixed: the internal packages never import `sax` (`go list -deps ./internal/...` shows it), and
 the leaves import nothing of ours: `rec`, `verdict`, `pattern`, `redact`, `query`, `conffmt`, `gcp`, `price`,
