@@ -28,15 +28,22 @@ func TestTranscriptWriteErrorIsIncomplete(t *testing.T) {
 }
 
 // A run with Cleanup and no Reset still cleans up when sax's own code panics after the session.
+// A stand-in plays the session: the real harness would call the model API with the test's fake
+// key, and wait out its retries.
 func TestCleanupRunsOnAPanicWithoutReset(t *testing.T) {
 	spec := testSpec(t, "env/panic")
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: &fakeSess{}}, nil })
 	spec.PostSessionNotes = func(*rec.Record) []string { panic("boom") }
 	cleaned := false
+	var recovered any
 	func() {
-		defer func() { recover() }()
+		defer func() { recovered = recover() }()
 		Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies,
 			Cleanup: func(SetupHandle, *rec.Record) error { cleaned = true; return nil }})
 	}()
+	if recovered != "boom" {
+		t.Fatalf("Run ended with %v, not the panic after the session", recovered)
+	}
 	if !cleaned {
 		t.Error("Cleanup didn't run after a panic in a run without Reset")
 	}
