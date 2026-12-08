@@ -417,7 +417,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
   `"passed": false`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
   files couldn't be saved"), never the zero verdict, which would pass (`TestFailedRecordSaveNeverPasses`,
-  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`).
+  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`). `record.json` and `verdict.json` are
+  replaced whole, through a temporary file renamed into place: a save replaces an older file, a read-only one
+  included, and a failed one leaves it untouched, never half-written; `judge -run-dir` then says the older
+  `verdict.json` is left as it was (`TestWriteRedactedJSONReplacesAtomically`, `TestJudgeRunReplacesAReadOnlyVerdict`,
+  `TestJudgeRunFailedWriteSaysVerdictKept`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -786,6 +790,9 @@ pages.
   (`TestExtractRefusesFoldedNames`, `TestExtractRefusesWritesThroughALink`, `TestExtractFoldedLinksAndExistingNames`).
 - The snapshots leave out dependency and cache folders (`node_modules`, `.npm`, `.cache`…) unless the world keeps
   them, and the record lists what was left out (`TestSnapshotsLeaveOutDependencies`, `TestExtractTreeOmitting`).
+  Which `target` folders are left out is decided at the start snapshot of /work, the one beside each `Cargo.toml` it
+  has: a `Cargo.toml` the agent adds or deletes doesn't change what a later copy leaves out, so a Repo's own `target`
+  folder is kept and compared (`TestRustTargetDecidedAtStart`).
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
@@ -1134,9 +1141,7 @@ deciding assertions reads as advising only, so a run that meets that condition p
 under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
 filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
 git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
-same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot,
-so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
-its files read as deleted: `Changed()` still sees that, `Edited()` doesn't. A file over 256 MiB or unreadable counts as
+same content is unchanged. A file over 256 MiB or unreadable counts as
 changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
 
 Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
