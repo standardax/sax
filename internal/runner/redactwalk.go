@@ -87,6 +87,8 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 		case "url":
 			s = red.URL(v.String())
 			walked.addString(s)
+		case "key":
+			s = red.Structural().String(v.String())
 		default:
 			s = red.String(v.String())
 		}
@@ -121,9 +123,16 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 			return v
 		}
 		out := reflect.MakeMapWithSize(t, v.Len())
+		// A typed map's keys are names (a header's, a placeholder's credential): a learned value
+		// never renames one (two renamed alike would also become one key). Arbitrary JSON's
+		// (map[string]any, a file the run keeps) are data, redacted with every value.
+		keyTag := "key"
+		if t.Elem().Kind() == reflect.Interface {
+			keyTag = ""
+		}
 		it := v.MapRange()
 		for it.Next() {
-			out.SetMapIndex(redactReflect(red, it.Key(), walked, ""), redactReflect(red, it.Value(), walked, ""))
+			out.SetMapIndex(redactReflect(red, it.Key(), walked, keyTag), redactReflect(red, it.Value(), walked, ""))
 		}
 		return out
 	case reflect.Pointer:
@@ -195,6 +204,11 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 	if !json.Valid(out) {
 		return nil, errors.New("the redacted JSON doesn't read back")
 	}
+	// Its keys and structure are v's own: a key renamed, added or missing (a field the read-back
+	// would silently leave empty) means nothing is written.
+	if !bytes.Equal(out, b) && !redact.SameShape(b, out) {
+		return nil, errors.New("the redacted JSON's keys or structure changed")
+	}
 	if !bytes.Equal(out, b) {
 		back := reflect.New(reflect.TypeOf(v))
 		if err := json.Unmarshal(out, back.Interface()); err != nil {
@@ -204,13 +218,12 @@ func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error
 	return out, nil
 }
 
-// backstopJSON is red applied to the JSON b (valid, as json.Marshal writes it), except that a
-// string walked holds as the base64 of a []byte the walk redacted is scrubbed (scrubBase64),
-// never cut into, and one it holds as a name or a URL gets red.Structural() only.
+// backstopJSON is red applied to the JSON b (valid, as json.Marshal writes it), except that an
+// object's key gets red.Structural() only (a learned value never renames a field: a verdict's
+// "assertions" renamed would read back as none), a string walked holds as the base64 of a []byte
+// the walk redacted is scrubbed (scrubBase64), never cut into, and one it holds as a name or a URL
+// gets red.Structural() only.
 func backstopJSON(red *redact.Redactor, b []byte, walked walkedBytes) []byte {
-	if len(walked) == 0 {
-		return red.Bytes(b)
-	}
 	var out []byte
 	from := 0 // the start of the text not yet redacted
 	for i := 0; i < len(b); i++ {
@@ -227,7 +240,15 @@ func backstopJSON(red *redact.Redactor, b []byte, walked walkedBytes) []byte {
 		if end >= len(b) {
 			break
 		}
-		switch walked.kind(b[i+1 : end]) {
+		k := end + 1
+		for k < len(b) && (b[k] == ' ' || b[k] == '\n' || b[k] == '\t' || b[k] == '\r') {
+			k++
+		}
+		kind := walked.kind(b[i+1 : end])
+		if k < len(b) && b[k] == ':' {
+			kind = walkedStructural // a key
+		}
+		switch kind {
 		case walkedBase64:
 			out = append(out, red.Bytes(b[from:i+1])...)
 			out = append(out, scrubBase64(red, string(b[i+1:end]))...)
@@ -383,7 +404,9 @@ func redactLine[T any](red *redact.Redactor, line []byte) ([]byte, error) {
 		if text := red.Bytes(line); !bytes.Equal(text, line) {
 			return text, err
 		}
-		return line, nil // nothing in it to redact, as text either
+		// Nothing to redact as text, but the value held something (inside a base64 string, or
+		// spelled with JSON escapes): the error stands, so the file is marked unsafe.
+		return line, err
 	}
 	// Unchanged, and the line as written holds no form either (a key T doesn't have, a repeated
 	// one): kept byte for byte. Otherwise the redacted value.

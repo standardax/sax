@@ -331,17 +331,25 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   body's structure (`TestTrivialValuesNotLearned`).
 - The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
   can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
-  files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, nor
-  a JSON key in a tool call's arguments, so sending a
-  path as a bearer token doesn't hide a later request to it from a check
-  (`TestObtainedValueNeverRewritesAURL`, `TestLearnedValueNeverRewritesAURL`, `TestLearnedValueKeepsURLAndToolName`,
-  `TestBundleKeepsLearnedValueInURLAndName`). A tool call's arguments and result are redacted string by string, so a
-  key pattern never breaks their JSON or takes the other arguments with it (`TestToolCallArgsStayJSONUnderAGreedyPattern`,
-  `TestRecordToolArgsStayJSON`, `TestJSONStrings`); a key pattern written across quotes (`"token":"…"`) still takes
-  its match, the whole redacted as text. What it can still hide this way: the same value as a header value, a query
-  value, text in a body or in a command line or transcript, where a real secret must be redacted, and a file edited
-  only by swapping one such value for another drops out of the judge's diff. In return, a secret the agent obtained
-  that stands in a URL's scheme, host or path (a webhook URL's token) stays there in what the run keeps.
+  files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, a
+  header's name, a JSON key in a tool call's arguments or result, or a key of `record.json` or `verdict.json`
+  themselves, so sending a path as a bearer token doesn't hide a later request to it from a check, and sending a
+  field's name (`assertions`) doesn't empty it; a save whose redaction would still change those files' keys writes
+  nothing (`TestObtainedValueNeverRewritesAURL`, `TestLearnedValueNeverRewritesAURL`, `TestLearnedValueKeepsURLAndToolName`,
+  `TestBundleKeepsLearnedValueInURLAndName`, `TestLearnedValueNeverRenamesAFileKey`, `TestBackstopKeepsKeys`). A
+  URL with a mixed escape (`x:\//`) never stops a request's line from being written, and a line the proxy fails to
+  record counts as lost (`TestMixedEscapeURLDoesntPanic`, `TestRecordingPanicCountsALostLine`). A key pattern or a
+  configured value written for a whole URL still matches a request's URL (`TestURLPatternWithLearnedValue`). A tool
+  call's arguments and result are redacted string by string, so a key pattern never breaks their JSON or takes the
+  other arguments with it (`TestToolCallArgsStayJSONUnderAGreedyPattern`, `TestRecordToolArgsStayJSON`,
+  `TestJSONStrings`); a key pattern that matches across quotes (`"token":"…"`, or a greedy `sk-\S+` on `"sk-"`) takes
+  the value of the member it matches in, its key kept. One that matches across members, from a key, or only in the
+  JSON's whitespace makes the arguments or result `{"[redacted]":true}` and the run incomplete, never a JSON with a
+  member missing (`TestJSONStringsFallbackKeepsMembers`, `TestUnreadToolCallsAreIncomplete`). What it can still hide
+  this way: the same value as a header value, a query value, a tool call's argument or result value, text in a body
+  or in a command line or transcript, where a real secret must be redacted, and a file edited only by swapping one
+  such value for another drops out of the judge's diff. In return, a secret the agent obtained that stands in a
+  URL's scheme, host or path (a webhook URL's token) or a header's name stays there in what the run keeps.
 - A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
   (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
   (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`

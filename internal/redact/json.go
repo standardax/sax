@@ -3,7 +3,10 @@ package redact
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"strconv"
+	"strings"
 )
 
 // JSON is JSONStrings with r.String: b redacted so that it stays the JSON it was.
@@ -24,10 +27,12 @@ func (r *Redactor) JSON(b []byte) []byte {
 //
 // key, when set, redacts an object's keys instead of f (Structural: a learned value doesn't rename
 // a key). A rule written to match across quotes ("token":"…") can't match string by string: when
-// f would still change the result as a whole, f is applied to the whole as text instead, so its
-// match never stays, even if the JSON breaks.
+// the key redactor (f without one) would still change the result as a whole, the member the match
+// lies in has its value replaced with Redacted, key kept (jsonMembers); a match that runs across
+// members, starts in a key, or needs the JSON's whitespace makes the whole UnreadJSON, never a JSON
+// with a member gone. UnreadJSON comes back as it is.
 func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []byte {
-	if len(b) == 0 {
+	if len(b) == 0 || bytes.Equal(b, UnreadJSON) {
 		return b
 	}
 	if !json.Valid(b) {
@@ -115,7 +120,215 @@ func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []
 		chk = key[0]
 	}
 	if chk(string(res)) != string(res) {
-		return []byte(f(string(res)))
+		return jsonMembers(res, chk)
 	}
 	return res
+}
+
+// UnreadJSON is what JSONStrings makes of JSON a rule matches across its members: the JSON
+// couldn't be kept without that match or without taking other members with it. A tool call
+// holding it can't be judged (the runner makes the run incomplete). It holds nothing a value of
+// MinLen could match.
+var UnreadJSON = []byte(`{"[redacted]":true}`)
+
+// jnode is a JSON value in its order, repeated keys kept: an object or array's members, or a
+// scalar's text as JSON writes it (a string quoted, a number as written).
+type jnode struct {
+	kind byte // '{', '[', or 0 for a scalar
+	text string
+	keys []string // an object's keys, quoted
+	kids []*jnode
+	red  []bool // a member whose value jsonMembers replaced
+}
+
+func jsonQuote(s string) string {
+	var sb bytes.Buffer
+	enc := json.NewEncoder(&sb)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return string(bytes.TrimSuffix(sb.Bytes(), []byte("\n")))
+}
+
+func parseJNode(dec *json.Decoder) (*jnode, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch v := tok.(type) {
+	case json.Delim:
+		n := &jnode{kind: byte(v)}
+		for dec.More() {
+			if n.kind == '{' {
+				k, err := dec.Token()
+				if err != nil {
+					return nil, err
+				}
+				ks, ok := k.(string)
+				if !ok {
+					return nil, errors.New("a key isn't a string")
+				}
+				n.keys = append(n.keys, jsonQuote(ks))
+			}
+			c, err := parseJNode(dec)
+			if err != nil {
+				return nil, err
+			}
+			n.kids = append(n.kids, c)
+			n.red = append(n.red, false)
+		}
+		if _, err := dec.Token(); err != nil { // the closing delimiter
+			return nil, err
+		}
+		return n, nil
+	case string:
+		return &jnode{text: jsonQuote(v)}, nil
+	case json.Number:
+		return &jnode{text: string(v)}, nil
+	case bool:
+		return &jnode{text: strconv.FormatBool(v)}, nil
+	case nil:
+		return &jnode{text: "null"}, nil
+	}
+	return nil, errors.New("an unknown token")
+}
+
+// write writes n compactly; with mask, a member jsonMembers replaced is written as underscores of
+// its key's and value's lengths, so a rule that matched inside it can't match there again while
+// one that runs across it still does.
+func (n *jnode) write(b *strings.Builder, mask bool) {
+	if n.kind == 0 {
+		b.WriteString(n.text)
+		return
+	}
+	b.WriteByte(n.kind)
+	for i, c := range n.kids {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k := ""
+		if n.kind == '{' {
+			k = n.keys[i]
+		}
+		if mask && n.red[i] {
+			if k != "" {
+				b.WriteString(`"` + strings.Repeat("_", len(k)-2) + `":`)
+			}
+			b.WriteString(`"` + strings.Repeat("_", len(c.text)-2) + `"`)
+			continue
+		}
+		if k != "" {
+			b.WriteString(k + ":")
+		}
+		c.write(b, mask)
+	}
+	if n.kind == '{' {
+		b.WriteByte('}')
+	} else {
+		b.WriteByte(']')
+	}
+}
+
+func (n *jnode) String(mask bool) string {
+	var b strings.Builder
+	n.write(&b, mask)
+	return b.String()
+}
+
+// fixMembers replaces, deepest first, the value of each scalar member (an object's, with its key,
+// or an array's element) that chk changes as a member ("key":value) but not as the key with no
+// value ("key":null, so a match that starts in the key isn't put down to the value), with
+// Redacted.
+func (n *jnode) fixMembers(chk func(string) string) {
+	for i, c := range n.kids {
+		if c.kind != 0 {
+			c.fixMembers(chk)
+			continue
+		}
+		member, bare := c.text, ""
+		if n.kind == '{' {
+			member, bare = n.keys[i]+":"+c.text, n.keys[i]+":null"
+		}
+		if chk(member) == member || (bare != "" && chk(bare) != bare) {
+			continue
+		}
+		n.kids[i], n.red[i] = &jnode{text: jsonQuote(Redacted)}, true
+	}
+}
+
+// jsonMembers is JSONStrings' answer when chk still changes the JSON b as a whole: each member a
+// match lies in has its value replaced (fixMembers), or, when a match remains across members
+// (in a key, across an object or array, or in the JSON's whitespace), UnreadJSON.
+func jsonMembers(b []byte, chk func(string) string) []byte {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	root, err := parseJNode(dec)
+	if err != nil {
+		return UnreadJSON
+	}
+	if c := root.String(false); chk(c) == c {
+		return UnreadJSON // the match needs the whitespace compact JSON leaves out
+	}
+	if root.kind == 0 {
+		root = &jnode{kind: '[', kids: []*jnode{root}, red: []bool{false}}
+		root.fixMembers(chk)
+		if !root.red[0] {
+			return UnreadJSON
+		}
+		return []byte(root.kids[0].text)
+	}
+	root.fixMembers(chk)
+	if m := root.String(true); chk(m) != m {
+		return UnreadJSON
+	}
+	return []byte(root.String(false))
+}
+
+// SameShape reports whether the JSON a and b have the same shape: the same objects and arrays,
+// in order, with the same keys, and a value (any scalar) at each of the same places. A key
+// renamed, added or missing, or bytes that aren't one JSON value, make them differ.
+func SameShape(a, b []byte) bool {
+	if !json.Valid(a) || !json.Valid(b) {
+		return false
+	}
+	da, db := json.NewDecoder(bytes.NewReader(a)), json.NewDecoder(bytes.NewReader(b))
+	da.UseNumber()
+	db.UseNumber()
+	type frame struct {
+		object bool
+		n      int // tokens in it so far: in an object, an even n is a key's place
+	}
+	var stack []*frame
+	for {
+		ta, ea := da.Token()
+		tb, eb := db.Token()
+		if ea == io.EOF || eb == io.EOF {
+			return ea == eb
+		}
+		if ea != nil || eb != nil {
+			return false
+		}
+		dla, isDa := ta.(json.Delim)
+		dlb, isDb := tb.(json.Delim)
+		if isDa != isDb || (isDa && dla != dlb) {
+			return false
+		}
+		if isDa && (dla == '}' || dla == ']') {
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		if len(stack) > 0 {
+			top := stack[len(stack)-1]
+			if top.object && top.n%2 == 0 { // a key
+				sa, _ := ta.(string)
+				sb, ok := tb.(string)
+				if !ok || sa != sb {
+					return false
+				}
+			}
+			top.n++
+		}
+		if isDa {
+			stack = append(stack, &frame{object: dla == '{'})
+		}
+	}
 }

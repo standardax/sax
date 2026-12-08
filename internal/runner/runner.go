@@ -646,6 +646,7 @@ func (r *run) collect() {
 		r.notes = append(r.notes, replayNotes(r.rec.Requests, r.spec.Replay.Strict)...)
 	}
 	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(true))
+	r.checkUnreadToolCalls()
 	if r.personaCalls > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("persona: %d simulated user message(s) written (their spend is the judge's)", r.personaCalls))
 	}

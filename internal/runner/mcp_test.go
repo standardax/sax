@@ -338,11 +338,11 @@ func TestMCPToolCallsInTheRecord(t *testing.T) {
 	sess := sessFunc(func(name string) harnessapi.TurnResult {
 		now := time.Now().Add(time.Microsecond) // after the turn started
 		if name == "start" {
-			// The notes sidecar's records, one of them a stranger's (not this world's server).
+			// The notes sidecar's records (a line naming another server makes the run incomplete:
+			// TestMisplacedRecordLinesAreIncomplete).
 			dir := records(mcp.SidecarName("notes"))
 			os.WriteFile(filepath.Join(dir, "notes-7.tool-calls.jsonl"), []byte(line(now, rec.ToolCall{Server: "notes", Tool: "add", Args: []byte(`{"text":"x"}`)})+
 				line(now.Add(time.Microsecond), rec.ToolCall{Server: "notes", Tool: "wipe", Blocked: "no wipes", IsError: true})), 0o600)
-			os.WriteFile(filepath.Join(dir, "stranger-9.tool-calls.jsonl"), []byte(line(now, rec.ToolCall{Server: "stranger", Tool: "x"})), 0o600)
 			inst.mu.Lock()
 			inst.proxy[mcp.ToolCallsFile] = []byte(line(now.Add(2*time.Microsecond), rec.ToolCall{Server: "docs", Tool: "search"}))
 			inst.mu.Unlock()

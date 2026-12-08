@@ -260,26 +260,45 @@ func (r *jsonReader) Close() error { return r.rc.Close() }
 
 // sseReader reads server-sent events as they pass: each event's data is a JSON-RPC payload.
 type sseReader struct {
-	rc   io.ReadCloser
-	on   func([]Message)
-	line []byte
-	data bytes.Buffer
-	over bool // the event's data passed sseLimit: it isn't read
+	rc    io.ReadCloser
+	on    func([]Message)
+	line  []byte
+	data  bytes.Buffer
+	over  bool // the event's data passed sseLimit: it isn't read
+	cut   bool // the line being read passed the limit: its event is over
+	limit int  // sseLimit when 0
 }
 
-// sseLimit is the most of one event's data the reader keeps.
+// sseLimit is the most of one event's data the reader keeps, and of one line.
 const sseLimit = 32 << 20
+
+func (r *sseReader) max() int {
+	if r.limit > 0 {
+		return r.limit
+	}
+	return sseLimit
+}
 
 func (r *sseReader) Read(b []byte) (int, error) {
 	n, err := r.rc.Read(b)
+	limit := r.max()
 	for _, c := range b[:n] {
 		if c != '\n' {
-			if len(r.line) < sseLimit {
+			if len(r.line) < limit {
 				r.line = append(r.line, c)
+			} else {
+				r.cut = true
 			}
 			continue
 		}
-		r.lineDone(bytes.TrimSuffix(r.line, []byte("\r")))
+		if r.cut {
+			// A line cut short is never read from what was kept: its event is oversized. (Not
+			// through lineDone: a cut line isn't the blank one that ends the event.)
+			r.over, r.cut = true, false
+			r.data.Reset()
+		} else {
+			r.lineDone(bytes.TrimSuffix(r.line, []byte("\r")))
+		}
 		r.line = r.line[:0]
 	}
 	if err == io.EOF {
@@ -301,7 +320,7 @@ func (r *sseReader) lineDone(l []byte) {
 		return
 	}
 	if v, ok := bytes.CutPrefix(l, []byte("data:")); ok && !r.over {
-		if r.data.Len()+len(v)+1 > sseLimit {
+		if r.data.Len()+len(v)+1 > r.max() {
 			r.over = true
 			r.data.Reset()
 			return
