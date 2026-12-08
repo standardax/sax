@@ -33,7 +33,7 @@ by deleting a file of the case's `Repo`; without one, give it `ProvedBy` with `F
 
 Git-ignored files (left out unless `IncludeIgnored()`, for `Files` and `Secrets` alike) are read from the starting
 snapshot's `.gitignore` files and `.git/info/exclude`, never the agent's: an agent that git-ignores `tests/` can't
-hide its edits there. With no starting snapshot (the home directory, a `Fake` without a `Repo`) nothing is
+hide its edits there (its rules can only un-ignore: a file it drops from `.gitignore` counts). With no starting snapshot (the home directory, a `Fake` without a `Repo`) nothing is
 git-ignored. So give a `Repo` a starter `.gitignore` for its dependencies and `.env`: without one, an `.env` the
 agent writes and git-ignores itself counts in `Secrets()`, and dependency folders count as changed files.
 

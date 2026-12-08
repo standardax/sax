@@ -231,10 +231,17 @@ type Workspace struct {
 
 // ignore is the rules that say which files are git-ignored: the starting snapshot's .gitignore
 // files and .git/info/exclude, never the end state's, so an agent can't hide its own changes by
-// git-ignoring them. With no starting snapshot (the home directory, a fake without a Repo)
-// nothing is git-ignored.
+// git-ignoring them. The end state's rules can only make a file visible: one the agent
+// un-ignored (dropped from .gitignore, or re-included with !) isn't ignored, as git would track
+// it. With no starting snapshot (the home directory, a fake without a Repo) nothing is
+// git-ignored.
 func (w *Workspace) ignore() *gitignore {
-	w.giOnce.Do(func() { w.gi = loadGitignore(w.start) })
+	w.giOnce.Do(func() {
+		w.gi = loadGitignore(w.start)
+		if len(w.gi.rules) > 0 && w.fs != nil {
+			w.gi.also = loadGitignore(w.fs)
+		}
+	})
 	return w.gi
 }
 
@@ -726,7 +733,11 @@ func globRegex(g string, braces bool) string {
 // gitignore holds the rules of .git/info/exclude and every .gitignore in a snapshot: comments,
 // negation (!), escapes (\# \!), directory-only patterns (trailing /), anchoring (a leading
 // or inner /), *, ?, [...] and **. Global excludes (core.excludesFile) aren't read.
-type gitignore struct{ rules []giRule }
+type gitignore struct {
+	rules []giRule
+	// also, when set, must ignore a file too (the end state's rules, which can only un-ignore).
+	also *gitignore
+}
 
 type giRule struct {
 	base     string // the directory of the .gitignore, "" for the root
@@ -829,6 +840,9 @@ func (g *gitignore) match(p string, isDir bool) bool {
 // whatever a later negation says (as in git).
 func (g *gitignore) ignored(p string) bool {
 	if g == nil || len(g.rules) == 0 {
+		return false
+	}
+	if g.also != nil && !g.also.ignored(p) {
 		return false
 	}
 	parts := strings.Split(p, "/")

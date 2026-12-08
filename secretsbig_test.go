@@ -49,6 +49,9 @@ func TestSecretsFailsClosedOverTheSnapshotLimit(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(start, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("ignored.log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "locked.txt"), []byte("x"), 0o000); err != nil {
 		t.Fatal(err)
 	}

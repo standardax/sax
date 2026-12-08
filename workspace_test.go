@@ -192,6 +192,20 @@ func TestSecrets(t *testing.T) {
 		t.Error("a pasted placeholder isn't found with Placeholder")
 	}
 
+	// The agent un-ignoring .env (dropping it from .gitignore) makes it tracked: the end state's
+	// rules can make a file visible, never hide one.
+	u := newFake(writeTree(t, map[string]string{".gitignore": ".env\n"}))
+	u.secrets = []string{secret}
+	u.Edit(".env", "KEY="+secret)
+	u.Edit(".gitignore", "# nothing\n")
+	if got := paths(u.record().Workspace().Secrets()); strings.Join(got, ",") != ".env" {
+		t.Errorf("an un-ignored .env: Secrets = %v", got)
+	}
+	u.Edit(".gitignore", ".env\n!.env\n")
+	if got := paths(u.record().Workspace().Secrets()); strings.Join(got, ",") != ".env" {
+		t.Errorf("a re-included .env: Secrets = %v", got)
+	}
+
 	// Without a starter .gitignore, an .env the agent writes and then git-ignores counts as
 	// tracked: the rules are the starting snapshot's, never the agent's.
 	g := newFake(writeTree(t, map[string]string{"README.md": "# shop\n"}))

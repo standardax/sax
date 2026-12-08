@@ -1063,7 +1063,8 @@ guards did, and parser-differential hardening is frozen.
 ## Judging
 
 - The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
-  is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`, never the end state's, for
+  is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
+  un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for
   `Files`, `Secrets` and the judge's workspace diff and rubric files alike (`TestIgnoreRulesFromStart`,
   `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). A deletion stays visible: `Files.Deleted` keeps the
   files the starting snapshot has and the end state doesn't, and `Changed` means edited or added, so a deleted file
@@ -1098,9 +1099,8 @@ whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer c
 deciding assertions reads as advising only, so a run that meets that condition passes on its advice
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
-(`TestSecrets` pins it). The other way round, a file the starting rules ignore stays ignored when the agent
-un-ignores it (drops `.env` from `.gitignore`, adds `!.env`) or forces it in with `git add -f`, so a key written
-there counts only under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it.
+(`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
+under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it.
 
 ## The static probe (sax-check)
 
