@@ -39,7 +39,7 @@ out and World.Prepare's requests only counted (one line: "World.Prepare made N r
 body or a narration cut to 2,000 bytes and a command's output to its first and last 1,000 bytes with the size of the
 cut between them (a build's verdict is at its end); the final reply; and the workspace changes against
 `StartWorkspace`: first every changed file (its state and line counts; binary, large and big git-ignored files named
-only), then a unified diff of the text files up to 64 KiB, in path order, as many as fit in 40 KB, naming the rest.
+only, git-ignored by the starting snapshot's rules, never the agent's own `.gitignore`, as for `Files`), then a unified diff of the text files up to 64 KiB, in path order, as many as fit in 40 KB, naming the rest.
 It's capped at 150 KB. When the trace doesn't fit, every event keeps its label: bodies are cut from the middle,
 down to nothing, before any event is dropped, and then events go from the middle of the trace (the first 40% and
 the last 60% of the room kept), with one line naming how many of each kind were cut and their indexes. Every turn
@@ -65,8 +65,8 @@ reword its reply: agy rewrites file links). Narrations are in no `Check` set. Th
 and of small changed files. Its candidate names are the rubric's words with a slash or an extension (URLs left out,
 punctuation and a leading `./` or `/` trimmed), each matched against the workspace's file list as the exact path or
 the end of one (`src/main.tsx` finds `apps/web/src/main.tsx`; `/i/v0/e/` matches no file and names nothing); a name
-that many files end with shows the 3 shallowest, and git-ignored files only an exact name. Then come the text files
-the run added or changed that are at most 4,000 bytes and not git-ignored, with every rubric (after the named ones, so they're never crowded out; they serve rubrics that
+that many files end with shows the 3 shallowest, and git-ignored files (by the starting snapshot's rules) only an exact name. Then come the text files
+the run added or changed that are at most 4,000 bytes and not git-ignored by the starting snapshot's rules, with every rubric (after the named ones, so they're never crowded out; they serve rubrics that
 name none). Each file is
 cut by lines at 16,000 bytes, the section stops at 40,000 bytes, wrappers included, and lists what it left out (the
 first 10), binary files are named
