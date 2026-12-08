@@ -1,21 +1,16 @@
 # sax-check: the check pack from a vendor.json
 
-Read this when you want sax's findings on a product (yours, or one you're assessing with its owner's consent) without
-writing a Go suite. `sax-check` reads a `vendor.json`, probes the product's public surfaces, runs agents on its
-tasks keyless, runs its pick study, and reports every check it has by stage: **Find, Choose, Sign up, Connect, Run**.
-Every check has a result, and every result the evidence it rests on. There are no scores.
+Read this to measure a product (yours, or one you're assessing with its owner's consent) from `vendor.json` without writing Go (see [using and integrating sax](../README.md) for how `sax-check`, `sax-check suite`, and Go suites fit together). `sax-check` probes public surfaces, runs keyless or keyed tasks and pick studies, and reports every check by stage (**Find, Choose, Sign up, Connect, Run**) with quoted evidence and no scores.
 
 ```bash
-go install ./cmd/sax-check                     # from a sax checkout; github.com/standardax/sax/cmd/sax-check@latest once released
-sax-check -config vendor.json                  # probe, keyless runs, pick study; $10 default spend threshold
-sax-check -config vendor.json -static-only     # the probe only: no agent, no model spend
-sax-check -config vendor.json -json            # the same report as JSON
-sax-check -config vendor.json -v               # each check's ID, every finding's text and its evidence
-sax-check suite -config vendor.json -- fix ... # run sax suite commands directly (docs/check/fix.md)
+GOBIN="$PWD/.bin" go install ./cmd/sax-check      # from a checkout; github.com/standardax/sax/cmd/sax-check@latest once released
+./.bin/sax-check -config vendor.json -static-only # free probe (Go 1.27+ only)
+./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 6  # probe, keyless runs, pick
+./.bin/sax-check -config vendor.json -keyed -run-dir runs/keyed -max-usd 6  # with credential.secret
+./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
 ```
 
-The config is in [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules
-live in [checks](checks.md), AgentReady coverage in [standards](standards.md), and proving fixes directly from `vendor.json` in [fix](fix.md).
+For agent runs, build images once (`make -C images proxy-base claude-code codex`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`), and pass `-sax-dir <sax>` when running outside the checkout. On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Proving fixes: [fix](fix.md).
 
 ## What it does, in order
 
@@ -90,8 +85,9 @@ Findings' statuses (in `stages` and `-v`) are in [checks](checks.md#statuses).
 A keyed or accountless run passes when no real key is left in its workspace and every API endpoint it called
 ended as expected: its last call a 2xx without a GraphQL error, or what the task's `expect` names
 ([`api-calls-succeed`](checks.md#run)). That's what "Passed" counts in each step's progress. It can't tell a right
-answer from a wrong one: a 200 with the wrong content passes, and so does a run that never called the API. Judging
-the outcome takes a Go suite's requirements ([authoring](../author/README.md)). Keyless, only the key's safety decides.
+answer from a wrong one: a 200 with the wrong content passes, and so does a run that never called the API. Keyless,
+only the key's safety decides. For outcome grading, MCP tool calls, OAuth, stateful fixtures, Modal, or PR CI,
+graduate to a Go suite ([when to graduate](../README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [authoring](../author/README.md)).
 
 ## What keyless can and can't show
 
@@ -125,7 +121,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |
 | `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline (exit 0) |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID, every finding's text and its evidence (written to `report-v.txt` either way) |
-| `-report`, `-rejudge` | write the report again from `-run-dir` with no request, run or spend; `-rejudge` first judges the saved task runs again with this version's check pack (code only, free). A rule hit keeps the rule it matched as the run was judged, so a rule that has since expired or changed still reports as it was; runs judged before sax-check kept the rule with the hit report it without its reason until `-rejudge` |
+| `-report`, `-rejudge` | rewrite the report from `-run-dir` with no network or spend; `-rejudge` first judges saved task runs again with this version's check pack (free; see [rule hits](checks.md#run)) |
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
 
 Exit codes: 0 when the report is written (findings are results); 2 for a bad config or flag (a step's
