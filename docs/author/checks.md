@@ -104,7 +104,8 @@ alone (validate accepts such a Check there). "Can make" is read as validate read
 empty record, never from the assertions a run happened to make: a Check that advises, returns on a condition the run
 meets, then decides leaves that run incomplete. The boundary: a Check that returns early on a condition the empty
 record meets (no requests, no reply) before its deciding assertions reads as advising only, so a run that meets it
-passes on its advice (validate's source scan warns on such returns).
+passes on its advice (validate's source scan warns on such returns). So judging a run runs its Check twice, on the
+empty record first: keep a Check free of side effects.
 
 ## Testing checks
 

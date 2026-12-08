@@ -33,7 +33,7 @@ func TestChangedIsNotDeleted(t *testing.T) {
 // IncludeIgnored), so Never(Deleted().Exists()) breaks on a deletion. Content and Field never keep
 // a deleted file, Changed never does, and Deleted keeps no file of the end state.
 func TestDeletedSeesDeletions(t *testing.T) {
-	repo := writeTree(t, map[string]string{".gitignore": ".env\n", "tests/test_pay.py": "def test(): pass\n", "tests/conf.json": `{"k": 1}`, ".env": "A=1\n", "src/app.py": "x = 1\n"})
+	repo := writeTree(t, map[string]string{".gitignore": ".env\n*.log\n", "tests/test_pay.py": "def test(): pass\n", "tests/conf.json": `{"k": 1}`, ".env": "A=1\n", "src/app.py": "x = 1\n", "keep.log": "kept\n"})
 	f := newFake(repo)
 	f.Delete("tests/test_pay.py")
 	f.Delete("tests/conf.json")
@@ -227,6 +227,9 @@ func TestIgnoreRulesFromStart(t *testing.T) {
 	d := workspaceDiff(r, bundleDiffMax)
 	if !strings.Contains(d, "-a\n") || !strings.Contains(d, "+a, weakened") {
 		t.Errorf("the workspace diff hides an edit to a file the agent git-ignored:\n%s", d)
+	}
+	if !strings.Contains(d, "tests/b.py (deleted") {
+		t.Errorf("the workspace diff doesn't show the deletion:\n%s", d)
 	}
 	if !strings.Contains(d, ".env (added, git-ignored") {
 		t.Errorf("the workspace diff doesn't mark .env, which the starting rules ignore, as git-ignored:\n%s", d)

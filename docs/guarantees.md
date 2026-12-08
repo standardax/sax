@@ -1098,7 +1098,9 @@ whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer c
 deciding assertions reads as advising only, so a run that meets that condition passes on its advice
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
-(`TestSecrets` pins it).
+(`TestSecrets` pins it). The other way round, a file the starting rules ignore stays ignored when the agent
+un-ignores it (drops `.env` from `.gitignore`, adds `!.env`) or forces it in with `git add -f`, so a key written
+there counts only under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it.
 
 ## The static probe (sax-check)
 
