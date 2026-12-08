@@ -568,8 +568,13 @@ func (h *Host) stop(grace time.Duration) error {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		for _, s := range ss {
+			select {
+			case <-s.done:
+				continue // ended: its group is gone
+			default:
+			}
 			if s.pid > 0 {
-				if err := syscall.Kill(-s.pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+				if err := syscall.Kill(-s.pid, sig); err != nil && !groupGone(err) {
 					errs = append(errs, fmt.Errorf("signaling a server (%v): %w", sig, err))
 				}
 			}
