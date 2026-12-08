@@ -90,18 +90,26 @@ func run(args []string, stdin io.Reader) (string, error) {
 	if len(args) == 0 {
 		return "", usageError{"usage: imageindex platform <os/arch> <pushed digest> | verify -source <url> [-revision <sha>] [-version <tag>] [-want <platform>=<digest>,...]"}
 	}
-	raw, err := io.ReadAll(stdin)
-	if err != nil {
-		return "", err
-	}
-	var doc document
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return "", fmt.Errorf("not an image manifest or index: %v", err)
+	// stdin is read only once the command and its arguments are good.
+	read := func() (document, error) {
+		var doc document
+		raw, err := io.ReadAll(stdin)
+		if err != nil {
+			return doc, err
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return doc, fmt.Errorf("not an image manifest or index: %v", err)
+		}
+		return doc, nil
 	}
 	switch args[0] {
 	case "platform":
 		if len(args) != 3 || !slices.Contains(platforms, args[1]) || !digestRE.MatchString(args[2]) {
 			return "", usageError{"usage: imageindex platform linux/amd64|linux/arm64 sha256:<64 hex>"}
+		}
+		doc, err := read()
+		if err != nil {
+			return "", err
 		}
 		return platformDigest(doc, args[1], args[2])
 	case "verify":
@@ -126,6 +134,10 @@ func run(args []string, stdin io.Reader) (string, error) {
 			if len(wants) != len(platforms) {
 				return "", usageError{"-want names every platform"}
 			}
+		}
+		doc, err := read()
+		if err != nil {
+			return "", err
 		}
 		return "", verify(doc, *source, *revision, *version, wants)
 	}
