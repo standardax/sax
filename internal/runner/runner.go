@@ -237,7 +237,13 @@ type run struct {
 	// proxyCache is what proxyLines has read of requests.jsonl, so a read takes only what's new.
 	proxyCache proxyCache
 	collected  bool
-	given      map[string]bool
+	// remoteCollected says collect read the remote MCP servers' tool calls, remoteCalls how many
+	// (lateToolCalls reads the rest once the proxy stops); sessionEnd is the offset collect ended
+	// at: a call sent after it is Grade's, never the agent's.
+	remoteCollected bool
+	remoteCalls     int
+	sessionEnd      time.Duration
+	given           map[string]bool
 	// handedOver are the credentials Session.Handover gave since (handover.go).
 	handedOver map[string]bool
 	// cliPaths are the harness commands turnSandbox found in root's folders, by name ("" for one

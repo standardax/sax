@@ -13,6 +13,7 @@ import (
 	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
@@ -49,6 +50,11 @@ type fakeInstance struct {
 	proxy   map[string][]byte
 	execs   [][]string
 	stopped bool
+	// pending is what the proxy writes to tool-calls.jsonl as it stops, before its end line
+	// (StopProxy).
+	pending      []byte
+	proxyStopped bool
+	noEnd        bool // the proxy stops without ending its tool-call record (killed)
 }
 
 func (f *fakeInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
@@ -126,6 +132,28 @@ func (f *fakeInstance) ReadProxyFile(ctx context.Context, name string) ([]byte, 
 	}
 	return nil, fs.ErrNotExist
 }
+
+// StopProxy ends the proxy's tool-call record as a real proxy does as it shuts down (writing
+// the calls in pending first, the test's), once.
+func (f *fakeInstance) StopProxy(context.Context, time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.proxyStopped {
+		return nil
+	}
+	f.proxyStopped = true
+	if f.noEnd {
+		return nil
+	}
+	b := append(f.proxy[mcp.ToolCallsFile], f.pending...)
+	end, _ := json.Marshal(mcp.Line{T: time.Now().UTC(), End: &mcp.SessionEnd{}})
+	if f.proxy == nil {
+		f.proxy = map[string][]byte{}
+	}
+	f.proxy[mcp.ToolCallsFile] = append(b, append(end, '\n')...)
+	return nil
+}
+
 func (f *fakeInstance) Stop(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

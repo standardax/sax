@@ -15,6 +15,7 @@ func (r *run) sessionPhase(ctx context.Context) (interrupted error) {
 	r.stop()
 	r.vendorSettled()
 	r.lateRequests()
+	r.lateToolCalls()
 	r.rec.Ended = time.Now()
 	if ctx.Err() != nil {
 		interrupted = context.Cause(ctx)

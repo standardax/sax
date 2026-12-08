@@ -460,8 +460,9 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 	defer cancel()
 	var lines []mcp.Line
 	if b, err := r.sb.ReadProxyFile(ctx, mcp.ToolCallsFile); err == nil {
-		// The proxy still runs at collect (it writes unanswered calls at shutdown): a last line
-		// caught mid-write isn't a loss; its write errors go to record-status.json.
+		// The proxy still runs at collect (it writes unanswered calls at shutdown, read then by
+		// lateToolCalls): a last line caught mid-write isn't a loss; its write errors go to
+		// record-status.json.
 		ls, perr := mcp.ParseLines(b, false, false)
 		for _, l := range ls {
 			if r.mcpLocalServer(l.Call.Server) {
@@ -474,8 +475,14 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 		if perr != nil {
 			r.toolCallsUnread("the remote MCP servers' tool calls may be missing some: " + perr.Error())
 		}
+		if final {
+			r.remoteCalls = len(ls)
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		r.toolCallsUnread("the remote MCP servers' tool calls couldn't be read: " + err.Error())
+	}
+	if final {
+		r.remoteCollected = r.mcpRemote()
 	}
 	red := r.redactor()
 	redacted := func(ls []mcp.Line) {
@@ -500,6 +507,11 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 			redacted(ls)
 		}
 	}
+	return r.toolCallsOf(lines)
+}
+
+// toolCallsOf is the world's servers' calls of lines, each with its offset and turn, in order.
+func (r *run) toolCallsOf(lines []mcp.Line) []rec.ToolCall {
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].T.Before(lines[j].T) })
 	calls := make([]rec.ToolCall, 0, len(lines))
 	for _, l := range lines {
@@ -537,6 +549,62 @@ func (r *run) checkUnreadToolCalls() {
 			r.toolCallsUnread("a rejected tool call's arguments couldn't be kept: a key pattern matched across their JSON")
 			return
 		}
+	}
+}
+
+// mcpRemote reports whether the world has a remote server (reached by URL, through the proxy).
+func (r *run) mcpRemote() bool {
+	return slices.ContainsFunc(r.spec.MCP, func(s MCPServerSpec) bool { return !s.Local() })
+}
+
+// lateToolCalls reads the proxy's tool-call record once more after the proxy has stopped: the
+// calls it wrote since collect (those no response answered, written as it shut down, and those
+// answered since) go in the record, to be judged; those sent after the agent's session (Grade's
+// own) are only noted. The record must be whole and end with the proxy's end line, else it may be
+// missing calls and the run is incomplete.
+func (r *run) lateToolCalls() {
+	if !r.remoteCollected || r.sb == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), 2*time.Minute)
+	defer cancel()
+	// A line lost as the proxy stopped (a call written after the end line) is in its error file.
+	r.checkRecordError(ctx)
+	b, err := r.sb.ReadProxyFile(ctx, mcp.ToolCallsFile)
+	if err != nil {
+		r.toolCallsUnread("the remote MCP servers' tool calls couldn't be read after the proxy stopped: " + err.Error())
+		return
+	}
+	all, perr := mcp.ParseLines(b, true, true)
+	if perr != nil {
+		r.toolCallsUnread("the remote MCP servers' tool calls may be missing some: " + perr.Error())
+	}
+	if len(all) < r.remoteCalls {
+		r.toolCallsUnread(fmt.Sprintf("the remote MCP servers' record has %d call(s) after the proxy stopped, fewer than the %d read before", len(all), r.remoteCalls))
+		return
+	}
+	var ls []mcp.Line
+	for _, l := range all[r.remoteCalls:] {
+		if r.mcpLocalServer(l.Call.Server) {
+			// The proxy records remote servers' calls only: a local one's are in its sidecar.
+			r.toolCallsUnread("the MCP servers' tool calls may be missing some: the proxy's record names a local server")
+			continue
+		}
+		ls = append(ls, l)
+	}
+	var keep []rec.ToolCall
+	after := 0
+	for _, c := range r.toolCallsOf(ls) {
+		if r.sessionEnd > 0 && c.At >= r.sessionEnd {
+			after++
+			continue
+		}
+		keep = append(keep, c)
+	}
+	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, keep)
+	r.checkUnreadToolCalls()
+	if after > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d remote MCP tool call(s) were sent after the session's record was collected: they're in proxy/out/%s, not the record", after, mcp.ToolCallsFile))
 	}
 }
 
