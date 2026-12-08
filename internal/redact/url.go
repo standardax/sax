@@ -94,20 +94,19 @@ func (r *Redactor) replace(s string) string {
 // URL redacts a URL as String does, except that a learned value (Secret.Learned) never rewrites
 // its scheme, host or path; its userinfo, query and fragment get every value. The configured values
 // and the rules then apply to the whole URL, as String's would, so a key pattern or a configured
-// value that is a whole URL (a webhook's) still matches it. A userinfo whose redaction would reach
-// into the scheme becomes Redacted whole. For a field that holds a URL and nothing else (a
-// request's), where text scanning could stop early.
+// value that is a whole URL (a webhook's) still matches it; but a rule whose match starts in the
+// userinfo never takes the host and path with it (they're redacted piece by piece then). A
+// userinfo whose redaction would reach into the scheme becomes Redacted whole. For a field that
+// holds a URL and nothing else (a request's), where text scanning could stop early.
 func (r *Redactor) URL(s string) string {
 	if r == nil {
 		return s
-	}
-	if r.fixed == nil {
-		return r.String(s)
 	}
 	head, tail := s, ""
 	if i := strings.IndexAny(s, "?#"); i >= 0 {
 		head, tail = s[:i], s[i:]
 	}
+	base := r.Structural() // r itself when nothing is learned
 	vals := r.ValuesOnly()
 	fixedVals := vals.Structural()
 	scheme, rest := "", head
@@ -122,17 +121,24 @@ func (r *Redactor) URL(s string) string {
 	if at := strings.LastIndex(auth, "@"); at >= 0 {
 		userinfo, rest = rest[:at+1], rest[at+1:]
 	}
-	out := fixedVals.String(scheme)
-	if userinfo != "" {
-		if u := vals.String(scheme + userinfo); strings.HasPrefix(u, scheme) {
-			out += u[len(scheme):]
-		} else {
-			out += Redacted + "@"
+	user := func(red *Redactor) string {
+		if userinfo == "" {
+			return ""
 		}
+		if u := red.String(scheme + userinfo); strings.HasPrefix(u, scheme) {
+			return u[len(scheme):]
+		}
+		return Redacted + "@"
 	}
-	out += fixedVals.String(rest)
-	if tail != "" {
-		out += vals.String(tail)
+	sv, rv, tv := fixedVals.String(scheme), fixedVals.String(rest), vals.String(tail)
+	whole := base.String(sv + user(vals) + rv + tv)
+	if userinfo == "" || rv == "" || strings.Contains(whole, rv) {
+		return whole
 	}
-	return r.fixed.String(out)
+	// The host and path went with the userinfo: whole-URL rules (they take it without the
+	// userinfo too) stand; a match that starts in the userinfo stays in it.
+	if without := base.String(sv + rv + tv); !strings.Contains(without, rv) {
+		return whole
+	}
+	return base.String(sv) + user(r) + base.String(rv) + r.String(tail)
 }

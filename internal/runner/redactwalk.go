@@ -123,16 +123,20 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 			return v
 		}
 		out := reflect.MakeMapWithSize(t, v.Len())
-		// A typed map's keys are names (a header's, a placeholder's credential): a learned value
-		// never renames one (two renamed alike would also become one key). Arbitrary JSON's
-		// (map[string]any, a file the run keeps) are data, redacted with every value.
+		// A map a field holds has names for keys (a header's, a variable's, a placeholder's
+		// credential): a learned value never renames one. A map inside an interface (a JSON file
+		// the run keeps, read as any) is data, its keys redacted with every value.
 		keyTag := "key"
-		if t.Elem().Kind() == reflect.Interface {
+		if tag == "data" {
 			keyTag = ""
 		}
 		it := v.MapRange()
 		for it.Next() {
 			out.SetMapIndex(redactReflect(red, it.Key(), walked, keyTag), redactReflect(red, it.Value(), walked, ""))
+		}
+		if out.Len() != v.Len() {
+			// Two keys redacted alike became one: a value would be lost, so nothing is written.
+			panic("two of a map's keys became one when redacted")
 		}
 		return out
 	case reflect.Pointer:
@@ -147,7 +151,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 			return v
 		}
 		out := reflect.New(t).Elem()
-		out.Set(redactReflect(red, v.Elem(), walked, ""))
+		out.Set(redactReflect(red, v.Elem(), walked, "data"))
 		return out
 	case reflect.Struct:
 		out := reflect.New(t).Elem()

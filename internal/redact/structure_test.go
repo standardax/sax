@@ -52,6 +52,20 @@ func TestURLPatternWithLearnedValue(t *testing.T) {
 	}
 }
 
+// A key pattern matching a URL's userinfo never takes its host and path, learned value or not.
+func TestURLUserinfoMatchKeepsHost(t *testing.T) {
+	for _, learned := range []bool{false, true} {
+		var sets []Set
+		if learned {
+			sets = []Set{{{Value: "some_learned_9", To: "[L]", Learned: true}}}
+		}
+		red := New(sets, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`sk-\S+`)}})
+		if got, want := red.URL("https://sk-x@target.test/admin/delete"), "https://"+Redacted+"target.test/admin/delete"; got != want {
+			t.Errorf("learned=%v: URL = %q, want %q", learned, got, want)
+		}
+	}
+}
+
 // A greedy pattern matching across members never takes another argument: the member it starts in
 // loses its value, the rest stay; a learned value never renames a key in the fallback; and a match
 // that can't be kept to its members turns the whole into UnreadJSON, never a JSON with a member gone.
@@ -82,6 +96,24 @@ func TestJSONStringsFallbackKeepsMembers(t *testing.T) {
 	got = string(tok.JSON([]byte(`{"token":"realsecret123","id":"cus_1","n":{"token":"other_secret1"}}`)))
 	if want := `{"token":"[redacted]","id":"cus_1","n":{"token":"[redacted]"}}`; got != want {
 		t.Errorf("token: %s, want %s", got, want)
+	}
+}
+
+// A match at a string's end takes only what it matched, never what came before it; a match that
+// needs the closing quote takes the whole value, never leaving most of it.
+func TestJSONStringsFallbackKeepsTheStart(t *testing.T) {
+	red := New(nil, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`sk-\S+`)}})
+	got := string(red.JSON([]byte(`{"sql":"DROP TABLE users -- sk-","id":"cus_1"}`)))
+	if want := `{"sql":"DROP TABLE users -- [redacted]","id":"cus_1"}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	if again := string(red.JSON([]byte(got))); again != got {
+		t.Errorf("again: %s", again)
+	}
+	q := New(nil, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`secret_[a-z]{10}"`)}})
+	got = string(q.JSON([]byte(`{"v":"secret_abcdefghij"}`)))
+	if want := `{"v":"[redacted]"}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 

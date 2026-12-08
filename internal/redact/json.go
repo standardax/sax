@@ -139,6 +139,7 @@ type jnode struct {
 	keys []string // an object's keys, quoted
 	kids []*jnode
 	red  []bool // a member whose value jsonMembers replaced
+	keep string // a replaced string's start, kept before Redacted
 }
 
 func jsonQuote(s string) string {
@@ -213,7 +214,8 @@ func (n *jnode) write(b *strings.Builder, mask bool) {
 			if k != "" {
 				b.WriteString(`"` + strings.Repeat("_", len(k)-2) + `":`)
 			}
-			b.WriteString(`"` + strings.Repeat("_", len(c.text)-2) + `"`)
+			q := jsonQuote(c.keep)
+			b.WriteString(q[:len(q)-1] + strings.Repeat("_", len(c.text)-len(q)) + `"`)
 			continue
 		}
 		if k != "" {
@@ -234,25 +236,70 @@ func (n *jnode) String(mask bool) string {
 	return b.String()
 }
 
-// fixMembers replaces, deepest first, the value of each scalar member (an object's, with its key,
-// or an array's element) that chk changes as a member ("key":value) but not as the key with no
-// value ("key":null, so a match that starts in the key isn't put down to the value), with
-// Redacted.
+// fixMembers replaces, deepest first, each scalar member (an object's, with its key, or an
+// array's element) that chk changes as a member ("key":value) but not as the key with no value
+// ("key":null, so a match that starts in the key isn't put down to the value): a string keeps
+// what comes before the match (matchStart) and the rest becomes Redacted, so a match at its end
+// ("rm -rf data # sk-") never blanks what the agent sent; another scalar becomes Redacted.
 func (n *jnode) fixMembers(chk func(string) string) {
 	for i, c := range n.kids {
 		if c.kind != 0 {
 			c.fixMembers(chk)
 			continue
 		}
-		member, bare := c.text, ""
+		key := ""
 		if n.kind == '{' {
-			member, bare = n.keys[i]+":"+c.text, n.keys[i]+":null"
+			key = n.keys[i] + ":"
 		}
-		if chk(member) == member || (bare != "" && chk(bare) != bare) {
+		member := key + c.text
+		if chk(member) == member || (key != "" && chk(key+"null") != key+"null") {
 			continue
 		}
-		n.kids[i], n.red[i] = &jnode{text: jsonQuote(Redacted)}, true
+		keep := ""
+		var v string
+		if json.Unmarshal([]byte(c.text), &v) == nil {
+			keep = matchStart(key, []rune(v), chk)
+		}
+		n.kids[i], n.red[i] = &jnode{text: jsonQuote(keep + Redacted), keep: keep}, true
 	}
+}
+
+// matchStart is the longest start of v, before the first match chk finds in the member key"v",
+// that holds no match itself (as key"start"); "" when it can't tell.
+func matchStart(key string, v []rune, chk func(string) string) string {
+	hit := func(i, j int) bool {
+		m := key + jsonQuote(string(v[i:j]))
+		return chk(m) != m
+	}
+	// end: the shortest start of v holding a match (the first match's end).
+	lo, hi := 0, len(v)
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if hit(0, mid) {
+			hi = mid
+		} else {
+			lo = mid + 1
+		}
+	}
+	end := lo
+	if !hit(0, end) {
+		return ""
+	}
+	// start: the last place in v[:end] from which a match still lies in what's left.
+	lo, hi = 0, end
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if hit(mid, end) {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	keep := string(v[:lo])
+	if m := key + jsonQuote(keep); chk(m) != m {
+		return ""
+	}
+	return keep
 }
 
 // jsonMembers is JSONStrings' answer when chk still changes the JSON b as a whole: each member a

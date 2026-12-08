@@ -32,7 +32,7 @@ func TestLearnedValueNeverRenamesAFileKey(t *testing.T) {
 		t.Errorf("verdict read back with %d assertions, passed %v", len(vp.Assertions), vp.Passed())
 	}
 
-	recd := &rec.Record{Requests: []rec.Request{{Method: "DELETE", URL: "https://api.vendor.test/v1/x",
+	recd := &rec.Record{Vars: map[string]any{"requests": "r", "nested": map[string]any{"requests": 1}}, Requests: []rec.Request{{Method: "DELETE", URL: "https://api.vendor.test/v1/x",
 		Header: map[string][]string{"x-hidden-name": {"v"}, "requests": {"w"}}}}}
 	var back *rec.Record
 	if err := WriteRedactedJSON(red, filepath.Join(r.runDir, "record.json"), recd, &back); err != nil {
@@ -41,8 +41,23 @@ func TestLearnedValueNeverRenamesAFileKey(t *testing.T) {
 	if len(back.Requests) != 1 {
 		t.Fatalf("record read back with %d requests", len(back.Requests))
 	}
+	if back.Vars["requests"] != "r" {
+		t.Errorf("a variable's name was renamed: %v", back.Vars)
+	}
 	if h := back.Requests[0].Header; len(h) != 2 || h["x-hidden-name"] == nil || h["requests"] == nil {
 		t.Errorf("header names: %v", h)
+	}
+}
+
+// Two names a key pattern redacts alike never become one silently: the save fails.
+func TestMapKeysThatCollideFailTheSave(t *testing.T) {
+	r := secretRun(t)
+	r.store.keys = CompileKeyPatterns([]string{`sk-\S+`})
+	recd := &rec.Record{Requests: []rec.Request{{Method: "GET", URL: "https://api.vendor.test/",
+		Header: map[string][]string{"x-sk-a": {"1"}, "x-sk-b": {"2"}}}}}
+	var back *rec.Record
+	if err := WriteRedactedJSON(r.redactor(), filepath.Join(r.runDir, "record.json"), recd, &back); err == nil {
+		t.Errorf("saved with a header lost: %+v", back.Requests[0].Header)
 	}
 }
 
