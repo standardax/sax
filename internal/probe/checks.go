@@ -140,8 +140,11 @@ type run struct {
 	home *Response
 	// docs are the docs roots' responses; pages every docs page read (roots included).
 	docs, pages []*Response
-	pricing     *Response
-	llms        []*Response
+	// walled are the docs roots behind sign-in, with why (behindSignIn): no other check reads
+	// their pages, hosts or robots.txt (openDocs).
+	walled  map[*Response]string
+	pricing *Response
+	llms    []*Response
 	// linked are the links an llms.txt lists on hosts that aren't the vendor's, read only for
 	// docs-redirects.
 	linked []*Response
@@ -159,9 +162,10 @@ type run struct {
 // sent; a client shared across runs keeps its request cap across all of them.
 func Run(ctx context.Context, c *Client, t Target) *Report {
 	first := len(c.Exchanges()) // a client shared with earlier runs (the peers') keeps one cap
-	r := &run{ctx: ctx, c: c, t: t, rep: &Report{}}
+	r := &run{ctx: ctx, c: c, t: t, rep: &Report{}, walled: map[*Response]string{}}
 	r.discover()
 	r.robotsPurpose()
+	r.docsSignIn()
 	r.noJSText()
 	r.docsRedirects()
 	r.guessedURLs()
@@ -207,7 +211,8 @@ func (r *run) discover() {
 		home := r.c.Do(r.ctx, Request{URL: r.t.Main, Check: "discover", MaxBody: PageMaxBody})
 		r.home = home
 		r.main, _ = url.Parse(r.t.Main)
-		if home.OK() && home.Status == 200 {
+		// Where the home page landed, unless that's a sign-in page: its host isn't the vendor's site.
+		if home.OK() && home.Status == 200 && signInRedirect(home) == "" {
 			r.main, _ = url.Parse(home.FinalURL)
 		}
 	}
@@ -218,12 +223,15 @@ func (r *run) discover() {
 		resp := r.c.Do(r.ctx, Request{URL: d, Check: "discover", MaxBody: PageMaxBody})
 		r.docs = append(r.docs, resp)
 		r.pages = append(r.pages, resp)
+		if why := behindSignIn(resp); why != "" {
+			r.walled[resp] = why
+		}
 		seen[d] = true
 	}
 	// llms.txt on each docs host (and the main host), and up to LinksPerLLMS of the links in each, on
 	// any host (pickLinks).
 	hosts := []*url.URL{}
-	for _, d := range r.docs {
+	for _, d := range r.openDocs() {
 		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil {
 			hosts = append(hosts, &url.URL{Scheme: u.Scheme, Host: u.Host})
 		}

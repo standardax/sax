@@ -1,7 +1,7 @@
 sax check - Crawlkit (keyless) | 2026-12-07
 task: scrape (2 runs/harness) | probe: 7 requests | sax REV
 
-46 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 7 not tested, 18 not configured, 0 not run
+47 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 8 not tested, 18 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -16,6 +16,7 @@ Find
   robots.txt lets search and user agents in     probe   ?? inconclusive
     robots.txt on docs.crawlkit.example answered 429
   No bot wall stops agents a browser gets past  probe   -- not tested (no result in probe.json)
+  Docs readable without signing in              probe   -- not tested (no result in probe.json)
   Docs don't redirect to another host           probe   -- not tested (no result in probe.json)
   Docs readable without JavaScript              probe   ok passed
   Docs pages' size and share of text            probe   -- not tested

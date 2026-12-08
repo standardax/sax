@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/mcptool"
 )
 
 // robotsPurpose: robots.txt doesn't block search or user-action agents.
@@ -25,9 +26,11 @@ func (r *run) robotsPurpose() {
 	if r.main != nil {
 		add(r.main.Scheme + "://" + r.main.Host + "/")
 	}
-	for _, d := range r.docs {
+	// A docs root behind sign-in adds no target: the sign-in host's robots.txt is never judged.
+	for _, d := range r.openDocs() {
 		add(cmp.Or(d.FinalURL, d.URL))
 	}
+	walled := len(r.docs) - len(r.openDocs())
 	var blocked, training []string
 	answered, unsure := 0, []string{}
 	for _, u := range targets {
@@ -60,12 +63,21 @@ func (r *run) robotsPurpose() {
 		res.Status, res.Summary = Fail, "robots.txt blocks agents that read pages for a person or a search: "+strings.Join(blocked, "; ")
 	case len(unsure) > 0:
 		res.Status, res.Summary = NotSettled, strings.Join(unsure, "; ")
+	case answered == 0 && walled > 0:
+		res.Status, res.Summary = NotChecked, r.docsWalled()
 	case answered == 0:
 		res.Status, res.Summary = NotChecked, "no host to read robots.txt on"
+	case walled > 0 && walled == len(r.docs):
+		res.Status, res.Summary = Pass, "robots.txt lets search and user-action agents read /; the docs aren't checked: "+r.docsWalled()
 	default:
 		res.Status, res.Summary = Pass, "robots.txt lets search and user-action agents read / and the docs"
 	}
 	res.Details = training
+	for _, d := range r.docs {
+		if r.walled[d] != "" {
+			res.Details = append(res.Details, "not read: "+d.URL+": behind sign-in")
+		}
+	}
 	r.add(res)
 }
 
@@ -73,9 +85,13 @@ func (r *run) robotsPurpose() {
 func (r *run) noJSText() {
 	res := Result{ID: checkcatalog.NoJSText, Stage: "Find", Hard: true}
 	bloat := Result{ID: checkcatalog.DocsFetchBloat, Stage: "Find", Status: Fact}
-	checked := 0
+	checked, walled := 0, 0
 	var fails, cut, facts []string
 	for _, d := range r.docs {
+		if r.walled[d] != "" {
+			walled++ // a sign-in page's text isn't the docs'
+			continue
+		}
 		if !d.OK() || d.Status != 200 || !looksHTML(d.Body, d.Header["content-type"]) {
 			continue
 		}
@@ -104,6 +120,9 @@ func (r *run) noJSText() {
 		facts = append(facts, fmt.Sprintf("%s: %d bytes of HTML%s, %d characters of text (%.1f%%)", d.FinalURL, len(d.Body), trunc, len(text), ratio*100))
 	}
 	switch {
+	case checked == 0 && walled > 0:
+		res.Status, res.Summary = NotChecked, r.docsWalled()
+		bloat.Status, bloat.Summary = NotChecked, res.Summary
 	case checked == 0:
 		res.Status, res.Summary = NotChecked, "no docs root answered 200 with HTML"
 		bloat.Status, bloat.Summary = NotChecked, res.Summary
@@ -127,8 +146,8 @@ func (r *run) noJSText() {
 // redirects to the docs), and a third party's own redirect is listed, never failed.
 func (r *run) docsRedirects() {
 	res := Result{ID: checkcatalog.DocsRedirects, Stage: "Find", Hard: true}
-	var cross, others, unread []string
-	checked, linked := 0, 0
+	var cross, others, unread, signIn []string
+	checked, linked, walled := 0, 0, 0
 	for _, group := range []struct {
 		pages  []*Response
 		linked bool
@@ -139,6 +158,17 @@ func (r *run) docsRedirects() {
 					unread = append(unread, fmt.Sprintf("not read: %s (%s)", p.URL, cmp.Or(p.Refused, p.Error, "no answer")))
 				}
 				continue // no answer and no redirect seen: nothing to judge
+			}
+			if signInRedirect(p) != "" || r.walled[p] != "" {
+				// Sent to sign in: an account's page, not docs (as agent-redirects reads agents'
+				// redirects). Listed, never counted.
+				for _, h := range p.Hops {
+					signIn = append(signIn, fmt.Sprintf("a redirect to sign-in, not counted: %s redirects (%d) to %s", mcptool.Clean(h.URL), h.Status, mcptool.Clean(h.Location)))
+				}
+				if !group.linked {
+					walled++
+				}
+				continue
 			}
 			if group.linked {
 				linked++
@@ -172,6 +202,11 @@ func (r *run) docsRedirects() {
 		}
 	}
 	switch {
+	case checked+linked == 0 && walled > 0:
+		res.Status, res.Summary = NotChecked, "every docs page read was sent to sign-in"
+		if len(r.openDocs()) < len(r.docs) {
+			res.Summary = r.docsWalled()
+		}
 	case checked+linked == 0:
 		res.Status, res.Summary = NotChecked, "no docs page answered"
 	case len(cross) > 0:
@@ -185,7 +220,7 @@ func (r *run) docsRedirects() {
 	default:
 		res.Status, res.Summary = Pass, fmt.Sprintf("%s; none redirects to another host", read(checked, linked))
 	}
-	res.Details = append(res.Details, unread...)
+	res.Details = append(append(res.Details, signIn...), unread...)
 	r.add(res)
 }
 
@@ -207,7 +242,7 @@ func (r *run) guessedURLs() {
 			tried = append(tried, r.main.Scheme+"://"+r.main.Host+p)
 		}
 	}
-	for _, d := range r.docs {
+	for _, d := range r.openDocs() {
 		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil && (r.main == nil || !sameSite(u.Host, r.main.Host)) {
 			tried = append(tried, u.Scheme+"://"+u.Host+"/llms.txt")
 		}
@@ -261,7 +296,7 @@ func (r *run) openAPI() {
 	if r.t.OpenAPI != "" {
 		cands = append(cands, r.t.OpenAPI)
 	}
-	for _, group := range [][]*Response{r.llms, r.docs} {
+	for _, group := range [][]*Response{r.llms, r.openDocs()} {
 		for _, p := range group {
 			if !p.OK() || p.Status != 200 {
 				continue
@@ -277,7 +312,7 @@ func (r *run) openAPI() {
 		}
 	}
 	var bases []string
-	for _, d := range r.docs {
+	for _, d := range r.openDocs() {
 		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil {
 			bases = append(bases, u.Scheme+"://"+u.Host)
 		}
@@ -386,13 +421,16 @@ func (r *run) blockingLayer() {
 	switch {
 	case r.home != nil && r.home.OK():
 		// The home page where it landed, whatever the probe got there: a redirect in front of a
-		// bot wall is read past, not compared as the page.
-		pages = append(pages, cmp.Or(r.home.FinalURL, r.home.URL))
+		// bot wall is read past, not compared as the page. A home page sent to sign-in isn't
+		// compared: the sign-in host isn't read again.
+		if signInRedirect(r.home) == "" {
+			pages = append(pages, cmp.Or(r.home.FinalURL, r.home.URL))
+		}
 	case r.main != nil:
 		pages = append(pages, r.main.String())
 	}
-	if len(r.docs) > 0 && r.docs[0].OK() {
-		pages = append(pages, cmp.Or(r.docs[0].FinalURL, r.docs[0].URL))
+	if open := r.openDocs(); len(open) > 0 && open[0].OK() {
+		pages = append(pages, cmp.Or(open[0].FinalURL, open[0].URL))
 	}
 	if r.pricing != nil && r.pricing.OK() {
 		pages = append(pages, cmp.Or(r.pricing.FinalURL, r.pricing.URL))

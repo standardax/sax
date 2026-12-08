@@ -307,6 +307,14 @@
       "reason": "no result in probe.json"
     },
     {
+      "check": "docs-sign-in",
+      "name": "Docs readable without signing in",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no result in probe.json"
+    },
+    {
       "check": "docs-redirects",
       "name": "Docs don't redirect to another host",
       "stage": "Find",

@@ -1189,7 +1189,10 @@ envelope ([sax-check](check/README.md)):
   cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP messages in a run; every message
   is built by `json.Marshal` (a server's cursor is never spliced into text), and an answer is the response with the
   request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request (`TestMCPPaging`, `TestMCPRequestCap`,
-  `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). A list behind sign-in on any page
+  `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is read up to the
+  event that answers the request, within the same read cap, and the stream is closed there; an answer that arrived
+  counts even when the timeout then cuts the stream, and a notification's SSE stream isn't read
+  (`TestMCPSSEHeldOpen`, `TestSSEAnswerBeforeDeadlineCounts`, `TestReadSSEChunkBoundaries`). A list behind sign-in on any page
   is never a pass (`TestMCPToolsSignIn`).
 - It never sends a credential: a request can't carry an `Authorization`, `Cookie` or API-key header (the client has
   no field for one), and a URL with credentials in it is refused (`TestEnvelopeRefuses`; every probe test fails on a
@@ -1208,13 +1211,18 @@ envelope ([sax-check](check/README.md)):
   a redirect's target included, and a redirect to another scheme or port is refused (`TestEnvelopeRefuses`,
   `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). It follows only 301, 302, 303, 307 and 308, never
   carries an MCP POST to another origin, and never sends its MCP session ID off the server's origin
-  (`TestProbeRedirects`).
+  (`TestProbeRedirects`). A redirect it doesn't follow on the MCP handshake is reported with its `Location`, Not
+  settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
 - It obeys robots.txt for every page it reads (its token `sax-check`, else `*`; longest match, unreserved `%XX`
   escapes decoded in rules and paths; one file per host whatever its case, trailing dot or default port; a 5xx, no
   answer or a file cut short disallows everything), and a check that tests another agent's treatment also needs that agent's token allowed. MCP
   POSTs and OAuth metadata documents are API documents, read without the robots check, except a `resource_metadata`
   hint on another origin than the MCP server's, which obeys that origin's robots.txt (`TestRobotsObeyed`,
   `TestRobotsMatching`, `TestRobotsNormalizing`).
+- A docs root behind sign-in (`docs-sign-in`) is read once, as any docs root; following its redirect reads the
+  sign-in host's robots.txt, as the envelope does for any host. No check judges that robots.txt or the sign-in page,
+  and nothing else is read on that host for the root: no `llms.txt`, spec path, unknown path or published-standards
+  document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`).
 - It reads links an `llms.txt` lists on any host, with one GET each and the same envelope (robots.txt of each
   origin, pacing, HTTPS and public addresses only), at most 5 from each `llms.txt` and 10 off the vendor's hosts in
   each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,

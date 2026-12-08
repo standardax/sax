@@ -38,39 +38,46 @@ type rpcMsg struct {
 // (each event's data lines joined). Only a response counts: a message with no method, a result
 // or an error, and the same numeric id. Notifications and the server's own requests are skipped.
 func rpcResponse(b []byte, id int) *rpcMsg {
-	return rpcFind(b, func(data []byte) *rpcMsg {
-		var m map[string]json.RawMessage
-		if json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
-			return nil
-		}
-		rawID := strings.TrimSpace(string(m["id"]))
-		e := m["error"]
-		isErr := e != nil && string(e) != "null"
-		// An error may carry a null id (the server couldn't read the request's); a result must
-		// carry the request's id, as a number.
-		var got json.Number
-		d := json.NewDecoder(strings.NewReader(rawID))
-		d.UseNumber()
-		switch {
-		case isErr && (rawID == "" || rawID == "null"):
-		case strings.HasPrefix(rawID, `"`) || d.Decode(&got) != nil || got.String() != fmt.Sprint(id):
-			return nil
-		}
-		msg := &rpcMsg{}
-		if isErr {
-			msg.Error = map[string]any{}
-			_ = json.Unmarshal(e, &msg.Error)
-			return msg
-		}
-		if res := m["result"]; res != nil {
-			msg.raw = res
-			if json.Unmarshal(res, &msg.Result) != nil || msg.Result == nil {
-				msg.Result = map[string]any{} // a result that isn't an object
-			}
-			return msg
-		}
+	want := fmt.Sprint(id)
+	return rpcFind(b, func(data []byte) *rpcMsg { return rpcAnswer(data, want) })
+}
+
+// rpcAnswer is one message (a JSON body, or one SSE event's data) read as the JSON-RPC response
+// to the request whose numeric id is want (its digits), or nil: a message with no method, a
+// result or an error, and that id; an error may carry a null id. Client.Do's SSE reader stops at
+// the first event it accepts, and rpcResponse reads the answer with it.
+func rpcAnswer(data []byte, want string) *rpcMsg {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
 		return nil
-	})
+	}
+	rawID := strings.TrimSpace(string(m["id"]))
+	e := m["error"]
+	isErr := e != nil && string(e) != "null"
+	// An error may carry a null id (the server couldn't read the request's); a result must
+	// carry the request's id, as a number.
+	var got json.Number
+	d := json.NewDecoder(strings.NewReader(rawID))
+	d.UseNumber()
+	switch {
+	case isErr && (rawID == "" || rawID == "null"):
+	case strings.HasPrefix(rawID, `"`) || d.Decode(&got) != nil || got.String() != want:
+		return nil
+	}
+	msg := &rpcMsg{}
+	if isErr {
+		msg.Error = map[string]any{}
+		_ = json.Unmarshal(e, &msg.Error)
+		return msg
+	}
+	if res := m["result"]; res != nil {
+		msg.raw = res
+		if json.Unmarshal(res, &msg.Result) != nil || msg.Result == nil {
+			msg.Result = map[string]any{} // a result that isn't an object
+		}
+		return msg
+	}
+	return nil
 }
 
 // rpcFind is the first message try accepts in a body: the body as one JSON message, or an SSE
