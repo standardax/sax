@@ -118,9 +118,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 			return out, err
 		}
 		defer release()
-		// Read again under the claim: what another -reclassify wrote while the estimate waited
-		// (its classifier usage) is kept.
-		if err := load(); err != nil {
+		if err := reloadCounted(load, &runs, &todo); err != nil {
 			return out, err
 		}
 	}
@@ -346,4 +344,25 @@ func reclassifyNotes(done, n int, spent float64, unpriced, stopped string) []str
 		notes = append(notes, "stopped: "+stopped)
 	}
 	return notes
+}
+
+// reloadCounted reads the runs again (load) under the folder's claim, so what another -reclassify
+// wrote while the estimate waited (its classifier usage) is kept, and keeps to classify only the
+// runs the estimate counted: runs a pick added meanwhile weren't allowed for.
+func reloadCounted(load func() error, runs *[]pickRun, todo *[]int) error {
+	counted := map[string]bool{}
+	for _, i := range *todo {
+		counted[(*runs)[i].Dir] = true
+	}
+	if err := load(); err != nil {
+		return err
+	}
+	kept := (*todo)[:0]
+	for _, i := range *todo {
+		if counted[(*runs)[i].Dir] {
+			kept = append(kept, i)
+		}
+	}
+	*todo = kept
+	return nil
 }

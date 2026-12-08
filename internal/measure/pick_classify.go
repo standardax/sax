@@ -308,7 +308,7 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 		if i >= 0 && notProduct[strings.ToLower(picked)] != "" && resolveExact(picked, cands) < 0 {
 			i = -1 // the classifier typed it a benchmark, publication or the like: never a pick
 		}
-		followupOnlyPick := i >= 0 && !inAnswer[i] && inFollowup[i] || i < 0 && onlyInFollowup(pr, picked)
+		followupOnlyPick := notProduct[strings.ToLower(picked)] == "" && (i >= 0 && !inAnswer[i] && inFollowup[i] || i < 0 && onlyInFollowup(pr, picked))
 		switch {
 		case followupOnlyPick:
 			// The pick is the first answer's: a product only the follow-up names (asked to

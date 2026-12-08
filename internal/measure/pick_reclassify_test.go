@@ -271,8 +271,12 @@ func TestReclassifySkipsSnapshots(t *testing.T) {
 		filepath.Join(run, "snap", "work", "bad", "classification.json"):                                          []byte("{not json"),
 	}
 	for p, b := range nested {
-		os.MkdirAll(filepath.Dir(p), 0o755)
-		os.WriteFile(p, b, 0o600)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	calls := 0
 	cfg.Classify = func(system, user string) (string, llm.Usage, error) { calls++; return stubPickClassifier(system, user) }
