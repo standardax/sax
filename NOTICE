@@ -58,7 +58,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 -------------------------------------------------------------------------------
-AgentReady: internal/checkcatalog/catalog.go, docs/check/standards.md and docs/check/checks.md
+AgentReady: internal/checkcatalog/catalog.go, docs/check/standards.md, docs/check/checks.md and
+sax-check's report footer
 
 The requirement IDs (AR-FIND-01, AR-READ-01 and the rest) that sax-check's checks map to, and the
 short summaries of those requirements in docs/check/standards.md, are from the AgentReady standard,

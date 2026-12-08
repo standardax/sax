@@ -26,8 +26,8 @@ func cataloged(t *testing.T, rs []Result) {
 	}
 }
 
-// Between them, a clean site and one behind OAuth sign-in reach every probe check the catalog
-// lists (probeSite checks each result against the catalog).
+// Between them, a clean site, one behind OAuth sign-in and one with every standard selected reach
+// every probe check the catalog lists (probeSite checks each result against the catalog).
 func TestProbeReachesEveryCatalogedCheck(t *testing.T) {
 	seen := map[string]bool{}
 	for _, s := range []*site{{robots: "User-agent: *\nAllow: /\n", mcp: "ok"}, {mcp: "oauth"}} {
@@ -35,6 +35,12 @@ func TestProbeReachesEveryCatalogedCheck(t *testing.T) {
 		for id := range rs {
 			seen[id] = true
 		}
+	}
+	// The published-standards checks run only when selected, as sax-check selects every
+	// standard by default.
+	rs, _ := probeStandards(t, &docSite{}, stdTarget())
+	for id := range rs {
+		seen[id] = true
 	}
 	for _, c := range checkcatalog.All {
 		if slices.Contains(c.Sources, checkcatalog.SourceProbe) && !seen[c.ID] {

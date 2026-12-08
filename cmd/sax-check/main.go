@@ -119,6 +119,7 @@ type options struct {
 	judgeKeyEnv, saxDir                         string
 	models                                      map[string]string // harness -> -model's
 	judgeProvider, judgeModel                   string
+	standards                                   standardsFlag
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -169,6 +170,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
 	fs.StringVar(&o.judgeProvider, "judge-provider", "", "the pick classifier's model provider: "+strings.Join(cli.TextProviders(), ", ")+" (default: sax.lock's, else anthropic)")
 	fs.StringVar(&o.judgeModel, "judge-model", "", "the pick classifier's model (default: sax.lock's judge model, else "+llm.DefaultJudgeModel+")")
+	fs.Var(&o.standards, "standards", "the outside standards whose published documents the probe also reads, comma-separated ("+knownStandards()+"), all or none (default: vendor.json's standards, else all; docs/check/standards.md)")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
@@ -271,7 +273,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "sax-check: reading %s's public surfaces (1 request a second per host)…\n", c.Product)
 		// One client for the vendor and its peers: one request cap (300) over the whole probe.
 		pc := probe.New(probeOptions)
-		prep = probe.Run(ctx, pc, c.target())
+		prep = probe.Run(ctx, pc, c.target(selectedStandards(o.standards, c)))
 		if err := writeJSON(filepath.Join(o.runDir, "probe.json"), prep); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -429,9 +431,10 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 	return &prep, nil
 }
 
-// target is what the static probe reads.
-func (c *Config) target() probe.Target {
-	t := probe.Target{Main: c.Home, Docs: c.Docs, Domains: c.Domains, Pages: c.Pages, Pricing: c.Pricing, OpenAPI: c.OpenAPI, MCP: c.MCP}
+// target is what the static probe reads, with the standards selected.
+func (c *Config) target(standards []string) probe.Target {
+	t := probe.Target{Main: c.Home, Docs: c.Docs, Domains: c.Domains, Pages: c.Pages, Pricing: c.Pricing, OpenAPI: c.OpenAPI, MCP: c.MCP,
+		Standards: standards}
 	if c.API != nil {
 		t.API, t.APIProbe = c.API.Base, c.API.Probe
 	}

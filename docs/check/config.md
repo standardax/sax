@@ -19,6 +19,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 | `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`. A single string, `"bearer"`, is refused) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
 | `mcp` | | your hosted MCP server's URL |
+| `standards` | | the outside standards whose published documents the probe also reads: `["agentready", "ietf"]`, `[]` for none; absent, all of them. `-standards` overrides it ([standards](standards.md#selecting-standards)) |
 
 ## The key
 

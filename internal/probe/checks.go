@@ -33,6 +33,9 @@ type Target struct {
 	// FindChooseOnly runs only the Find and Choose stages' checks (a peer's: no Connect checks,
 	// which would spend the shared request cap on results nobody reads).
 	FindChooseOnly bool
+	// Standards are the outside standards whose published-standards checks run (checkcatalog's
+	// names, "agentready", "ietf"): none when empty, and never with FindChooseOnly.
+	Standards []string
 }
 
 // Phrase is a deprecated name or path, and why.
@@ -59,7 +62,18 @@ type Result struct {
 	Summary  string   `json:"summary"`
 	Details  []string `json:"details,omitempty"`
 	Evidence []int    `json:"evidence,omitempty"` // Exchange.N of the requests it rests on
+	// Observed is what a published-standards check found: ObservedFound, ObservedNotFound or
+	// ObservedInvalid; empty for other checks, and when it couldn't look (NotChecked).
+	Observed string `json:"observed,omitempty"`
 }
+
+// What a published-standards check observed (Result.Observed): set from what was read and parsed,
+// never from a summary's text.
+const (
+	ObservedFound    = "found"     // the document or markup is there and parses
+	ObservedNotFound = "not_found" // it isn't there (a 404, an HTML page where a document should be)
+	ObservedInvalid  = "invalid"   // it's there and claims the format, but doesn't parse
+)
 
 // Report is everything one probe found.
 type Report struct {
@@ -135,6 +149,10 @@ type run struct {
 	mcpPosts int
 	// oauthRead is whether OAuth discovery ran (once a run).
 	oauthRead bool
+	// docReads counts the published-standards checks' document reads (StandardsMaxReads);
+	// cards are the MCP server cards an AI Catalog lists, for mcp-server-card.
+	docReads int
+	cards    []string
 }
 
 // Run reads t's surfaces and runs every check. Its report's evidence is the requests this run
@@ -159,6 +177,7 @@ func Run(ctx context.Context, c *Client, t Target) *Report {
 		r.mcpConnect()
 	}
 	r.stalePages()
+	r.standards() // last: the core checks never lose their share of the request cap to it
 	r.rep.Exchanges = c.Exchanges()[first:]
 	return r.rep
 }
@@ -184,7 +203,8 @@ func (r *run) get(check, raw string) *Response {
 // discover reads the home page, the docs roots, llms.txt and a few docs pages.
 func (r *run) discover() {
 	if r.t.Main != "" {
-		home := r.get("discover", r.t.Main)
+		// Read up to PageMaxBody, like the docs roots: home-links and json-ld judge its markup.
+		home := r.c.Do(r.ctx, Request{URL: r.t.Main, Check: "discover", MaxBody: PageMaxBody})
 		r.home = home
 		r.main, _ = url.Parse(r.t.Main)
 		if home.OK() && home.Status == 200 {

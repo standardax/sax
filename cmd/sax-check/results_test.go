@@ -122,19 +122,32 @@ func pgPacks() map[string][]Pack {
 	return map[string][]Pack{"claude-code": {pgPack(0), pgPack(0)}, "codex": {pgPack(1), pgPack(0)}}
 }
 
+// own are the catalog's checks every report lists: all but the published-standards checks,
+// which a report lists only when the probe ran them.
+func own() []checkcatalog.Check {
+	var out []checkcatalog.Check
+	for _, c := range checkcatalog.All {
+		if c.Kind != checkcatalog.Standard {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // Every catalog check has one result, in the catalog's order, whatever ran: the summary's buckets
-// add up to the catalog.
+// add up to the catalog (the published-standards checks, which the probe didn't run here, aside).
 func TestEveryCheckHasOneResult(t *testing.T) {
+	all := own()
 	static := newBuilder(crawlkit(t), "static")
 	static.addProbe(pgProbe(), "probe.json")
 	static.skip("-static-only")
 	for name, rep := range map[string]*Report{"keyless": pgReport(t, pgPacks()), "static": static.finish(), "empty": newBuilder(crawlkit(t), modeKeyless).finish()} {
-		if len(rep.Checks) != len(checkcatalog.All) {
-			t.Fatalf("%s: %d results for %d checks", name, len(rep.Checks), len(checkcatalog.All))
+		if len(rep.Checks) != len(all) {
+			t.Fatalf("%s: %d results for %d checks", name, len(rep.Checks), len(all))
 		}
 		n := map[string]int{}
 		for i, c := range rep.Checks {
-			cat := checkcatalog.All[i]
+			cat := all[i]
 			if c.Check != cat.ID || c.Name != cat.Name || c.Stage != cat.Stage || c.Source != strings.Join(cat.Sources, "+") {
 				t.Errorf("%s: result %d is %+v, the catalog's %+v", name, i, c, cat)
 			}
@@ -150,11 +163,11 @@ func TestEveryCheckHasOneResult(t *testing.T) {
 		for _, rw := range resultWords {
 			total += n[rw.result]
 		}
-		if total != len(checkcatalog.All) {
-			t.Errorf("%s: the summary's buckets add to %d, not %d", name, total, len(checkcatalog.All))
+		if total != len(all) {
+			t.Errorf("%s: the summary's buckets add to %d, not %d", name, total, len(all))
 		}
 		line := summaryLine(rep.Checks)
-		if !strings.HasPrefix(line, fmt.Sprintf("%d checks: ", len(checkcatalog.All))) {
+		if !strings.HasPrefix(line, fmt.Sprintf("%d checks: ", len(all))) {
 			t.Errorf("%s: %s", name, line)
 		}
 	}

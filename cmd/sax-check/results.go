@@ -53,6 +53,11 @@ type CheckResult struct {
 	Cause string `json:"likely_cause,omitempty"`
 	// Findings are the check's rows: indexes into the stages' findings, read in order.
 	Findings []int `json:"findings,omitempty"`
+	// Standard marks a published-standards check (docs/check/standards.md): info or not tested,
+	// never counted in the summary, shown folded. Observed is what it found: found, not_found
+	// or invalid (the probe's own state, never read from text); empty when not tested.
+	Standard bool   `json:"standard,omitempty"`
+	Observed string `json:"observed,omitempty"`
 }
 
 // PassCount is one harness's (and mode's) count for a check's result: Passed of Of runs passed
@@ -97,6 +102,13 @@ func (b *builder) checkResults() []CheckResult {
 	}
 	out := make([]CheckResult, 0, len(checkcatalog.All))
 	for _, c := range checkcatalog.All {
+		if c.Kind == checkcatalog.Standard {
+			// Only the ones the probe ran: not selected, they aren't in the report at all.
+			if r, ok := b.standardResult(c, byCheck[c.ID]); ok {
+				out = append(out, r)
+			}
+			continue
+		}
 		var fs []Finding
 		for _, i := range byCheck[c.ID] {
 			fs = append(fs, flat[i])
@@ -327,6 +339,27 @@ func mcpToolCheck(id string) bool {
 		return true
 	}
 	return false
+}
+
+// standardResult is a published-standards check's result, when the probe ran it: info with what
+// it observed, or not tested with why.
+func (b *builder) standardResult(c checkcatalog.Check, findings []int) (CheckResult, bool) {
+	pr, ok := b.probeOf(c.ID)
+	if !ok {
+		return CheckResult{}, false
+	}
+	r := CheckResult{Check: c.ID, Name: c.Name, Stage: c.Stage, Source: strings.Join(c.Sources, "+"), Findings: findings, Standard: true}
+	text := pr.Summary
+	if len(pr.Details) > 0 {
+		text += " (" + strings.Join(pr.Details, "; ") + ")"
+	}
+	switch {
+	case pr.Status == probe.Fact && pr.Observed != "":
+		r.Result, r.Observed, r.Detail = resInfo, pr.Observed, text
+	default:
+		r.Result, r.Reason = resNotTested, pr.Summary
+	}
+	return r, true
 }
 
 func (b *builder) probeResult(r *CheckResult, c checkcatalog.Check) {

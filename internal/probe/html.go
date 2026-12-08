@@ -37,22 +37,34 @@ func visibleText(page string) string {
 	return strings.TrimSpace(spaceRE.ReplaceAllString(s, " "))
 }
 
-// hiddenTags are the elements a reader without JavaScript doesn't see as text, each with its
-// opening tag and its own closing tag (RE2 has no backreferences, so one pattern per tag).
-var hiddenTags = func() []struct{ open, close *regexp.Regexp } {
-	var out []struct{ open, close *regexp.Regexp }
-	for _, t := range []string{"script", "style", "noscript", "svg", "template"} {
-		out = append(out, struct{ open, close *regexp.Regexp }{
-			regexp.MustCompile(`(?is)<` + t + `\b[^>]*>`), regexp.MustCompile(`(?is)</` + t + `\s*>`)})
+// elementTags are each named element's opening tag and its own closing tag (RE2 has no
+// backreferences, so one pattern per tag).
+type elementTag struct{ open, close *regexp.Regexp }
+
+func elementTags(names ...string) []elementTag {
+	var out []elementTag
+	for _, t := range names {
+		out = append(out, elementTag{regexp.MustCompile(`(?is)<` + t + `\b[^>]*>`), regexp.MustCompile(`(?is)</` + t + `\s*>`)})
 	}
 	return out
-}()
+}
 
-// dropHidden replaces each hidden element (hiddenTags) with a space: from its opening tag to the
-// next closing tag of the same name. A self-closing tag (<svg .../>) has no content to drop, and
-// an element never closed runs to the end of the page.
-func dropHidden(page string) string {
-	for _, t := range hiddenTags {
+var (
+	// hiddenTags are the elements a reader without JavaScript doesn't see as text.
+	hiddenTags = elementTags("script", "style", "noscript", "svg", "template")
+	// codeTags are the elements whose content isn't the page's markup: a link inside one (an
+	// app's state as JSON, a template) is no link a reader follows.
+	codeTags = elementTags("script", "style", "template")
+)
+
+// dropHidden replaces each hidden element (hiddenTags) with a space.
+func dropHidden(page string) string { return dropElements(page, hiddenTags) }
+
+// dropElements replaces each of tags' elements with a space: from its opening tag to the next
+// closing tag of the same name. A self-closing tag (<svg .../>) has no content to drop, and an
+// element never closed runs to the end of the page.
+func dropElements(page string, tags []elementTag) string {
+	for _, t := range tags {
 		var b strings.Builder
 		rest := page
 		for {

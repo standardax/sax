@@ -982,6 +982,14 @@ envelope ([sax-check](check/README.md)):
   each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,
   `TestLLMSLinksCappedPerFile`, `TestLinkedHostRobotsObeyed`). An `http` link is read as `https`
   (`TestHTTPLinksReadAsHTTPS`).
+- Its published-standards checks ([checks](check/checks.md#published-standards)) read at most 10 documents in a run
+  (each with its origin's robots.txt and up to 4 redirects, inside the 300), with GET and the same envelope, after
+  every other check, and never for a peer (`TestStandardsRequestBudget`, `TestStandardsOffForPeers`). They obey
+  robots.txt (`TestStandardsObeyRobots`). A URL found inside a document or a page (a robots.txt `Sitemap:` line, an
+  AI Catalog's entry, an advertised link) is read only on the vendor's hosts, the API's or the MCP server's, and
+  listed otherwise; a redirect from one follows the envelope's rules like any other (`TestStandardsFound`). A body cut
+  at the read cap is never reported invalid (`TestStandardsTruncated`), and a gzip body's decompressed size is capped
+  at 4 MiB.
 - It sends at most one request a second to any host, and at most 300 in all, the peers' included
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and

@@ -49,6 +49,10 @@ type Config struct {
 
 	Pick  *Pick      `json:"pick,omitempty"`
 	Peers []PeerConf `json:"peers,omitempty"`
+
+	// Standards are the outside standards whose published-standards checks run ("agentready",
+	// "ietf"): absent for all of them, [] for none; -standards overrides it.
+	Standards *[]string `json:"standards,omitempty"`
 }
 
 // API is the vendor's HTTP API.
@@ -406,6 +410,11 @@ func (c *Config) Validate() error {
 		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 			bad("%s: %q must be an https URL (without a user or password)", field, raw)
+		}
+	}
+	if c.Standards != nil {
+		if err := checkStandards(*c.Standards); err != nil {
+			bad("standards: %v", err)
 		}
 	}
 	checkURL("home", c.Home, true)

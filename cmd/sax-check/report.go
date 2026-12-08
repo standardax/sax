@@ -442,8 +442,8 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 	var on []string
 	for _, e := range rep.Exchanges {
 		u, err := url.Parse(e.URL)
-		if err != nil || !probe.RobotsBlocked(e) || !hosts[strings.ToLower(u.Hostname())] {
-			continue
+		if err != nil || !probe.RobotsBlocked(e) || !hosts[strings.ToLower(u.Hostname())] || isStandard(e.Check) {
+			continue // a published-standards document isn't the API's path
 		}
 		if e.URL != b.c.API.Probe && !strings.HasPrefix(cmp.Or(u.EscapedPath(), "/")+"/", basePath) {
 			continue // a page on a host the API shares, not the API
@@ -459,7 +459,7 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 	}
 	var ids []string
 	for _, r := range rep.Results {
-		if r.Status != probe.NotChecked && r.Status != probe.NotSettled {
+		if r.Status != probe.NotChecked && r.Status != probe.NotSettled || isStandard(r.ID) {
 			continue
 		}
 		hit := senders[r.ID]

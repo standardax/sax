@@ -98,7 +98,7 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 	for _, st := range checkcatalog.Stages {
 		fmt.Fprintf(w, "\n%s\n", st)
 		for _, c := range r.Checks {
-			if c.Stage != st {
+			if c.Stage != st || c.Standard {
 				continue
 			}
 			inline := t.row(w, c)
@@ -117,6 +117,7 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 			}
 		}
 	}
+	attribute := writeStandards(w, r, flat, g, verbose)
 	if len(r.Peers) > 0 {
 		fmt.Fprintln(w, "\nPeers (static probe, facts for comparison only)")
 		for _, p := range r.Peers {
@@ -135,6 +136,9 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 		more = "-json for every field"
 	}
 	textfmt.Footer(w, "Cost", costLine(r.Spend, g), "More", more+" "+g.Sep+" run dir: "+oneLine(r.RunDir))
+	if attribute {
+		textfmt.Say(w, agentReadyCredit)
+	}
 	text := w.Bytes()
 	if plain {
 		// The probe's texts name a redirect's end with an arrow: ASCII too.
@@ -212,11 +216,16 @@ func sampleLine(r *Report) string {
 	return out
 }
 
-// summaryLine counts every check once, by its result.
-func summaryLine(cs []CheckResult) string {
+// summaryLine counts every check once, by its result: sax's own checks, the published-standards
+// checks counted in their own fold.
+func summaryLine(all []CheckResult) string {
 	n := map[string]int{}
-	for _, c := range cs {
-		n[c.Result]++
+	var cs []CheckResult
+	for _, c := range all {
+		if !c.Standard {
+			cs = append(cs, c)
+			n[c.Result]++
+		}
 	}
 	var parts []string
 	for _, rw := range resultWords {
@@ -257,7 +266,9 @@ func newTable(r *Report, g textfmt.Glyphs) *table {
 	}
 	t.byMode = len(modes) > 1
 	for _, c := range checkcatalog.All {
-		t.nameW = max(t.nameW, textfmt.Width(c.Name))
+		if c.Kind != checkcatalog.Standard { // folded, outside the table
+			t.nameW = max(t.nameW, textfmt.Width(c.Name))
+		}
 	}
 	t.layout(r, false)
 	if t.total() > textfmt.LineWidth {

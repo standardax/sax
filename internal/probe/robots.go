@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +16,8 @@ type robotsFile struct {
 	groups []robotsGroup
 	all    bool // allow everything (a 4xx, or something that isn't a robots file)
 	none   bool // disallow everything (a 5xx, a 429 or no answer)
+	// sitemaps are its Sitemap: lines' URLs, in order, each once.
+	sitemaps []string
 }
 
 type robotsGroup struct {
@@ -50,6 +53,7 @@ func (c *Client) robots(ctx context.Context, u *url.URL) *robotsFile {
 		rf.all = true // a page, not a robots file
 	default:
 		rf.groups = parseRobots(string(resp.Body))
+		rf.sitemaps = robotsSitemaps(string(resp.Body))
 	}
 	c.mu.Lock()
 	c.rob[key] = rf
@@ -133,6 +137,22 @@ func parseRobots(s string) []robotsGroup {
 		}
 	}
 	return gs
+}
+
+// robotsSitemaps are a robots.txt's Sitemap: lines' values (outside the groups: any line,
+// anywhere), in order, each once.
+func robotsSitemaps(s string) []string {
+	var out []string
+	for _, line := range strings.Split(strings.TrimPrefix(s, "\ufeff"), "\n") {
+		if i := strings.IndexByte(line, '#'); i >= 0 {
+			line = line[:i]
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if v = strings.TrimSpace(v); ok && strings.EqualFold(strings.TrimSpace(k), "sitemap") && v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // Allows reports whether token may read path (with its query): the groups naming token (or "*"

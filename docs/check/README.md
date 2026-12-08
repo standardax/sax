@@ -72,6 +72,7 @@ Connect
     POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain; chars…
     likely cause: API accepts default HTTP clients
 ...
+
 Cost: $0.19 total · $0.19 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -v for evidence · run dir: sax-check-crawlkit-20261207-101500
 ```
@@ -81,6 +82,7 @@ source (`Src`; `both` is the probe and agents) and its result: per harness as `k
 the runs that showed a fact, or one result for the row with its reason. The line under a row is its worst finding,
 or a pass's caveats. Results, and what decides each, are in [checks](checks.md#results). `-v` adds each check's ID,
 every finding with its evidence, and env-precheck's items; `-json` has everything.
+[Published standards](checks.md#published-standards) fold into one line.
 
 Findings' statuses (in `stages` and `-v`) are in [checks](checks.md#statuses).
 
@@ -118,6 +120,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-keyed`, `-allow-live` | the real key from `credential.secret` instead (keyless is the default); `-allow-live` for a key marked `live` |
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
 | `-with-peers`, `-allow-barred-peers` | probe the peers too |
+| `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex`), runs per task and agent (3), runs at once |
 | `-model`, `-judge-provider`, `-judge-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |

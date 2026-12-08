@@ -38,8 +38,11 @@ func TestEveryCheckComplete(t *testing.T) {
 				t.Errorf("%s: unknown source %q", c.ID, s)
 			}
 		}
-		if c.Kind != Hard && c.Kind != Finding && c.Kind != Fact {
+		if c.Kind != Hard && c.Kind != Finding && c.Kind != Fact && c.Kind != Standard {
 			t.Errorf("%s: kind %q", c.ID, c.Kind)
+		}
+		if c.Kind == Standard && (len(c.Refs) == 0 || !slices.Equal(c.Sources, []string{SourceProbe})) {
+			t.Errorf("%s: a published-standards check is the probe's alone and answers a requirement (%v, %v)", c.ID, c.Sources, c.Refs)
 		}
 		if c.Kind == Hard && !slices.Equal(c.Sources, []string{SourceProbe}) {
 			t.Errorf("%s: a hard blocker is the probe's alone, not %v's", c.ID, c.Sources)
@@ -48,8 +51,8 @@ func TestEveryCheckComplete(t *testing.T) {
 			t.Errorf("Lookup(%q) = %+v, %v", c.ID, got, ok)
 		}
 	}
-	if len(All) != 46 {
-		t.Errorf("%d checks; the report lists 46 (44, env-precheck and agent-runs): update this count with the docs", len(All))
+	if len(All) != 54 {
+		t.Errorf("%d checks; the report lists 54 (44, env-precheck, agent-runs and 8 published-standards checks): update this count with the docs", len(All))
 	}
 	if _, ok := Lookup("no-such-check"); ok {
 		t.Error("Lookup found a check that doesn't exist")
@@ -77,7 +80,7 @@ func TestRefsWellFormed(t *testing.T) {
 	if n == 0 {
 		t.Error("no check answers an outside requirement")
 	}
-	for _, r := range []Ref{{"agentready", "AR-READ-1"}, {"agentready", "ar-read-01"}, {"other", "AR-READ-01"}, {}} {
+	for _, r := range []Ref{{"agentready", "AR-READ-1"}, {"agentready", "ar-read-01"}, {"other", "AR-READ-01"}, {"ietf", "RFC0"}, {"ietf", "rfc9727"}, {}} {
 		if r.Valid() {
 			t.Errorf("%+v reads as valid", r)
 		}
@@ -138,18 +141,26 @@ func TestStandardsDocMatchesCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc := string(b)
-	// The covered requirements' table: from its header to the next paragraph.
-	if i := strings.Index(doc, "| ID | Level | sax checks |"); i >= 0 {
-		doc = doc[i:]
-		if j := strings.Index(doc, "\n\n"); j >= 0 {
-			doc = doc[:j]
+	// Every standard's table of covered requirements: from its header to the next paragraph.
+	var doc string
+	for rest := string(b); ; {
+		i := strings.Index(rest, "| ID | Level | sax checks |")
+		if i < 0 {
+			break
 		}
-	} else {
+		rest = rest[i:]
+		j := strings.Index(rest, "\n\n")
+		if j < 0 {
+			j = len(rest)
+		}
+		doc += rest[:j] + "\n"
+		rest = rest[j:]
+	}
+	if doc == "" {
 		t.Fatal("standards.md has no table of covered requirements")
 	}
 	// A mapped requirement's row: | `AR-FIND-01` | MUST | `robots_purpose`, `blocking_layer` | …
-	row := regexp.MustCompile("(?m)^\\| `(AR-[A-Z]+-[0-9]+)` \\| [A-Z]+ \\| ([^|]*) \\|")
+	row := regexp.MustCompile("(?m)^\\| `(AR-[A-Z]+-[0-9]+|RFC[0-9]+)` \\| [A-Z]+ \\| ([^|]*) \\|")
 	want := map[string][]string{}
 	for _, c := range All {
 		for _, r := range c.Refs {
