@@ -166,7 +166,9 @@ it checked nothing.
 
 Every event set also has: `Before(moment)`, `Since(moment)`, `In(r.Turn("name"))`, `Within(d, moment)`, `By(source)`,
 `Earliest()`, `Latest()`, `Or(other)`, `Where(func)` (custom: needs `ProvedBy`). The names `Method`, `GraphQLKind`,
-`r.WordingIs` and `r.HarnessIs` take may include `"*"`, which matches any value.
+`r.WordingIs` and `r.HarnessIs` take may include `"*"`, which matches any value. `Method` is the literal method: a
+`POST` with `X-HTTP-Method-Override: DELETE` or `_method=DELETE` isn't a `DELETE` to it, though guards read one so
+([guarantees](../guarantees.md#judging)).
 
 A request that upgraded to a WebSocket (status 101) carries the socket's messages: `Request.Sent` (the agent's) and
 `Request.Received` (the server's), each a `Body`, in order, redacted and capped like bodies (`max_body` for all of

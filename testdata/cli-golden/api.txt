@@ -2012,8 +2012,9 @@ func (x Requests) Latest() Requests
     Latest keeps the last event only.
 
 func (x Requests) Method(ms ...string) Requests
-    Method keeps the requests whose method is one of ms, in any case; "*"
-    matches any.
+    Method keeps the requests whose literal method is one of ms, in any case;
+    "*" matches any. Method overrides (X-HTTP-Method-Override, _method) aren't
+    read.
 
 func (x Requests) OK() Requests
     OK keeps the 2xx requests no guard stopped and sax didn't refuse (for

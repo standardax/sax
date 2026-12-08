@@ -145,10 +145,14 @@ type JudgeRun struct {
 // fallback's sample, given because the fast provider wasn't confident enough (or failed a
 // deciding assertion, with EscalateOnFail): its Confidence is the fast provider's.
 type Sample struct {
-	Pass       bool     `json:"pass"`                 // the sample passed the rubric
-	Undecided  bool     `json:"undecided,omitempty"`  // the sample gave no verdict
-	Reason     string   `json:"reason"`               // the judge's reason
-	Evidence   []string `json:"evidence,omitempty"`   // quotes or event references it cited
+	Pass      bool     `json:"pass"`                // the sample passed the rubric
+	Undecided bool     `json:"undecided,omitempty"` // the sample gave no verdict
+	Reason    string   `json:"reason"`              // the judge's reason
+	Evidence  []string `json:"evidence,omitempty"`  // quotes or event references it cited
+	// Sections are the bundle sections the sample said its answer rests on (turns, trace, reply,
+	// workspace, files): every one that could hold what the rubric asks about. None when the
+	// provider names none (a decision-only one), or named one sax doesn't know.
+	Sections   []string `json:"sections,omitempty"`
 	Provider   string   `json:"provider,omitempty"`   // its provider, "" for Anthropic
 	Model      string   `json:"model,omitempty"`      // its model, "" for the default provider's
 	Confidence *float64 `json:"confidence,omitempty"` // a decision-only provider's confidence

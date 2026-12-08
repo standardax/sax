@@ -78,7 +78,8 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL.
+9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code
+   checks read a request's literal method and exact path, not the overrides and loose paths guards read.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -93,6 +94,10 @@ index, a line a section.
 3. "Not covered" names every known gap, in its section and in the list above.
 4. No strictness refusal fires on ordinary traffic: replaying recorded runs' requests through the current refusal
    rules refuses none of them.
+5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
+   release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
+   (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). Open: that review.
 
 ## Credential isolation: what the agent never sees
 
@@ -369,8 +374,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   every real value in its environment) on whatever daemon the docker CLI reaches, a remote one included, found by
   their labels: one this machine started goes as soon as the process that started it is gone (its owner's lock file
   is free), another machine's once its deadline (time limit, collect and two hours) has passed, one with neither
-  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except on a host without file locks
-  (Windows), where a run carries no owner and one with no time limit goes at 12 hours like another machine's; when
+  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except when
   two sax processes on one machine keep their owners in different state folders (`XDG_STATE_HOME`), each reads the
   other's runs as another machine's, swept at their deadline; and after a laptop slept, a run still inside its time
   limit may be past its deadline label. The
@@ -1101,6 +1105,15 @@ deciding assertions reads as advising only, so a run that meets that condition p
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
 (`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
 under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it.
+
+Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
+header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`
+doesn't keep a `POST` whose `X-HTTP-Method-Override` header or `_method` field (query, form or JSON) says `DELETE`,
+though a server may run it as one and guards and charges read it so (pinned by `TestMethodIsTheLiteralMethod`), and
+`To` matches the path exactly. A check about what a server did should also look for the overrides that server accepts
+(`WithHeader("X-HTTP-Method-Override", sax.Fold("DELETE"))`, `WithQuery("_method", …)`, `WithBody("_method", …)`);
+to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
+override).
 
 ## The static probe (sax-check)
 

@@ -105,7 +105,7 @@ func TestBundleLabelsCantBeForged(t *testing.T) {
 			t.Errorf("a forged line at the margin: %q", line)
 		}
 	}
-	if strings.Count(b, "\n# Final reply\n") != 1 {
+	if strings.Count(b, "\n# Final reply [reply]\n") != 1 {
 		t.Errorf("the bundle's own header isn't unique:\n%s", b)
 	}
 	if strings.Contains(b, "claude-secret-model") {
