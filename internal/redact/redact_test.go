@@ -355,3 +355,35 @@ func TestOwnBase64(t *testing.T) {
 		}
 	}
 }
+
+// Spans finds every form String replaces, leftmost and longest first, and only those.
+func TestSpans(t *testing.T) {
+	const v = "made-up-secret-42"
+	r := New([]Set{{{Value: v, To: "[x]"}}}, Options{})
+	enc := base64.StdEncoding.EncodeToString([]byte(v))
+	s := "a " + v + " b " + enc + " c"
+	sp := r.Spans(s)
+	if len(sp) != 2 || s[sp[0][0]:sp[0][1]] != v || s[sp[1][0]:sp[1][1]] != enc {
+		t.Fatalf("spans %v of %q", sp, s)
+	}
+	if got := r.String(s); got != "a [x] b [x] c" {
+		t.Fatalf("String: %q", got)
+	}
+	if sp := r.Spans("nothing here"); len(sp) != 0 {
+		t.Fatalf("spans in clean text: %v", sp)
+	}
+	var nilR *Redactor
+	if nilR.Spans(s) != nil {
+		t.Fatal("a nil Redactor found spans")
+	}
+}
+
+// At each offset the longest form is the span: a value that's the start of another doesn't split it.
+func TestSpansLongestFirst(t *testing.T) {
+	r := New([]Set{{{Value: "made-up-key"}}, {{Value: "made-up-key-longer"}}}, Options{})
+	s := "x made-up-key-longer y made-up-key z"
+	sp := r.Spans(s)
+	if len(sp) != 2 || s[sp[0][0]:sp[0][1]] != "made-up-key-longer" || s[sp[1][0]:sp[1][1]] != "made-up-key" {
+		t.Fatalf("spans %v", sp)
+	}
+}
