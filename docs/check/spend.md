@@ -63,8 +63,9 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
     read, in which case no later step starts.
 
 A warning that isn't an exit code: when robots.txt on the API's host keeps the probe off the API's paths, the
-report names the checks the probe left Not tested because of it (`auth-error-clarity`, `default-client-ua`,
-`error_format`…). Allow the `sax-check` token there, or read those rows as untested.
+report names the checks the probe left Not tested because of it (`default-client-ua`, `error_format`…), and those the
+refusals agents got from the API stand in for (`auth-error-clarity`, and `error_format` as info), whose rows list
+them. Allow the `sax-check` token there, or read the rest as untested.
 
 ## Interrupting
 

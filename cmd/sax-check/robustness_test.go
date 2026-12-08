@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/textfmt"
@@ -210,6 +211,7 @@ func TestRobotsOnTheAPIWarns(t *testing.T) {
 	rep := probe.Run(context.Background(), pc, probe.Target{Main: srv.URL + "/", API: c.API.Base, APIProbe: c.API.Probe})
 	b := newBuilder(c, "static")
 	b.addProbe(rep, "probe.json")
+	fin := b.finish()
 	w := strings.Join(b.rep.Warnings, "\n")
 	for _, id := range []string{checkcatalog.AuthErrorClarity, checkcatalog.DefaultClientUA, checkcatalog.ErrorFormat} {
 		if !strings.Contains(w, id) {
@@ -220,15 +222,42 @@ func TestRobotsOnTheAPIWarns(t *testing.T) {
 		t.Errorf("warnings %q, failed %v", w, b.failed)
 	}
 	var txt bytes.Buffer
-	writeReport(&txt, b.finish(), true, false)
+	writeReport(&txt, fin, true, false)
 	if !strings.Contains(txt.String(), "warning: robots.txt on ") {
 		t.Errorf("text report:\n%s", txt.String())
+	}
+	// Agents' own refusals stand in: error_format is info and auth-error-clarity names them, the
+	// warning says so, and a report written again keeps one warning.
+	b = newBuilder(c, modeKeyless)
+	b.addProbe(rep, "probe.json")
+	b.rep.Warnings = append(b.rep.Warnings, "robots.txt on x keeps the probe (sax-check) off the API's paths, so the probe left these checks Not tested: error_format")
+	ans := Pack{Mode: modeKeyless, AuthAnswers: []checks.AuthAnswer{{Endpoint: "POST /v1/scrape", Status: 401, ContentType: "application/json; charset=utf-8", Body: `{"error":"missing API key: send Authorization: Bearer <key>"}`}}}
+	for _, r := range []taskRun{run3("a", "codex", "t", ans), run3("b", "codex", "t", ans), run3("c", "codex", "t", Pack{Mode: modeKeyless})} {
+		b.runs = append(b.runs, r)
+		b.nByH[r.harness]++
+	}
+	b.addRuns(nil, false)
+	fin = b.finish()
+	want := "agents got POST /v1/scrape 401 (application/json) in 2/3 runs (robots.txt kept the probe off)"
+	if r := checkOf(t, fin, checkcatalog.ErrorFormat); r.Result != resInfo || r.Detail != want {
+		t.Errorf("error_format: %+v", r)
+	}
+	if r := checkOf(t, fin, checkcatalog.AuthErrorClarity); r.Result != resPass || r.Detail != want {
+		t.Errorf("auth-error-clarity: %+v", r)
+	}
+	if r := checkOf(t, fin, checkcatalog.DefaultClientUA); r.Result != resNotTested {
+		t.Errorf("default-client-ua: %+v", r)
+	}
+	if w := strings.Join(fin.Warnings, "\n"); strings.Count(w, "robots.txt on ") != 1 ||
+		!strings.Contains(w, "Not tested: default-client-ua; agents' own answers stand in for auth-error-clarity, error_format") {
+		t.Errorf("warnings %q", fin.Warnings)
 	}
 	// The API under /api/v1 on the site's host: a Disallow of /v1/ blocks no API path.
 	c.API = &API{Base: srv.URL + "/api/v1"}
 	b = newBuilder(c, "static")
 	b.addProbe(&probe.Report{Exchanges: []probe.Exchange{{N: 1, Check: "pricing_text", URL: srv.URL + "/v1/pricing", Refused: "robots.txt on x disallows /v1/pricing for sax-check"}},
 		Results: []probe.Result{{ID: "pricing_text", Status: probe.NotChecked, Evidence: []int{1}}}}, "probe.json")
+	b.finish()
 	if len(b.rep.Warnings) != 0 {
 		t.Errorf("a page outside the API's path: %q", b.rep.Warnings)
 	}

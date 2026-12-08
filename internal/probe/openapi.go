@@ -200,6 +200,62 @@ func (s *Spec) Has(method, path string) bool {
 	return false
 }
 
+// Near is the spec's path for method that path would match with one leading segment more or
+// less (the request's "/v1/user/info" for the spec's "/user/info", or "/info" for "/v1/info"),
+// under the spec's server base paths as Has reads them; "" when there's none. The part that
+// matches must hold a literal segment, so "/v1/{id}" is never near any one-segment path; a
+// match on literal segments alone wins over one through {params}.
+func (s *Spec) Near(method, path string) string {
+	method = strings.ToUpper(method)
+	path = strings.TrimSuffix(path, "/")
+	bases := []string{""}
+	for _, sv := range s.Servers {
+		if p := serverPath(sv); p != "" && p != "/" {
+			bases = append(bases, strings.TrimSuffix(p, "/"))
+		}
+	}
+	best, bestLiteral := "", false
+	for _, op := range s.Ops {
+		if op.Method != method {
+			continue
+		}
+		for _, b := range bases {
+			spec := b + strings.TrimSuffix(op.Path, "/")
+			for _, pair := range [][2]string{{spec, dropSegment(path)}, {dropSegment(spec), path}} {
+				if pair[0] == "" || pair[1] == "" || !hasLiteral(pair[0]) || !pathMatches(pair[0], pair[1]) {
+					continue
+				}
+				literal := !strings.Contains(pair[0], "{")
+				if best == "" || literal && !bestLiteral {
+					best, bestLiteral = op.Path, literal
+				}
+			}
+		}
+	}
+	return best
+}
+
+// dropSegment is path without its first segment ("/v1/x" gives "/x"); "" when nothing would be
+// left.
+func dropSegment(path string) string {
+	rest := strings.TrimPrefix(path, "/")
+	i := strings.IndexByte(rest, '/')
+	if i < 0 || i == len(rest)-1 {
+		return ""
+	}
+	return rest[i:]
+}
+
+// hasLiteral reports whether a spec path holds a segment that isn't a {param}.
+func hasLiteral(path string) bool {
+	for _, seg := range strings.Split(path, "/") {
+		if seg != "" && !(strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}")) {
+			return true
+		}
+	}
+	return false
+}
+
 // serverPath is a server URL's path. A {variable} in the host ("https://{region}.api.x.com/v3")
 // isn't a URL url.Parse reads, so the path is cut after the authority by hand.
 func serverPath(sv string) string {

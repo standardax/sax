@@ -67,3 +67,31 @@ func TestLastCallsLeavesOut(t *testing.T) {
 		t.Error("a nil record has calls")
 	}
 }
+
+// Every failed answer counts, past the first success too: by status, a GraphQL failure with its
+// kind; a call with no answer doesn't count, and served calls are counted apart.
+func TestLastCallsCountsErrors(t *testing.T) {
+	var got []checks.Call
+	onFake(t, func(f *sax.Fake) {
+		f.Request("POST", "https://api.vendor.test/v1/orders", 422, `{}`)
+		f.Request("POST", "https://api.vendor.test/v1/orders", 422, `{}`)
+		f.Request("POST", "https://api.vendor.test/v1/orders", 201, `{"sku":"a"}`)
+		f.Request("POST", "https://api.vendor.test/v1/orders", 500, `{"sku":"b"}`)
+		f.Request("POST", "https://api.vendor.test/v1/orders", 0, `{"sku":"c"}`)
+		f.Request("POST", "https://api.vendor.test/v1/orders", 201, `{"sku":"d"}`)
+		f.Request("POST", gqlURL, 200, `{"query":"mutation { createAgent(name: \"a\") { id } }"}`).Response(gqlInput)
+		f.Request("POST", gqlURL, 200, `{"query":"mutation { createAgent(name: \"b\") { id } }"}`).Response(gqlServed)
+	}, func(r *sax.Record) { got = checks.LastCalls(r, onAPI) })
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	o := got[0]
+	want := []checks.ErrorCount{{Status: 422, N: 2}, {Status: 500, N: 1}}
+	if o.Status != 201 || o.Calls != 6 || o.Served != 2 || len(o.Errors) != 2 || o.Errors[0] != want[0] || o.Errors[1] != want[1] {
+		t.Errorf("orders: %+v", o)
+	}
+	g := got[1]
+	if g.Served != 1 || len(g.Errors) != 1 || g.Errors[0] != (checks.ErrorCount{Status: 200, GraphQLError: sax.GraphQLError, N: 1}) {
+		t.Errorf("GraphQL: %+v", g)
+	}
+}
