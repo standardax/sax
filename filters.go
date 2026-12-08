@@ -255,7 +255,8 @@ func quoteAll(xs []string) []string {
 	return out
 }
 
-// Method keeps the requests whose method is one of ms, in any case; "*" matches any.
+// Method keeps the requests whose literal method is one of ms, in any case; "*" matches any.
+// Method overrides (X-HTTP-Method-Override, _method) aren't read.
 func (x Requests) Method(ms ...string) Requests {
 	up := upperAll(ms)
 	return Requests{x.with(reqFilt(words(slotHead, joinOr(up, "or")).orInvalid(noneGiven(len(ms), "Method()", "methods")),
