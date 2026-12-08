@@ -90,8 +90,8 @@ func (t *turn) result(name string) harness.TurnResult {
 	return out
 }
 
-// Usage is token usage as Codex reports it. InputTokens includes CachedInputTokens, and
-// OutputTokens includes ReasoningOutputTokens (the Responses API's accounting).
+// Usage is token usage as Codex reports it. InputTokens includes CachedInputTokens and
+// CacheWriteInputTokens, and OutputTokens includes ReasoningOutputTokens (the Responses API's accounting).
 type Usage struct {
 	InputTokens           int64 `json:"input_tokens"`
 	CachedInputTokens     int64 `json:"cached_input_tokens"`
@@ -121,10 +121,10 @@ func (u Usage) minus(prev Usage) Usage {
 	}
 }
 
-// tokens is u in the price table's accounting (both count cached input in input and reasoning in
-// output).
+// tokens is u in the price table's accounting (both count cached input and cache writes in input,
+// and reasoning in output).
 func (u Usage) tokens() price.Tokens {
-	return price.Tokens{Input: u.InputTokens, Cached: u.CachedInputTokens, Output: u.OutputTokens}
+	return price.Tokens{Input: u.InputTokens, Cached: u.CachedInputTokens, CacheWrite: u.CacheWriteInputTokens, Output: u.OutputTokens}
 }
 
 // Events are the turn's actions, each in the order the agent started them.
