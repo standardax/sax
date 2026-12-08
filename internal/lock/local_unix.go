@@ -45,8 +45,11 @@ func tryLockFile(path string) (unlock func(), ok bool, err error) {
 		}
 		return nil, false, err
 	}
-	if f.Truncate(0) == nil {
-		_, _ = f.WriteAt([]byte(strconv.Itoa(os.Getpid())), 0)
+	// Best effort: the file is empty (its last holder emptied it), so a reader sees nothing or
+	// the whole ID.
+	id := []byte(strconv.Itoa(os.Getpid()))
+	if _, err := f.WriteAt(id, 0); err == nil {
+		_ = f.Truncate(int64(len(id)))
 	}
 	return func() {
 		_ = f.Truncate(0)

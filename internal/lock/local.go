@@ -96,7 +96,7 @@ func (l Local) Acquire(ctx context.Context, names []string) (func(), error) {
 	for _, n := range ns {
 		sum := sha256.Sum256([]byte(n))
 		path := filepath.Join(l.dir(), hex.EncodeToString(sum[:8])+".lock")
-		told := false
+		told, tries := false, 0
 		for {
 			unlock, ok, err := tryLockFile(path)
 			if err != nil {
@@ -107,9 +107,13 @@ func (l Local) Acquire(ctx context.Context, names []string) (func(), error) {
 				held = append(held, unlock)
 				break
 			}
-			if !told && l.Waiting != nil {
-				told = true
-				l.Waiting(n, holderPID(path))
+			// The holder writes its ID just after it takes the lock: an empty file is read again
+			// for up to a second before the wait is told without one.
+			if tries++; !told && l.Waiting != nil {
+				if pid := holderPID(path); pid != 0 || tries >= 5 {
+					told = true
+					l.Waiting(n, pid)
+				}
 			}
 			select {
 			case <-ctx.Done():
