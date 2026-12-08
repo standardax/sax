@@ -111,6 +111,14 @@ func runCommand(c command, s *suite.Suite, args []string) (code int) {
 			code = 1
 		}
 	}()
+	if c.name == "run" || c.name == "fix" || c.name == "pick" {
+		if errs := s.LimitErrors(); len(errs) > 0 {
+			for _, e := range errs {
+				fmt.Fprintln(os.Stderr, "sax:", e)
+			}
+			return 2 // nothing ran: a negative or non-finite cap would be no cap
+		}
+	}
 	return c.run(Interruptible(), s, args)
 }
 

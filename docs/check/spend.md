@@ -41,8 +41,8 @@ $10.00)`.
   classifier's most. Otherwise its cell stops, and another cell that costs less can still run: with $0.15 left, an
   Opus 5.5 search run isn't started. A model the price table lacks has no expected cost, and only the checks below hold.
 - Each run's spend is checked after each turn, so a run that spends more than expected can still pass its share by
-  one turn (a pick run's first turn, or its follow-up), and an answer over 24 KB can cost its classifier more than
-  was held.
+  one turn (a pick run's first turn, or its follow-up). An answer whose classifying would cost more than what's left
+  of its run's share isn't classified (its cell stops, a cap's stop).
 - A run whose agent, judge or classifier model has no price spent an unknown amount, so no later step starts after
   it; nor after a step that failed (its exit 1: a run that couldn't be made or saved, among others), whose spend may
   not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing.

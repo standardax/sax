@@ -1056,5 +1056,5 @@ envelope ([sax-check](check/README.md)):
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
 **Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
-first turn or its follow-up), as can one whose model has no price for an expected cost, and
-an answer over 24 KB (an answer and follow-up over 48 KB) can cost its classifier more than was held. The network rule can't tell no network from a site that answers nothing to anyone.
+first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
+would cost more than what's left isn't classified, so the classifier stays within the cap). The network rule can't tell no network from a site that answers nothing to anyone.

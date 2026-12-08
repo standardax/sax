@@ -2,6 +2,7 @@ package measure
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -669,8 +670,8 @@ func PickFindings(product Product, studies []Study) []string {
 		if st.MinRuns < 0 || st.MaxRuns < 0 || (st.MaxRuns > 0 && st.MaxRuns < st.MinRuns) {
 			out = append(out, fmt.Sprintf("pick %s: MinRuns %d and MaxRuns %d: want 0 <= MinRuns <= MaxRuns", id, st.MinRuns, st.MaxRuns))
 		}
-		if st.MaxUSD < 0 {
-			out = append(out, "pick "+id+": MaxUSD is negative")
+		if !(st.MaxUSD >= 0) || math.IsInf(st.MaxUSD, 0) {
+			out = append(out, "pick "+id+": MaxUSD must be zero (none) or more")
 		}
 		for _, o := range st.Outdated {
 			switch {
