@@ -121,15 +121,45 @@ func agentSpend(agent, judge, cost float64) float64 {
 	return agent
 }
 
+// folderKey is a folder's identity across the folders given to one report: on the local disk its
+// absolute path, symlinks resolved when they resolve; in another store its clean slash path.
+func folderKey(st store.Store, d string) string {
+	if st.Name() != "local" {
+		return path.Clean(strings.TrimSuffix(d, "/"))
+	}
+	p, err := filepath.Abs(filepath.FromSlash(d))
+	if err != nil {
+		return filepath.Clean(filepath.FromSlash(d))
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
+}
+
+// uniqueFolders is dirs without a folder given twice (by folderKey), first one kept.
+func uniqueFolders(st store.Store, dirs []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, d := range dirs {
+		if k := folderKey(st, d); !seen[k] {
+			seen[k] = true
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // loadRuns reads the run folders under dirs on the local disk (loadRunsFrom).
 func loadRuns(dirs []string, labels map[string]map[string]string) ([]reportRun, []pickRun, error) {
 	return loadRunsFrom(context.Background(), store.Local{}, dirs, labels)
 }
 
-// loadRunsFrom reads run folders from a store, through List and ReadFile: a folder with
+// loadRunsFrom reads run folders from a store, through RunFiles and ReadFile: a folder with
 // classification.json is a pick run, one with record.json a case run (its verdict.json beside
-// it). Neither is read below a run folder. labels are the cases' labels by ID. Runs come in the
-// order a walk of the folders would find them.
+// it). Neither is read below a run folder, and a run under two of the folders given (one inside
+// the other, or the same folder twice) is read once. labels are the cases' labels by ID. Runs come
+// in the order a walk of the folders would find them.
 func loadRunsFrom(ctx context.Context, st store.Store, dirs []string, labels map[string]map[string]string) ([]reportRun, []pickRun, error) {
 	runs, picks, _, err := loadAllFrom(ctx, st, dirs, labels, false)
 	return runs, picks, err
@@ -142,6 +172,7 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 	var picks []pickRun
 	webs := map[string]*pickWeb{}
 	local := st.Name() == "local"
+	read := map[string]bool{} // the runs read, by folderKey, across every folder given
 	for _, root := range dirs {
 		files, err := st.RunFiles(ctx, root)
 		if err != nil {
@@ -162,16 +193,14 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 			folders = append(folders, d)
 		}
 		sort.Slice(folders, func(i, j int) bool { return walkLess(folders[i], folders[j]) })
-		var taken []string
+		// RunFiles lists committed runs only, none below another: a run is skipped only when an
+		// earlier folder given (overlapping this one) already read it.
 		for _, d := range folders {
-			below := false
-			for _, t := range taken {
-				below = below || strings.HasPrefix(d, t+"/")
-			}
-			if below {
+			k := folderKey(st, d)
+			if read[k] {
 				continue
 			}
-			taken = append(taken, d)
+			read[k] = true
 			shown := d
 			if local {
 				shown = filepath.FromSlash(d)

@@ -46,6 +46,7 @@ func RunReportFrom(ctx context.Context, w io.Writer, s Suite, st store.Store, di
 	if len(dirs) == 0 {
 		return fmt.Errorf("give one or more run folders")
 	}
+	dirs = uniqueFolders(st, dirs) // a folder given twice is read, and its selection.json shown, once
 	runs, picks, webs, err := loadAllFrom(ctx, st, dirs, s.Labels(), true)
 	if err != nil {
 		return err

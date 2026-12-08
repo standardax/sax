@@ -7,6 +7,8 @@ import "testing"
 func TestSkipped(t *testing.T) {
 	for rel, want := range map[string]bool{
 		"proxy/proxy.json":                               true,
+		".sax-run":                                       true,
+		".sax-run.lock":                                  true,
 		"proxy/out/passed-tokens.json":                   true,
 		"proxy/out/rotated-tokens.json":                  true,
 		"proxy/out/requests.jsonl":                       false,

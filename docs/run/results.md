@@ -92,7 +92,7 @@ writes them (aliases of `rec`, `verdict` and `runfiles`', which link nothing els
 (verdict.json), `Selection` (selection.json) and `Classification` (a pick run's classification.json). `Load(dir)`
 reads one run folder (`Run{Dir, Record, Verdict, Classification}`, a file it lacks nil; `ErrNoRun` when it has
 neither record.json nor classification.json), `Walk(root)` every committed run folder under root in path order (nothing
-inside a run folder counts, and a run that crashed before its record.json is skipped: [storage](../extend/storage.md)), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
+inside a run folder counts, and a run that crashed before its record.json, or was killed while its workspace was seeded, is skipped: [storage](../extend/storage.md)), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
 A file that is JSON `null` is an error, not an empty run. Every file of a run folder (record.json, verdict.json,
 selection.json, classification.json, pick.json, fix.json, vendor-spend.json) carries `schema_version`
 (`results.SchemaVersion`, now 3), and is always written in this sax's: one with 2 was written before version 3 and

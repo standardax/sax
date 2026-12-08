@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/standardax/sax/internal/optin"
 	"github.com/standardax/sax/internal/runfiles"
@@ -45,8 +46,10 @@ type Store interface {
 	RunFiles(ctx context.Context, prefix string) ([]string, error)
 	// ReadFile reads one of a run's files (name is relative to the run, slash-separated).
 	ReadFile(ctx context.Context, runID, name string) ([]byte, error)
-	// FetchRun makes localDir a copy of the run, readable by its owner only, and refuses a run
-	// not wholly stored and an object whose path would land outside localDir.
+	// FetchRun makes localDir a copy of the run, readable by its owner only. It refuses, before
+	// making anything, a run not wholly stored (a claim at its root), a folder with no
+	// record.json or classification.json at its root (ErrNotFound: a run that didn't finish, a
+	// folder of runs; CommittedRoot), and an object whose path would land outside localDir.
 	FetchRun(ctx context.Context, runID, localDir string) error
 	// PutFile writes one of a run's files (a re-judge's verdict.json and judgments.json).
 	PutFile(ctx context.Context, runID, name string, data []byte) error
@@ -148,7 +151,8 @@ func Usage() string {
 // Skipped says whether a run folder's file (relative, slash-separated) is never uploaded: the
 // proxy binary, the proxy's config and its list of passed tokens (both hold real values, and a
 // finished run has removed them), a reference run's context, the MCP servers' and the person's
-// folders, partial copies (.tmp, .incomplete), the run folder's lock, offline Exec's scratch copies, the live
+// folders, partial copies (.tmp, .incomplete), the run folder's lock and its run folder file
+// (runfiles.RunFolderFile), offline Exec's scratch copies, the live
 // workspace and home,
 // whose final state is snap/, a reference run's copy of playwright-core, and git object stores,
 // which redaction can't read.
@@ -157,7 +161,7 @@ func Skipped(rel string) bool {
 	switch {
 	case first == "bin", first == "work", first == "home", strings.HasPrefix(first, ".exec-"):
 		return true
-	case rel == "proxy/proxy.json", rel == "proxy/out/passed-tokens.json", rel == "proxy/out/rotated-tokens.json", rel == ".sax-run.lock", rel == ClaimFile:
+	case rel == "proxy/proxy.json", rel == "proxy/out/passed-tokens.json", rel == "proxy/out/rotated-tokens.json", rel == ".sax-run.lock", rel == runfiles.RunFolderFile, rel == ClaimFile:
 		return true
 	case first != "snap" && first != "start" && (strings.HasSuffix(rel, ".tmp") || strings.HasSuffix(rel, ".incomplete")):
 		// A file being written, or what a copy cut short left of the proxy's record. Not in the
@@ -280,12 +284,31 @@ func (Local) ReadFile(ctx context.Context, runID, name string) ([]byte, error) {
 // never through a symlink at its name nor blocking on a FIFO (runfiles.ReadRegular).
 func ReadRegular(dir, name string) ([]byte, error) { return runfiles.ReadRegular(dir, name) }
 
-// FetchRun does nothing when localDir is the run's folder, else copies it, through an os.Root on
-// localDir. A localDir inside the run's folder, or holding it, is refused: the copy would walk
-// what it writes.
+// FetchRun refuses a folder that isn't a committed run (CommittedRoot), then does nothing when
+// localDir is the run's folder, else copies it, through an os.Root on localDir. A localDir inside
+// the run's folder, or holding it, is refused: the copy would walk what it writes.
 func (Local) FetchRun(ctx context.Context, runID, localDir string) error {
-	a, _ := filepath.Abs(runID)
-	b, _ := filepath.Abs(localDir)
+	var files []string
+	for _, name := range []string{runfiles.RecordMarker, runfiles.ClassificationMarker, ClaimFile} {
+		ok, err := regularFile(filepath.Join(runID, name))
+		if err != nil {
+			return fmt.Errorf("fetching run %s: %w", runID, err)
+		}
+		if ok {
+			files = append(files, name)
+		}
+	}
+	if err := CommittedRoot(runID, files); err != nil {
+		return err
+	}
+	a, err := filepath.Abs(runID)
+	if err != nil {
+		return err
+	}
+	b, err := filepath.Abs(localDir)
+	if err != nil {
+		return err
+	}
 	if a == b {
 		return nil
 	}
@@ -293,6 +316,33 @@ func (Local) FetchRun(ctx context.Context, runID, localDir string) error {
 		return fmt.Errorf("fetching run %s into %s: one folder is inside the other", runID, localDir)
 	}
 	return copyLocal(runID, localDir)
+}
+
+// CommittedRoot is FetchRun's check of the run runID, given the names (relative to its folder)
+// of the run markers and claim its folder holds: a claim is an upload going on or one that died,
+// refused as not wholly stored; no marker (record.json or classification.json) at its root is no
+// committed run there (a run that crashed, a folder of runs), refused as ErrNotFound.
+func CommittedRoot(runID string, files []string) error {
+	switch {
+	case slices.Contains(files, ClaimFile):
+		return fmt.Errorf("run %s isn't wholly stored: its upload is going on or died (it holds the claim %s)", runID, ClaimFile)
+	case !slices.Contains(files, runfiles.RecordMarker) && !slices.Contains(files, runfiles.ClassificationMarker):
+		return fmt.Errorf("%s isn't a committed run: no %s or %s at its root (a run that didn't finish, or a folder of runs): %w", runID, runfiles.RecordMarker, runfiles.ClassificationMarker, ErrNotFound)
+	}
+	return nil
+}
+
+// regularFile reports whether p is a regular file, never followed if it's a symlink. A path
+// that isn't there, or under something that isn't a folder, is false; another error is returned.
+func regularFile(p string) (bool, error) {
+	fi, err := os.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return fi.Mode().IsRegular(), nil
 }
 
 // within reports whether path p is inside folder dir (both absolute and clean).

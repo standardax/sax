@@ -98,6 +98,16 @@ func TestGCSRoundTrip(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(fetched, "snap", "work", "a.txt")); err != nil || string(b) != "a" {
 		t.Fatalf("fetched %q %v", b, err)
 	}
+	// A folder of runs, or a run's subfolder, isn't a committed run: refused, nothing made.
+	for _, id := range []string{"runs", "runs/use_quote/snap"} {
+		dst := filepath.Join(t.TempDir(), "p")
+		if err := st.FetchRun(ctx, id, dst); !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "record.json") {
+			t.Errorf("FetchRun(%s): %v, want a not-found naming the markers", id, err)
+		}
+		if _, err := os.Stat(dst); err == nil {
+			t.Errorf("FetchRun(%s) made its folder", id)
+		}
+	}
 	if fi, _ := os.Stat(filepath.Join(fetched, "record.json")); fi.Mode().Perm() != 0o600 {
 		t.Errorf("fetched files are the owner's: %v", fi.Mode())
 	}

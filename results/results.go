@@ -295,8 +295,8 @@ func LoadSelection(dir string) (*Selection, error) {
 // before "run/2"): each committed run's folder, by the rule sax's own readers use (a folder holding
 // a regular file record.json or classification.json, never a symlink, and no upload's claim).
 // Nothing inside a run's folder (its snapshots, the agent's files) is taken for a run, and a run's
-// folder whose run hasn't finished (it holds the run's proxy CA, proxy/out/ca.pem, but no
-// record.json yet, as a crashed run leaves it) is skipped whole. An error (a folder or file it
+// folder whose run hasn't finished (it holds the run's proxy CA, proxy/out/ca.pem, or its run
+// folder file, .sax-run, but no record.json yet, as a crashed run leaves it) is skipped whole. An error (a folder or file it
 // can't read, a file Load refuses) ends the walk: the runs read before it are returned with it.
 func Walk(root string) ([]Run, error) {
 	files, err := runfiles.LocalRunFiles(root)

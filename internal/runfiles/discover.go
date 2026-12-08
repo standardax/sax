@@ -26,6 +26,11 @@ const (
 	// Storage's PutRun): never a run's file, never uploaded or fetched. A run whose folder holds it
 	// isn't stored yet, or its upload died.
 	ClaimFile = ".sax-upload"
+	// RunFolderFile is an empty file a run writes in its folder before it copies anything into it
+	// (the starting repo into work/), so a run killed before its proxy's CA is still a run's folder:
+	// nothing below it (a starting repo's own record.json) is read as a run. It says nothing about
+	// spend (StartedRuns doesn't count it) and is never uploaded.
+	RunFolderFile = ".sax-run"
 )
 
 // RunMarkers are the files that make a folder a run, in the order an upload stores them, last of
@@ -33,40 +38,18 @@ const (
 var RunMarkers = []string{RecordMarker, ClassificationMarker}
 
 // CommittedRuns is how every reader finds runs (the local disk's, Cloud Storage's, package
-// results'): given the slash paths of the run markers, proxy CAs (ProxyCAFile) and claims
-// (ClaimFile) under a folder, relative to it, it returns the committed runs' markers, sorted.
+// results'): given the slash paths of the run markers, proxy CAs (ProxyCAFile), claims (ClaimFile)
+// and run folder files (RunFolderFile) under a folder, relative to it, it returns the committed
+// runs' markers, sorted.
 //
-// A folder is a run's when it holds a marker, its proxy's CA or a claim; nothing below a run's
-// folder is another run (its snapshots and the agent's files can hold any name). A run's folder is
-// committed when it holds a marker and no claim. One that isn't (a run still going, or one that
-// crashed before its record.json; an upload going on, or one that died) is skipped whole, so a
-// record.json the agent wrote in its workspace is never read as a run. Other paths are ignored.
+// A folder is a run's when it holds a marker, its proxy's CA, a claim or the run folder file;
+// nothing below a run's folder is another run (its snapshots and the agent's files can hold any
+// name). A run's folder is committed when it holds a marker and no claim. One that isn't (a run
+// still going, or one that crashed before its record.json; an upload going on, or one that died)
+// is skipped whole, so a record.json the agent wrote in its workspace, or one in the starting repo,
+// is never read as a run. Other paths are ignored.
 func CommittedRuns(files []string) []string {
-	type root struct {
-		markers []string
-		claimed bool
-	}
-	roots := map[string]*root{}
-	at := func(dir string) *root {
-		r := roots[dir]
-		if r == nil {
-			r = &root{}
-			roots[dir] = r
-		}
-		return r
-	}
-	for _, f := range files {
-		f = path.Clean(f)
-		switch base := path.Base(f); {
-		case base == RecordMarker || base == ClassificationMarker:
-			r := at(path.Dir(f))
-			r.markers = append(r.markers, f)
-		case base == ClaimFile:
-			at(path.Dir(f)).claimed = true
-		case f == ProxyCAFile || strings.HasSuffix(f, "/"+ProxyCAFile):
-			at(path.Dir(path.Dir(path.Dir(f))))
-		}
-	}
+	roots := runRoots(files)
 	var out []string
 	for dir, r := range roots {
 		if r.claimed || len(r.markers) == 0 || below(dir, roots) {
@@ -76,6 +59,58 @@ func CommittedRuns(files []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// StartedRuns is the folders of the runs that started, by CommittedRuns' rule of what a run's
+// folder is: those holding a marker, the proxy's CA or a claim, committed or not, sorted (a run
+// at the folder given is "."). A folder holding only the run folder file (a run killed before its
+// sandbox started, which spent nothing on models) isn't listed, though nothing below it is either.
+func StartedRuns(files []string) []string {
+	roots := runRoots(files)
+	var out []string
+	for dir, r := range roots {
+		if r.started && !below(dir, roots) {
+			out = append(out, dir)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// runRoot is what a run's folder holds of the files discovery reads.
+type runRoot struct {
+	markers []string
+	claimed bool
+	started bool // a marker, the proxy's CA or a claim
+}
+
+// runRoots is the run folders files name (CommittedRuns' rule), nested ones included.
+func runRoots(files []string) map[string]*runRoot {
+	roots := map[string]*runRoot{}
+	at := func(dir string) *runRoot {
+		r := roots[dir]
+		if r == nil {
+			r = &runRoot{}
+			roots[dir] = r
+		}
+		return r
+	}
+	for _, f := range files {
+		f = path.Clean(f)
+		switch base := path.Base(f); {
+		case base == RecordMarker || base == ClassificationMarker:
+			r := at(path.Dir(f))
+			r.markers, r.started = append(r.markers, f), true
+		case base == ClaimFile:
+			r := at(path.Dir(f))
+			r.claimed, r.started = true, true
+		case base == RunFolderFile:
+			at(path.Dir(f))
+		case f == ProxyCAFile || strings.HasSuffix(f, "/"+ProxyCAFile):
+			at(path.Dir(path.Dir(path.Dir(f)))).started = true
+		}
+	}
+	return roots
 }
 
 // below reports whether a folder above dir is a run's.
@@ -97,6 +132,28 @@ func below[V any](dir string, roots map[string]V) bool {
 // folder, never follows a symlink, and takes only regular files. A walk that fails returns the
 // markers found before the error, with it.
 func LocalRunFiles(root string) ([]string, error) {
+	found, err := localFound(root)
+	return CommittedRuns(found), err
+}
+
+// LocalStartedRuns lists the folders of the runs that started under the folder root on the local
+// disk, by StartedRuns' rule, as slash paths that start with root (as given; root itself is
+// root). It walks as LocalRunFiles does; a walk that fails returns the folders found before the
+// error, with it.
+func LocalStartedRuns(root string) ([]string, error) {
+	found, err := localFound(root)
+	dirs := StartedRuns(found)
+	for i, d := range dirs {
+		if d == "." {
+			dirs[i] = filepath.ToSlash(root)
+		}
+	}
+	return dirs, err
+}
+
+// localFound is the run markers, claims, run folder files and proxy CAs under root on the local
+// disk, as slash paths that start with root: it stops at a run's folder.
+func localFound(root string) ([]string, error) {
 	var found []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -105,18 +162,19 @@ func LocalRunFiles(root string) ([]string, error) {
 		if !d.IsDir() {
 			return nil
 		}
-		run := false
-		for _, name := range []string{RecordMarker, ClassificationMarker, ClaimFile} {
+		run, started := false, false
+		for _, name := range []string{RecordMarker, ClassificationMarker, ClaimFile, RunFolderFile} {
 			ok, err := regular(filepath.Join(p, name))
 			if err != nil {
 				return err // a run that can't be checked isn't skipped silently
 			}
 			if ok {
 				found = append(found, filepath.ToSlash(filepath.Join(p, name)))
-				run = true
+				run, started = true, started || name != RunFolderFile
 			}
 		}
-		if !run {
+		if !started {
+			// The run folder file alone says nothing about spend: the CA does.
 			ok, err := proxyCA(p)
 			if err != nil {
 				return err
@@ -131,7 +189,7 @@ func LocalRunFiles(root string) ([]string, error) {
 		}
 		return nil
 	})
-	return CommittedRuns(found), err
+	return found, err
 }
 
 // regular reports whether p is a regular file (not followed if it's a symlink). A path that

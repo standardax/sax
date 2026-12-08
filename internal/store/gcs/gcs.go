@@ -277,7 +277,8 @@ func (g *GCS) ReadFile(ctx context.Context, runID, name string) ([]byte, error) 
 	return b, err
 }
 
-// FetchRun downloads every object of the run into localDir.
+// FetchRun downloads every object of the run into localDir, once its root is a committed run's
+// (no claim, a marker: store.CommittedRoot).
 func (g *GCS) FetchRun(ctx context.Context, runID, localDir string) error {
 	files, err := g.List(ctx, runID)
 	if err != nil {
@@ -290,6 +291,15 @@ func (g *GCS) FetchRun(ctx context.Context, runID, localDir string) error {
 	if slices.Contains(files, base+store.ClaimFile) {
 		// An upload holds the folder, or died: part of a run, which nothing reads.
 		return fmt.Errorf("%s: run %s isn't wholly stored: its upload is going on or died (its claim gs://%s/%s is there; delete %s/%s/ and store the run again)", g.Name(), runID, g.Bucket.Name, g.object(runID, store.ClaimFile), g.Name(), runID)
+	}
+	var atRoot []string // the files at the run's root
+	for _, f := range files {
+		if name, ok := strings.CutPrefix(f, base); ok && !strings.Contains(name, "/") {
+			atRoot = append(atRoot, name)
+		}
+	}
+	if err := store.CommittedRoot(runID, atRoot); err != nil {
+		return fmt.Errorf("%s: %w", g.Name(), err)
 	}
 	if err := os.MkdirAll(localDir, 0o700); err != nil {
 		return err

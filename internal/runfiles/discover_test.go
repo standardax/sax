@@ -32,10 +32,81 @@ func TestCommittedRuns(t *testing.T) {
 		{"sorted, beside an unfinished one", []string{"runs/b/record.json", "runs/a-b/record.json", "runs/a/proxy/out/ca.pem", "runs/a/0/record.json"}, "runs/a-b/record.json,runs/b/record.json"},
 		{"absolute paths", []string{"/x/runs/a/record.json", "/x/runs/a/snap/record.json"}, "/x/runs/a/record.json"},
 		{"nothing else", []string{"a/verdict.json", "a/notes.txt"}, ""},
+		{"a run killed while seeding: its starter repo's record.json", []string{"a/.sax-run", "a/work/record.json"}, ""},
+		{"a run folder file beside its record", []string{"a/.sax-run", "a/proxy/out/ca.pem", "a/record.json", "a/work/record.json"}, "a/record.json"},
 	} {
 		if got := strings.Join(CommittedRuns(c.files), ","); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// The runs that started: a folder with a marker, a proxy CA or a claim, committed or not, outermost;
+// the run folder file alone (a run killed while seeding, before its sandbox) only stops descent.
+func TestStartedRuns(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{"a crashed run", []string{"a/proxy/out/ca.pem", "a/work/record.json"}, "a"},
+		{"an upload that died", []string{"a/.sax-upload"}, "a"},
+		{"a committed run", []string{"a/record.json", "a/snap/w/proxy/out/ca.pem"}, "a"},
+		{"nested below a run", []string{"a/record.json", "a/snap/b/record.json", "a/work/c/.sax-upload"}, "a"},
+		{"the folder file and a CA", []string{"a/.sax-run", "a/proxy/out/ca.pem"}, "a"},
+		{"the folder file alone", []string{"a/.sax-run"}, ""},
+		{"the folder file and the starter repo's record", []string{"a/.sax-run", "a/work/record.json", "a/work/proxy/out/ca.pem"}, ""},
+		{"a run at the folder itself", []string{"proxy/out/ca.pem"}, "."},
+		{"sorted", []string{"runs/b/record.json", "runs/a/proxy/out/ca.pem"}, "runs/a,runs/b"},
+	} {
+		if got := strings.Join(StartedRuns(c.files), ","); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// The local disk's started runs: a crashed run's folder (its CA, the run folder file beside it) is
+// listed; a run killed while seeding, a symlinked CA and what's inside a run aren't.
+func TestLocalStartedRuns(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel string) {
+		t.Helper()
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("crashed/.sax-run")
+	write("crashed/proxy/out/ca.pem")
+	write("crashed/work/a/record.json")
+	write("seeding/.sax-run")
+	write("seeding/work/record.json")
+	write("seeding/work/proxy/out/ca.pem")
+	write("done/record.json")
+	write("elsewhere/proxy/out/ca.pem")
+	if err := os.MkdirAll(filepath.Join(root, "linked"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "elsewhere", "proxy"), filepath.Join(root, "linked", "proxy")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LocalStartedRuns(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rel []string
+	for _, d := range got {
+		r, _ := filepath.Rel(root, filepath.FromSlash(d))
+		rel = append(rel, filepath.ToSlash(r))
+	}
+	if want := "crashed,done,elsewhere"; strings.Join(rel, ",") != want {
+		t.Errorf("started %v, want %s", rel, want)
+	}
+	if got, err := LocalRunFiles(filepath.Join(root, "seeding")); err != nil || len(got) != 0 {
+		t.Errorf("a run killed while seeding lists %v %v", got, err)
 	}
 }
 
