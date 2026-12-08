@@ -122,7 +122,8 @@ runs each run as one Modal sandbox. How to run a suite on it: [running on Modal]
   ([guarantees](../guarantees.md#on-modal)), and why a browser and a person are refused.
 - **Images** come from `SAX_MODAL_REGISTRY` (default `ghcr.io/standardax`): `sax/<name>:<tag>` is pulled as
   `<registry>/sax-<name>:<tag>`, built for linux/amd64 by `make -C images push`, which scans each image for
-  credentials before pushing it; other images are pulled as named. A `sax/` image may carry the registry's digest
+  credentials before pushing it (sax's releases leave out the images carrying a proprietary agent CLI, Claude Code's,
+  Cursor's and agy's: [running on Modal](../run/modal.md) says how to push your own); other images are pulled as named. A `sax/` image may carry the registry's digest
   (`sax/<name>:<tag>@sha256:<digest>`, as `sax.lock` may pin it): Modal then pulls exactly that image, whatever the
   tag points at now; any other digest form is refused.
 
@@ -145,7 +146,8 @@ live inside the agent's sandbox (Modal's);
 `Sidecars` has `Exec(ctx, name, argv, opt)` and `Stop(ctx)`, and optionally `SidecarLogger.Logs(ctx, name)`
 (services' logs); Docker's has it. A `Sidecar` is `{Name, Image, Env, Args, Health, HealthTimeout, Memory, CapAdd,
 User, Files}`: `Name` is its host name on the run's private network (lowercase letters, digits, `-`; not `proxy`),
-`CapAdd` gives back capabilities of `SidecarCaps` only, `User` (numeric `uid` or `uid:gid`) replaces the image's
+`CapAdd` gives back capabilities of `SidecarCaps` only (and `SidecarKill`, `KILL`, to a sidecar whose `User` is `0`: a
+local MCP server's mcp-host, which signals its server's processes; never a service's), `User` (numeric `uid` or `uid:gid`) replaces the image's
 `USER`, and `Files` (`{Host, Path, Mode, UID, GID}`, permission bits only) are host files put in place before its
 command starts. `User` and `Files` need `IsolatedSidecars`.
 The lifecycle, in the runner (`internal/runner/inboxes.go`):

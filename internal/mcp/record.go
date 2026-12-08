@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net/url"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -28,12 +32,54 @@ type Line struct {
 	// tool-calls.jsonl's, written as it shuts down. A record without one, or whose End counts lost
 	// lines, is incomplete (ParseLines). Call is empty then.
 	End *SessionEnd `json:"end,omitempty"`
+	// Started marks when a local server's session started (a StartedBy* value), once, before the
+	// call that started it: only in a session's record (ParseSession), never the proxy's. Call
+	// is empty then.
+	Started string `json:"started,omitempty"`
 }
 
-// SessionEnd ends a session's record: how many lines it couldn't write, and the first error.
+// What started a local server's session (Line.Started): the server answered the client's
+// initialize (a result or an error), or the tap forwarded it a tools/call.
+const (
+	StartedByInitialize = "initialize"
+	StartedByCall       = "tools/call"
+)
+
+// SessionEnd ends a session's record: how many lines it couldn't write, and, in a local server's
+// session record, how the session ended. A record written before How existed has none, and is
+// read as it always was.
 type SessionEnd struct {
-	Lost  int    `json:"lost,omitempty"`
+	Lost int `json:"lost,omitempty"`
+	// Error is, with Lost, the first write error; else, for EndStartFailed and EndKillFailed,
+	// what failed.
 	Error string `json:"error,omitempty"`
+	// How is how the session ended (an End* value); "" in the proxy's record.
+	How string `json:"how,omitempty"`
+	// Code is the server's exit code when it exited on its own (EndExited) with one: none when
+	// a signal ended it.
+	Code *int `json:"code,omitempty"`
+	// Began is when the session began; Canceled when its client closed or sax stopped it (zero
+	// when neither did).
+	Began    time.Time `json:"began,omitzero"`
+	Canceled time.Time `json:"canceled,omitzero"`
+	// Asked says the client sent the server an initialize request: a session without one (a
+	// client that closed at once) says nothing about whether the server starts.
+	Asked bool `json:"asked,omitempty"`
+}
+
+// How a local server's session ended (SessionEnd.How).
+const (
+	EndClientClosed = "client_closed" // the client's relay closed or broke its connection
+	EndStopped      = "stopped"       // mcp-host stop ended it
+	EndExited       = "exited"        // the server ended on its own
+	EndStartFailed  = "start_failed"  // the server couldn't be started: it never ran
+	EndKillFailed   = "kill_failed"   // stop couldn't end it: the record was ended without it
+)
+
+// HostFault reports whether the session ended by a fault of mcp-host's, not the server's or the
+// client's: it couldn't start the server, or couldn't end it.
+func (e *SessionEnd) HostFault() bool {
+	return e != nil && (e.How == EndStartFailed || e.How == EndKillFailed)
 }
 
 // Source is the record's source for a server's tool calls and its own HTTP traffic.
@@ -63,7 +109,8 @@ type Tracker struct {
 	closed   bool // Close ran: a call sent since can't be answered, and is recorded at once
 }
 
-// Scope is where messages passed: the session (a server-issued Mcp-Session-Id, "" when none) and
+// Scope is where messages passed: the session (one the server issued, "" when none: the proxy's
+// hdr:<Mcp-Session-Id>, or sse:<key>=<value> for the older SSE transport's endpoint query) and
 // the HTTP exchange (a number the proxy gives each; 0 for a stdio server's one stream). Asked says
 // the exchange's own request was one the server answers on its response (a POST): its answers
 // complete only the calls it sent. An exchange that sent nothing (a GET's stream, the older SSE
@@ -319,10 +366,18 @@ func (t *Tracker) Close() {
 // on: an event stream's events as they arrive, a JSON body once it ends (up to limit bytes).
 // Any other content type passes through unread.
 func ResponseReader(rc io.ReadCloser, contentType string, limit int, on func([]Message)) io.ReadCloser {
+	return ResponseReaderEvents(rc, contentType, limit, on, nil)
+}
+
+// ResponseReaderEvents is ResponseReader that also gives onEndpoint (when set) the data of each of
+// an event stream's endpoint events (the older SSE transport's: the URI the client posts to),
+// never to on. An event stream's message events (unnamed or "message") go to on; events of any
+// other name to neither.
+func ResponseReaderEvents(rc io.ReadCloser, contentType string, limit int, on func([]Message), onEndpoint func(string)) io.ReadCloser {
 	mt, _, _ := mime.ParseMediaType(contentType)
 	switch mt {
 	case "text/event-stream":
-		return &sseReader{rc: rc, on: on}
+		return &sseReader{rc: rc, on: on, onEndpoint: onEndpoint}
 	case "application/json":
 		return &jsonReader{rc: rc, on: on, limit: limit}
 	}
@@ -367,13 +422,15 @@ func (r *jsonReader) Close() error { return r.rc.Close() }
 
 // sseReader reads server-sent events as they pass: each event's data is a JSON-RPC payload.
 type sseReader struct {
-	rc    io.ReadCloser
-	on    func([]Message)
-	line  []byte
-	data  bytes.Buffer
-	over  bool // the event's data passed sseLimit: it isn't read
-	cut   bool // the line being read passed the limit: its event is over
-	limit int  // sseLimit when 0
+	rc         io.ReadCloser
+	on         func([]Message)
+	onEndpoint func(string)
+	event      string // the event's name (its event: line), "" for none
+	line       []byte
+	data       bytes.Buffer
+	over       bool // the event's data passed sseLimit: it isn't read
+	cut        bool // the line being read passed the limit: its event is over
+	limit      int  // sseLimit when 0
 }
 
 // sseLimit is the most of one event's data the reader keeps, and of one line.
@@ -411,6 +468,7 @@ func (r *sseReader) Read(b []byte) (int, error) {
 	if err == io.EOF {
 		// An event not ended by a blank line is dropped, as the event-stream spec says.
 		r.data.Reset()
+		r.event = ""
 	}
 	return n, err
 }
@@ -418,12 +476,24 @@ func (r *sseReader) Read(b []byte) (int, error) {
 func (r *sseReader) lineDone(l []byte) {
 	if len(l) == 0 {
 		if r.data.Len() > 0 && !r.over {
-			if msgs, _, ok := Parse(r.data.Bytes()); ok {
-				r.on(msgs)
+			switch r.event {
+			case "", "message":
+				if msgs, _, ok := Parse(r.data.Bytes()); ok {
+					r.on(msgs)
+				}
+			case "endpoint":
+				if r.onEndpoint != nil {
+					r.onEndpoint(r.data.String())
+				}
 			}
 		}
 		r.data.Reset()
 		r.over = false
+		r.event = ""
+		return
+	}
+	if v, ok := bytes.CutPrefix(l, []byte("event:")); ok {
+		r.event = string(bytes.TrimPrefix(v, []byte(" ")))
 		return
 	}
 	if v, ok := bytes.CutPrefix(l, []byte("data:")); ok && !r.over {
@@ -441,22 +511,109 @@ func (r *sseReader) lineDone(l []byte) {
 
 func (r *sseReader) Close() error { return r.rc.Close() }
 
-// ReadLines reads a tool-call record's calls, skipping lines it can't parse and end lines: for
-// tests and tools. The runner reads with ParseLines.
-func ReadLines(b []byte) []Line {
-	out, _ := ParseLines(b, false, false)
-	return out
+// SSESessionKeys are the query keys an older SSE transport's endpoint names its session by:
+// the TypeScript SDK's sessionId, the Python SDK's session_id, the Go SDK's sessionid.
+var SSESessionKeys = []string{"sessionId", "session_id", "sessionid"}
+
+// SessionLikeKey reports whether a query key may name a session to some server: folded to lower
+// case without anything but letters and digits it begins "sessionid" (sessionId[], session_id[0],
+// SESSION-ID…), so a server's own parser may read it as one of SSESessionKeys.
+func SessionLikeKey(k string) bool {
+	var b strings.Builder
+	for _, r := range strings.ToLower(k) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return strings.HasPrefix(b.String(), "sessionid")
 }
 
-// ParseLines reads a tool-call record's calls (end lines left out), with an error, naming a line
-// by its number and never its content, when the record may be missing calls: a line that isn't a
-// whole Line (a call naming its server, or an end line, never both or neither), an end line
-// counting lost lines, or a line after the end. A record that is final (no
-// session writes to it any more) also fails on a last line with no newline, and with requireEnd (a
-// local server's session record, or the proxy's once it has stopped) on having no end line; one that isn't may be mid-write, so its
-// unfinished last line is skipped. The calls it could read are returned with the error.
+// maxSSESession bounds an SSE session's value.
+const maxSSESession = 256
+
+// SSESession is the session an older SSE transport's endpoint event names (its data, a URI
+// reference): the one SSESessionKeys key its query holds, once, as key and value. A query that
+// doesn't parse, holds none, or holds both keys or one twice, or a value empty, over 256 bytes or
+// holding a control character names none ("", "").
+func SSESession(endpoint string) (key, value string) {
+	u, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil {
+		return "", ""
+	}
+	key, value, ok := SSESessionQuery(u.RawQuery)
+	if !ok || key == "" || value == "" || len(value) > maxSSESession || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return "", ""
+	}
+	return key, value
+}
+
+// SSESessionQuery reads the SSE session a query names (SSESessionKeys): key and value when it
+// names one once (key "" when it names none), and ok false when that can't be read for certain:
+// it names a session more than once or by two keys, an empty value counting as one.
+//
+// Any other key that may name a session to a server (SessionLikeKey) makes it uncertain too, as
+// does a query that doesn't parse (a bad escape, a ";"), which a server may still read leniently.
+func SSESessionQuery(rawQuery string) (key, value string, ok bool) {
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil || strings.Contains(rawQuery, ";") {
+		// A server may still read a key in it leniently (%73essionId=A beside a bad escape).
+		return "", "", false
+	}
+	n := 0
+	for k, vs := range q {
+		if !SessionLikeKey(k) {
+			continue
+		}
+		if !slices.Contains(SSESessionKeys, k) {
+			return "", "", false
+		}
+		n += len(vs)
+		key, value = k, vs[0]
+	}
+	if n > 1 {
+		return "", "", false
+	}
+	return key, value, true
+}
+
+// ReadLines reads a tool-call record's calls, skipping lines it can't parse and end lines: for
+// tests and tools. The runner reads with ParseLines and ParseSession.
+func ReadLines(b []byte) []Line {
+	out, _ := parseRecord(b, false, false, true)
+	return out.Calls
+}
+
+// Session is what a local server's session record holds (ParseSession).
+type Session struct {
+	Calls []Line
+	// Started is its started line's value ("" when it has none).
+	Started string
+	// End is its end line (nil when it has none), written at EndAt.
+	End   *SessionEnd
+	EndAt time.Time
+}
+
+// ParseLines reads the proxy's tool-call record's calls (end lines left out), with an error,
+// naming a line by its number and never its content, when the record may be missing calls: a line
+// that isn't a whole Line (a call naming its server, or an end line, never both or neither; a
+// started line is a session's, never the proxy's), an end line counting lost lines, or a line
+// after the end. A record that is final (no session writes to it any more) also fails on a last
+// line with no newline, and with requireEnd (the proxy's once it has stopped) on having no end
+// line; one that isn't may be mid-write, so its unfinished last line is skipped. The calls it
+// could read are returned with the error.
 func ParseLines(b []byte, final, requireEnd bool) ([]Line, error) {
-	var out []Line
+	s, err := parseRecord(b, final, requireEnd, false)
+	return s.Calls, err
+}
+
+// ParseSession reads a local server's session record as ParseLines reads the proxy's, and also
+// takes its one started line (StartedBy*, before its end) and its end line.
+func ParseSession(b []byte, final, requireEnd bool) (Session, error) {
+	return parseRecord(b, final, requireEnd, true)
+}
+
+func parseRecord(b []byte, final, requireEnd, session bool) (Session, error) {
+	var out Session
 	var first error
 	fail := func(err error) {
 		if first == nil {
@@ -485,21 +642,40 @@ func ParseLines(b []byte, final, requireEnd bool) ([]Line, error) {
 			fail(fmt.Errorf("line %d isn't a whole record line", n))
 			continue
 		}
+		kinds := 0
+		for _, is := range []bool{l.End != nil, l.Call.Server != "", l.Started != ""} {
+			if is {
+				kinds++
+			}
+		}
 		switch {
 		case ended:
 			fail(fmt.Errorf("line %d comes after the session's end", n))
-		case l.End != nil && l.Call.Server == "":
+		case kinds != 1:
+			fail(fmt.Errorf("line %d isn't a call or an end", n))
+			continue
+		case l.End != nil:
 			ended = true
+			out.End, out.EndAt = l.End, l.T
 			if l.End.Lost > 0 {
 				fail(fmt.Errorf("the session lost %d line(s) it couldn't write: %s", l.End.Lost, l.End.Error))
 			}
 			continue
-		case l.End != nil || l.Call.Server == "":
-			fail(fmt.Errorf("line %d isn't a call or an end", n))
+		case l.Started != "":
+			switch {
+			case !session:
+				fail(fmt.Errorf("line %d isn't a call or an end", n))
+			case l.Started != StartedByInitialize && l.Started != StartedByCall:
+				fail(fmt.Errorf("line %d says the session started by something unknown", n))
+			case out.Started != "":
+				fail(fmt.Errorf("line %d says the session started again", n))
+			default:
+				out.Started = l.Started
+			}
 			continue
 		}
 		if !ended {
-			out = append(out, l)
+			out.Calls = append(out.Calls, l)
 		}
 	}
 	if final && requireEnd && !ended {

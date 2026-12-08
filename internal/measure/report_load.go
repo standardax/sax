@@ -71,7 +71,8 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		// Turn.Usage is the record's own; a record from before it has the tokens in the notes.
 		for _, t := range r.Turns {
 			if u := t.Usage; u != nil {
-				out.Tokens.Add(llm.Tokens{Input: int(u.Input), Cached: int(u.Cached), Output: int(u.Output), Reasoning: int(u.Reasoning)})
+				out.Tokens.Add(llm.Tokens{Input: int(u.Input), Cached: int(u.Cached), CacheWrite: int(u.CacheWrite), Output: int(u.Output),
+					Reasoning: int(u.Reasoning)})
 				out.HasTokens = true
 			}
 		}
@@ -299,7 +300,8 @@ func UsageUSD(u llm.Usage, prices map[string]price.Price) (usd float64, unpriced
 			missing = append(missing, model)
 			continue
 		}
-		usd += p.Cost(price.Tokens{Input: int64(m.InputTokens), Cached: int64(m.CachedTokens), Output: int64(m.OutputTokens)})
+		usd += p.Cost(price.Tokens{Input: int64(m.InputTokens), Cached: int64(m.CachedTokens), CacheWrite: int64(m.CacheWriteTokens),
+			Output: int64(m.OutputTokens)})
 	}
 	return usd, strings.Join(missing, ", ")
 }

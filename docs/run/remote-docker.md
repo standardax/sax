@@ -74,7 +74,7 @@ cleaned up), and its socket can still mount your home folder.
 - A run killed with SIGKILL leaves its containers on the remote daemon, labelled `ai.standardax.sax.run=<id>` with
   their owner and deadline, until the next `run`, `pick`, `fix` or `validate -live` on any machine sweeps them: from
   the machine that started them at once (the process is gone), from another once their deadline has passed, and
-  those with no deadline once they're 12 hours old. A live run's containers are never swept, except a run with no
-  time limit from a Windows machine (no file locks, so no owner), which goes at 12 hours.
+  those with no deadline once they're 12 hours old. A live run's containers aren't swept, but for the cases
+  [guarantees](../guarantees.md#recording-what-a-run-keeps-never-contains) lists (another state folder, a laptop that slept).
 - Host paths never reach the daemon: no container mounts a folder of your machine, so the daemon needn't share a
   filesystem, a user or paths with it.

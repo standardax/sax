@@ -93,8 +93,11 @@ type failureSample struct {
 	Dir       string `json:"dir"`
 	Turn      string `json:"turn,omitempty"` // the turn the evidence is in: the first matched event's, else the last
 	Undecided bool   `json:"undecided,omitempty"`
-	// Reason and Evidence are a judged assertion's.
-	Reason   string   `json:"reason,omitempty"`
+	// Reason and Evidence are a judged assertion's; Reason also a code assertion's that has one
+	// (a panic's, a failure sax saw in the run).
+	Reason string `json:"reason,omitempty"`
+	// Judged says Reason is a judge's.
+	Judged   bool     `json:"-"`
 	Evidence []string `json:"evidence,omitempty"`
 	// Matched are the events the verdict points at; Instead, for a require that matched
 	// nothing, the run's last failed requests and commands.
@@ -368,12 +371,16 @@ func failureKey(c string, a verdict.Assertion) string {
 // the run's context, once. turnFiles are the names of the files in the run's turns folder, as its
 // store lists them.
 func (cl cleaner) sampleOf(r reportRun, a verdict.Assertion, rc *rec.Record, turnFiles map[string]bool, ctx *runContext) failureSample {
-	s := failureSample{Dir: r.Dir, Undecided: a.Undecided}
+	s := failureSample{Dir: r.Dir, Undecided: a.Undecided, Judged: a.Source == verdict.SourceJudged}
 	if a.Source == verdict.SourceJudged {
 		s.Reason = cl.clean(a.Reason)
 		for _, e := range a.Evidence {
 			s.Evidence = append(s.Evidence, cl.clean(e))
 		}
+	} else if a.Reason != "" {
+		// A code assertion's reason: a panic's, or what sax saw fail the run (record.json's
+		// failures), which says what happened in this run.
+		s.Reason = cl.excerpt(a.Reason)
 	}
 	if rc == nil {
 		return s

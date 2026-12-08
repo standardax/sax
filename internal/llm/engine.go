@@ -26,9 +26,14 @@ type Judgment struct {
 	Pass, Undecided bool
 	Reason          string
 	Evidence        []string
-	Model           string
-	Samples         []verdict.Sample
-	Cached          bool
+	// Sections are the bundle sections the decided samples said their answers rest on (their
+	// union, in BundleSections' order); SectionsKnown says every sample that agrees with the
+	// verdict named at least one (false when undecided).
+	Sections      []string
+	SectionsKnown bool
+	Model         string
+	Samples       []verdict.Sample
+	Cached        bool
 }
 
 // Engine grades rubrics: samples, majority and the run folder's cache.
@@ -169,6 +174,9 @@ func keyFor(p JudgeProvider, rubric, bundle string) string {
 type Stakes struct {
 	Deciding  bool
 	FailsWhen bool
+	// Cut: the bundle cut a section to fit, so an answer that passes the assertion (FailsWhen's
+	// opposite) stands only when it names the sections it rests on, none of them cut.
+	Cut bool
 }
 
 // Grade returns the majority of n samples, reusing cached ones. With an Escalating provider, the
@@ -275,6 +283,24 @@ func Majority(samples []verdict.Sample) Judgment {
 			break
 		}
 	}
+	seen := map[string]bool{}
+	j.SectionsKnown = !j.Undecided
+	for _, s := range samples {
+		if s.Undecided {
+			continue
+		}
+		for _, k := range s.Sections {
+			seen[k] = true
+		}
+		if s.Pass == j.Pass && len(s.Sections) == 0 {
+			j.SectionsKnown = false
+		}
+	}
+	for _, k := range BundleSections {
+		if seen[k] {
+			j.Sections = append(j.Sections, k)
+		}
+	}
 	if j.Undecided && n > 1 {
 		j.Reason = fmt.Sprintf("the samples split (%d pass, %d fail, %d undecided)", pass, fail, n-pass-fail) +
 			strings.TrimSuffix(": "+j.Reason, ": ")
@@ -286,24 +312,26 @@ func Majority(samples []verdict.Sample) Judgment {
 // text model the run's judging pays for (sax's Session.PersonaReply).
 func (e *Engine) Counting(ctx context.Context) context.Context { return WithUsage(ctx, e.addUsage) }
 
-func (e *Engine) addUsage(provider, model string, in, cached, out int) {
+func (e *Engine) addUsage(provider, model string, t Tokens) {
 	defer e.save() // usage is kept even when no decided sample follows
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	u := &e.cache.Usage
 	u.Calls++
-	u.InputTokens += in
-	u.CachedTokens += cached
-	u.OutputTokens += out
+	u.InputTokens += t.Input
+	u.CachedTokens += t.Cached
+	u.CacheWriteTokens += t.CacheWrite
+	u.OutputTokens += t.Output
 	if u.ByModel == nil {
 		u.ByModel = map[string]Usage{}
 	}
 	k := provider + "/" + model
 	m := u.ByModel[k]
 	m.Calls++
-	m.InputTokens += in
-	m.CachedTokens += cached
-	m.OutputTokens += out
+	m.InputTokens += t.Input
+	m.CachedTokens += t.Cached
+	m.CacheWriteTokens += t.CacheWrite
+	m.OutputTokens += t.Output
 	u.ByModel[k] = m
 }
 

@@ -30,6 +30,7 @@ import (
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/lock"
+	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -252,6 +253,9 @@ type run struct {
 	cliPaths map[string]string
 	// mcpPasswords are the local MCP servers' proxy passwords, by server.
 	mcpPasswords map[string]string
+	// mcpSessions are the local MCP servers' session records read at collect, by server
+	// (mcpStarts reads them).
+	mcpSessions  map[string][]mcp.Session
 	last         rec.Turn
 	notes        []string
 	personaCalls int   // Handle.Persona's replies
@@ -437,22 +441,40 @@ func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, erro
 // another run may have used the shared resource at the same time, so the run isn't judged.
 var ErrLostLock = errors.New("lost its lock")
 
+// NotSavedReason is the Incomplete of a verdict returned when the run's files couldn't be saved.
+const NotSavedReason = "the run's files couldn't be saved"
+
+// NotSaved is v returned with a save's error: it never reads as a pass, neither the zero verdict
+// (which passes) nor one read back whose file wasn't written. The reason is fixed text, never the
+// error's.
+func NotSaved(v verdict.Run) verdict.Run {
+	if v.Incomplete == "" {
+		v.Incomplete = NotSavedReason
+	}
+	notPassed := false
+	v.RunPassed = &notPassed
+	return v
+}
+
 // save writes record.json and verdict.json, redacted, and returns them as saved. When saving
-// fails, nothing unredacted is returned: a part that couldn't be read back redacted is left out
-// (a nil Record, a zero Verdict), with the error.
+// fails, nothing unredacted is returned: a part that couldn't be saved and read back redacted is
+// left out (a nil Record when record.json wasn't saved, a verdict holding none of the run's
+// assertions or notes when verdict.json wasn't), with the error, and the verdict returned never
+// passes (NotSaved).
 func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	red := r.redactor()
 	// record.json's schema version; verdict.json's is written by its MarshalJSON.
 	r.rec.SchemaVersion = verdict.SchemaVersion
 	r.rec.AgentUnpriced = r.unpriced
-	var rc *rec.Record // set only once read back redacted
+	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
-	if err := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc); err != nil {
-		errs = append(errs, fmt.Errorf("saving record.json: %w", err))
+	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)
+	if recordErr != nil {
+		errs = append(errs, fmt.Errorf("saving record.json: %w", recordErr))
 	}
 	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, and every
-	// deciding assertion passed).
-	passed := r.rec.Incomplete == "" && v.Passed()
+	// deciding assertion passed). A run whose record.json wasn't saved never did.
+	passed := recordErr == nil && r.rec.Incomplete == "" && v.Passed()
 	v.RunPassed = &passed
 	var vp *verdict.Run // likewise
 	if err := WriteRedactedJSON(red, filepath.Join(runDir, "verdict.json"), v, &vp); err != nil {
@@ -463,6 +485,7 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 		res.Verdict = *vp
 	}
 	if len(errs) > 0 {
+		res.Verdict = NotSaved(res.Verdict)
 		return res, errors.Join(errs...)
 	}
 	res.Unredacted = r.snapRedaction.unsafe
@@ -653,6 +676,7 @@ func (r *run) collect() {
 	}
 	r.rec.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(true))
 	r.checkUnreadToolCalls()
+	r.mcpStarts()
 	if r.personaCalls > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("persona: %d simulated user message(s) written (their spend is the judge's)", r.personaCalls))
 	}

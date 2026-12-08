@@ -2,10 +2,10 @@
 # release tag's commit before anything is built (workflow_call). Two tiers:
 #
 # - fast (required; it finishes in about two minutes): `fast-lint` (gofmt, the Modal module's vet, internal
-#   packages not importing sax, the public API golden, actionlint), `fast-vet` (with and without the docker tag) and
-#   `fast-test`, the offline tests with -short in parallel shards. A test skips under -short only for waiting out
-#   real time, with its reason; no test docs/guarantees.md names skips (TestGuaranteeTestsDontSkipShort). The
-#   `fast` job is the one to require: it fails unless every fast job passed.
+#   packages not importing sax, the public API golden, actionlint), `fast-vet` (with and without the docker tag),
+#   `fast-test`, the offline tests with -short in parallel shards, and `fast-names` (no private names). A test
+#   skips under -short only for waiting out real time, with its reason; no test docs/guarantees.md names skips
+#   (TestGuaranteeTestsDontSkipShort). The `fast` job is the one to require: it fails unless every fast job passed.
 # - full (not required, run on every pull request and push too): `full-test` (every test under the race
 #   detector, govulncheck for both modules, the Modal module's tests) and `full-docker` (every image built, the
 #   Docker-tagged tests one package at a time; a test that skips because an image or Docker is missing fails
@@ -19,6 +19,9 @@ on:
   schedule:
     - cron: "17 6 * * *"
   workflow_call:
+    secrets:
+      SAX_PRIVATE_NAMES_LIST:
+        required: false
 permissions:
   contents: read
 # A pull request's new push cancels its run in progress; main's runs, the nightly and a release's call each get
@@ -127,9 +130,47 @@ jobs:
           # shellcheck disable=SC2086 # a list of packages
           go test -short -count=1 $pkgs
 
+  fast-names:
+    # TestNoPrivateNames with the private-names list (internal/repocheck/publishable_test.go has its format), in
+    # a job of its own so no other step's code runs beside the list. The list is written to a file only the
+    # runner's user can read, removed when the step ends and never printed; the test's messages mask each name.
+    # Only a pull request may lack the secret (a fork's, Dependabot's): its step passes with a notice, and
+    # fast-test's shard still checks home folders. Anywhere else in this repository a missing secret fails. The
+    # step runs the checked-out revision's test with the list: only someone who can push to this repository gets
+    # such a run (a fork's pull request gets no secret), and they could read any of its secrets with a workflow.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: no private names
+        env:
+          LIST: ${{ secrets.SAX_PRIVATE_NAMES_LIST }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$LIST" ]; then
+            if [ "$REPO" = standardax/sax ] && [ "$EVENT" != pull_request ]; then
+              echo "SAX_PRIVATE_NAMES_LIST is missing on a $EVENT run" >&2
+              exit 1
+            fi
+            echo "::notice::SAX_PRIVATE_NAMES_LIST isn't available to this pull request: private names not checked"
+            exit 0
+          fi
+          f="$RUNNER_TEMP/private-names.txt"
+          trap 'rm -f "$f"' EXIT
+          (umask 077 && printf '%s\n' "$LIST" > "$f")
+          unset LIST
+          SAX_PRIVATE_NAMES="$f" go test -count=1 -run '^TestNoPrivateNames$' ./internal/repocheck/
+
   fast:
     # The job to require: it passes only when every fast job did.
-    needs: [fast-lint, fast-vet, fast-test]
+    needs: [fast-lint, fast-vet, fast-test, fast-names]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -139,9 +180,10 @@ jobs:
           LINT: ${{ needs.fast-lint.result }}
           VET: ${{ needs.fast-vet.result }}
           TEST: ${{ needs.fast-test.result }}
+          NAMES: ${{ needs.fast-names.result }}
         run: |
-          echo "fast-lint: $LINT, fast-vet: $VET, fast-test: $TEST"
-          [ "$LINT" = success ] && [ "$VET" = success ] && [ "$TEST" = success ]
+          echo "fast-lint: $LINT, fast-vet: $VET, fast-test: $TEST, fast-names: $NAMES"
+          [ "$LINT" = success ] && [ "$VET" = success ] && [ "$TEST" = success ] && [ "$NAMES" = success ]
 
   full-test:
     runs-on: ubuntu-latest

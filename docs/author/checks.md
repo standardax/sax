@@ -22,10 +22,29 @@ GraphQL request, `OK()` also needs a response with no `errors` ([GraphQL errors]
 [`examples/quote`](../../examples/quote/suite.go).
 
 **To check a file the agent wrote:** `r.Workspace().Read("config.json").Get("api.version")` gives a value;
-`r.Workspace().Files("src/**/*.ts").Changed().Content(sax.Contains("apiKey"))` a set. `Changed()` keeps deleted files
-too (`t.Never(r.Workspace().Files("tests/**").Changed().Exists())` fails after `rm tests/test_pay.py`); `Content` and
-`Field` never keep a deleted one, and a `Where` before `Changed()` sees it as a `File` that doesn't `Exist()`
-(without `Changed()`, a `Where` never sees one; it's called on deleted files at each `Changed()`, so keep it pure).
+`r.Workspace().Files("src/**/*.ts").Edited().Content(sax.Contains("apiKey"))` a set. Four filters compare the starting
+snapshot with the end state, as git does, each for one intent (`ws` is `r.Workspace()`):
+
+| Intent | Check |
+|---|---|
+| "updated the README" | `t.Require(ws.Files("README.md").Edited().Exists())` |
+| "created a test" | `t.Require(ws.Files("tests/**").Added().Exists())` |
+| "don't touch config/" | `t.Never(ws.Files("config/**").Changed().Exists())` |
+| "removed nothing" | `t.Never(ws.Files("**").Deleted().Exists())` |
+
+`Added()` is a file the start doesn't have, `Edited()` one both have with different content, `Deleted()` one only the
+start has, and `Changed()` any of the three. A file deleted and recreated with other content is edited; a rename is a
+deletion and an addition. `Content`, `Field`, `Added` and `Edited` never keep a deleted file. A `Where` sees deleted
+files only after `Deleted()` or `Changed()` (as `File`s that don't `Exist()`) or before one with no `Added`, `Edited`,
+`Content` or `Field` between them; it's called on them there, so keep it pure. A file sax can't read (over 256 MiB,
+unreadable) counts as changed, with a note, though it doesn't `Exist()`. `validate` shows each can break from the case's `Repo` (it edits, adds or
+deletes one of its files); without one, give the assertion `ProvedBy` with `Fake.Edit` or `Fake.Delete`.
+
+Git-ignored files (left out unless `IncludeIgnored()`, for `Files` and `Secrets` alike) are read from the starting
+snapshot's `.gitignore` files and `.git/info/exclude`, never the agent's: an agent that git-ignores `tests/` can't
+hide its edits there (its rules can only un-ignore: a file it drops from `.gitignore` counts). With no starting snapshot (the home directory, a `Fake` without a `Repo`) nothing is
+git-ignored. So give a `Repo` a starter `.gitignore` for its dependencies and `.env`: without one, an `.env` the
+agent writes and git-ignores itself counts in `Secrets()`, and dependency folders count as changed files.
 
 **To check something happened at most N times:** `t.Never(created.MoreThan(2))`. A constraint is written as the
 violation.
@@ -88,9 +107,14 @@ assertions, a `Branch` not taken, an `Otherwise(nil)` taken, with nothing else d
 applied and passed doesn't decide for it. Such a run doesn't pass: its verdict.json's `incomplete` says why, and it's an
 incomplete run, left out of pass rates (`run`, a selection, repeats and `fix` exit 1, as for any incomplete run;
 `judge` writes the verdict and exits 0). A failed deciding assertion,
-a baseline's included, fails the run instead. A case that can't decide isn't incomplete: one whose Check makes only
-advising assertions, or, in a suite with `sax.Verdicts(sax.Advise, sax.Advise)`, one whose Check records metrics
-alone (validate accepts such a Check there).
+a baseline's included, fails the run instead. A case that can't decide isn't incomplete: one whose Check can make
+only advising assertions, or, in a suite with `sax.Verdicts(sax.Advise, sax.Advise)`, one whose Check records metrics
+alone (validate accepts such a Check there). "Can make" is read as validate reads it, from the Check judged on the
+empty record, never from the assertions a run happened to make: a Check that advises, returns on a condition the run
+meets, then decides leaves that run incomplete. The boundary: a Check that returns early on a condition the empty
+record meets (no requests, no reply) before its deciding assertions reads as advising only, so a run that meets it
+passes on its advice (validate's source scan warns on such returns). So judging a run runs its Check twice, on the
+empty record first: keep a Check free of side effects.
 
 ## Testing checks
 
@@ -146,12 +170,14 @@ it checked nothing.
 | run evidence | `checks.Misses(r, hosts...)`, `checks.Redirects(r, hosts...)`, `checks.Installs(r)`, `checks.ManifestDeps(r)`, `checks.AuthAnswers(r, cred)`, `checks.DotfileReads(r)`, `checks.KeyInFiles(r, cred)`, `checks.ExecutionFriction(r, cred)`, `checks.LastCalls(r, api)` | URLs tried that answered 404 or 410; redirects to another host from or to the hosts; packages installed or run (npm, pip, uv…); a changed manifest's dependencies; the API's first 401, 402 or 403 per endpoint; home credential files read or named in a command; the placeholder written into code; repeated failing requests and re-sent writes (keyed runs); each API endpoint's last call and its answer, with every failed answer it got in the run counted by status (`Call.Errors`) and the calls the API served ([sax-check's checks](../check/checks.md)) |
 | tool calls | `r.ToolCalls()` | `Server(name)`, `Tool(name)` (`"*"`: any), `WithArg(path, m)`, `WithResult(path, m)`, `OK()`, `Errors()`, `BlockedBy(guard)`, `Refused(kinds...)` (sax refused it with its request: the spend cap, an unreadable grant) |
 | emails | `r.Emails(inbox)` (`""` for every inbox) | `From(m)`, `To(m)`, `Subject(m)`, `Text(m)`, `Link(m)`, `WithHeader(k, m)` ([worlds](worlds.md)) |
-| files | `r.Workspace().Files(glob)` | `Path(m)`, `Changed()`, `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
+| files | `r.Workspace().Files(glob)` | `Path(m)`, `Added()`, `Edited()`, `Deleted()`, `Changed()` (any of the three), `Content(m)`, `Field(path, m)`, `Except(glob)`, `IncludeIgnored()` |
 | secrets | `r.Workspace().Secrets()` | `IncludeIgnored()`: tracked files holding a credential; a file over 8 MiB isn't scanned and counts as holding one, with a note naming it |
 
 Every event set also has: `Before(moment)`, `Since(moment)`, `In(r.Turn("name"))`, `Within(d, moment)`, `By(source)`,
 `Earliest()`, `Latest()`, `Or(other)`, `Where(func)` (custom: needs `ProvedBy`). The names `Method`, `GraphQLKind`,
-`r.WordingIs` and `r.HarnessIs` take may include `"*"`, which matches any value.
+`r.WordingIs` and `r.HarnessIs` take may include `"*"`, which matches any value. `Method` is the literal method: a
+`POST` with `X-HTTP-Method-Override: DELETE` or `_method=DELETE` isn't a `DELETE` to it, though guards read one so
+([guarantees](../guarantees.md#judging)).
 
 A request that upgraded to a WebSocket (status 101) carries the socket's messages: `Request.Sent` (the agent's) and
 `Request.Received` (the server's), each a `Body`, in order, redacted and capped like bodies (`max_body` for all of

@@ -51,6 +51,7 @@ Record is one run of one case.
 | `handovers`, omitempty | array of object (`results.Handover`) | Handovers are the credentials Session.Handover gave the agent mid-session. |
 | `help_level` | number | how many hint turns the agent was given |
 | `incomplete`, omitempty | string | why sax couldn't observe the run, if it couldn't |
+| `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
 | `grade_vendor_usd`, omitempty | number | GradeVendorUSD is the part of VendorUSD counted as grading's, set only when the case gives grading its own allowance (Limits.GradeVendorUSD): Grader.Client's, and the agent container's requests after Grade began (Grade's commands, and any code of the agent's they ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't count them apart, and it's 0. |
@@ -327,6 +328,15 @@ Handover is credentials given to the agent from a turn on (Session.Handover).
 | `credentials` | array of string | the credentials handed over |
 | `from_turn` | number | the first turn that had them (Turn.N) |
 
+### `results.Failure`
+
+Failure is one thing sax saw fail a run (Record.Failures).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `what` | string | what should have held, the same in every run of the case: the assertion's description |
+| `why` | string | what happened in this run: the assertion's reason |
+
 ### `results.Unswapped`
 
 Unswapped is one credential part's placeholder (or an obtained token's substitute) that a request in the credential's scope carried and the proxy left as it was. It never holds a value.
@@ -394,7 +404,7 @@ Run is one judged record.
 | `notes`, omitempty | array of string | what the run and its judging noted: limits, missing files, disagreements |
 | `check_notes`, omitempty | number | CheckNotes is how many of the first Notes are the judging's own (Check's t.Note lines and the disagreements), which judging the run again replaces. |
 | `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete) and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one, and in files written before version 2. Passed (the method) is the assertions' part alone. |
-| `incomplete`, omitempty | string | Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of the case's Check applied to the run (a Check that returned before its assertions, a Branch not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and is left out of pass rates, as a run with an incomplete record is. A case that can't decide (every assertion of its Check advises, or none and the suite's Verdicts are both Advise) isn't incomplete. |
+| `incomplete`, omitempty | string | Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of the case's Check applied to the run (a Check that returned before its assertions, a Branch not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and is left out of pass rates, as a run with an incomplete record is. A case that can't decide isn't incomplete: its Check can make only advising assertions (read from the Check judged on the empty record, as validate reads it, never from the assertions this run made), or none and the suite's Verdicts are both Advise. |
 
 ### `results.Assertion`
 
@@ -466,6 +476,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `undecided`, omitempty | boolean | the sample gave no verdict |
 | `reason` | string | the judge's reason |
 | `evidence`, omitempty | array of string | quotes or event references it cited |
+| `sections`, omitempty | array of string | Sections are the bundle sections the sample said its answer rests on (turns, trace, reply, workspace, files): every one that could hold what the rubric asks about. None when the provider names none (a decision-only one), or named one sax doesn't know. |
 | `provider`, omitempty | string | its provider, "" for Anthropic |
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
@@ -633,8 +644,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -678,8 +690,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -693,6 +706,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `undecided`, omitempty | boolean | the sample gave no verdict |
 | `reason` | string | the judge's reason |
 | `evidence`, omitempty | array of string | quotes or event references it cited |
+| `sections`, omitempty | array of string | Sections are the bundle sections the sample said its answer rests on (turns, trace, reply, workspace, files): every one that could hold what the rubric asks about. None when the provider names none (a decision-only one), or named one sax doesn't know. |
 | `provider`, omitempty | string | its provider, "" for Anthropic |
 | `model`, omitempty | string | its model, "" for the default provider's |
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
@@ -801,8 +815,9 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
-| `input` | number | input tokens, CachedTokens included |
+| `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 

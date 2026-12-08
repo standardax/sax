@@ -1,7 +1,7 @@
 // Command notes runs sax's example suite (examples/notes) with the Modal backend registered, so
 // -sandbox modal runs it in Modal. From backends/modal:
 //
-//	go run ./cmd/notes run -suite-dir ../../examples/notes -case use/create-note -sandbox modal -run-dir runs/modal-first
+//	go run ./cmd/notes run -suite-dir ../../examples/notes -case use/create-note -sandbox modal -harness codex -run-dir runs/modal-first
 package main
 
 import (

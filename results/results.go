@@ -50,6 +50,7 @@ type (
 	Frame         = rec.Frame
 	Unswapped     = rec.Unswapped
 	ToolCall      = rec.ToolCall
+	Failure       = rec.Failure
 	Command       = rec.Command
 	Edit          = rec.Edit
 	Fetch         = rec.Fetch
@@ -146,7 +147,8 @@ type (
 type (
 	// Judgments is judgments.json: the judge's cached samples, by rubric and bundle, and its usage.
 	// It has no schema_version: one whose usage has the names a sax before version 2 wrote
-	// (input_tokens, cached_tokens, output_tokens) is a decoding error, never zero spend.
+	// (input_tokens, cached_tokens, output_tokens) is a decoding error, never zero spend. Its
+	// usage's cache_write (from version 4) is read by an older sax as plain input.
 	Judgments = runfiles.JudgmentsFile
 	// CachedJudgment is one rubric's decided samples over one bundle (Judgments.Entries).
 	CachedJudgment = runfiles.CachedJudgment

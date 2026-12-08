@@ -311,6 +311,62 @@ func TestNothingDecidedIsIncomplete(t *testing.T) {
 	}
 }
 
+// "Advisory only" (a run that decided nothing yet passes) is read from what the Check can make,
+// judged on the empty record as validate does, never from the assertions a run happened to make:
+// a Check that advises first and returns on a condition the run meets, before a deciding
+// assertion, leaves that run incomplete. The static view only adds incompleteness.
+func TestAdvisoryOnlyIsStatic(t *testing.T) {
+	cmd := func(r *Record) Assertion { return r.Commands().Exists() }
+	replied := newFake("")
+	replied.Reply("start", "done")
+	for _, tc := range []struct {
+		name      string
+		check     func(t *T, r *Record)
+		rec       *Record
+		pass, inc bool
+	}{
+		{"advises, returns on the run, then decides", func(t *T, r *Record) {
+			t.Require(cmd(r).Advises())
+			if r.Replies().Len() > 0 {
+				return
+			}
+			t.Require(cmd(r))
+		}, replied.record(), false, true},
+		{"advises, then decides, on the empty record", func(t *T, r *Record) {
+			t.Require(cmd(r).Advises())
+			if r.Replies().Len() > 0 {
+				return
+			}
+			t.Never(cmd(r))
+		}, newFake("").record(), true, false},
+		{"advisory only, on a run", func(t *T, r *Record) { t.Require(cmd(r).Advises()) }, replied.record(), true, false},
+		// The boundary: a Check returning early on a condition the empty record meets reads as
+		// advisory only (validate's source scan warns on such returns).
+		{"returns on the empty record before deciding", func(t *T, r *Record) {
+			t.Require(cmd(r).Advises())
+			if r.Replies().Len() == 0 {
+				return
+			}
+			t.Require(cmd(r))
+		}, newFake("").record(), true, false},
+		// A deciding assertion only the run reaches still makes it incomplete when it doesn't apply.
+		{"decides only on the run, under a branch not taken", func(t *T, r *Record) {
+			t.Require(cmd(r).Advises())
+			if r.Replies().Len() > 0 {
+				t.Branch(cmd(r), func(t *T) { t.Require(cmd(r)) })
+			}
+		}, replied.record(), false, true},
+	} {
+		c := Case{ID: "d/static", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: tc.check}
+		for name, s := range map[string]*Suite{"suite": NewSuite(Product{}, Cases(c)), "no suite": nil} {
+			v := judgeCase(tc.rec, c, s)
+			if v.Passed() != tc.pass || (v.Incomplete != "") != tc.inc {
+				t.Errorf("%s (%s): passed %v, incomplete %q; want pass %v, incomplete %v", tc.name, name, v.Passed(), v.Incomplete, tc.pass, tc.inc)
+			}
+		}
+	}
+}
+
 // A requirement no synthesized record meets, and a Never the empty record breaks, are warnings; an
 // empty rubric is invalid and an even JudgeSamples a warning.
 func TestValidateWarnings(t *testing.T) {

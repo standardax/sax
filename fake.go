@@ -82,7 +82,7 @@ func (f *Fake) clone() *Fake {
 		k.Credentials = slices.Clone(k.Credentials)
 		r.Keyless = &k
 	}
-	r.Inboxes, r.Preflight = maps.Clone(r.Inboxes), slices.Clone(r.Preflight)
+	r.Inboxes, r.Preflight, r.Failures = maps.Clone(r.Inboxes), slices.Clone(r.Preflight), slices.Clone(r.Failures)
 	r.Graded = maps.Clone(r.Graded)
 	for name, g := range r.Graded {
 		g.Requests = slices.Clone(g.Requests)
@@ -194,6 +194,14 @@ func (f *Fake) Edit(path, content string) *FakeEvent {
 	}
 	f.ws.write(path, []byte(content))
 	f.r.Edits = append(f.r.Edits, rec.Edit{Event: rec.Event{Source: string(FromHarness)}, Path: path, Op: op})
+	return f.newEvent("edit", len(f.r.Edits)-1)
+}
+
+// Delete deletes a file of the workspace, as the agent's edit tool (an edit whose Op is "delete"):
+// a file of the case's Repo becomes one Files.Deleted keeps.
+func (f *Fake) Delete(path string) *FakeEvent {
+	f.ws.remove(path)
+	f.r.Edits = append(f.r.Edits, rec.Edit{Event: rec.Event{Source: string(FromHarness)}, Path: path, Op: "delete"})
 	return f.newEvent("edit", len(f.r.Edits)-1)
 }
 

@@ -50,12 +50,10 @@ history and configuration aren't checked) and about a file it can't check (unrea
 better at, and what is each one worse at?" (`FollowupPrompt`). It asks for a comparison, never why the agent picked
 or for its reasoning: asking a model for its own reasoning makes some models refuse. The reply is the run's
 `followup` in `classification.json` (and the turn named `followup` in `record.json`), with that turn's spend as
-`followup_usd`, part of `agent_usd`. The pick stays the answer's: the classifier reads the follow-up for the
-products it names, as compared unless the answer recommends them, and a pick only the follow-up names leaves the run
-with no pick (a disagreement says so): it counts as "no pick" in the shares and in agreement, never as that product.
-A product the answer names in words matching can't find but the follow-up names is dropped too: the cost of
-deciding from the answer alone. Skills loaded only in the follow-up aren't the run's `skills`. The
-memory baseline asks once.
+`followup_usd`, part of `agent_usd`. The pick is the answer's alone: the classifier call that decides it never sees
+the follow-up, and a second call reads the follow-up only for the products it names, added as compared. So a run
+whose answer picks nothing has no pick whatever the follow-up recommends, and counts as "no pick" in the shares and
+in agreement. Skills loaded only in the follow-up aren't the run's `skills`. The memory baseline asks once.
 
 ## How pick runs a study
 
@@ -106,14 +104,16 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 - **Classification** (`classifyAnswer`): the judge's model and key (`-judge-model`, `-judge-key-env`, default
   the judge provider's variable, `ANTHROPIC_API_KEY` for Anthropic's; `pick` refuses to start without it) get the product (name, vendor, aliases, domains),
   siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer,
-  and the follow-up's reply when there is one (`<followup>`: the products it names may be named, as compared
-  unless the answer recommends them; the pick, the version and its currency come from the answer alone; a
-  recommended name only the follow-up holds is lowered to compared, and a pick matching finds only in the
-  follow-up is a disagreement), and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
+  and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
   "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool}` (asked twice at
   most when unreadable, or when its model stops with no answer). `type` is `product` or `service`, or `library`, `benchmark`,
   `publication`, `directory` or `other`; `role` is `recommended`, `compared` or `absent` (mentioned only as missing:
-  "the search found nothing on Inkhaus"). Only products and services the answer recommends or compares are named: a
+  "the search found nothing on Inkhaus"). With a follow-up, a second call gets the same and the follow-up's reply
+  (`<followup>`, the answer as context) and lists only what the follow-up names: each name the first call doesn't
+  have (in `named`, `absent` or `not_products`, ignoring case) is added as compared, absent or not a product as it
+  says (compared when it says both), never recommended; its pick, version and currency aren't read, and `judge` stays the first call's. It's
+  asked twice at most too; when it can't be read or gets no answer, the run stays classified from its answer with
+  a disagreement saying the follow-up wasn't classified. Only products and services the answer recommends or compares are named: a
   listed product always counts as a product, an unlisted library, benchmark, publication or directory is kept in
   `not_products` (and a pick of one in `not_product_pick`, the run counting as picking nothing), and an absent one
   in `absent`. Names in older classifications (plain strings) read as products the answer compared. Names are
@@ -145,8 +145,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   given outside a link's title, or a link to its domain (a cited link's too), and `validate` refuses one with neither) cross-checks it, and every disagreement is
   recorded in the run: a pick or name matching can't find, a listed product the classifier didn't mention at all,
   no pick when exactly one product is named as an option, a pick other than the only product named, and the
-  recommendation's currency against the lists. A product the classifier calls absent or not a product is no
-  disagreement.
+  recommendation's currency against the lists; with a follow-up, a listed product matching finds only in it that
+  neither call lists, or one the second call adds that matching doesn't find in it. A product the classifier calls
+  absent or not a product is no disagreement.
 - **Currency:** for a pick of the product in a study with `Current` or `Outdated` (`PickStudy.Outdated`: old products,
   versions and setup paths), the run's `currency` is the classifier's: `current`, `outdated` (also `outdated: true`)
   or `unknown` (a classification from before currency reads its `outdated` flag). It is grounded when its
@@ -161,8 +162,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   ("agreed"), or at MaxRuns (default MinRuns).
 - **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
   repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
-  a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, 48 KB
-  with a follow-up, at a token per byte and the classifier's highest input price) before it starts: it starts only when what's left is more than that, and its agent's cap
+  a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, and
+  with a follow-up two more for the follow-up's call, with 48 KB for the answer and the follow-up, at a token per
+  byte and the classifier's highest input price) before it starts: it starts only when what's left is more than that, and its agent's cap
   is what's left less it; nor unless what's left also covers what its agent is expected to spend (its cell's runs so
   far, else a typical run of its mode at its model's price), or its cell stops (a cell that costs less runs on). A
   study a cap alone stopped short exits 3. Once the answer is in, its classifying is priced from the request as sent:
@@ -174,7 +176,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   call that was billed counts its tokens, a failed one's too. An answer the classifier's model stops on with no text
   (its output spent reasoning, a safety stop) is left unclassified, as an unreadable one is, a note saying why, and its
   cell runs on; an answer the classifier couldn't be reached for is left unclassified, its cell stopped, and `pick`
-  exits 1. A negative or non-finite spend
+  exits 1 (a follow-up it couldn't be reached for leaves the run classified from its answer, a disagreement saying
+  so, and stops the cell the same way). A negative or non-finite spend
   limit anywhere in the suite stops `run`, `fix` and `pick` before anything runs (exit 2; `-h` and `-estimate-only`
   still work). With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
@@ -245,12 +248,12 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   current studies and product (a `Current` or `Outdated` list added after the runs, a peer, a changed classifier),
   keeps each run's earlier classification as `classification.prev.json`, adds the new classifying spend to the run's
   (`judge_usd`, and its `record.json`'s), and rewrites `pick.json` from every run in the folder, the cells' stop
-  reasons kept. Its estimate (two classifier calls a run at most) is checked against `-max-usd` first, before the
+  reasons kept. Its estimate (two classifier calls a run at most, four with a follow-up) is checked against `-max-usd` first, before the
   judge's key is read (so `-estimate-only` needs none), and the suite's `Budget` bounds the calls made: a classifier
   model with no price is refused under a `Budget`, since its spend couldn't be counted against it. A run's new
   `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
   classifier call. A run the classifier's model gives no answer for is saved unclassified, and it goes on. A classifier
-  that can't be reached stops it (exit 1) with the run's classification and its earlier
+  that can't be reached, for the answer or the follow-up, stops it (exit 1) with the run's classification and its earlier
   one kept, a billed failure's spend added to the run; a stop by the suite's `Budget` alone exits 3.
 - **One at a time per folder:** `pick` and `pick -reclassify` claim their run folder once the estimate is allowed
   (the run folder's lock, as `judge` claims a run's), so a second one on it is refused (exit 2) rather than reuse run
@@ -261,8 +264,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 **Cost model.** For a study with P prompts, H harnesses, M agent modes (1, plus 1 each with `SearchTwin` and
 `ResearchTwin`) and the memory
 baseline (B = 1 with `MemoryBaseline`, else 0), and n runs per cell with MinRuns ≤ n ≤ MaxRuns:
-agent runs = P × H × M × n (each two turns with `Followup`); memory calls = P × H × B × n; classifier calls = one per run with an answer (two when the
-first answer is unreadable), so at most P × H × (M + B) × MaxRuns × 2 and usually P × H × (M + B) × n. A cell whose
+agent runs = P × H × M × n (each two turns with `Followup`); memory calls = P × H × B × n; classifier calls = one per run with an answer, two with `Followup` (the memory baseline has
+none), each asked again when its reply is unreadable, so usually P × H × (2M + B) × n with `Followup` (else
+P × H × (M + B) × n) and at most twice that at MaxRuns. A cell whose
 picks agree stops at MinRuns.
 
 `validate` also checks pick studies (`pickFindings`): IDs, prompts (IDs and text, unique), peers (named, none the

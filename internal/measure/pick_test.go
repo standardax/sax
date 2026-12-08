@@ -792,6 +792,43 @@ func TestUsageUSDPricesCached(t *testing.T) {
 	}
 }
 
+// Each of the four token kinds is priced at its own rate: uncached input, cache reads, cache
+// writes and output, cache writes never counted again as plain input.
+func TestUsageUSDPricesCacheWrites(t *testing.T) {
+	prices := map[string]price.Price{"m": {Input: 10, CachedInput: 1, CacheWrite: 20, Output: 50}}
+	u := llm.Usage{ByModel: map[string]llm.Usage{"anthropic/m": {Calls: 1, InputTokens: 1_000_000, CachedTokens: 300_000, CacheWriteTokens: 200_000, OutputTokens: 100_000}}}
+	usd, unpriced := UsageUSD(u, prices)
+	// 500k uncached at $10, 300k cached at $1, 200k written at $20, 100k output at $50 (per million).
+	if want := 5 + 0.3 + 4 + 5.0; math.Abs(usd-want) > 1e-9 || unpriced != "" {
+		t.Errorf("$%v (unpriced %q), want $%v", usd, unpriced, want)
+	}
+}
+
+// fakeCachingModel answers with a fixed text and tokens that include cache writes.
+type fakeCachingModel struct{ fakeTextModel }
+
+func (f fakeCachingModel) Complete(context.Context, string, string, int) (string, llm.Tokens, error) {
+	return f.text, llm.Tokens{Input: 1000, Cached: 100, CacheWrite: 200, Output: 50}, nil
+}
+
+// The classifier's cache writes reach the run's judge usage (classifyAnswer's Usage.Add, top level
+// and by model), and are priced there at the cache-write rate.
+func TestClassifierCountsCacheWrites(t *testing.T) {
+	pr := &pickRun{Answer: "Use Acme."}
+	_ = classifyAnswer(pr, Study{}, Product{Name: "Acme"}, textClassifier(context.Background(), fakeCachingModel{fakeTextModel{text: "not json"}}))
+	calls := pr.JudgeUsage.Calls
+	m := pr.JudgeUsage.ByModel["anthropic/claude-opus-5-5"]
+	if calls == 0 || pr.JudgeUsage.CacheWriteTokens != 200*calls || m.CacheWriteTokens != 200*calls || m.Calls != calls {
+		t.Fatalf("judge usage %+v", pr.JudgeUsage)
+	}
+	prices := map[string]price.Price{"claude-opus-5-5": {Input: 10, CachedInput: 1, CacheWrite: 20, Output: 50}}
+	usd, _ := UsageUSD(pr.JudgeUsage, prices)
+	// Per call: 700 uncached at $10, 100 cached at $1, 200 written at $20, 50 output at $50 (per million).
+	if want := float64(calls) * (7000 + 100 + 4000 + 2500) / 1e6; math.Abs(usd-want) > 1e-12 {
+		t.Errorf("$%v, want $%v", usd, want)
+	}
+}
+
 // A peer whose name is a common word (Peer.Ambiguous) is a mention only as written beside its
 // brand form (an alias) or a link to its domain: "tidy" data, or "Tidy" opening a
 // sentence or a list item, isn't the product.

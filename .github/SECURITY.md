@@ -5,7 +5,7 @@ vulnerability.
 
 ## Reporting
 
-Report a vulnerability privately, never in a public issue: email [security@wakeshift.ai](mailto:security@wakeshift.ai).
+Report a vulnerability privately, never in a public issue: email [security@standardax.com](mailto:security@standardax.com).
 Include the version or commit, what you did, what you saw, and a way to
 reproduce it if you have one. We acknowledge a report within 3 business days, keep you informed while we fix it, and
 credit you when the fix is released unless you'd rather we didn't.

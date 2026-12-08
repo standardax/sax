@@ -3,12 +3,14 @@ package mcp
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -117,56 +119,140 @@ type Tap struct {
 	SysProcAttr *syscall.SysProcAttr
 	// Started, if set, is told the server's pid once it runs.
 	Started func(pid int)
+	// Grace is how long a canceled session's server has after SIGTERM before SIGKILL (0: 2s).
+	Grace time.Duration
+
+	// The record's state, shared by Run and Abandon under recMu.
+	recMu           sync.Mutex
+	ended, started  bool
+	asked           bool
+	lost            int
+	lostErr         string
+	began, canceled time.Time
 }
 
-// Run starts argv and relays until the server exits, returning its exit code.
+// Causes a session's context is canceled with (context.WithCancelCause), which its end line
+// records as SessionEnd.How: the client's relay went, or mcp-host stop ended it.
+var (
+	errClientClosed = errors.New("the client closed the session")
+	errStopped      = errors.New("the session was stopped")
+)
+
+// tapGrace is how long a canceled session's server has after SIGTERM to its process group before
+// SIGKILL to it (Tap.Grace when 0).
+const tapGrace = 2 * time.Second
+
+// maxInitIDs caps the initialize request ids a session remembers while it waits for an answer.
+const maxInitIDs = 64
+
+// writeLine writes l to the record unless the session's end is written; a line that can't be
+// written is counted lost. The caller holds recMu.
+func (t *Tap) writeLine(l Line) {
+	if t.Record == nil || t.ended {
+		return // after the session's end nothing reads it: the runner reads once sessions stop
+	}
+	b, err := json.Marshal(l)
+	if err == nil {
+		_, err = t.Record.Write(append(b, '\n'))
+	}
+	if err != nil {
+		t.lost++
+		if t.lostErr == "" {
+			t.lostErr = err.Error()
+		}
+	}
+}
+
+// endRecord writes the session's end line, once: lines after it are dropped.
+func (t *Tap) endRecord(how string, code *int, cause string) {
+	t.recMu.Lock()
+	defer t.recMu.Unlock()
+	if t.ended {
+		return
+	}
+	end := &SessionEnd{Lost: t.lost, Error: t.lostErr, How: how, Code: code, Began: t.began, Canceled: t.canceled, Asked: t.asked}
+	if t.lost == 0 {
+		end.Error = cause
+	}
+	if t.Record != nil {
+		// A failed write leaves no end line: ParseSession reads that as incomplete too.
+		b, _ := json.Marshal(Line{T: time.Now().UTC(), End: end})
+		_, _ = t.Record.Write(append(b, '\n'))
+	}
+	t.ended = true
+}
+
+// Abandon ends the session's record now, its end saying how (EndKillFailed: stop couldn't end the
+// server) and why, when the session itself can't: nothing it does after is recorded. It does
+// nothing once the record has ended.
+func (t *Tap) Abandon(how string, why error) {
+	cause := ""
+	if why != nil {
+		cause = why.Error()
+	}
+	t.endRecord(how, nil, cause)
+}
+
+// markStarted writes the session's started line, once, before the line that started it.
+func (t *Tap) markStarted(by string) {
+	t.recMu.Lock()
+	defer t.recMu.Unlock()
+	if t.started {
+		return
+	}
+	t.started = true
+	t.writeLine(Line{T: time.Now().UTC(), Started: by})
+}
+
+// endHow is how a session whose server didn't run, or has ended, ended: its context's cause when
+// canceled (a plain cancel is a stop), else the server's own exit.
+func endHow(ctx context.Context) string {
+	switch cause := context.Cause(ctx); {
+	case cause == nil:
+		return EndExited
+	case errors.Is(cause, errClientClosed):
+		return EndClientClosed
+	}
+	return EndStopped
+}
+
+// Run starts argv and relays until the server exits, returning its exit code. The session's
+// record ends with an end line however the session ends (or Abandon's): it says how, and when
+// the session began.
 func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
+	t.recMu.Lock()
+	t.began = time.Now().UTC()
+	t.recMu.Unlock()
+	// The record's end, written however Run returns (ParseSession): a record with no end, or an
+	// end counting lines it couldn't write, makes the run incomplete.
+	how, cause := EndStartFailed, ""
+	var code *int
+	defer func() { t.endRecord(how, code, cause) }()
+	fail := func(err error) (int, error) {
+		if ctx.Err() != nil {
+			// Canceled before the server ran (the client went, or a stop): never a start failure,
+			// which the client could otherwise force by closing at once.
+			how = endHow(ctx)
+		} else {
+			cause = err.Error()
+		}
+		return 1, err
+	}
 	if len(argv) == 0 {
-		return 1, errors.New("no server command")
+		return fail(errors.New("no server command"))
 	}
-	// The record's lines, and its end line, written however the session ends (ParseLines): a
-	// record with no end, or an end counting lines it couldn't write, makes the run incomplete.
-	var recMu sync.Mutex
-	var lost int
-	var lostErr string
-	ended := false
 	write := func(l Line) {
-		if t.Record == nil {
-			return
-		}
-		recMu.Lock()
-		defer recMu.Unlock()
-		if ended {
-			return // after the session's end nothing reads it: the runner reads once sessions stop
-		}
-		b, err := json.Marshal(l)
-		if err == nil {
-			_, err = t.Record.Write(append(b, '\n'))
-		}
-		if err != nil {
-			lost++
-			if lostErr == "" {
-				lostErr = err.Error()
-			}
-		}
+		t.recMu.Lock()
+		defer t.recMu.Unlock()
+		t.writeLine(l)
 	}
-	defer func() {
-		recMu.Lock()
-		defer recMu.Unlock()
-		if t.Record != nil && !ended {
-			// A failed write leaves no end line: ParseLines reads that as incomplete too.
-			b, _ := json.Marshal(Line{T: time.Now().UTC(), End: &SessionEnd{Lost: lost, Error: lostErr}})
-			_, _ = t.Record.Write(append(b, '\n'))
-		}
-		ended = true
-	}()
 	for i := range t.Guards {
 		if err := t.Guards[i].Validate(); err != nil {
-			return 1, err // never run a server unguarded
+			return fail(err) // never run a server unguarded
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return 1, err // stopped before it started
+		return fail(err) // stopped before it started
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = t.Env
@@ -175,19 +261,45 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 	cmd.SysProcAttr = t.SysProcAttr
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		return 1, err
+		return fail(err)
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return 1, err
+		return fail(err)
 	}
 	if err := cmd.Start(); err != nil {
-		return 1, fmt.Errorf("starting %s: %w", argv[0], err)
+		return fail(fmt.Errorf("starting %s: %w", argv[0], err))
 	}
 	if t.Started != nil {
 		t.Started(cmd.Process.Pid)
 	}
-	stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
+	group := t.SysProcAttr != nil && t.SysProcAttr.Setpgid
+	signal := func(sig syscall.Signal) {
+		var err error
+		if group {
+			err = syscall.Kill(-cmd.Process.Pid, sig)
+		} else {
+			err = cmd.Process.Signal(sig)
+		}
+		if err != nil && !groupGone(err) && !errors.Is(err, os.ErrProcessDone) && t.Stderr != nil {
+			fmt.Fprintf(t.Stderr, "signaling the server: %v\n", err)
+		}
+	}
+	exited := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		t.recMu.Lock()
+		t.canceled = time.Now().UTC()
+		t.recMu.Unlock()
+		// SIGTERM, then SIGKILL after a grace, to the server's process group: a server that
+		// ignores SIGTERM doesn't run on once its client has gone.
+		signal(syscall.SIGTERM)
+		grace := cmp.Or(t.Grace, tapGrace)
+		select {
+		case <-exited:
+		case <-time.After(grace):
+			signal(syscall.SIGKILL)
+		}
+	})
 	defer stop()
 
 	var outMu sync.Mutex
@@ -197,67 +309,125 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 		_, _ = t.Stdout.Write(b)
 		outMu.Unlock()
 	}
-
-	// The client's side: forwarded line by line, refused calls answered here.
-	go func() {
-		defer in.Close()
-		r := bufio.NewReader(t.Stdin)
-		for {
-			line, over, err := readLine(r, tapLineLimit)
-			if over {
-				// A line past the limit is never held whole: answered as invalid, never sent.
-				toClient(append(InvalidRequest(nil), '\n'))
-				if err != nil {
-					return
-				}
-				continue
-			}
-			if len(line) > 0 {
-				if msgs, batch, ok := Parse(line); ok {
-					if blocked := Check(t.Guards, t.Server, msgs); len(blocked) > 0 {
-						tr.Blocked(msgs, blocked)
-						if resp := Refusal(msgs, batch, blocked); resp != nil {
-							toClient(append(resp, '\n'))
-						}
-						continue
-					}
-					tr.Sent(msgs)
-				} else if len(t.Guards) > 0 && len(bytes.TrimSpace(line)) > 0 {
-					// A line that isn't JSON-RPC, or a batch with an element that isn't, could still
-					// carry a call the server would run: with guards, it never reaches the server.
-					toClient(append(InvalidRequest(line), '\n'))
-					continue
-				}
-				if _, werr := in.Write(line); werr != nil {
-					return
-				}
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
+	sw := &startWatch{t: t, ids: map[string]bool{}}
+	go t.relayClient(in, tr, sw, toClient)
 
 	// The server's side: forwarded line by line, responses completing their calls.
+	received := func(msgs []Message) {
+		sw.received(msgs)
+		tr.Received(msgs)
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		relayServer(bufio.NewReader(out), tapLineLimit, tr.Received, toClient)
+		relayServer(bufio.NewReader(out), tapLineLimit, received, toClient)
 	}()
 	<-done
 	// The server's output has ended. A request the client relay is still forwarding can't be
 	// answered (its write fails once Wait closes the pipe); the tracker records it unanswered. The
 	// relay isn't waited for: it may be blocked reading a client that keeps its end open.
 	werr := cmd.Wait()
+	close(exited)
 	tr.Close()
+	how = endHow(ctx)
 	var ee *exec.ExitError
 	switch {
 	case werr == nil:
+		if how == EndExited {
+			code = new(int)
+		}
 		return 0, nil
 	case errors.As(werr, &ee):
+		if c := ee.ExitCode(); c >= 0 && how == EndExited {
+			code = &c
+		}
 		return ee.ExitCode(), nil
 	}
 	return 1, werr
+}
+
+// startWatch writes a session's started line: when the tap forwards a tools/call, or the server
+// answers one of the client's initialize requests (their ids held, at most maxInitIDs).
+type startWatch struct {
+	t   *Tap
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+// sent notes the client's messages the tap is about to forward to the server.
+func (w *startWatch) sent(msgs []Message) {
+	for _, m := range msgs {
+		switch {
+		case m.Method == "initialize" && m.HasID():
+			w.t.recMu.Lock()
+			w.t.asked = true
+			w.t.recMu.Unlock()
+			w.mu.Lock()
+			if len(w.ids) < maxInitIDs {
+				w.ids[m.Key()] = true
+			}
+			w.mu.Unlock()
+		case m.Method == "tools/call":
+			w.t.markStarted(StartedByCall) // before the call's own line
+		}
+	}
+}
+
+// received notes the server's messages: an answer to an initialize started the session.
+func (w *startWatch) received(msgs []Message) {
+	for _, m := range msgs {
+		if !m.IsResponse() {
+			continue
+		}
+		w.mu.Lock()
+		answered := w.ids[m.Key()]
+		w.mu.Unlock()
+		if answered {
+			w.t.markStarted(StartedByInitialize)
+		}
+	}
+}
+
+// relayClient forwards the client's side to the server's stdin line by line, answering refused
+// calls itself, until the client's stdin ends or the server's can't be written.
+func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClient func([]byte)) {
+	defer in.Close()
+	r := bufio.NewReader(t.Stdin)
+	for {
+		line, over, err := readLine(r, tapLineLimit)
+		if over {
+			// A line past the limit is never held whole: answered as invalid, never sent.
+			toClient(append(InvalidRequest(nil), '\n'))
+			if err != nil {
+				return
+			}
+			continue
+		}
+		if len(line) > 0 {
+			if msgs, batch, ok := Parse(line); ok {
+				if blocked := Check(t.Guards, t.Server, msgs); len(blocked) > 0 {
+					tr.Blocked(msgs, blocked)
+					if resp := Refusal(msgs, batch, blocked); resp != nil {
+						toClient(append(resp, '\n'))
+					}
+					continue
+				}
+				sw.sent(msgs)
+				tr.Sent(msgs)
+			} else if len(t.Guards) > 0 && len(bytes.TrimSpace(line)) > 0 {
+				// A line that isn't JSON-RPC, or a batch with an element that isn't, could still
+				// carry a call the server would run: with guards, it never reaches the server.
+				toClient(append(InvalidRequest(line), '\n'))
+				continue
+			}
+			if _, werr := in.Write(line); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 // relayServer passes the server's lines to the client, each whole, and gives received the

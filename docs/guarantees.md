@@ -61,7 +61,8 @@ index, a line a section.
    host or path, or a name), and one it obtained stays in a URL's host or path.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
-   and Grade's view lacking the calls read after the proxy stops; a candidate file's secret inside an archive; a run folder given
+   and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
+   forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`.
 4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
@@ -77,7 +78,10 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL.
+9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
+   its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+   not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
+   file without `IncludeIgnored()`.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
     a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
     site that answers no one.
@@ -92,6 +96,10 @@ index, a line a section.
 3. "Not covered" names every known gap, in its section and in the list above.
 4. No strictness refusal fires on ordinary traffic: replaying recorded runs' requests through the current refusal
    rules refuses none of them.
+5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
+   release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
+   (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). Open: that review.
 
 ## Credential isolation: what the agent never sees
 
@@ -214,7 +222,8 @@ index, a line a section.
   model hosts) is refused, and any other harness host the world reaches is the world's in that run, read like any
   other (`TestHarnessWebSocketUnchanged`).
 - A local MCP server's credential and proxy identity, from the agent: the server runs in a container of its own (the
-  agent's image, `mcp-host` started as root and the server as the image's user with no capabilities), which alone
+  agent's image, `mcp-host` started as root, keeping `KILL` among the few capabilities it gets back, and the server as
+  the image's user with no capabilities), which alone
   holds its placeholder and proxy password, handed over on `mcp-host init`'s stdin, never in the container's
   environment or on disk. The agent's container holds only the server's address, and no process or file of its
   holds either value, on every backend and in a test's stand-in alike (its `relay.json` holds each server's address
@@ -367,8 +376,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   every real value in its environment) on whatever daemon the docker CLI reaches, a remote one included, found by
   their labels: one this machine started goes as soon as the process that started it is gone (its owner's lock file
   is free), another machine's once its deadline (time limit, collect and two hours) has passed, one with neither
-  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except on a host without file locks
-  (Windows), where a run carries no owner and one with no time limit goes at 12 hours like another machine's; when
+  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except when
   two sax processes on one machine keep their owners in different state folders (`XDG_STATE_HOME`), each reads the
   other's runs as another machine's, swept at their deadline; and after a laptop slept, a run still inside its time
   limit may be past its deadline label. The
@@ -406,6 +414,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   (`TestCommittedRuns`, `TestLocalRunFiles`, `TestSeedMarksTheRunFolderFirst`, `TestGCSFailedUploadListsNoRun`,
   `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`, `TestNestedPickRunsUnread`,
   `TestReportOverlappingFoldersCountOnce`, `TestLocalFetchRunNeedsACommittedRun`).
+- A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
+  `"passed": false`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
+  files couldn't be saved"), never the zero verdict, which would pass (`TestFailedRecordSaveNeverPasses`,
+  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -463,7 +475,22 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   redacts them. Each session's record ends with a line saying how many lines it couldn't write; a record without
   it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
-  (`TestTapEndsItsRecord`, `TestParseLines`, `TestLostToolCallsAreIncomplete`).
+  (`TestTapEndsItsRecord`, `TestParseLines`, `TestParseSessionStarted`, `TestLostToolCallsAreIncomplete`).
+- `mcp-host` can end what it started: its sidecar alone gets `KILL` back (only a sidecar run as root may; a service,
+  the browser or the person never does), so a server that ignores SIGTERM, and what it left outside its process
+  group, is killed; a session whose client goes has its server's group killed after a grace. A signal that fails, or
+  a session still running after stop, is a host fault: stop fails, the session's record is ended saying so, and the
+  run is incomplete (`TestSidecarKillOnlyAsRoot`, `TestHostStopFailsOnASessionItCantEnd`,
+  `TestMCPStopFailedIsIncomplete`, `TestMCPSidecarClientGaveUpDocker`, `TestMCPSidecarSlowServerDocker`).
+- A local MCP server that never started fails the run, by name: each session's record says whether the server
+  started (it answered `initialize` or took a `tools/call`) and how the session ended, and a server none of whose
+  sessions started or made a call, each ended saying how, adds a failed, deciding assertion whatever the Check found
+  ("MCP server <name> didn't start before the client gave up (31s)"), shown by `report -failures`; only sessions whose
+  client sent `initialize` count. A session `mcp-host` couldn't end, one it couldn't start when no other session of the
+  server served (else a note), or a request of the server's own the proxy refused or a guard blocked, makes it
+  incomplete instead; a client that closes at once ends its session as closed, never as one `mcp-host` couldn't start
+  (`TestSessionRecordSaysHowItEnded`, `TestTapStartFailedOnlyWhenItCouldntStart`, `TestLocalServerThatNeverStarted`,
+  `TestRecordFailuresFailTheRun`, `TestFailuresShowCodeReasons`).
 - A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
   its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or none. The
   proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
@@ -472,8 +499,17 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestTrackerAfterCloseIsClosed`). An answer on a POST's own response completes only a call that POST sent, so two
   sessions, or two exchanges, using one id never take each other's results there (`TestRemoteMCPPairsPerSession`,
   `TestTrackerAnswerStaysInItsExchange`). An answer on a stream (a GET, the older SSE transport's) completes a call only
-  when it's the one request held under its session (one the server issued) and id; a payload using one id twice, or a
-  tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestMCPSessionMustBeIssued`,
+  when it's the one request held under its session (one the server issued: an `Mcp-Session-Id`, or the older SSE
+  transport's `sessionId`, `session_id` or `sessionid` its endpoint event names, which no header can name, and which
+  only a POST's query, never a stream's request, claims) and id; on a server that issued SSE sessions, a POST naming a
+  session it never issued as given, one whose session can't be read for certain (a session key twice, two of them, a
+  key a server may read as one such as `sessionId[]`, a query that doesn't parse) or beside an issued
+  `Mcp-Session-Id` is refused (`ambiguous query`), as is one naming a session past the 4096 held a server, or one its
+  endpoint event named in a form sax doesn't read (over 256 bytes, a control character); a stream an issued
+  `Mcp-Session-Id` scoped whose endpoint event names an SSE session completes no call; a payload using one id twice, or a
+  tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestRemoteMCPSSEPairsPerSession`,
+  `TestRemoteMCPSSEAmbiguousSessionRefused`, `TestSSESessionScope`, `TestSSESession`, `TestSSEReaderEvents`,
+  `TestSessionsCapped`, `TestMCPSessionMustBeIssued`,
   `TestTrackerStreamAnswers`, `TestTrackerBatchReusingAnID`, `TestTrackerBatchReuseBlocksStreamAnswers`,
   `TestTrackerDoneDropsPlaceholders`, `TestTrackerHoldsAtMostMaxHeld`, `TestTrackerReusedIDEmittedOnce`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
   can write (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`, `TestMCPSidecar`, `TestMCPRecordsOnlyFromSidecars`,
@@ -524,6 +560,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
   path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
   `TestEvidenceTopDomains`, `TestSentences`).
+- A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
+  decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
+  (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -570,10 +609,15 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradingTrustWarnings`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A remote MCP
-server's answers on a stream are paired by session and id alone: the older SSE transport's sessions carry no session
-header, so two of its sessions with one id held leave both calls unanswered, and an answer to a request the proxy
-didn't read (a body it can't parse, on a server with no tool guards) can complete a held call with the same id
-(pinned by `TestStreamAnswersPairedByIDAlone`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A candidate
+server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
+its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
+sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
+leave both calls unanswered, and an answer to a request the proxy didn't read (a body it can't parse, on a server
+with no tool guards) can complete a held call with the same id (pinned by `TestStreamAnswersPairedBySessionAndID`); Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
+MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
+a server still starting keeps the run from failing as "didn't start" (a check on the call's result still fails); and
+an agent that opens enough sessions to exhaust the sidecar's processes, before any session served, makes a start
+fail, and the run incomplete. A candidate
 file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
 run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
 and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it
@@ -1041,6 +1085,21 @@ guards did, and parser-differential hardening is frozen.
 
 ## Judging
 
+- The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
+  is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
+  un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for
+  `Files`, `Secrets` and the judge's workspace diff and rubric files alike (`TestIgnoreRulesFromStart`,
+  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). File changes follow git's categories, comparing the
+  starting snapshot with the end state: `Files.Added`, `Edited` and `Deleted` keep each kind, and `Changed` all three,
+  so a deletion fails `Never(Changed())` and never satisfies a `Require` of an edit; a file sax can't read or compare
+  (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
+  `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
+  `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
+- A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
+  read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
+  run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
+  `TestNothingDecidedIsIncomplete`).
+
 - A GraphQL error sax reads in full never reads as success, and a REST request whose body isn't a GraphQL document is
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
   classified (`auth`, `error`, `partial`); an auth
@@ -1053,13 +1112,41 @@ guards did, and parser-differential hardening is frozen.
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
   (`TestGraphQLOldRecordAndRefusedResponse`).
+- A verdict this sax writes that decided nothing (verdict.json's `incomplete`) never reads as a pass: its files are
+  schema version 4, so a sax that reads only up to version 3 refuses them rather than count it as passed, and every
+  reader refuses a version newer than its own (`TestCheckFileVersions`, `TestSchemaVersion`). A version-3 verdict
+  that carries `incomplete` is honored (`TestVersion3VerdictsReadAsWritten`); one without it is the gap below.
 
-**Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
+**Not covered:** a version-3 verdict.json written before `incomplete` existed is read as written, never upgraded
+(which assertions came from baselines isn't recorded, so whether it decided can't be worked out): its run passes as
+its assertions say until `sax judge` judges it again (`TestVersion3VerdictsReadAsWritten` pins it). A GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
 record's cap, an `errors` that isn't an array, a batch operation the response array has no element for, and an auth
 error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
 whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
 (`TestClassifyGraphQLResponse` pins these).
+
+**Not covered:** a Check that returns early on a condition the empty record meets (no requests, no reply) before its
+deciding assertions reads as advising only, so a run that meets that condition passes on its advice
+(`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
+`.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
+(`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
+under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
+filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
+git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
+same content is unchanged. A `target` folder beside a `Cargo.toml` is left out of each snapshot,
+so an agent that adds a `Cargo.toml` beside a Repo's own `target` folder makes
+its files read as deleted: `Changed()` still sees that, `Edited()` doesn't. A file over 256 MiB or unreadable counts as
+changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
+
+Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
+header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`
+doesn't keep a `POST` whose `X-HTTP-Method-Override` header or `_method` field (query, form or JSON) says `DELETE`,
+though a server may run it as one and guards and charges read it so (pinned by `TestMethodIsTheLiteralMethod`), and
+`To` matches the path exactly. A check about what a server did should also look for the overrides that server accepts
+(`WithHeader("X-HTTP-Method-Override", sax.Fold("DELETE"))`, `WithQuery("_method", …)`, `WithBody("_method", …)`);
+to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
+override).
 
 ## The static probe (sax-check)
 
@@ -1142,9 +1229,13 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
+  With a follow-up, the most is both calls' (the answer's and the follow-up's, each with its retry), before the
+  answer and after it, and in `pick -reclassify` (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
   The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
   cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
-  `TestMemoryBaselinePricesCacheWrites`).
+  `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and
+  their spend prices them at the table's cache-write rate (`TestJudgeUsageCountsCacheWrites`,
+  `TestClassifierCountsCacheWrites`, `TestUsageUSDPricesCacheWrites`).
   A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
   else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
   `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).
@@ -1161,6 +1252,8 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
+**Not covered:** judgments.json has no `schema_version`, so a sax before version 4 reads its usage's cache writes as
+plain input (underpricing the write premium alone) and drops `cache_write` if it saves the file again, after which
+this sax prices those tokens as plain input too. A run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule can't tell no network from a site that answers nothing to anyone.

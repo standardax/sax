@@ -55,16 +55,20 @@ const (
 	hostLogCap = 4 << 20
 	// hostHelloTimeout bounds the wait for a connection's hello.
 	hostHelloTimeout = 10 * time.Second
+	// hostWriteTimeout bounds the write of a session's ready and exit frames.
+	hostWriteTimeout = 5 * time.Second
 )
 
 // HostArgs are the sidecar's command; HostHealth its health check (serve's control socket is up).
 var (
 	HostArgs   = []string{HostPath, "serve"}
 	HostHealth = []string{"test", "-S", HostCtl}
-	// HostCaps are the capabilities the sidecar gets back (of sandbox.SidecarCaps): what root needs
-	// to give the workspace to the server's user and switch to it. A server, run with a non-zero
-	// uid, keeps none of them.
-	HostCaps = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}
+	// HostCaps are the capabilities the sidecar gets back (of sandbox.SidecarCaps, and KILL, which
+	// only a sidecar run as root may get): what root needs to give the workspace to the server's
+	// user and switch to it, and to signal the server's processes, which run as another uid, when
+	// its session ends or stop ends it. A server, run with a non-zero uid, keeps none of them; the
+	// sidecar is its own PID namespace, so KILL reaches only its own processes.
+	HostCaps = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "KILL"}
 )
 
 // SidecarName is a local server's sidecar's name: mcp-<name>, "_" as "-" (a sidecar's name
@@ -163,8 +167,9 @@ type Host struct {
 
 // session is one connection's server.
 type session struct {
-	cancel context.CancelFunc
-	pid    int // 0 until started
+	cancel context.CancelCauseFunc
+	pid    int  // 0 until started
+	tap    *Tap // nil until its record is open
 	done   chan struct{}
 }
 
@@ -431,8 +436,8 @@ func (h *Host) serveConn(c net.Conn) {
 	if !slices.Equal(hl.Argv, cfg.Cmd) {
 		h.logf("the client's command for %s differs from the world's: running the world's", cfg.Server)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
 	s := &session{cancel: cancel, done: make(chan struct{})}
 	defer close(s.done)
 	h.mu.Lock()
@@ -465,7 +470,11 @@ func (h *Host) serveConn(c net.Conn) {
 	defer rec.Close()
 	c.SetReadDeadline(time.Time{})
 	out := &frameWriter{w: c, typ: frameStdout}
-	if err := (&frameWriter{w: c, typ: frameReady}).last(frameReady, []byte(`{"ok":true}`)); err != nil {
+	// A peer that stops reading can't hold the session past these writes' deadline.
+	c.SetWriteDeadline(time.Now().Add(hostWriteTimeout))
+	err = (&frameWriter{w: c, typ: frameReady}).last(frameReady, []byte(`{"ok":true}`))
+	c.SetWriteDeadline(time.Time{})
+	if err != nil {
 		// No session started: its empty record (which has no end line) isn't left to read as one
 		// that stopped short.
 		rec.Close()
@@ -486,7 +495,7 @@ func (h *Host) serveConn(c net.Conn) {
 			switch {
 			case err != nil:
 				pw.CloseWithError(io.EOF)
-				cancel()
+				cancel(errClientClosed)
 				return
 			case typ == frameStdin:
 				if _, err := pw.Write(p); err != nil {
@@ -497,7 +506,7 @@ func (h *Host) serveConn(c net.Conn) {
 				pw.Close()
 			default:
 				pw.CloseWithError(errFrame)
-				cancel()
+				cancel(errClientClosed)
 				return
 			}
 		}
@@ -510,12 +519,16 @@ func (h *Host) serveConn(c net.Conn) {
 			s.pid = pid
 			h.mu.Unlock()
 		}}
+	h.mu.Lock()
+	s.tap = tap
+	h.mu.Unlock()
 	code, err := tap.Run(ctx, cfg.Cmd)
 	if err != nil {
 		h.logf("session %d of %s: %v", id, cfg.Server, err)
 	}
 	var b [4]byte
 	binary.BigEndian.PutUint32(b[:], uint32(int32(code)))
+	c.SetWriteDeadline(time.Now().Add(hostWriteTimeout))
 	_ = out.last(frameExit, b[:])
 	c.Close()
 }
@@ -536,7 +549,9 @@ func (h *Host) Stop() error { return h.stop(hostGrace) }
 
 // stop ends every server and takes no more sessions: SIGTERM to each server's process group,
 // grace for them to end, then SIGKILL to the groups and to every process of the servers' user,
-// and a wait for the sessions to write their last records.
+// and a wait for the sessions to write their last records. A signal that fails (but for a group
+// already gone) is an error, the host's fault: the servers may still run. A session that still
+// hasn't ended has its record ended for it (Tap.Abandon, EndKillFailed), and stop fails.
 func (h *Host) stop(grace time.Duration) error {
 	h.mu.Lock()
 	h.stopped = true
@@ -548,33 +563,57 @@ func (h *Host) stop(grace time.Duration) error {
 		ss = append(ss, s)
 	}
 	h.mu.Unlock()
+	var errs []error
 	signal := func(sig syscall.Signal) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		for _, s := range ss {
+			select {
+			case <-s.done:
+				continue // ended: its group is gone
+			default:
+			}
 			if s.pid > 0 {
-				_ = syscall.Kill(-s.pid, sig)
+				if err := syscall.Kill(-s.pid, sig); err != nil && !groupGone(err) {
+					errs = append(errs, fmt.Errorf("signaling a server (%v): %w", sig, err))
+				}
 			}
 		}
 	}
 	for _, s := range ss {
-		s.cancel()
+		s.cancel(errStopped)
 	}
 	signal(syscall.SIGTERM)
 	if !waitSessions(ss, grace) {
 		signal(syscall.SIGKILL)
 		if h.cred != nil {
-			killUser(h.uid)
+			if err := killUser(h.uid); err != nil {
+				errs = append(errs, err)
+			}
 		}
 		if !waitSessions(ss, 5*time.Second) {
-			return errors.New("a server's session didn't end")
+			err := errors.Join(append([]error{errors.New("a server's session didn't end")}, errs...)...)
+			h.mu.Lock()
+			for _, s := range ss {
+				if s.tap != nil {
+					select {
+					case <-s.done:
+					default:
+						s.tap.Abandon(EndKillFailed, err)
+					}
+				}
+			}
+			h.mu.Unlock()
+			return err
 		}
 	}
 	if h.cred != nil {
 		// What a server left behind outside its group (setsid) goes too.
-		killUser(h.uid)
+		if err := killUser(h.uid); err != nil {
+			errs = append(errs, err)
+		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // waitSessions waits up to d for every session to end.

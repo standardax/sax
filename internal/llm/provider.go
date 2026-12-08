@@ -360,9 +360,10 @@ func NewText(c Config) (TextModel, error) {
 // usageKey carries where a provider reports what its calls spent.
 type usageKey struct{}
 
-// UsageFunc receives one call's tokens: in includes cached (input read from the provider's cache,
-// priced at its own rate), out includes reasoning.
-type UsageFunc func(provider, model string, in, cached, out int)
+// UsageFunc receives one call's tokens whole, as the provider reported them: Input includes
+// Cached (read from the provider's cache) and CacheWrite (written to it), each priced at its own
+// rate; Output includes Reasoning.
+type UsageFunc func(provider, model string, t Tokens)
 
 // WithUsage makes providers called with ctx report their calls' tokens to f.
 func WithUsage(ctx context.Context, f UsageFunc) context.Context {
@@ -370,9 +371,9 @@ func WithUsage(ctx context.Context, f UsageFunc) context.Context {
 }
 
 // ReportUsage tells ctx's WithUsage function of one call's tokens (nothing without one).
-func ReportUsage(ctx context.Context, provider, model string, in, cached, out int) {
+func ReportUsage(ctx context.Context, provider, model string, t Tokens) {
 	if f, ok := ctx.Value(usageKey{}).(UsageFunc); ok && f != nil {
-		f(provider, model, in, cached, out)
+		f(provider, model, t)
 	}
 }
 

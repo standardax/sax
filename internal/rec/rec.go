@@ -107,6 +107,9 @@ type Record struct {
 
 	HelpLevel  int    `json:"help_level"`           // how many hint turns the agent was given
 	Incomplete string `json:"incomplete,omitempty"` // why sax couldn't observe the run, if it couldn't
+	// Failures are what sax saw fail the run whatever its Check finds (a local MCP server that
+	// never started): each is judged a failed, deciding assertion. Since schema version 4.
+	Failures []Failure `json:"failures,omitempty"`
 	// Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit",
 	// "suite budget" or "vendor budget". Incomplete then says how.
 	Stopped string `json:"stopped,omitempty"`
@@ -144,8 +147,14 @@ type Record struct {
 	Image string `json:"image,omitempty"`
 }
 
+// Failure is one thing sax saw fail a run (Record.Failures).
+type Failure struct {
+	What string `json:"what"` // what should have held, the same in every run of the case: the assertion's description
+	Why  string `json:"why"`  // what happened in this run: the assertion's reason
+}
+
 // schemaVersion is verdict.SchemaVersion (rec doesn't import verdict; a test keeps them equal).
-const schemaVersion = 3
+const schemaVersion = 4
 
 // MarshalJSON writes r in the current schema version, as verdict.Run does, so any record.json
 // written (a carried judging cost, a test's, one read in an older version) is stamped with this

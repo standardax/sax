@@ -9,7 +9,7 @@ const PickFile untyped string = "pick.json"
 const RecordFile untyped string = "record.json"
 const RoleAdvises untyped string = "advises"
 const RoleDecides untyped string = "decides"
-const SchemaVersion untyped int = 3
+const SchemaVersion untyped int = 4
 const SelectionFile untyped string = "selection.json"
 const SkipBudget untyped string = "budget"
 const SkipCase untyped string = "skip"
@@ -167,6 +167,9 @@ type Event (comparable) struct
 	Source string `json:"source" sax:"name"`
 	Turn string `json:"turn" sax:"name"`
 	At time.Duration `json:"at"`
+type Failure (comparable) struct
+	What string `json:"what"`
+	Why string `json:"why"`
 type Fetch (comparable) struct
 	embedded Event Event
 	URL string `json:"url" sax:"url"`
@@ -305,6 +308,7 @@ type JudgeUsage (not comparable) struct
 	Calls int `json:"calls"`
 	InputTokens int `json:"input"`
 	CachedTokens int `json:"cached,omitempty"`
+	CacheWriteTokens int `json:"cache_write,omitempty"`
 	OutputTokens int `json:"output"`
 	ByModel map[string]JudgeUsage `json:"by_model,omitempty"`
 	method (T) Clone() JudgeUsage
@@ -473,6 +477,7 @@ type Record (not comparable) struct
 	Handovers []Handover `json:"handovers,omitempty"`
 	HelpLevel int `json:"help_level"`
 	Incomplete string `json:"incomplete,omitempty"`
+	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
@@ -562,6 +567,7 @@ type Sample (not comparable) struct
 	Undecided bool `json:"undecided,omitempty"`
 	Reason string `json:"reason"`
 	Evidence []string `json:"evidence,omitempty"`
+	Sections []string `json:"sections,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	Model string `json:"model,omitempty"`
 	Confidence *float64 `json:"confidence,omitempty"`
