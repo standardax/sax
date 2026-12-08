@@ -394,12 +394,17 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 
 - A record the agent wrote is never read as a run: every reader (`report`, `-reclassify`, `results.Walk`, local or
   Cloud Storage) takes a folder for a run's when it holds `record.json`, `classification.json`, the run's proxy CA
-  (`proxy/out/ca.pem`, written before the agent's first command) or an upload's claim, never reads below it, and reads
-  it only once it's committed: a marker there and no claim. A run that crashed before its `record.json`, and an upload
-  that's going on or died at any point, list nothing, the agent's `record.json` in its workspace or snapshot included;
-  a run's files are read without following a symlink at their name or waiting on a FIFO. (`TestCommittedRuns`,
-  `TestLocalRunFiles`, `TestGCSFailedUploadListsNoRun`, `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`,
-  `TestNestedPickRunsUnread`).
+  (`proxy/out/ca.pem`, written before the agent's first command), the run folder file (`.sax-run`, written before the
+  starting repo is copied in) or an upload's claim, never reads below it, and reads it only once it's committed: a
+  marker there and no claim. A run that crashed before its `record.json`, killed while its workspace was seeded
+  included, and an upload that's going on or died at any point, list nothing, the agent's `record.json` in its
+  workspace or snapshot, or the starting repo's, included; a run's files are read without following a symlink at their
+  name or waiting on a FIFO. `report` given folders that overlap reads each run once. `judge -store` fetches a folder
+  only when its own root holds a marker and no claim: no marker there is not found, and a claim there is a run not
+  wholly stored (a folder inside a run's, such as a snapshot's subfolder, named by hand is checked at its own root).
+  (`TestCommittedRuns`, `TestLocalRunFiles`, `TestSeedMarksTheRunFolderFirst`, `TestGCSFailedUploadListsNoRun`,
+  `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`, `TestNestedPickRunsUnread`,
+  `TestReportOverlappingFoldersCountOnce`, `TestLocalFetchRunNeedsACommittedRun`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -1103,10 +1108,11 @@ envelope ([sax-check](check/README.md)):
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
   nothing paid (`TestMaxUSDZeroRunsNothing`), and a step whose spend can't be read, or is unknown because a model had
-  no price, the step failed (exit 1: a run may not have been saved) or it ended abnormally (an exit 2 after runs
-  started included), stops the steps after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`,
-  `TestAbnormalStepStops`). A step's own refusal (exit 2, no run made) is sax-check's exit 2, never 3
-  (`TestStepExitCodes`).
+  no price, the step failed (exit 1: a run may not have been saved) or it ended abnormally (an exit 2 after a run
+  started included: a new run folder holding its proxy's CA, a record or a claim, finished or not), stops the steps
+  after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`, `TestAbnormalStepStops`); a run an earlier
+  invocation left in the folder isn't this step's (`TestEarlierStartedRunIsntACrash`). A step's own refusal (exit 2,
+  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`).
 - The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
@@ -1132,4 +1138,4 @@ envelope ([sax-check](check/README.md)):
 
 **Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
-would cost more than what's left isn't classified, so the classifier stays within the cap). The network rule can't tell no network from a site that answers nothing to anyone.
+would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule can't tell no network from a site that answers nothing to anyone.

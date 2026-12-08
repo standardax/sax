@@ -47,6 +47,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
@@ -544,10 +545,11 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 	// What runs already in -run-dir spent (a folder used before) isn't this invocation's, but what
 	// they cost a run is the estimate's history.
 	prior, walkErr := walkRuns(o.runDir)
+	priorStarted, startErr := startedRuns(o.runDir)
 	before, err := spentOf(prior)
-	if walkErr != nil || err != nil {
+	if walkErr != nil || err != nil || startErr != nil {
 		b.failed = true
-		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, cmp.Or(walkErr, err))
+		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, cmp.Or(walkErr, err, startErr))
 		fmt.Fprintln(stderr, "sax-check: "+msg)
 		b.rep.Warnings = append(b.rep.Warnings, msg)
 		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
@@ -564,10 +566,8 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	seen := map[string]bool{}
-	for _, r := range prior {
-		seen[r.Dir] = true
-	}
+	seen := runsSeen{committed: map[string]bool{}, started: map[string]bool{}}
+	seen.add(prior, priorStarted)
 	spent := 0.0
 	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
 	warn := func(msg string) {
@@ -601,10 +601,9 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		cmd.Env = childEnv(c)
 		err := cmd.Run()
 		rs, werr := walkRuns(o.runDir)
+		started, lerr := startedRuns(o.runDir) // a run listing that fails: whether it started one is unknown
 		s, serr := spentOf(rs)
-		if werr == nil {
-			werr = serr
-		}
+		werr = cmp.Or(werr, lerr, serr)
 		if werr != nil {
 			// What's spent is unknown: running on could spend past -max-usd.
 			stopped, b.failed = true, true
@@ -614,22 +613,19 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 		if ctx.Err() == nil {
 			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
-			for _, msg := range allIncomplete(rs, seen, label, m == modePick) {
+			for _, msg := range allIncomplete(rs, seen.committed, label, m == modePick) {
 				warn(msg)
 				b.failed = true
 			}
 		}
-		madeRuns := false // the step left a run folder this invocation hadn't seen
-		for _, r := range rs {
-			madeRuns = madeRuns || !seen[r.Dir]
-			seen[r.Dir] = true
-		}
+		madeRuns := seen.add(rs, started) // the step left a run folder this invocation hadn't seen
 		if ctx.Err() == nil {
 			out := stepExit(err, label, left)
-			if out.badConfig && madeRuns {
-				// A refusal makes no run. Exit 2 after runs started is Go's own exit for a crash
-				// (a panic off the main goroutine, a fatal runtime error): what runs in flight
-				// spent is unknown.
+			if out.badConfig && (madeRuns || lerr != nil) {
+				// A refusal starts no run. Exit 2 after a run started (its proxy's CA or its
+				// record.json appeared) is Go's own exit for a crash (a panic off the main
+				// goroutine, a fatal runtime error): what runs in flight spent is unknown. So is
+				// an exit 2 when the runs couldn't be listed.
 				out = stepOutcome{msg: fmt.Sprintf("%s runs ended abnormally (%v) after runs started: what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
 			}
 			if out.msg != "" {
@@ -652,6 +648,24 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		warn("interrupted: the report covers what ran")
 	}
 	return 0
+}
+
+// runsSeen is the run folders an invocation has seen: committed runs by their Dir, and the folders
+// of runs that started, finished or not (startedRuns: a run's proxy CA is there before its
+// record.json).
+type runsSeen struct{ committed, started map[string]bool }
+
+// add notes runs and started folders, and reports whether any is new: a run a step started.
+func (s runsSeen) add(rs []results.Run, started []string) (made bool) {
+	for _, r := range rs {
+		made = made || !s.committed[r.Dir]
+		s.committed[r.Dir] = true
+	}
+	for _, d := range started {
+		made = made || !s.started[d]
+		s.started[d] = true
+	}
+	return made
 }
 
 // stepOutcome is how a step ended, for sax-check's exit and the steps after it.
@@ -925,6 +939,16 @@ func walkRuns(dir string) ([]results.Run, error) {
 		return nil, nil
 	}
 	return rs, err
+}
+
+// startedRuns lists the folders of the runs that started under dir, committed or not
+// (runfiles.LocalStartedRuns): none when there's no dir.
+func startedRuns(dir string) ([]string, error) {
+	ds, err := runfiles.LocalStartedRuns(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return ds, err
 }
 
 // spentOf is what runs spent, agents and judges. A run whose agent, judge or classifier had no

@@ -5,12 +5,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // seedWorkspace makes the agent's starting workspace and home in the run folder: the starting
-// repo (copied or cloned), World.Skills and the candidate's, and the harness's own home.
+// repo (copied or cloned), World.Skills and the candidate's, and the harness's own home. First it
+// writes the run folder file (runfiles.RunFolderFile), so a run killed from here on, before its
+// proxy's CA, is still a run's folder to discovery: the starting repo's own files (a record.json)
+// are never read as a run.
 func (r *run) seedWorkspace(ctx context.Context) error {
 	spec, runDir, h := r.spec, r.runDir, r.h
+	if err := markRunFolder(runDir); err != nil {
+		return err
+	}
 	for _, d := range []string{"work", "home"} {
 		if err := os.MkdirAll(filepath.Join(runDir, d), 0o700); err != nil {
 			return err
@@ -49,6 +57,21 @@ func (r *run) seedWorkspace(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// markRunFolder writes the empty run folder file in runDir, owner-only, through an os.Root on
+// runDir (nothing outside it is written through a symlink).
+func markRunFolder(runDir string) error {
+	root, err := os.OpenRoot(runDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.OpenFile(runfiles.RunFolderFile, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("marking the run folder: %w", err)
+	}
+	return f.Close()
 }
 
 // writeHarnessKey puts the harness's key (its placeholder, made by loadCredentials) into its own

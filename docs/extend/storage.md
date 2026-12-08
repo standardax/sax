@@ -13,7 +13,7 @@ folder inside the run's, or holding it).
 `-store local` (the default) is today's: the run folder is where it's kept. `-store gs://bucket/prefix` (on `run`,
 `report`, `judge`; with `integrations/gcp`, `internal/store/gcs`, else refused with its import line): a run is written locally while it runs, then uploaded once its files are redacted, its `-run-dir`
 (a clean relative path) being its name under the prefix. The upload leaves out `bin/` (the proxy binary an older sax built into the first run's folder), `work/` and
-`home/` (the starting copies, or the live ones `SyncLive` last copied out; `snap/` holds their end state), `proxy/proxy.json`, `proxy/out/passed-tokens.json` and `rotated-tokens.json` (real values), files ending `.tmp` or `.incomplete` outside `snap/` and `start/` (the agent's own files there are kept),
+`home/` (the starting copies, or the live ones `SyncLive` last copied out; `snap/` holds their end state), the run folder's lock (`.sax-run.lock`) and run folder file (`.sax-run`), `proxy/proxy.json`, `proxy/out/passed-tokens.json` and `rotated-tokens.json` (real values), files ending `.tmp` or `.incomplete` outside `snap/` and `start/` (the agent's own files there are kept),
 a reference run's copy of playwright-core (`sax-ref/node_modules`), offline Exec's scratch folders, git object stores (any `objects` folder inside a `.git` folder, a submodule's too, or inside a bare repository's folder, any folder name ending `.git`; a file named `.git`, a submodule's pointer, is uploaded like any other), and every file the runner's redaction couldn't clean (`Result.Unredacted`). An upload first claims the run's folder: a folder that
 holds anything (a stored run, part of one, another upload's claim) refuses it, and otherwise it writes a claim object
 (`.sax-upload`, with a nonce of its own) only if absent (`ifGenerationMatch=0`), a write only one upload can win, then
@@ -24,11 +24,12 @@ whose retry finds it gone counts as done), and one that fails, there included, l
 delete, so nothing is added to a partial run and no reader takes it for a run until its folder (or, once every file
 is up, its claim) is deleted. Uploads therefore need permission to delete objects. Two uploads never merge.
 Every store finds runs by one rule (`runfiles.CommittedRuns`, which `results.Walk` and `-reclassify` use too): a
-folder holding a marker, the run's proxy CA (`proxy/out/ca.pem`, written before the agent's first command) or a claim
-is a run's, and nothing below it is read; it's a committed run when it holds a marker and no claim. So a run that
-crashed before its `record.json`, or whose upload is going on or died, lists nothing, the `record.json` the agent wrote
-in its workspace included. `report` reads through `ReadFile`, finding runs by asking the bucket only for markers, CAs
-and claims (`matchGlob`); `judge` fetches the run into `-run-dir` (a run whose claim is there is refused) and writes
+folder holding a marker, the run's proxy CA (`proxy/out/ca.pem`, written before the agent's first command), the run
+folder file (`.sax-run`, written before the starting repo is copied into `work/`; never uploaded) or a claim is a
+run's, and nothing below it is read; it's a committed run when it holds a marker and no claim. So a run that crashed
+before its `record.json`, or whose upload is going on or died, lists nothing, the `record.json` the agent wrote in its
+workspace, or the starting repo's, included. `report` reads through `ReadFile`, finding runs by asking the bucket only for markers, CAs
+and claims (`matchGlob`); `judge` fetches the run into `-run-dir` (only a committed run: a folder with no marker at its root is not found, and one whose claim is there is refused as not wholly stored) and writes
 `verdict.json` and `judgments.json` back.
 The local store reads a run's files through an `os.Root`, regular files only, never through a symlink at their name.
 The client is Cloud Storage's JSON API with the standard library only (`internal/gcp`), and tokens from Application

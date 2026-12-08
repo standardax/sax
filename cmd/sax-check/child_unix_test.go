@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -200,6 +201,33 @@ func writeRun(runDir, name, record string) string {
 	return "mkdir -p '" + d + "' && printf '%s' '" + record + "' > '" + d + "/record.json'"
 }
 
+// startRun is a child's shell command leaving the run folder name started and not finished: its
+// proxy's CA, no record.json.
+func startRun(runDir, name string) string {
+	d := filepath.Join(runDir, modeKeyless, name)
+	return "mkdir -p '" + d + "/proxy/out' && printf ca > '" + d + "/proxy/out/ca.pem'"
+}
+
+// A run started and left unfinished by an earlier invocation isn't this one's: a step's exit 2
+// with nothing new started is still a refusal, and the steps after it run.
+func TestEarlierStartedRunIsntACrash(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch, runDir := t.TempDir(), t.TempDir()
+	if out, err := exec.Command("sh", "-c", startRun(runDir, "old")).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	fakeChildDoing(t, scratch, "", 2)
+	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000}
+	b := newBuilder(c, modeKeyless)
+	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
+	if got := stepArgs(t, scratch); len(got) != 3 || b.failed || !b.badConfig {
+		t.Errorf("%d steps ran (failed %v, bad config %v)", len(got), b.failed, b.badConfig)
+	}
+}
+
 // An unpriced run's spend is unknown, not $0: no later step starts.
 func TestUnpricedSpendStops(t *testing.T) {
 	c, err := LoadConfig(examplePath)
@@ -243,6 +271,10 @@ func TestAbnormalStepStops(t *testing.T) {
 		{"kill -9 $$", 0, 1, true, false, false},
 		{"", 1, 1, true, false, false},
 		{writeRun("RUNDIR", "r1", `{"schema_version":3,"case":"use/x","agent_usd":0.1}`), 2, 1, true, false, false},
+		// A crash (exit 2) before the first run's record.json: its proxy's CA says it started.
+		{startRun("RUNDIR", "r1"), 2, 1, true, false, false},
+		// A run killed while seeding (the run folder file alone) started no agent: a refusal.
+		{"mkdir -p 'RUNDIR/" + modeKeyless + "/r1/work' && : > 'RUNDIR/" + modeKeyless + "/r1/.sax-run'", 2, 3, false, true, false},
 	} {
 		scratch, runDir := t.TempDir(), t.TempDir()
 		// An exit 2 after a run folder appeared is a crash, not a refusal.
