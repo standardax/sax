@@ -187,7 +187,10 @@ func blockedBy(guards []Guard, r guardReq) string {
 		if !g.needsBody() {
 			return g.Name
 		}
-		if !r.bodyOK {
+		if !r.bodyOK || otherCharset(r) {
+			// A body the proxy couldn't read whole, or one a server may decode by a charset other
+			// than UTF-8 (Node's body-parser reads charset=utf-7, where "+AGw-" is "l"), could be one
+			// the guard stops.
 			return g.Name
 		}
 		if events == nil {
@@ -218,6 +221,12 @@ func blockedBy(guards []Guard, r guardReq) string {
 		}
 	}
 	return ""
+}
+
+// otherCharset reports whether a server may decode a request's non-empty body by a charset other
+// than UTF-8 (query.CharsetDiffers).
+func otherCharset(r guardReq) bool {
+	return len(r.body) > 0 && query.CharsetDiffers(r.header.Values("Content-Type"), r.body)
 }
 
 // paramsHold reports whether every condition holds on its path parameter (the absent value when

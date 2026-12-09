@@ -73,8 +73,8 @@ index, a line a section.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
 7. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
-   guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), JSON body conditions under a
-   charset other than UTF-8, compatibility
+   guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), a body's charset for charges and
+   grant detection, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
    miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
@@ -1102,6 +1102,16 @@ not that it's measured.
   `TestMCPMethodGuardScope`, `TestMCPMethodGuardQueryAndCharset`, `TestGuardMCPMethods`, `TestKeyedMCPGuardWarnings`).
   A tool guard refuses a body whose `Content-Type` names a charset other than UTF-8 the same way
   (`TestMCPMethodGuardQueryAndCharset`).
+- A guard with body or GraphQL conditions, once its method, patterns, parameter and header conditions match, refuses a
+  non-empty body a server may decode by a charset other than UTF-8, whatever its type: a `Content-Type` naming one
+  (`charset=utf-7`, which Node's body-parser decodes, so `{"action":"de+AGw-ete"}` reads `delete` there; any case or
+  quoting; the parameter given twice) or spelling one Go reads as none (`charset*=utf-7''`), and a multipart body
+  whose field part's `Content-Type` names one or whose `_charset_` field does. An ASCII-compatible single-byte charset
+  (`iso-8859-1`, which Apache HttpClient sends) passes on a body that's ASCII. Under UTF-8 or no
+  charset the body is read as before; a guard on a method or path alone, and a host without a body guard, pass any
+  charset. On a host whose guards or charges read a method override or a pattern's query key in the body, such a body
+  is refused as "ambiguous body" whatever the guard (`{"_method":"DEL+AEU-TE"}` under `charset=utf-7`). The live
+  proxy and `Blocks` agree (`TestBodyConditionRefusesAnotherCharset`).
 - A guard with `InState` refuses requests naming the objects `Reset` listed (a shared account's other runs'), and
   lets the run's own through (`TestGuardHidesOtherRunsObjects`, `TestInStateCompilesForTheProxy`).
 - A keyless run (`run -keyless`) never authenticates the agent: the proxy is given no credential's real value, so it
@@ -1167,9 +1177,8 @@ in a form body (`_method=GET;_method=DELETE`, and so does `env=staging;env=prod`
 on any host, in JSON behind a UTF-8 byte order mark and in a multipart body whose later part is broken
 (pinned by `TestOverrideInBodiesTheGuardsMightMisread`, `TestComposedOverrideKeySpellings`,
 `TestSemicolonRepeatInAFormBody`). GraphQL `variables` sent as a JSON string aren't read by a body condition on
-`variables.*` (pinned by `TestGraphQLVariablesAsAString`). A JSON body condition reads the body as UTF-8 whatever
-charset its `Content-Type` names, so `{"action":"de+AGw-ete"}` sent as `charset=utf-7` (which Node's body-parser
-decodes to `delete`) passes a guard on `action` (pinned by `TestJSONBodyConditionReadsAnyCharsetAsUTF8`). A JSON array under a pattern's query key reads as its first element
+`variables.*` (pinned by `TestGraphQLVariablesAsAString`). A charge priced by a body field and grant detection read a JSON body as UTF-8 whatever
+charset its `Content-Type` names. A JSON array under a pattern's query key reads as its first element
 (pinned by `TestJSONArrayUnderAPatternQueryKey`). A gzip body marked as an S3 streaming upload by its
 `X-Amz-Content-Sha256` alone isn't unwrapped once decoded (pinned by `TestGzipOfAnAWSChunkedBody`). A pattern's query key
 nested seven levels deep in a JSON body isn't read (pinned by `TestDeepJSONFieldsUnreadAsQueryKeys`). A lossy number under a
