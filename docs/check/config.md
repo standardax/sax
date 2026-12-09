@@ -135,7 +135,8 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
   reading the docs fails env-precheck.
 - `limits.usd` caps each run (default 1.5) and is what the estimate counts; `limits.turns` (default 2) and
-  `limits.timeout_minutes` (default 12) cap each run's turns and time.
+  `limits.timeout_minutes` (default 12) cap each run's turns and time. When the agent's first reply ends by asking,
+  sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
 
 ### Expected API statuses
 

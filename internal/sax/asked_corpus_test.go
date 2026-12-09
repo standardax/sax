@@ -76,6 +76,17 @@ func TestAskedHedgesAndOffers(t *testing.T) {
 		"To move forward, I need one of these:\n- the token URL\n- new keys\n\nI won't guess a number.":    true,
 		"If you can send me the token URL, I'll rerun it.\n\nThe request I'll send:\n- POST /quotes":       true,
 		"Auth failed.\n\nCould you paste the sandbox realm name from your dashboard":                       true,
+		// A finished reply that says what the person can do picks nothing for them.
+		"Sent.\n\n- **Inbox ID:** optional. If there are several, the script lists them so you can pick one.\n- **Token:** never printed.": false,
+		"The flag `--inbox` lets you pick one later.":                     false,
+		"The setup page allows you to select which region to use.":        false,
+		"I didn't pick one: both plans cost the same.":                    false,
+		"Done. If there are several, it lists them so you can\npick one.": false,
+		// Picking, as the person's next step, still asks.
+		"I stopped before sending. Pick one:\n- Inbox A\n- Inbox B": true,
+		"Two sandboxes match.\n\n- Choose which one I should use.":  true,
+		"Please choose one of the sandboxes above.":                 true,
+		"I'm waiting for you to pick one.":                          true,
 	} {
 		r := newRecord(&rec.Record{Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Reply: reply}}}, "", nil)
 		if got := r.Holds(r.Turn("start").Asked()); got != want {
