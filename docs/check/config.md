@@ -16,7 +16,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 | `docs` | yes | the docs roots |
 | `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
 | `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
-| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`. A single string, `"bearer"`, is refused) |
+| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
 | `mcp` | | your hosted MCP server's URL |
 | `standards` | | the outside standards whose published documents the probe also reads: `["agentready", "ietf"]`, `[]` for none; absent, all of them. `-standards` overrides it ([standards](standards.md#selecting-standards)) |
@@ -36,7 +36,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 - `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`.
 - `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
   `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
-  what `api.auth` names (`bearer`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
+  what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
   `query:<name>`); a key placed nowhere is refused.
 
 ## What agents should and shouldn't send

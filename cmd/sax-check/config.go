@@ -62,7 +62,8 @@ type API struct {
 	// Probe is a GET endpoint the static probe reads without a key (default Base).
 	Probe string `json:"probe,omitempty"`
 	// Auth are the ways a request may carry the key, as checks.FirstRequest.Auth names them:
-	// "bearer", "basic", "header:x-api-key", "query:api_key". Empty: not checked.
+	// "bearer", "basic", another Authorization scheme in lower case ("token" for
+	// "Authorization: Token <key>"), "header:x-api-key", "query:api_key". Empty: not checked.
 	Auth []string `json:"auth,omitempty"`
 }
 
@@ -81,8 +82,8 @@ type Cred struct {
 	Live bool `json:"live,omitempty"`
 	// Placement is where the proxy swaps the key's placeholder, and nowhere else (sax's
 	// Credential.Placement): "header:Authorization", "basic:user", "query:api_key",
-	// "body:api_key". Empty: what api.auth names (bearer: header:Authorization; basic: either
-	// Basic component; header:<name>; query:<name>).
+	// "body:api_key". Empty: what api.auth names (bearer or another scheme: header:Authorization;
+	// basic: either Basic component; header:<name>; query:<name>).
 	Placement []string `json:"placement,omitempty"`
 }
 
@@ -103,7 +104,7 @@ func (c *Config) keyPlacement() []string {
 	for _, a := range c.API.Auth {
 		for _, f := range strings.Split(a, "+") {
 			switch {
-			case f == "bearer":
+			case f == "bearer", authScheme(f):
 				add("header:Authorization")
 			case f == "basic":
 				add("basic:user")
@@ -352,16 +353,49 @@ func (c *Config) validatePickRepo(dir string) error {
 }
 
 var (
-	idRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	envRE     = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
-	dateRE    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	packageRE = regexp.MustCompile(`^(npm|pypi):[@a-zA-Z0-9][\w.@/-]*$`)
-	methodRE  = regexp.MustCompile(`^(\*|GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$`)
-	authPart  = `(bearer|basic|body|path|userinfo|header:[a-z0-9-]+|query:[A-Za-z0-9_.-]+)`
+	idRE       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	envRE      = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+	dateRE     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	packageRE  = regexp.MustCompile(`^(npm|pypi):[@a-zA-Z0-9][\w.@/-]*$`)
+	methodRE   = regexp.MustCompile(`^(\*|GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$`)
+	authPartRE = regexp.MustCompile(`^(bearer|basic|body|path|userinfo|header:[a-z0-9-]+|query:[A-Za-z0-9_.-]+)$`)
+	// schemeRE is an Authorization scheme's name as checks.FirstRequest records it: its
+	// authSchemeRE (checks/firstrequest.go), lowercased. TestAuthSchemeRoundTrip ties the two.
+	schemeRE = regexp.MustCompile(`^[a-z][a-z0-9-]{1,19}$`)
 	// credNameRE is a credential's name: it goes into the suite's {{env "<name>"}} wording.
 	credNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
-	authRE     = regexp.MustCompile(`^` + authPart + `(\+` + authPart + `)*$`)
 )
+
+// notSchemes are the words an api.auth form can't name as an Authorization scheme, with why:
+// bearer, basic, body, path and userinfo already mean what they say (authPartRE), and these
+// would read as something else.
+var notSchemes = map[string]string{
+	"none":   `"none" is what a request carrying no key records, not a way to send one`,
+	"header": `"header" needs a name: header:<name>`,
+	"query":  `"query" needs a name: query:<name>`,
+	"scheme": `write the Authorization scheme itself in lower case, such as "token"`,
+}
+
+// authScheme reports whether f is an api.auth form naming an Authorization scheme other than
+// bearer and basic ("token", "sso-key"): the key goes after that scheme in Authorization.
+func authScheme(f string) bool {
+	_, reserved := notSchemes[f]
+	return !reserved && !authPartRE.MatchString(f) && schemeRE.MatchString(f)
+}
+
+// checkAuth reports what's wrong with one api.auth entry, each of its "+"-joined forms, "" when
+// nothing is.
+func checkAuth(a string) string {
+	for _, f := range strings.Split(a, "+") {
+		if why, ok := notSchemes[f]; ok {
+			return why
+		}
+		if !authPartRE.MatchString(f) && !authScheme(f) {
+			return fmt.Sprintf("%q isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)", a)
+		}
+	}
+	return ""
+}
 
 // lowerHeaderNames lower-cases the header name in each api.auth form ("header:Api-Token" reads
 // as "header:api-token"): header names are case-insensitive, and checks.FirstRequest.Auth names
@@ -435,8 +469,8 @@ func (c *Config) Validate() error {
 		checkURL("api.probe", c.API.Probe, false)
 		hostName("api.hosts", c.API.Hosts)
 		for _, a := range c.API.Auth {
-			if !authRE.MatchString(a) {
-				bad("api.auth: %q isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, joined by +)", a)
+			if why := checkAuth(a); why != "" {
+				bad("api.auth: %s", why)
 			}
 		}
 	}
