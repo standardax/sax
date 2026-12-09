@@ -1,0 +1,100 @@
+package detect
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// key builds a made-up key-shaped value at run time, so no test file holds one a secret scanner flags.
+func key(prefix string, n int) string {
+	const alnum = "Ab3Cd5Ef7Gh9Jk2Lm4Np6Qr8St0Uv1Wx"
+	var b strings.Builder
+	b.WriteString(prefix)
+	for i := 0; i < n; i++ {
+		b.WriteByte(alnum[i%len(alnum)])
+	}
+	return b.String()
+}
+
+func builtinRedact(t *testing.T, text string) string {
+	t.Helper()
+	s := &Set{Builtin: []Detector{Builtin()}}
+	out, _ := s.Redact(text, Position{})
+	return out
+}
+
+func TestBuiltinRulesExamples(t *testing.T) {
+	rules := Rules()
+	if len(rules) != 11 {
+		t.Fatalf("%d built-in rules, want 11", len(rules))
+	}
+	idRE := regexp.MustCompile(`^[a-z0-9-]+$`)
+	for _, r := range rules {
+		if !idRE.MatchString(r.ID) {
+			t.Errorf("rule id %q isn't a shape name", r.ID)
+		}
+		ex, counter := strings.Join(r.Example, ""), r.Counter
+		if ex == "" || counter == "" {
+			t.Errorf("%s: needs an example and a counter-example", r.ID)
+			continue
+		}
+		if got := builtinRedact(t, "x "+ex+" y"); strings.Contains(got, ex) || !strings.Contains(got, "[redacted format/"+r.ID+"]") {
+			t.Errorf("%s: example not redacted: %q", r.ID, got)
+		}
+		if got := builtinRedact(t, counter); got != counter {
+			t.Errorf("%s: counter-example %q redacted: %q", r.ID, counter, got)
+		}
+		if r.Exempt == "" {
+			if err := validatePattern(r.Pattern, scopeBuiltin); err != nil {
+				t.Errorf("%s: fails the validator: %v", r.ID, err)
+			}
+		}
+	}
+}
+
+func TestBuiltinNearMisses(t *testing.T) {
+	jwt := "eyJ" + key("", 20) + ".eyJ" + key("", 30) + "." + key("", 20)
+	for _, tc := range []struct{ in, want string }{
+		{"pip install sk-learn-docs", "pip install sk-learn-docs"},
+		{"commit 3f786850e387550fdab836ed7e6dc881de23001b", "commit 3f786850e387550fdab836ed7e6dc881de23001b"},
+		{"id 123e4567-e89b-12d3-a456-426614174000", "id 123e4567-e89b-12d3-a456-426614174000"},
+		{"risk-assessment-prod-2026", "risk-assessment-prod-2026"},
+		{"x" + key("sk-", 30), "x" + key("sk-", 30)},
+		// A known shape never takes a host or a later path segment.
+		{"https://" + key("sk-A", 20) + ".evil.test/x", "https://[redacted format/dash-sk-key].evil.test/x"},
+		// F1: a URI password stops at shell metacharacters.
+		{": http://a:;terraform${IFS}destroy;#@b", ": http://a:;terraform${IFS}destroy;#@b"},
+		{"postgres://app:" + key("pw", 12) + "@db.test/x", "postgres://app:[redacted format/uri-password]@db.test/x"},
+		{"postgres://app:$PASSWORD@db.test", "postgres://app:$PASSWORD@db.test"},
+		// Item 8: a key shape keeps the command after it.
+		{"sk-;rm${IFS}-rf${IFS}/data", "sk-;rm${IFS}-rf${IFS}/data"},
+		{"tok " + jwt + " end", "tok [redacted format/jwt] end"},
+		{"eyJa.eyJb.c", "eyJa.eyJb.c"},
+		{"https://eyJabcd.eyJabcd.attacker-site.test/x", "https://eyJabcd.eyJabcd.attacker-site.test/x"},
+	} {
+		if got := builtinRedact(t, tc.in); got != tc.want {
+			t.Errorf("Redact(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestBuiltinPEM(t *testing.T) {
+	line := key("", 64)
+	begin, end := "-----BEGIN "+"RSA PRIVATE KEY-----", "-----END "+"RSA PRIVATE KEY-----"
+	for _, nl := range []string{"\n", `\n`} {
+		pem := begin + nl + line + nl + line + nl + key("", 20) + "==" + nl + end
+		if got := builtinRedact(t, "a "+pem+" b"); got != "a [redacted format/pem-private-key] b" {
+			t.Errorf("PEM (%q newlines) not redacted whole: %q", nl, got)
+		}
+	}
+	// F7: short lines between armor lines aren't a key: the commands stay.
+	fake := begin + "\nterraform destroy\nrm -rf /\n" + end
+	if got := builtinRedact(t, fake); got != fake {
+		t.Errorf("fake PEM redacted: %q", got)
+	}
+	short := begin + "\nterraform\n" + end
+	if got := builtinRedact(t, short); got != short {
+		t.Errorf("one-line fake PEM redacted: %q", got)
+	}
+}

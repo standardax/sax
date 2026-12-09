@@ -42,10 +42,12 @@ func Marker(credential, part string) string { return "[redacted " + credential +
 var MarkerRE = regexp.MustCompile(`\[redacted [^\]\s/]+/[^\]\s]+\]`)
 
 // KeyShapedRE matches anything shaped like an API key: APIs echo a key, or part of it, in errors,
-// and sax.lock must never hold one. OpenAI- and Anthropic-style (sk-…), Stripe (sk_live_…),
-// Slack (xoxb-…), GitHub (ghp_…) and AWS access key IDs (AKIA…). After an sk-/pk-/rk- dash come
-// six characters or more holding a digit, an upper-case letter or a mask's "*", or a run of 16
-// letters, longer than words are, so names such as "sk-learn-docs" aren't taken for keys.
+// and sax.lock must never hold one. The shapes: sk-, pk- or rk- and a key-like run; sk_, pk_ or rk_
+// then live_ or test_ and a run; xox and a letter, then a dash and a run; gh, a letter and an
+// underscore, then a run; and AKIA and 16 capitals or digits. After an sk-/pk-/rk- dash come six
+// characters or more holding a digit, an upper-case letter or a mask's "*", or a run of 16 letters,
+// longer than words are, so names such as "sk-learn-docs" aren't taken for keys. Masked and
+// truncated keys match too: this scrubs messages, not the record (internal/detect's formats do).
 var KeyShapedRE = regexp.MustCompile(`\b(?:(?:sk|pk|rk)-(?:[a-z._\-]{5,}[A-Z0-9*][A-Za-z0-9_*.\-]*|[a-z._\-]{4}[A-Z0-9*][A-Za-z0-9_*.\-]+|[a-z._\-]{3}[A-Z0-9*][A-Za-z0-9_*.\-]{2,}|[a-z._\-]{2}[A-Z0-9*][A-Za-z0-9_*.\-]{3,}|[a-z._\-][A-Z0-9*][A-Za-z0-9_*.\-]{4,}|[A-Z0-9*][A-Za-z0-9_*.\-]{5,}|[A-Za-z0-9_*.\-]*[a-z]{16,}[A-Za-z0-9_*.\-]*)|(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}|xox[abpr]-[A-Za-z0-9-]{4,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})`)
 
 // Secret is a real value and what it becomes.
