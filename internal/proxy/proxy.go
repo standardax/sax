@@ -889,6 +889,12 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 func (p *Proxy) upstreamError(w http.ResponseWriter, r *http.Request, e *entry, err error) {
 	e.respCap = nil
 	e.line.Request.Refused = refusedResponse(err, e.respRefused)
+	var dnsErr *net.DNSError
+	if e.line.Request.Refused == "" && e.preview == nil && errors.As(err, &dnsErr) {
+		// The record says why the name didn't resolve; the agent's answer doesn't (upstreamMessage).
+		// A preview's host isn't the request's, so its lookup isn't recorded against it.
+		e.line.Request.Lookup = lookupKind(err)
+	}
 	switch {
 	case errors.Is(err, errUnreadableResponse), errors.Is(err, errUpgrade), errors.Is(err, errTokenSub):
 		p.logf("%s %s: %v", r.Method, e.u.String(), err)

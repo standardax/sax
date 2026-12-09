@@ -1,7 +1,7 @@
 sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 7 requests · sax REV
 
-48 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
+50 checks: 14 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -75,6 +75,8 @@ Connect
       agents: Python-urllib (Python-urllib/3.12) gets 403 (blocked, likely Cloudflare) where our
       probe's user agent gets 401
       evidence: probe.json#10, probe.json#11, probe.json#12, probe.json#13
+  Agents' requests go to hosts that exist       agents  ✅ 2/2               ✅ 2/2
+    id: nonexistent-host
   Auth and payment errors say what's missing    both    ❌ 0/2               ❌ 0/2
     id: auth-error-clarity
     Agents hit this: POST /v2/scrape answered agents 403 without naming the missing key or header
@@ -85,6 +87,8 @@ Connect
     Fact: without a key the API answers 401 naming what's missing: {"error":"missing api key"}
       evidence: probe.json#10
     likely cause: API accepts default HTTP clients (default-client-ua)
+  Auth errors aren't answered 2xx               agents  ✅ 2/2               ✅ 2/2
+    id: auth-error-status
   API errors are JSON                           probe   ✅ passed
     id: error_format
     Pass: the API answers an unknown path 404 in JSON

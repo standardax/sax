@@ -51,7 +51,7 @@ any Go suite.
 sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
-47 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 4 not tested, 19 not configured, 0 not run
+50 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 7 not tested, 19 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)

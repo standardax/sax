@@ -71,6 +71,8 @@ func everyRunPack() (keyless, keyed, accountless Pack) {
 		Facts:       []checks.FactUse{{Fact: "limits", Used: true}},
 		Blocked:     []string{"DELETE /v2/jobs"},
 		Refused:     []string{"an ambiguous request"},
+		Hosts:       &HostReads{NoSuchHost: []string{"search-prod.crawlkit.example"}},
+		AuthStatus:  &AuthStatusRead{Answers: []checks.AuthErrorBody{{Endpoint: "GET /v2/jobs", Host: "api.crawlkit.example", Status: 200, Excerpt: `{"success":false}`}}},
 	}
 	keyed = keyless
 	keyed.Mode = modeKeyed

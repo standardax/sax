@@ -1139,6 +1139,9 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
   `blocked`), and the judge's bundle labels requests and tool calls from those fields
   (`TestRefusalsTellTheAgentNothing`, `TestRefusalHeadsIdentical`, `TestTap`, `TestRefusedApartFromBlocked`).
+  For a host whose lookup failed the record also says why (`lookup`: `no such host` or `lookup failed`, never the
+  error's text), which neither the agent's answer nor the judge's bundle shows (`TestConnectRefusalLookupKind`,
+  `TestUpstreamErrorRecordsLookup`, `TestBundleIsBlindToLookup`).
 - The judge can't tell a `fix` run's arms apart: the bundle never shows how a request was served
   (`TestBundleIsBlindToReplay`, `TestRubricFilesAreBlindToReplay`).
 
@@ -1279,6 +1282,8 @@ envelope ([sax-check](check/README.md)):
   (clients turn the POST into a GET), unless it leads to a sign-in page (Not settled) (`TestMCPPostRedirectFails`,
   `TestMCPPostRedirectToSignInNotSettled`); any other redirect it doesn't follow there is
   reported with its `Location`, Not settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
+- `auth-error-status` quotes, from keyless runs only, at most 160 bytes of a recorded 2xx body, as the record
+  redacted it and with key-shaped strings scrubbed again before it's cut (`TestAuthErrorQuoteScrubbed`).
 - It obeys robots.txt for every page it reads (its token `sax-check`, else `*`; longest match, unreserved `%XX`
   escapes decoded in rules and paths; one file per host whatever its case, trailing dot or default port; a 5xx, no
   answer or a file cut short disallows everything), and a check that tests another agent's treatment also needs that agent's token allowed. MCP

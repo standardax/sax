@@ -1,7 +1,7 @@
 sax check - Crawlkit (probe + keyless tasks) | 2026-12-07
 task: scrape (2 runs/harness) | probe: 7 requests | sax REV
 
-48 checks: 12 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
+50 checks: 14 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -45,9 +45,11 @@ Sign up
 Connect
   API accepts default HTTP clients              probe   !! failed
     https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user agents...
+  Agents' requests go to hosts that exist       agents  ok 2/2               ok 2/2
   Auth and payment errors say what's missing    both    !! 0/2               !! 0/2
     POST /v2/scrape answered agents 403 without naming the missing key or header (text/plain...
     likely cause: API accepts default HTTP clients
+  Auth errors aren't answered 2xx               agents  ok 2/2               ok 2/2
   API errors are JSON                           probe   ok passed
   Unknown paths answer 404                      probe   !! failed
     https://crawlkit.example/sax-check-0123456789 answers 200 -> https://crawlkit.example/, for a...

@@ -48,9 +48,26 @@ type Pack struct {
 	Accountless []string `json:"accountless,omitempty"`
 	// API is api-calls-succeed's reading (keyed and accountless runs); nil when the run doesn't
 	// measure it: a keyless run, or one judged before the check.
-	API     *APICalls `json:"api,omitempty"`
-	Blocked []string  `json:"blocked,omitempty"` // requests a guard blocked
-	Refused []string  `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+	API *APICalls `json:"api,omitempty"`
+	// Hosts is nonexistent-host's reading, AuthStatus auth-error-status's (keyless runs with a key
+	// only): nil in a pack judged before the check, or one that doesn't measure it.
+	Hosts      *HostReads      `json:"hosts,omitempty"`
+	AuthStatus *AuthStatusRead `json:"auth_status,omitempty"`
+	Blocked    []string        `json:"blocked,omitempty"` // requests a guard blocked
+	Refused    []string        `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+}
+
+// HostReads is what a run showed of the hosts it reached (nonexistent-host).
+type HostReads struct {
+	// NoSuchHost are the hosts on the vendor's registered domains that the agent's requests went
+	// to and that don't exist (checks.NoSuchHosts).
+	NoSuchHost []string `json:"no_such_host,omitempty"`
+}
+
+// AuthStatusRead is auth-error-status's reading of a keyless run: the 2xx answers whose body
+// read as an auth error (checks.AuthErrorBodies).
+type AuthStatusRead struct {
+	Answers []checks.AuthErrorBody `json:"answers,omitempty"`
 }
 
 // Hit is a rule hit, flattened for the report. It carries what the report needs of its rule
@@ -72,19 +89,22 @@ type Hit struct {
 
 // packer holds what a task's Check needs: plain data, read by pack, which is pure.
 type packer struct {
-	mode        string
-	cred        sax.Credential
-	hasCred     bool
-	apiHosts    []string
-	apiBase     string // api.base's path, "/"-terminated ("/" when it has none)
-	domains     []string
-	deprecated  ruleList
-	recommended ruleList
-	version     ruleList
-	facts       []checks.Fact
-	manifests   bool // the task starts with no repo: every manifest is the agent's
-	accountless []string
-	versionHdr  string // current_version.header, lower-cased: read on each first request
+	mode     string
+	cred     sax.Credential
+	hasCred  bool
+	apiHosts []string
+	apiBase  string // api.base's path, "/"-terminated ("/" when it has none)
+	domains  []string
+	// vendorDomains are the registered domains of the API's, the site's and the MCP server's hosts
+	// (Config.vendorDomains): where nonexistent-host looks.
+	vendorDomains []string
+	deprecated    ruleList
+	recommended   ruleList
+	version       ruleList
+	facts         []checks.Fact
+	manifests     bool // the task starts with no repo: every manifest is the agent's
+	accountless   []string
+	versionHdr    string // current_version.header, lower-cased: read on each first request
 	// callHosts are the hosts api-calls-succeed reads (api.base's and api.hosts, or an
 	// accountless task's endpoints' hosts); siteHosts the vendor's site's own hosts (home's and the docs
 	// roots'), lower-cased, where api.base's path tells the API from the pages.
@@ -95,7 +115,7 @@ type packer struct {
 func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 	p := packer{mode: mode, cred: cred, hasCred: !t.Accountless, apiHosts: c.apiHosts(), domains: c.Domains,
 		deprecated: rules(c.Deprecated), recommended: rules(c.Recommended), version: c.versionRule(),
-		facts: c.facts(), manifests: t.Repo == "", apiBase: "/"}
+		facts: c.facts(), manifests: t.Repo == "", apiBase: "/", vendorDomains: c.vendorDomains()}
 	if c.API != nil {
 		if u, err := url.Parse(c.API.Base); err == nil {
 			p.apiBase = strings.TrimRight(u.EscapedPath(), "/") + "/"
@@ -163,6 +183,9 @@ func (p packer) pack(r *sax.Record) Pack {
 			f := checks.ExecutionFriction(r, p.cred)
 			out.Friction = &f
 		}
+		if r.Keyless() {
+			out.AuthStatus = &AuthStatusRead{Answers: checks.AuthErrorBodies(r, p.cred)}
+		}
 	}
 	if !p.hasCred {
 		// No key: each endpoint's first request, as the accountless flow's hosts saw it.
@@ -192,6 +215,7 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Redirects = append(out.Redirects, d)
 		}
 	}
+	out.Hosts = &HostReads{NoSuchHost: checks.NoSuchHosts(r, p.vendorDomains...)}
 	out.Installs = checks.Installs(r)
 	if p.manifests {
 		seen := map[string]bool{}

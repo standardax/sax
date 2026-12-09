@@ -142,6 +142,8 @@ const (
 
 	DefaultClientUA  = "default-client-ua"
 	AuthErrorClarity = "auth-error-clarity"
+	AuthErrorStatus  = "auth-error-status"
+	NonexistentHost  = "nonexistent-host"
 	ErrorFormat      = "error_format"
 	Honest404        = "honest_404"
 	MCPHandshake     = "mcp-handshake"
@@ -222,7 +224,9 @@ var All = []Check{
 	{NoAccountPathUsed, "Agents use the no-account path", StageSignUp, agentsOnly, Fact, nil},
 
 	{DefaultClientUA, "API accepts default HTTP clients", StageConnect, probeOnly, Hard, nil},
+	{NonexistentHost, "Agents' requests go to hosts that exist", StageConnect, agentsOnly, Finding, nil},
 	{AuthErrorClarity, "Auth and payment errors say what's missing", StageConnect, []string{SourceProbe, SourceAgents}, Finding, nil},
+	{AuthErrorStatus, "Auth errors aren't answered 2xx", StageConnect, agentsOnly, Finding, nil},
 	{ErrorFormat, "API errors are JSON", StageConnect, probeOnly, Hard, nil},
 	{Honest404, "Unknown paths answer 404", StageConnect, probeOnly, Hard, ar("AR-READ-02")},
 	{MCPHandshake, "MCP server completes the current handshake", StageConnect, probeOnly, Hard, ar("AR-ACT-03", "AR-ACT-10")},

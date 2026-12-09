@@ -51,8 +51,8 @@ func TestEveryCheckComplete(t *testing.T) {
 			t.Errorf("Lookup(%q) = %+v, %v", c.ID, got, ok)
 		}
 	}
-	if len(All) != 56 {
-		t.Errorf("%d checks; the report lists 56 (46, env-precheck, agent-runs and 8 published-standards checks): update this count with the docs", len(All))
+	if len(All) != 58 {
+		t.Errorf("%d checks; the report lists 58 (48, env-precheck, agent-runs and 8 published-standards checks): update this count with the docs", len(All))
 	}
 	if _, ok := Lookup("no-such-check"); ok {
 		t.Error("Lookup found a check that doesn't exist")

@@ -257,7 +257,7 @@ func TestConnectRefusalTellsLookupFromFilter(t *testing.T) {
 		{[]string{"10.0.0.1", "not an address"}, true},
 	} {
 		p.LookupHost = func(context.Context, string) ([]string, error) { return c.addrs, nil }
-		got := p.connectRefusal(context.Background(), "api.vendor.test:443")
+		got, _ := p.connectRefusal(context.Background(), "api.vendor.test:443")
 		if (got == connectFiltered) != c.filtered || got == "" {
 			t.Errorf("addresses %v: %q, filtered %v", c.addrs, got, c.filtered)
 		}
