@@ -168,7 +168,9 @@ line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `sou
 result (structured content, or `{"text"}` joining its text blocks, or a JSON-RPC error's message), `is_error`,
 `unanswered`, `blocked` and `refused`, arguments and results redacted string by string where they're JSON (`redact.JSONStrings`: a key pattern
 that can match past a quote never breaks them; one matching across members makes them `redact.UnreadJSON`, which the
-runner counts as unread, making the run incomplete). An event-stream line past 32 MiB makes its event unread, as an
+runner counts as unread, making the run incomplete). An event stream is read as the HTML standard reads one
+(`internal/sse`: CR, LF or CRLF line ends, one space dropped after a field's colon, an event dispatched only at its
+blank line, so one the stream ends inside is never read); a line past 32 MiB makes its event unread, as an
 event past 32 MiB does. A line that can't be marshalled or written counts against
 `record-status.json`, as a lost `requests.jsonl` line does. A call never answered (the stream cut, an HTTP error with no
 JSON-RPC, the client gone, any answer the proxy couldn't read) is written at shutdown as an error, `unanswered`, with

@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/sse"
 )
 
 // ToolCallsFile is the proxy's record of remote servers' tool calls, beside requests.jsonl, and the
@@ -376,7 +377,7 @@ func ResponseReaderEvents(rc io.ReadCloser, contentType string, limit int, on fu
 	mt, _, _ := mime.ParseMediaType(contentType)
 	switch mt {
 	case "text/event-stream":
-		return &sseReader{rc: rc, on: on, onEndpoint: onEndpoint}
+		return sseEvents(rc, sseLimit, on, onEndpoint)
 	case "application/json":
 		return &jsonReader{rc: rc, on: on, limit: limit}
 	}
@@ -419,96 +420,28 @@ func (r *jsonReader) flush() {
 
 func (r *jsonReader) Close() error { return r.rc.Close() }
 
-// sseReader reads server-sent events as they pass: each event's data is a JSON-RPC payload.
-type sseReader struct {
-	rc         io.ReadCloser
-	on         func([]Message)
-	onEndpoint func(string)
-	event      string // the event's name (its event: line), "" for none
-	line       []byte
-	data       bytes.Buffer
-	over       bool // the event's data passed sseLimit: it isn't read
-	cut        bool // the line being read passed the limit: its event is over
-	limit      int  // sseLimit when 0
-}
-
-// sseLimit is the most of one event's data the reader keeps, and of one line.
+// sseLimit caps the recorder's event stream lines and events' data.
 const sseLimit = 32 << 20
 
-func (r *sseReader) max() int {
-	if r.limit > 0 {
-		return r.limit
-	}
-	return sseLimit
-}
-
-func (r *sseReader) Read(b []byte) (int, error) {
-	n, err := r.rc.Read(b)
-	limit := r.max()
-	for _, c := range b[:n] {
-		if c != '\n' {
-			if len(r.line) < limit {
-				r.line = append(r.line, c)
-			} else {
-				r.cut = true
+// sseEvents passes an event stream through, its events (internal/sse) read as they pass.
+func sseEvents(rc io.ReadCloser, limit int, on func([]Message), onEndpoint func(string)) io.ReadCloser {
+	p := &sse.Parser{MaxLine: limit, MaxEvent: limit, On: func(e sse.Event) {
+		switch e.Type {
+		case "message":
+			if msgs, _, ok := Parse([]byte(e.Data)); ok {
+				on(msgs)
 			}
-			continue
-		}
-		if r.cut {
-			// A line cut short is never read from what was kept: its event is oversized. (Not
-			// through lineDone: a cut line isn't the blank one that ends the event.)
-			r.over, r.cut = true, false
-			r.data.Reset()
-		} else {
-			r.lineDone(bytes.TrimSuffix(r.line, []byte("\r")))
-		}
-		r.line = r.line[:0]
-	}
-	if err == io.EOF {
-		// An event not ended by a blank line is dropped, as the event-stream spec says.
-		r.data.Reset()
-		r.event = ""
-	}
-	return n, err
-}
-
-func (r *sseReader) lineDone(l []byte) {
-	if len(l) == 0 {
-		if r.data.Len() > 0 && !r.over {
-			switch r.event {
-			case "", "message":
-				if msgs, _, ok := Parse(r.data.Bytes()); ok {
-					r.on(msgs)
-				}
-			case "endpoint":
-				if r.onEndpoint != nil {
-					r.onEndpoint(r.data.String())
-				}
+		case "endpoint":
+			if onEndpoint != nil {
+				onEndpoint(e.Data)
 			}
 		}
-		r.data.Reset()
-		r.over = false
-		r.event = ""
-		return
-	}
-	if v, ok := bytes.CutPrefix(l, []byte("event:")); ok {
-		r.event = string(bytes.TrimPrefix(v, []byte(" ")))
-		return
-	}
-	if v, ok := bytes.CutPrefix(l, []byte("data:")); ok && !r.over {
-		if r.data.Len()+len(v)+1 > r.max() {
-			r.over = true
-			r.data.Reset()
-			return
-		}
-		if r.data.Len() > 0 {
-			r.data.WriteByte('\n')
-		}
-		r.data.Write(bytes.TrimPrefix(v, []byte(" ")))
-	}
+	}}
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.TeeReader(rc, p), rc}
 }
-
-func (r *sseReader) Close() error { return r.rc.Close() }
 
 // SSESessionKeys are the query keys an older SSE transport's endpoint names its session by:
 // the TypeScript SDK's sessionId, the Python SDK's session_id, the Go SDK's sessionid.

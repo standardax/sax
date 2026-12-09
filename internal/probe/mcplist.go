@@ -10,6 +10,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/sse"
 )
 
 // MCPMaxRequests caps the MCP POSTs of one probe run: the handshake (server/discover, the fallback
@@ -26,12 +27,22 @@ type rpcMsg struct {
 	raw json.RawMessage
 }
 
-// rpcResponse is the JSON-RPC response to request id in a body: JSON, or an SSE stream's events
-// (each event's data lines joined). Only a response counts: a message with no method, a result
-// or an error, and the same numeric id. Notifications and the server's own requests are skipped.
-func rpcResponse(b []byte, id int) *rpcMsg {
-	want := fmt.Sprint(id)
-	return rpcFind(b, func(data []byte) *rpcMsg { return rpcAnswer(data, want) })
+// rpcResponse is the JSON-RPC response (rpcAnswer) to the request with numeric id want in a body:
+// JSON, or an SSE stream's message events (internal/sse), the one it ends inside too: the probe's
+// own cap or timeout may cut a body (readSSE refuses an answer the server ended the stream inside).
+func rpcResponse(b []byte, want string) *rpcMsg {
+	m := rpcAnswer(b, want)
+	try := func(e sse.Event) {
+		if m == nil && e.Type == "message" {
+			m = rpcAnswer([]byte(e.Data), want)
+		}
+	}
+	p := &sse.Parser{On: try}
+	p.Write(b)
+	if e, ok := p.Pending(); ok {
+		try(e)
+	}
+	return m
 }
 
 // rpcAnswer is one message (a JSON body, or one SSE event's data) read as the JSON-RPC response
@@ -74,34 +85,6 @@ func rpcAnswer(data []byte, want string) *rpcMsg {
 		return msg
 	}
 	return nil
-}
-
-// rpcFind is the first message try accepts in a body: the body as one JSON message, or an SSE
-// stream's events (each event's data lines joined).
-func rpcFind(b []byte, try func(data []byte) *rpcMsg) *rpcMsg {
-	if m := try(b); m != nil {
-		return m
-	}
-	var data []string
-	flush := func() *rpcMsg {
-		defer func() { data = data[:0] }()
-		if len(data) == 0 {
-			return nil
-		}
-		return try([]byte(strings.Join(data, "\n")))
-	}
-	for _, line := range strings.Split(strings.ReplaceAll(strings.ReplaceAll(string(b), "\r\n", "\n"), "\r", "\n"), "\n") {
-		if strings.TrimSpace(line) == "" {
-			if m := flush(); m != nil {
-				return m
-			}
-			continue
-		}
-		if d, ok := strings.CutPrefix(line, "data:"); ok {
-			data = append(data, strings.TrimPrefix(d, " "))
-		}
-	}
-	return flush()
 }
 
 // signInRE is wording of a JSON-RPC error that asks for sign-in (never a bare "token": parse and
