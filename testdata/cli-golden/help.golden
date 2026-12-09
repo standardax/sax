@@ -218,7 +218,7 @@ Usage of run:
   -parallel int
     	runs at once (each is a sandbox: two containers) (default 1)
   -prices string
-    	a JSON price table laid over the built-in one, for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat) and the judge's model: model -> input, cached_input, output in USD per million tokens
+    	a JSON price table laid over the built-in one, for harnesses that report tokens (Codex, agy, OpenCode, Pi, Cursor, chat) and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches
   -provider-url string
     	for opencode and pi on an anthropic-compatible/ or openai-compatible/ model: the API's https base URL
   -repo string

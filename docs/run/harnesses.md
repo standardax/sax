@@ -46,12 +46,14 @@ tokens, priced from the table (Cursor's has no entries: give its models in `-pri
 US dollars per million tokens:
 
 ```json
-{"gpt-6.3": {"input": 2.50, "cached_input": 0.25, "output": 12.00}}
+{"gpt-6.3": {"input": 2.50, "cached_input": 0.25, "output": 12.00, "web_search": 10.00}}
 ```
 
 `input` is the price of uncached input tokens, `cached_input` of input read from the model's cache, and `output` of
-output tokens, reasoning included. An entry replaces the built-in one for its model whole: when you change a built-in
-model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
+output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's and
+agy's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays none. An entry
+replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
+you change a built-in model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
 (`Limits.USD`, a budget) whose model the table lacks is refused rather than counted as $0 (`Limits.VendorUSD` counts
 the product's charges, which need no price). A turn
 that ends before the harness reports what it spent (killed by a time limit, a crash, a cut stream) leaves the run's

@@ -1348,6 +1348,11 @@ envelope ([sax-check](check/README.md)):
   A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
   else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
   `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).
+- A run's spend counts its model provider's per-search fees: Codex's and agy's searches at the price table's
+  `web_search` (Gemini's free quota counted as none), with Claude Code's reported dollars, which include Anthropic's, left
+  as they are; a `-prices` entry that omits the fee keeps the built-in one; a typical search or research run counts 3
+  searches (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
+  `TestPickTypicalCountsSearches`). An agy search that runs several queries is charged as one.
 - A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
   run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
   `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).

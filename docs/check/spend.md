@@ -20,22 +20,35 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   price (`-model`, else `sax.lock`'s, else the harness's default), plus a typical classification (one call on a 6 KB
   answer) at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured Claude Code
   pick runs: plain about 20k cached input, 6k fresh and 1k output; search 130k, 19k and 5k; research 90k, 12k and
-  4.5k. A follow-up adds a turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the
-  follow-up. At Sonnet 5.5's and GPT-6.2 Sol's prices a search run is about $0.10 and a plain one $0.02; at Gemini 4
-  Neon's (input, cached input and output $3.00, $0.15 and $15.00 per million tokens) about $0.15 and $0.04 (or $0.08
+  4.5k. Search and research runs also count 3 web searches each (measured research runs searched about 2.5 times),
+  at the model's search fee ([web search fees](#web-search-fees)). A follow-up adds a turn of 45k, 1.5k and 1.4k,
+  and a second classification that reads the answer and the follow-up. At Sonnet 5.5's and GPT-6.2 Sol's prices a
+  search run is about $0.13 ($0.03 of it searches) and a plain one $0.02; at Gemini 4 Neon's (input, cached input
+  and output $3.00, $0.15 and $15.00 per million tokens, $14 per 1,000 searches) about $0.19 and $0.04 (or $0.12
   and $0.02 on Gemini 4 Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can
-  cost more until history exists; at Opus 5.5's, a search run is about $0.20. `sax-check` runs three harnesses by default
+  cost more until history exists; at Opus 5.5's, a search run is about $0.23. `sax-check` runs three harnesses by default
   (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to spend less. An agent that
   writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run
   folder's history.
   A model the price table lacks counts at a flat figure by mode, and the line says so: $0.07 a plain agent run, and
-  another mode's scaled from it by its typical run (about $0.29 a search run). The cap holds either way. A pick
+  another mode's scaled from it by its typical run (about $0.38 a search run). The cap holds either way. A pick
   study without `modes` runs search, so its runs are search's (plain's on a harness with no web search of its own).
-  A harness whose spend sax prices from its tokens (all but Claude Code, which reports its own dollars) doesn't count
-  the fees its model provider may charge per web search, so a search or research run can cost more than sax records.
 
 The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
 $1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.
+
+## Web search fees
+
+A run's spend counts the fee its model's provider bills per web search, apart from tokens: $10 per 1,000 on
+OpenAI's and Anthropic's models, $14 per 1,000 on Gemini's ([the sources](../../internal/price/PRICES.md)). Codex's
+searches (not its page opens) and agy's are charged at their model's fee, and so count against `-max-usd` like
+tokens. Claude Code's reported dollars already include Anthropic's fee, so nothing is added to them. Gemini's free
+monthly quota is counted as none: every search is charged, so a run under a cap never relies on a quota another run
+may have used, and a run inside the quota records more than Google bills. Google bills each query a search runs,
+and agy doesn't say how many each ran, so a search that ran several costs more than sax records. OpenCode's searches
+(off in sax's runs) and Cursor's are billed by OpenCode's provider or on Cursor's plan, not the model's provider, and
+aren't charged. A `-prices` entry without `web_search` keeps the built-in model's fee; a model the built-in table
+lacks has none unless its entry gives one.
 
 ## The cap
 

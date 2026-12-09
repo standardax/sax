@@ -488,7 +488,7 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	fs.StringVar(&o.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference (default: -harness-key-env for an anthropic judge of Claude Code, else the provider's variable)")
 	jsel := judgeFlags(fs)
 	fs.StringVar(&o.SuiteDir, "suite-dir", ".", "the suite's package directory (paths in cases are relative to it)")
-	fs.StringVar(&o.PricesFile, "prices", "", "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model: model -> input, cached_input, output in USD per million tokens")
+	fs.StringVar(&o.PricesFile, "prices", "", "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches")
 	runFlags(fs, &o)
 	storeFlag(fs, &o.Store, "where finished runs are kept, uploaded once redacted (-run-dir is then the run's relative name)")
 	fs.BoolVar(&o.Keyless, "keyless", false, "give the agent every credential as a placeholder the proxy never swaps, so the vendor answers unauthenticated with its own 401 or 403; 5 requests to each credential's scope per run, later ones refused and recorded (docs/author/keyless.md)")

@@ -70,7 +70,7 @@ func TestPricesDocumentsDefault(t *testing.T) {
 	}
 	got := Default()
 	documented := map[string]Price{}
-	row := regexp.MustCompile(`(?m)^\| ([^|]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+|–) \|`)
+	row := regexp.MustCompile(`(?m)^\| ([^|]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+|–) \| ([0-9.]+|–) \|`)
 	for _, m := range row.FindAllStringSubmatch(string(b), -1) {
 		num := func(s string) float64 {
 			f, err := strconv.ParseFloat(s, 64)
@@ -82,6 +82,9 @@ func TestPricesDocumentsDefault(t *testing.T) {
 		p := Price{Input: num(m[2]), CachedInput: num(m[3]), Output: num(m[4]), CacheWrite: num(m[2])}
 		if w := strings.TrimSpace(m[5]); w != "–" {
 			p.CacheWrite = num(w)
+		}
+		if w := strings.TrimSpace(m[6]); w != "–" {
+			p.WebSearch = num(w)
 		}
 		names := strings.TrimSpace(m[1])
 		base, variants, _ := strings.Cut(names, ", and agy's ")
@@ -119,7 +122,7 @@ func TestTableOverlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tb["gpt-6.2-sol"] != (Price{Input: 9, CachedInput: 9, CacheWrite: 9, Output: 9}) || tb["other"].Input != 1 || tb["claude-opus-5-5"] != Default()["claude-opus-5-5"] {
+	if tb["gpt-6.2-sol"] != (Price{Input: 9, CachedInput: 9, CacheWrite: 9, Output: 9, WebSearch: 10}) || tb["other"].Input != 1 || tb["claude-opus-5-5"] != Default()["claude-opus-5-5"] {
 		t.Fatalf("table %+v", tb)
 	}
 	if tb, _ := Table(""); len(tb) != len(Default()) {
@@ -155,5 +158,62 @@ func TestCeiling(t *testing.T) {
 		if got := c.p.Ceiling(); got != c.want {
 			t.Errorf("%+v: %+v, want %+v", c.p, got, c.want)
 		}
+	}
+}
+
+// Web searches are priced per 1,000 on top of the tokens; a price without a search fee charges none.
+func TestCostWebSearches(t *testing.T) {
+	p := Price{Input: 2, CachedInput: 0.1, Output: 10, WebSearch: 14}
+	tk := Tokens{Input: 1_000_000, Cached: 600_000, Output: 100_000}
+	tokens := p.Cost(tk)
+	tk.Searches = 3
+	if got, want := p.Cost(tk), tokens+3*0.014; math.Abs(got-want) > 1e-12 {
+		t.Fatalf("cost with 3 searches %v want %v", got, want)
+	}
+	if got := (Price{WebSearch: 10}).Cost(Tokens{Searches: 1}); got != 0.01 {
+		t.Fatalf("one search at $10 per 1,000: %v", got)
+	}
+	if got := (Price{Input: 2, Output: 10}).Cost(Tokens{Searches: 5}); got != 0 {
+		t.Fatalf("no search fee: %v", got)
+	}
+	if got := (Price{WebSearch: 10}).Cost(Tokens{Output: 0, Searches: -3}); got != 0 {
+		t.Fatalf("a negative count never lowers the cost: %v", got)
+	}
+	if p.Ceiling().WebSearch != 14 {
+		t.Fatal("Ceiling dropped the search fee")
+	}
+}
+
+// A table reads web_search (USD per 1,000 searches) and refuses a negative one; a -prices row
+// that omits it keeps the built-in fee for that model (overriding token prices never drops it), and
+// one that sets it, 0 included, replaces it.
+func TestWebSearchInTables(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, s string) string {
+		p := filepath.Join(dir, name)
+		os.WriteFile(p, []byte(s), 0o644)
+		return p
+	}
+	p, err := Load(write("a.json", `{"m": {"input": 1, "output": 2, "web_search": 12.5}, "n": {"input": 1, "output": 2}}`))
+	if err != nil || p["m"].WebSearch != 12.5 || p["n"].WebSearch != 0 {
+		t.Fatalf("load %+v %v", p, err)
+	}
+	if _, err := Load(write("b.json", `{"m": {"input": 1, "output": 2, "web_search": -1}}`)); err == nil {
+		t.Error("a negative web_search should be refused")
+	}
+	def := Default()["gpt-6.2-sol"].WebSearch
+	if def == 0 {
+		t.Fatal("the built-in gpt-6.2-sol has no search fee")
+	}
+	tb, err := Table(write("c.json", `{"gpt-6.2-sol": {"input": 9, "output": 9}, "gemini-4-neon": {"input": 1, "output": 1, "web_search": 0},
+		"claude-opus-5-5": {"input": 1, "output": 1, "web_search": 20}, "other": {"input": 1, "output": 1}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tb["gpt-6.2-sol"]; got.Input != 9 || got.WebSearch != def {
+		t.Errorf("omitted web_search: %+v, want the built-in fee %v kept", got, def)
+	}
+	if tb["gemini-4-neon"].WebSearch != 0 || tb["claude-opus-5-5"].WebSearch != 20 || tb["other"].WebSearch != 0 {
+		t.Errorf("explicit fees: %+v %+v %+v", tb["gemini-4-neon"], tb["claude-opus-5-5"], tb["other"])
 	}
 }

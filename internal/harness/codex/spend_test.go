@@ -7,6 +7,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -39,5 +40,24 @@ func TestTurnNotes(t *testing.T) {
 	want = []string{harness.PriceNote("m"), harness.UnreportedNote("codex", "2")}
 	if r.Usage != nil || !slices.Equal(r.Notes, want) || r.Unpriced != "m" {
 		t.Fatalf("notes %q, unpriced %q, usage %+v", r.Notes, r.Unpriced, r.Usage)
+	}
+}
+
+// A turn's web searches are priced at the model's per-search fee on top of its tokens: the
+// fixture's one search action, not its page open (OpenAI bills search actions).
+func TestTurnPricesWebSearches(t *testing.T) {
+	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
+	p := price.Price{Input: 2, CachedInput: 0.5, Output: 10, WebSearch: 10}
+	s := New(nil, "gpt-5.5", Prices(map[string]price.Price{"gpt-5.5": p}))
+	s.sb = f
+	r, err := s.Turn(context.Background(), "1", "Print a book with Acme.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Events.Searches) != 1 || len(r.Events.Fetches) != 1 {
+		t.Fatalf("searches %d, fetches %d", len(r.Events.Searches), len(r.Events.Fetches))
+	}
+	if want := (315*2.0+24448*0.5+122*10)/1e6 + 0.01; abs(r.CostUSD-want) > 1e-12 {
+		t.Fatalf("cost %v want %v (tokens and one search)", r.CostUSD, want)
 	}
 }

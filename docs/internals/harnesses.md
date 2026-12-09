@@ -69,7 +69,9 @@ text; Text = the answer the agent read, without its `Web search results for quer
 capped at `rec.TextCap` (8 KiB) and redacted with the record; Domains = the results' hosts, lowercased, without
 `www.`). Skill → `rec.Skill` (Name = `input.skill`, Args = `input.args`; listed at the call: Claude Code's bundled
 skills, such as `claude-api`, are loaded this way). Read → `rec.Read` (Path = `file_path`, or `notebook_path`, as
-the agent gave it). Usage: the `result`'s `modelUsage`, every model's tokens summed (the main model's and the one
+the agent gave it). The turn's cost is the result's `total_cost_usd`, which already includes Anthropic's web search fee
+(a model's `costUSD` is its tokens plus $0.01 for each of its `webSearchRequests`, `TestReportedCostIncludesWebSearches`),
+so nothing is added for searches. Usage: the `result`'s `modelUsage`, every model's tokens summed (the main model's and the one
 WebSearch runs on), is the conversation's running total across `--resume` (checked on a two-turn run: the second
 result's `modelUsage` is the first's plus its own, while its `usage` is the turn's own, main model only), so a turn's
 Usage is the total less the previous turn's (the total as it is, if it's below); with no `modelUsage`, the result's
@@ -90,7 +92,8 @@ reported them: Codex reports the thread's running total, restored on resume, so 
 total), Version (`codex --version`, once per session: the stream doesn't carry it), Model (the one asked for, or the
 one a `model rerouted: a -> b` warning names), Events, Raw; `SessionID()` is Codex's thread ID. Codex reports no cost:
 CostUSD is computed only from a `Prices` entry for the model (the runner gives it sax's built-in table, with `-prices`
-over it); without one it's 0, the tokens are in Usage and the turn is unpriced (`NoPrice`). The runner records the
+over it): the tokens, and each `rec.Search` at the entry's `WebSearch` (OpenAI's per-call fee for a search action;
+counted after the rollout, so its searches count too; page opens aren't charged); without one it's 0, the tokens are in Usage and the turn is unpriced (`NoPrice`). The runner records the
 turn's tokens as `rec.Turn.Usage` (the report still reads a `codex turn <name>: … tokens` note, which a record from
 before `Usage` has in its place).
 Prices are looked up by the model the turn used (asked for, rerouted to, or read from the session files).
@@ -110,11 +113,11 @@ reads (below). The files are
  Codex compresses rollouts older than a week to `.jsonl.zst`, which isn't read (never the case
 for a fresh run). When the model can't be read, a note (once per session) says why and Model stays empty; when the
 rollout can't be read at all, a note (once per session) says the turn's web reads are the stream's alone. `price.Load(path)`
-(`internal/price`, shared with agy, chat, the judge and the memory baseline) reads a price table: `{"<model>": {"input": …, "cached_input": …, "output": …}}` in USD per million tokens; `input`
-and `output` are required, `cached_input` defaults to `input` (an upper bound), unknown fields are refused.
+(`internal/price`, shared with agy, chat, the judge and the memory baseline) reads a price table: `{"<model>": {"input": …, "cached_input": …, "output": …, "web_search": …}}` in USD per million tokens, `web_search` per 1,000 searches (`Tokens.Searches`); `input`
+and `output` are required, `cached_input` defaults to `input` (an upper bound), `web_search` to none, unknown fields are refused.
 `price.Default()` is sax's built-in table (`internal/price/default.json`, sourced in
 `internal/price/PRICES.md` and kept equal to it by `TestPricesDocumentsDefault`), and `price.Table(path)` is it with the table at
-path laid over it, model by model: what every run, `fix`, `pick` and the judge price with.
+path laid over it, model by model (an entry without `web_search` keeps the built-in fee): what every run, `fix`, `pick` and the judge price with.
 
 **Unknown spend.** A turn's spend is known only when the harness's own end-of-turn accounting came; otherwise its
 driver calls `TurnResult.Unreported` (`Unpriced` set, `harness.UnreportedNote`: "<harness>: turn <name> ended before
@@ -248,7 +251,8 @@ across `--conversation` resumes (checked: a resumed turn's result is the first's
 the total less the previous turn's (the total as it is, if it's below), or with no result the sum of its steps.
 `input_tokens` excludes `cache_read_tokens`, and `output_tokens` includes `thinking_tokens` (`total_tokens` is input
 plus output; a turn replying `PONG` reports 15 output with 12 thinking). It's priced (`Usage.Tokens`) as input + cache
-reads with the reads at the cached price, and output at the output price, thinking included. The runner records each
+reads with the reads at the cached price, and output at the output price, thinking included, plus each `search_web`
+step (a failed one too) at the entry's `WebSearch`, Google's grounding fee: one query each, though a step may run more. The runner records each
 turn's tokens as `rec.Turn.Usage` (Input including cache reads, Output including thinking, Reasoning the thinking);
 the report still reads an `agy turn <name>: … tokens` note, which a record from before `Usage` has in its place.
 

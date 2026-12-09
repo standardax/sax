@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"context"
+	"math"
 	"slices"
 	"testing"
 
@@ -38,5 +39,23 @@ func TestTurnWithoutCostIsUnreported(t *testing.T) {
 	r, _ = s.Turn(context.Background(), "2", "again")
 	if r.Unpriced != "" || r.Notes != nil || r.Usage != nil {
 		t.Errorf("$0: Unpriced %q, notes %q, usage %v", r.Unpriced, r.Notes, r.Usage)
+	}
+}
+
+// Claude Code's reported cost already includes Anthropic's web search fee, so sax adds none: in
+// the fixture, the search's model (claude-haiku-5-5: 43089 input and 2789 output tokens at $0.10
+// and $0.50 a million) reports $0.03 more than its tokens, its 3 web search requests at $10 per
+// 1,000, and the turn's cost is the reported total, nothing added.
+func TestReportedCostIncludesWebSearches(t *testing.T) {
+	res, err := Parse(fixture(t, "skill_read_search.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.CostUSD != 0.08301560000000001 {
+		t.Fatalf("cost %v, want the reported total_cost_usd", res.CostUSD)
+	}
+	tokens := (43089*0.10 + 2789*0.50) / 1e6
+	if haiku := 0.035703399999999996; math.Abs(haiku-tokens-3*0.01) > 1e-12 {
+		t.Fatalf("haiku's reported $%v isn't its tokens' $%v plus 3 searches", haiku, tokens)
 	}
 }

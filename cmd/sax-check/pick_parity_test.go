@@ -371,3 +371,23 @@ func TestPickShareOutsideGroups(t *testing.T) {
 		t.Errorf("rows %+v", rows)
 	}
 }
+
+// A typical search run's estimate counts its web searches at the model's search fee: three, at
+// $10 per 1,000 on Codex's default model and $14 on agy's.
+func TestPickEstimateCountsSearchFees(t *testing.T) {
+	for _, c := range []struct {
+		harness string
+		want    float64
+	}{{"codex", 0.131}, {"agy", 0.1935}} {
+		p, ok := agentPrice(c.harness, "")
+		if !ok {
+			t.Fatalf("%s: no price", c.harness)
+		}
+		if got := measure.PickRunTypicalUSD(p, "search", false); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%s: a typical search run $%.4f, want $%.4f", c.harness, got, c.want)
+		}
+	}
+	if got := pickAgentUSD("search"); math.Abs(got-0.07*0.131/0.024) > 1e-9 {
+		t.Errorf("unpriced search run $%.4f", got)
+	}
+}
