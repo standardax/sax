@@ -62,7 +62,7 @@ func (t *trustReasons) add(format string, args ...any) {
 // Command is one grading command as validate's dry run of Grade saw it.
 type Command struct {
 	Argv     []string          // the program and its arguments
-	Dir      string            // its working folder (the agent's folder when Grade set none)
+	Dir      string            // its working folder: the agent's folder when Grade set none (required: relative paths resolve against it)
 	Env      map[string]string // the command's own Env
 	WorldEnv map[string]string // the case's World.Env
 	Grading  string            // the case's Grading folder, absolute; "" for none (/grading/<p> is read from it)
