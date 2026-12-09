@@ -138,7 +138,7 @@ type Record struct {
 	// the run goes on, until it's judged, it's the agent's alone, which Limits.USD caps. A record
 	// written before AgentUSD existed holds the agent's alone.
 	CostUSD  float64 `json:"cost_usd"`
-	AgentUSD float64 `json:"agent_usd"` // the agent's model spend, priced from the run's price table
+	AgentUSD float64 `json:"agent_usd"` // the agent's model spend, priced from the run's price table, its provider's web search fees included
 	// JudgeUSD is what the run's judging spent (judged assertions, from Drive on), priced from
 	// the run's price table by the judge's model. JudgeUnpriced names a judge model the table
 	// lacks: that model's spend isn't in JudgeUSD or CostUSD.

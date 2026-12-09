@@ -7,16 +7,18 @@ import (
 )
 
 // pickProfile is a typical pick run's tokens for one turn: cached input, fresh input (cache
-// writes included, at 1.25 times input, folded in) and output.
-type pickProfile struct{ cached, fresh, output int64 }
+// writes included, at 1.25 times input, folded in) and output, and its web searches.
+type pickProfile struct{ cached, fresh, output, searches int64 }
 
 // pickProfiles are a typical pick run's first turn by mode, from measured Claude Code pick runs
 // (docs/check/spend.md, "The estimate"): plain answers from memory in a short turn; search reads
 // search results and pages and often starts on the starter repository; research searches longer.
+// Searches: measured research runs (Claude Code's and Codex's) searched about 2.5 times, at most 3
+// in nine of ten; search runs are counted the same until history replaces them.
 var pickProfiles = map[string]pickProfile{
 	"plain":    {cached: 20_000, fresh: 6_000, output: 1_000},
-	"search":   {cached: 130_000, fresh: 19_000, output: 5_000},
-	"research": {cached: 90_000, fresh: 12_000, output: 4_500},
+	"search":   {cached: 130_000, fresh: 19_000, output: 5_000, searches: 3},
+	"research": {cached: 90_000, fresh: 12_000, output: 4_500, searches: 3},
 }
 
 // pickFollowupProfile is a follow-up turn's: the conversation read again from the cache, and a
@@ -24,9 +26,8 @@ var pickProfiles = map[string]pickProfile{
 var pickFollowupProfile = pickProfile{cached: 45_000, fresh: 1_500, output: 1_400}
 
 // PickRunTypicalUSD is what a typical pick agent run in mode (plain, search, research; another
-// mode is priced as search) costs at p, with a follow-up turn when followup: an expected figure
-// for estimates and for admitting a run under a cap, not a bound. Cached input a price lacks is
-// priced as fresh input.
+// mode is priced as search) costs at p, its web searches at p's search fee, with a follow-up turn when followup: an expected figure
+// for estimates and for admitting a run under a cap, not a bound.
 func PickRunTypicalUSD(p price.Price, mode string, followup bool) float64 {
 	prof, ok := pickProfiles[mode]
 	if !ok {
@@ -40,16 +41,7 @@ func PickRunTypicalUSD(p price.Price, mode string, followup bool) float64 {
 }
 
 func (t pickProfile) cost(p price.Price) float64 {
-	cachedPrice := p.CachedInput
-	if cachedPrice == 0 {
-		cachedPrice = p.Input
-	}
-	// Each product converted on its own, as price.Cost does, so the figure is the same on every
-	// platform (no fused multiply-add).
-	cached := float64(float64(t.cached) * cachedPrice)
-	fresh := float64(float64(t.fresh) * p.Input)
-	out := float64(float64(t.output) * p.Output)
-	return (cached + fresh + out) / 1e6
+	return p.Cost(price.Tokens{Input: t.cached + t.fresh, Cached: t.cached, Output: t.output, Searches: t.searches})
 }
 
 // ModelPrice is model's price in prices: under its own name, else its model ID (a

@@ -177,7 +177,7 @@ func agentPrice(h, model string) (price.Price, bool) {
 // pickAgentUSD is a pick agent run's estimate in mode when its model has no price: the default harness's
 // plain pick runs on Sonnet 5.5 spent about $0.04 an agent run in a 30-run measurement, so plain's
 // is $0.07, leaving headroom for longer runs; another mode's is plain's scaled by its typical run
-// against plain's at Sonnet 5.5's price (search about four times plain). -max-usd caps the spend
+// against plain's at Sonnet 5.5's price, searches included (search about five and a half times plain). -max-usd caps the spend
 // whatever the estimate.
 func pickAgentUSD(mode string) float64 {
 	const plain = 0.07

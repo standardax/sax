@@ -58,7 +58,8 @@ func TestPickFirstRunExpectedUnderCap(t *testing.T) {
 }
 
 // A run too dear for what's left stops its own cell, not the others under the same cap: Claude
-// Code's Opus search cell (about $0.20 a run) stops with $0.12 left, Codex's cheaper one still runs.
+// Code's Opus search cell (about $0.23 a run, its searches included) stops with $0.17 left, Codex's cheaper one (about
+// $0.13) still runs.
 func TestPickExpectedStopIsPerCell(t *testing.T) {
 	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	defs := map[string]HarnessDefaults{
@@ -67,7 +68,7 @@ func TestPickExpectedStopIsPerCell(t *testing.T) {
 	}
 	agent := &fakePickAgent{calls: map[string]int{}, cost: 0.01, answer: func(string, string, int) string { return "Inkhaus." }}
 	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code", "codex"}, Modes: []string{"search"},
-		Defaults: defs, Product: acmeish, Studies: []Study{st}, Budget: 0.12, Parallel: 1, Classify: stubPickClassifier, Agent: agent.run})
+		Defaults: defs, Product: acmeish, Studies: []Study{st}, Budget: 0.17, Parallel: 1, Classify: stubPickClassifier, Agent: agent.run})
 	wantCapStopped(t, err)
 	if len(agent.seen) != 1 || agent.seen[0].Harness != "codex" {
 		t.Fatalf("%d runs, want Codex's alone: %+v", len(agent.seen), agent.seen)

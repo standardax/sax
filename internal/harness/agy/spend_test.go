@@ -2,10 +2,12 @@ package agy
 
 import (
 	"context"
+	"math"
 	"slices"
 	"testing"
 
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -31,5 +33,24 @@ func TestTurnReported(t *testing.T) {
 	r, _ = s.Turn(context.Background(), "2", "again")
 	if r.Usage != nil || r.Unpriced != "gemini-4-neon-low" || !slices.Equal(r.Notes, []string{harness.UnreportedNote("agy", "2")}) {
 		t.Fatalf("usage %+v, unpriced %q, notes %q", r.Usage, r.Unpriced, r.Notes)
+	}
+}
+
+// A turn's search_web steps are priced at the model's per-search fee (Gemini's grounding, every
+// query charged) on top of its tokens.
+func TestTurnPricesWebSearches(t *testing.T) {
+	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "read_search.jsonl")}}
+	p := price.Price{Input: 3, CachedInput: 0.15, Output: 15, WebSearch: 14}
+	s := New(f, "gemini-4-neon-medium", Prices(map[string]price.Price{"gemini-4-neon-medium": p}))
+	r, err := s.Turn(context.Background(), "1", "Quote a paperback.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Events.Searches) != 1 {
+		t.Fatalf("searches %d", len(r.Events.Searches))
+	}
+	tokens := p.Cost(price.Tokens{Input: 16770 + 78233, Cached: 78233, Output: 4722})
+	if want := tokens + 0.014; math.Abs(r.CostUSD-want) > 1e-12 {
+		t.Fatalf("cost %v want %v (tokens and one search)", r.CostUSD, want)
 	}
 }

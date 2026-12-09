@@ -1,20 +1,24 @@
 // Package price is sax's price table for harnesses that report tokens, not dollars (Codex, agy,
 // OpenCode, Pi, Cursor and chat), for the judge and for the pick studies' memory baseline: model name to US dollars per
-// million tokens. Default is built in; -prices lays a table over it (Table).
+// million tokens, and per 1,000 web searches where the model's provider bills its searches apart. Default is built
+// in; -prices lays a table over it (Table).
 package price
 
-// Price is a model's price in US dollars per million tokens.
+// Price is a model's price in US dollars per million tokens, and WebSearch per 1,000 web searches.
 type Price struct {
 	Input       float64 // uncached input
 	CachedInput float64 // input read from the cache (Load: Input when the table gives none)
 	CacheWrite  float64 // input written to the cache, a 5-minute write; 0 prices it as Input (and Load fills Input in when the table gives none)
 	Output      float64 // reasoning (thinking) included
+	WebSearch   float64 // a web search the provider bills apart from tokens (its search tool's fee), per 1,000; 0 for none
 }
 
 // Tokens is one call's or turn's tokens in the Responses API's accounting: Input includes
-// Cached and CacheWrite, and Output includes reasoning.
+// Cached and CacheWrite, and Output includes reasoning. Searches is the web searches the model's
+// provider billed apart (priced at WebSearch).
 type Tokens struct {
 	Input, Cached, CacheWrite, Output int64
+	Searches                          int64
 }
 
 // Ceiling is p with every input rate (uncached, cached, cache write) at the highest of them, a
@@ -26,10 +30,10 @@ func (p Price) Ceiling() Price {
 		w = p.Input
 	}
 	in := max(p.Input, p.CachedInput, w)
-	return Price{Input: in, CachedInput: in, CacheWrite: in, Output: p.Output}
+	return Price{Input: in, CachedInput: in, CacheWrite: in, Output: p.Output, WebSearch: p.WebSearch}
 }
 
-// Cost prices t: uncached input, cached input, cache writes and output.
+// Cost prices t: uncached input, cached input, cache writes, output and web searches.
 func (p Price) Cost(t Tokens) float64 {
 	uncached := t.Input - t.Cached - t.CacheWrite
 	if uncached < 0 {
@@ -46,5 +50,6 @@ func (p Price) Cost(t Tokens) float64 {
 	}
 	write := float64(float64(t.CacheWrite) * w)
 	out := float64(float64(t.Output) * p.Output)
-	return (in + cached + write + out) / 1e6
+	searches := float64(float64(max(t.Searches, 0)) * p.WebSearch)
+	return (in+cached+write+out)/1e6 + searches/1e3
 }

@@ -49,7 +49,8 @@ type RunOptions struct {
 
 	// PricesFile is a JSON price table laid over the built-in one, for harnesses that report
 	// tokens, not dollars (Codex, agy, OpenCode, Pi, Cursor, chat), and the judge: model -> {"input", "cached_input",
-	// "output"} in US dollars per million tokens. Without the run's model in either, its cost is
+	// "output"} in US dollars per million tokens, and "web_search" per 1,000 searches (an entry
+	// without it keeps the built-in model's). Without the run's model in either, its cost is
 	// $0 (the notes say so), and a run with a spend cap is refused.
 	PricesFile string
 
