@@ -17,7 +17,7 @@ type ReportOptions struct {
 	GroupBy string // -group: case (the default), harness, model, wording or a case label
 	JSON    bool   // -json
 	Verbose bool   // -v: the checklist with each row's description, metrics' spreads, cost and tokens
-	ASCII   bool   // -ascii: ok and !! (and plain ASCII) in place of ✅ and ❌
+	ASCII   bool   // NO_COLOR or TERM=dumb: ok and !! (and plain ASCII) in place of ✅ and ❌
 	// Runs, from -runs, is where each run's values go as JSON Lines (RunLine): a file, or "-" for
 	// w in place of the report.
 	Runs string

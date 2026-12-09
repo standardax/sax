@@ -128,7 +128,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 - Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is:
   keyless, that it's in `$ACME_API_KEY` but may not be active yet, to run the code once, and if the key is refused
   to leave the code ready. That's the wording that [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on)
-  validated. `keyless_prompt` and `keyed_prompt` replace a mode's whole wording, and must contain `{{env "key"}}`.
+  validated.
 - `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
   (`package.json`, `requirements.txt`) counts as its own installs.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
@@ -188,10 +188,10 @@ pick rows read Not configured.
   category's best-known products, whoever is measured.
 - `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `search` (the prompt as
   written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
-  `research` (the prompt plus "research the options first"). Without `modes`, search runs, and `research: true` adds
-  the research twin; on a harness with no web search of its own (chat) that search runs as plain, and the pick step
-  says so ("search unavailable on chat; ran plain"). `search` listed in `modes` with such a harness is refused before
-  anything runs.
+  `research` (the prompt plus "research the options first"). Without `modes`, search runs; on a harness with no web
+  search of its own (chat, opencode, pi) that search runs as plain, and the pick step says so ("search unavailable on
+  chat; ran plain"). `search` listed in `modes` with such a harness is refused before anything runs: list `plain` and
+  `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness).
 - Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
 - `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent

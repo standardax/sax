@@ -153,7 +153,7 @@ func goldenScenarios() map[string][]goldenCmd {
 		d := "-suite-dir examples/" + ex
 		sc["example-"+ex] = []goldenCmd{
 			g(ex, "list "+d), g(ex, "validate "+d), g(ex, "manifest "+d), g(ex, "manifest -v "+d),
-			g(ex, "manifest -ascii "+d), g(ex, "manifest -json "+d),
+			g(ex, "manifest -json "+d),
 		}
 	}
 	for _, a := range []string{"bad", "clean", "config", "more"} {
@@ -166,7 +166,7 @@ func goldenScenarios() map[string][]goldenCmd {
 		g("golden", "validate -suite-dir $TMP/suite"),
 		g("golden", "manifest -suite-dir $TMP/suite"),
 		g("golden", "manifest -v -suite-dir $TMP/suite"),
-		g("golden", "manifest -ascii -case golden/pass -suite-dir $TMP/suite"),
+		g("golden", "manifest -case golden/pass -suite-dir $TMP/suite"),
 		g("golden", "manifest -json -suite-dir $TMP/suite"),
 		g("golden", "run -case golden/pass -run-dir $TMP/runs/pass"+sd, "runs/pass/record.json", "runs/pass/verdict.json", "runs/pass/selection.json"),
 		g("golden", "run -case golden/fail -run-dir $TMP/runs/fail"+sd, "runs/fail/record.json", "runs/fail/verdict.json"),
@@ -180,7 +180,7 @@ func goldenScenarios() map[string][]goldenCmd {
 		g("golden", "report $TMP/runs/pass $TMP/runs/fail"),
 		g("golden", "report -v $TMP/rep"),
 		g("golden", "report -group nope $TMP/rep"), // not a label of the suite's: exit 2
-		g("golden", "report -ascii -group harness $TMP/rep"),
+		g("golden", "report -group harness $TMP/rep"),
 		g("golden", "report -json $TMP/runs/pass"),
 		g("golden", "report -runs - $TMP/rep"),
 		g("golden", "report -failures $TMP/runs/fail"),
