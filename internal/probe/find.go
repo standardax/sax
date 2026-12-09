@@ -18,23 +18,42 @@ func (r *run) robotsPurpose() {
 	var targets []*url.URL
 	seen := map[string]bool{}
 	add := func(raw string) {
-		if u, err := url.Parse(raw); err == nil && u.Host != "" && !seen[u.Host+u.Path] {
-			seen[u.Host+u.Path] = true
-			targets = append(targets, u)
+		if u, err := url.Parse(raw); err == nil && u.Host != "" {
+			// robots.txt is per scheme and host: http://h/ and https://h/ are two targets.
+			if k := u.Scheme + "://" + u.Host + cmp.Or(u.Path, "/"); !seen[k] {
+				seen[k] = true
+				targets = append(targets, u)
+			}
 		}
 	}
 	if r.main != nil {
 		add(r.main.Scheme + "://" + r.main.Host + "/")
 	}
 	// A docs root behind sign-in adds no target: the sign-in host's robots.txt is never judged.
+	// An open one adds where its redirects lead too, which agents read on the way (a redirect
+	// the envelope refused leaves no final URL), but never a sign-in page it passed through.
 	for _, d := range r.openDocs() {
 		add(cmp.Or(d.FinalURL, d.URL))
+		for _, h := range d.Hops {
+			if toSignIn(d.URL, h.Location) {
+				break // a sign-in host, and what its sign-in leads to, is never judged
+			}
+			if r.c.envelope(Request{Method: "GET", URL: h.Location}) == nil { // never one the probe can't read
+				add(h.Location)
+			}
+		}
 	}
 	walled := len(r.docs) - len(r.openDocs())
-	var blocked, training []string
+	var blocked, training, pages []string
 	answered, unsure := 0, []string{}
 	for _, u := range targets {
 		rf := r.c.robots(r.ctx, u)
+		if rf.page != "" {
+			// Not a robots file: like none at all, nothing limits agents; never cited as one.
+			pages = addOnce(pages, fmt.Sprintf("robots.txt on %s is %s, not a robots file: nothing in it limits agents", u.Host, rf.page))
+			answered++
+			continue
+		}
 		res.Evidence = appendN(res.Evidence, rf.N)
 		if rf.none {
 			unsure = append(unsure, fmt.Sprintf("robots.txt on %s answered %s: RFC 9309 reads that as disallowing everything", u.Host, statusText(rf.Status, rf.Err)))
@@ -72,7 +91,12 @@ func (r *run) robotsPurpose() {
 	default:
 		res.Status, res.Summary = Pass, "robots.txt lets search and user-action agents read / and the docs"
 	}
-	res.Details = training
+	if res.Status == Pass && len(pages) > 0 {
+		res.Summary += "; " + strings.Join(pages, "; ") // a pass's details aren't shown
+	} else {
+		res.Details = pages
+	}
+	res.Details = append(res.Details, training...)
 	for _, d := range r.docs {
 		if r.walled[d] != "" {
 			res.Details = append(res.Details, "not read: "+d.URL+": behind sign-in")
@@ -147,7 +171,7 @@ func (r *run) noJSText() {
 func (r *run) docsRedirects() {
 	res := Result{ID: checkcatalog.DocsRedirects, Stage: "Find", Hard: true}
 	var cross, others, unread, signIn []string
-	checked, linked, walled := 0, 0, 0
+	checked, linked, walled := 0, 0, 0 // walled: the pages sent to sign-in
 	for _, group := range []struct {
 		pages  []*Response
 		linked bool
@@ -165,9 +189,10 @@ func (r *run) docsRedirects() {
 				for _, h := range p.Hops {
 					signIn = append(signIn, fmt.Sprintf("a redirect to sign-in, not counted: %s redirects (%d) to %s", mcptool.Clean(h.URL), h.Status, mcptool.Clean(h.Location)))
 				}
-				if !group.linked {
-					walled++
+				if len(p.Hops) == 0 {
+					signIn = append(signIn, "behind sign-in, not counted: "+r.walled[p])
 				}
+				walled++
 				continue
 			}
 			if group.linked {
@@ -201,24 +226,32 @@ func (r *run) docsRedirects() {
 			}
 		}
 	}
-	switch {
-	case checked+linked == 0 && walled > 0:
-		res.Status, res.Summary = NotChecked, "every docs page read was sent to sign-in"
-		if len(r.openDocs()) < len(r.docs) {
-			res.Summary = r.docsWalled()
-		}
-	case checked+linked == 0:
-		res.Status, res.Summary = NotChecked, "no docs page answered"
-	case len(cross) > 0:
-		res.Status, res.Summary = Fail, "docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: "+strings.Join(cross, "; ")
-	case len(others) > 0:
-		res.Status = Pass
-		res.Summary = fmt.Sprintf("%s; no vendor docs URL redirects to another host", read(checked, linked))
+	none := "none redirects to another host"
+	if len(others) > 0 {
+		none = "no vendor docs URL redirects to another host"
 		for _, o := range others {
 			res.Details = append(res.Details, "not the vendor's, not counted: "+o)
 		}
+	}
+	switch {
+	case len(cross) > 0:
+		res.Status, res.Summary = Fail, "docs URLs redirect to another host, which Claude Code's WebFetch doesn't follow: "+strings.Join(cross, "; ")
+	case len(r.docs) > 0 && len(r.openDocs()) == 0:
+		// Every docs root is behind sign-in: the docs' own redirects weren't seen, whatever else
+		// was read, and a redirect to sign-in never counts as none.
+		res.Status, res.Summary = NotChecked, r.docsWalled()
+		if checked+linked > 0 {
+			res.Summary += fmt.Sprintf(" (%s read; %s)", plural(checked+linked, "other page"), none)
+		}
+	case checked+linked == 0 && walled > 0:
+		res.Status, res.Summary = NotChecked, "every docs page read was sent to sign-in"
+	case checked+linked == 0:
+		res.Status, res.Summary = NotChecked, "no docs page answered"
 	default:
-		res.Status, res.Summary = Pass, fmt.Sprintf("%s; none redirects to another host", read(checked, linked))
+		res.Status, res.Summary = Pass, fmt.Sprintf("%s; %s", read(checked, linked), none)
+		if walled > 0 {
+			res.Summary += fmt.Sprintf("; %s sent to sign-in, not counted", plural(walled, "page"))
+		}
 	}
 	res.Details = append(append(res.Details, signIn...), unread...)
 	r.add(res)

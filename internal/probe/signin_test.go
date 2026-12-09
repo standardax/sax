@@ -20,10 +20,12 @@ const signInPage = `<!doctype html><html><head><title>Sign in</title></head><bod
 	`<button>Sign in</button></form><script src="/app.js"></script></body></html>`
 
 // wallSite serves s, except that docs.vendor.test's root is handled by root, and every request to
-// sso.access.test (a made-up sign-in host) is recorded and answered by sso.
+// sso.access.test (a made-up sign-in host) is recorded and answered by sso; llms, when set, is the
+// main host's llms.txt.
 type wallSite struct {
 	*site
 	root, login, sso http.HandlerFunc
+	llms             string // the main host's llms.txt, when set
 	mu               sync.Mutex
 	ssoPaths         []string
 }
@@ -38,6 +40,8 @@ func (w *wallSite) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.sso(rw, r)
 	case host == "docs.vendor.test" && r.URL.Path == "/" && w.root != nil:
 		w.root(rw, r)
+	case host == "vendor.test" && r.URL.Path == "/llms.txt" && w.llms != "":
+		fmt.Fprint(rw, w.llms)
 	case host == "docs.vendor.test" && r.URL.Path == "/login" && w.login != nil:
 		w.login(rw, r)
 	default:
@@ -426,5 +430,92 @@ func TestReadSSEChunkBoundaries(t *testing.T) {
 	body, trunc, _ = readSSE(strings.NewReader(strings.Repeat(": keepalive\n\n", 100)), 64, "1")
 	if !trunc || len(body) != 64 {
 		t.Errorf("truncated %v at %d bytes", trunc, len(body))
+	}
+}
+
+// A docs root that answers 200 with a sign-in prompt and little else (no redirect, no password
+// field: a "continue with" button) is behind sign-in, so the checks that would judge the sign-in
+// page as docs (no_js_text, honest_404 on its host) don't.
+func TestDocsSignInPromptPage(t *testing.T) {
+	prompt := `<!doctype html><html><head><script src="/_app/chunk.js" async></script></head><body>` +
+		`<div>Acme API Docs</div><h1>Sign in to access the documentation</h1><button>Continue with Example ID</button>` +
+		`<p>Secure access for authorized team members only.</p>` + strings.Repeat(`<script>self.__x=1</script>`, 200) + `</body></html>`
+	w := &wallSite{site: &site{soft404: true}, sso: http.NotFound}
+	w.root = func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, prompt) }
+	rs, _ := probeWall(t, w)
+	if r := want(t, rs, "docs-sign-in", Fail); !strings.HasPrefix(r.Summary, signInHint) || !strings.Contains(r.Summary, "docs.vendor.test") {
+		t.Errorf("docs-sign-in: %s", r.Summary)
+	}
+	want(t, rs, "no_js_text", NotChecked)
+	if r := rs["honest_404"]; strings.Contains(r.Summary, "docs.vendor.test") {
+		t.Errorf("honest_404 judged the sign-in host: %s", r.Summary)
+	}
+}
+
+// A sparse docs page whose only sign-in wording is a "Sign in" or "Log in" link, or a longer page
+// that asks to sign in to comment, isn't a sign-in page.
+func TestDocsSignInPromptNotDocs(t *testing.T) {
+	for name, body := range map[string]string{
+		"sparse shell with a sign-in link": `<html><body><nav><a href="/">Docs</a> <a href="/api">API</a> <a href="/login">Sign in</a> <a href="/app">Log in</a></nav><div id="root"></div></body></html>`,
+		"docs that mention signing in":     page("Widgets guide. Sign in to comment. Continue with the next step below. " + strings.Repeat("Send a POST to /v1/widgets. ", 25)),
+		"a sign-in link, then a sentence":  `<html><body><nav><a href="/login">Sign in</a></nav><p>To view these docs, enable JavaScript.</p><div id="root"></div></body></html>`,
+		"continue mid-sentence":            `<html><body><p>Please enable JavaScript to continue with this site.</p><div id="root"></div></body></html>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &wallSite{site: &site{}, sso: http.NotFound}
+			w.root = func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, body) }
+			rs, _ := probeWall(t, w)
+			want(t, rs, "docs-sign-in", Pass)
+		})
+	}
+}
+
+// When every docs root is behind sign-in, docs-redirects is Not tested, whatever else it read
+// (an llms.txt's pages on the main host): the docs' own redirects weren't seen, and the redirect
+// to sign-in is never "none redirects to another host".
+func TestDocsRedirectsAllRootsSignIn(t *testing.T) {
+	w := &wallSite{site: &site{}, llms: "# Vendor\n- [Pricing](http://vendor.test/pricing)\n- [Docs](http://vendor.test/docs)\n"}
+	w.root = func(rw http.ResponseWriter, r *http.Request) {
+		http.Redirect(rw, r, "http://sso.access.test/login?redirect=%2F", http.StatusTemporaryRedirect)
+	}
+	w.sso = func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, signInPage) }
+	rs, _ := probeWall(t, w)
+	r := want(t, rs, "docs-redirects", NotChecked)
+	if !strings.HasPrefix(r.Summary, "the docs root is behind sign-in") || !strings.Contains(r.Summary, "2 other pages read") {
+		t.Errorf("docs-redirects: %s", r.Summary)
+	}
+	if !strings.Contains(strings.Join(r.Details, "; "), "a redirect to sign-in, not counted: http://docs.vendor.test/ redirects (307) to http://sso.access.test/login") {
+		t.Errorf("docs-redirects details: %v", r.Details)
+	}
+}
+
+// A page cut off at the read cap before its text isn't judged a sign-in prompt: its text may be
+// past the cut. A password form still is, as before.
+func TestSignInPromptTruncated(t *testing.T) {
+	prompt := `<html><body><h1>Sign in to Acme</h1>`
+	r := &Response{Status: 200, Header: map[string]string{"content-type": "text/html"}, Body: []byte(prompt), Truncated: true}
+	if got := signInForm(r); got != "" {
+		t.Errorf("truncated prompt: %q", got)
+	}
+	r.Truncated = false
+	if got := signInForm(r); got != "a sign-in prompt" {
+		t.Errorf("prompt: %q", got)
+	}
+}
+
+// With one docs root open and another sent to sign-in, docs-redirects passes on what it read and
+// says in its summary that a page was sent to sign-in, not counted.
+func TestDocsRedirectsSomeRootsSignIn(t *testing.T) {
+	w := &wallSite{site: &site{}, sso: func(rw http.ResponseWriter, r *http.Request) { fmt.Fprint(rw, signInPage) }}
+	w.root = func(rw http.ResponseWriter, r *http.Request) {
+		http.Redirect(rw, r, "http://sso.access.test/login", http.StatusFound)
+	}
+	srv := httptest.NewServer(w)
+	t.Cleanup(srv.Close)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", Docs: []string{"http://docs.vendor.test/", "http://vendor.test/docs"}})
+	for _, r := range rep.Results {
+		if r.ID == "docs-redirects" && (r.Status != Pass || !strings.Contains(r.Summary, "none redirects to another host; 1 page sent to sign-in, not counted")) {
+			t.Errorf("docs-redirects: %s %s", r.Status, r.Summary)
+		}
 	}
 }
