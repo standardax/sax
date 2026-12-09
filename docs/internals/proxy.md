@@ -162,7 +162,7 @@ and the request recorded with `Blocked`; a body the proxy can't read whole, when
 server could still run a call in it). `mcp.Parse` doesn't read a message (or a `tools/call`'s params) whose keys repeat,
 exactly or but for case, or spell one of its fields in another case (`"METHOD"`, `"Name"`): Go's decoder folds case and
 keeps the last key, a JavaScript or Python server matches exactly, so the method or tool it runs can't be known. A local server's sidecar host (`mcp-host`) does the same for a stdio line when its server has tool guards,
-answering it as an invalid request (JSON-RPC `-32600`). Tool guards are checked after request guards and before charges. The other calls wait for
+answering it as an invalid request (JSON-RPC `-32600`). On a server without tool guards such a body or line (and one a server may decode by another charset, `query.CharsetDiffers`; not a UTF-8 form, text or whole JSON object with neither `jsonrpc` nor `method` among its keys, `mcp.MaybeJSONRPC`, which no server runs as a call; a stdio line holding a carriage return before its end is refused or counted the same, `parseLine`) goes on, counted in the record's end line (`unread`), which makes the run incomplete: any could be a call the record lacks; the proxy counts it only once nothing refused it (the spend cap, an unreadable grant). Tool guards are checked after request guards and before charges. The other calls wait for
 their responses, read as they stream to the client (decoded first when gzip or deflate, and passed on decoded; an `application/json` body, or each event of a
 `text/event-stream`, the older SSE transport's stream included; a `Content-Encoding` isn't read), and each call is a
 line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `source` `mcp:<name>`, its arguments, its
@@ -176,7 +176,7 @@ event past 32 MiB does. A line that can't be marshalled or written counts agains
 `record-status.json`, as a lost `requests.jsonl` line does. A call never answered (the stream cut, an HTTP error with no
 JSON-RPC, the client gone, any answer the proxy couldn't read) is written at shutdown as an error, `unanswered`, with
 the result `{"text": mcp.NoResponseResult}`, once each, in the order sent, as is a call sent after the trackers closed; the record then ends with an end line (`mcp.SessionEnd`, counting the lines it couldn't
-write), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
+write and the messages it forwarded unread), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
 (a tracker made after the trackers were taken to close is closed already).
 Calls are matched to responses by id within a scope (`mcp.Scope`): the session and the HTTP exchange. The session is
 the request's `Mcp-Session-Id` (`hdr:<id>`), only when the server issued it on a response, or, for the older SSE
@@ -357,8 +357,10 @@ swaps and the record read the header the upstream gets (`TestForwardedIsAdmitted
 forwarded (`TestRequestTrailersDropped`); on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
 WebSocket's `Sec-WebSocket-Extensions` are dropped and
-`Accept-Encoding` narrowed to the codings the proxy reads (a `fix` cassette's miss also drops the conditional
-headers); `Content-Length` is recomputed. Since servers disagree on what `..`, `\` and
+`Accept-Encoding` narrowed to the codings the proxy reads, in `prepare` (`forOwnReading`), so admission, the guards and the
+swaps read them as the upstream gets them, while the record, `Using` and the shims keep what the agent sent of these three
+(`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`); a `fix` cassette's miss also drops the conditional
+headers, `Range` and `Accept-Encoding`, after the guards (docs/guarantees.md, "Not covered"); `Content-Length` is recomputed. Since servers disagree on what `..`, `\` and
 encoded `/`, `.` and `\` mean, a request gets the one generic `403` and is recorded with `Refused: "ambiguous path"` when its path holds a `..` segment, or a `.` or
 `..` segment spelled with `%2e` (`/%2e/`, `/%2e%2e/`, `/.%2e/`, `/%2e./`, any case), to a host any guard, charge, MCP
 endpoint, scope or token URL names; or a backslash, a `;` (a path parameter, which servlet containers strip from each
@@ -635,13 +637,13 @@ string aren't read as tokens: such a value reaches the agent unless it's a crede
 the one generic 502 (`upstream_error`, "bad gateway"), never the real token.
 
 Byte ranges: on a host any credential's scope or token URL names (`credHost`, any path; not a `Signing` credential's),
-no request but the harness's goes upstream with `Range` or `If-Range` (`outbound`), and a `206` or a
+no request but the harness's goes upstream with `Range` or `If-Range` (dropped in `prepare`, before the guards), and a `206` or a
 `multipart/byteranges` response is the one generic 502 before anything else reads it (`partialContent`, first
 in `inbound`): an API that stores what the agent wrote, which the swap made the real value, would otherwise serve it in
 slices shorter than any form the shield knows. Host-level, not the scope's paths, so a path spelled out of the scope
 (an encoded separator) can't dodge it. Elsewhere ranges pass both ways: an object such an API hands out from another
 host (a presigned URL) can be read in slices there (docs/guarantees.md, "Not covered"). RFC 9110 lets a server ignore `Range`, so clients take the whole body. `Content-Range` on a `200` (a
-page of a list) passes. A cassette's replay still answers `Range` from its redacted copy (`replayed`).
+page of a list) passes. A cassette's replay still answers `Range` from its redacted copy off those hosts (`replayed`); on them it serves the whole body, as the live path does.
 
 Echoes: every response to the agent, from any host, has each real value it must never get (a credential's part, a
 substituted token) replaced by what it holds instead (the placeholder, the substitute), in every form the record's

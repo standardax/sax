@@ -421,9 +421,9 @@ func TestEstimateFromHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.04,"judge_usd":0.01}`)
-	write("keyless/use_x/claude-code/1", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.06,"judge_usd":0.01}`)
-	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","mode":"search","cost_usd":0.054}`)
+	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code","model":"made-up-model"},"agent_usd":0.04,"judge_usd":0.01}`)
+	write("keyless/use_x/claude-code/1", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code","model":"made-up-model"},"agent_usd":0.06,"judge_usd":0.01}`)
+	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","model":"made-up-model","mode":"search","cost_usd":0.054}`)
 	rs, err := walkRuns(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -530,7 +530,7 @@ func TestEstimateOnly(t *testing.T) {
 	if err := os.MkdirAll(recDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(recDir, "record.json"), []byte(`{"schema_version":4,"case":"use/extract-invoice","harness":{"name":"claude-code"},"agent_usd":0.10}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(recDir, "record.json"), []byte(`{"schema_version":4,"case":"use/extract-invoice","harness":{"name":"claude-code","model":"claude-sonnet-5-5"},"agent_usd":0.10}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()

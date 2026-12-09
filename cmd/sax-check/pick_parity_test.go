@@ -207,7 +207,7 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 	if e := c.estimate([]string{"chat"}, 1, nil, true, history{}, 0, map[string]string{"chat": "claude-sonnet-5-5"}); math.Abs(e.pickAgents-k*measure.PickRunTypicalUSD(p, "plain", false, false)) > 1e-9 {
 		t.Errorf("chat's default estimate $%.4f, want plain's", e.pickAgents)
 	}
-	h := history{pick: map[string][]float64{"chat|plain": {0.01}, "chat|search": {9}}}
+	h := history{pick: map[string][]spent{"chat|plain": {{measure.RunModel("chat", ""), 0.01}}, "chat|search": {{measure.RunModel("chat", ""), 9}}}}
 	if e := c.estimate([]string{"chat"}, 1, nil, true, h, 0, nil); math.Abs(e.pickHistory-k*0.01) > 1e-9 {
 		t.Errorf("chat's default estimate from plain's history: %+v", e)
 	}
@@ -257,7 +257,7 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	if math.Abs(flat.pickAgents-k*pickAgentUSD("search", true)) > 1e-9 || !strings.Contains(flat.parts(), "flat") {
 		t.Errorf("unpriced: %+v %q", flat, flat.parts())
 	}
-	h := history{pick: map[string][]float64{"claude-code|search": {0.5}}}
+	h := history{pick: map[string][]spent{"claude-code|search": {{"claude-opus-5-5", 0.5}}}}
 	if e := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0, map[string]string{"claude-code": "claude-opus-5-5"}); e.pickAgents != 0 || math.Abs(e.pickHistory-k*0.5) > 1e-9 {
 		t.Errorf("history: %+v", e)
 	}

@@ -50,6 +50,11 @@ const (
 // read as it always was.
 type SessionEnd struct {
 	Lost int `json:"lost,omitempty"`
+	// Unread counts the client's messages to the server that went on without being read for tool
+	// calls (not JSON-RPC, keys repeated or in another case, a body the proxy couldn't read whole or
+	// a server may decode by another charset), on a server with no tool guards (which refuse them):
+	// any could have been a call the record lacks, so the record is incomplete (ParseLines).
+	Unread int `json:"unread,omitempty"`
 	// Error is, with Lost, the first write error; else, for EndStartFailed and EndKillFailed,
 	// what failed.
 	Error string `json:"error,omitempty"`
@@ -591,6 +596,9 @@ func parseRecord(b []byte, final, requireEnd, session bool) (Session, error) {
 			out.End, out.EndAt = l.End, l.T
 			if l.End.Lost > 0 {
 				fail(fmt.Errorf("the session lost %d line(s) it couldn't write: %s", l.End.Lost, l.End.Error))
+			}
+			if l.End.Unread > 0 {
+				fail(fmt.Errorf("the client sent the server %d message(s) sax couldn't read for tool calls: any could have been a call", l.End.Unread))
 			}
 			continue
 		case l.Started != "":

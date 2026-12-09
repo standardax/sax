@@ -220,7 +220,7 @@ func TestNoRefusalWritesBlocked(t *testing.T) {
 			return true
 		})
 	}
-	if seen["Blocked"] < 9 || seen["Refused"] < 12 {
+	if seen["Blocked"] < 8 || seen["Refused"] < 12 {
 		t.Errorf("found %v writes: the scan lost track of them", seen)
 	}
 }

@@ -39,7 +39,7 @@ reads the body blocks a request whose body it can't read (over 32 MiB, or an enc
 **To test a guard offline,** ask whether it would block a request, both ways: `saxtest.Blocks(t, noRealRecipients,
 httptest.NewRequest("POST", "https://api.print.example/v1/orders", body))` compiles the guard as a run sends it to the
 proxy and evaluates it with the proxy's own code, the very evaluator a run's proxy calls (exemptions, conditions,
-bodies it can't read, and the paths, queries, bodies and headers it refuses as ambiguous where the guard reads), so an exemption
+bodies it can't read, the header as forwarded but for `Range` on a credential's host, which a run drops, and the paths, queries, bodies and headers it refuses as ambiguous where the guard reads), so an exemption
 that lets the wrong request through fails a `go test`, not a run. Refs read the record a proof builds
 (`saxtest.Blocks(t, g, req, func(f *sax.Fake) { f.Var("order", "BS-1043") })`); without one they match nothing.
 `saxtest.BlocksCall(t, g, server, tool, args)` does the same for a `BlockTool` guard. A guard the proxy can't enforce

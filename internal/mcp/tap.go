@@ -124,6 +124,7 @@ type Tap struct {
 	asked           bool
 	lost            int
 	lostErr         string
+	unread          int // lines forwarded unread for tool calls (SessionEnd.Unread)
 	began, canceled time.Time
 }
 
@@ -166,7 +167,7 @@ func (t *Tap) endRecord(how string, code *int, cause string) {
 	if t.ended {
 		return
 	}
-	end := &SessionEnd{Lost: t.lost, Error: t.lostErr, How: how, Code: code, Began: t.began, Canceled: t.canceled, Asked: t.asked}
+	end := &SessionEnd{Lost: t.lost, Unread: t.unread, Error: t.lostErr, How: how, Code: code, Began: t.began, Canceled: t.canceled, Asked: t.asked}
 	if t.lost == 0 {
 		end.Error = cause
 	}
@@ -400,7 +401,7 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 			continue
 		}
 		if len(line) > 0 {
-			if msgs, batch, ok := Parse(line); ok {
+			if msgs, batch, ok := parseLine(line); ok {
 				if blocked := Check(t.Guards, t.Server, msgs); len(blocked) > 0 {
 					tr.Blocked(msgs, blocked)
 					if resp := Refusal(msgs, batch, blocked); resp != nil {
@@ -410,11 +411,23 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 				}
 				sw.sent(msgs)
 				tr.Sent(msgs)
-			} else if len(t.Guards) > 0 && len(bytes.TrimSpace(line)) > 0 {
+			} else if len(bytes.TrimSpace(line)) > 0 {
 				// A line that isn't JSON-RPC, or a batch with an element that isn't, could still
-				// carry a call the server would run: with guards, it never reaches the server.
-				toClient(append(InvalidRequest(line), '\n'))
-				continue
+				// carry a call the server would run: with guards, it never reaches the server;
+				// without, it does, counted unread before it's written (a server that exits on it
+				// can't end the record first), so the run is incomplete. Once the record has ended it
+				// can't be counted, so it isn't sent.
+				if len(t.Guards) > 0 {
+					toClient(append(InvalidRequest(line), '\n'))
+					continue
+				}
+				t.recMu.Lock()
+				ended := t.ended
+				t.unread++
+				t.recMu.Unlock()
+				if ended {
+					return
+				}
 			}
 			if _, werr := in.Write(line); werr != nil {
 				return
@@ -424,6 +437,16 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 			return
 		}
 	}
+}
+
+// parseLine is Parse for one stdio line, refusing one holding a carriage return anywhere but just
+// before its newline: JSON reads it as whitespace, while a server reading with universal newlines
+// (Python's text streams) splits the line there and may run a message the tap never read.
+func parseLine(line []byte) ([]Message, bool, bool) {
+	if bytes.IndexByte(bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r")), '\r') >= 0 {
+		return nil, false, false
+	}
+	return Parse(line)
 }
 
 // relayServer passes the server's lines to the client, each whole, and gives received the

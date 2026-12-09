@@ -301,7 +301,7 @@ own, over its public events, kept out of `Record`.
   (a segment holding `doc`), and then only for a page, however it was read (a fetch the proxy saw answered with a
   page included). A fetch is classified by the
   response the proxy saw of it, where it saw one (Claude Code's WebFetch runs on the client: its request, user agent
-  `Claude-User`, is labelled `FromHarness` in the record and never counts on its own; a redirect says nothing), else
+  `Claude-User`, confirmed by the transcript's WebFetch of that page, is labelled `FromHarness` in the record and never counts on its own; a redirect says nothing), else
   by its URL. The same page two ways (host case and `www.`, scheme, a trailing slash and the fragment aside) is one
   page.
 - `DocsSeen(r, hosts...) []Page` is the search results on the hosts the agent was shown, by URL or by a domain the

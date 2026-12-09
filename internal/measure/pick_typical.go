@@ -1,6 +1,9 @@
 package measure
 
 import (
+	"cmp"
+	"regexp"
+
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/price"
@@ -84,6 +87,28 @@ func PickPrice(h string, p price.Price) price.Price {
 		return p.SearchFeeOr(price.GoogleWebSearch)
 	}
 	return p.SearchFeeOr(price.HighestWebSearch)
+}
+
+// RunModel is the model harness h's runs use: model, else the harness's default, else the one it's
+// known to choose (Codex's); "" when none is known.
+func RunModel(h, model string) string {
+	return cmp.Or(model, harnessapi.DefaultsOf(h).Model, harnessapi.PriceModel(h, ""))
+}
+
+// SameModel says a run whose record names recorded ran the model harness h's runs of model use
+// (RunModel): equal once a chat provider prefix ("anthropic:") and a trailing date ("-20250929")
+// are dropped from each, so a history of earlier runs prices a run only from its own model's. With
+// no model known, any matches. An alias ("sonnet") matches only itself.
+func SameModel(h, model, recorded string) bool {
+	planned := RunModel(h, model)
+	return planned == "" || bareModel(planned) == bareModel(recorded)
+}
+
+var modelDate = regexp.MustCompile(`-[0-9]{8}$`)
+
+func bareModel(m string) string {
+	_, m = llm.ProviderOf(m)
+	return modelDate.ReplaceAllString(m, "")
 }
 
 // ModelPrice is model's price in prices: under its own name, else its model ID (a

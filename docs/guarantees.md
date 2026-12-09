@@ -78,7 +78,9 @@ index, a line a section.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
-   and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
+   and Grade's view lacking the calls read after the proxy stops; tool calls at another path of a remote server's host
+   or over an unguarded WebSocket unread, and a message no one could read making a run incomplete whoever sent it; a
+   request posing as Claude Code's fetch tool, for a page a WebFetch asked for, labelled the harness's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
@@ -94,7 +96,8 @@ index, a line a section.
    guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), a body's charset for charges and
    grant detection, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
-   miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
+   miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; a `fix` cassette's miss drops
+   headers after the guards; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
@@ -536,7 +539,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `verdict.json` is left as it was (`TestWriteRedactedJSONReplacesAtomically`, `TestJudgeRunReplacesAReadOnlyVerdict`,
   `TestJudgeRunFailedWriteSaysVerdictKept`).
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
-  recorded, with its source. Every process of the agent's user is stopped, and checked gone, before the record is
+  recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
+  agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for a
+  page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
+  skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
+  credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
+  (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
   that user among its uids, so a main thread that exited while another runs doesn't hide it:
   `TestZombieLeaderSurvivesKill`, Modal's `TestKillScriptReachesAZombieLeadersThreads`): the sandbox's own processes are never the agent's user's (on
@@ -593,6 +602,16 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
   (`TestTapEndsItsRecord`, `TestParseLines`, `TestParseSessionStarted`, `TestLostToolCallsAreIncomplete`).
+- Every tool call sent to an MCP server's endpoint is in the record, or the run is incomplete: a message to an MCP server with no tool
+  guards that sax can't read for tool calls (JSON-RPC it can't parse, a batch with an element that isn't, keys
+  repeated or in another case, a body the proxy can't read whole or read two ways, a charset a server may decode
+  otherwise, a stdio line holding a carriage return before its end) reaches the server, and the record's end line
+  counts it (`unread`), which makes the run incomplete; on a server with tool guards it's refused, as below. A UTF-8
+  form, text, or whole JSON object with neither `jsonrpc` nor `method` among its keys isn't counted: no server runs it
+  as a call (under a charset a server may decode otherwise, or what may be UTF-16 or UTF-32, it is). The proxy counts it
+  only once nothing refused it (`TestRemoteMCPUnreadableUnguardedIsIncomplete`, `TestRemoteMCPReadableIsNotUnread`,
+  `TestRemoteMCPUnreadAfterCloseFailsTheRecord`, `TestRemoteMCPBodyTooBigIsUnread`, `TestTapUnreadableLineIsCounted`, `TestMaybeJSONRPC`,
+  `TestTapGuardRefusesACarriageReturnInside`).
 - `mcp-host` can end what it started: its sidecar alone gets `KILL` back (only a sidecar run as root may; a service,
   the browser or the person never does), so a server that ignores SIGTERM, and what it left outside its process
   group, is killed; a session whose client goes has its server's group killed after a grace. A signal that fails, or
@@ -733,13 +752,21 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
   `TestGradingTrustWarnings`).
 
-**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A remote MCP
+**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
+Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
+the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
+agent's calls; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
+`TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
+a long command) counts as the agent's. A remote MCP
 server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
 its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
 sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
-leave both calls recorded as unanswered errors, and an answer to a request the proxy didn't read (a body it can't
-parse, on a server with no tool guards) can complete a held call with the same id (pinned by
-`TestStreamAnswersPairedBySessionAndID`). A call that was answered, but whose answer the recorder couldn't read (an
+leave both calls recorded as unanswered errors (pinned by `TestStreamAnswersPairedBySessionAndID`). Only a remote
+server's endpoint is read for calls: a server that also runs calls at another path of its host (an alias, a legacy
+route) has those neither recorded nor counted unread, and a WebSocket to a server without tool guards isn't read for
+calls (its frames are in the request's record). An unread message counts whoever sent it and whenever, before the
+proxy stops: the agent can make a run incomplete with one, never pass, and so can a grading command's. A call that was answered, but whose answer the recorder couldn't read (an
 encoding the proxy didn't ask for, a body or event past its cap, an event the stream ended inside, which the event-stream
 standard drops, a content type other than JSON or an event stream, a stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
 is recorded as an unanswered error. A record written before sax recorded unanswered calls has them with no result and
@@ -1032,7 +1059,12 @@ not that it's measured.
   "Canonical paths and hosts"). A header a `Connection` value names, the hop-by-hop headers and `Expect` are dropped
   before anything reads the request, so a guard never reads a header the server doesn't get, and the record keeps the
   header the server got; a `User-Agent` keeps only its first value, and goes when that's empty, as Go sends it; the agent's trailers aren't forwarded (`TestForwardedIsAdmitted`,
-  `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`).
+  `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`). The header changes the proxy
+  makes for its own reading (`Range` and `If-Range` dropped on a credential's host, `Accept-Encoding` narrowed to the
+  codings it decodes, a WebSocket's extensions dropped) are made before admission too, so a guard on those headers
+  judges them as the upstream gets them; the record, and a shim's `request_header`, keep what the agent sent of these
+  three (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`, `TestBlocksReadsTheForwardedHeader`;
+  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
   (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a
@@ -1195,7 +1227,10 @@ guard or charge reads: a guard must name the batch endpoint itself to stop them.
 full-width or other compatibility forms (NFKC: `／`, `．`), and credential scopes, token URLs and `Requests().To` match
 paths exactly. A streaming S3 upload typed as a form, JSON or text is also read as its raw framed bytes: on a host
 where a guard reads bodies, a negative body condition (`dry_run != true`) can hold on that raw reading, and a signed
-form upload's `;chunk-signature=` reads as an ambiguous body there.
+form upload's `;chunk-signature=` reads as an ambiguous body there. With a `fix` cassette, a miss's request goes
+upstream without its conditional headers, `Range` and `Accept-Encoding`, dropped after the guards read them (the
+cassette is read after admission): a guard on those headers judges the request with them (pinned by
+`TestCassetteMissDropsRangeAfterTheGuards`).
 
 Request-reading gaps, each pinned by a test that fails when it closes (parser-differential hardening is frozen: see
 [Threat model](#threat-model)). Each needs a server that reads the request the way described. On a host whose guards
@@ -1301,7 +1336,9 @@ error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field 
 whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
 (`TestClassifyGraphQLResponse` pins these).
 
-**Not covered:** a Check that returns early on a condition the empty record meets (no requests, no reply) before its
+**Not covered:** `Requests().WithHeader` reads the agent's `Range`, `If-Range`, `Accept-Encoding` and WebSocket
+extensions, while a guard reads them as forwarded ([Guards](#guards)): on a credential's host a recorded ranged read
+was served whole, and a guard on `Range` can show it `Blocked`. A Check that returns early on a condition the empty record meets (no requests, no reply) before its
 deciding assertions reads as advising only, so a run that meets that condition passes on its advice
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
@@ -1446,8 +1483,9 @@ envelope ([sax-check](check/README.md)):
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
 - Nothing spends before the gate and the estimate: env-precheck blocks every agent run on a failure, and an estimate
   over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). The estimate is an expected
-  figure (each run as a typical one at its model's price, a task run never above `limits.usd`;
-  `TestTaskEstimateTypical`, `TestPickEstimateByRepo`), not the cap: once it fits, each step is passed `-yes`, so its
+  figure (each run as a typical one at its model's price, a task run never above `limits.usd`, or from earlier runs of
+  the same model only; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
+  `TestPrintPickEstimateByModel`, `TestSameModel`), not the cap: once it fits, each step is passed `-yes`, so its
   own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs

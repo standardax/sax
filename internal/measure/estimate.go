@@ -120,7 +120,7 @@ func medianCost(costs []float64, what string) (runCost, bool) {
 }
 
 // RunEstimateConfig is what run's estimate reads: the cases chosen (indexes into Suite.Cases),
-// the harnesses and their models ("" matches any), how many runs each case and harness gets at
+// the harnesses and their models (SameModel), how many runs each case and harness gets at
 // most, and the history folders.
 type RunEstimateConfig struct {
 	Cases     []int
@@ -147,7 +147,7 @@ func PrintRunEstimate(w io.Writer, s Suite, cfg RunEstimateConfig) (float64, boo
 		for _, h := range cfg.Harnesses {
 			var costs []float64
 			for _, r := range runs {
-				if r.Case == c.ID && r.Harness == h && (cfg.Models[h] == "" || r.Model == cfg.Models[h]) && r.Error == "" && !r.Unpriced && r.CostUSD > 0 {
+				if r.Case == c.ID && r.Harness == h && SameModel(h, cfg.Models[h], r.Model) && r.Error == "" && !r.Unpriced && r.CostUSD > 0 {
 					costs = append(costs, r.CostUSD)
 				}
 			}
@@ -216,12 +216,12 @@ func historyRuns(dirs []string) ([]reportRun, string) {
 
 // printPickEstimate prints pick's estimate per study: the runs its cells make (MinRuns each when
 // their picks agree, MaxRuns at most), each priced from the history (the median CostUSD of the
-// study's runs on that harness and mode, classifying included), else at a typical run (typical:
+// study's runs on that harness, mode and model, classifying included: SameModel of models[h]), else at a typical run (typical:
 // its agent and its classifying, 0 when unknown; nil prices none), else unknown, and the caps that
 // stop it (the study's MaxUSD, the suite's Budget). It returns the most the cells the history
 // prices cost, and whether any other cell's cost is unknown: a typical run is an expected figure
 // for the line, not one the cap check counts on.
-func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budget float64, typical func(*pickCellRun) float64) (usd float64, unknown bool) {
+func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budget float64, typical func(*pickCellRun) float64, models map[string]string) (usd float64, unknown bool) {
 	var picks []pickRun
 	if len(history) > 0 {
 		var err error
@@ -249,7 +249,7 @@ func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budg
 		e.maxRuns += hi
 		var costs []float64
 		for _, r := range picks {
-			if r.Study == c.st.ID && r.Harness == c.harness && r.Mode == c.mode && !r.Unpriced && r.CostUSD > 0 {
+			if r.Study == c.st.ID && r.Harness == c.harness && r.Mode == c.mode && SameModel(c.harness, models[c.harness], r.Model) && !r.Unpriced && r.CostUSD > 0 {
 				costs = append(costs, r.CostUSD)
 			}
 		}

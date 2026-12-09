@@ -29,6 +29,7 @@ func TestAccounted(t *testing.T) {
 		{"finished", [][]byte{stepFinish("tool-calls", true), stepFinish("stop", true)}, true},
 		{"tools after a finish", [][]byte{stepFinish("stop", true), stepFinish("tool-calls", true)}, false},
 		{"finished without tokens", [][]byte{stepFinish("stop", false)}, false},
+		{"a step before without tokens", [][]byte{stepFinish("tool-calls", false), stepFinish("stop", true)}, false},
 		{"cut mid-step", [][]byte{stepFinish("tool-calls", true)}, false},
 		{"an error", [][]byte{stepFinish("stop", true), []byte(`{"type":"error","error":{"name":"APIError","data":{"message":"overloaded"}}}`)}, false},
 	} {
@@ -37,6 +38,50 @@ func TestAccounted(t *testing.T) {
 			p.line(0, l)
 		}
 		if got := p.accounted(); got != c.want {
+			t.Errorf("%s: accounted %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A subagent's export whose steps don't all report their tokens, whose last step didn't finish it,
+// or that holds no step at all, can't be read (a note: the turn isn't settled), and none of it is
+// added; a step of the turn's own without tokens leaves it unsettled too.
+func TestSubagentUsageMissing(t *testing.T) {
+	stepFor := func(reason string, tokens bool) string {
+		usage := ""
+		if tokens {
+			usage = `,"tokens":{"total":10,"input":4,"output":6,"reasoning":0,"cache":{"write":0,"read":0}}`
+		}
+		return `{"type":"step-finish","reason":"` + reason + `"` + usage + `}`
+	}
+	step := func(tokens bool) string { return stepFor("stop", tokens) }
+	bash := `{"type":"tool","tool":"bash","callID":"c1","state":{"status":"completed","input":{"command":"ls"},"output":"","time":{"start":1,"end":2}}}`
+	for _, c := range []struct {
+		name, export string
+		err, want    bool
+	}{
+		{"every step priced", `{"messages":[{"parts":[` + bash + `,` + step(true) + `]}]}`, false, true},
+		{"a step without tokens", `{"messages":[{"parts":[` + bash + `,` + step(false) + `,` + step(true) + `]}]}`, true, false},
+		{"cut mid-step", `{"messages":[{"parts":[` + step(true) + `,` + stepFor("tool-calls", true) + `]}]}`, true, false},
+		{"no messages", `{"messages":[]}`, true, false},
+		{"no steps", `{"messages":[{"parts":[{"type":"text","text":"hi"}]}]}`, true, false},
+		{"null tokens", `{"messages":[{"parts":[{"type":"step-finish","reason":"stop","tokens":null}]}]}`, true, false},
+	} {
+		p := newParser(nil, nil, nil)
+		p.line(0, stepFinish("stop", true))
+		before := p.usage
+		err := p.subagent(task{session: "ses_b"}, []byte(c.export))
+		if (err != nil) != c.err {
+			t.Errorf("%s: error %v, want one: %v", c.name, err, c.err)
+		}
+		if err != nil && (p.usage != before || !p.empty()) {
+			t.Errorf("%s: an export that can't be read added its tokens or actions", c.name)
+		}
+		if err == nil && p.empty() {
+			t.Errorf("%s: a readable export's actions weren't added", c.name)
+		}
+		// An export that can't be read is a note, and a turn with a note isn't settled (Session.turn).
+		if got := p.accounted() && err == nil; got != c.want {
 			t.Errorf("%s: accounted %v, want %v", c.name, got, c.want)
 		}
 	}

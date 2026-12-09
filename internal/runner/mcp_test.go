@@ -518,12 +518,13 @@ func TestEnvOwnedProxyVariables(t *testing.T) {
 }
 
 // A local server's session record that stopped before its end line, or whose end line counts
-// lines it couldn't write, makes the run incomplete: a Never over tool calls can't pass on calls
+// lines it couldn't write or messages it couldn't read, makes the run incomplete: a Never over tool calls can't pass on calls
 // that are missing. The calls it could read are kept.
 func TestLostToolCallsAreIncomplete(t *testing.T) {
 	for _, c := range []struct{ name, end, want string }{
 		{"no end line", "", "has no end"},
 		{"lost lines", `{"t":"2026-12-08T00:00:00Z","call":{"source":"","turn":"","at":0,"server":"","tool":"","is_error":false},"end":{"lost":1,"error":"no space left on device"}}` + "\n", "lost 1 line"},
+		{"unread messages", `{"t":"2026-12-08T00:00:00Z","call":{"source":"","turn":"","at":0,"server":"","tool":"","is_error":false},"end":{"unread":1}}` + "\n", "couldn't read for tool calls"},
 	} {
 		spec := mcpSpec(t, "claude-code")
 		inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{"ca.pem": []byte("the run's CA")}}

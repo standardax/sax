@@ -1255,7 +1255,11 @@ func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typic
 	for _, f := range fallbacks {
 		fmt.Fprintln(w, f)
 	}
-	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget, typical)
+	models := map[string]string{}
+	for h, d := range o.Defaults {
+		models[h] = d.Model
+	}
+	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget, typical, models)
 	if err := o.Cost.Allow(w, est, unknown); err != nil {
 		return nil, nil, release, err
 	}

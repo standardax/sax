@@ -121,14 +121,14 @@ func TestEnvOwnedHarnessState(t *testing.T) {
 	}
 }
 
-// TestHarnessFetchByUA: a request with the harness's fetch user agent is the harness's in a run
-// of that harness only.
+// TestHarnessFetchByUA: a request carries the harness's fetch user agent in a run of that harness
+// only (alone it labels nothing: TestClaudeUserFetchIsTheHarnesss).
 func TestHarnessFetchByUA(t *testing.T) {
 	q := map[string][]string{"User-Agent": {"Claude-User (claude-code/2)"}}
-	if !lookupHarness("claude-code").fetches(q) {
+	if !lookupHarness("claude-code").fetchUA(q) {
 		t.Error("claude-code's WebFetch isn't the harness's")
 	}
-	if lookupHarness("codex").fetches(q) {
+	if lookupHarness("codex").fetchUA(q) {
 		t.Error("a Claude-User request in a codex run is the harness's")
 	}
 }
