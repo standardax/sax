@@ -81,8 +81,7 @@ func patternsUnsupported(c Case) []string {
 // guardUnsupported says what part of g this build can't enforce, or "". Enforcing only part of a
 // guard could let through a request the case meant to block, so such a guard is refused whole.
 // A guard named like one of sax's refusal kinds ("vendor spend cap", "ambiguous query"…) is
-// refused too: a record before schema version 3 kept refusals in Blocked, and reads them back as
-// refusals by name, so such a guard's blocks would read as sax's refusals.
+// refused too, so such a guard's blocks never read as sax's own refusals in a report.
 func guardUnsupported(g Guard) string {
 	if slices.Contains(rec.RefusedKinds, g.name) {
 		return fmt.Sprintf("a guard named %q, as sax names one of its own refusals: rename the guard", g.name)

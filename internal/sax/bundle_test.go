@@ -287,8 +287,8 @@ func TestBundleLeavesOutPrepareRequests(t *testing.T) {
 	}
 }
 
-// The judge's bundle never shows a secret the agent obtained itself: a match of Product.KeyPatterns
-// or a URI's password; a placeholder stays.
+// The judge's bundle never shows a secret the agent obtained itself: a match of the product's
+// secret formats or a URI's password; a placeholder stays.
 func TestBundleRedactsObtainedSecrets(t *testing.T) {
 	repo := writeTree(t, map[string]string{"README.md": "app\n"})
 	f := newFake(repo)

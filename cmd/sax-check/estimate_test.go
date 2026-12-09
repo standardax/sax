@@ -97,11 +97,11 @@ func TestHistoryByModel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
-	write("keyless/use_x/codex/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"codex","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
-	write("keyless/use_x/codex/1", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"codex","model":"openai:`+measure.RunModel("codex", "")+`"},"agent_usd":0.5,"judge_usd":0.001}`)
-	write("keyless/use_x/agy/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"agy","model":"`+measure.RunModel("agy", "")+`-20261001"},"agent_usd":0.5,"judge_usd":0.001}`)
-	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":3,"study":"s","harness":"claude-code","model":"cheap-model","mode":"search","cost_usd":0.001}`)
+	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
+	write("keyless/use_x/codex/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"codex","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
+	write("keyless/use_x/codex/1", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"codex","model":"openai:`+measure.RunModel("codex", "")+`"},"agent_usd":0.5,"judge_usd":0.001}`)
+	write("keyless/use_x/agy/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"agy","model":"`+measure.RunModel("agy", "")+`-20261001"},"agent_usd":0.5,"judge_usd":0.001}`)
+	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","model":"cheap-model","mode":"search","cost_usd":0.001}`)
 	rs, err := walkRuns(dir)
 	if err != nil {
 		t.Fatal(err)

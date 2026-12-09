@@ -1,6 +1,7 @@
 {
- "schema_version": 2,
+ "schema_version": 4,
  "case": "use/quote",
+ "agent_usd": 0.2073405,
  "cost_usd": 0.2073405,
  "ended": "2026-12-04T00:35:16.545607-08:00",
  "harness": {

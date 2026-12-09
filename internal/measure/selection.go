@@ -525,8 +525,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		res, err := run(ctx, q)
 		r, model := res.Record, res.Unpriced
 		if r != nil {
-			a, j, _ := splitCost(r)
-			spent += a + j // the agent's and the judge's spend, against the suite's budget
+			spent += r.AgentUSD + r.JudgeUSD // the agent's and the judge's spend, against the suite's budget
 		}
 		if why := unpricedWhy(c.ID, res); why != "" {
 			if model != "" {

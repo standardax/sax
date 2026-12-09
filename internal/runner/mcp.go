@@ -571,7 +571,8 @@ func (r *run) checkUnreadToolCalls() {
 //     longest session whose client sent initialize ended (with none, no rule: the client never
 //     asked it to start).
 //
-// A record whose end doesn't say how (written before SessionEnd.How) is read as before: no rule.
+// A session that didn't say how it ended (no SessionEnd, or one without How) leaves its server
+// without a rule.
 func (r *run) mcpStarts() {
 	for _, s := range r.spec.MCP {
 		if r.rec.Incomplete != "" {
@@ -613,7 +614,7 @@ func (r *run) mcpStarts() {
 			return
 		}
 		if !known || len(asked) == 0 {
-			continue // an older record, or no client asked it to start
+			continue // a session didn't say how it ended, or no client asked it to start
 		}
 		for _, q := range r.rec.Requests {
 			if q.Source == mcp.Source(s.Name) && (q.Blocked != "" || q.Refused != "") {

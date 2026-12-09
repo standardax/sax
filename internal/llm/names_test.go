@@ -25,7 +25,7 @@ func TestTokenNames(t *testing.T) {
 	}
 }
 
-// A judgments.json whose usage has the names a sax before schema version 2 wrote (input_tokens,
+// A judgments.json whose usage has the names a build from before sax's first release wrote (input_tokens,
 // cached_tokens, output_tokens, at the top or in by_model) is unreadable: ParseUsage and ReadUsage
 // don't count it, and the judge sets it aside with a note, so its spend never reads as zero.
 func TestPreVersion2JudgmentsUnreadable(t *testing.T) {
@@ -46,7 +46,7 @@ func TestPreVersion2JudgmentsUnreadable(t *testing.T) {
 			t.Errorf("%s: ReadUsage read %+v", usage, u)
 		}
 		e := NewRunEngine(FuncProvider{Provider: "stub", ModelName: "stub"}, dir)
-		if err := e.SaveErr(); err == nil || !strings.Contains(err.Error(), "unreadable") || !strings.Contains(err.Error(), "before schema version 2") {
+		if err := e.SaveErr(); err == nil || !strings.Contains(err.Error(), "unreadable") || !strings.Contains(err.Error(), "before sax's first release") {
 			t.Errorf("%s: not set aside with a note: %v", usage, err)
 		}
 		if b, err := os.ReadFile(f + ".unreadable"); err != nil || string(b) != body {

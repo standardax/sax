@@ -57,7 +57,9 @@ A release is two commits, because the backend's `go.sum` must hold the lines of 
 
 1. **Tag sax.** On the release commit, on a clean tree: `go run ./tools/release root vX.Y.Z` (a tag `vX.Y.Z`,
    signed when git has `user.signingkey`, else annotated; refused unless the commit is on `origin/main` and the
-   version is above every `v*` tag), then `git push origin vX.Y.Z`.
+   version is above every `v*` tag), then `git push origin vX.Y.Z`. Before tagging, the CI example's `SAX_REF`
+   (`examples/ci/sax-check.yml`) must be a full commit already on main, in the release's history, or `root` refuses:
+   so a fresh history needs a commit moving the pin to one of its own commits before the tag.
 2. **Tag the backend, one commit later.** `go run ./tools/release modal vX.Y.Z`: in `backends/modal` it runs
    `go mod edit -require=github.com/standardax/sax@vX.Y.Z` and `GOWORK=off go mod tidy` (which fetches sax vX.Y.Z
    and writes its `go.sum` lines; while the repository is private, set `GOPRIVATE=github.com/standardax/sax`), checks

@@ -16,7 +16,7 @@ import (
 // name or waiting on a FIFO.
 func TestWalkReadsCommittedRunsOnly(t *testing.T) {
 	root := t.TempDir()
-	const rec = `{"case":"use/x","schema_version":3}`
+	const rec = `{"case":"use/x","schema_version":4}`
 	write := func(rel, body string) {
 		t.Helper()
 		p := filepath.Join(root, filepath.FromSlash(rel))
@@ -32,7 +32,7 @@ func TestWalkReadsCommittedRunsOnly(t *testing.T) {
 	write("crashed/snap/work/record.json", rec)
 	write("done/record.json", rec)
 	write("done/proxy/out/ca.pem", "ca")
-	write("done/snap/work/record.json", `{"case":"agent/forged","schema_version":3}`)
+	write("done/snap/work/record.json", `{"case":"agent/forged","schema_version":4}`)
 	write("linked/target.json", rec)
 	if err := os.Symlink("target.json", filepath.Join(root, "linked", "record.json")); err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestWalkReadsCommittedRunsOnly(t *testing.T) {
 	// A verdict.json that's a symlink or a FIFO beside a regular record is an error, not followed
 	// or waited on.
 	write("v-link/record.json", rec)
-	write("v-link/elsewhere.json", `{"schema_version":3}`)
+	write("v-link/elsewhere.json", `{"schema_version":4}`)
 	if err := os.Symlink("elsewhere.json", filepath.Join(root, "v-link", "verdict.json")); err != nil {
 		t.Fatal(err)
 	}

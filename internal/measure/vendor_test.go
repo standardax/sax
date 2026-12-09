@@ -147,7 +147,7 @@ func TestVendorBudgetInSelectionsAndFix(t *testing.T) {
 // A ledger whose spends are negative, or whose cases add up to more than its total, is refused:
 // it would make more of a budget look left than is.
 func TestLedgerRefusesBadSpends(t *testing.T) {
-	for _, body := range []string{`{"schema_version": 3, "vendor_usd": -5, "cases": {}}`, `{"schema_version": 3, "vendor_usd": 1, "cases": {"a": -2}}`, `{"schema_version": 3, "vendor_usd": 1, "cases": {"a": 2}}`} {
+	for _, body := range []string{`{"schema_version": 4, "vendor_usd": -5, "cases": {}}`, `{"schema_version": 4, "vendor_usd": 1, "cases": {"a": -2}}`, `{"schema_version": 4, "vendor_usd": 1, "cases": {"a": 2}}`} {
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(body), 0o600)
 		if _, err := loadLedger(dir); err == nil {
@@ -160,7 +160,7 @@ func TestLedgerRefusesBadSpends(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 3, "vendor_usd": 1.5, "cases": {"a": 1, "b": 0.5}}`), 0o600)
+	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 4, "vendor_usd": 1.5, "cases": {"a": 1, "b": 0.5}}`), 0o600)
 	if l, err := loadLedger(dir); err != nil || l.Cases["a"] != 1 {
 		t.Errorf("a sound ledger: %+v %v", l, err)
 	}
@@ -223,7 +223,7 @@ func TestLedgerWriteFailureStopsRuns(t *testing.T) {
 func TestFixBadLedgerLeavesTheFolderFree(t *testing.T) {
 	cfg := fixCfg(t, 1)
 	os.MkdirAll(cfg.Dir, 0o700)
-	os.WriteFile(filepath.Join(cfg.Dir, VendorLedgerFile), []byte(`{"schema_version": 3, "vendor_usd": -1}`), 0o600)
+	os.WriteFile(filepath.Join(cfg.Dir, VendorLedgerFile), []byte(`{"schema_version": 4, "vendor_usd": -1}`), 0o600)
 	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, (&vendorRun{}).run); err == nil {
 		t.Fatal("a bad ledger accepted")
 	}
@@ -311,19 +311,20 @@ func TestLedgerErrorWritesUnderTheRunsLock(t *testing.T) {
 	}
 }
 
-// The ledger is written in this version (vendor_usd, schema_version) and a version 2 one still
-// counts; one from before version 2 (total_usd, no schema_version) or a newer one is refused
-// rather than misread.
+// The ledger is written in this version (vendor_usd, schema_version) and read back; one of an
+// older version, without a schema_version, or of a newer one is refused rather than misread.
 func TestLedgerVersions(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"total_usd": 1.5, "cases": {"a": 1.5}}`), 0o600)
-	if _, err := loadLedger(dir); err == nil || !strings.Contains(err.Error(), "written by a sax before schema version 2") {
-		t.Errorf("a pre-version-2 ledger: %v", err)
+	for _, body := range []string{`{"total_usd": 1.5, "cases": {"a": 1.5}}`, `{"schema_version": 3, "vendor_usd": 1.5, "cases": {"a": 1.5}}`} {
+		os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(body), 0o600)
+		if _, err := loadLedger(dir); err == nil || !strings.Contains(err.Error(), "written by a build from before sax's first release") {
+			t.Errorf("%s: %v", body, err)
+		}
 	}
-	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 2, "vendor_usd": 1.5, "cases": {"a": 1.5}}`), 0o600)
+	os.WriteFile(filepath.Join(dir, VendorLedgerFile), []byte(`{"schema_version": 4, "vendor_usd": 1.5, "cases": {"a": 1.5}}`), 0o600)
 	l, err := loadLedger(dir)
 	if err != nil || l.TotalUSD != 1.5 {
-		t.Fatalf("a version 2 ledger: %+v %v", l, err)
+		t.Fatalf("a version 4 ledger: %+v %v", l, err)
 	}
 	if err := l.add(context.Background(), "a", vendorSpend{USD: 0.5}); err != nil {
 		t.Fatal(err)

@@ -52,8 +52,8 @@ cd /work && git init -q . 2>/dev/null || true; git -C /work config core.hooksPat
 	hooks := Hooks{
 		Drive: startOnly,
 		Grade: func(h GradeHandle) {
-			h.Run("real", ExecSpec{Argv: []string{"/bin/sh", "-c", "/opt/sax/bin/sax-check real fail nope; exit 1"}, Timeout: time.Minute})
-			h.Run("git", ExecSpec{Argv: []string{"/bin/sh", "-c", "/usr/bin/git -c user.name=x -c user.email=x@x commit -q --allow-empty -m x; /usr/bin/git status --short >/dev/null; /opt/sax/bin/sax-check real fail nope"}})
+			h.Run("real", ExecSpec{Argv: []string{"/bin/sh", "-c", "/opt/sax/bin/sax-grade real fail nope; exit 1"}, Timeout: time.Minute})
+			h.Run("git", ExecSpec{Argv: []string{"/bin/sh", "-c", "/usr/bin/git -c user.name=x -c user.email=x@x commit -q --allow-empty -m x; /usr/bin/git status --short >/dev/null; /opt/sax/bin/sax-grade real fail nope"}})
 		},
 		Judge: func(ctx context.Context, r *rec.Record, j JudgeHandle) verdict.Run { return passIfReplies(ctx, r, j) },
 	}

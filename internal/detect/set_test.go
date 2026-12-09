@@ -45,7 +45,7 @@ func TestSetOutOfBounds(t *testing.T) {
 
 func TestSetMarkersProtected(t *testing.T) {
 	for _, m := range []string{"[redacted]", `{"[redacted]":true}`, "[redacted format/dash-sk-key]", "[redacted slot/api_key]",
-		"[redacted unrecognized/api_key]", "[redacted obtained/bearer]", "[redacted github/token]"} {
+		"[redacted unrecognized/api_key]", "[redacted github/token]"} {
 		s := &Set{Builtin: lit{v: "redacted", kind: "format/x", known: true}, Kinds: []string{"github"}}
 		if got, _ := s.Redact("a "+m+" b", Position{}); got != "a "+m+" b" {
 			t.Errorf("marker %q re-redacted: %q", m, got)

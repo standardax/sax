@@ -14,8 +14,7 @@ Check: func(t *sax.T, r *sax.Record) {
 },
 ```
 
-A script reports each check with `sax-grade NAME ok|fail DETAIL` (`sax-check`, the helper's old name, still
-works; it isn't the vendor-check command of that name). `Record.Exec` in Check runs a command offline on
+A script reports each check with `sax-grade NAME ok|fail DETAIL`. `Record.Exec` in Check runs a command offline on
 the run's snapshots instead, with no network. The details:
 
 ## How Grade runs

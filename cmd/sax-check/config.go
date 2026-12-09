@@ -294,9 +294,6 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := removedFields(b); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	var c Config
@@ -311,33 +308,6 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &c, nil
-}
-
-// removedFields refuses the vendor.json fields this sax no longer reads, every one found, each
-// with what to write instead. A config that isn't JSON is left to the decoder.
-func removedFields(b []byte) error {
-	var top struct {
-		Pick  map[string]json.RawMessage   `json:"pick"`
-		Tasks []map[string]json.RawMessage `json:"tasks"`
-	}
-	if json.Unmarshal(b, &top) != nil {
-		return nil
-	}
-	var errs []string
-	if _, ok := top.Pick["research"]; ok {
-		errs = append(errs, `pick.research was removed: list research in pick.modes ("modes": ["search", "research"])`)
-	}
-	for i, t := range top.Tasks {
-		for _, f := range []string{"keyless_prompt", "keyed_prompt"} {
-			if _, ok := t[f]; ok {
-				errs = append(errs, fmt.Sprintf("tasks[%d].%s was removed: write the task's prompt alone; sax-check adds where the key is in each mode", i, f))
-			}
-		}
-	}
-	if len(errs) == 0 {
-		return nil
-	}
-	return errors.New(strings.Join(errs, "\n"))
 }
 
 // validatePick is Validate's checks of the pick study, each problem through bad.

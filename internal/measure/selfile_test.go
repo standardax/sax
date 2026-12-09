@@ -58,10 +58,10 @@ func TestRunSelectionWritesSelectionFile(t *testing.T) {
 			return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Stopped: "turn limit",
 				Incomplete: "turn limit: Drive asked for more than the case's 1 turns"}}, nil
 		case "a/costly":
-			return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 6, Stopped: "suite budget",
+			return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 6, AgentUSD: 6, Stopped: "suite budget",
 				Incomplete: "usd limit: the run spent $6.00, past what's left of the suite's budget"}}, nil
 		}
-		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 1}}, nil
+		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 1, AgentUSD: 1}}, nil
 	}
 	dir := t.TempDir()
 	var b bytes.Buffer
@@ -121,7 +121,7 @@ func TestRunRepeatsWritesSelectionFile(t *testing.T) {
 			return Result{}, &Refused{Err: errors.New("case r/chat-only: the codex harness can't give its agent X")}
 		}
 		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
-		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness}, CostUSD: 1}}, nil
+		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness}, CostUSD: 1, AgentUSD: 1}}, nil
 	}
 	dir := t.TempDir()
 	var b bytes.Buffer

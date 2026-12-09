@@ -18,7 +18,7 @@ type Set struct {
 	// NotSecrets spare a Builtin or Slots span whose whole text they match (CompileNotSecrets anchors them); a
 	// registered format is never spared.
 	NotSecrets []*regexp.Regexp
-	// Kinds are the run's credential names: with format, slot, unrecognized and obtained, the marker kinds
+	// Kinds are the run's credential names: with format, slot and unrecognized, the marker kinds
 	// protected from re-redaction.
 	Kinds []string
 }
@@ -174,7 +174,7 @@ func before(a, b tagged) bool {
 }
 
 // protected are the markers in text whose kind is the run's: Redacted, and "[redacted <kind>/<name>]" with a kind
-// from Kinds or format, slot, unrecognized, obtained.
+// from Kinds or format, slot, unrecognized.
 // Each is [start, end, name start, name end): a marker with no name has an empty name.
 func (s *Set) protected(text string) [][4]int {
 	if !strings.Contains(text, "[redacted") {
@@ -289,11 +289,11 @@ func uncovered(text string, a, b int, cover [][2]int) string {
 }
 
 // DetectorKind reports whether kind is a marker kind sax's own detectors and the proxy use ("[redacted <kind>/…]"):
-// format, slot, unrecognized, obtained. A credential's markers take its name as their kind, so no credential may be
+// format, slot, unrecognized. A credential's markers take its name as their kind, so no credential may be
 // named one.
 func DetectorKind(kind string) bool {
 	switch kind {
-	case "format", "slot", "unrecognized", "obtained":
+	case "format", "slot", "unrecognized":
 		return true
 	}
 	return false

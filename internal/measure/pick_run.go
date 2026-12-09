@@ -227,14 +227,10 @@ func skillNames(sks []rec.Skill) []string {
 	return out
 }
 
-// backfillFromRecord fills what an agent run's classification.json lacks from its record.json
-// (read): its Skills when it lists none (one written before pick runs listed them), and when it
-// started and the sax it was made with (one written before it recorded them). A record that's
-// missing or doesn't read leaves them empty; a memory-baseline run has none. With web, it reads
-// the record whatever the run lacks and returns what its first turn shows of the web (nil
-// without a record).
-func backfillFromRecord(pr *pickRun, read func() ([]byte, error), web bool) *pickWeb {
-	if pr.Mode == modeMemory || !web && len(pr.Skills) > 0 && !pr.Started.IsZero() && pr.SaxRev != "" {
+// webFromRecord is what an agent run's first turn shows of the web, from its record.json (read):
+// nil for a memory-baseline run, or a record that's missing or doesn't read.
+func webFromRecord(pr *pickRun, read func() ([]byte, error)) *pickWeb {
+	if pr.Mode == modeMemory {
 		return nil
 	}
 	b, err := read()
@@ -243,18 +239,6 @@ func backfillFromRecord(pr *pickRun, read func() ([]byte, error), web bool) *pic
 	}
 	r := readPickRecord(b)
 	if r == nil {
-		return nil
-	}
-	if len(pr.Skills) == 0 {
-		pr.Skills = skillNames(r.Skills)
-	}
-	if pr.Started.IsZero() {
-		pr.Started = r.Started
-	}
-	if pr.SaxRev == "" {
-		pr.SaxRev = r.SaxRev
-	}
-	if !web {
 		return nil
 	}
 	h := r.Harness.Name
@@ -782,7 +766,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				if r != nil { // an errored run's record still carries its spend and model
 					capRun = err == nil && StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced)
 					pr.Model = r.Harness.Model
-					pr.AgentUSD, _, _ = splitCost(r) // a pick run isn't judged: its spend is its agent's
+					pr.AgentUSD = r.AgentUSD // a pick run isn't judged: its spend is its agent's
 					pr.Skills = skillNames(r.Skills)
 					answerAndFollowup(&pr, r)
 					mu.Lock()
@@ -935,7 +919,7 @@ func judgedRecord(dir string, judgeUSD float64, unpriced string) (func() error, 
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, fmt.Errorf("record.json: %w", err)
 	}
-	agent, _, _ := splitCost(&r)
+	agent := r.AgentUSD
 	r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced = agent, judgeUSD, unpriced
 	// Rewritten whole in the current struct: it's this schema version's file now.
 	r.SchemaVersion = verdict.SchemaVersion

@@ -28,9 +28,7 @@ import (
 type Suite struct {
 	Product measure.Product // for pick studies
 	// Formats are Product.SecretFormats and NotSecrets: what else a secret looks like.
-	Formats detect.Config
-	// KeyPatterns are Product.KeyPatterns, which Formats replace: a run refuses a suite that sets them.
-	KeyPatterns  []string
+	Formats      detect.Config
 	Cases        []CaseInfo
 	Picks        []measure.Study
 	Budget       float64 // Suite's Budget: 0 for none

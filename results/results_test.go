@@ -47,31 +47,17 @@ func TestRealFilesRoundTrip(t *testing.T) {
 	}
 }
 
-// strictDecode decodes raw into v with every field known. A record is decoded twice: as itself
-// (its UnmarshalJSON, which moves an older version's refusals), and as plainRecord, which has no
-// UnmarshalJSON, since a custom one decodes without DisallowUnknownFields.
+// strictDecode decodes raw into v with every field known.
 func strictDecode(raw []byte, v any) error {
-	if r, ok := v.(*Record); ok {
-		var p plainRecord
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&p); err != nil {
-			return err
-		}
-		return json.Unmarshal(raw, r)
-	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	return dec.Decode(v)
 }
 
-// plainRecord is a Record without its methods.
-type plainRecord Record
-
-// Files written in version 1 (testdata/runs-v1: the fixtures before version 2) are refused,
-// not misread: version 2 renamed their tokens and dollars, and this sax reads only the new names.
+// Files written in version 1 (testdata/runs-v1), by a build from before sax's first release, are
+// refused, not misread: this sax reads only version 4.
 func TestVersion1FilesRefused(t *testing.T) {
-	const want = "written by a sax before schema version 2"
+	const want = "written by a build from before sax's first release"
 	for _, dir := range []string{"fix/candidate/0", "validate/use_identify-trigger", "pick/small-press/claude-code/research/0"} {
 		if _, err := Load(filepath.Join("testdata", "runs-v1", dir)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", dir, err)
@@ -169,7 +155,7 @@ func TestLoadRejectsNull(t *testing.T) {
 	for _, f := range []string{RecordFile, VerdictFile, ClassificationFile, SelectionFile} {
 		dir := t.TempDir()
 		if f != RecordFile {
-			if err := os.WriteFile(filepath.Join(dir, RecordFile), []byte(`{"case":"use/x","schema_version":3}`), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, RecordFile), []byte(`{"case":"use/x","schema_version":4}`), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -188,29 +174,30 @@ func TestLoadRejectsNull(t *testing.T) {
 	}
 }
 
-// record.json and verdict.json carry a schema_version: version 2 or this sax's reads; a newer
-// one is refused rather than misread, and so is a file without one or with one below 2 (a sax
-// before version 2 wrote it). Both are always written in this version.
+// record.json and verdict.json carry a schema_version: this sax reads version 4 alone. A newer
+// one is refused rather than misread, and so is a file without one or with one below 4 (a build
+// from before sax's first release wrote it). Both are always written in this version.
 func TestSchemaVersion(t *testing.T) {
 	for _, tc := range []struct {
 		record, verdict string
 		ok              bool
 	}{
-		{`{"case":"use/x"}`, `{"assertions":[],"schema_version":3}`, false},
-		{`{"case":"use/x","schema_version":3}`, `{"assertions":[]}`, false},
-		{`{"case":"use/x","schema_version":1}`, `{"assertions":[],"schema_version":3}`, false},
-		{`{"case":"use/x","schema_version":0}`, `{"assertions":[],"schema_version":3}`, false},
-		{`{"case":"use/x","schema_version":2}`, `{"assertions":[],"schema_version":2}`, true},
-		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":3}`, true},
+		{`{"case":"use/x"}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[]}`, false},
+		{`{"case":"use/x","schema_version":1}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":0}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":2}`, `{"assertions":[],"schema_version":2}`, false},
+		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":3}`, false},
+		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":3}`, false},
 		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":4}`, true},
-		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":4}`, true},
 		{`{"case":"use/x","schema_version":5}`, `{"assertions":[],"schema_version":4}`, false},
 		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":5}`, false},
-		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":99}`, false},
-		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":"1"}`, false},
-		{`{"case":"use/x","schema_version":-1}`, `{"assertions":[],"schema_version":3}`, false},
-		{`{"case":"use/x","schema_version":null}`, `{"assertions":[],"schema_version":3}`, false},
-		{`{"case":"use/x","schema_version":3}`, `{"assertions":[],"schema_version":null}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":99}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":"1"}`, false},
+		{`{"case":"use/x","schema_version":-1}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":null}`, `{"assertions":[],"schema_version":4}`, false},
+		{`{"case":"use/x","schema_version":4}`, `{"assertions":[],"schema_version":null}`, false},
 	} {
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, RecordFile), []byte(tc.record), 0o644)
@@ -221,7 +208,7 @@ func TestSchemaVersion(t *testing.T) {
 		}
 	}
 	// A pick run's classification.json, which may carry the classifier's cache_write, is refused when newer too.
-	for v, ok := range map[int]bool{3: true, 4: true, 5: false} {
+	for v, ok := range map[int]bool{3: false, 4: true, 5: false} {
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, ClassificationFile), []byte(fmt.Sprintf(`{"schema_version":%d,"study":"s"}`, v)), 0o644)
 		if _, err := Load(dir); (err == nil) != ok {
@@ -246,23 +233,19 @@ func TestSchemaVersion(t *testing.T) {
 	}
 }
 
-// A version-3 verdict.json is read as written, never upgraded: one from before incomplete existed
-// has no such field and its run passes as its assertions say; one an unreleased sax wrote with
-// incomplete is honored, and its run doesn't pass. A sax that reads only up to version 3 refuses
-// the version 4 this one writes (TestSchemaVersion's refusals of a newer version), rather than
-// reading an incomplete verdict as a pass.
-func TestVersion3VerdictsReadAsWritten(t *testing.T) {
+// A verdict.json that carries incomplete is honored: its run doesn't pass, whatever its assertions
+// say. One without it passes as its assertions say.
+func TestIncompleteVerdictsDontPass(t *testing.T) {
 	for _, tc := range []struct {
 		name, verdict string
 		passed        bool
 		incomplete    string
 	}{
-		{"before incomplete", `{"schema_version":3,"assertions":[{"kind":"require","description":"a","applied":true,"holds":true,"pass":true}],"passed":true}`, true, ""},
-		{"with incomplete", `{"schema_version":3,"assertions":[],"incomplete":"no deciding assertion applied"}`, false, "no deciding assertion applied"},
-		{"version 4 with incomplete", `{"schema_version":4,"assertions":[],"incomplete":"no deciding assertion applied"}`, false, "no deciding assertion applied"},
+		{"complete", `{"schema_version":4,"assertions":[{"kind":"require","description":"a","applied":true,"holds":true,"pass":true}],"passed":true}`, true, ""},
+		{"incomplete", `{"schema_version":4,"assertions":[{"kind":"require","description":"a","applied":true,"holds":true,"pass":true}],"incomplete":"no deciding assertion applied"}`, false, "no deciding assertion applied"},
 	} {
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, RecordFile), []byte(`{"case":"use/x","schema_version":3}`), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, RecordFile), []byte(`{"case":"use/x","schema_version":4}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, VerdictFile), []byte(tc.verdict), 0o644); err != nil {
@@ -288,7 +271,7 @@ func TestWalkUnreadable(t *testing.T) {
 	if err := os.MkdirAll(locked, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(locked, RecordFile), []byte(`{"case":"use/x","schema_version":3}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(locked, RecordFile), []byte(`{"case":"use/x","schema_version":4}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(locked, 0o600); err != nil { // listable no more: Stat inside fails
@@ -300,7 +283,7 @@ func TestWalkUnreadable(t *testing.T) {
 	if err := os.MkdirAll(good, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(good, RecordFile), []byte(`{"case":"use/y","schema_version":3}`), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(good, RecordFile), []byte(`{"case":"use/y","schema_version":4}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runs, err := Walk(root)

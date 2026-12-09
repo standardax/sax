@@ -35,6 +35,14 @@ const (
 
 var versionRE = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
+// ciExample is the CI example, whose SAX_REF pins the sax commit it builds sax-check from.
+const ciExample = "examples/ci/sax-check.yml"
+
+var (
+	saxRefRE     = regexp.MustCompile(`(?m)^\s*SAX_REF:\s*([^\s#]*)`)
+	fullCommitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
+)
+
 func main() {
 	if len(os.Args) != 3 {
 		fail(errors.New("usage: go run ./tools/release root|modal|check vX.Y.Z"))
@@ -65,7 +73,7 @@ func fail(err error) {
 }
 
 // tagRoot tags the current commit vX.Y.Z, on a clean tree, on origin/main, above every release
-// tag there is.
+// tag there is, with the CI example pinning a commit in its history (ciPinInHistory).
 func tagRoot(v string) error {
 	if err := clean(); err != nil {
 		return err
@@ -75,6 +83,9 @@ func tagRoot(v string) error {
 	}
 	if _, err := git("merge-base", "--is-ancestor", "HEAD", "origin/main"); err != nil {
 		return errors.New("HEAD isn't on origin/main: a release is a commit of main (git fetch, then check out main's commit)")
+	}
+	if err := ciPinInHistory(); err != nil {
+		return err
 	}
 	tags, err := git("tag", "--list", "v*")
 	if err != nil {
@@ -341,6 +352,30 @@ func goCmd(dir string, args ...string) error {
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("go %s: %w", strings.Join(args, " "), err)
+	}
+	return nil
+}
+
+// ciPinInHistory refuses unless every SAX_REF in the CI example is a full commit in HEAD's history:
+// a release's example must build a commit its users can fetch, so a pin of a commit outside it (one
+// that never reached main) or of a tag or branch is refused, in a job's override too.
+func ciPinInHistory() error {
+	b, err := os.ReadFile(ciExample)
+	if err != nil {
+		return err
+	}
+	ms := saxRefRE.FindAllSubmatch(b, -1)
+	if len(ms) == 0 {
+		return fmt.Errorf("%s has no SAX_REF", ciExample)
+	}
+	for _, m := range ms {
+		ref := string(m[1])
+		if !fullCommitRE.MatchString(ref) {
+			return fmt.Errorf("%s pins SAX_REF %s, which isn't a full commit: pin a commit of main (40 hex digits) first", ciExample, ref)
+		}
+		if _, err := git("merge-base", "--is-ancestor", ref, "HEAD"); err != nil {
+			return fmt.Errorf("%s pins SAX_REF %s, which isn't in this release's history: pin a commit of main first", ciExample, ref)
+		}
 	}
 	return nil
 }

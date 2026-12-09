@@ -289,8 +289,7 @@ func TestSavedRedactor(t *testing.T) {
 	}
 }
 
-// The grading helper answers to sax-grade and to sax-check, its old name (Grade scripts call it),
-// and names itself as it was called.
+// The grading helper answers to sax-grade and names itself as it was called.
 func TestGradeHelperNames(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("no jq")
@@ -300,7 +299,7 @@ func TestGradeHelperNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := filepath.Join(t.TempDir(), "checks.jsonl")
-	for _, n := range []string{"sax-grade", "sax-check"} {
+	for _, n := range []string{"sax-grade"} {
 		cmd := exec.Command(filepath.Join(bin, n), n+" ran", "ok", "detail")
 		cmd.Env = append(os.Environ(), "SAX_CHECKS="+checks)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -313,7 +312,7 @@ func TestGradeHelperNames(t *testing.T) {
 	}
 	b, _ := os.ReadFile(checks)
 	got, unread := parseChecks(b)
-	if len(got) != 2 || got[0].Name != "sax-grade ran" || got[1].Name != "sax-check ran" || !got[0].OK || unread != "" {
+	if len(got) != 1 || got[0].Name != "sax-grade ran" || !got[0].OK || unread != "" {
 		t.Errorf("checks: %+v, unread %q", got, unread)
 	}
 	// A call with an empty name writes its marker and no check: the checks are unread.

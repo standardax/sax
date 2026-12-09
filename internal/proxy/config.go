@@ -437,8 +437,8 @@ func checkPlaceholder(p Part) error {
 	return nil
 }
 
-// guardNamed checks guard i's name: there is one, and it isn't one of sax's refusal kinds, which a
-// record before schema version 3 kept in Blocked and is read back by name.
+// guardNamed checks guard i's name: there is one, and it isn't one of sax's refusal kinds, so a
+// guard's block never reads as one of sax's own refusals in a report.
 func guardNamed(i int, g Guard) error {
 	if g.Name == "" {
 		return fmt.Errorf("config: guard %d has no name", i)

@@ -72,8 +72,7 @@ proxy swaps, substitutes tokens and redacts is in [the proxy](../internals/proxy
 ## Flows and placeholders
 
 The agent never holds a real secret unless the case says so. A credential's `Name` and its parts' names are its markers'
-(`[redacted <name>/<part>]`): letters, digits, `.`, `_` and `-`, and the name never `format`, `slot`, `unrecognized`
-or `obtained`. A `sax.Credential` names the variables holding
+(`[redacted <name>/<part>]`): letters, digits, `.`, `_` and `-`, and the name never `format`, `slot` or `unrecognized`. A `sax.Credential` names the variables holding
 real values on the machine running sax (`Secrets`), the variables the agent sees (`AgentEnv`), where the value
 is valid (`Scope`) and its `Flow`: nil or `sax.StaticKey{}` (a key in a header or query),
 `sax.ClientCredentials{TokenURL: ...}` (the proxy swaps the client's parts at the token URL and hands back a
@@ -131,7 +130,7 @@ sax.Product{Name: "Acme", SecretFormats: []sax.SecretFormat{
 
 A pattern holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters and matches 8
 or more, so a match can never take whitespace, a quote, a shell metacharacter, a host or a path; `validate` refuses
-another, and `Product.KeyPatterns`, which `SecretFormats` replace, showing the entry to write. `Product.NotSecrets`
+another. `Product.NotSecrets`
 spares values a built-in format would take for a secret (a public key of a known shape, a local database URI such as
 `postgres://postgres:postgres@localhost`); it never spares a real value or a registered format. A check reading the
 record sees a marker where a built-in format matched (a docs example token, a JWT that isn't a credential), unless

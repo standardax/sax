@@ -107,15 +107,14 @@ func TestDriveRecordNotesReachTheRun(t *testing.T) {
 	}
 }
 
-// Product.KeyPatterns, removed, and a secret format the validator refuses (it could take a command)
-// are validate findings, and a run refuses them.
-func TestBadKeyPatternRefused(t *testing.T) {
+// A secret format the validator refuses (it could take a command) is a validate finding, and a run
+// refuses it.
+func TestBadSecretFormatRefused(t *testing.T) {
 	c := Case{ID: "k/p", Summary: "s", Wordings: []Wording{{ID: "w", Text: "go"}}, Check: func(t *T, r *Record) { t.Require(r.Replies().Exists()) }}
 	for _, tc := range []struct {
 		p    Product
 		want string
 	}{
-		{Product{Name: "P", KeyPatterns: []string{`sk_[a-z]+`}}, "Product.KeyPatterns is removed"},
 		{Product{Name: "P", SecretFormats: []SecretFormat{{Name: "greedy", Pattern: `sk-\S+`}}}, `secret format "greedy"`},
 	} {
 		s := NewSuite(tc.p, Cases(c))

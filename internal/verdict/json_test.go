@@ -125,18 +125,24 @@ func TestVerdictDerivedFields(t *testing.T) {
 	}
 }
 
-// Version 4: verdict.json's incomplete changed what a verdict means, so a sax that reads only up to
-// version 3 must refuse this one's files (it would read an incomplete verdict as a pass). This sax
-// reads versions 2 to 4 and refuses 5.
+// This sax reads its own version alone: an older file was written by a build from before sax's
+// first release, and a newer one by a later sax; both are refused rather than misread.
 func TestCheckFileVersions(t *testing.T) {
 	if SchemaVersion != 4 {
 		t.Fatalf("SchemaVersion %d, want 4", SchemaVersion)
 	}
-	for v, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: false} {
+	for v, ok := range map[int]bool{0: false, 1: false, 2: false, 3: false, 4: true, 5: false} {
 		b := []byte(`{"schema_version":` + strconv.Itoa(v) + `}`)
-		if err := CheckFile("verdict.json", b); (err == nil) != ok {
+		err := CheckFile("verdict.json", b)
+		if (err == nil) != ok {
 			t.Errorf("version %d: %v", v, err)
 		}
+		if v < SchemaVersion && (err == nil || !strings.Contains(err.Error(), "before sax's first release")) {
+			t.Errorf("version %d: %v, want the pre-release refusal", v, err)
+		}
+	}
+	if err := CheckFile("verdict.json", []byte(`{}`)); err == nil || !strings.Contains(err.Error(), "before sax's first release") {
+		t.Errorf("no schema_version: %v", err)
 	}
 	b, _ := json.Marshal(Run{SchemaVersion: 3})
 	if !strings.Contains(string(b), `"schema_version":4`) {

@@ -61,7 +61,7 @@ func TestPrintPickEstimate(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5", Mode: modePlain, CostUSD: usd})
+		b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5", Mode: modePlain, CostUSD: usd})
 		if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func TestPrintPickEstimateTypical(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5-20261001", Mode: modeSearch, CostUSD: 0.5})
+	b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5-20261001", Mode: modeSearch, CostUSD: 0.5})
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestPrintPickEstimateByModel(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Model: "cheap-model", Mode: modePlain, CostUSD: 0.01})
+	b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "cheap-model", Mode: modePlain, CostUSD: 0.01})
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}

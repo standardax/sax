@@ -30,12 +30,6 @@ type NotSecret struct {
 	Pattern string   `json:"pattern,omitempty"`
 }
 
-// KeyPatternsRemoved is the refusal of a suite that still sets Product.KeyPatterns, which registered formats
-// replace, naming the entry to write for its first pattern.
-func KeyPatternsRemoved(first string) error {
-	return fmt.Errorf("Product.KeyPatterns is removed: register each as a secret format, such as SecretFormats: []sax.SecretFormat{{Name: \"key-1\", Pattern: %q}} (a fixed prefix of 3 or more characters, then a bounded run of letters, digits and _-+=~, such as sk-[A-Za-z0-9_-]{20,})", first)
-}
-
 // Config is a suite's registered formats and not_secrets entries, as vendor.json and the proxy's configuration
 // carry them.
 type Config struct {

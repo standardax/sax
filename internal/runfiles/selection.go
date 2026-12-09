@@ -10,7 +10,7 @@ const SelectionFileName = "selection.json"
 // SelectionFile is selection.json (docs/run/results.md, "selection.json").
 type SelectionFile struct {
 	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
-	// 0 in a file written before version 2, which isn't read.
+	// a file without one isn't read.
 	SchemaVersion int       `json:"schema_version,omitempty"`
 	Command       string    `json:"command"`  // "run" or "fix"
 	Selected      []SelCase `json:"selected"` // the cases chosen to run, in suite order
@@ -65,7 +65,7 @@ type SelStop struct {
 	Harness string `json:"harness,omitempty"` // its harness
 	Dir     string `json:"dir,omitempty"`     // the stopped run's folder, relative to the run folder
 	// Limit is the stopped run's rec.Record.Stopped: "timeout", "turn limit", "usd limit",
-	// "suite budget" or "vendor budget". Files from before it list only the last three, without it.
+	// "suite budget" or "vendor budget"; "" for runs a cap left unmade (NotRun).
 	Limit  string `json:"limit,omitempty"`
 	NotRun int    `json:"not_run,omitempty"` // how many runs the cap left unmade
 	Reason string `json:"reason"`            // what stopped it

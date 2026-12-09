@@ -201,12 +201,11 @@ func saveUsage(kept pickRun) error {
 }
 
 // reclassified is old with its classification cleared: what the run was and what it spent stay
-// (the agent's of a classification from before the split, its cost; its classifier usage a copy,
-// which classifying adds to without changing old's).
+// (its classifier usage a copy, which classifying adds to without changing old's).
 func reclassified(old pickRun) pickRun {
 	return pickRun{Dir: old.Dir, Study: old.Study, Segment: old.Segment, Prompt: old.Prompt, Harness: old.Harness,
 		Model: old.Model, Mode: old.Mode, Run: old.Run, Started: old.Started, SaxRev: old.SaxRev, WebSearch: old.WebSearch, Text: old.Text, Answer: old.Answer, Followup: old.Followup, FollowupUSD: old.FollowupUSD,
-		Skills: old.Skills, AgentUSD: agentSpend(old.AgentUSD, old.JudgeUSD, old.CostUSD), Unpriced: old.Unpriced,
+		Skills: old.Skills, AgentUSD: old.AgentUSD, Unpriced: old.Unpriced,
 		Tokens: old.Tokens, JudgeUsage: old.JudgeUsage.Clone()}
 }
 
@@ -270,7 +269,7 @@ func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 			return nil, nil, fmt.Errorf("%s: %w", p, err)
 		}
 		r.Dir = runDir
-		if w := backfillFromRecord(&r, func() ([]byte, error) { return (store.Local{}).ReadFile(ctx, runDir, "record.json") }, true); w != nil {
+		if w := webFromRecord(&r, func() ([]byte, error) { return (store.Local{}).ReadFile(ctx, runDir, "record.json") }); w != nil {
 			webs[r.Dir] = w
 		}
 		out = append(out, r)
@@ -310,7 +309,7 @@ func keepClassification(old, nr pickRun, delta llm.Usage, prices map[string]pric
 		return old, nil
 	}
 	kept := old
-	kept.AgentUSD = nr.AgentUSD // agentSpend's: a classification from before the split keeps its agent's spend
+	kept.AgentUSD = nr.AgentUSD
 	kept.JudgeUsage = nr.JudgeUsage
 	kept.JudgeUSD, kept.JudgeUnpriced = UsageUSD(kept.JudgeUsage, prices)
 	kept.CostUSD = kept.AgentUSD + kept.JudgeUSD

@@ -60,12 +60,12 @@ func TestReportAggregates(t *testing.T) {
 		w := []string{"task", "cheapest"}[i%2]
 		v := fixtureVerdict(passes[i], levels[i], i%3 != 0)
 		writeRun(t, filepath.Join(root, "use_quote", "claude-code", fmt.Sprint(i)),
-			rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "claude-sonnet-5-5"}, Wording: w, CostUSD: 0.5}, &v)
+			rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "claude-sonnet-5-5"}, Wording: w, CostUSD: 0.5, AgentUSD: 0.5}, &v)
 	}
 	writeRun(t, filepath.Join(root, "use_quote", "claude-code", "6"),
-		rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code"}, Wording: "task", Incomplete: "timeout: the run passed", Stopped: "timeout", CostUSD: 1},
+		rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code"}, Wording: "task", Incomplete: "timeout: the run passed", Stopped: "timeout", CostUSD: 1, AgentUSD: 1},
 		&verdict.Run{})
-	// Codex: three runs, tokens in the notes.
+	// Codex: three runs, with their tokens, their model unpriced.
 	for i := 0; i < 3; i++ {
 		v := fixtureVerdict(true, "GROUND_BUS", true)
 		v.Notes = []string{"codex turn start: 1000 input (200 cached), 50 output (10 reasoning) tokens", "no price for model gpt-x: the run's cost is left at $0 (give it in -prices)"}
@@ -73,7 +73,8 @@ func TestReportAggregates(t *testing.T) {
 			v.Metrics = v.Metrics[:2] // no "searches": a run without a value
 		}
 		writeRun(t, filepath.Join(root, "use_quote", "codex", fmt.Sprint(i)),
-			rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "codex", Model: "gpt-x"}, Wording: "task"}, &v)
+			rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "codex", Model: "gpt-x"}, Wording: "task", AgentUnpriced: "gpt-x",
+				Turns: []rec.Turn{{Name: "start", N: 1, Usage: &rec.Usage{Input: 1000, Cached: 200, Output: 50, Reasoning: 10}}}}, &v)
 	}
 	// Another case with a label, and a run without verdict.json.
 	writeRun(t, filepath.Join(root, "use_other", "claude-code", "0"),
@@ -203,13 +204,12 @@ func TestReportAggregates(t *testing.T) {
 	}
 }
 
-// report shows the agent's and the judge's spend apart, and the total; a record from before the
-// split counts its cost as the agent's.
+// report shows the agent's and the judge's spend apart, and the total.
 func TestReportSplitsAgentAndJudgeSpend(t *testing.T) {
 	ok := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}
 	runs := []reportRun{
 		newReportRun("a", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, CostUSD: 1.5, AgentUSD: 1, JudgeUSD: 0.5}, nil),
-		newReportRun("b", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, CostUSD: 2}, nil),
+		newReportRun("b", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, CostUSD: 2, AgentUSD: 2}, nil),
 		newReportRun("c", nil, &ok, &rec.Record{Case: "c", Harness: rec.Harness{Name: "claude-code"}, CostUSD: 1, AgentUSD: 1, JudgeUnpriced: "judge-x"}, nil),
 	}
 	rep := buildReport(runs, nil, "case")
@@ -255,10 +255,10 @@ func TestReportReadsStructuredUsage(t *testing.T) {
 	if !got.HasTokens || got.Tokens != (llm.Tokens{Input: 1010, Cached: 201, Output: 55, Reasoning: 11}) {
 		t.Fatalf("tokens %+v (has %v)", got.Tokens, got.HasTokens)
 	}
-	// A record from before Usage: the notes.
+	// A record without Usage has no tokens, whatever its notes say.
 	got = newReportRun("", nil, &v, &rec.Record{Case: "use/quote"}, nil)
-	if got.Tokens != (llm.Tokens{Input: 1000, Cached: 200, Output: 50, Reasoning: 10}) {
-		t.Fatalf("from the notes: %+v", got.Tokens)
+	if got.HasTokens || got.Tokens != (llm.Tokens{}) {
+		t.Fatalf("tokens from the notes: %+v", got.Tokens)
 	}
 }
 
@@ -286,8 +286,8 @@ func TestRunFilesCheckedAsResultsDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 		if tc.file != "classification.json" {
-			os.WriteFile(filepath.Join(dir, "record.json"), []byte(`{"case":"use/x","schema_version":3}`), 0o600)
-			os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(`{"assertions":[],"schema_version":3}`), 0o600)
+			os.WriteFile(filepath.Join(dir, "record.json"), []byte(`{"case":"use/x","schema_version":4}`), 0o600)
+			os.WriteFile(filepath.Join(dir, "verdict.json"), []byte(`{"assertions":[],"schema_version":4}`), 0o600)
 		}
 		os.WriteFile(filepath.Join(dir, tc.file), []byte(tc.body), 0o600)
 		if _, _, err := loadRuns([]string{root}, nil); err == nil {
@@ -316,9 +316,9 @@ func TestNestedPickRunsUnread(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const cl = `{"schema_version":3,"study":"s","prompt":"p","harness":"memory","mode":"memory","classified":true}`
+	const cl = `{"schema_version":4,"study":"s","prompt":"p","harness":"memory","mode":"memory","classified":true}`
 	write("s/p/memory/0/classification.json", cl)
-	write("s/p/claude-code/0/record.json", `{"case":"pick/s","schema_version":3}`)
+	write("s/p/claude-code/0/record.json", `{"case":"pick/s","schema_version":4}`)
 	write("s/p/claude-code/0/classification.json", cl)
 	write("s/p/claude-code/0/snap/work/saved/0/classification.json", cl)
 	write("s/p/claude-code/1/proxy/out/ca.pem", "ca")

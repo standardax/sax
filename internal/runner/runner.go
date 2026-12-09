@@ -326,7 +326,7 @@ type run struct {
 	// rotated MCP OAuth token isn't written back after it (storeRotated).
 	lockLost atomic.Bool
 
-	// agentPath is the agent's PATH as the sandbox started (World.Env's; "" for the images' own): Grade's commands run with it, sax-check's directory first.
+	// agentPath is the agent's PATH as the sandbox started (World.Env's; "" for the images' own): Grade's commands run with it, sax-grade's directory first.
 	agentPath string
 
 	// prepareEnd is when Spec.Prepare finished (an offset from Started; 0 without Prepare): the

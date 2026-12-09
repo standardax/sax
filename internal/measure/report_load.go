@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,9 +48,6 @@ type reportRun struct {
 	Candidates []rec.Candidate
 }
 
-// turnTokensNote reads the tokens a harness that reports tokens (Codex, agy) notes for each turn.
-var turnTokensNote = regexp.MustCompile(`^(?:codex|agy|chat) turn .*: (\d+) input \((\d+) cached\), (\d+) output \((\d+) reasoning\) tokens$`)
-
 // newReportRun reads a finished run: its verdict, record and the error, if it couldn't be made.
 func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.Record, err error) reportRun {
 	out := reportRun{Dir: dir, Labels: labels}
@@ -63,12 +58,9 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		out.Case, out.Harness, out.Model, out.Wording = r.Case, r.Harness.Name, r.Harness.Model, r.Wording
 		out.Incomplete, out.Stopped, out.Started = r.Incomplete, r.Stopped, r.Started
 		out.SuiteRev, out.Candidates, out.SaxRev = r.SuiteRev, r.Candidates, r.SaxRev
-		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = splitCost(r)
+		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced
 		out.CostUSD = out.AgentUSD + out.JudgeUSD
-		out.Unpriced = r.AgentUnpriced != "" // the record's own word, whatever the notes say
-	}
-	if r != nil {
-		// Turn.Usage is the record's own; a record from before it has the tokens in the notes.
+		out.Unpriced = r.AgentUnpriced != ""
 		for _, t := range r.Turns {
 			if u := t.Usage; u != nil {
 				out.Tokens.Add(llm.Tokens{Input: int(u.Input), Cached: int(u.Cached), CacheWrite: int(u.CacheWrite), Output: int(u.Output),
@@ -77,26 +69,12 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 			}
 		}
 	}
-	structured := out.HasTokens
 	if v != nil && err == nil {
 		if out.Incomplete == "" {
 			out.Incomplete = v.Incomplete // a verdict that decided nothing: incomplete, out of pass rates
 		}
 		out.Passed = v.Passed() && out.Incomplete == ""
 		out.Assertions, out.Metrics = v.Assertions, v.Metrics
-		for _, n := range v.Notes {
-			if m := turnTokensNote.FindStringSubmatch(n); m != nil && !structured {
-				a, _ := strconv.Atoi(m[1])
-				b, _ := strconv.Atoi(m[2])
-				c, _ := strconv.Atoi(m[3])
-				d, _ := strconv.Atoi(m[4])
-				out.Tokens.Add(llm.Tokens{Input: a, Cached: b, Output: c, Reasoning: d})
-				out.HasTokens = true
-			}
-			if strings.HasPrefix(n, "no price for model ") {
-				out.Unpriced = true // a record from before AgentUnpriced says it only in its notes
-			}
-		}
 	}
 	if dir != "" {
 		if u, ok := llm.ReadUsage(dir); ok {
@@ -104,22 +82,6 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		}
 	}
 	return out
-}
-
-// splitCost is a record's agent and judge spend: a record from before AgentUSD has its CostUSD
-// as the agent's.
-func splitCost(r *rec.Record) (agent, judge float64, unpriced string) {
-	return agentSpend(r.AgentUSD, r.JudgeUSD, r.CostUSD), r.JudgeUSD, r.JudgeUnpriced
-}
-
-// agentSpend is the agent's spend of a file that splits its cost into agent and judge (a record,
-// a classification, a fix): a file from before the split has neither, and its cost is the
-// agent's alone.
-func agentSpend(agent, judge, cost float64) float64 {
-	if agent == 0 && judge == 0 {
-		return cost
-	}
-	return agent
 }
 
 // folderKey is a folder's identity across the folders given to one report: on the local disk its
@@ -219,8 +181,8 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 					return nil, nil, nil, fmt.Errorf("%s: %w", filepath.Join(shown, "classification.json"), err)
 				}
 				pr.Dir = shown
-				if has[d]["record.json"] {
-					if w := backfillFromRecord(&pr, func() ([]byte, error) { return st.ReadFile(ctx, d, "record.json") }, web); w != nil {
+				if web && has[d]["record.json"] {
+					if w := webFromRecord(&pr, func() ([]byte, error) { return st.ReadFile(ctx, d, "record.json") }); w != nil {
 						webs[pr.Dir] = w
 					}
 				}

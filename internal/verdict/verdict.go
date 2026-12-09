@@ -13,7 +13,7 @@ import (
 // Run is one judged record.
 type Run struct {
 	// SchemaVersion is the run folder's schema version the file was written in (SchemaVersion);
-	// 0 in a file written before versions, which isn't read. Marshaling a Run writes the current one.
+	// a file without one isn't read (CheckFile). Marshaling a Run writes the current one.
 	SchemaVersion int         `json:"schema_version,omitempty"`
 	Assertions    []Assertion `json:"assertions"`        // every assertion Check made, in order
 	Metrics       []Metric    `json:"metrics,omitempty"` // t.Metric values
@@ -23,8 +23,8 @@ type Run struct {
 	CheckNotes int `json:"check_notes,omitempty"`
 	// RunPassed is whether the run passed: sax observed all of it (record.json complete) and every
 	// applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know
-	// the record (the run, judge); nil (left out) where a verdict is written without one, and in
-	// files written before version 2. Passed (the method) is the assertions' part alone.
+	// the record (the run, judge); nil (left out) where a verdict is written without one. Passed
+	// (the method) is the assertions' part alone.
 	RunPassed *bool `json:"passed,omitempty"`
 	// Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of
 	// the case's Check applied to the run (a Check that returned before its assertions, a Branch
@@ -37,23 +37,15 @@ type Run struct {
 }
 
 // SchemaVersion is the version of the run folder's files (record.json, verdict.json,
-// selection.json, pick.json, classification.json, fix.json, vendor-spend.json) this sax writes and
-// reads. It goes up when a field changes meaning or a reader of an older version would misread a
-// newer file; a field added alongside the old ones doesn't change it. Version 2: verdict.json's
-// passed, and each assertion's id and outcome; one spelling for tokens (input, cached, output…)
-// and dollars (cost_usd…); tool calls' JSON embedded rather than base64. Version 3: record.json's
-// requests and tool calls hold sax's own refusals in refused, and blocked a guard's name alone (a
-// record read in an older version has its refusals moved from blocked). Version 4: record.json's
-// failures, each a failed deciding assertion whatever Check finds (an older reader would judge
-// the run on its Check alone); verdict.json's incomplete (a verdict that decided nothing doesn't
-// pass, where a reader of version 3 would count it as passed); the classifier's usage in pick.json
-// and classification.json gains cache_write (as judgments.json's does, which has no
-// schema_version). A file of version 3 is read as written, never upgraded: a verdict.json from
-// before incomplete has none, and its run reads as its assertions say until it's judged again.
+// selection.json, pick.json, classification.json, fix.json, vendor-spend.json) this sax writes, and
+// the only one it reads: a file without one, or with an older one, was written by a build from
+// before sax's first release, and one with a newer one by a newer sax; CheckFile refuses both. It
+// goes up when a field changes meaning or a reader of an older version would misread a newer
+// file; a field added alongside the old ones doesn't change it.
 const SchemaVersion = 4
 
-// MarshalJSON writes r in the current version: schema_version is always this sax's (a file read
-// in an older version is written in this one), and each assertion carries its ID and Outcome.
+// MarshalJSON writes r in the current version: schema_version is always this sax's, whatever
+// r.SchemaVersion holds, and each assertion carries its ID and Outcome.
 func (r Run) MarshalJSON() ([]byte, error) {
 	type plain Run
 	r.SchemaVersion = SchemaVersion
@@ -108,7 +100,7 @@ const (
 
 // Assertion is one assertion Check made and its verdict.
 type Assertion struct {
-	ID          string   `json:"id,omitempty"`      // the same in every run of the case (AssertionID); written by Run.MarshalJSON, so empty in memory before it and in files before version 2
+	ID          string   `json:"id,omitempty"`      // the same in every run of the case (AssertionID); written by Run.MarshalJSON, so empty in memory before it
 	Outcome     string   `json:"outcome,omitempty"` // pass, fail, undecided or not_applied (AssertionOutcome); written by Run.MarshalJSON
 	Kind        string   `json:"kind"`              // "require", "never"
 	Description string   `json:"description"`       // what it states, in words

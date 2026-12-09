@@ -24,9 +24,7 @@ user owns its writable mounts), never from the host's.
   refused.
 - **Passed tokens:** the runner reads the proxy's `passed-tokens.json` whenever it reads the proxy's record, before
   writing each turn's transcript, and at teardown (after the agent is killed and the proxy stopped, so none is passed
-  after it: `quiesce`, `TestStopQuiescesBeforeTheLastRead`), and redacts those tokens like any real value. An older run's list may hold secrets its proxy learned (credential
-  `obtained`): they're read and ignored (`TestOldObtainedEntriesIgnored`), and `Workspace.Secrets` still counts an
-  `[redacted obtained/<field>]` marker in a saved file.
+  after it: `quiesce`, `TestStopQuiescesBeforeTheLastRead`), and redacts those tokens like any real value.
 - **MCP OAuth tokens:** each `MCPOAuth` credential's reference is an `Exclusive` name of the run (`mcp-oauth <ref>`,
   `mcpOAuthLocks`), and once the lock is held the bundle is read afresh (`Resolver.Forget`, then `loadMCPOAuth`): its
   access token is the part's real value, its refresh token and client secret are redacted beside it

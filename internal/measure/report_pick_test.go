@@ -2,9 +2,6 @@ package measure
 
 import (
 	"bytes"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -140,39 +137,5 @@ func TestPickChecklistHeads(t *testing.T) {
 	printPickChecklist(&b, cells, textfmt.For(true), false)
 	if !strings.Contains(b.String(), "\nPicked product ") {
 		t.Errorf("no product name:\n%s", b.String())
-	}
-}
-
-// A pick run from before classification.json recorded when it started and the sax it was made
-// with: the header reads them from its record.json.
-func TestPickHeaderFromRecord(t *testing.T) {
-	src := filepath.Join("testdata", "report", "pick", "pick_document-extraction", "forms-at-scale", "claude-code", "plain", "0", "classification.json")
-	b, err := os.ReadFile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cls map[string]any
-	if err := json.Unmarshal(b, &cls); err != nil {
-		t.Fatal(err)
-	}
-	delete(cls, "started")
-	delete(cls, "sax_rev")
-	dir := filepath.Join(t.TempDir(), "pick_document-extraction", "forms-at-scale", "claude-code", "plain", "0")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeJSON(filepath.Join(dir, "classification.json"), cls); err != nil {
-		t.Fatal(err)
-	}
-	rec := map[string]any{"schema_version": 2, "started": "2026-11-30T08:00:00Z", "sax_rev": "5e6f7a8b"}
-	if err := writeJSON(filepath.Join(dir, "record.json"), rec); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := RunReport(&out, Suite{}, []string{filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(dir))))}, ReportOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "\n1 classified answer · 1 run per cell · 2026-11-30 · sax 5e6f7a8b\n") {
-		t.Errorf("header:\n%s", out.String())
 	}
 }

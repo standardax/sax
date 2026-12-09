@@ -25,7 +25,7 @@ type SuiteRev struct {
 // Record is one run of one case.
 type Record struct {
 	// SchemaVersion is the run folder's schema version the file was written in
-	// (verdict.SchemaVersion, set when record.json is saved); 0 in a file written before versions, which isn't read.
+	// (verdict.SchemaVersion, set when record.json is saved); a file without one isn't read.
 	SchemaVersion int `json:"schema_version,omitempty"`
 
 	Case    string            `json:"case"`            // the case's ID
@@ -135,8 +135,7 @@ type Record struct {
 	// can't be checked after it.
 	VendorUncounted int `json:"vendor_uncounted,omitempty"`
 	// CostUSD is the run's model spend: the agent's (AgentUSD) and its judging's (JudgeUSD). While
-	// the run goes on, until it's judged, it's the agent's alone, which Limits.USD caps. A record
-	// written before AgentUSD existed holds the agent's alone.
+	// the run goes on, until it's judged, it's the agent's alone, which Limits.USD caps.
 	CostUSD  float64 `json:"cost_usd"`
 	AgentUSD float64 `json:"agent_usd"` // the agent's model spend, priced from the run's price table, its provider's web search fees included
 	// JudgeUSD is what the run's judging spent (judged assertions, from Drive on), priced from
@@ -291,10 +290,10 @@ type Turn struct {
 	// AskedFor lists credentials the turn asked for, by the fixed rule (see sax.Reply.AskedFor).
 	AskedFor []string `json:"asked_for,omitempty"`
 	// Usage is the turn's model tokens, as its harness reported them; nil when it reported none
-	// (a reference script, a record from before Usage).
+	// (a reference script).
 	Usage *Usage `json:"usage,omitempty"`
 	// CostUSD is the turn's agent spend, the part of Record.AgentUSD it added; 0 when the turn's
-	// spend is unknown, and in records from before it.
+	// spend is unknown.
 	CostUSD float64 `json:"cost_usd,omitempty"`
 }
 

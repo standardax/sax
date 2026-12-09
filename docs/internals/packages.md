@@ -257,7 +257,7 @@ every branch is reachable, judged assertions listed or graded with `-judges`).
 - `mcpoauth.go`: an `MCPOAuth` credential's bundle read into the run (scope, placeholder, redaction), and at
   teardown the proxy's refreshed tokens redacted and a rotated refresh token stored back, or the run's error.
 - `runredact.go`: the snapshots' redaction once judging is done.
-- `offline.go`: offline Exec (`NewOffline`) in a fresh `--network none` container on snapshot copies; the grading helper (`sax-grade`, and `sax-check`, its old name).
+- `offline.go`: offline Exec (`NewOffline`) in a fresh `--network none` container on snapshot copies; the grading helper (`sax-grade`).
 - `reference.go`: reference scripts as a harness (`sax-ref`).
 - `browser.go`: World.Browser's sidecar (`BrowserSidecar`, `sax/browser`): handing it the proxy's CA and its proxy
   user once the sandbox is up, waiting for it, `BROWSER_WS_ENDPOINT`, the final screenshot, its navigations as fetches,

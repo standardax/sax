@@ -155,7 +155,6 @@ func TestNoRefusalWritesBlocked(t *testing.T) {
 		"mcp.go: guard":          true, // mcpGuarded: the request guard that refused the request, for its calls
 		"guard.go: g":            true, // mcp.Check: the tool guard that refuses a call
 		"record.go: g":           true, // Tracker.Blocked: a tool guard
-		"refused.go: \"\"":       true, // the legacy mapping clears it
 	}
 	refusedOK := map[string]bool{ // file: the expression assigned to Refused (beside any rec.Refused* constant)
 		"proxy.go: refusedResponse(err, e.respRefused)": true, // a kind or ""
@@ -163,8 +162,6 @@ func TestNoRefusalWritesBlocked(t *testing.T) {
 		"proxy.go: ref.Refused":                         true, // admission's refusal, as admission.go wrote it
 		"tunnel.go: refused":                            true, // connectLineRefused's kind
 		"record.go: kind":                               true, // Tracker.Refused's kind
-		"refused.go: qs[i].Blocked":                     true, // the legacy mapping, one of legacyRefusals
-		"refused.go: t.Blocked":                         true, // the same, a tool call
 		"mcpoauth.go: ee.Error()":                       true, // an mcp_oauth token's state, not a record's field
 	}
 	var files []string
@@ -223,13 +220,13 @@ func TestNoRefusalWritesBlocked(t *testing.T) {
 			return true
 		})
 	}
-	if seen["Blocked"] < 9 || seen["Refused"] < 12 {
+	if seen["Blocked"] < 8 || seen["Refused"] < 12 {
 		t.Errorf("found %v writes: the scan lost track of them", seen)
 	}
 }
 
-// A guard named as sax names one of its refusals is a config error: a record before schema
-// version 3 reads such a name back as a refusal (rec's legacy mapping).
+// A guard named as sax names one of its refusals is a config error, so its blocks never read as
+// sax's refusals.
 func TestGuardNamedLikeRefusalConfig(t *testing.T) {
 	for _, k := range rec.RefusedKinds {
 		c := Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0", Guards: []Guard{{Name: k, Method: "*", To: []pattern.Spec{spec("api.vendor.test", "/*")}}}}

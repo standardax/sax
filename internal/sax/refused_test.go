@@ -10,8 +10,7 @@ import (
 )
 
 // Blocked keeps what a guard stopped and Refused what sax itself refused, apart: the spend cap's
-// 402 is Refused("vendor spend cap"), never Blocked; Blocked().Or(Refused()) keeps both (what
-// Blocked() kept before schema version 3); OK leaves out a refused request or tool call; and
+// 402 is Refused("vendor spend cap"), never Blocked; Blocked().Or(Refused()) keeps both; OK leaves out a refused request or tool call; and
 // Refused names only kinds sax refuses for.
 func TestRefusedApartFromBlocked(t *testing.T) {
 	noDeletes := Guard{name: "no deletes"}
@@ -82,8 +81,7 @@ func TestRefusedDocListsEveryKind(t *testing.T) {
 }
 
 // A guard named as sax names one of its refusals is refused: run won't start it, validate reports
-// it. A record before schema version 3 kept refusals in Blocked and reads them back by name, so
-// such a guard's blocks would read as sax's refusals.
+// it, so such a guard's blocks never read as sax's refusals.
 func TestGuardNamedLikeRefusalRefused(t *testing.T) {
 	api := Host("api.acme.test")
 	for _, g := range []Guard{Block("vendor spend cap", "POST", api.Any()), Block("ambiguous query", "*", api.Any()),

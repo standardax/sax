@@ -71,7 +71,7 @@ func TestReclassifySavedAnswers(t *testing.T) {
 // classification and its earlier one unchanged.
 func TestReclassifySaveOrder(t *testing.T) {
 	dir := t.TempDir()
-	old := pickRun{SchemaVersion: 3, Dir: dir, Study: "s", Answer: "a", Picked: "Old"}
+	old := pickRun{SchemaVersion: 4, Dir: dir, Study: "s", Answer: "a", Picked: "Old"}
 	if err := writeJSON(filepath.Join(dir, "classification.json"), old); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestReclassifyUnpricedUnderBudget(t *testing.T) {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := writeJSON(filepath.Join(d, "classification.json"), pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modePlain, Run: i, Text: "q", Answer: "Use Acme.", Classified: true}); err != nil {
+		if err := writeJSON(filepath.Join(d, "classification.json"), pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modePlain, Run: i, Text: "q", Answer: "Use Acme.", Classified: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,11 +160,11 @@ func TestPickEstimateOnlyNeedsNoKey(t *testing.T) {
 // -reclassify run again adds to it and record.json's judge_usd keeps every call's spend.
 func TestReclassifySavesClassificationFirst(t *testing.T) {
 	dir := t.TempDir()
-	old := pickRun{SchemaVersion: 3, Dir: dir, Study: "s", Answer: "a", Picked: "Old"}
+	old := pickRun{SchemaVersion: 4, Dir: dir, Study: "s", Answer: "a", Picked: "Old"}
 	if err := writeJSON(filepath.Join(dir, "classification.json"), old); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeJSON(filepath.Join(dir, "record.json"), map[string]any{"schema_version": 3, "judge_usd": 0.5}); err != nil {
+	if err := writeJSON(filepath.Join(dir, "record.json"), map[string]any{"schema_version": 4, "judge_usd": 0.5}); err != nil {
 		t.Fatal(err)
 	}
 	// record.json's replacement can't be written.
@@ -216,24 +216,21 @@ func TestReclassifyCountsEachCall(t *testing.T) {
 	}
 }
 
-// A classification.json from before the agent/judge split keeps its agent's spend when it's
-// reclassified.
-func TestReclassifiedKeepsPreSplitAgentSpend(t *testing.T) {
-	if got := reclassified(pickRun{CostUSD: 3.5}).AgentUSD; got != 3.5 {
-		t.Errorf("agent %v, want 3.5", got)
-	}
+// A reclassified run keeps its agent's spend.
+func TestReclassifiedKeepsAgentSpend(t *testing.T) {
 	if got := reclassified(pickRun{CostUSD: 4, AgentUSD: 3, JudgeUSD: 1}).AgentUSD; got != 3 {
 		t.Errorf("agent %v, want 3", got)
 	}
 }
 
-// -reclassify carries the cells' Stopped from the folder's pick.json of version 2 or later; one
-// from before version 2 (no schema_version) isn't read, so nothing of it is carried.
-func TestKeepStopsRefusesPreVersion2(t *testing.T) {
+// -reclassify carries the cells' Stopped from the folder's pick.json; one it refuses (an older
+// version, or none) isn't read, so nothing of it is carried.
+func TestKeepStopsReadsOnlyCurrentPickJSON(t *testing.T) {
 	for _, tc := range []struct {
 		head, want string
 	}{
-		{`"schema_version": 2, `, "max runs"},
+		{`"schema_version": 4, `, "max runs"},
+		{`"schema_version": 3, `, ""},
 		{``, ""},
 	} {
 		dir := t.TempDir()
@@ -262,7 +259,7 @@ func TestReclassifySkipsSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := filepath.Join(root, "s", "p", "claude-code", modeSearch, "0")
-	if err := os.WriteFile(filepath.Join(run, "record.json"), []byte(`{"schema_version":3,"case":"pick/s/p/search"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(run, "record.json"), []byte(`{"schema_version":4,"case":"pick/s/p/search"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	valid, _ := os.ReadFile(filepath.Join(run, "classification.json"))

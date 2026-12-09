@@ -108,7 +108,7 @@ func (a *cellAcc) add(r pickRun, outside OutsideGroups) (product string) {
 			pc.LastStarted = r.Started
 		}
 	}
-	agent, judge := agentSpend(r.AgentUSD, r.JudgeUSD, r.CostUSD), r.JudgeUSD // before the split: its agent's alone
+	agent, judge := r.AgentUSD, r.JudgeUSD
 	pc.CostUSD += agent + judge
 	pc.AgentUSD += agent
 	pc.JudgeUSD += judge

@@ -692,7 +692,7 @@ func TestReportOnly(t *testing.T) {
 		}
 		writeJSON(filepath.Join(run, "record.json"), rec.Record{Case: "use/extract-invoice", Harness: rec.Harness{Name: "claude-code"}, AgentUSD: 0.05,
 			Keyless: &rec.Keyless{Credentials: []string{"key"}, Cap: 5}})
-		writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 3, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(b)}}})
+		writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 4, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(b)}}})
 	}
 	var out, errb bytes.Buffer
 	if code := run(context.Background(), []string{"-config", examplePath, "-run-dir", dir, "-report", "-no-pick", "-json"}, &out, &errb); code != 0 {

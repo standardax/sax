@@ -12,7 +12,7 @@ Record is one run of one case.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (verdict.SchemaVersion, set when record.json is saved); 0 in a file written before versions, which isn't read. |
+| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (verdict.SchemaVersion, set when record.json is saved); a file without one isn't read. |
 | `case` | string | the case's ID |
 | `run_id` | string | this run's ID, unique per run ({{runid}}) |
 | `harness` | object (`results.Harness`) | the agent that ran |
@@ -58,7 +58,7 @@ Record is one run of one case.
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
 | `grade_vendor_usd`, omitempty | number | GradeVendorUSD is the part of VendorUSD counted as grading's, set only when the case gives grading its own allowance (Limits.GradeVendorUSD): Grader.Client's, and the agent container's requests after Grade began (Grade's commands, and any code of the agent's they ran); never a sidecar's. The agent's is the rest. With one cap for both the proxy doesn't count them apart, and it's 0. |
 | `vendor_uncounted`, omitempty | number | VendorUncounted is how many 2xx answers' cost couldn't be counted (a charge's PerResponse count that couldn't be read, or a request whose count couldn't be, without a cap): the run's vendor spend is more than VendorUSD by an unknown amount, so a vendor budget it counts toward can't be checked after it. |
-| `cost_usd` | number | CostUSD is the run's model spend: the agent's (AgentUSD) and its judging's (JudgeUSD). While the run goes on, until it's judged, it's the agent's alone, which Limits.USD caps. A record written before AgentUSD existed holds the agent's alone. |
+| `cost_usd` | number | CostUSD is the run's model spend: the agent's (AgentUSD) and its judging's (JudgeUSD). While the run goes on, until it's judged, it's the agent's alone, which Limits.USD caps. |
 | `agent_usd` | number | the agent's model spend, priced from the run's price table, its provider's web search fees included |
 | `judge_usd` | number | JudgeUSD is what the run's judging spent (judged assertions, from Drive on), priced from the run's price table by the judge's model. JudgeUnpriced names a judge model the table lacks: that model's spend isn't in JudgeUSD or CostUSD. |
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks (JudgeUSD above) |
@@ -426,12 +426,12 @@ Run is one judged record.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (SchemaVersion); 0 in a file written before versions, which isn't read. Marshaling a Run writes the current one. |
+| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (SchemaVersion); a file without one isn't read (CheckFile). Marshaling a Run writes the current one. |
 | `assertions` | array of object (`results.Assertion`) | every assertion Check made, in order |
 | `metrics`, omitempty | array of object (`results.Metric`) | t.Metric values |
 | `notes`, omitempty | array of string | what the run and its judging noted: limits, missing files, disagreements |
 | `check_notes`, omitempty | number | CheckNotes is how many of the first Notes are the judging's own (Check's t.Note lines and the disagreements), which judging the run again replaces. |
-| `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete) and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one, and in files written before version 2. Passed (the method) is the assertions' part alone. |
+| `passed`, omitempty | boolean or null | RunPassed is whether the run passed: sax observed all of it (record.json complete) and every applied, deciding assertion passed (results.Run.Passed's rule). Set by the writers that know the record (the run, judge); nil (left out) where a verdict is written without one. Passed (the method) is the assertions' part alone. |
 | `incomplete`, omitempty | string | Incomplete is why the verdict decided nothing, "" when it decided: no deciding assertion of the case's Check applied to the run (a Check that returned before its assertions, a Branch not taken, an Otherwise(nil) taken), or the case wasn't found. Such a run doesn't pass and is left out of pass rates, as a run with an incomplete record is. A case that can't decide isn't incomplete: its Check can make only advising assertions (read from the Check judged on the empty record, as validate reads it, never from the assertions this run made), or none and the suite's Verdicts are both Advise. |
 
 ### `results.Assertion`
@@ -440,7 +440,7 @@ Assertion is one assertion Check made and its verdict.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `id`, omitempty | string | the same in every run of the case (AssertionID); written by Run.MarshalJSON, so empty in memory before it and in files before version 2 |
+| `id`, omitempty | string | the same in every run of the case (AssertionID); written by Run.MarshalJSON, so empty in memory before it |
 | `outcome`, omitempty | string | pass, fail, undecided or not_applied (AssertionOutcome); written by Run.MarshalJSON |
 | `kind` | string | "require", "never" |
 | `description` | string | what it states, in words |
@@ -518,7 +518,7 @@ SelectionFile is selection.json (docs/run/results.md, "selection.json").
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); 0 in a file written before version 2, which isn't read. |
+| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `command` | string | "run" or "fix" |
 | `selected` | array of object (`results.SelCase`) | the cases chosen to run, in suite order |
 | `skipped` | array of object (`results.SelSkip`) | Skipped are the cases (or, with several harnesses, case and harness) that didn't run. |
@@ -568,7 +568,7 @@ SelStop is a run a limit stopped (Dir and Limit set, NotRun 0), or runs of a cas
 | `case` | string | the case's ID |
 | `harness`, omitempty | string | its harness |
 | `dir`, omitempty | string | the stopped run's folder, relative to the run folder |
-| `limit`, omitempty | string | Limit is the stopped run's rec.Record.Stopped: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Files from before it list only the last three, without it. |
+| `limit`, omitempty | string | Limit is the stopped run's rec.Record.Stopped: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget"; "" for runs a cap left unmade (NotRun). |
 | `not_run`, omitempty | number | how many runs the cap left unmade |
 | `reason` | string | what stopped it |
 
@@ -590,7 +590,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); 0 in a file written before version 2, which isn't read. |
+| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `study` | string | the study's name |
 | `segment`, omitempty | string | the study's segment, if it has segments |
 | `prompt` | string | the prompt's ID |
@@ -667,14 +667,14 @@ PickJudgment is the classifier's JSON answer (Classification.Judge).
 
 ### `results.JudgeUsage`
 
-Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which is what prices them; judgments.json written before it was kept for Anthropic lacks Anthropic's share.
+Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which is what prices them.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
 | `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
-| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -713,14 +713,14 @@ CachedJudgment is a rubric's decided samples over one bundle, by one provider's 
 
 ### `results.JudgeUsage`
 
-Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which is what prices them; judgments.json written before it was kept for Anthropic lacks Anthropic's share.
+Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which is what prices them.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
 | `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
-| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -748,9 +748,9 @@ PickOutput is pick.json.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); 0 in a file written before version 2, which isn't read. |
+| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `cells` | array of object (`results.PickCell`) | each study, prompt, harness and mode's runs, aggregated |
-| `cost_usd` | number | spent_usd before schema version 2 |
+| `cost_usd` | number | what the pick runs and their classifying spent |
 | `notes`, omitempty | array of string | what pick noted: unknown spend, refused memory-baseline calls |
 
 ### `results.PickCell`
@@ -787,7 +787,7 @@ PickCell aggregates the runs of one study, prompt, harness and mode.
 | `judge` | object (`results.JudgeUsage`) | the classifier's calls and tokens |
 | `stopped`, omitempty | string | why the cell stopped (pick's output only) |
 | `product`, omitempty | string | Product is the study's product by its listed name: the suite's in pick's output; in report's, the name the runs' classifications give it ("" when no answer named it). |
-| `first_started`, omitempty | RFC 3339 string | FirstStarted is when the cell's first run started (classification.json's started, or record.json's in runs from before it recorded it); zero when no run recorded it. |
+| `first_started`, omitempty | RFC 3339 string | FirstStarted is when the cell's first run started (classification.json's started); zero when no run recorded it. |
 | `last_started`, omitempty | RFC 3339 string | LastStarted is when the cell's last run started; zero when no run recorded it. |
 | `sax_revs`, omitempty | array of string | SaxRevs are the revisions of sax the cell's runs were made with, each once, sorted: "" for runs from before sax recorded it. Left out when no run recorded one. |
 | `evidence`, omitempty | object (`results.PickEvidence`) or null | Evidence is what the cell's runs show of the product beyond its picks, from their saved records and answers; nil when the product isn't known. |
@@ -838,14 +838,14 @@ SkillShare is the runs of a cell that loaded a skill.
 
 ### `results.JudgeUsage`
 
-Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which is what prices them; judgments.json written before it was kept for Anthropic lacks Anthropic's share.
+Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which is what prices them.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `calls` | number | model calls made |
 | `input` | number | input tokens, CachedTokens and CacheWriteTokens included |
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
-| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a pick.json or classification.json that may carry it, and reads judgments.json's (which has no schema_version) as plain input. |
+| `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. |
 | `output` | number | output tokens |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
@@ -894,7 +894,7 @@ FixOutput is fix.json.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); 0 in a file written before version 2, which isn't read. |
+| `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `case` | string | the case's ID |
 | `harness` | string | the harness the runs used |
 | `model`, omitempty | string | its model, when one was chosen |
