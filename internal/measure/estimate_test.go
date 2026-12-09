@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,7 @@ func TestPrintRunEstimate(t *testing.T) {
 	}
 	s := Suite{Cases: []CaseMeta{{ID: "x/a"}, {ID: "x/b", LimitUSD: 1}, {ID: "x/c"}}, Budget: 5}
 	var w bytes.Buffer
-	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{0, 1, 2}, Harnesses: []string{"claude-code"}, RunsEach: 2, History: []string{hist}})
+	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{0, 1, 2}, Harnesses: []string{"claude-code"}, Models: map[string]string{"claude-code": "m"}, RunsEach: 2, History: []string{hist}})
 	got := w.String()
 	for _, want := range []string{"at most 6 runs (3 cases × 1 harness × 2)", "about $2.40 for 2 of 3 cells, priced from the history (1) and Limits.USD (1)",
 		"unknown for x/c on claude-code", "the suite's Budget stops runs at $5.00"} {
@@ -60,7 +61,7 @@ func TestPrintPickEstimate(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modePlain, CostUSD: usd})
+		b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5", Mode: modePlain, CostUSD: usd})
 		if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +69,7 @@ func TestPrintPickEstimate(t *testing.T) {
 	st := Study{ID: "s", MinRuns: 2, MaxRuns: 4, MaxUSD: 10}
 	cells := []*pickCellRun{{st: st, harness: "claude-code", mode: modePlain}, {st: st, harness: "codex", mode: modePlain}}
 	var w bytes.Buffer
-	printPickEstimate(&w, cells, []string{hist}, 0, nil)
+	printPickEstimate(&w, cells, []string{hist}, 0, nil, nil)
 	got := w.String()
 	for _, want := range []string{"estimate, pick s: 4 to 8 runs", "about $2.00 to $4.00 for the 1 of 2 cells the history prices", "capped by its MaxUSD $10.00"} {
 		if !strings.Contains(got, want) {
@@ -76,7 +77,7 @@ func TestPrintPickEstimate(t *testing.T) {
 		}
 	}
 	w.Reset()
-	printPickEstimate(&w, cells[1:], nil, 3, nil)
+	printPickEstimate(&w, cells[1:], nil, 3, nil, nil)
 	if got := w.String(); !strings.Contains(got, "cost unknown") || !strings.Contains(got, "the suite's Budget $3.00") {
 		t.Errorf("no history: %q", got)
 	}
@@ -96,13 +97,13 @@ func TestPrintPickEstimateTypical(t *testing.T) {
 		return 0.1
 	}
 	var w bytes.Buffer
-	usd, unknown := printPickEstimate(&w, search, nil, 3, typical)
+	usd, unknown := printPickEstimate(&w, search, nil, 3, typical, nil)
 	if got := w.String(); usd != 0 || !unknown || !strings.Contains(got, "about $0.40 to $0.80 at a typical run of each mode (no runs of the study in the history)") {
 		t.Errorf("all typical: $%v, unknown %v: %q", usd, unknown, got)
 	}
 	w.Reset()
 	cells := append(search, &pickCellRun{st: st, harness: "claude-code", mode: modeMemory})
-	usd, unknown = printPickEstimate(&w, cells, nil, 3, typical)
+	usd, unknown = printPickEstimate(&w, cells, nil, 3, typical, nil)
 	if got := w.String(); usd != 0 || !unknown || !strings.Contains(got, "about $0.40 to $0.80 at a typical run for 2 of 3 cells (no runs of the study in the history)") {
 		t.Errorf("typical and unknown: $%v, unknown %v: %q", usd, unknown, got)
 	}
@@ -112,12 +113,12 @@ func TestPrintPickEstimateTypical(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modeSearch, CostUSD: 0.5})
+	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5-20261001", Mode: modeSearch, CostUSD: 0.5})
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	w.Reset()
-	usd, unknown = printPickEstimate(&w, search, []string{hist}, 3, typical)
+	usd, unknown = printPickEstimate(&w, search, []string{hist}, 3, typical, nil)
 	if got := w.String(); usd != 2 || !unknown || !strings.Contains(got, "about $1.00 to $2.00 for the 1 of 2 cells the history prices, and $0.20 to $0.40 at a typical run for 1") {
 		t.Errorf("history and typical: $%v, unknown %v: %q", usd, unknown, got)
 	}
@@ -280,5 +281,49 @@ func TestFixUnknownEstimateAndEstimateOnly(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("the fix folder was made")
+	}
+}
+
+// A pick cell is priced from the history's runs of its own model only, as a run's estimate is: a
+// study last run on a cheap model doesn't lower the estimate for a dearer one. With no model for
+// the harness, its default's runs count.
+func TestPrintPickEstimateByModel(t *testing.T) {
+	hist := t.TempDir()
+	dir := filepath.Join(hist, "s", "p", "claude-code", "plain", "0")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Model: "cheap-model", Mode: modePlain, CostUSD: 0.01})
+	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cells := []*pickCellRun{{st: Study{ID: "s", MinRuns: 1, MaxRuns: 1}, harness: "claude-code", mode: modePlain}}
+	for model, want := range map[string]float64{"claude-opus-5-5": 0, "cheap-model": 0.01, "anthropic:cheap-model": 0.01, "": 0} {
+		var w bytes.Buffer
+		if usd, _ := printPickEstimate(&w, cells, []string{hist}, 0, nil, map[string]string{"claude-code": model}); math.Abs(usd-want) > 1e-9 {
+			t.Errorf("%q: $%v, want $%v: %q", model, usd, want, w.String())
+		}
+	}
+}
+
+// Two model names are one model when they differ only by a chat provider prefix or a trailing
+// date; a provider/model name keeps its provider, and with no model given the harness's is used.
+func TestSameModel(t *testing.T) {
+	for _, c := range []struct {
+		h, model, recorded string
+		want               bool
+	}{
+		{"chat", "anthropic:claude-x", "claude-x", true},
+		{"claude-code", "claude-x", "claude-x-20261001", true},
+		{"claude-code", "claude-x", "claude-x-mini", false},
+		{"claude-code", "claude-x", "", false},
+		{"opencode", "a/model-x", "b/model-x", false},
+		{"opencode", "a/model-x", "a/model-x", true},
+		{"claude-code", "", RunModel("claude-code", ""), true},
+		{"claude-code", "", "cheap-model", false},
+	} {
+		if got := SameModel(c.h, c.model, c.recorded); got != c.want {
+			t.Errorf("SameModel(%q, %q, %q) = %v", c.h, c.model, c.recorded, got)
+		}
 	}
 }

@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,7 +47,7 @@ func TestTaskEstimateTypical(t *testing.T) {
 		t.Errorf("over the cap: $%.4f", e.tasks)
 	}
 	c.Limits = nil
-	h := history{task: map[string][]float64{modeKeyless + "|claude-code": {0.02}}}
+	h := history{task: map[string][]spent{modeKeyless + "|claude-code": {{"claude-sonnet-5-5", 0.02}}}}
 	if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, false, h, 0, nil); e.tasks != 0.02 || e.fromHistory != 1 {
 		t.Errorf("history: %+v", e)
 	}
@@ -73,5 +75,50 @@ func TestPickEstimateByRepo(t *testing.T) {
 	}
 	if pickAgentUSD("search", false) >= pickAgentUSD("search", true) {
 		t.Error("the flat search figure without a repo should be the smaller")
+	}
+}
+
+// Earlier runs price a run only when they ran its model: a folder last run on a cheap model
+// doesn't lower the estimate for a dearer one, which is priced at a typical run instead. A run
+// with no model asked for runs the harness's default, else the one it's known to choose (Codex's),
+// and a record's date suffix or provider prefix doesn't make it another model.
+func TestHistoryByModel(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(rel, file, body string) {
+		d := filepath.Join(dir, rel)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, file), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
+	write("keyless/use_x/codex/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"codex","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
+	write("keyless/use_x/codex/1", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"codex","model":"openai:`+measure.RunModel("codex", "")+`"},"agent_usd":0.5,"judge_usd":0.001}`)
+	write("keyless/use_x/agy/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"agy","model":"`+measure.RunModel("agy", "")+`-20261001"},"agent_usd":0.5,"judge_usd":0.001}`)
+	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":3,"study":"s","harness":"claude-code","model":"cheap-model","mode":"search","cost_usd":0.001}`)
+	rs, err := walkRuns(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := historyOf(rs)
+	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
+	for _, model := range []string{"claude-opus-5-5", ""} { // "": Claude Code's default
+		if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, true, h, 0, map[string]string{"claude-code": model}); e.fromHistory != 0 {
+			t.Errorf("%q: priced from a cheaper model's runs: %+v", model, e)
+		}
+	}
+	if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, true, h, 0, map[string]string{"claude-code": "cheap-model"}); e.fromHistory != 1+k {
+		t.Errorf("the same model's runs: %+v", e)
+	}
+	for _, hn := range []string{"codex", "agy"} {
+		if e := c.estimate([]string{hn}, 1, []string{modeKeyless}, false, h, 0, nil); e.fromHistory != 1 || math.Abs(e.tasks-0.501) > 1e-9 {
+			t.Errorf("%s's own model: %+v", hn, e)
+		}
 	}
 }
