@@ -177,10 +177,13 @@ type Report struct {
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	Probe          int `json:"probe_requests"` // the requests the probe sent
 	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
-	ProbeNotSent int           `json:"probe_not_sent,omitempty"`
-	Stages       []Stage       `json:"stages"`
-	Peers        []PeerSummary `json:"peers,omitempty"`
-	Spend        Spend         `json:"spend"`
+	ProbeNotSent int `json:"probe_not_sent,omitempty"`
+	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
+	// error, the deadline).
+	ProbeUnanswered int           `json:"probe_unanswered,omitempty"`
+	Stages          []Stage       `json:"stages"`
+	Peers           []PeerSummary `json:"peers,omitempty"`
+	Spend           Spend         `json:"spend"`
 	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
 	// the rows as before, for readers of older reports.
 	Checks []CheckResult `json:"checks,omitempty"`
@@ -380,10 +383,14 @@ func (b *builder) add(f Finding) {
 func (b *builder) addProbe(rep *probe.Report, file string) {
 	b.probe = rep
 	for _, e := range rep.Exchanges {
-		if e.Refused == "" {
-			b.rep.Probe++ // sent
-		} else {
+		switch {
+		case e.Refused != "":
 			b.rep.ProbeNotSent++
+		case e.Status == 0 && len(e.Hops) == 0:
+			b.rep.Probe++ // sent, and neither a status nor a redirect came back
+			b.rep.ProbeUnanswered++
+		default:
+			b.rep.Probe++
 		}
 	}
 	for _, r := range rep.Results {

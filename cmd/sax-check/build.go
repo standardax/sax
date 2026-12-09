@@ -23,11 +23,8 @@ const saxModule = saxmod.Module
 // in lockDir (vendor.json's folder) is copied in, so the runs, which take the module as their
 // suite's directory, use the models, images and judge it pins, as env-precheck checked them.
 func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, error) {
-	dir := filepath.Join(runDir, ".build")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	if err := copyLock(lockDir, dir); err != nil {
+	dir, err := lockedDir(runDir, lockDir)
+	if err != nil {
 		return "", err
 	}
 	version, sum := releasedSax()
@@ -56,6 +53,17 @@ func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, e
 	// The build imports sax's command, which go build needs a package of the module to find.
 	src := "package build\n\nimport _ \"" + saxModule + "\"\n"
 	return dir, os.WriteFile(filepath.Join(dir, "build.go"), []byte(src), 0o600)
+}
+
+// lockedDir is the suite folder a step reads sax.lock from: <runDir>/.build, with lockDir's
+// sax.lock copied in (or an earlier copy removed when lockDir has none). Judging a saved run needs
+// only that; buildModule adds the module the proxy is built from.
+func lockedDir(runDir, lockDir string) (string, error) {
+	dir := filepath.Join(runDir, ".build")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, copyLock(lockDir, dir)
 }
 
 // checkoutDir is the sax checkout a build from a checkout (or with -sax-dir) builds its proxy

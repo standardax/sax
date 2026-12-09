@@ -220,12 +220,19 @@ func sampleLine(r *Report) string {
 	return out
 }
 
-// probeLine is the header's count of the probe's requests: those sent, and those its envelope
-// refused to send when there are any.
+// probeLine is the header's count of the probe's requests: those sent, and, when there are any,
+// those of them that got no answer and those its envelope refused to send.
 func probeLine(r *Report) string {
-	s := "probe: " + textfmt.Plural(r.Probe, "request")
+	var more []string
+	if r.ProbeUnanswered > 0 {
+		more = append(more, fmt.Sprintf("%d unanswered", r.ProbeUnanswered))
+	}
 	if r.ProbeNotSent > 0 {
-		s += fmt.Sprintf(" (%d not sent)", r.ProbeNotSent)
+		more = append(more, fmt.Sprintf("%d not sent", r.ProbeNotSent))
+	}
+	s := "probe: " + textfmt.Plural(r.Probe, "request")
+	if len(more) > 0 {
+		s += " (" + strings.Join(more, ", ") + ")"
 	}
 	return s
 }
