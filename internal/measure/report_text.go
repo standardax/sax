@@ -267,7 +267,7 @@ func PrintAssertions(w io.Writer, v verdict.Run, indent string) {
 		if a.Judged() && a.Applied {
 			if a.Reason != "" {
 				fmt.Fprintf(w, "%s      reason: %s\n", indent, a.Reason)
-			} else if c := judgeConfidence(a.Judge); c != "" {
+			} else if c := JudgeConfidence(a.Judge); c != "" {
 				// A decision-only judge gives no reason: its confidence shows how sure it was.
 				fmt.Fprintf(w, "%s      confidence: %s\n", indent, c)
 			}
@@ -287,9 +287,9 @@ func PrintAssertions(w io.Writer, v verdict.Run, indent string) {
 	}
 }
 
-// judgeConfidence describes a decision-only judge's confidence: its first sample's, with the
-// provider and model ("" when no sample has one).
-func judgeConfidence(j *verdict.JudgeRun) string {
+// JudgeConfidence describes a decision-only judge's confidence, which it gives in place of a
+// reason: its first sample's, with the provider and model ("" when no sample has one).
+func JudgeConfidence(j *verdict.JudgeRun) string {
 	if j == nil {
 		return ""
 	}

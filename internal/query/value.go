@@ -28,9 +28,9 @@ var AbsentV any = Absent{}
 // IsAbsent reports whether v is the absent value.
 func IsAbsent(v any) bool { _, ok := v.(Absent); return ok }
 
-// scalar normalizes Go numbers to float64; other values are returned as they are. Values parsed
+// Scalar normalizes Go numbers to float64; other values are returned as they are. Values parsed
 // here are already JSON-like; this covers Go values a caller built by hand.
-func scalar(v any) any {
+func Scalar(v any) any {
 	switch x := v.(type) {
 	case int:
 		return float64(x)
@@ -74,7 +74,7 @@ func FormatNum(f float64) string {
 // Text is a scalar's text: strings as is, numbers and bools formatted. Objects and arrays have no
 // text.
 func Text(v any) (string, bool) {
-	switch x := scalar(v).(type) {
+	switch x := Scalar(v).(type) {
 	case string:
 		return x, true
 	case float64:
@@ -89,7 +89,7 @@ func Text(v any) (string, bool) {
 // "Infinity", "NaN", a hex float ("0x1p3") or an underscore, which strconv.ParseFloat reads but a
 // person's text doesn't mean as a number.
 func Num(v any) (float64, bool) {
-	switch x := scalar(v).(type) {
+	switch x := Scalar(v).(type) {
 	case float64:
 		return x, true
 	case string:
@@ -113,7 +113,7 @@ var decimalRE = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE
 // Equal compares JSON-like values; strings compare with numbers and bools by their text, so a
 // form's "4900" equals 4900. Absent equals nothing.
 func Equal(a, b any) bool {
-	a, b = scalar(a), scalar(b)
+	a, b = Scalar(a), Scalar(b)
 	if IsAbsent(a) || IsAbsent(b) {
 		return false
 	}

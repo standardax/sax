@@ -7,6 +7,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // addCallFacts adds api-calls-succeed's rows (unresolved endpoints, recovered answers) and, with
@@ -48,7 +49,7 @@ func (b *builder) addRecovered() {
 	}
 	for _, k := range t.order {
 		o := t.m[k]
-		o.text += fmt.Sprintf(" in %d/%d runs (%s)", len(o.dirs), n, plural(answers[k], "answer"))
+		o.text += fmt.Sprintf(" in %d/%d runs (%s)", len(o.dirs), n, textfmt.Plural(answers[k], "answer"))
 	}
 	b.facts(&t)
 }

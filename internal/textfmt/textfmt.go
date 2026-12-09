@@ -296,3 +296,25 @@ func ModelName(m string) string {
 }
 
 func isVersion(s string) bool { return s != "" && strings.Trim(s, "0123456789.") == "" }
+
+// Plural is n and word, with an "s" unless n is 1: "1 run", "3 runs".
+func Plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}
+
+// Thousands is n with commas between its thousands: 8,845, -1,234.
+func Thousands(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	if neg {
+		s = "-" + s
+	}
+	return s
+}

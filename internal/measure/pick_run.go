@@ -22,6 +22,7 @@ import (
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/saxrev"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -889,13 +890,13 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	case saveFailures > 0:
 		return out, Failed(fmt.Errorf("%d pick runs couldn't be saved; their results aren't in pick.json's folder", saveFailures))
 	case notMade > 0:
-		return out, Failed(fmt.Errorf("%s couldn't be made (an error from the agent or the memory baseline): see their lines above", plural(notMade, "pick run")))
+		return out, Failed(fmt.Errorf("%s couldn't be made (an error from the agent or the memory baseline): see their lines above", textfmt.Plural(notMade, "pick run")))
 	case ctx.Err() != nil:
 		return out, Failed(errors.New("interrupted: the runs not started aren't in pick.json"))
 	case refusedMem > 0:
-		return out, Failed(fmt.Errorf("%s refused before it was made (no model for it, or no price under a cap): see their lines above", plural(refusedMem, "memory-baseline call")))
+		return out, Failed(fmt.Errorf("%s refused before it was made (no model for it, or no price under a cap): see their lines above", textfmt.Plural(refusedMem, "memory-baseline call")))
 	case unreached > 0:
-		return out, Failed(fmt.Errorf("%s not classified: the classifier couldn't be reached (pick -reclassify classifies them)", plural(unreached, "answer")))
+		return out, Failed(fmt.Errorf("%s not classified: the classifier couldn't be reached (pick -reclassify classifies them)", textfmt.Plural(unreached, "answer")))
 	}
 	return out, cappedCells(append(agentCells, memCells...), gate.capsOnly() && otherIncomplete == 0)
 }
@@ -924,7 +925,7 @@ func judgedRecord(dir string, judgeUSD float64, unpriced string) (func() error, 
 		return nil, err
 	}
 	var r rec.Record
-	if err := verdict.CheckFile(path, b, true); err != nil {
+	if err := verdict.CheckFile(path, b); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
@@ -1112,7 +1113,7 @@ func pickLine(pr pickRun) string {
 	}
 	line := fmt.Sprintf("  %s/%s %s %s #%d: %s", pr.Study, pr.Prompt, pr.Harness, pr.Mode, pr.Run, what)
 	if len(pr.Disagree) > 0 {
-		line += " (" + plural(len(pr.Disagree), "disagreement") + ")"
+		line += " (" + textfmt.Plural(len(pr.Disagree), "disagreement") + ")"
 	}
 	return line
 }
@@ -1153,7 +1154,7 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 		notes = append(notes, fmt.Sprintf("%d memory-baseline calls had no price for their model and count as $0 (give -prices)", mem))
 	}
 	if refusedMem > 0 {
-		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", plural(refusedMem, "memory-baseline call")))
+		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", textfmt.Plural(refusedMem, "memory-baseline call")))
 	}
 	return append(notes, plainFallbacks(all)...)
 }
