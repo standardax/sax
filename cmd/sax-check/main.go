@@ -50,6 +50,7 @@ import (
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
@@ -88,7 +89,9 @@ func runSuite(configPath, mode string, args []string) {
 		os.Exit(2)
 	}
 	os.Args = append([]string{"sax-check " + mode}, args...)
-	os.Exit(sax.Main(buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)))
+	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
+	// the mcp server's tools (keyedlist.go).
+	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)))))
 }
 
 // stepOptions reads a step's arguments for what sax-check itself adds to the suite: its folder
@@ -283,6 +286,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mode := modeKeyless
 	if o.keyed {
 		mode = modeKeyed
+	}
+	if o.keyed || o.estimateOnly {
+		warns = append(warns, c.KeyedMCPWarnings()...)
 	}
 	if o.estimateOnly {
 		return runEstimateOnly(c, o, sel, mode, warns, stdout, stderr)
