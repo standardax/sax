@@ -1410,8 +1410,8 @@ envelope ([sax-check](check/README.md)):
   (`TestKeyedToolList`, `TestKeyedToolListAbsent`, `TestKeyedToolListPick`, `TestKeyedToolListIgnoresTheAgentsListing`).
   The probe, sax's own listing and that reading share one page reader and one cursor rule (`mcptool.ReadPage`,
   `mcptool.Cursors`; `TestReadPage`, `TestCursors`).
-- sax's own `tools/list` in a keyed run never holds the real key. When `vendor.json` names `mcp`, each keyed task run
-  of sax-check's own steps lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
+- sax's own `tools/list` in a keyed run never holds the real key. When `vendor.json` names `mcp`, in each keyed task run
+  of sax-check's own steps sax lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
   the run's proxy; the bridge is given only the credential's placeholder, and the proxy swaps the real key in under the
   credential's own placement and scope, exactly as for the agent, so neither sax-check nor the runner sends it
   (`TestListToolsExchange`, `TestListToolsThroughTheProxy`). The scope is never widened for it: an `mcp` host outside
