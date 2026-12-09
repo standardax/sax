@@ -84,8 +84,8 @@ index, a line a section.
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
 10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
-    a classifier answer over the size held can cost more than held, and the network rule can't tell no network from a
-    site that answers no one.
+    a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
+    handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -359,7 +359,21 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there (`TestSlotNotSecrets`,
   `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestNotSecretsNamingAPlacementRefused`,
   `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
-  slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. Nothing is reported for a slot's value yet; `Workspace.Secrets` never counts a slot's marker.
+  slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker.
+- A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
+  the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
+  credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
+  random (16 bytes or more, a letter and a digit or 24 bytes, 3 bits of entropy a byte, no masking run) and matches
+  no known format is redacted as `[redacted unrecognized/<name>]` and listed in `record.json`'s
+  `unrecognized_secrets` by its place, length and character classes, never a byte of it. The run is incomplete
+  ("unrecognized secret format in the response field api_key from api.vendor.test (40 characters: letters, digits):
+  register it in vendor.json's secret_formats"), or keeps its earlier reason or its failure (a deciding check
+  that definitively failed) with that note, the same at save for a finding read late, so a finding never turns a failure into "couldn't be judged" and never makes a pass; its AI judge isn't called
+  (live or with `judge -run-dir`, which then needs no judge key), and `-store` uploads none of its files nor a
+  re-judged verdict (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
+  `TestUnrecognizedSecretsReachTheRecord`, `TestUnrecognizedSecretsVerdict`, `TestPutRunWithheld`). Requests, the
+  harness's traffic, other hosts, registered formats' matches, placeholders and values under the randomness test
+  stay quiet: redacted as slots, never reported.
 - The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
   learned, so what redaction can hide from a check is a configured value, a substituted token, a string of a known
   shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,
@@ -415,7 +429,15 @@ isn't a slot (a URL in `Location`), JSON held in a JSON string, or a URL inside 
 format applies in free text wherever it matches, as free text has no host), while a slot-scoped (`in`) or
 path-scoped (`in: ["path"]`) format applies only in structured places, so a webhook URL's secret path segment typed
 in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
-text after it, or one cut at `max_body` before it was read) has no slots; a number in a body's JSON
+text after it, or one cut at `max_body` before it was read) has no slots; a secret of an unknown shape the vendor's
+API sends inside a JSON string (a remote MCP tool result's text), in a non-JSON body, under a name that isn't a slot,
+or from a host the world doesn't name (an `accountless` task's API with no credential) makes no run incomplete; on an
+incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
+turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
+that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
+may send such an echo to the judge's model, a forged `record.json` controls
+the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
+check into an incomplete run (never a pass); a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
 variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
@@ -1247,10 +1269,16 @@ envelope ([sax-check](check/README.md)):
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,
   a redirect's target included, and a redirect to another scheme or port is refused (`TestEnvelopeRefuses`,
-  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). It follows only 301, 302, 303, 307 and 308, never
-  carries an MCP POST to another origin, and never sends its MCP session ID off the server's origin
-  (`TestProbeRedirects`). A redirect it doesn't follow on the MCP handshake is reported with its `Location`, Not
-  settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
+  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
+  (`TestProbeRedirects`, `TestPostRedirectRules`). It carries an MCP POST to no other origin than the configured
+  URL's `www.` pair: a domain and its `www.` form, either way round, both over HTTPS on port 443, each hop checked
+  against the URL first asked, the bare domain holding a dot, not an IP address and not itself starting with `www.`
+  (`TestWWWPair`). It never sends its MCP session ID to an origin other than the one that issued it: a hop to another origin
+  drops it, and after a `www.` hop the session's later messages go straight to the URL that answered
+  (`TestMCPWWWRedirectFollowed`). A 301, 302 or 303 on the MCP POST is never followed and fails `mcp-handshake`
+  (clients turn the POST into a GET), unless it leads to a sign-in page (Not settled) (`TestMCPPostRedirectFails`,
+  `TestMCPPostRedirectToSignInNotSettled`); any other redirect it doesn't follow there is
+  reported with its `Location`, Not settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
 - It obeys robots.txt for every page it reads (its token `sax-check`, else `*`; longest match, unreserved `%XX`
   escapes decoded in rules and paths; one file per host whatever its case, trailing dot or default port; a 5xx, no
   answer or a file cut short disallows everything), and a check that tests another agent's treatment also needs that agent's token allowed. MCP
@@ -1277,6 +1305,12 @@ envelope ([sax-check](check/README.md)):
   at 4 MiB.
 - It sends at most one request a second to any host, and at most 300 in all, the peers' included
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
+- It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
+  in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
+  probe's deadline passed" (`tls` too, unless a host failed with none of its requests cut), and probe.json and the report are still written (`TestProbeDeadline`,
+  `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`). A robots.txt request the envelope never sent (the cap,
+  the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
+  (`TestRobotsRefusedIsNotAnAnswer`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
   `default-client-ua` send another user agent, the ones they test (`TestProbeCleanSitePasses`). `blocking_layer`'s browser stand-in sends a browser's user agent over Go's TLS, which some firewalls
   (Cloudflare) refuse whatever the user agent: a page that refuses it too is Not settled, never a finding
@@ -1327,8 +1361,13 @@ envelope ([sax-check](check/README.md)):
   `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before
   the probe (`TestModelFlagsReachTheSteps`, `TestModelFlagsRefused`).
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
-  every request got no answer, exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
-  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). robots.txt keeping the probe off the API's paths is
+  every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
+  unreachable network, on every request), exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
+  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). A request refused unsent (robots.txt, the cap, the
+  deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
+  host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
+  Not settled). Only the error after the request line is read, never the URL in it
+  (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
@@ -1336,4 +1375,8 @@ envelope ([sax-check](check/README.md)):
 plain input (underpricing the write premium alone) and drops `cache_write` if it saves the file again, after which
 this sax prices those tokens as plain input too. A run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
-would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule can't tell no network from a site that answers nothing to anyone.
+would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
+an `EOF`, an address the envelope refused) is neither the vendor's `tls` finding nor the no-network exit 1; when
+every request ends so, the report warns that no host answered, and exits 0. A failure on the operator's side
+that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as
+the vendor's `tls` failure.

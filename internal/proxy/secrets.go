@@ -220,7 +220,7 @@ func (s *secrets) redactURL(v string) string {
 // redactHeader returns a copy of h with real values replaced, Basic credentials decoded first, each header's value
 // read at its name and the exchange's host (a secret slot's, a scoped format's).
 func (s *secrets) redactHeader(h http.Header, host string) http.Header {
-	return redactHeaderWith(s.redactor(), h, host)
+	return redactHeaderWith(s.redactor(), h, host, nil)
 }
 
 // valuesOnly is the record's redactor without its rules (formats, URIs' passwords): for what the
@@ -228,15 +228,21 @@ func (s *secrets) redactHeader(h http.Header, host string) http.Header {
 func (s *secrets) valuesOnly() *redact.Redactor { return s.redactor().ValuesOnly() }
 
 // redactHeaderWith is redactHeader with red.
-func redactHeaderWith(red *redact.Redactor, h http.Header, host string) http.Header {
+// With found (a response from the vendor's API), each value is read at a Loud position, headers in name order, and
+// the findings added there.
+func redactHeaderWith(red *redact.Redactor, h http.Header, host string, found *[]detect.Finding) http.Header {
 	if h == nil {
 		return nil
 	}
 	out := make(http.Header, len(h))
-	for k, vs := range h {
-		nv := make([]string, len(vs))
-		for i, v := range vs {
-			nv[i] = red.At(v, detect.Position{Where: detect.Header, Name: k, Host: host})
+	for _, k := range slices.Sorted(maps.Keys(h)) {
+		nv := make([]string, len(h[k]))
+		for i, v := range h[k] {
+			var fs []detect.Finding
+			nv[i], fs = red.AtFindings(v, detect.Position{Where: detect.Header, Name: k, Host: host, Loud: found != nil})
+			if found != nil {
+				*found = append(*found, fs...)
+			}
 		}
 		out[k] = nv
 	}

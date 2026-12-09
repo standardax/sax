@@ -129,6 +129,7 @@ type options struct {
 	models                                      map[string]string // harness -> -model's
 	judgeProvider, judgeModel                   string
 	standards                                   standardsFlag
+	probeTimeout                                time.Duration // each probe run's deadline (the vendor's, each peer's)
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -160,6 +161,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
 	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0; 1 when -harness isn't given and no default harness has its key)")
 	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
+	fs.DurationVar(&o.probeTimeout, "probe-timeout", defaultProbeTimeout, "the static probe's deadline, for the vendor and again for each peer: what's still pending then is canceled and its checks are Not tested")
 	fs.BoolVar(&o.barred, "allow-barred-peers", false, "with -with-peers, also probe peers whose terms bar benchmarking (terms_bar_benchmarking)")
 	fs.BoolVar(&o.keyed, "keyed", false, "run tasks with the real key (credential.secret) instead of keyless (the default: the agent holds a placeholder the vendor answers 401 to): adds what happens past the first call")
 	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data)")
@@ -330,7 +332,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		if o.withPeers {
 			var reports []PeerProbe
-			b.rep.Peers, reports, b.rep.Warnings = probePeers(ctx, pc, c, o.barred, b.rep.Warnings, stderr)
+			b.rep.Peers, reports, b.rep.Warnings = probePeers(ctx, pc, c, o.barred, o.probeTimeout, b.rep.Warnings, stderr)
 			// Every request to a peer, refused ones included, is evidence, as probe.json's are.
 			if err := writeJSON(filepath.Join(o.runDir, "peers.json"), reports); err != nil {
 				fmt.Fprintln(stderr, err)
@@ -530,7 +532,7 @@ type PeerProbe struct {
 // probePeers reads each peer's public pages, Find and Choose only, as facts, on the vendor's
 // probe client, so the vendor and its peers share one request cap. It returns the summaries and
 // each probed peer's report.
-func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, warns []string, stderr io.Writer) ([]PeerSummary, []PeerProbe, []string) {
+func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, timeout time.Duration, warns []string, stderr io.Writer) ([]PeerSummary, []PeerProbe, []string) {
 	var out []PeerSummary
 	reports := []PeerProbe{}
 	for _, p := range c.Peers {
@@ -548,7 +550,15 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, w
 			continue
 		}
 		fmt.Fprintf(stderr, "sax-check: reading peer %s's public pages…\n", p.Name)
-		rep := probe.Run(ctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: p.hostDomains(), FindChooseOnly: true})
+		if ctx.Err() != nil {
+			break // interrupted: no more peers
+		}
+		pctx, cancel := context.WithTimeout(ctx, probeTimeout(timeout))
+		rep := probe.Run(pctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: p.hostDomains(), FindChooseOnly: true})
+		cancel()
+		if deadlineCut(rep) > 0 {
+			warns = append(warns, fmt.Sprintf("%s: the probe's deadline passed before it finished; raise -probe-timeout", p.Name))
+		}
 		reports = append(reports, PeerProbe{Name: p.Name, Report: rep})
 		for _, r := range rep.Results {
 			if r.Stage == "Find" || r.Stage == "Choose" {
@@ -890,6 +900,10 @@ func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick 
 // checkFlags refuses flags that don't fit (exit 2): an empty or unknown -harness name, -report
 // without -run-dir. It trims -harness's names.
 func checkFlags(o *options, stderr io.Writer) int {
+	if o.probeTimeout <= 0 {
+		fmt.Fprintln(stderr, "-probe-timeout: give a duration above 0, such as 120s")
+		return 2
+	}
 	if err := checkHarnesses(o.harness); err != nil {
 		fmt.Fprintln(stderr, "-harness:", err)
 		return 2
@@ -1013,7 +1027,22 @@ func shownName(h string) string {
 func staticProbe(ctx context.Context, c *Config, o options) (*probe.Report, *probe.Client) {
 	// One client for the vendor and its peers: one request cap (300) over the whole probe.
 	pc := probe.New(probeOptions)
-	return probe.Run(ctx, pc, c.target(selectedStandards(o.standards, c))), pc
+	// The probe's own deadline: what's pending then is canceled and Not tested, and the report
+	// is still written. ctx itself (Ctrl-C) is left as it is, so a deadline isn't an interruption.
+	pctx, cancel := context.WithTimeout(ctx, probeTimeout(o.probeTimeout))
+	defer cancel()
+	return probe.Run(pctx, pc, c.target(selectedStandards(o.standards, c))), pc
+}
+
+// defaultProbeTimeout is -probe-timeout's default.
+const defaultProbeTimeout = 120 * time.Second
+
+// probeTimeout is d, or the default when unset (callers that don't parse flags).
+func probeTimeout(d time.Duration) time.Duration {
+	if d <= 0 {
+		return defaultProbeTimeout
+	}
+	return d
 }
 
 // probeOptions are the static probe's: the envelope's defaults (tests shorten its pacing).

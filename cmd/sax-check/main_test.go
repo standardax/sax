@@ -884,7 +884,7 @@ func TestPeersShareTheProbeCap(t *testing.T) {
 	pc := probe.New(probe.Options{MaxRequests: 1, PerHost: time.Millisecond})
 	pc.Do(context.Background(), probe.Request{URL: "https://vendor.invalid/", NoRobots: true}) // the vendor's one request
 	c := &Config{Peers: []PeerConf{{Name: "peer", Domains: []string{"peer.invalid"}}}}
-	probePeers(context.Background(), pc, c, false, nil, io.Discard)
+	probePeers(context.Background(), pc, c, false, 0, nil, io.Discard)
 	ex := pc.Exchanges()
 	if len(ex) < 2 {
 		t.Fatalf("the peer sent nothing: %+v", ex)
@@ -901,7 +901,7 @@ func TestPeersShareTheProbeCap(t *testing.T) {
 func TestPeersWithoutPagesSkipped(t *testing.T) {
 	pc := probe.New(probe.Options{MaxRequests: 1, PerHost: time.Millisecond})
 	c := &Config{Peers: []PeerConf{{Name: "Name Only"}, {Name: "Docs Only", Docs: []string{"https://docs.rival.invalid/"}}}}
-	out, reports, warns := probePeers(context.Background(), pc, c, false, nil, io.Discard)
+	out, reports, warns := probePeers(context.Background(), pc, c, false, 0, nil, io.Discard)
 	if len(out) != 2 || out[0].Skipped != "no home, docs or domains to read" || out[1].Skipped != "" {
 		t.Errorf("summaries: %+v", out)
 	}

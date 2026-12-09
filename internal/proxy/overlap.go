@@ -16,8 +16,9 @@ const HarnessCredential = "harness"
 // WorldPattern is a pattern the world's own traffic may reach, and what names it there (`credential
 // "acme"`, `guard "no deletes"`).
 type WorldPattern struct {
-	Who  string
-	Spec pattern.Spec
+	Who   string
+	Spec  pattern.Spec
+	Guard bool // a guard's: it may name a docs host or a third party's
 }
 
 // World is every pattern the world's own traffic may reach: its credentials' scopes and token URLs
@@ -52,7 +53,9 @@ func (c *Config) World() []WorldPattern {
 		add("credential "+strconv.Quote(k.Name), k.specs()...)
 	}
 	for _, g := range c.Guards {
-		add("guard "+strconv.Quote(g.Name), g.To...)
+		for _, s := range g.To {
+			out = append(out, WorldPattern{Who: "guard " + strconv.Quote(g.Name), Spec: s, Guard: true})
+		}
 	}
 	for _, ch := range c.Charges {
 		add("a charge", ch.To)
@@ -63,6 +66,17 @@ func (c *Config) World() []WorldPattern {
 		}
 	}
 	return out
+}
+
+// apiHost reports whether host is on the vendor's API: one of the world's own patterns (World) but a guard's. Its
+// responses are read at Loud positions (Line.Unrecognized).
+func (p *Proxy) apiHost(host string) bool {
+	for _, w := range p.cfg.World() {
+		if !w.Guard && w.Spec.Host != "" && pattern.HostMatch(w.Spec.Host, host) {
+			return true
+		}
+	}
+	return false
 }
 
 // validateHarnessOverlap refuses a world pattern (World) on a host of the harness's own traffic:

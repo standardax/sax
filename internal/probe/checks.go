@@ -183,10 +183,17 @@ func Run(ctx context.Context, c *Client, t Target) *Report {
 	r.stalePages()
 	r.standards() // last: the core checks never lose their share of the request cap to it
 	r.rep.Exchanges = c.Exchanges()[first:]
+	r.tlsCheck(r.rep.Exchanges)
 	return r.rep
 }
 
-func (r *run) add(res Result) { r.rep.Results = append(r.rep.Results, res) }
+// add files a check's result; once the probe's deadline passed, as Not tested (afterDeadline).
+func (r *run) add(res Result) {
+	if deadlinePassed(r.ctx) {
+		res = afterDeadline(res)
+	}
+	r.rep.Results = append(r.rep.Results, res)
+}
 
 // PageMaxBody is the read cap for the docs roots and the pricing page, whose text no_js_text and
 // pricing_text judge (other pages keep Options.MaxBody, 512 KiB by default).

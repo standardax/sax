@@ -79,7 +79,7 @@ func TestPacingEndsWithTheContext(t *testing.T) {
 	defer cancel()
 	start := time.Now()
 	r := c.Do(ctx, Request{URL: "http://vendor.test/", NoRobots: true})
-	if time.Since(start) > 5*time.Second || r.Error == "" {
+	if time.Since(start) > 5*time.Second || r.Refused != DeadlinePassed {
 		t.Errorf("waited %v; %+v", time.Since(start), r.Exchange)
 	}
 }

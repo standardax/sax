@@ -292,6 +292,14 @@
       "detail": "4 of 4 task runs complete"
     },
     {
+      "check": "tls",
+      "name": "Vendor's hosts answer over HTTPS",
+      "stage": "Find",
+      "source": "probe",
+      "result": "not_tested",
+      "reason": "no result in probe.json"
+    },
+    {
       "check": "robots_purpose",
       "name": "robots.txt lets search and user agents in",
       "stage": "Find",
