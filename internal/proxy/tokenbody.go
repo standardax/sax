@@ -102,6 +102,9 @@ func decodeOrdered(dec *json.Decoder, depth int, deepest *int) (any, bool) {
 	if !ok {
 		return tok, true
 	}
+	if depth >= 10000 {
+		return nil, false // the decoder refuses deeper itself (encoding/json's limit); this keeps the recursion bounded whatever it does
+	}
 	*deepest = max(*deepest, depth)
 	var obj jsonObject
 	arr := []any{}
