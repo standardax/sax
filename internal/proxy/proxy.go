@@ -283,7 +283,7 @@ type entry struct {
 	harness bool
 
 	reqBody   []byte
-	reqHeader http.Header // the agent's, for its Content-Encoding
+	reqHeader http.Header // the agent's (hopByHop applied, not forOwnReading): the record's, Using's and the shims'; its Content-Encoding
 	reqTotal  func() int64
 
 	status     int
@@ -417,23 +417,25 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	}
 	head, rest := e.head, e.rest
 	// The header as the upstream will get it, before anything reads it: admission, the guards,
-	// the swaps and the record read the request that's forwarded (hopByHop), and all but the record
-	// the proxy's own changes to it too (forOwnReading).
+	// the swaps and the record read the request that's forwarded (hopByHop); admission, the guards
+	// and the swaps also read the proxy's own changes to it (forOwnReading, in e.orig), while the
+	// record, Using and the shims read what the agent sent of those (e.reqHeader).
 	e.orig = r.Header.Clone()
 	hopByHop(e.orig)
+	e.reqHeader = e.orig
+	if !harness {
+		e.orig = e.orig.Clone()
+		forOwnReading(e.orig, p.credHost(host))
+	}
 	e.usingBody = head
 	e.line.Request = rec.Request{
 		Method:  r.Method,
 		URL:     p.sec.redactURL(u.String()),
-		Header:  p.sec.redactHeader(e.orig, bareHost(host)),
+		Header:  p.sec.redactHeader(e.reqHeader, bareHost(host)),
 		Harness: harness,
 		Using:   p.sec.using(e.requestHay()),
 	}
 	e.line.Request.Source = source
-	if !harness {
-		// After the record's copy, which keeps what the agent sent of these headers.
-		forOwnReading(e.orig, p.credHost(host))
-	}
 	if tc, _ := r.Context().Value(tunnelKey{}).(*tunnelConn); tc != nil && tc.port != 0 && source == "" {
 		p.warnRestricted(host, e.line.Request.Using)
 	}
@@ -441,7 +443,7 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		http.Header(e.line.Request.Header).Del("Cookie")
 		e.noCookies = true
 	}
-	e.reqBody, e.reqHeader = head, e.orig
+	e.reqBody = head
 	e.reqTotal = func() int64 {
 		n := int64(len(head))
 		if rest != nil {
@@ -504,7 +506,7 @@ func hopByHop(h http.Header) {
 
 // forOwnReading makes the header changes the proxy needs to read what comes back, in prepare, so
 // admission, the guards and the swaps read the header the upstream gets (an agent's request, never
-// the harness's; the record keeps what the agent sent of these): on a host a credential's scope or token URL names (credHost), no
+// the harness's; the record, Using and the shims read what the agent sent of these): on a host a credential's scope or token URL names (credHost), no
 // Range or If-Range (no slices of a stored echo: partialContent); Accept-Encoding narrowed to the
 // codings it decodes; and a WebSocket's Sec-WebSocket-Extensions dropped, so no compression
 // extension (permessage-deflate) hides the frames from the record.
@@ -543,7 +545,7 @@ func listHasToken(vs []string, token string) bool {
 // (usingBody): gathered once per body, shared by using, keylessUsing and secretBearing.
 func (e *entry) requestHay() *reqHay {
 	if e.hay == nil || !sameSlice(e.hay.body, e.usingBody) {
-		e.hay = newReqHay(e.u, e.orig, e.usingBody)
+		e.hay = newReqHay(e.u, e.reqHeader, e.usingBody)
 	}
 	return e.hay
 }

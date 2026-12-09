@@ -94,7 +94,8 @@ index, a line a section.
    guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), a body's charset for charges and
    grant detection, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
-   miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
+   miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; a `fix` cassette's miss drops
+   headers after the guards; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
@@ -1051,8 +1052,9 @@ not that it's measured.
   `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`). The header changes the proxy
   makes for its own reading (`Range` and `If-Range` dropped on a credential's host, `Accept-Encoding` narrowed to the
   codings it decodes, a WebSocket's extensions dropped) are made before admission too, so a guard on those headers
-  judges them as the upstream gets them; the record keeps what the agent sent of these three
-  (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`).
+  judges them as the upstream gets them; the record, and a shim's `request_header`, keep what the agent sent of these
+  three (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`, `TestBlocksReadsTheForwardedHeader`;
+  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
   (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a
@@ -1217,7 +1219,8 @@ paths exactly. A streaming S3 upload typed as a form, JSON or text is also read 
 where a guard reads bodies, a negative body condition (`dry_run != true`) can hold on that raw reading, and a signed
 form upload's `;chunk-signature=` reads as an ambiguous body there. With a `fix` cassette, a miss's request goes
 upstream without its conditional headers, `Range` and `Accept-Encoding`, dropped after the guards read them (the
-cassette is read after admission): a guard on those headers judges the request as the agent sent it.
+cassette is read after admission): a guard on those headers judges the request with them (pinned by
+`TestCassetteMissDropsRangeAfterTheGuards`).
 
 Request-reading gaps, each pinned by a test that fails when it closes (parser-differential hardening is frozen: see
 [Threat model](#threat-model)). Each needs a server that reads the request the way described. On a host whose guards
@@ -1325,7 +1328,9 @@ error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field 
 whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
 (`TestClassifyGraphQLResponse` pins these).
 
-**Not covered:** a Check that returns early on a condition the empty record meets (no requests, no reply) before its
+**Not covered:** `Requests().WithHeader` reads the agent's `Range`, `If-Range`, `Accept-Encoding` and WebSocket
+extensions, while a guard reads them as forwarded ([Guards](#guards)): on a credential's host a recorded ranged read
+was served whole, and a guard on `Range` can show it `Blocked`. A Check that returns early on a condition the empty record meets (no requests, no reply) before its
 deciding assertions reads as advising only, so a run that meets that condition passes on its advice
 (`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
 `.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file

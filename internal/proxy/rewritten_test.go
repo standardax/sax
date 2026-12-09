@@ -48,6 +48,14 @@ func TestHeaderRewritesBeforeAdmission(t *testing.T) {
 			t.Errorf("%s: upstream header %v, admitted %v", c.name, got, want)
 		}
 	}
+	// The record keeps what the agent sent of these headers.
+	ls := e.lines(4)
+	if h := http.Header(ls[0].Request.Header); h.Get("Range") != "bytes=0-5" || h.Get("If-Range") != `"v1"` {
+		t.Errorf("the record's Range %q, If-Range %q", h.Get("Range"), h.Get("If-Range"))
+	}
+	if h := http.Header(ls[2].Request.Header); h.Get("Accept-Encoding") != "br, gzip" {
+		t.Errorf("the record's Accept-Encoding %q", h.Get("Accept-Encoding"))
+	}
 
 	before := len(admitted())
 	writeRaw(t, e, "free.test", "GET /ws HTTP/1.1\r\nHost: free.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"+
@@ -72,5 +80,39 @@ func TestGuardSeesRangeStripped(t *testing.T) {
 		if status := writeRaw(t, e, c.host, raw); status != c.want {
 			t.Errorf("%s: %d, want %d", c.host, status, c.want)
 		}
+	}
+}
+
+// Blocks reads the header as a running proxy forwards it (Accept-Encoding narrowed), but for
+// Range on a credential's host: it knows no credentials.
+func TestBlocksReadsTheForwardedHeader(t *testing.T) {
+	g := Guard{Name: "no brotli", Method: "GET", To: []pattern.Spec{spec("free.test", "/*")},
+		Headers: []Cond{{Path: "Accept-Encoding", Match: query.Matcher{Op: "contains", Value: "br"}}}}
+	r, _ := http.NewRequest("GET", "https://free.test/x", nil)
+	r.Header.Set("Accept-Encoding", "br, gzip")
+	if blocked, err := Blocks(g, r); err != nil || blocked {
+		t.Errorf("blocked %v, %v: the upstream never gets br", blocked, err)
+	}
+}
+
+// Not covered, pinned: with a fix cassette, a miss's Range is dropped after the guards read it, so
+// a guard that lets only ranged reads through passes a request the upstream gets whole. Fails when
+// that closes.
+func TestCassetteMissDropsRangeAfterTheGuards(t *testing.T) {
+	var gotRange []string
+	docs := func(w http.ResponseWriter, r *http.Request) {
+		gotRange = append(gotRange, r.Header.Get("Range"))
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write([]byte(page))
+	}
+	cfg := replayCfg(t.TempDir(), false)
+	cfg.Guards = []Guard{{Name: "only ranged reads", Method: "GET", To: []pattern.Spec{spec("docs.vendor.test", "/*")},
+		Headers: []Cond{{Path: "Range", Match: query.Matcher{Op: "absent"}}}}}
+	e := newEnv(t, viaJSON(t, cfg), map[string]http.HandlerFunc{"docs.vendor.test": docs})
+	if resp, _ := e.get("https://docs.vendor.test/guide", "Range", "bytes=0-3"); resp.StatusCode != 206 {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	if len(gotRange) != 1 || gotRange[0] != "" {
+		t.Errorf("upstream Range %q: the gap closed; update docs/guarantees.md", gotRange)
 	}
 }

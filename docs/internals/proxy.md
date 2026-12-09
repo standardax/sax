@@ -358,7 +358,7 @@ forwarded (`TestRequestTrailersDropped`); on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
 WebSocket's `Sec-WebSocket-Extensions` are dropped and
 `Accept-Encoding` narrowed to the codings the proxy reads, in `prepare` (`forOwnReading`), so admission, the guards and the
-swaps read them as the upstream gets them, while the record keeps what the agent sent of these three
+swaps read them as the upstream gets them, while the record, `Using` and the shims keep what the agent sent of these three
 (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`); a `fix` cassette's miss also drops the conditional
 headers, `Range` and `Accept-Encoding`, after the guards (docs/guarantees.md, "Not covered"); `Content-Length` is recomputed. Since servers disagree on what `..`, `\` and
 encoded `/`, `.` and `\` mean, a request gets the one generic `403` and is recorded with `Refused: "ambiguous path"` when its path holds a `..` segment, or a `.` or
