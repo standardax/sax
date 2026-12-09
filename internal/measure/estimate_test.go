@@ -32,6 +32,17 @@ func TestPrintRunEstimate(t *testing.T) {
 			t.Errorf("missing %q in %q", want, got)
 		}
 	}
+	// Priced from Limits.USD alone, the figure is the most the runs can spend.
+	w.Reset()
+	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{1}, Harnesses: []string{"claude-code", "codex"}, RunsEach: 2})
+	if got := w.String(); !strings.Contains(got, "at most 4 runs (1 case × 2 harnesses × 2), up to $4.00 at each run's Limits.USD") {
+		t.Errorf("Limits.USD alone: %q", got)
+	}
+	w.Reset()
+	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{1, 2}, Harnesses: []string{"claude-code"}, RunsEach: 1})
+	if got := w.String(); !strings.Contains(got, "up to $1.00 for 1 of 2 cells at each run's Limits.USD; unknown for x/c") {
+		t.Errorf("Limits.USD and unknown: %q", got)
+	}
 	// Another model's runs don't price this one.
 	w.Reset()
 	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{0}, Harnesses: []string{"claude-code"}, Models: map[string]string{"claude-code": "other"}, RunsEach: 1, History: []string{hist}})
@@ -57,7 +68,7 @@ func TestPrintPickEstimate(t *testing.T) {
 	st := Study{ID: "s", MinRuns: 2, MaxRuns: 4, MaxUSD: 10}
 	cells := []*pickCellRun{{st: st, harness: "claude-code", mode: modePlain}, {st: st, harness: "codex", mode: modePlain}}
 	var w bytes.Buffer
-	printPickEstimate(&w, cells, []string{hist}, 0)
+	printPickEstimate(&w, cells, []string{hist}, 0, nil)
 	got := w.String()
 	for _, want := range []string{"estimate, pick s: 4 to 8 runs", "about $2.00 to $4.00 for the 1 of 2 cells the history prices", "capped by its MaxUSD $10.00"} {
 		if !strings.Contains(got, want) {
@@ -65,9 +76,67 @@ func TestPrintPickEstimate(t *testing.T) {
 		}
 	}
 	w.Reset()
-	printPickEstimate(&w, cells[1:], nil, 3)
+	printPickEstimate(&w, cells[1:], nil, 3, nil)
 	if got := w.String(); !strings.Contains(got, "cost unknown") || !strings.Contains(got, "the suite's Budget $3.00") {
 		t.Errorf("no history: %q", got)
+	}
+}
+
+// Without history, a cell is priced in the line at a typical run (agent and classifier), as
+// sax-check's estimate and the pick's admission are, and the line says so; a cell with no typical
+// figure (a memory baseline, a model or classifier with no price) stays unknown. What pick returns
+// for its cap check is the history's part alone, with unknown set, as before.
+func TestPrintPickEstimateTypical(t *testing.T) {
+	st := Study{ID: "s", MinRuns: 2, MaxRuns: 4}
+	search := []*pickCellRun{{st: st, harness: "claude-code", mode: modeSearch}, {st: st, harness: "codex", mode: modeSearch}}
+	typical := func(c *pickCellRun) float64 {
+		if c.mode == modeMemory {
+			return 0
+		}
+		return 0.1
+	}
+	var w bytes.Buffer
+	usd, unknown := printPickEstimate(&w, search, nil, 3, typical)
+	if got := w.String(); usd != 0 || !unknown || !strings.Contains(got, "about $0.40 to $0.80 at a typical run of each mode (no runs of the study in the history)") {
+		t.Errorf("all typical: $%v, unknown %v: %q", usd, unknown, got)
+	}
+	w.Reset()
+	cells := append(search, &pickCellRun{st: st, harness: "claude-code", mode: modeMemory})
+	usd, unknown = printPickEstimate(&w, cells, nil, 3, typical)
+	if got := w.String(); usd != 0 || !unknown || !strings.Contains(got, "about $0.40 to $0.80 at a typical run for 2 of 3 cells (no runs of the study in the history)") {
+		t.Errorf("typical and unknown: $%v, unknown %v: %q", usd, unknown, got)
+	}
+	// History prices one cell, a typical run the other: the line has both, the return the history's.
+	hist := t.TempDir()
+	dir := filepath.Join(hist, "s", "p", "claude-code", "search", "0")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modeSearch, CostUSD: 0.5})
+	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.Reset()
+	usd, unknown = printPickEstimate(&w, search, []string{hist}, 3, typical)
+	if got := w.String(); usd != 2 || !unknown || !strings.Contains(got, "about $1.00 to $2.00 for the 1 of 2 cells the history prices, and $0.20 to $0.40 at a typical run for 1") {
+		t.Errorf("history and typical: $%v, unknown %v: %q", usd, unknown, got)
+	}
+}
+
+// pick -estimate-only prices a cell without history at a typical run: Codex with no model asked
+// for (it chooses its own) at the one it's known to choose, and a classifier with no price leaves
+// the cells unknown rather than priced at $0 for classifying.
+func TestPickEstimateOnlyTypical(t *testing.T) {
+	st := Study{ID: "s", Segment: "indie authors", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API should I use?"}}}
+	defs := map[string]HarnessDefaults{"codex": {Image: "sax/codex", KeyEnv: "CODEX_API_KEY"}}
+	for _, tc := range []struct{ judge, want string }{{"", "at a typical run of each mode"}, {"made-up-model", "cost unknown"}} {
+		var w bytes.Buffer
+		_, err := RunPicks(context.Background(), &w, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"codex"}, Modes: []string{"search"}, Defaults: defs,
+			Product: acmeish, Studies: []Study{st}, Parallel: 1, Agent: (&fakePickAgent{calls: map[string]int{}}).run, JudgeProvider: "anthropic", JudgeModel: tc.judge,
+			Cost: CostCheck{EstimateOnly: true}})
+		if !errors.Is(err, ErrEstimateOnly) || !strings.Contains(w.String(), tc.want) {
+			t.Errorf("judge %q: %v: %q", tc.judge, err, w.String())
+		}
 	}
 }
 

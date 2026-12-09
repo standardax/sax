@@ -16,23 +16,36 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
 - **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run by
   harness and mode (plain, search, research), its classifier included. Runs whose spend is unknown, or that spent nothing, aren't history.
-- **Without:** a task run counts at its cap. A pick run counts as a typical run of its mode at its agent's model's
-  price (`-model`, else `sax.lock`'s, else the harness's default), plus a typical classification (one call on a 6 KB
-  answer) at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured Claude Code
-  pick runs: plain about 20k cached input, 6k fresh and 1k output; search 130k, 19k and 5k; research 90k, 12k and
-  4.5k. Search and research runs also count 3 web searches each (measured research runs searched about 2.5 times),
-  at the model's search fee ([web search fees](#web-search-fees)). A follow-up adds a turn of 45k, 1.5k and 1.4k,
-  and a second classification that reads the answer and the follow-up. At Sonnet 5.5's and GPT-6.2 Sol's prices a
-  search run is about $0.13 ($0.03 of it searches) and a plain one $0.02; at Gemini 4 Neon's (input, cached input
-  and output $3.00, $0.15 and $15.00 per million tokens, $14 per 1,000 searches) about $0.19 and $0.04 (or $0.12
-  and $0.02 on Gemini 4 Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can
-  cost more until history exists; at Opus 5.5's, a search run is about $0.23. `sax-check` runs three harnesses by default
-  (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to spend less. An agent that
-  writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run
-  folder's history.
+- **Without:** a task run counts as a typical run at its harness's model's price, never above its cap (`limits.usd`),
+  and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, about
+  the 95th percentile of measured task runs (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
+  5.5's). The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
+  typical run of its mode at its agent's model's price (`-model`, else `sax.lock`'s, else the harness's default),
+  plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
+  at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured pick runs: plain
+  about 20k cached input, 6k fresh and 1k output; research 90k, 12k and 4.5k; search, when the study has a starter
+  repository (`pick.repo`, where agents set the project up), 130k, 19k and 5k, and without one, where agents
+  answer, 30k, 18k and 2k (more than every measured search run without one read and wrote). Search runs with a
+  repository and research runs count 3 web searches each (measured research runs searched about 2.5 times), and
+  search runs without one 2, at the model's search fee ([web search fees](#web-search-fees)). A follow-up adds a
+  turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the follow-up. At Sonnet 5.5's
+  and GPT-6.2 Sol's prices a search run is about $0.08 without a repository and $0.13 with one ($0.02 and $0.03 of
+  it searches), and a plain one $0.02; at Gemini 4 Neon's (input, cached input and output $3.00, $0.15 and $15.00
+  per million tokens, $14 per 1,000 searches) about $0.12, $0.19 and $0.04 (or $0.06, $0.12 and $0.02 on Gemini 4
+  Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can cost more until
+  history exists; at Opus 5.5's, a search run is about $0.14 without a repository and $0.23 with one. `sax-check`
+  runs three harnesses by default (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to
+  spend less. An agent that writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate
+  learns that from the run folder's history.
   A model the price table lacks counts at a flat figure by mode, and the line says so: $0.07 a plain agent run, and
-  another mode's scaled from it by its typical run (about $0.38 a search run). The cap holds either way. A pick
-  study without `modes` runs search, so its runs are search's (plain's on a harness with no web search of its own).
+  another mode's scaled from it by its typical run (about $0.23 a search run without a repository, $0.38 with one).
+  The cap holds either way. A pick study without `modes` runs search, so its runs are search's (plain's on a
+  harness with no web search of its own).
+- **The steps' own lines:** each step sax-check runs prints its own estimate too. A task step's prices each run at
+  its cap (`up to $2.00 at each run's Limits.USD`), the most it can spend; the pick step's prices a cell without
+  history at the same typical run as above (`about $0.99 to $0.99 at a typical run of each mode`). sax-check passes
+  each step `-yes` once its own estimate fits `-max-usd` (or with `-yes`), so a step whose most is over what's left
+  still starts: what's left of `-max-usd` caps it ([the cap](#the-cap)).
 
 The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
 $1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.
@@ -80,7 +93,7 @@ from their history expects less; the cap still counts each new run's fees.
 - A pick run also starts only when its share covers what its agent is expected to spend (the mean of its cell's runs
   so far, else a typical run of its mode at its model's price, as in [the estimate](#the-estimate)) plus its
   classifier's most. Otherwise its cell stops, and another cell that costs less can still run: with $0.15 left, an
-  Opus 5.5 search run isn't started. A model the price table lacks has no expected cost, and only the checks below hold.
+  Opus 5.5 search run in a study with a starter repository isn't started. A model the price table lacks has no expected cost, and only the checks below hold.
 - Each run's spend is checked after each turn, so a run that spends more than expected can still pass its share by
   one turn (a pick run's first turn, or its follow-up). An answer whose classifying would cost more than what's left
   of its run's share isn't classified (its cell stops, a cap's stop).

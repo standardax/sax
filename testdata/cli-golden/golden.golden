@@ -405,7 +405,7 @@ More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -
 === golden: run -case golden/pass -run-dir $TMP/runs/pass -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 1 runs (1 case × 1 harness × 1), about $1.00, priced from Limits.USD
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
   PASS  reply with text containing "done"
   PASS  no request blocked by the guard "no deletes"
@@ -530,7 +530,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
 === golden: run -case golden/fail -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 1 runs (1 case × 1 harness × 1), about $1.00, priced from Limits.USD
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 case golden/fail  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
   FAIL  POST to api.golden.example/widgets
         asserts: a POST to api.golden.example/widgets, returning 2xx, happened
@@ -611,7 +611,7 @@ sax: case golden/skipped is skipped: kept for the golden test's list
 === golden: run -case golden/pass -run-dir $TMP/runs/nokey -harness-key-env SAX_GOLDEN_UNSET_KEY -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 2
 --- stdout
-estimate: at most 1 runs (1 case × 1 harness × 1), about $1.00, priced from Limits.USD
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 --- stderr
 sax: the harness key SAX_GOLDEN_UNSET_KEY is not set
 === golden: run -tag golden -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
@@ -622,7 +622,7 @@ sax: a run folder is required (-run-dir)
 === golden: run -tag golden -run-dir $TMP/sel -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 2 runs (2 cases × 1 harness × 1), about $2.00, priced from Limits.USD
+estimate: at most 2 runs (2 cases × 1 harness × 1), up to $2.00 at each run's Limits.USD
 PASSED     golden/pass  claude-code  wording plain  $0.00  $TMP/sel/golden_pass
 FAILED     golden/fail  claude-code  wording plain  $0.00  $TMP/sel/golden_fail
 
@@ -752,7 +752,7 @@ Total: 2 cases | 2 runs | 1/2 passed | $0.00
 === golden: run -tag golden -n 2 -harness claude-code,codex -run-dir $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 8 runs (2 cases × 2 harnesses × 2), about $8.00, priced from Limits.USD
+estimate: at most 8 runs (2 cases × 2 harnesses × 2), up to $8.00 at each run's Limits.USD
 PASSED     golden/pass  claude-code #0  wording plain  $0.00  $TMP/rep/golden_pass/claude-code/0
 PASSED     golden/pass  claude-code #1  wording terse  $0.00  $TMP/rep/golden_pass/claude-code/1
 PASSED     golden/pass  codex #0  wording plain  $0.00  $TMP/rep/golden_pass/codex/0
@@ -867,7 +867,7 @@ Total: 2 cases | 8 runs | 4/8 passed | $0.00
 === golden: run -case golden/pass -estimate-only -history $TMP/rep -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 1 runs (1 case × 1 harness × 1), about $1.00, priced from Limits.USD
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 estimate only: nothing was run
 --- stderr
 === golden: report $TMP/runs/pass $TMP/runs/fail
@@ -1867,7 +1867,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
 === golden: run -case golden/pass -run-dir $TMP/cand -pages https://docs.golden.example/=$TMP/pages -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 1 runs (1 case × 1 harness × 1), about $1.00, priced from Limits.USD
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
   PASS  reply with text containing "done"
   PASS  no request blocked by the guard "no deletes"

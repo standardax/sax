@@ -134,7 +134,7 @@ shape the agent creates or reads aren't recognized wherever they turn up.
   (`package.json`, `requirements.txt`) counts as its own installs.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
   reading the docs fails env-precheck.
-- `limits.usd` caps each run (default 1.5) and is what the estimate counts; `limits.turns` (default 2) and
+- `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time.
 
 ### Expected API statuses

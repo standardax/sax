@@ -29,7 +29,9 @@ paid run, `-yes` or not (`refused: -max-usd 0 lets nothing paid run …`). Other
 and exits 0 without running anything, cap or none, and needs no `-run-dir` (`run`, `fix` and `pick` alike).
 On a terminal (stdin and stderr both) the person is asked `Start anyway? [y/N]` instead; without one nothing waits
 for an answer, so an agent always gets the exit code. `run`'s most is every case and harness priced as above times
-`-n`; `fix`'s is `1 + 2n` runs at its per-run estimate; `pick`'s is every cell's `MaxRuns`. A part
+`-n` (`up to $X at each run's Limits.USD` when every case is priced from its cap); `fix`'s is `1 + 2n` runs at its
+per-run estimate; `pick`'s is every cell's `MaxRuns`, priced from the history, and the line also shows a cell without
+history at a typical run of its mode (`at a typical run`), which the cap check counts as unknown. A part
 priced as unknown (a case with no `Limits.USD` and no like runs in `-history`) is bounded by the suite's `Budget` when
 it has one (the most is then the Budget, or the known part when that's more); without one it can't be checked, so under a cap it's refused too (`refused: part of the estimate is unknown …`, exit 3): set `Limits.USD`, pass `-history`, or `-yes`
 (`measure.CostCheck`).

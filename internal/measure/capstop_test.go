@@ -23,10 +23,11 @@ func wantCapStopped(t *testing.T, err error) {
 }
 
 // The first pick run of a cell is admitted only when what's left covers a typical run of its mode
-// at its model's price (and its classifier's most): an Opus search run isn't started with $0.15
-// left, so nothing is spent and the study ends as a cap's stop. With more left it runs.
+// at its model's price (and its classifier's most): an Opus search run with a starter repository
+// isn't started with $0.15 left, so nothing is spent and the study ends as a cap's stop. With more
+// left it runs.
 func TestPickFirstRunExpectedUnderCap(t *testing.T) {
-	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Repo: "starter", Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	opus := map[string]HarnessDefaults{"claude-code": {Model: "claude-opus-5-5", Image: "sax/claude-code", KeyEnv: "ANTHROPIC_API_KEY"}}
 	for _, tc := range []struct {
 		budget float64
@@ -52,16 +53,35 @@ func TestPickFirstRunExpectedUnderCap(t *testing.T) {
 			t.Fatalf("$%.2f: %v", tc.budget, err)
 		}
 	}
-	if typical := PickRunTypicalUSD(price.Default()["claude-opus-5-5"], "search", false); typical < 0.15 || typical > 0.25 {
+	if typical := PickRunTypicalUSD(price.Default()["claude-opus-5-5"], "search", false, true); typical < 0.15 || typical > 0.25 {
 		t.Errorf("a typical Opus search run: $%.4f", typical)
 	}
 }
 
+// A study without a starter repository expects a smaller search run (about $0.14 on Opus 5.5 against
+// $0.23 with one), so with $0.20 left its first run starts where the same study with a repository's
+// doesn't.
+func TestPickFirstRunExpectedByRepo(t *testing.T) {
+	opus := map[string]HarnessDefaults{"claude-code": {Model: "claude-opus-5-5", Image: "sax/claude-code", KeyEnv: "ANTHROPIC_API_KEY"}}
+	for _, tc := range []struct {
+		repo string
+		runs int
+	}{{"", 1}, {"starter", 0}} {
+		st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Repo: tc.repo, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+		agent := &fakePickAgent{calls: map[string]int{}, cost: 0.01, answer: func(string, string, int) string { return "Inkhaus." }}
+		_, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"}, Modes: []string{"search"},
+			Defaults: opus, Product: acmeish, Studies: []Study{st}, Budget: 0.20, Parallel: 1, Classify: stubPickClassifier, Agent: agent.run})
+		if len(agent.seen) != tc.runs {
+			t.Errorf("repo %q: %d runs, want %d (%v)", tc.repo, len(agent.seen), tc.runs, err)
+		}
+	}
+}
+
 // A run too dear for what's left stops its own cell, not the others under the same cap: Claude
-// Code's Opus search cell (about $0.23 a run, its searches included) stops with $0.17 left, Codex's cheaper one (about
-// $0.13) still runs.
+// Code's Opus search cell with a starter repository (about $0.23 a run, its searches included)
+// stops with $0.17 left, Codex's cheaper one (about $0.13) still runs.
 func TestPickExpectedStopIsPerCell(t *testing.T) {
-	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Repo: "starter", Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	defs := map[string]HarnessDefaults{
 		"claude-code": {Model: "claude-opus-5-5", Image: "sax/claude-code", KeyEnv: "ANTHROPIC_API_KEY"},
 		"codex":       {Model: "gpt-6.2-sol", Image: "sax/codex", KeyEnv: "CODEX_API_KEY"},
