@@ -565,8 +565,10 @@ times: `mayNameToken` first looks for a letter every token's name has once folde
 one, and `tokenField` turns away at once a name not ending in a letter a token's name ends in (`TestLeftoverTokenTextIsQuick` pins it on
 16 MiB of keys). Prose that only mentions a token (`429 [rate limited] token bucket empty`,
 `401 {"code":7} token expired`) passes. A JSON document read whole is left to the readers
-above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). A key with an empty
-value (`next_page_token=` at the end of a piece) holds no token and passes. An unread POST's reply typed as JSON lines
+above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). A key naming a token
+fails closed whatever its value, an empty one too (`next_page_token=`: the text after it could still be read as
+its value), and so does an HTML page with an inline `csrf_token`, on the paths that read HTML (a token URL's error,
+a secret-bearing request's success). An unread POST's reply typed as JSON lines
 (`application/x-ndjson`) isn't read: it streams, and reading it would hold it back. Plain sniffing applies none of
 this. A readable OAuth error (`error`,
 `error_description`) passes byte for byte (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are

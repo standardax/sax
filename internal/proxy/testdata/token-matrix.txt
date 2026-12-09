@@ -5278,15 +5278,15 @@ lines: a quoted key, then prose naming a token+2ct | sniff-grant-secret | err=to
 lines: a quoted key, then prose naming a token+2ct | sniff-unread-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
 lines: a quoted key, then prose naming a token+2ct | sniff | err=token response not substituted: several Content-Types on a response with a token field upstream=false
 lines: a quoted key, then prose naming a token+2ct | sniff-pass | err=token response not substituted: several Content-Types on a response with a token field upstream=false
-a key naming a token with an empty value | url | err=token response not substituted: a successful token response with no access_token, refresh_token or id_token upstream=false
-a key naming a token with an empty value | url-pass | err=token response not substituted: a successful token response with no access_token, refresh_token or id_token upstream=false
-a key naming a token with an empty value | url-error | ok 400 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
-a key naming a token with an empty value | url-error-pass | ok 400 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
-a key naming a token with an empty value | sniff-grant | err=token response not substituted: a grant's successful response with no access_token, refresh_token or id_token upstream=false
-a key naming a token with an empty value | sniff-unread | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
-a key naming a token with an empty value | sniff-secret | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
-a key naming a token with an empty value | sniff-grant-secret | err=token response not substituted: a grant's successful response with no access_token, refresh_token or id_token upstream=false
-a key naming a token with an empty value | sniff-unread-secret | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
+a key naming a token with an empty value | url | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | url-pass | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | url-error | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | url-error-pass | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | sniff-grant | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | sniff-unread | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | sniff-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | sniff-grant-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+a key naming a token with an empty value | sniff-unread-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
 a key naming a token with an empty value | sniff | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
 a key naming a token with an empty value | sniff-pass | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
 a key naming a token with an empty value+2ct | url | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
@@ -5300,6 +5300,50 @@ a key naming a token with an empty value+2ct | sniff-grant-secret | err=token re
 a key naming a token with an empty value+2ct | sniff-unread-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
 a key naming a token with an empty value+2ct | sniff | ok 200 ct=["application/json" "text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
 a key naming a token with an empty value+2ct | sniff-pass | ok 200 ct=["application/json" "text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same
+form: a value starting with ; | url | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | url-pass | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | url-error | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | url-error-pass | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | sniff-grant | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | sniff-unread | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | sniff-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | sniff-grant-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | sniff-unread-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+form: a value starting with ; | sniff | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=97 body=same
+form: a value starting with ; | sniff-pass | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=97 body=same
+form: a value starting with ;+2ct | url | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+form: a value starting with ;+2ct | url-pass | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+form: a value starting with ;+2ct | url-error | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+form: a value starting with ;+2ct | url-error-pass | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+form: a value starting with ;+2ct | sniff-grant | err=token response not substituted: a grant's response with several Content-Types upstream=false
+form: a value starting with ;+2ct | sniff-unread | err=token response not substituted: a grant's response with several Content-Types upstream=false
+form: a value starting with ;+2ct | sniff-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+form: a value starting with ;+2ct | sniff-grant-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+form: a value starting with ;+2ct | sniff-unread-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+form: a value starting with ;+2ct | sniff | err=token response not substituted: several Content-Types on a response with a token field upstream=false
+form: a value starting with ;+2ct | sniff-pass | err=token response not substituted: several Content-Types on a response with a token field upstream=false
+lines: words, then a value starting with & | url | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | url-pass | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | url-error | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | url-error-pass | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | sniff-grant | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | sniff-unread | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | sniff-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | sniff-grant-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | sniff-unread-secret | err=token response not substituted: a response naming a token outside the fields the gateway substitutes upstream=false
+lines: words, then a value starting with & | sniff | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=59 body=same
+lines: words, then a value starting with & | sniff-pass | ok 200 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=59 body=same
+lines: words, then a value starting with &+2ct | url | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+lines: words, then a value starting with &+2ct | url-pass | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+lines: words, then a value starting with &+2ct | url-error | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+lines: words, then a value starting with &+2ct | url-error-pass | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+lines: words, then a value starting with &+2ct | sniff-grant | err=token response not substituted: a grant's response with several Content-Types upstream=false
+lines: words, then a value starting with &+2ct | sniff-unread | err=token response not substituted: a grant's response with several Content-Types upstream=false
+lines: words, then a value starting with &+2ct | sniff-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+lines: words, then a value starting with &+2ct | sniff-grant-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+lines: words, then a value starting with &+2ct | sniff-unread-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+lines: words, then a value starting with &+2ct | sniff | err=token response not substituted: several Content-Types on a response with a token field upstream=false
+lines: words, then a value starting with &+2ct | sniff-pass | err=token response not substituted: several Content-Types on a response with a token field upstream=false
 a code, then a bracket naming a token | url | err=token response not substituted: a successful token response with no access_token, refresh_token or id_token upstream=false
 a code, then a bracket naming a token | url-pass | err=token response not substituted: a successful token response with no access_token, refresh_token or id_token upstream=false
 a code, then a bracket naming a token | url-error | ok 400 ct=["text/plain"] ce="" md5="bWQ1" cl=body rcl=37 body=same

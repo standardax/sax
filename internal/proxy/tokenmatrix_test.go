@@ -319,6 +319,8 @@ func mxFixtures() []mxFixture {
 		{"lines: a quoted key before a value naming a token", text, "", `401 "refresh_token":"` + mxRT + `","x":"session_token=abc"`},
 		{"lines: a quoted key, then prose naming a token", text, "", `"refresh_token":"` + mxRT + `" invalid token`},
 		{"a key naming a token with an empty value", text, "", "level=error msg=done next_page_token="},
+		{"form: a value starting with ;", text, "", "access_token=" + mxAT + "\nrefresh_token=;" + mxRT},
+		{"lines: words, then a value starting with &", text, "", "401 error\nrefresh_token=&" + mxRT},
 		{"a code, then a bracket naming a token", text, "", "429 [rate limited] token bucket empty"},
 		{"gap: a token in a document's string", js, "", `{"access_token":"` + mxAT + `","x":"{\"refresh_token\":\"` + mxRT + `\"}"}`},
 		{"gap: a token beside its name in an array", text, "", "401 Unauthorized\n" + `["refresh_token","` + mxRT + `"]`},
