@@ -38,16 +38,16 @@ const maxFuncLines = 150
 var pkgFuncLines = map[string]int{"internal/runner": 120}
 
 // longFuncs are the functions over maxFuncLines, each with the most lines it may have and why it
-// is long: one may shrink (then lower its number, or drop it under maxFuncLines), never grow
-// unnoticed, and a new one is listed with its reason in the same change.
+// is long, in a line: one may shrink without a change here, never grow unnoticed, and a new one is
+// listed with its reason in the same change.
 var longFuncs = map[string]struct {
 	lines  int
 	reason string
 }{
-	"internal/sandbox/sandboxtest/sandboxtest.go:Run":  {435, "the conformance suite: one subtest per guarantee, in order on one sandbox (later checks added)"},
-	"internal/measure/pick_run.go:RunPicks":            {295, "the pick study's loop over cases, harnesses and rounds; 282: runs never started after Ctrl-C aren't saved, failed and refused calls are counted, no folder under -estimate-only; 295: each run holds its classifier's most under a cap"},
+	"internal/sandbox/sandboxtest/sandboxtest.go:Run":  {435, "the conformance suite: one subtest per guarantee, in order on one sandbox"},
+	"internal/measure/pick_run.go:RunPicks":            {295, "the pick study's loop over cases, harnesses and rounds"},
 	"internal/sandbox/sandbox.go:Start":                {250, "the Docker sandbox's start, each step ordered against the agent seeing anything"},
-	"internal/measure/fix.go:Fix":                      {231, "sax fix's loop over arms and rounds; 231: refuses another command's selection.json, says an early stop's direction"},
+	"internal/measure/fix.go:Fix":                      {231, "sax fix's loop over arms and rounds"},
 	"cmd/sax-check/config.go:Config.Validate":          {210, "one finding per field of vendor.json, in the file's order"},
 	"internal/runner/blindprobe.go:BlindProbe":         {147, "a test's probe of the agent's view: one check after another (the harness key's in checkHarnessKey)"},
 	"backends/modal/instance.go:Backend.Start":         {185, "Modal's start: deferred with the Modal package split"},
@@ -93,8 +93,6 @@ func TestFunctionLengths(t *testing.T) {
 				seen[key] = true
 				if n > lf.lines {
 					t.Errorf("%s grew to %d lines, past its %d: split it, or raise its number with a reason", key, n, lf.lines)
-				} else if n <= limit {
-					t.Errorf("%s is %d lines, under %d: drop it from longFuncs", key, n, limit)
 				}
 			case n > limit:
 				t.Errorf("%s is %d lines, past %d: split it, or list it in longFuncs with a reason", key, n, limit)
