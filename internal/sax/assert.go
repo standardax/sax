@@ -322,7 +322,7 @@ func (t *T) caller() (string, int) {
 	for {
 		f, more := frames.Next()
 		inAx := filepath.Dir(f.File) == axDir && !strings.HasSuffix(f.File, "_test.go")
-		if !inAx && !t.st.helpers[f.Function] && !strings.HasPrefix(f.Function, "runtime.") {
+		if !inAx && !inRoot(f) && !t.st.helpers[f.Function] && !strings.HasPrefix(f.Function, "runtime.") {
 			return f.File, f.Line
 		}
 		if !more {

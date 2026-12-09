@@ -69,7 +69,7 @@ A case with `World.Browser` gets a headless Chromium driven through a Playwright
   been checked: until real providers' pages are tested, a person, an `AuthCode` or `DeviceCode` credential (an MCP
   server's included) and its scope must be on sax's fake OAuth server, a `World.Services` entry with `Image`
   `runner.FakeOAuthImage` (`sax/fake-oauth:6`; other services may run beside it, but aren't providers). Anything else
-  is refused before a run and by `validate` (`personUnsupported` in the root package's `person.go`): an unknown provider, a flow without
+  is refused before a run and by `validate` (`personUnsupported` in `internal/sax/person.go`): an unknown provider, a flow without
   `World.Person`, a flow with no scope. A backend without `SealedSidecars` refuses the person (its
   Playwright server runs code the agent sends), and one without `Sidecars` services too (`backendRefusals`). `validate` also checks the accounts (a name, a password and an email or username; parts are
   `email`, `username`, `password`, `totp_seed`); `person-browser` is a reserved service name.

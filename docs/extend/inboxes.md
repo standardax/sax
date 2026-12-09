@@ -32,7 +32,7 @@ that a public `integrations/<vendor>` package calls from its `init` (`internal/i
   headers are in `record.json`, redacted like everything else. Charsets read: UTF-8, US-ASCII, ISO-8859-1 and
   windows-1252, in bodies and in encoded header words; a body in another charset keeps its bytes, and a header word
   in one stays encoded. A `multipart/*` part without a boundary is kept whole, as an attachment.
-- **Refusals** (`inboxRefusals` in the root package's `inboxes.go`, before a run and in `validate`): an unknown provider, a refused one, one an unlinked integration provides (with its import line), settings it
+- **Refusals** (`inboxRefusals` in `internal/sax/inboxes.go`, before a run and in `validate`): an unknown provider, a refused one, one an unlinked integration provides (with its import line), settings it
   doesn't take, or one that runs a sidecar on a backend without `Sidecars`. `validate` also checks inbox names
   (letters, digits, `-`, each once).
 

@@ -38,3 +38,20 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 		t.Errorf("results links %v, want %v", got, want)
 	}
 }
+
+// Only the root imports internal/sax, which it re-exports: every other package, its tests and the
+// examples use the public path, so the root stays the one place the public API is named.
+func TestOnlyTheRootImportsInternalSax(t *testing.T) {
+	chdirRoot(t)
+	out, err := exec.Command("go", "list", "-e", "-f", `{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}`, "./...").Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	const module = "github.com/standardax/sax"
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		f := strings.Fields(line)
+		if f[0] != module && f[0] != module+"/internal/sax" && slices.Contains(f[1:], module+"/internal/sax") {
+			t.Errorf("%s imports internal/sax: use %s", f[0], module)
+		}
+	}
+}

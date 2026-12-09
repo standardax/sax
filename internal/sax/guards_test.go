@@ -245,7 +245,7 @@ func TestProxyMatchersListed(t *testing.T) {
 			t.Errorf("%s: refused: %v", name, err)
 		}
 	}
-	b, err := os.ReadFile("docs/author/guards-and-spending.md")
+	b, err := os.ReadFile("../../docs/author/guards-and-spending.md")
 	if err != nil {
 		t.Fatal(err)
 	}

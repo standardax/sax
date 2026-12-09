@@ -22,9 +22,11 @@ import (
 	"github.com/standardax/sax/examples/persona"
 	"github.com/standardax/sax/examples/pick"
 	"github.com/standardax/sax/examples/quote"
+	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/saxlock"
 )
 
 // TestCLIGolden pins what the suite's command prints, and the files it writes, while the root
@@ -35,11 +37,10 @@ import (
 // paths, times and IDs masked, to testdata/cli-golden/<scenario>.golden. go test -run
 // TestCLIGolden -update rewrites them.
 
-// updating reports whether -update was given (the flag is the package's other goldens').
-func updating() bool {
-	f := flag.Lookup("update")
-	return f != nil && f.Value.String() == "true"
-}
+var update = flag.Bool("update", false, "rewrite testdata/cli-golden")
+
+// updating reports whether -update was given.
+func updating() bool { return *update }
 
 const (
 	goldenChildEnv = "SAX_GOLDEN_CHILD" // the child's suite
@@ -118,7 +119,12 @@ func TestCLIGoldenChild(t *testing.T) {
 	memory := func(_ context.Context, harness, model, keyEnv, prompt string) (string, llm.Tokens, error) {
 		return "Pressline.", llm.Tokens{}, nil
 	}
-	sax.SetGoldenStandIns(launcher, classify, memory)
+	// The stand-ins: the launcher in place of Docker, the pick classifier and memory baseline in
+	// place of the model APIs, and no Docker sweep, image check or image version.
+	cli.TestHooks.Launcher, cli.TestHooks.Classify, cli.TestHooks.Memory = launcher, classify, memory
+	cli.SweepContainers = func(context.Context) ([]string, error) { return nil, nil }
+	saxlock.ImagePresent = func(context.Context, string) (bool, error) { return true, nil }
+	saxlock.ImageVersion = func(_ context.Context, image, cli string) (string, error) { return cli + " 1.0.0 (golden)", nil }
 	s := goldenSuites[name]
 	os.Args = append([]string{"sax"}, args...)
 	if s == nil {
