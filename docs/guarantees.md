@@ -306,7 +306,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
 - A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
   `tool-calls.jsonl` (and what a copy cut short left of them) and `judgments.json` are redacted again once judging is
-  done, with every value the run knows by then (a token the agent printed in one turn and sent in a later one), and
+  done, with every value the run knows by then (a token the proxy obtained later in the run), and
   an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
   in, so a format never corrupts one, a field's name or a time (`TestFormatNeverCorruptsRecordBodies`), nor

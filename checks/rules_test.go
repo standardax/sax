@@ -29,10 +29,6 @@ func golden(t *testing.T, name string) rec.Record {
 }
 
 var (
-	crawlkitCred = sax.Credential{Name: "crawlkit", AgentEnv: map[string]string{"key": "CRAWLKIT_API_KEY"},
-		Scope: []sax.Pattern{sax.Host("api.crawlkit.example").Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}
-	paywiseCred = sax.Credential{Name: "paywise-test", AgentEnv: map[string]string{"key": "PAYWISE_SECRET_KEY"},
-		Scope: []sax.Pattern{sax.Host("api.paywise.example").Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}
 	acmeExtractCred = sax.Credential{Name: "acme-extract", AgentEnv: map[string]string{"key": "ACME_EXTRACT_API_KEY"},
 		Scope: []sax.Pattern{sax.Host("api.acme.example").Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}
 )
