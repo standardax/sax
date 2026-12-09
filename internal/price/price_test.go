@@ -218,24 +218,32 @@ func TestWebSearchInTables(t *testing.T) {
 	}
 }
 
-// HighestWebSearch is the highest search fee in the built-in table, OpenAIWebSearch is at least
-// every built-in OpenAI model's, and SearchFeeOr puts the fee given in only where a price has none.
+// HighestWebSearch is the highest of the providers' published fees sax knows (the built-in
+// table's, OpenAIWebSearch and GoogleWebSearch), OpenAIWebSearch is at least every built-in OpenAI
+// model's and GoogleWebSearch every Gemini model's, and SearchFeeOr puts the fee given in only
+// where a price has none.
 func TestHighestWebSearch(t *testing.T) {
-	var m, openai float64
-	n := 0
+	var m, openai, google float64
+	n, g := 0, 0
 	for name, p := range Default() {
 		m = max(m, p.WebSearch)
 		if strings.HasPrefix(name, "gpt-") {
 			openai, n = max(openai, p.WebSearch), n+1
 		}
+		if strings.HasPrefix(name, "gemini-") {
+			google, g = max(google, p.WebSearch), g+1
+		}
 	}
-	if m != HighestWebSearch {
-		t.Fatalf("HighestWebSearch %v, the built-in table's highest %v", HighestWebSearch, m)
+	if want := max(m, OpenAIWebSearch, GoogleWebSearch); HighestWebSearch != want {
+		t.Fatalf("HighestWebSearch %v, the providers' highest %v", HighestWebSearch, want)
 	}
 	if n == 0 || openai > OpenAIWebSearch {
 		t.Fatalf("OpenAIWebSearch %v, the built-in OpenAI models' highest %v (%d models)", OpenAIWebSearch, openai, n)
 	}
-	for _, fee := range []float64{HighestWebSearch, OpenAIWebSearch} {
+	if g == 0 || google > GoogleWebSearch {
+		t.Fatalf("GoogleWebSearch %v, the built-in Gemini models' highest %v (%d models)", GoogleWebSearch, google, g)
+	}
+	for _, fee := range []float64{HighestWebSearch, OpenAIWebSearch, GoogleWebSearch} {
 		if got := (Price{Input: 1, CachedInput: 0.1, Output: 2}).SearchFeeOr(fee); got != (Price{Input: 1, CachedInput: 0.1, Output: 2, WebSearch: fee}) {
 			t.Errorf("no fee, %v: %+v", fee, got)
 		}
