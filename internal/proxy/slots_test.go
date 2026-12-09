@@ -80,7 +80,8 @@ func TestSlotScopesInTheRecord(t *testing.T) {
 	tok := fakeKey("", 24)
 	hk := "hk_" + fakeKey("", 24)
 	cfg := Config{Formats: detect.Config{
-		Formats:    []detect.Format{{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`, Host: "hooks.vendor.test"}},
+		Formats: []detect.Format{{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`, Host: "hooks.vendor.test"},
+			{Name: "hook-path", Pattern: `[A-Za-z0-9]{24}`, In: []string{"path"}, Host: "hooks.vendor.test"}},
 		NotSecrets: []detect.NotSecret{{In: []string{"field:upload_token"}, Host: "uploads.vendor.test"}}}}
 	reply := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -88,8 +89,13 @@ func TestSlotScopesInTheRecord(t *testing.T) {
 	}
 	e := newEnv(t, cfg, map[string]http.HandlerFunc{"uploads.vendor.test": reply, "hooks.vendor.test": reply})
 	e.get("https://uploads.vendor.test/u")
-	e.get("https://hooks.vendor.test/h")
+	e.get("https://hooks.vendor.test/in/" + tok + "/events?api_key=" + tok)
 	ls := e.lines(2)
+	// The recorded URL: a path-scoped format takes its segment only, the host and the rest of the path kept, and a
+	// query slot its value.
+	if u := ls[1].Request.URL; u != "https://hooks.vendor.test/in/[redacted format/hook-path]/events?api_key=[redacted slot/api_key]" {
+		t.Errorf("URL %q", u)
+	}
 	if got := string(ls[0].Request.RespBody); got != `{"upload_token":"`+tok+`","note":"`+hk+`"}` {
 		t.Errorf("uploads: %s", got)
 	}
