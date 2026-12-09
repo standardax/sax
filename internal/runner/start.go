@@ -722,6 +722,12 @@ func (r *run) attribute(lines []proxy.Line) []rec.Request {
 	if h == nil {
 		h = lookupHarness(r.spec.Harness)
 	}
+	// The harness's fetch tool's pages, while the session's requests are read: once it's
+	// collected (grading's), none is the fetch tool's.
+	var pages *fetchPages
+	if !r.collected {
+		pages = h.fetchPages(r.rec.Fetches)
+	}
 	for _, l := range lines {
 		q := l.Request
 		q.At = r.sandboxAt(l.T)
@@ -731,7 +737,7 @@ func (r *run) attribute(lines []proxy.Line) []rec.Request {
 		}
 		if q.Source == "" {
 			switch {
-			case q.Harness, h.fetches(q.Header), !r.collected && h.fetchTunnel(q, r.rec.Fetches, r.rec.Commands):
+			case q.Harness, pages.claims(h, q), !r.collected && h.fetchTunnel(q, r.rec.Fetches, r.rec.Commands):
 				q.Source = "harness"
 			default:
 				q.Source = "shell"
