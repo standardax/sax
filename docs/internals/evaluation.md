@@ -50,7 +50,7 @@ An event kind (a new set on `Record`) touches, in order:
 5. `internal/bundle`'s `eventItems`, so the judge sees it; the redaction of the saved record (`internal/runner`) when
    it can carry a secret.
 6. `checks/checks.go`, when the docs-use facts should read the event's text (`DocsUse`'s list of where a fact is
-   found), and `manifest_world.go` when the world declares something the event records.
+   found), and `manifest.go`'s `worldText` when the world declares something the event records.
 7. `internal/measure/report_failures.go`'s `describeEvent`: a case that renders the event for `report -failures`,
    or the kind in `TestFailuresReportKnowsEveryKind`'s list of kinds shown only as "see record.json".
 8. The docs: docs/author/checks.md's set table, and docs/run/schemas.md (`go generate ./...`).

@@ -1,8 +1,8 @@
 // Package manifest is sax manifest's model of a suite (what a person approves: each case's
 // fields, Check's assertions, Drive's turns, what the manifest can't show), its JSON
 // (sax.manifest.json, the accepted snapshot), and its texts: the summary, the full text (-v) and
-// what changed since an accepted version (-diff). Package sax builds the model; this package
-// never imports sax.
+// what changed since an accepted version (-diff). Package sax builds the model, with build.go's
+// plain-text parts; this package never imports sax.
 package manifest
 
 import (
