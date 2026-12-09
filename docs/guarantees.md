@@ -55,7 +55,7 @@ index, a line a section.
    slice at a time with `Range` off the credential's hosts; tokens minted outside a recognized grant or in shapes the
    substitution doesn't read; a vendor's own substring oracles; the model provider's compressed traffic.
 2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
-   over 64 MiB in the snapshots aren't redacted; the browser's screenshot; a secret of an unknown shape outside every secret slot, and a slot's value anywhere but
+   over 64 MiB in the snapshots aren't redacted; the browser's screenshot; a secret of an unknown shape outside every secret slot (free text has none), and a slot's value anywhere but
    its slot (nothing the agent sends or gets is learned); real values in forms `redact` doesn't know; a run killed
    with SIGKILL leaves unredacted files.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
@@ -338,26 +338,21 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
   (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
   path segments readable to checks (`TestRecordedURLWithMarkers`).
-- A secret slot's value, where it stands, whatever its shape, as `[redacted slot/<name>]`: a header, a JSON or form
-  field (at any depth), a query parameter or a variable whose name says it holds a secret (`internal/detect`'s
-  `formats.json`, `slots`: `Authorization` after its scheme word, `Basic`'s whole credential never re-encoded,
-  `X-Api-Key`, `client_secret`, `access_token`, `password`, `GH_TOKEN`, and their like; never `max_tokens`,
-  `token_type`, `page_token`, `public_key` and the other exclusions), every place a credential is placed whatever its
-  name, and every name a registered format's `in` lists; in the proxy's record (headers at their names and host,
-  bodies and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON give whole values, and so does a
-  body whose Content-Type says it's a form, pair by pair (one that only looks like a form is free text); the URL;
-  a remote server's tool calls) and in the run's files (transcripts, commands, snapshots' text files, local tool
-  calls, by six syntaxes: a header line, an upper-case assignment, a JSON member, a URL's query and userinfo, a flag
-  given with `=`, curl's `-u`) (`TestSlotNames`, `TestStructuredSlots`, `TestFreeTextSlots`, `TestBodySlots`,
-  `TestSlotsRedactTheRecordOnly`, `TestSlotsRedactTheRunFolder`, `TestRedactorSlots`). Placeholders, substitutes,
-  stand-ins (`$TOKEN`, `<token>`, `YOUR_API_KEY`) and values under 8 bytes or holding whitespace stay. A slot never
-  hides a command: in free text a value ends at whitespace, a quote, a control byte or one of ``; | & $ ` ( ) < > \ #``,
-  and one that starts with `/`, `~` or `.` or holds `://` is none, so `export GH_TOKEN="…$(terraform destroy)"` keeps
-  `$(terraform destroy)`; a JSON member in free text is decoded escape by escape, so its value may span a JSON escape
-  of another character (`\/`, `\u0041`) (`TestFreeTextSpansNeverHoldAStop`, `FuzzSlots`, `TestLongContinuedLines`);
-  a marker's name holds only `[a-z0-9_-]`, so a name the agent chose never breaks a URL or a body's JSON
-  (`TestHostileSlotNames`, `TestFormSlots`); in a structured position (a header's
-  value, a JSON member, a form field) the whole value goes, as it's a credential's position. A not_secrets slot entry
+- A secret slot's value, where it stands, whatever its shape, as `[redacted slot/<name>]`, in structured places only:
+  a header's value, a JSON member's value (at any depth), a form field or a URL's query or fragment parameter whose
+  name says it holds a secret (`internal/detect`'s `formats.json`, `slots`: `Authorization` after its scheme word,
+  `Basic`'s whole credential never re-encoded, `X-Api-Key`, `client_secret`, `access_token`, `password`, and their
+  like; never `max_tokens`, `token_type`, `page_token`, `public_key` and the other exclusions), every place a
+  credential is placed whatever its name, and every name a registered format's `in` lists, and a URL's userinfo
+  user when it looks random. The structured places are the proxy's record (headers at their names and host, bodies
+  and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON give whole values, and so does a body
+  whose Content-Type says it's a form, pair by pair; the request's URL; a remote server's tool calls) and local tool
+  calls' arguments and results (`TestSlotNames`, `TestStructuredSlots`, `TestBodySlots`, `TestSlotsOnlyInStructuredPlaces`,
+  `TestSlotsRedactTheRecordOnly`, `TestSlotsRedactTheRunFolder`, `TestRedactorSlots`, `FuzzSlots`). Placeholders,
+  substitutes, stand-ins (`$TOKEN`, `<token>`, `YOUR_API_KEY`) and values under 8 bytes or holding whitespace stay.
+  The whole value goes, as it's a credential's position; free text (a command, a transcript, a file, a text body)
+  has no slots, so a slot never hides a command. A marker's name holds only `[a-z0-9_-]`, so a name the agent chose
+  never breaks a URL or a body's JSON (`TestHostileSlotNames`, `TestFormSlots`). A not_secrets slot entry
   spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
   placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
   it matches whole, wherever the slot; a
@@ -411,12 +406,19 @@ redacted, only counted (uploaded only as above); the browser's screenshot isn't 
 it obtained or sent stays wherever no slot and no built-in or registered format covers it, seen by the proxy or not: a cookie (`Cookie`, `Set-Cookie`), a header or field whose name isn't a slot's (`credential`, `key`, `value`,
 `plaintext`), a multipart field, an XML or HTML body's; a slot's value anywhere but its slot (a token echoed, a URI's
 password or a harness's session token used elsewhere), in an encoded form (base64, URL-escaped) of a value known
-only by its slot, under 8 bytes or holding whitespace, or, in free text, past a shell metacharacter; a format's
-match in an encoded form (base64, URL-escaped), or compressed or encoded inside a binary file; JSON held in a
-JSON string is read by the free-text syntaxes only (its values cut at a quote or `\`); a number in a body's JSON
+only by its slot, or under 8 bytes or holding whitespace; a format's match in an encoded form (base64,
+URL-escaped), or compressed or encoded inside a binary file; a secret of no known shape typed as plain text, since
+free text has no slots: in a command (`export GH_TOKEN=…`, `curl -H "Authorization: Bearer …"`, `curl -u user:pass`,
+`--api-key=…`), a transcript, a snapshot's file (an `.env` line, a JSON file), a text or HTML body, a header that
+isn't a slot (a URL in `Location`), JSON held in a JSON string, or a URL inside a body, a JSON string or a command
+(`TestSlotsRedactTheRunFolder` pins it); configured values, built-in formats and registered formats with no `in` are still redacted there (a host-only
+format applies in free text wherever it matches, as free text has no host), while a slot-scoped (`in`) or
+path-scoped (`in: ["path"]`) format applies only in structured places, so a webhook URL's secret path segment typed
+in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
+text after it, or one cut at `max_body` before it was read) has no slots; a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
-variables are read as text, not by name; the judge's bundle may redact a field a host-scoped not_secrets entry
+variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a PEM key re-wrapped to other line lengths, base64-encoded or
 double-escaped; a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
 formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a

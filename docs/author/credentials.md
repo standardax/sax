@@ -135,16 +135,15 @@ record sees a marker where a built-in format matched (a docs example token, a JW
 `NotSecrets` spares it.
 
 A secret slot's value is redacted where it stands, as `[redacted slot/<name>]`, whatever its shape: a header, a JSON
-or form field, a query parameter or a variable whose name says it holds a secret (`Authorization`, `X-Api-Key`,
-`client_secret`, `access_token`, `password`, `GH_TOKEN`; the list is `internal/detect/formats.json`'s `slots`), and
-any place a credential's `Placement` names. In free text (commands, transcripts, text files) a value ends at
-whitespace, a quote or a shell metacharacter, so a slot never hides a command; in a request's or response's
-structured parts (a header's value, a JSON member, a form field) it's the whole value. A check reading the record
+or form field or a URL's query parameter whose name says it holds a secret (`Authorization`, `X-Api-Key`,
+`client_secret`, `access_token`, `password`; the list is `internal/detect/formats.json`'s `slots`), and any place a
+credential's `Placement` names, the whole value. Slots exist only in those structured places: free text (commands,
+transcripts, text files) is redacted of real values and known shapes only. A check reading the record
 sees the marker there; `Workspace.Secrets` doesn't count it.
 
-`SecretFormat.In` scopes a format to slots (`"header:X-Session"`, `"field:session"`, `"query:key"`, `"env:APP_TOKEN"`),
+`SecretFormat.In` scopes a format to slots (`"header:X-Session"`, `"field:session"`, `"query:key"`),
 matched against the slot's whole value, where its pattern may use any printable ASCII but quotes, `\`, `[`, `]` and
-whitespace; each name becomes a slot. `SecretFormat.Host` scopes it to one host's headers, fields and query values,
+whitespace; each name becomes a slot. `SecretFormat.Host` scopes it to one host's headers, fields and query values (and free text, which has no host),
 and with `In: []string{"path"}` to that host's URL path segments (a webhook URL's secret segment). `NotSecret.In`
 (with an optional `Host`) names slots whose values aren't secrets (a trace token); `validate` refuses one naming
 `Authorization` or a credential's placement.

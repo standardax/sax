@@ -85,7 +85,7 @@ type Options struct {
 	Registered detect.Detector
 	NotSecrets []*regexp.Regexp
 	// Slots also replaces a secret slot's value (detect.Slots) with "[redacted slot/<name>]", where no value or
-	// format covers it: in free text by its fixed syntaxes, and at the position At names. A copy is used, holding
+	// format covers it, at a structured position At names (free text has no slots). A copy is used, holding
 	// Keep. The record's redactors set it, never what the agent gets.
 	Slots *detect.Slots
 
@@ -309,7 +309,7 @@ func Strings(values []string, to string, o Options) *Redactor {
 var basicRE = regexp.MustCompile(`(?i)basic[ \t]+[A-Za-z0-9+/]+=*`)
 
 // String redacts s: every form of every value, the inside of every "Basic <base64>", and, with
-// Options.Formats' and Registered's matches, Options.Slots' slots in free text, and with Options.KeyShaped anything
+// Options.Formats' and Registered's matches, and with Options.KeyShaped anything
 // shaped like a key.
 func (r *Redactor) String(s string) string { return r.At(s, detect.Position{}) }
 
