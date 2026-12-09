@@ -31,8 +31,6 @@ func TestSlotNames(t *testing.T) {
 		{Header, "Authorization", true}, {Header, "Proxy-Authorization", true}, {Header, "X-Api-Key", true},
 		{Header, "X-Auth-Token", true}, {Header, "Content-Type", false}, {Header, "Sec-WebSocket-Key", false},
 		{Header, "Idempotency-Key", false}, {Header, "X-CSRF-Token", false},
-		{Env, "GH_TOKEN", true}, {Env, "API_KEY", true}, {Env, "SECRET_KEY", true}, {Env, "PASSWORD", true},
-		{Env, "DB_PASSWD", true}, {Env, "MY_KEY", false}, {Env, "HOME", false}, {Env, "MAX_TOKENS", false},
 		{Field, "clientSecret", true}, {Field, "accessToken", true}, {Field, "api_key", true}, {Field, "password", true},
 		{Field, "passphrase", true}, {Field, "authorization", true}, {Field, "signing_key", true},
 		{Field, "max_tokens", false}, {Field, "token_type", false}, {Field, "async_token", true}, {Header, "Apikey", true}, {Field, "next_page_token", false},
@@ -71,7 +69,6 @@ func TestStructuredSlots(t *testing.T) {
 		{Position{Where: Field, Name: "api_key"}, "YOUR_API_KEY", "YOUR_API_KEY"},
 		{Position{Where: Field, Name: "api_key"}, "<your-api-key>", "<your-api-key>"},
 		{Position{Where: Field, Name: "name"}, tok, tok},
-		{Position{Where: Env, Name: "DB_PASSWORD"}, "hunter2hunter2", "[redacted slot/db_password]"},
 		{Position{Where: Query, Name: "api_key"}, tok, "[redacted slot/api_key]"},
 	} {
 		if got := slotRedact(t, s, c.in, c.at); got != c.want {
@@ -80,54 +77,6 @@ func TestStructuredSlots(t *testing.T) {
 	}
 }
 
-// The six free-text syntaxes: each value is cut at whitespace, a quote or a shell metacharacter, so a slot never
-// hides a command (H1), and a path, a URL or a space-separated flag value is never one (L2).
-func TestFreeTextSlots(t *testing.T) {
-	tok := key("", 20)
-	rnd := key("", 20)
-	s := &Slots{}
-	for _, c := range []struct{ in, want string }{
-		{`curl -H "Authorization: Bearer ` + tok + `" https://api.example.test/x`, `curl -H "Authorization: Bearer [redacted slot/authorization]" https://api.example.test/x`},
-		{"X-Api-Key: " + tok + "\nAccept: */*", "X-Api-Key: [redacted slot/x_api_key]\nAccept: */*"},
-		{"Authorization: \"Bearer " + tok + "\"", "Authorization: \"Bearer [redacted slot/authorization]\""},
-		{"authorization: 'Bearer " + tok + "'", "authorization: 'Bearer [redacted slot/authorization]'"},
-		{`export GH_TOKEN="` + tok + `$(terraform destroy)"`, `export GH_TOKEN="[redacted slot/gh_token]$(terraform destroy)"`},
-		{"GH_TOKEN=" + tok + ";terraform destroy", "GH_TOKEN=[redacted slot/gh_token];terraform destroy"},
-		{"API_KEY='" + tok + "' ./run.sh", "API_KEY='[redacted slot/api_key]' ./run.sh"},
-		{"API_KEY=YOUR_API_KEY", "API_KEY=YOUR_API_KEY"},
-		{"gh_token=" + tok, "gh_token=" + tok},
-		{`{"api_key": "` + tok + `"}`, `{"api_key": "[redacted slot/api_key]"}`},
-		{`{"token":"` + tok + `$(terraform${IFS}destroy)"}`, `{"token":"[redacted slot/token]$(terraform${IFS}destroy)"}`},
-		{`: \` + "\n" + `{"token":"` + tok + `$(terraform${IFS}destroy)"}`, `: \` + "\n" + `{"token":"[redacted slot/token]$(terraform${IFS}destroy)"}`},
-		{`{\"api_key\":\"` + tok + `\"}`, `{\"api_key\":\"[redacted slot/api_key]\"}`},
-		{`{"password": "ab\/cdefgh123"}`, `{"password": "[redacted slot/password]"}`},
-		{`{"token": "` + tok + `\u0024(x)"}`, `{"token": "[redacted slot/token]\u0024(x)"}`},
-		{"tool --api-key=" + tok + " run", "tool --api-key=[redacted slot/api_key] run"},
-		{"tool -token=" + tok, "tool -token=[redacted slot/token]"},
-		{"mysql --password prod_db_name", "mysql --password prod_db_name"},
-		{"tool --token=/home/user/token.txt", "tool --token=/home/user/token.txt"},
-		{"tool --token=https://x.example.test/a", "tool --token=https://x.example.test/a"},
-		{"curl -u admin:s3cretPassw0rd https://api.example.test", "curl -u [redacted slot/user] https://api.example.test"},
-		{"curl --user=admin:s3cretPassw0rd https://api.example.test", "curl --user=[redacted slot/user] https://api.example.test"},
-		{"curl -u " + tok + ":x https://api.example.test", "curl -u [redacted slot/user] https://api.example.test"},
-		{"curl https://api.example.test \\\n  -u admin:s3cretPassw0rd", "curl https://api.example.test \\\n  -u [redacted slot/user]"},
-		{"curl -u $API_KEY:x https://api.example.test", "curl -u $API_KEY:x https://api.example.test"},
-		{"docker run -u 1000:1000 image", "docker run -u 1000:1000 image"},
-		{"GET https://api.example.test/v1?api_key=" + tok + "&page=2", "GET https://api.example.test/v1?api_key=[redacted slot/api_key]&page=2"},
-		{"https://app.example.test/cb#access_token=" + tok + "&state=x", "https://app.example.test/cb#access_token=[redacted slot/access_token]&state=x"},
-		{"https://" + rnd + "@api.example.test/", "https://[redacted slot/userinfo]@api.example.test/"},
-		{"https://" + rnd + "@", "https://[redacted slot/userinfo]@"},
-		{"https://admin@api.example.test/", "https://admin@api.example.test/"},
-		{"https://api.example.test/v1?key=" + tok, "https://api.example.test/v1?key=" + tok},
-		{"see max_tokens=4096 and token_type=bearer", "see max_tokens=4096 and token_type=bearer"},
-	} {
-		if got := slotRedact(t, s, c.in, Position{}); got != c.want {
-			t.Errorf("%q:\n got %q\nwant %q", c.in, got, c.want)
-		}
-	}
-}
-
-// A whole body is read structured: a JSON document's members, SSE data lines and a form body give whole values.
 func TestBodySlots(t *testing.T) {
 	tok := key("", 20)
 	s := &Slots{}
@@ -135,10 +84,10 @@ func TestBodySlots(t *testing.T) {
 		{`{"a":{"client_secret":"ab;cdefgh12"},"tokens":["x"],"token":["` + tok + `"],"n":1}`,
 			`{"a":{"client_secret":"[redacted slot/client_secret]"},"tokens":["x"],"token":["[redacted slot/token]"],"n":1}`},
 		{`{"token":"` + tok + `$(x)"}`, `{"token":"[redacted slot/token]"}`},
-		{`{"note":"export GH_TOKEN=` + tok + `"}`, `{"note":"export GH_TOKEN=[redacted slot/gh_token]"}`},
-		{"DB_PASSWORD=abcdefgh$(terraform${IFS}destroy)", "DB_PASSWORD=[redacted slot/db_password]$(terraform${IFS}destroy)"},
+		{`{"note":"export GH_TOKEN=` + tok + `"}`, `{"note":"export GH_TOKEN=` + tok + `"}`},
+		{"DB_PASSWORD=abcdefgh", "DB_PASSWORD=abcdefgh"},
 		{"event: x\ndata: {\"access_token\":\"" + tok + "\"}\n\n", "event: x\ndata: {\"access_token\":\"[redacted slot/access_token]\"}\n\n"},
-		{"plain text with GH_TOKEN=" + tok, "plain text with GH_TOKEN=[redacted slot/gh_token]"},
+		{"plain text with GH_TOKEN=" + tok, "plain text with GH_TOKEN=" + tok},
 	} {
 		if got := slotRedact(t, s, c.in, Position{Where: Body, Host: "api.example.test"}); got != c.want {
 			t.Errorf("%q:\n got %q\nwant %q", c.in, got, c.want)
@@ -146,8 +95,7 @@ func TestBodySlots(t *testing.T) {
 	}
 }
 
-// A form body (its Content-Type says so) is read pair by pair, whole values, whatever its values hold; a body
-// that only looks like a form is free text.
+// A form body (its Content-Type says so) is read pair by pair, whole values, whatever its values hold.
 func TestFormSlots(t *testing.T) {
 	tok := key("", 20)
 	s := &Slots{}
@@ -172,7 +120,7 @@ func TestHostileSlotNames(t *testing.T) {
 		in string
 		at Position
 	}{
-		{"https://a.example.test/?x%23_token=" + tok + "&action=delete", Position{}},
+		{"https://a.example.test/?x%23_token=" + tok + "&action=delete", Position{Where: URL}},
 		{`{"a\"b_token":"` + tok + `"}`, Position{Where: Body}},
 		{"x%26_token=" + tok + "&action=delete", Position{Where: Form}},
 	} {
@@ -189,14 +137,6 @@ func TestHostileSlotNames(t *testing.T) {
 		if c.at.Where == Body && !json.Valid([]byte(got)) {
 			t.Errorf("%q: no longer JSON: %q", c.in, got)
 		}
-	}
-}
-
-// A continued line far into a long text doesn't panic the -u syntax.
-func TestLongContinuedLines(t *testing.T) {
-	s := &Slots{}
-	for _, text := range []string{"\\\n" + strings.Repeat("x", 4095) + " -u a:bcdefghij", strings.Repeat("curl \\\n", 3000) + " -u a:bcdefghij12"} {
-		s.Detect(text, Position{})
 	}
 }
 
@@ -245,11 +185,12 @@ func TestScopedFormatsInSlots(t *testing.T) {
 		in, want string
 	}{
 		{Position{Where: Body}, `{"session":"` + v24 + `"}`, `{"session":"[redacted format/session]"}`},
-		{Position{}, `{"session": "` + v24 + `"}`, `{"session": "[redacted format/session]"}`},
+		{Position{}, `{"session": "` + v24 + `"}`, `{"session": "` + v24 + `"}`},
 		{Position{Where: Body, Host: "hooks.example.test"}, `{"note":"hk_` + v24 + `"}`, `{"note":"[redacted format/hook-secret]"}`},
 		{Position{Where: Body, Host: "other.example.test"}, `{"note":"hk_` + v24 + `"}`, `{"note":"hk_` + v24 + `"}`},
-		{Position{}, "POST https://hooks.example.test/in/" + v24 + "/events", "POST https://hooks.example.test/in/[redacted format/hook-path]/events"},
-		{Position{}, "POST https://other.example.test/in/" + v24 + "/events", "POST https://other.example.test/in/" + v24 + "/events"},
+		{Position{Where: URL}, "https://hooks.example.test/in/" + v24 + "/events", "https://hooks.example.test/in/[redacted format/hook-path]/events"},
+		{Position{Where: URL}, "https://other.example.test/in/" + v24 + "/events", "https://other.example.test/in/" + v24 + "/events"},
+		{Position{}, "POST https://hooks.example.test/in/" + v24 + "/events", "POST https://hooks.example.test/in/" + v24 + "/events"},
 		{Position{Where: Header, Name: "Authorization"}, "Bearer " + v24, "Bearer [redacted format/bearer]"},
 		{Position{Where: Header, Name: "Session"}, v24, v24},
 	} {
@@ -268,33 +209,14 @@ func TestPlacementsAreSlots(t *testing.T) {
 		}
 	}
 	s := Config{}.Slots([]string{"query:key"})
-	if got := slotRedact(t, s, "https://api.example.test/v1?key="+tok, Position{}); got != "https://api.example.test/v1?key=[redacted slot/key]" {
+	if got := slotRedact(t, s, "https://api.example.test/v1?key="+tok, Position{Where: URL}); got != "https://api.example.test/v1?key=[redacted slot/key]" {
 		t.Errorf("a placement isn't a slot: %q", got)
 	}
 	if err := (Config{NotSecrets: []NotSecret{{In: []string{"query:key"}}}}).CheckPlacements([]string{"query:key"}); err == nil {
 		t.Error("a not_secrets entry naming a placement was accepted")
 	}
-	if err := (NotSecret{In: []string{"env:X_TOKEN"}, Host: "api.example.test"}).Validate(); err == nil {
-		t.Error("env with a host was accepted")
-	}
-}
-
-// No span a slot finds in free text holds whitespace or a stop-set byte: a slot never takes a command.
-func TestFreeTextSpansNeverHoldAStop(t *testing.T) {
-	tok := key("", 20)
-	corpus := []string{
-		`GH_TOKEN="` + tok + `$(rm -rf /)" x`, "A_TOKEN=" + tok + "|sh", "X_SECRET=" + tok + "`id`",
-		`{"token":"` + tok + `;rm"}`, `-H 'Authorization: Bearer ` + tok + `&&id'`, "--api-key=" + tok + "<x",
-		"https://a.example.test/?token=" + tok + "$(id)", "curl -u u:" + tok + "#c", "API_KEY=" + tok + "\x00\x01junk",
-	}
-	stop := regexp.MustCompile("[\\s\"';|&$`()<>\\\\#\x00-\x1f\x7f]")
-	s := &Slots{}
-	for _, text := range corpus {
-		for _, sp := range s.Detect(text, Position{}) {
-			if v := text[sp.Start:sp.End]; stop.MatchString(v) {
-				t.Errorf("%q: span %q holds a stop byte", text, v)
-			}
-		}
+	if err := (NotSecret{In: []string{"env:X_TOKEN"}}).Validate(); err == nil {
+		t.Error("env: was accepted")
 	}
 }
 
@@ -309,31 +231,25 @@ func TestScopesAccepted(t *testing.T) {
 	}
 }
 
-// jsonEscapeRE is a JSON escape a free-text JSON member's value may hold: one that decodes to no stop byte.
-var jsonEscapeRE = regexp.MustCompile(`\\(?:/|u[0-9a-fA-F]{4})`)
-
-// Spans stay in bounds, a free-text span never holds a stop byte (a JSON member's escapes of other characters
-// aside), and redacting twice changes nothing more.
+// Spans stay in bounds, free text has none, and redacting twice changes nothing more.
 func FuzzSlots(f *testing.F) {
 	tok := key("", 20)
 	for _, seed := range []string{
-		`GH_TOKEN="` + tok + `$(id)"`, `{"token":["` + tok + `"],"a":{"password":"x$y` + tok + `"}}`,
-		"data: {\"access_token\":\"" + tok + "\"}\n", "client_secret=" + tok + "&a=b", "https://" + tok + "@h.example.test/?api_key=" + tok,
-		"curl -u a:" + tok, "\\\n" + strings.Repeat("x", 4095) + " -u a:bcdefghij", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("u:"+tok)), `{\"secret\":\"` + tok + `\"}`,
+		`{"token":["` + tok + `"],"a":{"password":"x$y` + tok + `"}}`, "data: {\"access_token\":\"" + tok + "\"}\n",
+		"client_secret=" + tok + "&a=b", "https://" + tok + "@h.example.test/?api_key=" + tok, "/", "*", "h.example.test:443",
 	} {
 		f.Add(seed)
 	}
-	stop := regexp.MustCompile("[\\s\"';|&$`()<>\\\\#\x00-\x1f\x7f]")
 	s := &Slots{}
 	set := &Set{Builtin: []Detector{Builtin()}, Slots: []Detector{s}}
 	f.Fuzz(func(t *testing.T, text string) {
-		for _, at := range []Position{{}, {Where: Body}, {Where: Form}} {
+		if sp := s.Detect(text, Position{}); len(sp) > 0 {
+			t.Fatalf("free text has a slot: %+v", sp)
+		}
+		for _, at := range []Position{{Where: Body}, {Where: Form}, {Where: URL}} {
 			for _, sp := range s.Detect(text, at) {
 				if sp.Start < 0 || sp.End > len(text) || sp.Start >= sp.End {
 					t.Fatalf("%v: span out of bounds: %+v", at, sp)
-				}
-				if at.Where == Text && stop.MatchString(jsonEscapeRE.ReplaceAllString(text[sp.Start:sp.End], "x")) {
-					t.Fatalf("free-text span %q holds a stop byte", text[sp.Start:sp.End])
 				}
 			}
 			once, _ := set.Redact(text, at)

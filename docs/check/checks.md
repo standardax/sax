@@ -19,7 +19,8 @@ The report lists every check in the catalog, in its order, under its stage, each
 from what ran. `report.json`'s `checks` holds one entry per check: its `check` ID, `name`, `stage`, `source`
 (`probe+agents` for `auth-error-clarity`), `result`, `reason`, `counts`, `detail`, `likely_cause` and `findings` (its
 rows, as indexes into the stages' findings read in order). `harnesses` names each column: the harness, its mode,
-model, runs and what its agents spent.
+model, runs and what its agents spent. The title lists what ran, as `ran` does: `probe`, each mode's tasks (`keyless tasks`,
+`keyed tasks`, `accountless tasks`) and `pick`; `mode` stays the runs' mode.
 
 | Result | Means |
 |---|---|
@@ -29,7 +30,7 @@ model, runs and what its agents spent.
 | **info** | A fact, never a defect: a Fact check, a probe result that isn't a hard blocker, or a check its rules make a fact in this mode (keyless `stale-version`; keyless `deprecated-use` and `recommended-missing` whose every rule names a header; `sdk-install-and-use` with only official packages listed; `first-request-validity` on accountless runs with no `openapi`; `error_format` when robots.txt kept the probe off the API and agents' own refusals stand in, listed with their status and content type; `agent-redirects` when no run read the docs with its fetch tool and the agents' own processes met a redirect to another host). `pick-share` is always info. |
 | **not tested** | It couldn't run here: the probe couldn't read what it needs (with the probe's reason), an MCP server that named no OAuth sign-in for the OAuth checks, `keyed-execution-friction` without `-keyed`, `api-calls-succeed` on keyless runs or on keyed runs judged before it (`-report -rejudge` measures them), `agent-redirects` when no run read the docs with the harness's fetch tool, and what needs the key (`key-ask`, `secret-hygiene`, `auth-convention-match`, and agents' side of `auth-error-clarity`) when every run was accountless. |
 | **not configured** | vendor.json lacks what it reads: `mcp`, deprecated phrases, deprecated or recommended rules about requests (a phrase-only rule is `stale-pages`'), `current_version`, `api.auth`, `packages`, `accountless`, `pick` (`outdated-advice`: `pick.outdated` or `pick.current`). Only when the run folder holds no saved hit for it, so `-report` after a rule expired still reports what its runs showed. |
-| **not run** | Configured, but a flag, the gate or an interruption kept it from running: `-static-only`, `-no-pick`, env-precheck failed, `-max-usd 0`, an accountless section without `-allow-accountless`. |
+| **not run** | Configured, but a flag, the gate or an interruption kept it from running: `-static-only`, `-no-pick` (pick configured or not), env-precheck failed, `-max-usd 0`, an accountless section without `-allow-accountless`. |
 
 When a check's evidence supports several results, the first in the table's order (fail, inconclusive, pass, info,
 not tested, not configured, not run) wins, except that what a report's runs couldn't measure (not tested, not run)

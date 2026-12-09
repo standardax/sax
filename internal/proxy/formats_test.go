@@ -28,8 +28,7 @@ func TestFormatsRedactTheRecordOnly(t *testing.T) {
 	}
 	l := e.lines(1)[0]
 	got := string(l.Request.Body)
-	// The registered format's match is also learned (until learning goes), so its marker is the learned one's.
-	if got != "a [redacted format/dash-sk-key] b [redacted obtained/key];rm${IFS}-rf${IFS}/data" {
+	if got != "a [redacted format/dash-sk-key] b [redacted format/vendor-key];rm${IFS}-rf${IFS}/data" {
 		t.Errorf("record body %q", got)
 	}
 	assertNoSecrets(t, e.dir, builtin, reg)

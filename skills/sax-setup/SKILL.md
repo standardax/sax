@@ -22,7 +22,7 @@ Here `<sax>` is the local clone of `github.com/standardax/sax`. Read [docs/check
    - `credential`: `env` and a made-up 16+ char `example` (or `key_prefix`) matching the real key shape.
    - `tasks`: two keyless tasks (one quickstart task naming the endpoint, one in the buyer's words, with a real sample input if needed).
    - Product rules from the repo and docs: `current_version`, `recommended`, `deprecated` (with `phrase` for stale pages), `packages`, and `facts`.
-   - `peers` (drafted from knowledge; never scrape competitor sites) and `pick` (two neutral prompts that never name the product, `runs: 5`, `plain` mode).
+   - `peers` (drafted from knowledge; never scrape competitor sites) and `pick` (two neutral prompts that never name the product, `runs: 5`, `"modes": ["search"]`: it asks the way a coding agent does; use `plain` only with a harness that has no web search). Without `pick`, a paid run warns and measures no Choose stage.
 9. Choose the run flags up front (`-harness`, `-model`, `-judge-provider`, `-judge-model`, `-no-pick`) and run `<sax>/.bin/sax-check -config sax/vendor.json <selected flags> -estimate-only` (offline, $0: validates config and prints an estimate). Print one summary card with the tasks, peers, selected harnesses (the estimate line names them: without `-harness`, each of `claude-code,codex,agy` whose key is set, the others skipped with a warning; pass `-harness` to choose them), `-n 3`, and the printed estimate line (using its rounded-up `-max-usd` when over the `$10` default), then ask:
    - **A.** Run this full check with `-max-usd <rounded-up estimate>` (recommended).
    - **B.** Change agents, models, tasks, peers, or skip pick first (re-run `-estimate-only` with the new flags before spending).
