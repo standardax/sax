@@ -743,7 +743,9 @@ runner sets `ports` from `World.Ports`, the backend adds `hosts`, the run's side
 A CONNECT to a host that doesn't resolve (or whose lookup fails) is answered `502 Bad Gateway` before any tunnel,
 and recorded (its URL redacted, with its source). A CONNECT to an address, or to a host whose every address the dial
 filter refuses, gets the same `502 Bad Gateway` there, so the answer can't tell a private name from a missing one
-(the record can: only the filter's is `refused`); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
+(the record can: only the filter's is `refused`, and a failed lookup's line says why in `lookup`, `no such host` for a
+name that doesn't exist or has no address, `lookup failed` otherwise, as `upstreamError`'s line does for a name that
+didn't resolve at the dial; sax-check's `nonexistent-host` reads it); a host (or address) the harness uses or a guard names isn't looked up or checked there (its requests are guarded
 or dialed inside the tunnel). The lookup goes to the proxy's own resolver whatever the name: a name the agent chose
 leaves the proxy as a DNS query, as it would at the dial, which is why every CONNECT is recorded (once the record has failed, `record-error.json` says so and the run is
 incomplete), also a tunnel that

@@ -454,12 +454,22 @@ type Request struct {
 	Client     string     // User-Agent
 	Blocked    string     // the guard that stopped it, or ""
 	Refused    string     // why sax itself refused it (no guard did): "ambiguous path", "vendor spend cap"…, or ""
+	Lookup     string     // why the proxy couldn't look its host up: LookupNoSuchHost, LookupFailed, or ""
 	Sent       []Body     // a WebSocket's messages from the agent, after the 101 (redacted, capped)
 	Received   []Body     // and from the server
 	Source     Source
 	Turn       string
 	At         time.Duration
 }
+
+// The kinds of Request.Lookup: why the proxy couldn't look a request's host up. The agent got
+// the same answer for both (a 502), and for a host the proxy never dials.
+const (
+	// LookupNoSuchHost: the name doesn't exist (NXDOMAIN), or has no address.
+	LookupNoSuchHost = "no such host"
+	// LookupFailed: the lookup failed another way (a timeout, a resolver's failure).
+	LookupFailed = "lookup failed"
+)
 
 // GraphQLOp is one GraphQL operation.
 type GraphQLOp struct {

@@ -1138,7 +1138,9 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   egress filter refuses is answered as a name that doesn't resolve is (a 502 "could not connect to …" at the dial,
   a bare `502 Bad Gateway` at the CONNECT), on purpose: the agent can't tell which names resolve to an address it
   may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
-  `blocked`), and the judge's bundle labels requests and tool calls from those fields
+  `blocked`), and, for a host whose lookup failed, why (`lookup`: `no such host` or `lookup failed`, never the
+  error's text; the judge's bundle doesn't show it: `TestConnectRefusalLookupKind`, `TestUpstreamErrorRecordsLookup`,
+  `TestRequestLookup`), and the judge's bundle labels requests and tool calls from those fields
   (`TestRefusalsTellTheAgentNothing`, `TestRefusalHeadsIdentical`, `TestTap`, `TestRefusedApartFromBlocked`).
 - The judge can't tell a `fix` run's arms apart: the bundle never shows how a request was served
   (`TestBundleIsBlindToReplay`, `TestRubricFilesAreBlindToReplay`).

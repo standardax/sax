@@ -96,3 +96,11 @@ const (
 	ForbiddenBody  = `{"error":{"code":"forbidden","message":"forbidden by network policy"}}`
 	BadGatewayBody = `{"error":{"code":"upstream_error","message":"bad gateway"}}`
 )
+
+// The kinds of Request.Lookup: why the proxy couldn't look a request's host up.
+const (
+	// LookupNoSuchHost: the name doesn't exist (NXDOMAIN), or has no address.
+	LookupNoSuchHost = "no such host"
+	// LookupFailed: the lookup failed another way (a timeout, a resolver's failure).
+	LookupFailed = "lookup failed"
+)

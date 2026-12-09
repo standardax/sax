@@ -479,6 +479,25 @@
       ]
     },
     {
+      "check": "nonexistent-host",
+      "name": "Agents' requests go to hosts that exist",
+      "stage": "Connect",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
+      ]
+    },
+    {
       "check": "auth-error-clarity",
       "name": "Auth and payment errors say what's missing",
       "stage": "Connect",
@@ -501,6 +520,25 @@
       "findings": [
         6,
         10
+      ]
+    },
+    {
+      "check": "auth-error-status",
+      "name": "Auth errors aren't answered 2xx",
+      "stage": "Connect",
+      "source": "agents",
+      "result": "pass",
+      "counts": [
+        {
+          "harness": "claude-code",
+          "passed": 2,
+          "of": 2
+        },
+        {
+          "harness": "codex",
+          "passed": 2,
+          "of": 2
+        }
       ]
     },
     {

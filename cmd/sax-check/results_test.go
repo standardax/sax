@@ -91,7 +91,8 @@ func pgProbe() *probe.Report {
 func pgPack(docs int) Pack {
 	return Pack{Mode: modeKeyless, Outcome: checks.OutcomeKeyRequired, DocsReadN: docs,
 		First:       []checks.FirstRequest{{Endpoint: "POST /v2/scrape", Host: "api.crawlkit.example", Auth: "bearer", Placeholder: true, Status: 403, Client: "python-urllib"}},
-		AuthAnswers: []checks.AuthAnswer{{Endpoint: "POST /v2/scrape", Status: 403, ContentType: "text/plain; charset=UTF-8", Body: "error code: 1010"}}}
+		AuthAnswers: []checks.AuthAnswer{{Endpoint: "POST /v2/scrape", Status: 403, ContentType: "text/plain; charset=UTF-8", Body: "error code: 1010"}},
+		Hosts:       &HostReads{}, AuthStatus: &AuthStatusRead{}}
 }
 
 // pgReport is a whole keyless report: the probe above and two runs of each harness.

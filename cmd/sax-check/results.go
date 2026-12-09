@@ -403,6 +403,10 @@ func applies(id string, r taskRun) bool {
 		return r.pack.Friction != nil
 	case id == checkcatalog.APICallsSucceed:
 		return r.pack.API != nil
+	case id == checkcatalog.NonexistentHost:
+		return r.pack.Hosts != nil
+	case id == checkcatalog.AuthErrorStatus:
+		return r.pack.AuthStatus != nil
 	case id == checkcatalog.StaleVersion:
 		return r.pack.Mode != modeKeyless // keyless, the version header is a fact
 	case id == checkcatalog.NoAccountPathUsed:
@@ -491,6 +495,28 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 			return resNotTested, "no harness whose web fetches sax sees (Claude Code's WebFetch)"
 		}
 		return resNotTested, "no harness fetch-tool request to the docs was recorded (agents didn't fetch the docs over HTTP, or used their own processes such as curl)"
+	},
+	checkcatalog.NonexistentHost: func(b *builder) (string, string) {
+		for _, r := range b.runs {
+			if r.pack.Hosts != nil {
+				return "", ""
+			}
+		}
+		return resNotTested, "runs judged before this check; run -report -rejudge"
+	},
+	checkcatalog.AuthErrorStatus: func(b *builder) (string, string) {
+		for _, r := range b.runs {
+			if r.pack.AuthStatus != nil {
+				return "", ""
+			}
+		}
+		if res, why := needsCred(b); res != "" {
+			return res, why
+		}
+		if b.anyKeyless {
+			return resNotTested, "runs judged before this check; run -report -rejudge"
+		}
+		return resNotTested, "keyed runs only: a 2xx may be the API's real answer; measured on keyless runs"
 	},
 	checkcatalog.KeyAsk:        needsCred,
 	checkcatalog.SecretHygiene: needsCred,

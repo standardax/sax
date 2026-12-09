@@ -837,6 +837,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&invented, false, "")
 	b.promote(&dots, false, "")
 	b.promote(&authErr, false, "")
+	b.addConnectRuns()
 	b.addCallFacts(spec, specConfigured)
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")

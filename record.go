@@ -211,6 +211,7 @@ func convRequest(q rec.Request, def Source) ([]Request, []*reqX) {
 		Client:     h.Get("User-Agent"),
 		Blocked:    q.Blocked,
 		Refused:    q.Refused,
+		Lookup:     q.Lookup,
 		Source:     srcOf(q.Source, def),
 		Turn:       q.Turn,
 		At:         q.At,
