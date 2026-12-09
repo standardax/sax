@@ -197,7 +197,8 @@ func (pol *policy) admission(in admitIn) admitted {
 // (Config.ambiguousForm): the guards, the charges and grant detection would read one thing and the
 // server perhaps another, so it's refused (rec.RefusedBody) rather than guessed, as an ambiguous
 // query is. So is one whose top-level fields spell a key read beside the query (overlayKeys: a
-// pattern's query key, a method-override field) otherwise than exactly (bodyOverlayProblem).
+// pattern's query key, a method-override field) otherwise than exactly (bodyOverlayProblem), or
+// that a server may decode by a charset other than UTF-8 (otherCharset) on a host with such keys.
 func (pol *policy) ambiguousBody(host string, h http.Header, gr guardReq) bool {
 	if !gr.bodyOK {
 		return false
@@ -207,7 +208,9 @@ func (pol *policy) ambiguousBody(host string, h http.Header, gr guardReq) bool {
 		return pol.cfg.ambiguousForm(host, h.Values("Content-Type"), body) ||
 			bodyOverlayProblem(body, h.Get("Content-Type"), named, flat)
 	}
-	return ambiguous(gr.body) || (gr.alt != nil && ambiguous(gr.alt))
+	// A body a server may decode by another charset could spell a key read beside the query (a
+	// method override) otherwise than the proxy reads it: "DEL+AEU-TE" is DELETE under utf-7.
+	return ambiguous(gr.body) || (gr.alt != nil && ambiguous(gr.alt)) || len(named) > 0 && otherCharset(gr)
 }
 
 // readsProblem is why a request whose query keys or headers a server family reads as ones the

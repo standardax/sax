@@ -3,6 +3,7 @@ package query
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"mime"
 	"mime/multipart"
 	"net/url"
@@ -109,6 +110,36 @@ func NonUTF8Charset(contentTypes []string) bool {
 		}
 	}
 	return false
+}
+
+// MultipartCharset reports whether a multipart body names a charset other than UTF-8 for its
+// fields: a field part's Content-Type (busboy decodes a field by it), or a _charset_ field (RFC 7578
+// 4.6, the default for parts without one). It reads only what Parse reads; a body that doesn't parse
+// is left to Unstructured.
+func MultipartCharset(body []byte, contentType string) bool {
+	mt, params, err := mime.ParseMediaType(contentType)
+	if err != nil || !strings.HasPrefix(mt, "multipart/") || params["boundary"] == "" {
+		return false
+	}
+	r := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	for {
+		p, err := r.NextPart()
+		if err != nil {
+			return false
+		}
+		if p.FileName() != "" {
+			continue
+		}
+		if NonUTF8Charset(p.Header.Values("Content-Type")) {
+			return true
+		}
+		if p.FormName() == "_charset_" {
+			v, _ := io.ReadAll(io.LimitReader(p, 64))
+			if cs := strings.ToLower(strings.TrimSpace(string(v))); !utf8Names[cs] {
+				return true
+			}
+		}
+	}
 }
 
 // utf8Names are the charset names servers read as UTF-8.

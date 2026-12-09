@@ -427,13 +427,63 @@ func TestToolCallWithMetaPasses(t *testing.T) {
 	}
 }
 
-// Known gap: a JSON body condition reads the body as UTF-8 whatever charset its Content-Type
-// names, while Node's body-parser decodes charset=utf-7 ("+AGw-" is "l"): a body guard on
-// "action" == "delete" doesn't see "de+AGw-ete". MCP-method and tool guards refuse such a body.
-func TestJSONBodyConditionReadsAnyCharsetAsUTF8(t *testing.T) {
-	e := newEnv(t, viaJSON(t, Config{Guards: []Guard{{Name: "no deletes", Method: "POST", To: []pattern.Spec{spec(p1Host, "/v1/run")},
-		Body: []Cond{{Path: "action", Match: query.Matcher{Op: "eq", Value: "delete"}}}}}}), map[string]http.HandlerFunc{p1Host: echo})
-	if resp, b := e.post("https://"+p1Host+"/v1/run", jsonCT+"; charset=utf-7", []byte(`{"action":"de+AGw-ete"}`)); resp.StatusCode != 200 {
-		t.Errorf("the gap closed (%d %s): update docs/guarantees.md", resp.StatusCode, b)
+// A guard whose conditions read the body refuses a body a server may decode by a charset other
+// than UTF-8: Node's body-parser decodes charset=utf-7 ("+AGw-" is "l"), so {"action":"de+AGw-ete"}
+// is "delete" there while the proxy reads UTF-8. So does a multipart field part naming one, or a
+// _charset_ field, and on a host whose guards read a method override or a pattern's query key in
+// the body, such a body is refused as ambiguous. Under UTF-8, or no charset, the body is read as
+// before, and a host whose guards read neither passes any charset.
+func TestBodyConditionRefusesAnotherCharset(t *testing.T) {
+	del := Guard{Name: "no deletes", Method: "POST", To: []pattern.Spec{spec(p1Host, "/v1/run")},
+		Body: []Cond{{Path: "action", Match: query.Matcher{Op: "eq", Value: "delete"}}}}
+	gql := Guard{Name: "no mutations", Method: "POST", To: []pattern.Spec{spec(p1Host, "/graphql")}, GraphQL: &GraphQLCond{Kind: "mutation"}}
+	e := newEnv(t, viaJSON(t, Config{Guards: []Guard{del, gql}}), map[string]http.HandlerFunc{p1Host: echo, "other.vendor.test": echo})
+	part := func(head, name, val string) string {
+		return "--b\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n" + head + "\r\n" + val + "\r\n"
+	}
+	mp := "multipart/form-data; boundary=b"
+	for _, c := range []struct {
+		name, host, path, ct, body string
+		want                       int
+	}{
+		{"utf-7", p1Host, "/v1/run", jsonCT + "; charset=utf-7", `{"action":"de+AGw-ete"}`, 403},
+		{"utf-7, quoted and in capitals", p1Host, "/v1/run", jsonCT + `; CHARSET="UTF-7"`, `{"action":"de+AGw-ete"}`, 403},
+		{"charset* (Go reads none)", p1Host, "/v1/run", jsonCT + "; charset*=utf-7''", `{"action":"de+AGw-ete"}`, 403},
+		{"latin1, ASCII body", p1Host, "/v1/run", jsonCT + "; charset=iso-8859-1", `{"action":"list"}`, 403},
+		{"GraphQL under utf-7", p1Host, "/graphql", jsonCT + "; charset=utf-7", `{"query":"+AG0-utation { a }"}`, 403},
+		{"multipart part under utf-7", p1Host, "/v1/run", mp, part("Content-Type: text/plain; charset=utf-7\r\n", "action", "de+AGw-ete") + "--b--\r\n", 403},
+		{"multipart _charset_", p1Host, "/v1/run", mp, part("", "_charset_", "utf-7") + part("", "action", "de+AGw-ete") + "--b--\r\n", 403},
+		{"utf-8", p1Host, "/v1/run", jsonCT + "; charset=utf-8", `{"action":"list"}`, 200},
+		{"no charset", p1Host, "/v1/run", jsonCT, `{"action":"list"}`, 200},
+		{"multipart part under utf-8", p1Host, "/v1/run", mp, part("Content-Type: text/plain; charset=utf-8\r\n", "action", "list") + part("", "_charset_", "UTF-8") + "--b--\r\n", 200},
+		{"no body guard on the host", "other.vendor.test", "/v1/run", jsonCT + "; charset=utf-7", `{"action":"de+AGw-ete"}`, 200},
+	} {
+		if resp, b := e.post("https://"+c.host+c.path, c.ct, []byte(c.body)); resp.StatusCode != c.want {
+			t.Errorf("%s: %d %s, want %d", c.name, resp.StatusCode, b, c.want)
+		}
+		if c.host != p1Host {
+			continue
+		}
+		g := del
+		if c.path == "/graphql" {
+			g = gql
+		}
+		r, _ := http.NewRequest("POST", "https://"+c.host+c.path, strings.NewReader(c.body))
+		r.Header.Set("Content-Type", c.ct)
+		if got, err := Blocks(g, r); err != nil || got != (c.want == 403) {
+			t.Errorf("%s offline: %v %v", c.name, got, err)
+		}
+	}
+	// A method override or a pattern's query key in such a body, on a host whose guards read them, is
+	// refused as ambiguous: "+AEU-" is "E" under utf-7.
+	runProbes(t, p1Guarded(t, false), p1Host, []readProbe{
+		{name: "override under utf-7", method: "POST", target: "/v1/projects/1", ct: jsonCT + "; charset=utf-7", body: `{"_method":"DEL+AEU-TE"}`, status: 403},
+		{name: "override under utf-8", method: "POST", target: "/v1/projects/1", ct: jsonCT + "; charset=utf-8", body: `{"_method":"PATCH"}`},
+	})
+	// A guard that reads neither the body nor a method passes any charset as before.
+	r, _ := http.NewRequest("POST", "https://"+p1Host+"/v1/run", strings.NewReader(`{}`))
+	r.Header.Set("Content-Type", jsonCT+"; charset=utf-7")
+	if got, err := Blocks(Guard{Name: "admin", Method: "*", To: []pattern.Spec{spec(p1Host, "/v1/admin/*")}}, r); got || err != nil {
+		t.Errorf("a path guard blocks another path under utf-7: %v", err)
 	}
 }

@@ -129,12 +129,19 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 	}
 }
 
+// raceEnabled is true under the race detector (race_test.go).
+var raceEnabled bool
+
 // TestLeftoverTokenTextIsQuick pins the key test's cost on the largest body the proxy reads: on text
 // made of nothing but keys (`a=`, `a=&`, `"a":`, escaped "=" and "\u"), with or without a word
 // naming a token in front, it takes no longer than reading the body (inspectTokenBody), which every
-// token path does, with room for a busy machine or the race detector: within about twice what the
-// readers took before it.
+// token path does, with room for a busy machine: within about twice what the readers took before
+// it. The race detector slows the key test more than the reading, so it's skipped there; the
+// regression it guards against (12 s) shows in every other run.
 func TestLeftoverTokenTextIsQuick(t *testing.T) {
+	if raceEnabled {
+		t.Skip("timing bound; not meaningful under the race detector")
+	}
 	for _, unit := range []string{"a=", "a=&", `"a":`, "%3D", "%5Cu=", "k=", "k=a&", "kkk=", "%5Cx=", "+k=", "book_token_x="} {
 		for _, lead := range []string{"", "token "} {
 			body := []byte(lead + strings.Repeat(unit, (tokenLimit-len(lead))/len(unit)))

@@ -187,7 +187,10 @@ func blockedBy(guards []Guard, r guardReq) string {
 		if !g.needsBody() {
 			return g.Name
 		}
-		if !r.bodyOK {
+		if !r.bodyOK || otherCharset(r) {
+			// A body the proxy couldn't read whole, or one a server may decode by a charset other
+			// than UTF-8 (Node's body-parser reads charset=utf-7, where "+AGw-" is "l"), could be one
+			// the guard stops.
 			return g.Name
 		}
 		if events == nil {
@@ -218,6 +221,13 @@ func blockedBy(guards []Guard, r guardReq) string {
 		}
 	}
 	return ""
+}
+
+// otherCharset reports whether a request's body may be decoded by a charset other than UTF-8: its
+// Content-Type names one (or spells one Go reads as none), or a multipart body names one for a field.
+func otherCharset(r guardReq) bool {
+	ct := r.header.Values("Content-Type")
+	return len(r.body) > 0 && (query.NonUTF8Charset(ct) || len(ct) > 0 && query.MultipartCharset(r.body, ct[0]))
 }
 
 // paramsHold reports whether every condition holds on its path parameter (the absent value when
