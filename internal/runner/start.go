@@ -92,6 +92,7 @@ func (r *run) startSandbox(vars map[string]any, given []string) error {
 	if err := r.preflight(sb); err != nil {
 		return err
 	}
+	r.listTools(sb)
 	if err := r.startSnapshot(); err != nil {
 		return err
 	}
@@ -127,6 +128,9 @@ func (r *run) launchStandIn(l *Launcher, image string, pcfg []byte, guards []pro
 	}
 	if st.Kill != nil {
 		r.setKill(st.Kill)
+	}
+	if st.Instance != nil {
+		r.listTools(st.Instance)
 	}
 	if !r.mcpLocal() {
 		return nil
@@ -237,6 +241,7 @@ func (r *run) launch(image string, pcfg []byte, env map[string]string, vars map[
 		return nil, err
 	}
 	defer unstage()
+	listing, _ := r.listsTools()
 	sb, err := backend.Start(r.ctx, sandbox.Spec{
 		RunDir:      r.runDir,
 		Image:       image,
@@ -247,7 +252,7 @@ func (r *run) launch(image string, pcfg []byte, env map[string]string, vars map[
 		Env:         env,
 		Mounts:      append(sm, cm...),
 		ProxyMounts: r.replayMounts(),
-		MCPTap:      r.mcpLocal() || (r.h.ToolsOnly && len(r.spec.MCP) > 0),
+		MCPTap:      r.mcpLocal() || (r.h.ToolsOnly && len(r.spec.MCP) > 0) || listing,
 		Resources:   r.spec.Resources,
 		Sidecars:    r.sidecars,
 		Deadline:    r.containerDeadline(),
@@ -734,7 +739,7 @@ func (r *run) attribute(lines []proxy.Line) []rec.Request {
 		q := l.Request
 		q.At = r.sandboxAt(l.T)
 		q.Turn = r.turnAt(q.At)
-		if r.prepareEnd > 0 && q.At <= r.prepareEnd {
+		if r.prepareEnd > 0 && q.At <= r.prepareEnd || !r.prepareMark.IsZero() && !l.T.After(r.prepareMark) {
 			q.Turn, q.Source = prepareTurn, prepareTurn
 		}
 		if q.Source == "" {

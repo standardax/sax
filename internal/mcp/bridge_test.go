@@ -326,3 +326,72 @@ func (w *blockingWriter) Write(p []byte) (int, error) {
 	<-w.release
 	return len(p), nil
 }
+
+// A POST's event stream that a server holds open after the answer is closed at the answer: the
+// relay goes on to the next message (initialize's answer gates every later one), and a run ends
+// though the server never closes the stream.
+func TestBridgeStopsReadingAtTheAnswer(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &m)
+		if r.Method == "DELETE" || m.ID == nil {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		// Another id's answer first (not this request's), then this one's, then nothing: held open.
+		fmt.Fprintf(w, "data: {\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n\n")
+		fmt.Fprintf(w, "data: {\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"method\":%q}}\n\n", m.ID, m.Method)
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	in := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":"two","method":"tools/list","params":{}}`,
+	}, "\n") + "\n"
+	var out syncBuffer
+	b := &Bridge{URL: srv.URL + "/mcp", Stdin: strings.NewReader(in), Stdout: &out}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Run(ctx); err != nil {
+		t.Fatalf("Run: %v (the held-open streams weren't closed at their answers)", err)
+	}
+	got := strings.Join(out.lines(), "\n")
+	for _, want := range []string{`"id":1,"result":{"method":"initialize"}`, `"id":"two","result":{"method":"tools/list"}`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in:\n%s", want, got)
+		}
+	}
+}
+
+// An answer matches its request's id by type and value; an object or array id matches nothing,
+// and comparing one never panics.
+func TestAnswersMatchByID(t *testing.T) {
+	for _, c := range []struct {
+		msg, id string
+		want    bool
+	}{
+		{`{"jsonrpc":"2.0","id":1,"result":{}}`, `1`, true},
+		{`{"jsonrpc":"2.0","id":"1","result":{}}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":"a","error":{"code":1}}`, `"a"`, true},
+		{`{"jsonrpc":"2.0","id":2,"result":{}}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":1,"method":"ping"}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":{"a":1},"result":{}}`, `{"a":1}`, false},
+		{`{"jsonrpc":"2.0","id":[1],"result":{}}`, `[1]`, false},
+	} {
+		if got := answers([]byte(c.msg), json.RawMessage(c.id)); got != c.want {
+			t.Errorf("answers(%s, %s) = %v", c.msg, c.id, got)
+		}
+	}
+}

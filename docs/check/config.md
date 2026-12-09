@@ -18,7 +18,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 | `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
 | `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
-| `mcp` | | your hosted MCP server's URL |
+| `mcp` | | your hosted MCP server's URL. Keyed runs list its tools with the key when its host is one of the key's API hosts and the key goes in a header ([keyed tool lists](checks.md#keyed-tool-lists)) |
 | `standards` | | the outside standards whose published documents the probe also reads: `["agentready", "ietf"]`, `[]` for none; absent, all of them. `-standards` overrides it ([standards](standards.md#selecting-standards)) |
 
 ## The key
@@ -170,6 +170,12 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 
 ## The pick study and peers
 
+The pick study asks agents for a product in your category without naming yours, and counts which they pick, recommend
+and compare against `peers`. It's the only part of a run that shows agents choosing a competitor, or recommending an
+out-of-date setup of yours when asked to choose; the probe and the tasks show how agents use the product once chosen.
+A run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
+pick rows read Not configured.
+
 ```json
 "pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "current": ["Acme Extract v2"], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
 "peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false},
@@ -177,7 +183,9 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 ```
 
 - `segment` labels who the prompts speak for; the report titles the study's results with it.
-- A prompt names the job, never your product: a prompt that names it is refused.
+- A prompt names the job, never your product: a prompt that names it is refused. Write it from one buyer's specific
+  situation (their stack, a constraint, a price point), never a broad category question: that mostly returns the
+  category's best-known products, whoever is measured.
 - `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `plain` (the agent's own web
   search off where it can be), `search` (the prompt as written, its search on: what a coding agent does) and
   `research` (the prompt plus "research the options first"). Without `modes`, plain runs, and `research: true` adds
