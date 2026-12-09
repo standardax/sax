@@ -1403,9 +1403,14 @@ envelope ([sax-check](check/README.md)):
   (Gemini's free quota counted as none); Claude Code's reported dollars, which include Anthropic's fee, are left as
   they are; a `-prices` entry that omits the fee keeps the built-in one; a typical search or research run counts 3
   searches (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
-  `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Known under-counts: an agy step that runs several queries is charged as one, and
-  Codex's page opens and finds aren't charged (OpenAI's guide names search actions as billed), so if they're billed the
-  run spent more than recorded; OpenCode's and Cursor's searches aren't charged (billed outside the model's provider).
+  `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
+  an estimate at the model's `web_search`, else at the highest provider's ($14 per 1,000, `price.HighestWebSearch`),
+  and OpenCode's at Exa's published price for each call ($7, $12 for a deep search, $15 for any other type or a
+  codesearch, plus $1 per 1,000 for each result above 10), failed ones too; a typical pick run on a harness that
+  searches is estimated at the highest fee when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,
+  `TestFailedAndUnpricedSearches`, `TestHighestWebSearch`, `TestPickPriceChargesSearches`). Known under-counts: an agy
+  step that runs several queries is charged as one, and Codex's page opens and finds aren't charged (OpenAI's guide
+  names search actions as billed), so if they're billed the run spent more than recorded.
 - A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
   run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
   `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).

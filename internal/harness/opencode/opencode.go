@@ -57,6 +57,8 @@ type turn struct {
 	// usage is this turn's tokens: the sum of its steps' (each step is one model response;
 	// OpenCode reports each step's own tokens, never a running total), its subagents' included.
 	usage rec.Usage
+	// searchMillis is its searches' cost at Exa's prices, in thousandths of a dollar (searchMillis).
+	searchMillis int64
 	// priced reports whether the price table had Model, so CostUSD is a cost and not just 0.
 	priced bool
 	// note says what the turn's record lacks and why: a subagent's session that couldn't be read.
@@ -189,7 +191,9 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.Model = s.name
 	}
 	if pr, ok := common.LookupPrice(s.prices, tr.Model); ok {
-		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output}), true
+		// Its searches run at Exa or Parallel, not the model's provider: charged at Exa's price.
+		tokens := pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output})
+		tr.CostUSD, tr.priced = tokens+float64(tr.searchMillis)/1e3, true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"opencode", "--version"}, common.LastFieldNoV) // "1.19.6"

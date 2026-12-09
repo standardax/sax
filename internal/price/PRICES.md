@@ -54,5 +54,17 @@ ones too). Google bills each query a grounded request runs, and agy doesn't say 
 runs several costs more than sax records. Gemini's free monthly quota (5,000 search requests across Gemini 3 and
 newer) is counted as none: every search is charged, so a cap never assumes a quota another run may have used. Claude
 Code's reported dollars already include Anthropic's fee (a turn's `costUSD` is its tokens plus $0.01 a search), so
-sax adds nothing to them; the Claude rows' fee prices Claude Code's typical run in estimates. OpenCode's searches run at
-OpenCode's own provider or Exa, not the model's provider, and Cursor's on the account's plan: neither is charged.
+sax adds nothing to them; the Claude rows' fee prices Claude Code's typical run in estimates.
+
+Two harnesses search outside the model's provider, and sax charges their searches at an estimate that never
+undercounts. OpenCode's `websearch` (on only with OpenCode's own provider or `OPENCODE_ENABLE_EXA` /
+`OPENCODE_ENABLE_PARALLEL`) runs at Exa's or Parallel's hosted search, free without the user's key and billed at the
+provider's API price with one. Each call is charged at Exa's published price for its own arguments, failed ones too,
+whichever provider ran it: Exa's Search API (exa.ai/pricing, checked 2026-12-09), per 1,000 requests with up to 10
+results, $7 for `auto` (the default) and `fast`, $12 for `deep`, $15 (`deep-reasoning`, Exa's highest) for any other
+type and for the older `codesearch`, whose price isn't published for OpenCode's call, and $1 per 1,000 for each result
+above 10 (counted up to 100). Parallel's Search API (docs.parallel.ai/resources/pricing, checked 2026-12-09) is $1 or
+$5 per 1,000 with 10 results and the same $1 for each extra, below Exa's for any call OpenCode makes. The table's
+`web_search` doesn't apply to OpenCode. Cursor runs its web and X searches on the account's plan, at no published
+fee: each is charged at the model's `web_search`, else at the highest in this table ($14 per 1,000, Google's;
+`price.HighestWebSearch`), as an estimate. A typical pick run on a harness that searches is estimated the same way.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -89,13 +90,15 @@ type task struct {
 }
 
 type parser struct {
-	nextCmd   *int
-	servers   []string
-	ev        Events
-	usage     rec.Usage
-	sessionID string
-	reply     string
-	finished  bool // a step finished with a reason other than tool calls
+	nextCmd *int
+	servers []string
+	ev      Events
+	usage   rec.Usage
+	// searchMillis is the turn's searches at Exa's prices (searchMillis), in thousandths of a dollar.
+	searchMillis int64
+	sessionID    string
+	reply        string
+	finished     bool // a step finished with a reason other than tool calls
 	// finishedTokens says the step that finished the turn reported its tokens.
 	finishedTokens bool
 	errs           []string
@@ -275,6 +278,7 @@ func (p *parser) tool(at time.Duration, pt part) {
 		s.Results = common.URLsIn(output)
 		s.Domains = rec.URLDomains(s.Results) // hosts: no port, no user
 		p.ev.Searches = append(p.ev.Searches, s)
+		p.searchMillis += searchMillis(pt.Tool, str("type"), in["numResults"])
 	case "skill":
 		p.ev.Skills = append(p.ev.Skills, rec.Skill{Event: ev, Name: str("name")})
 	case "invalid":
@@ -409,7 +413,7 @@ func (p *parser) finish() (turn, error) {
 	common.SortByAt(p.ev.ToolCalls, func(t rec.ToolCall) time.Duration { return t.At })
 	common.SortByAt(p.ev.Rejected, func(r rec.RejectedCall) time.Duration { return r.At })
 	common.SortByAt(p.ev.Narrations, func(n rec.Narration) time.Duration { return n.At })
-	res := turn{TurnResult: harness.TurnResult{Reply: p.reply, Events: p.ev}, sessionID: p.sessionID, usage: p.usage}
+	res := turn{TurnResult: harness.TurnResult{Reply: p.reply, Events: p.ev}, sessionID: p.sessionID, usage: p.usage, searchMillis: p.searchMillis}
 	switch {
 	case len(p.errs) > 0:
 		return res, &common.TurnError{Harness: "opencode", Detail: strings.Join(p.errs, "; ")}
@@ -458,4 +462,28 @@ func parse(transcript []byte, servers ...string) (turn, error) {
 		p.line(0, l)
 	}
 	return p.finish()
+}
+
+// searchMillis is what one search costs at Exa's published Search API price (exa.ai/pricing, read
+// 2026-12-09), in thousandths of a dollar, failed or not: OpenCode's websearch runs at Exa or at
+// Parallel, whose price for the same request is lower, and bills the user only with their key
+// (keyless, it's free), so this never undercounts. Per 1,000 requests: $7 for an auto (the default)
+// or fast search, $12 for a deep one, and $15, Exa's highest, for any other type and for codesearch
+// (Exa's code search, whose price for OpenCode's call isn't published); each result above 10 adds
+// $1 per 1,000, numResults rounded up and counted up to Exa's most, 100.
+func searchMillis(tool, typ string, numResults json.RawMessage) int64 {
+	fee := int64(15)
+	if tool == "websearch" {
+		switch typ {
+		case "", "auto", "fast":
+			fee = 7
+		case "deep":
+			fee = 12
+		}
+	}
+	var n float64
+	if json.Unmarshal(numResults, &n) == nil && n > 10 {
+		fee += int64(min(math.Ceil(n), 100)) - 10
+	}
+	return fee
 }

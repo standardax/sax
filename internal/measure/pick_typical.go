@@ -44,6 +44,16 @@ func (t pickProfile) cost(p price.Price) float64 {
 	return p.Cost(price.Tokens{Input: t.cached + t.fresh, Cached: t.cached, Output: t.output, Searches: t.searches})
 }
 
+// PickPrice is the price a typical pick run on harness h is estimated at: p, with a search fee
+// where it has none (price.SearchFeeOrHighest) when h searches the web, so an estimate never counts
+// a search as free. A harness with no web search of its own keeps p.
+func PickPrice(h string, p price.Price) price.Price {
+	if harnessapi.WebSearch(h, false) == "off" {
+		return p
+	}
+	return p.SearchFeeOrHighest()
+}
+
 // ModelPrice is model's price in prices: under its own name, else its model ID (a
 // provider/model's, OpenCode's and Pi's), else its name without a chat provider prefix
 // ("openai:gpt-…").

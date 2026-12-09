@@ -50,8 +50,10 @@ US dollars per million tokens:
 ```
 
 `input` is the price of uncached input tokens, `cached_input` of input read from the model's cache, and `output` of
-output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's and
-agy's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays none. An entry
+output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's,
+agy's and Cursor's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays none on
+Codex and agy, and the highest provider's ($14 per 1,000) on Cursor. OpenCode's searches are charged at Exa's
+price, whatever the entry says. An entry
 replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
 you change a built-in model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
 (`Limits.USD`, a budget) whose model the table lacks is refused rather than counted as $0 (`Limits.VendorUSD` counts
@@ -83,7 +85,8 @@ What each records, and what neither has:
 - **Cost:** tokens per model response, priced from the table. A first turn's cache writes are priced at the input
   price (the table has no cache-write price; Anthropic charges 1.25 times input), and OpenCode's title for a new
   session (one short request on the provider's small model, `claude-haiku-5-5` for Anthropic) isn't in its output,
-  so neither is counted: both undercount slightly.
+  so neither is counted: both undercount slightly. OpenCode's web searches, when its search is on, are charged at
+  Exa's published price for each call ([web search fees](../check/spend.md#web-search-fees)).
 
 ### Open models
 
@@ -163,8 +166,9 @@ it for a session token (the token Cursor sends back is redacted from the record'
   run's notes show). A run with a spend cap and no `-model` is refused before it starts; with a model the table
   lacks, too. A turn Cursor reports no tokens for leaves the run's spend unknown, which stops a capped run (`Stopped`
   "usd limit"). The pinned version's stream counts input tokens apart from cache reads and writes, as Anthropic's
-  API does, and sax reads them that way; cache writes are priced as input. Cursor bills on the account's plan, so
-  treat a Cursor run's cost as an estimate at the prices you give.
+  API does, and sax reads them that way; cache writes are priced as input. Its web and X searches are charged at the
+  entry's `web_search`, else $14 per 1,000. Cursor bills on the account's plan, so treat a Cursor run's cost as an
+  estimate at the prices you give.
 - **Web search:** Cursor has its own web search and page fetch, recorded as `searches` and `fetches`, and no switch a
   run can turn off, so a pick study's plain mode keeps them (`WebSearch` is "on", as for agy).
 - **Skills:** Cursor loads `World.Skills` (and `fix -skill`) from `~/.claude/skills` as well as its own folders; it

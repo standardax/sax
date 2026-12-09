@@ -213,7 +213,11 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.Model = tr.displayName
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" && tr.hasUsage {
-		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output}), true
+		// Cursor bills its searches (web and X, failed ones too) on the account's plan, at no published
+		// fee: estimated at the model's own search fee, else the highest model provider's.
+		t := price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output,
+			Searches: int64(len(tr.Events.Searches))}
+		tr.CostUSD, tr.priced = pr.SearchFeeOrHighest().Cost(t), true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"cursor-agent", "--version"}, common.LastFieldNoV) // "2026.12.04-3564be9"
