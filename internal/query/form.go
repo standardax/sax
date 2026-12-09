@@ -112,12 +112,26 @@ func NonUTF8Charset(contentTypes []string) bool {
 	return false
 }
 
-// MultipartCharset reports whether a multipart body names a charset other than UTF-8 for its
-// fields: a field part's Content-Type (busboy decodes a field by it), or a _charset_ field (RFC 7578
-// 4.6, the default for parts without one). It reads only what Parse reads; a body that doesn't parse
-// is left to Unstructured.
-func MultipartCharset(body []byte, contentType string) bool {
-	mt, params, err := mime.ParseMediaType(contentType)
+// CharsetDiffers reports whether a server may read body otherwise than as UTF-8 by its
+// Content-Type: one naming a charset other than UTF-8 (NonUTF8Charset), unless it's an
+// ASCII-compatible single-byte one and the body is ASCII (Apache HttpClient sends ISO-8859-1), or
+// a multipart body naming one for a field: a field part's Content-Type (busboy decodes a field by
+// it) or a _charset_ field (RFC 7578 4.6, the default for parts without one). A multipart body that
+// doesn't parse is left to Unstructured.
+func CharsetDiffers(contentTypes []string, body []byte) bool {
+	for _, ct := range contentTypes {
+		if !NonUTF8Charset([]string{ct}) {
+			continue
+		}
+		_, params, err := mime.ParseMediaType(ct)
+		if err != nil || !asciiCompatible[strings.ToLower(strings.TrimSpace(params["charset"]))] || !ascii(string(body)) {
+			return true
+		}
+	}
+	if len(contentTypes) == 0 {
+		return false
+	}
+	mt, params, err := mime.ParseMediaType(contentTypes[0])
 	if err != nil || !strings.HasPrefix(mt, "multipart/") || params["boundary"] == "" {
 		return false
 	}
@@ -130,12 +144,15 @@ func MultipartCharset(body []byte, contentType string) bool {
 		if p.FileName() != "" {
 			continue
 		}
-		if NonUTF8Charset(p.Header.Values("Content-Type")) {
+		data, err := io.ReadAll(p)
+		if err != nil {
+			return false
+		}
+		if CharsetDiffers(p.Header.Values("Content-Type"), data) {
 			return true
 		}
 		if p.FormName() == "_charset_" {
-			v, _ := io.ReadAll(io.LimitReader(p, 64))
-			if cs := strings.ToLower(strings.TrimSpace(string(v))); !utf8Names[cs] {
+			if cs := strings.ToLower(strings.TrimSpace(string(data))); !utf8Names[cs] && !(asciiCompatible[cs] && ascii(string(body))) {
 				return true
 			}
 		}

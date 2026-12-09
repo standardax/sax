@@ -73,7 +73,8 @@ index, a line a section.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
 7. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
-   guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), compatibility
+   guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), a body's charset for charges and
+   grant detection, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
    miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
@@ -1104,8 +1105,9 @@ not that it's measured.
 - A guard with body or GraphQL conditions, once its method, patterns, parameter and header conditions match, refuses a
   non-empty body a server may decode by a charset other than UTF-8, whatever its type: a `Content-Type` naming one
   (`charset=utf-7`, which Node's body-parser decodes, so `{"action":"de+AGw-ete"}` reads `delete` there; any case or
-  quoting; `charset=iso-8859-1` too, even on an ASCII body) or spelling one Go reads as none (`charset*=utf-7''`), and
-  a multipart body whose field part's `Content-Type` names one or whose `_charset_` field does. Under UTF-8 or no
+  quoting; the parameter given twice) or spelling one Go reads as none (`charset*=utf-7''`), and a multipart body
+  whose field part's `Content-Type` names one or whose `_charset_` field does. An ASCII-compatible single-byte charset
+  (`iso-8859-1`, which Apache HttpClient sends) passes on a body that's ASCII. Under UTF-8 or no
   charset the body is read as before; a guard on a method or path alone, and a host without a body guard, pass any
   charset. On a host whose guards or charges read a method override or a pattern's query key in the body, such a body
   is refused as "ambiguous body" whatever the guard (`{"_method":"DEL+AEU-TE"}` under `charset=utf-7`). The live

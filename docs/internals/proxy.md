@@ -475,11 +475,12 @@ form body (by its Content-Type, or sniffed as one: `query.FormText`, in `query.P
 `;`, a bad `%` escape, bytes that aren't UTF-8 once decoded, or a charset other than UTF-8 (`utf-8`, `utf8`,
 `utf_8`), or than an ASCII-compatible single-byte one (`us-ascii`, `iso-8859-1`, `latin1`, `windows-1252` and their
 aliases) on a body that's ASCII once decoded. A guard reading the body (`body` or `graphql`; `blockedBy`'s `otherCharset`) is
-stricter, whatever the body's type: any charset other than UTF-8 in its Content-Type (an ASCII-compatible one too, or
-`charset*=` that Go reads as none), or in a multipart field part's Content-Type or `_charset_` field
-(`query.MultipartCharset`), blocks a non-empty body, as MCP-method and tool guards do. On a host with keys read beside the
+the same whatever the body's type (`query.CharsetDiffers`): a charset other than UTF-8 in its Content-Type (or
+`charset*=` that Go reads as none), or in a multipart field part's Content-Type or `_charset_` field, blocks a
+non-empty body, unless it's an ASCII-compatible one on ASCII bytes. MCP-method and tool guards are stricter and refuse
+any charset other than UTF-8. On a host with keys read beside the
 query (`overlayKeys`: a method override, a pattern's query key), `ambiguousBody` refuses such a body as "ambiguous
-body" too. Its field names (a form's keys decoded, or a multipart body's part
+body" too. A form's field names (its keys decoded, or a multipart body's part
 names: `query.FormKeys`) are refused (`query.KeyProblem`) when a family could read them as other fields than
 `query.ParseForm` does: a `[` or `]` that isn't a bracket pair, an index with a leading zero, `[]` before another
 segment, `[]` beside explicit indices under one parent, more than 5 bracket segments; two keys naming the same field,

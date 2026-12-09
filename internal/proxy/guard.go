@@ -223,11 +223,10 @@ func blockedBy(guards []Guard, r guardReq) string {
 	return ""
 }
 
-// otherCharset reports whether a request's body may be decoded by a charset other than UTF-8: its
-// Content-Type names one (or spells one Go reads as none), or a multipart body names one for a field.
+// otherCharset reports whether a server may decode a request's non-empty body by a charset other
+// than UTF-8 (query.CharsetDiffers).
 func otherCharset(r guardReq) bool {
-	ct := r.header.Values("Content-Type")
-	return len(r.body) > 0 && (query.NonUTF8Charset(ct) || len(ct) > 0 && query.MultipartCharset(r.body, ct[0]))
+	return len(r.body) > 0 && query.CharsetDiffers(r.header.Values("Content-Type"), r.body)
 }
 
 // paramsHold reports whether every condition holds on its path parameter (the absent value when
