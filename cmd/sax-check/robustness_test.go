@@ -222,6 +222,30 @@ func TestProbeDeadlineWarns(t *testing.T) {
 	}
 }
 
+// A hard check the probe's deadline left Not tested makes sax-check exit 1, its warning first,
+// the report still written; one vendor.json doesn't configure doesn't count.
+func TestProbeDeadlineHardUntestedFails(t *testing.T) {
+	c := crawlkit(t)
+	ex := []probe.Exchange{{N: 1, URL: "https://x.example/", Status: 200}, {N: 2, URL: "https://x.example/a", Error: probe.DeadlinePassed}}
+	cut := func(id string, hard bool) probe.Result {
+		return probe.Result{ID: id, Stage: "Connect", Status: probe.NotChecked, Hard: hard, Summary: probe.DeadlinePassed, Evidence: []int{2}}
+	}
+	b := newBuilder(c, "static")
+	b.rep.Warnings = []string{"earlier"}
+	b.addProbe(&probe.Report{Exchanges: ex, Results: []probe.Result{cut("no_js_text", false), cut("tls", true)}}, "probe.json")
+	if !b.failed || b.exitCode() != 1 || !strings.Contains(b.rep.Warnings[0], "1 of them hard") || !strings.Contains(b.rep.Warnings[0], "-probe-timeout") {
+		t.Errorf("a hard check cut: failed %v, warnings %q", b.failed, b.rep.Warnings)
+	}
+	b = newBuilder(c, "static")
+	b.addProbe(&probe.Report{Exchanges: ex, Results: []probe.Result{cut(checkcatalog.MCPHandshake, true)}}, "probe.json")
+	if b.probeInput(checkcatalog.MCPHandshake) == "" {
+		t.Fatal("the fixture configures mcp: pick a check it doesn't")
+	}
+	if b.failed {
+		t.Errorf("a cut hard check vendor.json doesn't configure failed the run: %q", b.rep.Warnings)
+	}
+}
+
 // staticProbe stops at -probe-timeout: a site whose every page hangs still gives a report soon
 // after the deadline, its pending checks Not tested.
 func TestStaticProbeDeadline(t *testing.T) {
