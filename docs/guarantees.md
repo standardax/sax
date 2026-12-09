@@ -109,7 +109,7 @@ index, a line a section.
   to the real value nor containing it and, past a shared prefix, different from it in at least half its letters and digits. From a
   real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
   than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
-  whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
+  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
   `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
   `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
   `TestForNeverContainsTheRealValue`).
@@ -1411,11 +1411,11 @@ envelope ([sax-check](check/README.md)):
 - Codex's search actions and agy's `search_web` steps are charged at the price table's `web_search`, one each
   (Gemini's free quota counted as none); a Codex model with no fee (0 included) is charged OpenAI's highest published
   fee ($25 per 1,000, `price.OpenAIWebSearch`), and an agy model with none Google's highest published Gemini API
-  grounding fee ($35 per 1,000, `price.GoogleWebSearch`), in their runs and their typical run's estimate; Claude Code's reported dollars, which include Anthropic's fee, are left as
+  grounding fee ($35 per 1,000, `price.GoogleWebSearch`), in their runs and their typical run's expected cost; Claude Code's reported dollars, which include Anthropic's fee, are left as
   they are; a `-prices` entry that omits the fee keeps the built-in one; a typical research run, or search run in a
   study with a starter repository, counts 3 searches, a search run without one 2 (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
   `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
-  an estimate at the model's `web_search`, else at the highest fee any model provider publishes ($35 per 1,000, `price.HighestWebSearch`),
+  an estimate at the model's `web_search`, else at the higher of OpenAI's and Google's published fees ($35 per 1,000, `price.HighestWebSearch`),
   and OpenCode's at its search provider's published price for each call ($7, $12 for a deep search, $15 for any other type or a
   codesearch, plus $1 per 1,000 for each result above 10), failed ones too; a typical pick run on another harness that
   searches is estimated at $35 when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,

@@ -16,7 +16,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 | `docs` | yes | the docs roots |
 | `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
 | `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
-| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
+| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A header an entry names beside the key's (an account ID, not the key) counts when a request that carried the key sent it with any value; set `credential.placement` to the key's header so a request that swapped the two still fails. When `credential.example` starts with the scheme word (`"JWT eyJ…"`), the key's variable holds it too: list `header:authorization`, which a request sending the variable whole records; a scheme form such as `jwt` means the variable holds the bare token. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
 | `mcp` | | your hosted MCP server's URL. Keyed runs list its tools with the key when its host is one of the key's API hosts and the key goes in a header ([keyed tool lists](checks.md#keyed-tool-lists)) |
 | `standards` | | the outside standards whose published documents the probe also reads: `["agentready", "ietf"]`, `[]` for none; absent, all of them. `-standards` overrides it ([standards](standards.md#selecting-standards)) |
@@ -30,8 +30,8 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 - `name`: the credential's name in the suite (default `key`): letters, digits, `.`, `_` and `-`; never `format`,
   `slot`, `unrecognized` or `obtained`, the kinds of sax's own markers.
 - `env`: the variable the agent reads the key from.
-- `example`: a made-up key of the real shape. The placeholder keeps its type prefix and length, so an SDK that
-  checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,
+- `example`: a made-up key of the real shape. The placeholder keeps its type prefix (and a leading scheme word and
+  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
 - `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
 - `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`.
@@ -135,7 +135,8 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
   reading the docs fails env-precheck.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
-  `limits.timeout_minutes` (default 12) cap each run's turns and time.
+  `limits.timeout_minutes` (default 12) cap each run's turns and time. When the agent's first reply ends by asking,
+  sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
 
 ### Expected API statuses
 

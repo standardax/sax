@@ -23,8 +23,8 @@ const OpenAIWebSearch = 25.0
 // agy always searches with Google's grounding.
 const GoogleWebSearch = 35.0
 
-// HighestWebSearch is the highest web search fee any model provider sax charges publishes (the
-// built-in table's, OpenAIWebSearch and GoogleWebSearch): what a search is charged at when it runs
+// HighestWebSearch is the higher of OpenAI's and Google's published web search fees, above every
+// fee in the built-in table (TestHighestWebSearch): what a search is charged at when it runs
 // outside the model's provider and its price has none (Cursor's), so spend is never undercounted.
 const HighestWebSearch = max(OpenAIWebSearch, GoogleWebSearch)
 

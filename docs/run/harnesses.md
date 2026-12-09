@@ -53,7 +53,7 @@ US dollars per million tokens:
 output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's,
 agy's and Cursor's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays OpenAI's
 highest published fee ($25 per 1,000) on Codex, which always searches with OpenAI's tool, Google's highest ($35 per
-1,000) on agy, which always searches with Google's, and the highest any model provider publishes ($35 per 1,000) on
+1,000) on agy, which always searches with Google's, and the higher of OpenAI's and Google's ($35 per 1,000) on
 Cursor; a `web_search` of 0 counts as none. OpenCode's searches are charged at its search
 provider's price, whatever the entry says. An entry
 replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
