@@ -217,7 +217,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		// fee: estimated at the model's own search fee, else the highest model provider's.
 		t := price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output,
 			Searches: int64(len(tr.Events.Searches))}
-		tr.CostUSD, tr.priced = pr.SearchFeeOrHighest().Cost(t), true
+		tr.CostUSD, tr.priced = pr.SearchFeeOr(price.HighestWebSearch).Cost(t), true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"cursor-agent", "--version"}, common.LastFieldNoV) // "2026.12.04-3564be9"

@@ -10,7 +10,7 @@ type Price struct {
 	CachedInput float64 // input read from the cache (Load: Input when the table gives none)
 	CacheWrite  float64 // input written to the cache, a 5-minute write; 0 prices it as Input (and Load fills Input in when the table gives none)
 	Output      float64 // reasoning (thinking) included
-	WebSearch   float64 // a web search the provider bills apart from tokens (its search tool's fee), per 1,000; 0 for none (SearchFeeOrHighest)
+	WebSearch   float64 // a web search the provider bills apart from tokens (its search tool's fee), per 1,000; 0 for none (SearchFeeOr)
 }
 
 // HighestWebSearch is the highest web search fee in the built-in table, Google's $14 per 1,000: what
@@ -18,10 +18,15 @@ type Price struct {
 // (Cursor's), so spend is never undercounted.
 const HighestWebSearch = 14.0
 
-// SearchFeeOrHighest is p with WebSearch at HighestWebSearch when it has none.
-func (p Price) SearchFeeOrHighest() Price {
+// OpenAIWebSearch is OpenAI's highest published web search fee, $25 per 1,000 calls: what Codex's
+// searches are charged at when the model's price has none, since Codex always searches with
+// OpenAI's own web search tool.
+const OpenAIWebSearch = 25.0
+
+// SearchFeeOr is p with WebSearch at fee when it has none.
+func (p Price) SearchFeeOr(fee float64) Price {
 	if p.WebSearch == 0 {
-		p.WebSearch = HighestWebSearch
+		p.WebSearch = fee
 	}
 	return p
 }

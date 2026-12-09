@@ -54,8 +54,8 @@ func Table(path string) (map[string]Price, error) {
 // "cache_write", "output"}, each in US dollars per million tokens, and "web_search", in US dollars
 // per 1,000 searches. A model without cached_input pays input for cached tokens too, one without
 // cache_write pays input for cache writes (as does a cache_write of 0), and one without web_search
-// pays nothing per search on Codex and agy (Cursor's searches, and estimates, are charged
-// HighestWebSearch instead).
+// pays nothing per search on agy (Codex's searches are charged OpenAIWebSearch instead, and
+// Cursor's, and other harnesses' estimates, HighestWebSearch).
 func Load(path string) (map[string]Price, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

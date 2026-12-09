@@ -52,7 +52,8 @@ US dollars per million tokens:
 `input` is the price of uncached input tokens, `cached_input` of input read from the model's cache, and `output` of
 output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's,
 agy's and Cursor's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays none on
-Codex and agy, and the highest provider's ($14 per 1,000) on Cursor, where a `web_search` of 0 counts as none. OpenCode's searches are charged at its search
+agy, OpenAI's highest published fee ($25 per 1,000) on Codex, which always searches with OpenAI's tool, and the highest
+in sax's built-in table ($14 per 1,000) on Cursor; on Codex and Cursor a `web_search` of 0 counts as none. OpenCode's searches are charged at its search
 provider's price, whatever the entry says. An entry
 replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
 you change a built-in model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
