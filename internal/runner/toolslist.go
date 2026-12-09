@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -95,6 +96,18 @@ func (r *run) listTools(sb sandbox.Instance) {
 		r.notes = append(r.notes, "sax's own tools/list of the MCP server, through the proxy before the first turn, didn't finish: "+why)
 	} else {
 		r.notes = append(r.notes, fmt.Sprintf("sax listed the MCP server's tools itself, through the proxy before the first turn (%d page(s)): its requests are in the turn %q", len(l.Pages), prepareTurn))
+	}
+	// Redacted as the proxy redacts a recorded answer, at the server's host, slots included (the
+	// record's save pass then adds values only, as for the recorded requests).
+	host := ""
+	if u, err := url.Parse(s.URL); err == nil {
+		host = u.Hostname()
+	}
+	for i, p := range l.Pages {
+		l.Pages[i] = r.redactor().JSONAt(p, host)
+	}
+	if l.Relisted != nil {
+		l.Relisted = r.redactor().JSONAt(l.Relisted, host)
 	}
 	r.rec.ToolsList = &l.ToolsList
 }
@@ -259,6 +272,10 @@ func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 			if !ok {
 				return nil, fmt.Errorf("%s: %w", method, c.ended(<-c.readErr))
 			}
+			c.bytes += len(line) // every line the bridge printed, the server's own messages too
+			if c.bytes > mcptool.ListMaxBytes {
+				return nil, fmt.Errorf("%s: the answers passed %d MiB", method, mcptool.ListMaxBytes>>20)
+			}
 			var m struct {
 				ID     json.RawMessage `json:"id"`
 				Method string          `json:"method"`
@@ -273,10 +290,6 @@ func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 			var got int64
 			if json.Unmarshal(m.ID, &got) != nil || got != id {
 				continue
-			}
-			c.bytes += len(line)
-			if c.bytes > mcptool.ListMaxBytes {
-				return nil, fmt.Errorf("%s: the answers passed %d MiB", method, mcptool.ListMaxBytes>>20)
 			}
 			if m.Error != nil {
 				// The code only: the bridge's message for an HTTP failure carries the server's body.
@@ -362,23 +375,29 @@ func cleanNote(s string) string {
 // among the lines recorded so far stands in for it, and a note says a later one may be in the
 // first turn.
 func (r *run) markPrepared(sb sandbox.Instance) {
-	if at, ok := r.sandboxNow(sb); ok {
+	var latest time.Time
+	if r.sb != nil {
+		ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
+		if lines, err := r.proxyLines(ctx); err == nil {
+			for _, l := range lines {
+				if l.T.After(latest) {
+					latest = l.T
+				}
+			}
+		}
+		cancel()
+	}
+	// A reading is taken only when it's plausible: not before a line already recorded, nor past
+	// the host's clock (the measured skew allowed, and a few seconds), so a planted date can't
+	// make the agent's requests prepare's.
+	skew := time.Duration(0)
+	if r.skewRead {
+		skew = r.skewStart
+	}
+	if at, ok := r.sandboxNow(sb); ok && !at.Before(latest) && !at.After(time.Now().Add(skew+5*time.Second)) {
 		r.prepareMark = at
 		return
 	}
 	r.notes = append(r.notes, "sax's own tools/list: the sandbox's clock couldn't be read, so a request of its the proxy recorded late may be in the first turn")
-	if r.sb == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
-	defer cancel()
-	lines, err := r.proxyLines(ctx)
-	if err != nil {
-		return
-	}
-	for _, l := range lines {
-		if l.T.After(r.prepareMark) {
-			r.prepareMark = l.T
-		}
-	}
+	r.prepareMark = latest
 }

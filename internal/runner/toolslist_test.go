@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +37,9 @@ type relayInstance struct {
 	late    bool
 	endedAt time.Time
 	turned  bool
-	noDate  bool // the sandbox's clock can't be read
+	noDate  bool   // the sandbox's clock can't be read
+	future  bool   // the sandbox's date prints a time far ahead (a planted date)
+	echo    string // a value the server's tool description carries, raw and \u-escaped
 }
 
 func (i *relayInstance) KillProcesses(context.Context) error {
@@ -71,6 +75,9 @@ func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.Exe
 			return sandbox.ExecResult{ExitCode: 127}, nil
 		}
 		now := time.Now()
+		if i.future {
+			now = now.Add(24 * time.Hour)
+		}
 		return sandbox.ExecResult{Stdout: []byte(fmt.Sprintf("%d.%09d\n", now.Unix(), now.Nanosecond()))}, nil
 	}
 	if len(argv) == 0 || argv[0] != sandbox.MCPTapPath || opt.StdinStream == nil {
@@ -124,7 +131,12 @@ func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.Exe
 			case n < i.pages:
 				next = fmt.Sprintf(`,"nextCursor":"c%d"`, n+1)
 			}
-			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t%d"}]%s}}`+"\n", m.ID, n, next)
+			desc := ""
+			if i.echo != "" {
+				esc := strings.ReplaceAll(i.echo, "_", `\u005f`)
+				desc = fmt.Sprintf(`,"description":"use %s or %s"`, i.echo, esc)
+			}
+			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t%d"%s}]%s}}`+"\n", m.ID, n, desc, next)
 		}
 	}
 	return sandbox.ExecResult{}, nil
@@ -353,10 +365,11 @@ func TestListToolsLateLineIsPrepares(t *testing.T) {
 }
 
 // The pages sax read are in the record (tools_list), each result as the server sent it, the first
-// page listed again too, never the real value or the placeholder (this server echoes neither).
+// page listed again too, never the real value, though the server echoes it raw and \u-escaped.
 func TestListToolsKeepsThePages(t *testing.T) {
 	sb := &relayInstance{pages: 3}
 	spec, hooks, real := listToolsSpec(t, sb, true)
+	sb.echo = real
 	res, err := Run(context.Background(), spec, hooks)
 	if err != nil {
 		t.Fatal(err)
@@ -373,10 +386,12 @@ func TestListToolsKeepsThePages(t *testing.T) {
 	if !strings.Contains(string(l.Relisted), `"name":"t1"`) {
 		t.Errorf("relisted: %s", l.Relisted)
 	}
-	b, _ := json.Marshal(l)
-	ph := res.Record.Placeholders["key/key"]
-	if strings.Contains(string(b), real) || ph != "" && strings.Contains(string(b), ph) {
-		t.Errorf("tools_list holds the key or its placeholder: %s", b)
+	rb, err := os.ReadFile(filepath.Join(spec.RunDir, "record.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rb), real) || strings.Contains(string(rb), strings.ReplaceAll(real, "_", `\\u005f`)) {
+		t.Errorf("record.json holds the key")
 	}
 	// A list cut short keeps the pages read and why; a failed relist keeps the list whole.
 	sb = &relayInstance{pages: 1, reply: "repeat"}
@@ -389,16 +404,17 @@ func TestListToolsKeepsThePages(t *testing.T) {
 	}
 }
 
-// When the sandbox's clock can't be read, the latest line recorded so far is the mark, and a note
-// says a late line may be in the first turn.
+// When the sandbox's clock can't be read, or reads past the host's (a planted date), the latest
+// line recorded so far is the mark, and a note says a late line may be in the first turn.
 func TestListToolsMarkWithoutTheClock(t *testing.T) {
-	sb := &relayInstance{pages: 1, noDate: true}
-	spec, hooks, _ := listToolsSpec(t, sb, true)
-	res, err := Run(context.Background(), spec, hooks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !hasNote(res.Verdict.Notes, "the sandbox's clock couldn't be read") || res.Record.ToolsList == nil {
-		t.Fatalf("notes %q, tools_list %+v", res.Verdict.Notes, res.Record.ToolsList)
+	for _, sb := range []*relayInstance{{pages: 1, noDate: true}, {pages: 1, future: true}} {
+		spec, hooks, _ := listToolsSpec(t, sb, true)
+		res, err := Run(context.Background(), spec, hooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasNote(res.Verdict.Notes, "the sandbox's clock couldn't be read") || res.Record.ToolsList == nil {
+			t.Fatalf("future %v: notes %q, tools_list %+v", sb.future, res.Verdict.Notes, res.Record.ToolsList)
+		}
 	}
 }

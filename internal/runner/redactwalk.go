@@ -34,7 +34,7 @@ var (
 	timeType = reflect.TypeOf(time.Time{})
 	// requestType is a request the proxy recorded: its slots were redacted there, with the exchange's host, which a
 	// later pass can't know, so a later pass adds only values (redact.Redactor.NoSlots). toolsListType is sax's own
-	// tools/list: answers the proxy passed, and recorded, the same way, read as they reached the agent's container.
+	// tools/list, whose pages the runner redacted at the server's host, slots included, when it kept them (listTools).
 	requestType   = reflect.TypeOf(rec.Request{})
 	toolsListType = reflect.TypeOf(rec.ToolsList{})
 )

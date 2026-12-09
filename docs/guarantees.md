@@ -1269,7 +1269,9 @@ envelope ([sax-check](check/README.md)):
   the agent's: the mark is the sandbox's clock read once the bridge ended, and each request's arrival time on that
   clock decides, so one the proxy records late is still prepare's (a CONNECT's line too is stamped when it arrived)
   (`TestListToolsThroughTheProxy`, `TestListToolsLateLineIsPrepares`, `TestConnectLineStampedAtArrival`). The pages it
-  read are kept in the record, redacted as the recorded requests are (`TestListToolsKeepsThePages`). It runs only in
+  read are kept in the record, redacted as a recorded answer is, at the server's host with its slots, so a value the
+  server echoes is never in it (`TestListToolsKeepsThePages`); a planted `date` can't move the mark past the host's
+  clock or before a line already recorded (`TestListToolsMarkWithoutTheClock`). It runs only in
   keyed task runs, never in keyless, accountless, replay, reference or pick runs, nor when the key wasn't given
   (`TestListToolsOnlyWhenAsked`); it is bounded as the probe's list is, waits on no answer the server holds open, can't
   hang on a bridge that never reads its stdin, and its failures are notes that never carry what the server said
