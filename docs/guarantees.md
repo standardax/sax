@@ -1237,10 +1237,11 @@ envelope ([sax-check](check/README.md)):
   (`TestProbeRedirects`, `TestPostRedirectRules`). It carries an MCP POST to no other origin than the configured
   URL's `www.` pair: a domain and its `www.` form, either way round, both over HTTPS on port 443, each hop checked
   against the URL first asked, the bare domain holding a dot, not an IP address and not itself starting with `www.`
-  (`TestWWWPair`). It never sends its MCP session ID across a redirect: a hop to another origin drops it, and after a
-  `www.` hop the session's later messages go straight to the URL that answered, which issued it
+  (`TestWWWPair`). It never sends its MCP session ID to an origin other than the one that issued it: a hop to another origin
+  drops it, and after a `www.` hop the session's later messages go straight to the URL that answered
   (`TestMCPWWWRedirectFollowed`). A 301, 302 or 303 on the MCP POST is never followed and fails `mcp-handshake`
-  (clients turn the POST into a GET) (`TestMCPPostRedirectFails`); any other redirect it doesn't follow there is
+  (clients turn the POST into a GET), unless it leads to a sign-in page (Not settled) (`TestMCPPostRedirectFails`,
+  `TestMCPPostRedirectToSignInNotSettled`); any other redirect it doesn't follow there is
   reported with its `Location`, Not settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
 - It obeys robots.txt for every page it reads (its token `sax-check`, else `*`; longest match, unreserved `%XX`
   escapes decoded in rules and paths; one file per host whatever its case, trailing dot or default port; a 5xx, no
@@ -1270,7 +1271,7 @@ envelope ([sax-check](check/README.md)):
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
   in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
-  probe's deadline passed", and probe.json and the report are still written (`TestProbeDeadline`,
+  probe's deadline passed" (`tls` too, unless a host failed with none of its requests cut), and probe.json and the report are still written (`TestProbeDeadline`,
   `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`). A robots.txt request the envelope never sent (the cap,
   the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
   (`TestRobotsRefusedIsNotAnAnswer`).
@@ -1328,7 +1329,8 @@ envelope ([sax-check](check/README.md)):
   unreachable network, on every request), exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
   `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). A request refused unsent (robots.txt, the cap, the
   deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
-  host proves the network works: it's the vendor's failure, the `tls` finding, and exit 0
+  host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
+  Not settled). Only the error after the request line is read, never the URL in it
   (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
@@ -1339,4 +1341,6 @@ this sax prices those tokens as plain input too. A run that spends more than exp
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
 an `EOF`, an address the envelope refused) is neither the vendor's `tls` finding nor the no-network exit 1; when
-every request ends so, the report warns that no host answered, and exits 0.
+every request ends so, the report warns that no host answered, and exits 0. A failure on the operator's side
+that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as
+the vendor's `tls` failure.

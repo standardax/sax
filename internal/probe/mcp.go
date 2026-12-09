@@ -98,12 +98,13 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 	switch {
 	case !resp.OK():
 		return "no_response", msg
-	case (resp.Status == 301 || resp.Status == 302 || resp.Status == 303) && redirectTarget(resp) != "":
+	case (resp.Status == 301 || resp.Status == 302 || resp.Status == 303) && redirectTarget(resp) != "" &&
+		!toSignIn(cmp.Or(resp.FinalURL, resp.URL), redirectTarget(resp)):
 		// Never followed for a POST: fetch- and httpx-based clients turn it into a GET.
 		return "post_redirect", msg
 	case redirectStatus(resp.Status) && redirectTarget(resp) != "":
 		// A 307 or 308 the probe didn't follow (to another origin than the URL's www. pair, or
-		// past its hops): where the server is isn't settled, and the answer says nothing of MCP.
+		// past its hops), or any redirect to a sign-in page (an access gateway): where the server is isn't settled, and the answer says nothing of MCP.
 		return "redirect", msg
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):

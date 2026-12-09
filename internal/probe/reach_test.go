@@ -113,6 +113,10 @@ func TestNetFailure(t *testing.T) {
 		`Get "https://a.test/": net/http: TLS handshake timeout`:                                                                                  "",
 		`Get "https://a.test/": net/http: timeout awaiting response headers`:                                                                      "",
 		`Get "https://a.test/": a.test resolves to 10.0.0.1, not a public address`:                                                                "",
+		`Get "https://a.test/?q=lookup%20x": remote error: tls: internal error`:                                                                   "vendor",
+		`Get "https://a.test/x x lookup y": remote error: tls: internal error`:                                                                    "vendor",
+		`Post "https://a.test/tls: x": dial tcp: lookup a.test: no such host`:                                                                     "no_network",
+		`Get "https://a.test/": proxyconnect tcp: dial tcp 10.0.0.1:3128: connect: connection refused`:                                            "",
 		DeadlinePassed: "",
 		"":             "",
 	} {
@@ -173,7 +177,7 @@ func TestProbeDeadline(t *testing.T) {
 				t.Errorf("%s: %s with the deadline's summary", r.ID, r.Status)
 			}
 		}
-		if (r.Status == Fail || r.Status == Pass) && r.ID != "tls" {
+		if r.Status == Fail || r.Status == Pass {
 			t.Errorf("%s: %s after the deadline (%s)", r.ID, r.Status, r.Summary)
 		}
 	}

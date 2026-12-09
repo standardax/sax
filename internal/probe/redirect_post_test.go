@@ -227,3 +227,19 @@ func mustURL(t *testing.T, raw string) *url.URL {
 	}
 	return u
 }
+
+// A 302 on the MCP POST to a sign-in page (an access gateway) is sign-in, not a redirect bug: Not
+// settled, never the 301/302 failure.
+func TestMCPPostRedirectToSignInNotSettled(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://login.gateway.test/sso/login?return=%2Fmcp")
+		w.WriteHeader(302)
+	}))
+	defer srv.Close()
+	rep := Run(context.Background(), testClient(srv), Target{MCP: "http://mcp.vendor.test/mcp"})
+	for _, r := range rep.Results {
+		if r.ID == "mcp-handshake" && (r.Status != NotSettled || strings.Contains(r.Summary, "clients turn it into a GET")) {
+			t.Errorf("mcp-handshake: %s %s", r.Status, r.Summary)
+		}
+	}
+}

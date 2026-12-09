@@ -20,6 +20,13 @@ import (
 // Each line of a joined error (the dial tries each address) is read on its own; a vendor line
 // wins over a no-network one, since one address answering proves the network.
 func NetFailure(msg string) string {
+	// Go's url.Error starts `Get "<url>": `: the URL is the site's (a Location), so it's never
+	// read. %q quoting leaves no bare quote inside it.
+	if strings.HasPrefix(msg, `Get "`) || strings.HasPrefix(msg, `Head "`) || strings.HasPrefix(msg, `Post "`) {
+		if i := strings.Index(msg[strings.IndexByte(msg, '"')+1:], `": `); i >= 0 {
+			msg = msg[strings.IndexByte(msg, '"')+1+i+3:]
+		}
+	}
 	out := ""
 	for _, line := range strings.Split(msg, "\n") {
 		switch lineFailure(line) {
@@ -48,6 +55,8 @@ func lineFailure(l string) string {
 	// vendor's host's.
 	case has("lookup ", "no such host", "server misbehaving", " has no address"):
 		return "no_network"
+	case has("proxyconnect"):
+		return "" // a proxy's failure, not the vendor's (the probe dials directly)
 	case has("x509: ", "tls: ") && !has("TLS handshake timeout", "use of closed"):
 		return "vendor"
 	case has("connection refused", "connection reset"):
@@ -112,6 +121,9 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 	failed := map[string][]Exchange{}
 	cutHosts := map[string]bool{}
 	for _, e := range exchanges {
+		if e.Refused == DeadlinePassed {
+			cutHosts[terminalHost(e)] = true
+		}
 		if e.Refused != "" {
 			continue
 		}
@@ -134,10 +146,15 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 		}
 	}
 	var down, flaky []string
-	for h := range failed {
-		if answered[h] {
+	for h, fs := range failed {
+		switch {
+		case cutHosts[h]:
+			// The deadline cut or refused its other requests: they might have answered.
+		case answered[h]:
 			flaky = append(flaky, h)
-		} else {
+		case len(fs) == 1 && vendorFailureText(fs[0].Error) == "it resets the connection":
+			flaky = append(flaky, h) // one reset alone may be a passing fault
+		default:
 			down = append(down, h)
 		}
 	}
@@ -167,10 +184,10 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 			res.Details = append(res.Details, describeHost(h))
 		}
 		res.Evidence = evidence(down)
-	case len(cutHosts) > 0 && deadlinePassed(r.ctx):
+	case len(cutHosts) > 0:
 		res.Status, res.Summary = NotChecked, DeadlinePassed
 	case len(flaky) > 0:
-		res.Status, res.Summary = NotSettled, "answered some requests and failed others below HTTP: "+describeHost(flaky[0])
+		res.Status, res.Summary = NotSettled, "a vendor host answered some requests and failed others below HTTP, or reset one connection only: "+describeHost(flaky[0])
 		for _, h := range flaky[1:] {
 			res.Details = append(res.Details, describeHost(h))
 		}
