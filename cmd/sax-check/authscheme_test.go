@@ -255,4 +255,11 @@ func TestAuthCompanionHeaders(t *testing.T) {
 	if got != "header:x-api-key" {
 		t.Errorf("borrowed another request's header: %q", got)
 	}
+	// Nor the agent's own request to another endpoint at the same moment.
+	got = first(pair, map[string]string{"X-Api-Key": ph}, func(f *sax.Fake) {
+		f.Request("GET", "https://api.crawlkit.example/v2/components", 401, "").At(2*time.Second).Header("X-Api-Id", "5f0c8e1a2b3c").Header("X-Api-Key", ph)
+	})
+	if got != "header:x-api-key" {
+		t.Errorf("borrowed another endpoint's header: %q", got)
+	}
 }

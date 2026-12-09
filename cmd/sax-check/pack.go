@@ -309,14 +309,14 @@ func (p packer) addAuthCompanions(r *sax.Record, first []checks.FirstRequest) {
 	}
 }
 
-// firstRequestOf is the agent's request fr was read from: its method, host, turn and time.
+// firstRequestOf is the agent's request fr was read from: its endpoint, host, turn and time (a
+// request whose path holds the placeholder isn't found: its endpoint reads otherwise here).
 func firstRequestOf(qs []sax.Request, fr checks.FirstRequest) (sax.Request, bool) {
-	method, _, _ := strings.Cut(fr.Endpoint, " ")
 	for _, q := range qs {
 		if q.Source == sax.FromHarness || q.Source == sax.FromPrepare || q.Source == sax.FromGrade || q.URL == nil {
 			continue
 		}
-		if q.Method == method && q.At == fr.At && q.Turn == fr.Turn && checks.FirstRequestOf(q).Host == fr.Host {
+		if o := checks.FirstRequestOf(q); o.Endpoint == fr.Endpoint && q.At == fr.At && q.Turn == fr.Turn && o.Host == fr.Host {
 			return q, true
 		}
 	}
