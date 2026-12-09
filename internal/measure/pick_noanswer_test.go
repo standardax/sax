@@ -44,7 +44,7 @@ func TestClassifierNoAnswerDoesNotStopTheCell(t *testing.T) {
 		t.Errorf("cell: %d runs, stopped %q", c.Runs, c.Stopped)
 	}
 	var pr pickRun
-	bs, _ := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modePlain, "0", "classification.json"))
+	bs, _ := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modeSearch, "0", "classification.json"))
 	if err := json.Unmarshal(bs, &pr); err != nil {
 		t.Fatal(err)
 	}

@@ -59,8 +59,8 @@ Cases           Wordings         Reqs   Checks   Custom code
       [ ] POST
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
-Pick studies    Prompts   Modes                     Runs/cell   Cap
-  pick/shops    1         plain, research, memory   3-6         $5
+Pick studies    Prompts   Modes                      Runs/cell   Cap
+  pick/shops    1         search, research, memory   3-6         $5
 
   pick/shops - developers selling online
     Peers (3)         Other Shop | Market* | General LLM API (* no public API)

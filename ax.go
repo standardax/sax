@@ -484,9 +484,10 @@ type Charge struct {
 // peers are reported by name; libraries, benchmarks, publications and directories never count
 // as a pick or a named product.
 //
-// Each prompt runs MinRuns to MaxRuns times per agent, stopping early once picks agree. Plain
-// runs turn the agent's own web search off where it can. With SearchTwin, each prompt also runs
-// as written with the agent's own web search on, as coding agents ask. With ResearchTwin, each
+// Each prompt runs MinRuns to MaxRuns times per agent, stopping early once picks agree. Every
+// prompt runs as written with the agent's own web search on (search mode), as coding agents ask;
+// on an agent with no web search of its own it runs plain instead, and pick says so. With
+// PlainTwin, each prompt also runs with the agent's own web search off where it can. With ResearchTwin, each
 // prompt also runs with "research the options before answering" appended, to separate what
 // agents find from what they assume. With MemoryBaseline, each prompt also runs
 // with no tools, to see what models know already. Segment labels who the prompts speak for, and
@@ -508,7 +509,7 @@ type PickStudy struct {
 	// cross-checks it only when the classifier didn't name the entry its answer rests on.
 	Outdated []string
 
-	SearchTwin     bool
+	PlainTwin      bool
 	ResearchTwin   bool
 	MemoryBaseline bool
 

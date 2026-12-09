@@ -45,7 +45,7 @@ func TestReclassifySavedAnswers(t *testing.T) {
 	if len(out.Cells) != 1 || out.Cells[0].Outdated.K != 1 || out.Cells[0].Outdated.N != 1 {
 		t.Fatalf("cells %+v", out.Cells)
 	}
-	dir := filepath.Join(root, "indie", "p", "claude-code", modePlain, "0")
+	dir := filepath.Join(root, "indie", "p", "claude-code", modeSearch, "0")
 	var saved pickRun
 	raw, _ := os.ReadFile(filepath.Join(dir, "classification.json"))
 	if err := json.Unmarshal(raw, &saved); err != nil || saved.Currency != "outdated" || saved.JudgeUsage.Calls != 2 {
@@ -261,14 +261,14 @@ func TestReclassifySkipsSnapshots(t *testing.T) {
 	if _, err := RunPicks(context.Background(), io.Discard, cfg); err != nil {
 		t.Fatal(err)
 	}
-	run := filepath.Join(root, "s", "p", "claude-code", modePlain, "0")
-	if err := os.WriteFile(filepath.Join(run, "record.json"), []byte(`{"schema_version":3,"case":"pick/s/p/plain"}`), 0o600); err != nil {
+	run := filepath.Join(root, "s", "p", "claude-code", modeSearch, "0")
+	if err := os.WriteFile(filepath.Join(run, "record.json"), []byte(`{"schema_version":3,"case":"pick/s/p/search"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	valid, _ := os.ReadFile(filepath.Join(run, "classification.json"))
 	nested := map[string][]byte{
-		filepath.Join(run, "snap", "work", "old", "s", "p", "claude-code", modePlain, "0", "classification.json"): valid,
-		filepath.Join(run, "snap", "work", "bad", "classification.json"):                                          []byte("{not json"),
+		filepath.Join(run, "snap", "work", "old", "s", "p", "claude-code", modeSearch, "0", "classification.json"): valid,
+		filepath.Join(run, "snap", "work", "bad", "classification.json"):                                           []byte("{not json"),
 	}
 	for p, b := range nested {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

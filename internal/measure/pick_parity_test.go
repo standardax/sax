@@ -27,7 +27,7 @@ func searchOf(h string, off bool) string {
 // The search twin sends the prompt as written with the agent's own web search on: its own cell
 // and column, never pooled with plain (agy's plain* searched too) or research.
 func TestPickSearchMode(t *testing.T) {
-	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, SearchTwin: true, ResearchTwin: true,
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, PlainTwin: true, ResearchTwin: true,
 		Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus." }}
 	root := t.TempDir()
@@ -75,23 +75,23 @@ func TestPickSearchMode(t *testing.T) {
 
 // -mode refuses what it can't run, and search mode is refused on a harness without web search.
 func TestPickModesRefused(t *testing.T) {
-	plain := Study{ID: "s", Peers: acmePeers, Prompts: []Prompt{{ID: "p", Text: "Which?"}}}
-	search := plain
-	search.SearchTwin = true
+	search := Study{ID: "s", Peers: acmePeers, Prompts: []Prompt{{ID: "p", Text: "Which?"}}}
+	plain := search
+	plain.PlainTwin = true
 	for _, c := range []struct {
 		modes     []string
 		harnesses []string
 		st        Study
 		want      string
 	}{
-		{[]string{}, nil, search, "no modes"},
-		{[]string{"plain", ""}, nil, search, `unknown mode ""`},
-		{[]string{"web"}, nil, search, `unknown mode "web"`},
-		{[]string{"plain", "plain"}, nil, search, "plain given twice"},
-		{[]string{"search"}, nil, plain, "sets SearchTwin"},
+		{[]string{}, nil, plain, "no modes"},
+		{[]string{"plain", ""}, nil, plain, `unknown mode ""`},
+		{[]string{"web"}, nil, plain, `unknown mode "web"`},
+		{[]string{"plain", "plain"}, nil, plain, "plain given twice"},
+		{[]string{"plain"}, nil, search, "sets PlainTwin"},
 		{[]string{"memory"}, nil, plain, "sets MemoryBaseline"},
-		{nil, []string{"chat"}, search, "chat doesn't have"},
-		{[]string{"search"}, []string{"claude-code", "chat"}, search, "chat doesn't have"},
+		{[]string{"search"}, []string{"chat"}, search, "chat doesn't have"},
+		{[]string{"search"}, []string{"claude-code", "chat"}, plain, "chat doesn't have"},
 	} {
 		h := c.harnesses
 		if h == nil {
@@ -106,9 +106,9 @@ func TestPickModesRefused(t *testing.T) {
 	}
 	// chat with plain alone runs: only search needs the agent's own web search.
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus." }}
-	search.MinRuns, search.MaxRuns = 1, 1
+	plain.MinRuns, plain.MaxRuns = 1, 1
 	if _, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"chat"}, Modes: []string{"plain"},
-		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{search}, Classify: stubPickClassifier, Agent: agent.run, WebSearch: searchOf}); err != nil {
+		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{plain}, Classify: stubPickClassifier, Agent: agent.run, WebSearch: searchOf}); err != nil {
 		t.Errorf("chat plain: %v", err)
 	}
 }

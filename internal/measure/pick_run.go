@@ -28,8 +28,8 @@ import (
 
 // Pick study modes.
 const (
-	modePlain    = "plain"    // the prompt as written, with the agent's tools but not its own web search
-	modeSearch   = "search"   // the search twin: the prompt as written, with the agent's own web search on
+	modePlain    = "plain"    // the plain twin: the prompt as written, with the agent's tools but not its own web search
+	modeSearch   = "search"   // every study's: the prompt as written, with the agent's own web search on
 	modeResearch = "research" // the research twin: the prompt with ResearchSuffix
 	modeMemory   = "memory"   // the memory baseline: the model alone, no tools
 )
@@ -97,7 +97,7 @@ type Study struct {
 	Prompts        []Prompt
 	Current        []string // versions or setup paths that count as current for the product
 	Outdated       []string // old products, versions and setup paths that count as outdated
-	SearchTwin     bool     // also run each prompt as written with the agent's own web search on
+	PlainTwin      bool     // also run each prompt as written with the agent's own web search off
 	ResearchTwin   bool
 	MemoryBaseline bool
 	NoLLMPeer      bool   // leave out the built-in general LLM API peer (LLMPeerName)
@@ -975,12 +975,25 @@ func pickText(c *pickCellRun) string {
 }
 
 // pickCells are the studies' cells, prompt by prompt and harness by harness: the agent modes'
-// (plain, search, research), and the memory baseline's apart (it runs after them).
-func pickCells(runDir string, studies []Study, harnesses, modes []string) (agentCells, memCells []*pickCellRun) {
+// (plain, search, research), and the memory baseline's apart (it runs after them). Without
+// -mode (modes nil), a study's search on a harness with no web search of its own (webSearch
+// says "off") runs as plain instead, or not at all when the study has a plain cell there already:
+// fallbacks says so, once per study and harness (fallbackNote).
+func pickCells(runDir string, studies []Study, harnesses, modes []string, webSearch func(string, bool) string) (agentCells, memCells []*pickCellRun, fallbacks []string) {
 	for _, st := range studies {
-		for _, p := range st.Prompts {
+		for i, p := range st.Prompts {
 			for _, h := range harnesses {
-				for _, m := range studyModes(st, modes) {
+				ms := studyModes(st, modes)
+				if modes == nil && webSearch != nil && webSearch(h, false) == "off" {
+					ms = slices.DeleteFunc(ms, func(m string) bool { return m == modeSearch })
+					if !slices.Contains(ms, modePlain) {
+						ms = append([]string{modePlain}, ms...)
+					}
+					if i == 0 {
+						fallbacks = append(fallbacks, fallbackNote(st.ID, h))
+					}
+				}
+				for _, m := range ms {
 					if m == modeMemory {
 						memCells = append(memCells, newPickCell(runDir, st, p, h, m))
 					} else {
@@ -990,8 +1003,15 @@ func pickCells(runDir string, studies []Study, harnesses, modes []string) (agent
 			}
 		}
 	}
-	return agentCells, memCells
+	return agentCells, memCells, fallbacks
 }
+
+// fallbackNote says a study's search ran as plain on harness h, which has no web search of its own.
+func fallbackNote(study, h string) string {
+	return "pick " + study + ": " + searchUnavailable(h)
+}
+
+func searchUnavailable(h string) string { return "search unavailable on " + h + "; ran plain" }
 
 // followupOf is the follow-up turn a study's agent runs send: FollowupPrompt with Followup.
 func followupOf(st Study) string {
@@ -1017,7 +1037,7 @@ func answerAndFollowup(pr *pickRun, r *rec.Record) {
 
 // studyModes are the modes st enables, in order, kept to only (nil: all of them).
 func studyModes(st Study, only []string) []string {
-	on := map[string]bool{modePlain: true, modeSearch: st.SearchTwin, modeResearch: st.ResearchTwin, modeMemory: st.MemoryBaseline}
+	on := map[string]bool{modePlain: st.PlainTwin, modeSearch: true, modeResearch: st.ResearchTwin, modeMemory: st.MemoryBaseline}
 	var out []string
 	for _, m := range PickModes {
 		if on[m] && (only == nil || slices.Contains(only, m)) {
@@ -1027,12 +1047,13 @@ func studyModes(st Study, only []string) []string {
 	return out
 }
 
-// modeField is the PickStudy field that enables a mode ("" for plain, which every study has).
-var modeField = map[string]string{modeSearch: "SearchTwin", modeResearch: "ResearchTwin", modeMemory: "MemoryBaseline"}
+// modeField is the PickStudy field that enables a mode ("" for search, which every study has).
+var modeField = map[string]string{modePlain: "PlainTwin", modeResearch: "ResearchTwin", modeMemory: "MemoryBaseline"}
 
 // checkModes refuses -mode's list when a mode is unknown, given twice, or enabled by none of
-// the studies to run, and search mode on a harness that has no web search of its own (its runs
-// would be plain's).
+// the studies to run, and search mode, when -mode lists it, on a harness that has no web search
+// of its own (its runs would be plain's). Without -mode, search there falls back to plain
+// (pickCells).
 func checkModes(modes []string, studies []Study, harnesses []string, webSearch func(string, bool) string) error {
 	if modes != nil && len(modes) == 0 {
 		return fmt.Errorf("-mode: no modes given")
@@ -1054,17 +1075,12 @@ func checkModes(modes []string, studies []Study, harnesses []string, webSearch f
 			return fmt.Errorf("-mode %s: no pick study to run sets %s", m, modeField[m])
 		}
 	}
-	if webSearch == nil {
+	if webSearch == nil || !slices.Contains(modes, modeSearch) {
 		return nil
 	}
-	for _, st := range studies {
-		if !slices.Contains(studyModes(st, modes), modeSearch) {
-			continue
-		}
-		for _, h := range harnesses {
-			if webSearch(h, false) == "off" {
-				return fmt.Errorf("pick %s: search mode needs the agent's own web search, which %s doesn't have: leave %s out, or choose the modes with -mode", st.ID, h, h)
-			}
+	for _, h := range harnesses {
+		if webSearch(h, false) == "off" {
+			return fmt.Errorf("-mode search: search mode needs the agent's own web search, which %s doesn't have: leave %s out, or search out of -mode (without -mode, search falls back to plain there)", h, h)
 		}
 	}
 	return nil
@@ -1142,8 +1158,27 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 	if refusedMem > 0 {
 		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", plural(refusedMem, "memory-baseline call")))
 	}
-	return notes
+	return append(notes, plainFallbacks(all)...)
 }
+
+// plainFallbacks are the fallback notes the runs call for, once per study and harness in the
+// order they first appear: plain runs on a harness with no web search of its own, which can't run
+// search (derived from the runs, so -reclassify keeps them).
+func plainFallbacks(all []pickRun) []string {
+	var out []string
+	for _, r := range all {
+		if r.Mode != modePlain || !noSearchOf(r.Harness) {
+			continue
+		}
+		if n := fallbackNote(r.Study, r.Harness); !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// noSearchOf reports whether harness h has no web search of its own, so search falls back to plain.
+func noSearchOf(h string) bool { return harnessapi.WebSearch(h, false) == "off" }
 
 // memoryOutcome is how runMemory's call went: refused before it was made (no model, an
 // uncallable model, no price under a cap), failed, interrupted before it answered (skip), or not
@@ -1217,7 +1252,10 @@ func b2i(b bool) int {
 // again under it (another pick may have added runs while the estimate waited).
 func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study) (agentCells, memCells []*pickCellRun, release func(), err error) {
 	release = func() {}
-	agentCells, memCells = pickCells(runDir, studies, o.Harnesses, o.Modes)
+	agentCells, memCells, fallbacks := pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
+	for _, f := range fallbacks {
+		fmt.Fprintln(w, f)
+	}
 	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
 	if err := o.Cost.Allow(w, est, unknown); err != nil {
 		return nil, nil, release, err
@@ -1228,6 +1266,6 @@ func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study) (agen
 	if release, err = o.LockDir(runDir, true); err != nil {
 		return nil, nil, func() {}, err
 	}
-	agentCells, memCells = pickCells(runDir, studies, o.Harnesses, o.Modes)
+	agentCells, memCells, _ = pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
 	return agentCells, memCells, release, nil
 }

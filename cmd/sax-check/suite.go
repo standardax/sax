@@ -167,7 +167,7 @@ func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, o
 func (c *Config) pickStudy(dir, suiteDir string) sax.PickStudy {
 	modes := c.Pick.pickModes()
 	ps := sax.PickStudy{ID: "pick/" + slug(c.Product), Segment: c.Pick.Segment, Current: c.Pick.Current, Outdated: c.Pick.Outdated,
-		SearchTwin: slices.Contains(modes, "search"), ResearchTwin: slices.Contains(modes, "research"), Followup: c.Pick.Followup,
+		PlainTwin: slices.Contains(modes, "plain"), ResearchTwin: slices.Contains(modes, "research"), Followup: c.Pick.Followup,
 		MinRuns: max(c.Pick.Runs, 5)}
 	if c.Pick.Repo != "" {
 		ps.Repo = relToSuite(filepath.Join(dir, c.Pick.Repo), suiteDir)

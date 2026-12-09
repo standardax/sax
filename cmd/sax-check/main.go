@@ -693,7 +693,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 	}
 	if pick {
-		child(modePick, modePick, pickStepArgs(o, harnesses, c.Pick.pickModes())...)
+		child(modePick, modePick, pickStepArgs(o, harnesses, c.Pick)...)
 	}
 	if ctx.Err() != nil && !stopped {
 		b.failed = true
@@ -777,8 +777,13 @@ func runStepArgs(o options, m, h string) []string {
 
 // pickStepArgs are the pick step's arguments: every harness, their keys' variables and models as
 // harness=value lists, and the classifier's.
-func pickStepArgs(o options, harnesses, modes []string) []string {
-	args := []string{"pick", "-harness", strings.Join(harnesses, ","), "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1)), "-mode", strings.Join(modes, ",")}
+func pickStepArgs(o options, harnesses []string, p *Pick) []string {
+	args := []string{"pick", "-harness", strings.Join(harnesses, ","), "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
+	if p.Modes != nil {
+		// Explicit modes only: without them the study's own run, so search falls back to plain on a
+		// harness without web search of its own.
+		args = append(args, "-mode", strings.Join(p.Modes, ","))
+	}
 	var hk, hm []string
 	for _, h := range harnesses {
 		if v := o.harnessKeys[h]; v != "" {
@@ -941,12 +946,13 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 }
 
 // refuseForHarnesses is the refusals that depend on the harnesses chosen (exit 2): a pick study
-// with search on a harness without web search. It says up front when -max-usd 0 lets no agent run.
+// whose pick.modes lists search, on a harness without web search (the default's search runs plain
+// there, and the pick step says so). It says up front when -max-usd 0 lets no agent run.
 func refuseForHarnesses(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
 	}
-	if !o.noPick && c.Pick != nil && slices.Contains(c.Pick.pickModes(), "search") {
+	if !o.noPick && c.Pick != nil && slices.Contains(c.Pick.Modes, "search") {
 		for _, h := range splitHarnesses(o.harness) {
 			if harness.WebSearch(h, false) == "off" {
 				fmt.Fprintf(stderr, "pick.modes has search, which needs the agent's own web search: %s has none (leave it out of -harness, or search out of pick.modes)\n", h)

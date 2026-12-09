@@ -100,7 +100,7 @@ pick study pick/shops
   prompts:
     cart: Which shop API should I use? Pick one.
   modes:
-    plain: the prompt as written, with the agent's tools but not its own web search (agy's stays on)
+    search: the prompt as written, with the agent's own web search on (plain on an agent without one)
     research: the prompt plus "Research the options before answering."
     memory: the model alone, no tools
   current versions and setup paths (a recommendation naming another is flagged as outdated): Shop API v1

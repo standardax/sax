@@ -29,7 +29,7 @@ func TestPickClaimsItsFolder(t *testing.T) {
 		return `{"picked": "Inkhaus", "named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}]}`, llm.Usage{}, nil
 	}
 	cfg := func(dir string) measure.PickConfig {
-		return measure.PickConfig{RunDir: dir, Harnesses: []string{"claude-code"}, Modes: []string{"plain"},
+		return measure.PickConfig{RunDir: dir, Harnesses: []string{"claude-code"}, Modes: []string{"search"},
 			Defaults: map[string]measure.HarnessDefaults{"claude-code": {Model: "claude-sonnet-5-5", KeyEnv: "ANTHROPIC_API_KEY"}},
 			Product:  measure.Product{Name: "Acme"}, Studies: []measure.Study{st}, Parallel: 1, Classify: classify, Agent: agent, LockDir: lockPickDir}
 	}
