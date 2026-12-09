@@ -233,6 +233,9 @@ type mcpState struct {
 	// record's end line says so.
 	lost    int
 	lostErr string
+	// unread counts the messages forwarded to a server with no tool guards unread for tool calls
+	// (mcpUnread): the record's end line says so (mcp.SessionEnd.Unread).
+	unread int
 }
 
 func (p *Proxy) tracker(server, host string) *mcp.Tracker {
@@ -316,7 +319,7 @@ func (p *Proxy) closeMCP() {
 	}
 	s.closed = true
 	if p.remoteMCP() {
-		b, err := json.Marshal(mcp.Line{T: time.Now().UTC(), End: &mcp.SessionEnd{Lost: s.lost, Error: s.lostErr}})
+		b, err := json.Marshal(mcp.Line{T: time.Now().UTC(), End: &mcp.SessionEnd{Lost: s.lost, Unread: s.unread, Error: s.lostErr}})
 		if err == nil {
 			err = s.write(p.cfg.OutDir, b)
 		}
@@ -328,6 +331,23 @@ func (p *Proxy) closeMCP() {
 	if s.f != nil {
 		_ = s.f.Close()
 	}
+}
+
+// mcpUnread counts a message forwarded to a remote server with no tool guards that the proxy
+// couldn't read for tool calls: the record's end line counts it, so the run is incomplete. One
+// forwarded after the end line can't be in it: the record says it's missing something
+// (record-status.json), as a tool call written after the end does.
+func (p *Proxy) mcpUnread() {
+	s := &p.mcp
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		err := errors.New("a message to an MCP server went unread after the record was closed")
+		p.logf("%v", err)
+		p.rec.fail(err)
+		return
+	}
+	s.unread++
 }
 
 // remoteMCP says whether the config has a remote MCP server (one with an endpoint).
@@ -503,21 +523,35 @@ type mcpExchange struct {
 	// it's held.
 	issued func(string) bool
 	msgs   []mcp.Message // the request's messages, noted as sent once nothing more can refuse it (send)
+	// unread, when set, counts the request as a message the proxy couldn't read (Proxy.mcpUnread),
+	// once it's sent: never when a refusal stops it first.
+	unread func()
 }
 
 // send notes the request's messages as sent to the server: called once every refusal (the spend
 // cap's included) has passed.
 func (x *mcpExchange) send() {
-	if x != nil && x.msgs != nil {
+	if x == nil {
+		return
+	}
+	if x.msgs != nil {
 		x.t.SentIn(x.scope, x.msgs)
 		x.msgs = nil
+	}
+	if x.unread != nil {
+		x.unread()
+		x.unread = nil
 	}
 }
 
 // refuse records the request's tool calls as refused by sax for kind (the spend cap, an
 // unreadable grant: a rec.Refused* kind), never sent.
 func (x *mcpExchange) refuse(kind string) {
-	if x == nil || x.msgs == nil {
+	if x == nil {
+		return
+	}
+	x.unread = nil
+	if x.msgs == nil {
 		return
 	}
 	x.t.Refused(x.msgs, kind)
@@ -548,35 +582,47 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 		return nil, true
 	}
 	guards := p.toolGuards(srv.Name)
-	if len(guards) > 0 && isWebSocket(gr.header) {
-		// A WebSocket's frames aren't read for tool calls: one to a server with tool guards could
-		// carry a guarded call past them, so the upgrade is refused (no MCP transport needs one).
+	refuse := func() (*mcpExchange, bool) {
 		e.line.Request.Blocked = guards[0].Name
 		p.forbid(w, e)
 		return nil, true
 	}
+	if isWebSocket(gr.header) {
+		// A WebSocket's frames aren't read for tool calls (no MCP transport needs one): with tool
+		// guards the upgrade is refused, as one could carry a guarded call past them; without, it
+		// goes on unread.
+		if len(guards) > 0 {
+			return refuse()
+		}
+		x.unread = p.mcpUnread
+		return x, false
+	}
 	if !mcpPost(gr) && gr.alt == nil {
 		return x, false
 	}
-	if !gr.bodyOK || (gr.alt != nil || query.NonUTF8Charset(gr.header.Values("Content-Type"))) && len(guards) > 0 {
-		if len(guards) > 0 {
-			// A body the proxy can't read whole, one read two ways (a streamed body: altBody), or one
-			// a server may decode by a charset other than UTF-8, could hold a guarded call: refused.
-			e.line.Request.Blocked = guards[0].Name
-			p.forbid(w, e)
-			return nil, true
-		}
-		return x, false
+	blank := gr.bodyOK && gr.alt == nil && len(bytes.TrimSpace(gr.body)) == 0
+	if len(guards) > 0 && (!gr.bodyOK || gr.alt != nil || query.NonUTF8Charset(gr.header.Values("Content-Type"))) {
+		// A body the proxy can't read whole, one read two ways (a streamed body: altBody), or one
+		// a server may decode by a charset other than UTF-8, could hold a guarded call: refused.
+		return refuse()
 	}
-	msgs, batch, ok := mcp.Parse(gr.body)
+	var msgs []mcp.Message
+	batch, ok := false, false
+	if gr.bodyOK && gr.alt == nil && !query.CharsetDiffers(gr.header.Values("Content-Type"), gr.body) {
+		msgs, batch, ok = mcp.Parse(gr.body)
+	}
 	if !ok {
-		if len(guards) > 0 && len(bytes.TrimSpace(gr.body)) > 0 {
-			// A body that isn't JSON-RPC, or a batch with an element that isn't, could still carry
-			// a call the server would run: refused, as the proxy can't check it.
-			e.line.Request.Blocked = guards[0].Name
-			p.forbid(w, e)
-			return nil, true
+		if blank {
+			return x, false
 		}
+		// A body that isn't JSON-RPC, or a batch with an element that isn't, could still carry a
+		// call the server would run: refused with tool guards, as the proxy can't check it; without,
+		// it goes on, and the run is incomplete, as are the bodies above (D-2): any could be a call
+		// the record lacks.
+		if len(guards) > 0 {
+			return refuse()
+		}
+		x.unread = p.mcpUnread
 		return x, false
 	}
 	blocked := mcp.Check(guards, srv.Name, msgs)

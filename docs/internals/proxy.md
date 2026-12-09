@@ -162,7 +162,7 @@ and the request recorded with `Blocked`; a body the proxy can't read whole, when
 server could still run a call in it). `mcp.Parse` doesn't read a message (or a `tools/call`'s params) whose keys repeat,
 exactly or but for case, or spell one of its fields in another case (`"METHOD"`, `"Name"`): Go's decoder folds case and
 keeps the last key, a JavaScript or Python server matches exactly, so the method or tool it runs can't be known. A local server's sidecar host (`mcp-host`) does the same for a stdio line when its server has tool guards,
-answering it as an invalid request (JSON-RPC `-32600`). Tool guards are checked after request guards and before charges. The other calls wait for
+answering it as an invalid request (JSON-RPC `-32600`). On a server without tool guards such a body or line (and one a server may decode by another charset, `query.CharsetDiffers`, or a WebSocket upgrade, whose frames aren't read for calls) goes on, counted in the record's end line (`unread`), which makes the run incomplete: any could be a call the record lacks; the proxy counts it only once nothing refused it (the spend cap, an unreadable grant). Tool guards are checked after request guards and before charges. The other calls wait for
 their responses, read as they stream to the client (decoded first when gzip or deflate, and passed on decoded; an `application/json` body, or each event of a
 `text/event-stream`, the older SSE transport's stream included; a `Content-Encoding` isn't read), and each call is a
 line of `tool-calls.jsonl` in `out_dir`: `{"t", "call": rec.ToolCall}` with `source` `mcp:<name>`, its arguments, its
@@ -176,7 +176,7 @@ event past 32 MiB does. A line that can't be marshalled or written counts agains
 `record-status.json`, as a lost `requests.jsonl` line does. A call never answered (the stream cut, an HTTP error with no
 JSON-RPC, the client gone, any answer the proxy couldn't read) is written at shutdown as an error, `unanswered`, with
 the result `{"text": mcp.NoResponseResult}`, once each, in the order sent, as is a call sent after the trackers closed; the record then ends with an end line (`mcp.SessionEnd`, counting the lines it couldn't
-write), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
+write and the messages it forwarded unread), whenever the config has a remote server, and a call arriving after it counts against `record-error.json`
 (a tracker made after the trackers were taken to close is closed already).
 Calls are matched to responses by id within a scope (`mcp.Scope`): the session and the HTTP exchange. The session is
 the request's `Mcp-Session-Id` (`hdr:<id>`), only when the server issued it on a response, or, for the older SSE

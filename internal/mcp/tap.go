@@ -124,6 +124,7 @@ type Tap struct {
 	asked           bool
 	lost            int
 	lostErr         string
+	unread          int // lines forwarded unread for tool calls (SessionEnd.Unread)
 	began, canceled time.Time
 }
 
@@ -166,7 +167,7 @@ func (t *Tap) endRecord(how string, code *int, cause string) {
 	if t.ended {
 		return
 	}
-	end := &SessionEnd{Lost: t.lost, Error: t.lostErr, How: how, Code: code, Began: t.began, Canceled: t.canceled, Asked: t.asked}
+	end := &SessionEnd{Lost: t.lost, Unread: t.unread, Error: t.lostErr, How: how, Code: code, Began: t.began, Canceled: t.canceled, Asked: t.asked}
 	if t.lost == 0 {
 		end.Error = cause
 	}
@@ -410,11 +411,18 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 				}
 				sw.sent(msgs)
 				tr.Sent(msgs)
-			} else if len(t.Guards) > 0 && len(bytes.TrimSpace(line)) > 0 {
+			} else if len(bytes.TrimSpace(line)) > 0 {
 				// A line that isn't JSON-RPC, or a batch with an element that isn't, could still
-				// carry a call the server would run: with guards, it never reaches the server.
-				toClient(append(InvalidRequest(line), '\n'))
-				continue
+				// carry a call the server would run: with guards, it never reaches the server;
+				// without, it does, counted unread before it's written (a server that exits on it
+				// can't end the record first), so the run is incomplete.
+				if len(t.Guards) > 0 {
+					toClient(append(InvalidRequest(line), '\n'))
+					continue
+				}
+				t.recMu.Lock()
+				t.unread++
+				t.recMu.Unlock()
 			}
 			if _, werr := in.Write(line); werr != nil {
 				return

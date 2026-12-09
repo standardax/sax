@@ -596,6 +596,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
   (`TestTapEndsItsRecord`, `TestParseLines`, `TestParseSessionStarted`, `TestLostToolCallsAreIncomplete`).
+- Every tool call a server may run is in the record, or the run is incomplete: a message to an MCP server with no tool
+  guards that sax can't read for tool calls (not JSON-RPC, a batch with an element that isn't, keys repeated or in
+  another case, a body the proxy can't read whole or read two ways, a charset a server may decode otherwise, a
+  WebSocket upgrade) reaches the server, and the record's end line counts it (`unread`), which makes the run
+  incomplete; on a server with tool guards it's refused, as below. The proxy counts it only once nothing refused it
+  (`TestRemoteMCPUnreadableUnguardedIsIncomplete`, `TestRemoteMCPReadableIsNotUnread`,
+  `TestRemoteMCPUnreadAfterCloseFailsTheRecord`, `TestTapUnreadableLineIsCounted`).
 - `mcp-host` can end what it started: its sidecar alone gets `KILL` back (only a sidecar run as root may; a service,
   the browser or the person never does), so a server that ignores SIGTERM, and what it left outside its process
   group, is killed; a session whose client goes has its server's group killed after a grace. A signal that fails, or
@@ -740,9 +747,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
 its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
 sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
-leave both calls recorded as unanswered errors, and an answer to a request the proxy didn't read (a body it can't
-parse, on a server with no tool guards) can complete a held call with the same id (pinned by
-`TestStreamAnswersPairedBySessionAndID`). A call that was answered, but whose answer the recorder couldn't read (an
+leave both calls recorded as unanswered errors (pinned by `TestStreamAnswersPairedBySessionAndID`). A call that was answered, but whose answer the recorder couldn't read (an
 encoding the proxy didn't ask for, a body or event past its cap, an event the stream ended inside, which the event-stream
 standard drops, a content type other than JSON or an event stream, a stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
 is recorded as an unanswered error. A record written before sax recorded unanswered calls has them with no result and

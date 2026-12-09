@@ -121,6 +121,7 @@ func TestParseLines(t *testing.T) {
 		{"cut short, mid-run", call("a") + `{"t":"20`, false, false, 1, ""},
 		{"neither", `{"t":"2026-12-08T00:00:00Z","call":{"tool":"x"}}` + "\n", true, false, 0, "isn't a call or an end"},
 		{"after end", call("a") + end(0) + call("b"), true, true, 1, "after the session's end"},
+		{"unread messages", call("a") + `{"t":"2026-12-08T00:00:00Z","call":{"source":"","turn":"","at":0,"server":"","tool":"","is_error":false},"end":{"unread":2}}` + "\n", true, true, 1, "2 message(s) sax couldn't read"},
 	} {
 		ls, err := ParseLines([]byte(c.b), c.final, c.requireEnd)
 		if len(ls) != c.calls || (c.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.err)) {
