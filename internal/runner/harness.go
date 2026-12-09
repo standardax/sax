@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
@@ -187,7 +188,8 @@ func refuseHarnessOverlap(h *harness, spec Spec, world []proxy.WorldPattern) err
 }
 
 // specWorld is the world's patterns a spec names before anything is loaded or rendered: its
-// credentials' scopes and token URLs, its charges' and its remote MCP servers' endpoints. An MCP
+// credentials' scopes and token URLs, its charges' and its remote MCP servers' endpoints (sax's own
+// tools/list's, Spec.ListTools, included). An MCP
 // OAuth credential's scope and token endpoint, and the guards, are read later and checked then
 // (proxyConfig). A world credential named as the harness's key is refused.
 func specWorld(spec Spec) ([]proxy.WorldPattern, error) {
@@ -198,7 +200,12 @@ func specWorld(spec Spec) ([]proxy.WorldPattern, error) {
 		}
 		cfg.Credentials = append(cfg.Credentials, proxy.Credential{Name: c.Name, Scope: c.Scope, TokenURL: c.TokenURL})
 	}
-	for _, m := range spec.MCP {
+	servers := spec.MCP
+	if spec.ListTools != nil {
+		// sax's own tools/list reaches it too: never a host the harness's traffic is read on.
+		servers = append(slices.Clip(servers), *spec.ListTools)
+	}
+	for _, m := range servers {
 		if m.Local() {
 			continue
 		}

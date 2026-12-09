@@ -250,10 +250,15 @@ func (b *Bridge) post(ctx context.Context, endpoint string, msg []byte, initiali
 	}
 	ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if ct == "text/event-stream" {
-		return readEvents(resp.Body, func(event, data string) {
+		// Read up to the answer to msg's id, then close the stream: a server may hold it open, and
+		// initialize's answer gates every later message.
+		id := requestID(msg)
+		return readEvents(resp.Body, func(event, data string) bool {
 			if event == "" || event == "message" {
 				b.answer([]byte(data), initialize)
+				return id != nil && answers([]byte(data), id)
 			}
+			return false
 		})
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxMessage+1))
@@ -328,7 +333,7 @@ func (b *Bridge) openSSE(ctx context.Context) error {
 		defer close(b.sseDone)
 		defer resp.Body.Close()
 		got := false
-		err := readEvents(resp.Body, func(event, data string) {
+		err := readEvents(resp.Body, func(event, data string) bool {
 			switch event {
 			case "endpoint":
 				u, perr := url.Parse(b.URL)
@@ -352,6 +357,7 @@ func (b *Bridge) openSSE(ctx context.Context) error {
 			case "", "message":
 				b.write([]byte(data))
 			}
+			return false
 		})
 		if !got {
 			if err == nil {
@@ -378,8 +384,37 @@ func (b *Bridge) messagesURL() string {
 // bounded the same, by readEvents' buffer).
 const maxMessage = 64 << 20
 
-// readEvents reads a text/event-stream, calling f with each event's name and data.
-func readEvents(r io.Reader, f func(event, data string)) error {
+// requestID is a JSON-RPC request's id, nil for a notification or anything else.
+func requestID(msg []byte) json.RawMessage {
+	var m struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+	}
+	if json.Unmarshal(msg, &m) != nil || m.Method == "" || len(m.ID) == 0 || string(m.ID) == "null" {
+		return nil
+	}
+	return m.ID
+}
+
+// answers reports whether msg is the response (a result or an error) to the request with id,
+// compared by type and value.
+func answers(msg []byte, id json.RawMessage) bool {
+	var m struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Result json.RawMessage `json:"result"`
+		Error  json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(msg, &m) != nil || m.Method != "" || m.Result == nil && m.Error == nil {
+		return false
+	}
+	var a, b any
+	return json.Unmarshal(m.ID, &a) == nil && json.Unmarshal(id, &b) == nil && a == b
+}
+
+// readEvents reads a text/event-stream, calling f with each event's name and data, until f says
+// it's done.
+func readEvents(r io.Reader, f func(event, data string) (done bool)) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), maxMessage)
 	var event string
@@ -388,8 +423,8 @@ func readEvents(r io.Reader, f func(event, data string)) error {
 		line := sc.Text()
 		switch {
 		case line == "":
-			if len(data) > 0 {
-				f(event, strings.Join(data, "\n"))
+			if len(data) > 0 && f(event, strings.Join(data, "\n")) {
+				return nil
 			}
 			event, data = "", nil
 		case strings.HasPrefix(line, ":"):

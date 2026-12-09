@@ -136,15 +136,23 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 ### Keyed tool lists
 
 The probe never sends a credential, so a server that asks for sign-in before `tools/list` leaves the tool checks
-Not tested. With keyed runs in the run folder's `keyed/` (this run's under `-keyed`, or an earlier one's), they're run on a
-keyed run's own `tools/list` answer instead, read from its `record.json`: a POST to `mcp` exactly (scheme, host,
+Not tested. So each keyed task run lists the tools itself before the agent's first turn: sax sends `initialize` and
+`tools/list` (every page, then the first again) to `mcp` from inside the run's sandbox, through its proxy, holding only
+the key's placeholder; the proxy swaps the real key in where the key's placement and scope allow, as it does for the
+agent. When `mcp`'s host isn't one of the key's API hosts, or the placement puts the key in no header, the list is
+asked without the key, and `-keyed` and `-estimate-only` warn ("the MCP host isn't in the credential's scope, so the
+keyed tools/list will be unauthenticated"); add the host to `api.hosts` to send it. Those requests are the run's, in
+the turn `prepare`, never counted as the agent's. With keyed runs in the run folder's `keyed/` (this run's under
+`-keyed`, or an earlier one's), the tool checks are run on the keyed run's `tools/list` answer, read from its
+`record.json`: a POST to `mcp` exactly (scheme, host,
 port, path and query), answered 2xx with the request's id and a `tools` array, its params only a cursor and `_meta` (never a filter). Pages follow `nextCursor` through
 the same run's later requests, within the probe's bounds; a page the run didn't ask for leaves the list partial.
-The first whole list in folder order is used, else the first partial one. Each row starts "from a keyed run's own
-`tools/list` answer" and names the requests (`keyed/…/record.json#requests[i]`), the check's detail too. The
+The first whole list in folder order is used, else the first partial one. Each row starts "from the keyed run's
+`tools/list`" and names the requests (`keyed/…/record.json#requests[i]`), the check's detail too. The
 order check needs the run to have listed the first page twice. `mcp-resulttype` reads the pages only when the
 probe's `server/discover` already confirmed 2026-07-28 and every page was asked as a 2026-07-28 client asks (one
-`MCP-Protocol-Version` header, the same version in `_meta`, no session). With no keyed answer the
+`MCP-Protocol-Version` header, the same version in `_meta`, no session), which sax's own listing, a handshake-era
+client, never is. Only a streamable HTTP server's answers are read, not an older `/sse` one's. With no keyed answer the
 checks stay Not tested, and the reason says no keyed run listed the tools. Records keep bodies up to 1 MiB, so a
 larger answer is cut and isn't read.
 

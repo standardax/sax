@@ -1,0 +1,231 @@
+package runner
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/sandbox/sandboxtest"
+)
+
+// relayInstance stands in for the agent's container: an Exec of the relay plays an MCP server
+// over the exec's stdio, and records the command line and every message sax sent.
+type relayInstance struct {
+	sandboxtest.Fake
+	mu     sync.Mutex
+	argv   [][]string
+	stdin  []string
+	pages  int    // how many pages the server's list has
+	reply  string // "error": initialize answers a JSON-RPC error; "hang": nothing is answered
+	killed bool
+}
+
+func (i *relayInstance) KillProcesses(context.Context) error {
+	i.mu.Lock()
+	i.killed = true
+	i.mu.Unlock()
+	return nil
+}
+
+func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
+	i.mu.Lock()
+	i.argv = append(i.argv, argv)
+	i.mu.Unlock()
+	if len(argv) == 0 || argv[0] != sandbox.MCPTapPath || opt.StdinStream == nil {
+		return sandbox.ExecResult{}, nil
+	}
+	sc := bufio.NewScanner(opt.StdinStream)
+	for sc.Scan() {
+		line := sc.Text()
+		i.mu.Lock()
+		i.stdin = append(i.stdin, line)
+		i.mu.Unlock()
+		var m struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Cursor string `json:"cursor"`
+			} `json:"params"`
+		}
+		_ = json.Unmarshal([]byte(line), &m)
+		if m.ID == nil || i.reply == "hang" {
+			continue
+		}
+		// A notification and another id's answer first: neither is the call's answer.
+		fmt.Fprintln(opt.Stdout, `{"jsonrpc":"2.0","method":"notifications/message","params":{}}`)
+		fmt.Fprintln(opt.Stdout, `{"jsonrpc":"2.0","id":999,"result":{}}`)
+		switch {
+		case m.Method == "initialize" && i.reply == "error":
+			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"HTTP 401 Bearer echoed-back"}}`+"\n", m.ID)
+		case m.Method == "initialize":
+			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-11-25"}}`+"\n", m.ID)
+		case m.Method == "tools/list":
+			n := 1
+			if m.Params.Cursor != "" {
+				fmt.Sscanf(m.Params.Cursor, "c%d", &n)
+			}
+			next := ""
+			if n < i.pages {
+				next = fmt.Sprintf(`,"nextCursor":"c%d"`, n+1)
+			}
+			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t%d"}]%s}}`+"\n", m.ID, n, next)
+		}
+	}
+	return sandbox.ExecResult{}, nil
+}
+
+// listToolsSpec is a run whose ListTools names the credential "key", its real value in the
+// environment; given says whether Drive gives it.
+func listToolsSpec(t *testing.T, sb *relayInstance, given bool) (Spec, Hooks, string) {
+	t.Helper()
+	spec := testSpec(t, "use/list")
+	const real = "acme_sk_REALREALREALREALREALREALREAL0"
+	t.Setenv("SAX_TEST_LIST_KEY", real)
+	spec.Credentials = []CredentialSpec{{Name: "key", Secrets: map[string]string{"key": "SAX_TEST_LIST_KEY"},
+		AgentEnv: map[string]string{"key": "ACME_API_KEY"}, Scope: []pattern.Spec{{Host: "mcp.acme.example", Path: "/*"}},
+		Placement: map[string][]string{"key": {"header:Authorization"}}}}
+	spec.ListTools = &MCPServerSpec{Name: "vendor", URL: "https://mcp.acme.example/mcp", Credential: "key",
+		Header: map[string]string{"Authorization": "Bearer {{.key}}"}}
+	sess := &fakeSess{killed: make(chan struct{})}
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: sess, Instance: sb, Kill: sess.kill}, nil })
+	var giv []string
+	if given {
+		giv = []string{"key"}
+	}
+	hooks := Hooks{Drive: func(h Handle) { h.Start("Do the task.", nil, giv) }, Judge: passIfReplies}
+	return spec, hooks, real
+}
+
+// In a run with ListTools, the runner lists the server's tools itself through the relay in the
+// agent's container, before the first turn: the relay is given the placeholder, never the real
+// value, which nothing it sends holds; it follows each cursor and lists the first page again.
+func TestListToolsExchange(t *testing.T) {
+	sb := &relayInstance{pages: 3}
+	spec, hooks, real := listToolsSpec(t, sb, true)
+	res, err := Run(context.Background(), spec, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sb.argv) == 0 {
+		t.Fatal("the relay never ran")
+	}
+	argv := sb.argv[0]
+	cmd := strings.Join(argv, " ")
+	if argv[0] != sandbox.MCPTapPath || !strings.Contains(cmd, "--remote https://mcp.acme.example/mcp") {
+		t.Fatalf("not the relay to the server: %q", cmd)
+	}
+	all := cmd + "\n" + strings.Join(sb.stdin, "\n")
+	if strings.Contains(all, real) {
+		t.Fatal("the real value reached the relay's command line or stdin")
+	}
+	var auth string
+	for _, a := range argv {
+		if v, ok := strings.CutPrefix(a, "--header=Authorization: Bearer "); ok {
+			auth = v
+		}
+	}
+	if auth == "" || auth == real || len(auth) != len(real) {
+		t.Fatalf("the Authorization header isn't the placeholder: %q", cmd)
+	}
+	var methods []string
+	for _, l := range sb.stdin {
+		var m struct {
+			Method string `json:"method"`
+			Params struct {
+				Cursor string `json:"cursor"`
+			} `json:"params"`
+		}
+		_ = json.Unmarshal([]byte(l), &m)
+		methods = append(methods, strings.TrimSpace(m.Method+" "+m.Params.Cursor))
+	}
+	want := "initialize,notifications/initialized,tools/list,tools/list c2,tools/list c3,tools/list"
+	if got := strings.Join(methods, ","); got != want {
+		t.Fatalf("messages %s, want %s", got, want)
+	}
+	if !hasNote(res.Verdict.Notes, "sax listed the MCP server's tools itself, through the proxy before the first turn (3 page(s))") {
+		t.Fatalf("no note of the listing: %q", res.Verdict.Notes)
+	}
+	for _, n := range res.Verdict.Notes {
+		if strings.Contains(n, real) || strings.Contains(n, auth) {
+			t.Fatalf("a note carries the key or its placeholder: %q", n)
+		}
+	}
+}
+
+// No ListTools, a credential not given, a keyless or a replay run: no exchange.
+func TestListToolsOnlyWhenAsked(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		edit func(*Spec)
+		give bool
+	}{
+		{"no ListTools", func(s *Spec) { s.ListTools = nil }, true},
+		{"not given", func(*Spec) {}, false},
+		{"keyless", func(s *Spec) { s.Keyless = true }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sb := &relayInstance{pages: 1}
+			spec, hooks, _ := listToolsSpec(t, sb, c.give)
+			c.edit(&spec)
+			if _, err := Run(context.Background(), spec, hooks); err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range sb.argv {
+				if len(a) > 0 && a[0] == sandbox.MCPTapPath {
+					t.Fatalf("the relay ran: %q", a)
+				}
+			}
+		})
+	}
+	r := &run{spec: Spec{ListTools: &MCPServerSpec{URL: "https://mcp.acme.example/mcp"}, Replay: &Replay{}}, given: map[string]bool{}}
+	if ok, _ := r.listsTools(); ok {
+		t.Fatal("a replay run lists the tools")
+	}
+}
+
+// A server that refuses or never answers is a note, never a failed run; the note never carries
+// what the server said (its body may echo the header), and a relay that doesn't end is killed.
+func TestListToolsFailureIsANote(t *testing.T) {
+	defer func(a, b, c time.Duration) { listCallTimeout, listTimeout, listEndWait = a, b, c }(listCallTimeout, listTimeout, listEndWait)
+	listCallTimeout, listTimeout, listEndWait = 200*time.Millisecond, time.Second, 200*time.Millisecond
+	for _, c := range []struct{ reply, want string }{
+		{"error", "initialize: JSON-RPC error -32603"},
+		{"hang", "initialize: no answer within"},
+	} {
+		t.Run(c.reply, func(t *testing.T) {
+			sb := &relayInstance{pages: 1, reply: c.reply}
+			spec, hooks, _ := listToolsSpec(t, sb, true)
+			res, err := Run(context.Background(), spec, hooks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Record.Incomplete != "" {
+				t.Fatalf("the run is incomplete: %s", res.Record.Incomplete)
+			}
+			if !hasNote(res.Verdict.Notes, c.want) {
+				t.Fatalf("no note %q: %q", c.want, res.Verdict.Notes)
+			}
+			for _, n := range res.Verdict.Notes {
+				if strings.Contains(n, "echoed-back") {
+					t.Fatalf("a note carries the server's text: %q", n)
+				}
+			}
+		})
+	}
+}
+
+func hasNote(notes []string, s string) bool {
+	for _, n := range notes {
+		if strings.Contains(n, s) {
+			return true
+		}
+	}
+	return false
+}
