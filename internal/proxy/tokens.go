@@ -28,22 +28,14 @@ var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
-// never a real token; so does a body that starts as JSON it can't read whole and names a token
-// (unreadableNamingToken).
+// never a real token; so does a body it can't read whole (readTokens), or that starts as JSON
+// but isn't one document and names a token (tokenBody.unreadableNamingToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
-	raw, over, err := readTokenBody(resp)
+	raw, tb, err := readTokens(resp, true)
 	if err != nil {
-		return readErr(err)
+		return err
 	}
-	if over {
-		resp.Body.Close()
-		return fmt.Errorf("%w: response over %d bytes", errTokenSub, tokenLimit)
-	}
-	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
-	if !ok {
-		return fmt.Errorf("%w: an encoding the gateway can't read", errTokenSub)
-	}
-	return p.substituteRead(resp, c, raw, inspectTokenBody(body))
+	return p.substituteRead(resp, c, raw, tb)
 }
 
 // substituteRead is substituteTokens once the response is read (raw, as it came) and inspected.
@@ -51,7 +43,7 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return fmt.Errorf("%w: several Content-Types: a client may read the body as either", errTokenSub)
 	}
-	if unreadableNamingToken(tb.text) {
+	if tb.unreadableNamingToken() {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	ct := resp.Header.Get("Content-Type")
@@ -72,22 +64,14 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 // names a token (a token field with a non-empty value, or one that isn't a string), or that a
 // client could read two ways (ambiguous, several Content-Types), is substituted as a success is,
 // or fails closed; any other (an OAuth error, error and error_description) passes byte for byte.
-// One too large to be a token response, or in an encoding the proxy can't decode, passes as it
-// came, as before.
+// One it can't read whole (readTokens: over tokenLimit, an encoding it can't decode) fails closed,
+// as a success does.
 func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
-	raw, over, err := readTokenBody(resp)
+	raw, tb, err := readTokens(resp, true)
 	if err != nil {
-		return readErr(err)
+		return err
 	}
-	if over {
-		return nil
-	}
-	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
-	if !ok {
-		return nil
-	}
-	tb := inspectTokenBody(body)
-	if unreadableNamingToken(tb.text) {
+	if tb.unreadableNamingToken() {
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
 	ct := resp.Header.Get("Content-Type")
@@ -102,25 +86,10 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 	return p.substituteRead(resp, c, raw, tb)
 }
 
-// unreadableWhy is why a response unreadableNamingToken finds is refused: the readings would find
-// no token in it (or only one a form reader sees in a string) and pass it, real token and all.
+// unreadableWhy is why a response tokenBody.unreadableNamingToken finds is refused: the readings
+// would find no token in it (or only one a form reader sees in a string) and pass it, real token
+// and all.
 const unreadableWhy = "a response the gateway can't read whole that names a token"
-
-// unreadableNamingToken reports whether body starts as a JSON document (an object or an array) that
-// isn't one whole (json.Valid), and names a token in its text: one of the names tokenField reads (a token
-// field or token_type), once case is folded and "_" and "-" are dropped, anywhere in it, values
-// included; or holds a "\u" escape, which could spell one.
-func unreadableNamingToken(body []byte) bool {
-	body = tokenText(body) // as the callers read it: whitespace or a byte order mark before it doesn't hide it
-	if len(body) == 0 || (body[0] != '{' && body[0] != '[') || json.Valid(body) {
-		return false
-	}
-	if bytes.Contains(body, []byte(`\u`)) {
-		return true
-	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(string(body)))
-	return slices.ContainsFunc(foldedTokenSuffixes, func(s string) bool { return strings.Contains(n, s) })
-}
 
 // nonStringWhy is why a token response with a token field holding an array, an object, a number
 // or a bool fails closed.
@@ -142,32 +111,31 @@ func oauthTokenName(k string) bool {
 }
 
 // sniffMode is how sniffTokens reads a response: grant, a likely grant's (fails closed when it
-// finds no token or can't read the response); unread, a POST whose body couldn't be read (any
-// token is substituted, no shape needed, and one that starts as JSON it can't read whole naming a
-// token fails closed); secret, a request that carried a credential's secret
-// part (secrets.secretBearing: any token is substituted, the response read whatever its type, and
-// one it can't read whole, or one that names a token_type without a token, fails closed).
+// finds no token); unread, a POST whose body couldn't be read (any token is substituted, no shape
+// needed); secret, a request that carried a credential's secret part (secrets.secretBearing: any
+// token is substituted, the response read whatever its type, and one that names a token_type
+// without a token fails closed). In each, a response it can't read whole fails closed, as at a
+// token URL.
 type sniffMode struct{ grant, unread, secret bool }
 
 // sniffTokens substitutes the tokens in a successful response in an auth_code or device_code
 // credential's scope that wasn't a grant the proxy recognized, or in reply to a request carrying an
 // OAuth-flow credential's secret part (m.secret). For a likely grant (grant: a POST
 // to a token endpoint, or carrying grant_type) it reads a JSON, form or plain-text response and
-// fails closed like substituteTokens when it can't (another type, over tokenLimit, an encoding it
-// can't decode).
+// fails closed when it can't (another type).
 // Any other response (JSON, a form, text/plain, untyped or typed with a Content-Type that doesn't
 // parse) is substituted only when it's shaped as a token response (token_type beside access_token
 // in some object), and passes as it came when the proxy can't read it, or when its only token is an
 // access_token too short to be a real one (a masked "****"). A response with no tokens passes as it
 // came. unread is a POST whose body the proxy couldn't read (it could have been a grant): its
 // response is substituted whenever it has an access_token, refresh_token or id_token, token_type
-// or not, and passes when there's none or the proxy can't read it, unless it starts as JSON naming a
-// token (unreadableNamingToken: so does a likely grant's, or a secret-bearing request's).
+// or not, and passes when there's none. In the grant, unread and secret modes a response it can't
+// read whole fails closed, as substituteTokens' does (readTokens, tokenBody.unreadableNamingToken).
 func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
-	strict := m.grant || m.secret // can't read it: fail closed
+	careful := m.grant || m.unread || m.secret // can't read it: fail closed
 	ct := resp.Header.Get("Content-Type")
 	if len(resp.Header.Values("Content-Type")) > 1 {
-		return p.severalTypes(resp, m.grant || m.unread || m.secret)
+		return p.severalTypes(resp, careful)
 	}
 	if !jsonType(ct) && !formType(ct) && !textType(ct) && !unparsableType(ct) && !m.secret {
 		if m.grant {
@@ -178,27 +146,11 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		}
 		return nil
 	}
-	raw, over, err := readTokenBody(resp)
-	if err != nil {
-		return readErr(err)
+	raw, tb, err := readTokens(resp, careful)
+	if err != nil || tb == nil {
+		return err
 	}
-	if over {
-		if strict {
-			resp.Body.Close()
-			return fmt.Errorf("%w: response over %d bytes", errTokenSub, tokenLimit)
-		}
-		return nil
-	}
-	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
-	if !ok {
-		if strict {
-			return fmt.Errorf("%w: an encoding the gateway can't read", errTokenSub)
-		}
-		return nil
-	}
-	tb := inspectTokenBody(body)
-	body = tb.text
-	if (strict || m.unread) && unreadableNamingToken(body) {
+	if careful && tb.unreadableNamingToken() {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	tokens, form, conflict := tb.tokens(ct)
@@ -306,8 +258,11 @@ func tokenPath(segs []string) string {
 // tokenText is a response body as the token readers take it: surrounding whitespace and a leading
 // byte order mark dropped (a JSON reader that skips the mark would read what follows).
 func tokenText(b []byte) []byte {
-	return bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b), []byte("\xEF\xBB\xBF")))
+	return bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b), utf8BOM))
 }
+
+// utf8BOM is UTF-8's byte order mark.
+var utf8BOM = []byte("\xEF\xBB\xBF")
 
 // unparsableType reports whether a Content-Type is given but doesn't parse.
 func unparsableType(ct string) bool {
@@ -385,7 +340,7 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 	// read: under OAuth's own names in any spelling, and under any token name beside a token_type.
 	named = named || tb.held(oauthTokenName) || tb.givesTokenType() && tb.held(anyTokenName)
 	// And one that starts as JSON the proxy can't read whole (cut short) naming a token.
-	named = named || unreadableNamingToken(body)
+	named = named || tb.unreadableNamingToken()
 	if named {
 		return fmt.Errorf("%w: several Content-Types on a response with a token field", errTokenSub)
 	}

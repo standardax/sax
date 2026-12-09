@@ -149,12 +149,14 @@ index, a line a section.
   one a client could read two ways (two `Content-Type`s included), is substituted or fails closed, while an OAuth
   error otherwise passes as it came: `TestTokenRewriteProbes`, `TestTokenResponseProbesThroughTheProxy`,
   `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
-  and an error response that starts as JSON the proxy can't read whole (cut short) and names a token anywhere in its
-  text or holds a `\u` escape fails closed, a cut-short OAuth error mentioning a token included, and so does such a
-  body with several `Content-Type`s, and such a success at a token URL, in reply to a likely grant, to a request
-  carrying a secret part or to a POST the proxy couldn't read:
+  and a token URL's response, error or success, and a success in reply to a likely grant, to a request carrying a
+  secret part or to a POST the proxy couldn't read, fails closed when the proxy can't read it whole: over 16 MiB, in an
+  encoding it can't decode or that decodes cut short (`br`, a gzip body cut short), or text that starts as JSON but
+  isn't exactly one document after one byte order mark (cut short, a second byte order mark, JSON lines whatever their
+  first document) and names a token anywhere in its text or holds a `\u` escape, a cut-short OAuth error mentioning a
+  token included, and so does such text with several `Content-Type`s:
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
-  `TestSniffedCutShortTokenResponsesFailClosed`; a response with several
+  `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
   `TestSeveralTypesHeldTokenFailsClosed`), at any
   depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
@@ -285,7 +287,14 @@ given as a JSON value that isn't a string (an array, a number, or an object whos
 secret-bearing request's or one giving a `token_type`, or under a name other than OAuth's own in a reply to a POST the
 proxy couldn't read; a token in a non-2xx response to a likely grant or a secret-bearing request that isn't to a
 token URL; a token under a form key with brackets (`access_token[]`), or
-in a token response in UTF-16 or UTF-32. Tokens a vendor
+in a token response in UTF-16 or UTF-32. An ordinary success in an `auth_code` or `device_code` credential's scope
+(not a likely grant, a secret-bearing request's or an unread POST's) that the proxy can't read whole passes as it
+came, even shaped as a token response (`token_type` beside `access_token`, cut short), since refusing every such
+response that mentions a token-like name (a `next_page_token` cursor in JSON lines) would refuse ordinary API
+traffic. A token response behind a prefix that isn't JSON (an anti-hijacking prefix such as `)]}'`, a record
+separator, a comment) on a token URL's error or the other careful paths, and a JSON lines response typed
+`application/x-ndjson` or `application/jsonl` to a POST the proxy couldn't read (it reads JSON, forms and text there;
+each pinned in `internal/proxy/testdata/token-matrix.txt`). Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
 credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a

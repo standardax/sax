@@ -9,7 +9,9 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/redact"
@@ -27,7 +29,11 @@ type tokenBody struct {
 	doc   any
 	docs  []any
 	deep  bool
-	keys  jsonKeys
+	// container says some document in docs is an object or an array; tail is the text from where
+	// the reading of every document stopped, surrounding whitespace dropped.
+	container bool
+	tail      []byte
+	keys      jsonKeys
 	// lenient is text read as a form, once form has read it.
 	lenient *formFacts
 }
@@ -73,15 +79,17 @@ func inspectTokenBody(body []byte) *tokenBody {
 	dec := json.NewDecoder(bytes.NewReader(t))
 	dec.UseNumber()
 	for {
-		depth := 0
+		off, depth := dec.InputOffset(), 0
 		v, ok := decodeOrdered(dec, 0, &depth)
 		if !ok {
+			tb.tail = bytes.TrimSpace(t[off:])
 			break
 		}
 		tb.docs = append(tb.docs, v)
-		if tb.valid {
-			switch v.(type) {
-			case jsonObject, []any:
+		switch v.(type) {
+		case jsonObject, []any:
+			tb.container = true
+			if tb.valid {
 				tb.doc, tb.deep = v, depth >= maxJSONDepth
 			}
 		}
@@ -233,6 +241,27 @@ func (tb *tokenBody) tokens(ct string) (fields map[string]string, form, conflict
 	return fromForm, true, false
 }
 
+// unreadableNamingToken reports whether the text starts as JSON but isn't exactly one document
+// (json.Valid), and names a token in its text. It starts as JSON when some document in it is an
+// object or an array (JSON lines, whatever the first is: `123` then an object), or the reading of
+// every document stops at a "{", a "[" or a byte order mark (cut short, a second mark, a document
+// past the decoder's depth after a scalar). It names a token when one of the names tokenField reads
+// (a token field or token_type), once case is folded and "_" and "-" are dropped, is anywhere in it,
+// values included, or it holds a "\u" escape, which could spell one. Text that only starts with
+// scalars ("401 Unauthorized: invalid token", a form whose first key is a number) isn't JSON.
+func (tb *tokenBody) unreadableNamingToken() bool {
+	t := tb.tail
+	startsJSON := len(t) > 0 && (t[0] == '{' || t[0] == '[') || bytes.HasPrefix(t, utf8BOM)
+	if tb.valid || !tb.container && !startsJSON {
+		return false
+	}
+	if bytes.Contains(tb.text, []byte(`\u`)) {
+		return true
+	}
+	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(string(tb.text)))
+	return slices.ContainsFunc(foldedTokenSuffixes, func(s string) bool { return strings.Contains(n, s) })
+}
+
 // ambiguous reports whether a token response could be read two ways by a client, which the decoded
 // readings (tokens) can't see: a JSON document (one that starts as an object or an array, or is
 // JSON-typed) naming a token field or token_type at any
@@ -244,7 +273,10 @@ func (tb *tokenBody) tokens(ct string) (fields map[string]string, form, conflict
 func (tb *tokenBody) ambiguous(ct string) bool {
 	t, k := tb.text, tb.keys
 	if again := tokenText(t); len(again) != len(t) {
-		t, k = again, readKeys(again) // a second byte order mark, dropped too
+		for len(again) != len(t) { // a second byte order mark, and any after it, dropped too
+			t, again = again, tokenText(again)
+		}
+		k = readKeys(t)
 	}
 	if (jsonType(ct) || len(t) > 0 && (t[0] == '{' || t[0] == '[')) && k.namesToken && (k.foldedRepeat || !k.read) {
 		return true
@@ -386,6 +418,32 @@ func readTokenBody(resp *http.Response) (raw []byte, over bool, err error) {
 	resp.Body.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(raw))
 	return raw, false, nil
+}
+
+// readTokens reads and decodes a response for the token readers (readTokenBody, decodeHeader) and
+// inspects it. Strictly, a body it can't read whole (over tokenLimit, closed; an encoding it can't
+// decode, or that decodes cut short or past tokenLimit) is refused; otherwise (plain sniffing) it
+// returns a nil inspection and the body is left as it came. A read error is always refused.
+func readTokens(resp *http.Response, strict bool) (raw []byte, tb *tokenBody, err error) {
+	raw, over, err := readTokenBody(resp)
+	if err != nil {
+		return nil, nil, readErr(err)
+	}
+	if over {
+		if !strict {
+			return raw, nil, nil
+		}
+		resp.Body.Close()
+		return nil, nil, fmt.Errorf("%w: response over %d bytes", errTokenSub, tokenLimit)
+	}
+	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
+	if !ok {
+		if !strict {
+			return raw, nil, nil
+		}
+		return nil, nil, fmt.Errorf("%w: an encoding the gateway can't read", errTokenSub)
+	}
+	return raw, inspectTokenBody(body), nil
 }
 
 // readErr is a token reader's error for a body it couldn't read.
