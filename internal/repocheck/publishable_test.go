@@ -223,7 +223,7 @@ func trackedFiles(t *testing.T) []string {
 // (an uppercase letter, a number and a finding, as in "Q3b-7"), references to pull requests and
 // their reviews ("#123", "review of #123"), numbered plans, decisions and review rounds, and file
 // names after review rounds ("x_round2_test.go"). Why a choice was made belongs in the comment
-// itself, or in docs/internals/history.md, in words.
+// itself, in words.
 var (
 	processCode = regexp.MustCompile(`\b[AVWZ][0-9]+[a-z]?-[0-9]+[a-z]?\b`)
 	processNote = regexp.MustCompile(`(?i)(?:^|[\s(\[])#[0-9]{3}\b|\breview(?:ed)? (?:of )?(?:PR )?#[0-9]+|\b(?:fix list|decision|sweep|review round|queue item)[ -][0-9]+\b|\bPR [0-9]{3}\b` +

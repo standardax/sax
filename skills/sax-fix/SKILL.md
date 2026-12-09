@@ -17,7 +17,9 @@ Every doc path below is relative to sax's folder. Read `docs/improve/README.md` 
 1. **Run the case** to see how agents do today: `<suite> run -case <id> -n 5 -run-dir runs/before -max-usd <cap>`.
    Every paid command prints an estimate first and exits 3, starting nothing, when it's over `-max-usd` (default:
    the suite's Budget) or partly unknown under it; `-estimate-only` prints it and runs nothing. Never pass `-yes`
-   unless the person agreed to the amount it printed. A failed run is a result: `run` exits 0 for it, and for a run
+   unless the person agreed to the amount it printed. Tell them that, of the agent's model spend, the cap counts only what each harness reports (a
+   process in the sandbox can spend through the harness's model key uncounted), so they should set a spend limit for
+   each model key with its provider (a dedicated key or project). A failed run is a result: `run` exits 0 for it, and for a run
    its case's limits stopped; read `report` for pass or fail. Exit 1 means a run couldn't be made, 3 that a spend
    cap stopped runs or refused them, 2 a refusal or usage error (a `Live` credential asks for `-allow-live`: ask the person first).
 2. **Read the failure view:** `<suite> report -failures -json runs/before`. Per failing assertion it gives sample

@@ -5,6 +5,23 @@ Each promise below names the tests that hold it; `go test ./...` runs them (the 
 means a credential's part, the harness's key, or an OAuth token the proxy substituted. How each promise is kept is in
 [the proxy](internals/proxy.md), [the sandbox](internals/sandbox.md) and [the runner](internals/runner.md).
 
+## The limits, in short
+
+Read these before you spend or share a run folder; each is described in its section below. Real values reach the
+agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
+`Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`-max-usd`,
+`Limits.USD`, a suite's `Budget`) count only what the harness reports, checked after each turn, so a run can pass its
+share by its last turn. The harness's model key works for any process in the sandbox: calls made with it outside the
+harness's CLI are recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
+**Set a spend limit for each model key with its provider** (a dedicated key or project)
+([Recording: what a run keeps](#recording-what-a-run-keeps), "Not covered"). A vendor spend cap refuses a
+request-priced call that would pass it; a response-priced charge stops only the calls after it ([Guards](#guards)).
+On Docker, a client that ignores the proxy settings reaches the run's own sidecars (a database, a mail server)
+directly, unrecorded ([The sandbox](#the-sandbox)). Run folders hold the agent's transcript, files and requests,
+redacted where sax can read them: binary and very large files, the browser's screenshot, encodings `redact` doesn't
+know and secrets of unknown shapes can keep real values
+([Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains)). Treat them as sensitive.
+
 ## Threat model
 
 sax runs an agent that holds placeholders, behind a proxy that holds the real values, and then judges what the agent
@@ -19,7 +36,7 @@ did. The promises in this document are made against four adversaries, in the ord
 3. **An agent gaming the grader.** It tries to make a run pass without doing the task: forging checks, hiding
    requests from the record, spending past a cap, or learning what's measured. The recording, grading, spend and
    blindness promises are made against it; where they stop is under "Not covered" (grading commands that run code
-   the agent wrote; refusals that show which keys are watched).
+   the agent wrote; refusals that show which keys are watched; calls with the harness's model key outside its CLI).
 4. **An informed attacker.** Someone who knows sax's code and a vendor's server stack, and crafts requests the proxy
    reads one way and a particular server reads another (a parser differential). sax defends against this on a
    best-effort basis only: the refusals under [Guards](#guards) close the differentials that are known and tested,
@@ -63,7 +80,8 @@ index, a line a section.
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
-   from inside a run, an older crashed run, and an uncommitted run left out of `report`.
+   from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
+   spends uncounted when a process other than its CLI calls the provider with it.
 4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
@@ -85,7 +103,8 @@ index, a line a section.
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
-10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn,
+10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn
+    and the cap misses calls with a harness's key outside its CLI (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 
@@ -741,7 +760,13 @@ grading's vendor allowance: the proxy tells a grading command's requests from th
 whatever runs in the agent's container after grading has begun (the agent's code a grading command runs included) is
 counted as grading's, under grading's cap. Run the agent's code in a command of its own, and compute the
 checks you trust in another, by absolute path with root's folders on PATH. An image that installs its harness's CLI
-outside root's folders has it run by name, through the agent's PATH.
+outside root's folders has it run by name, through the agent's PATH. The harness's model key isn't limited to its CLI:
+any process in the sandbox (the agent's shell, a script it writes) can call the model provider's API with the
+placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
+no guard reaches it, since a world's patterns can't name a harness host.
+Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD`, a suite's `Budget` and `-max-usd`, so such calls spend
+past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project). Metering the provider's
+responses at the proxy is planned.
 
 ## MCP OAuth (mcp-auth)
 
@@ -1120,7 +1145,8 @@ not that it's measured.
   the notes say the run was keyless. A keyed run of the same case is unchanged: swapped, uncapped, unmarked
   (`TestKeylessRunNeverSwapsAndCaps`, `TestKeyedRunUnchanged`, `TestKeylessRefusals`, `TestKeylessNeverSwappedAndCapped`,
   `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`).
-- A vendor spend cap refuses the request that would pass it (`TestVendorSpendCap`, `TestBodyPricedCharges`, `TestResponsePricedOneAtATime`,
+- A vendor spend cap refuses the request that would pass it when the request carries its price; a charge priced from
+  the response is known only after the call, so it stops the calls after the one that passed the cap (`TestVendorSpendCap`, `TestBodyPricedCharges`, `TestResponsePricedOneAtATime`,
   `TestUncountedVendorSpendStopsBudgets`). A charged request the vendor had whole but never answered (the agent gave up
   waiting, the connection broke) is charged at its price, or, priced from the response, leaves the spend unknown,
   which closes the cap (a body streamed past 32 MiB counts once its headers are written); one that failed before it
@@ -1496,7 +1522,8 @@ envelope ([sax-check](check/README.md)):
 plain input (underpricing the write premium alone) and drops `cache_write` if it saves the file again, after which
 this sax prices those tokens as plain input too. A run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
-would cost more than what's left isn't classified, so the classifier stays within the cap). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
+would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` also misses
+calls made with a harness's model key outside its CLI ([Recording: what a run keeps](#recording-what-a-run-keeps)). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
 an `EOF`, an address the envelope refused) is neither the vendor's `tls` finding nor the no-network exit 1; when
 every request ends so, the report warns that no host answered, and exits 0. A failure on the operator's side
 that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as

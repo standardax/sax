@@ -29,8 +29,7 @@ import (
 	"github.com/standardax/sax/internal/saxlock"
 )
 
-// TestCLIGolden pins what the suite's command prints, and the files it writes, while the root
-// package is split (docs/internals/history.md, "The root package split"): each scenario runs Main
+// TestCLIGolden pins what the suite's command prints, and the files it writes: each scenario runs Main
 // in a child process, one command after another in one folder, with stand-ins for Docker (a
 // launcher whose agent replies "done <turn>") and the model APIs, and compares stdout, stderr,
 // the exit code and the files each command names (record.json, verdict.json, sax.lock...), with

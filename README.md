@@ -27,14 +27,15 @@ with Go 1.27+. sax runs on macOS and Linux only.
 flowchart LR
     runner["sax-check / suite (host)"] -->|starts| agent
     subgraph sandbox["Sealed sandbox (Docker or Modal, no direct internet)"]
-        agent["Agent (placeholder key, no host mounts)"] -->|all traffic| proxy["TLS proxy (real keys, guards, logs)"]
+        agent["Agent (placeholder key, no host mounts)"] -->|internet traffic| proxy["TLS proxy (real keys, guards, logs)"]
     end
     proxy --> target["Your docs, API, MCP"]
     proxy -.->|record.json, report| runner
 ```
 
-The agent sees only a placeholder key. The proxy injects real keys only on your hosts, blocks guarded calls, enforces
-spend caps and records every exchange ([guarantees](docs/guarantees.md)).
+The agent gets placeholders; the proxy swaps real keys in where they belong, blocks guarded calls and records the
+agent's traffic ([limits](docs/guarantees.md#the-limits-in-short)). **Set a spend limit for each model key with its
+provider.**
 
 | Stage | Question | How |
 |---|---|---|
@@ -108,7 +109,7 @@ report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, a
 
 Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
 
-Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), Choose loses its pick checks: whether agents pick a competitor or recommend your outdated setups. Build images once and run (`-sax-dir` outside the checkout; `-harness` for a subset):
+Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), Choose has no pick checks. Build images once and run (`-sax-dir` outside the checkout; `-harness` for a subset):
 
 ```bash
 make -C images proxy-base claude-code codex agy

@@ -40,4 +40,4 @@ Read next, in [docs/internals](internals/README.md):
 - [the proxy](internals/proxy.md), [the sandbox](internals/sandbox.md),
   [the harness drivers](internals/harnesses.md), [the runner](internals/runner.md),
   [the browser and the person](internals/browser-and-person.md), [evaluation](internals/evaluation.md);
-- [the extension points](extend/README.md) and [history](internals/history.md) (removed features).
+- [the extension points](extend/README.md).

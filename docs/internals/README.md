@@ -23,7 +23,6 @@ interface ([extend](../extend/README.md)), though an adapter's author should rea
 - **Change validation or the determinism analyzer:** [evaluation](evaluation.md).
 - **Know what must keep holding:** [rules the code keeps](rules.md) (with their gaps) and [guarantees](../guarantees.md)
   (with their tests).
-- **Bring back a removed feature:** [history](history.md).
 
 ## Rules for a change
 
