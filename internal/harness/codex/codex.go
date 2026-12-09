@@ -276,11 +276,12 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		s.lastTotal = tr.totalUsage
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" {
-		// Each search action is a web search call OpenAI bills apart (WebSearch); its page opens are
-		// Fetches, not billed. Counted after the rollout, which can add searches the stream lacked.
+		// Each search action is a web search call OpenAI bills apart (WebSearch, else OpenAI's highest
+		// fee: Codex always searches with OpenAI's tool); its page opens are Fetches, not billed.
+		// Counted after the rollout, which can add searches the stream lacked.
 		t := tr.usage.tokens()
 		t.Searches = int64(len(tr.Events.Searches))
-		tr.CostUSD, tr.priced = pr.Cost(t), true
+		tr.CostUSD, tr.priced = pr.SearchFeeOr(price.OpenAIWebSearch).Cost(t), true
 	}
 	vctx, vcancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)        // the turn's may have expired
 	tr.Version = s.version.Get(vctx, s.sb, []string{"codex", "--version"}, common.LastField) // "codex-cli 0.173.0"

@@ -49,7 +49,7 @@ func TestSessionModelFromSessionFiles(t *testing.T) {
 	if r.Model != "gpt-5.5" || r.Unpriced != "" || r.Notes != nil {
 		t.Fatalf("model %q unpriced %q notes %q", r.Model, r.Unpriced, r.Notes)
 	}
-	if want := (315*2.0 + 24448*0.5 + 122*10) / 1e6; abs(r.CostUSD-want) > 1e-12 {
+	if want := (315*2.0+24448*0.5+122*10)/1e6 + price.OpenAIWebSearch/1e3; abs(r.CostUSD-want) > 1e-12 { // its one search at OpenAI's fee
 		t.Fatalf("cost %v want %v", r.CostUSD, want)
 	}
 

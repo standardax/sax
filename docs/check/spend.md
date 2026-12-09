@@ -47,14 +47,17 @@ monthly quota is counted as none: every search is charged, so a run under a cap 
 may have used, and a run inside the quota records more than Google bills. Google bills each query a search runs,
 and agy doesn't say how many each ran, so a search that ran several costs more than sax records. A `-prices` entry
 without `web_search` keeps the built-in model's fee; a model the built-in table lacks has none unless its entry gives
-one.
+one. Codex always searches with OpenAI's own web search tool, so a Codex model with no fee (`gpt-6-luna`, or one given
+in `-prices` without `web_search` or with `"web_search": 0`) is charged OpenAI's highest published fee, $25 per 1,000,
+and a typical search run on it is estimated with 3 such searches (a run's admission under a cap reads `-prices`;
+`sax-check`'s estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). On agy such a model's searches are counted as free.
 
 OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
 counts them. OpenCode's (on only when its own provider or its hosted search is turned on; off in sax's runs
 by default) are charged at the search provider's published price for each call: $7 per 1,000 for a default search, $12 for a deep
 one, $15 for any other type, and $1 per 1,000 for each result above 10. The other provider OpenCode can call costs less, and without the
 user's own key both are free, so OpenCode's searches record more than they cost. Cursor bills its web and X
-searches on the account's plan; each is charged at the model's `web_search`, else at the highest provider's, $14 per
+searches on the account's plan; each is charged at the model's `web_search`, else at the highest in sax's built-in table, $14 per
 1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
 $0.04 more when its model's price has no fee (a run's admission under a cap reads `-prices`; `sax-check`'s estimate
 reads the built-in table, where Cursor's models usually aren't, and uses its flat figure). Runs recorded before sax charged the fee don't include it, so an estimate

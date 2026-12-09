@@ -16,7 +16,8 @@ type Traits struct {
 	// fetch with status 0 may still have read the page.
 	FetchStatusUnknown bool
 	// ModelProvider is the provider whose API serves its models (Codex's are OpenAI's): what a
-	// pick study's memory baseline calls. "" when its model names its provider (OpenCode, Pi,
+	// pick study's memory baseline calls, and, for OpenAI, the search fee a pick run's estimate
+	// falls back to (measure.PickPrice). "" when its model names its provider (OpenCode, Pi,
 	// chat).
 	ModelProvider string
 	// ChoosesModel: with no model asked for, it picks its own (Codex), so its model is known only

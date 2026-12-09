@@ -25,14 +25,20 @@ func TestPickTypicalCountsSearches(t *testing.T) {
 }
 
 // A typical pick run on a harness that searches the web never counts its searches as free: a
-// price with no search fee (Cursor's, given in -prices) is estimated at the highest provider's,
-// adding 3 x $14 per 1,000 to a search run. A harness with no web search keeps its price.
+// price with no search fee is estimated at OpenAI's highest on Codex (it searches with OpenAI's
+// tool), adding 3 x $25 per 1,000 to a search run, and at the built-in table's highest elsewhere
+// (Cursor's, given in -prices), 3 x $14. A harness with no web search keeps its price.
 func TestPickPriceChargesSearches(t *testing.T) {
 	noFee := price.Price{Input: 2, CachedInput: 0.1, Output: 10}
 	fee := noFee
 	fee.WebSearch = 10
-	if got := PickRunTypicalUSD(PickPrice("cursor", noFee), "search", false) - PickRunTypicalUSD(noFee, "search", false); math.Abs(got-0.042) > 1e-12 {
-		t.Errorf("cursor, no fee: searches add $%v, want $0.042", got)
+	for _, c := range []struct {
+		harness string
+		want    float64
+	}{{"cursor", 0.042}, {"codex", 0.075}} {
+		if got := PickRunTypicalUSD(PickPrice(c.harness, noFee), "search", false) - PickRunTypicalUSD(noFee, "search", false); math.Abs(got-c.want) > 1e-12 {
+			t.Errorf("%s, no fee: searches add $%v, want $%v", c.harness, got, c.want)
+		}
 	}
 	if PickPrice("cursor", fee) != fee || PickPrice("codex", fee) != fee {
 		t.Error("a set fee should be kept")

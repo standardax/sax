@@ -92,8 +92,9 @@ reported them: Codex reports the thread's running total, restored on resume, so 
 total), Version (`codex --version`, once per session: the stream doesn't carry it), Model (the one asked for, or the
 one a `model rerouted: a -> b` warning names), Events, Raw; `SessionID()` is Codex's thread ID. Codex reports no cost:
 CostUSD is computed only from a `Prices` entry for the model (the runner gives it sax's built-in table, with `-prices`
-over it): the tokens, and each `rec.Search` at the entry's `WebSearch` (OpenAI's per-call fee for a search action;
-counted after the rollout, so its searches count too; page opens aren't charged); without one it's 0, the tokens are in Usage and the turn is unpriced (`NoPrice`). The runner records the
+over it): the tokens, and each `rec.Search` at the entry's `WebSearch`, else `price.OpenAIWebSearch` (OpenAI's
+highest published per-call fee; `Price.SearchFeeOr`), since Codex always searches with OpenAI's tool (a search
+action; counted after the rollout, so its searches count too; page opens aren't charged); without one it's 0, the tokens are in Usage and the turn is unpriced (`NoPrice`). The runner records the
 turn's tokens as `rec.Turn.Usage` (the report still reads a `codex turn <name>: … tokens` note, which a record from
 before `Usage` has in its place).
 Prices are looked up by the model the turn used (asked for, rerouted to, or read from the session files).
@@ -479,7 +480,7 @@ the turn has no tokens and its session leaves the run's spend unknown (`Unpriced
 table holds; so does a turn with no result, whose model calls' sum leaves out a call in flight. Input is read as
 excluding the cache's reads and writes (Usage.Input = input + cache reads + cache writes), as the Anthropic API counts
 them. Cost is priced from the table by Model, with each `rec.Search` (web and X, failed ones too) at the entry's
-`WebSearch`, else `price.HighestWebSearch` (`Price.SearchFeeOrHighest`); Cursor reports no dollars, and its billing
+`WebSearch`, else `price.HighestWebSearch` (`Price.SearchFeeOr`); Cursor reports no dollars, and its billing
 is the account's plan.
 
 **Checked against live runs** (2026-12-06, `sax/cursor:2026.12.04-3564be9-r7`, `-model claude-sonnet-5-5-medium`;

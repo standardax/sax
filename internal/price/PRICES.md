@@ -56,6 +56,12 @@ newer) is counted as none: every search is charged, so a cap never assumes a quo
 Code's reported dollars already include Anthropic's fee (a turn's `costUSD` is its tokens plus $0.01 a search), so
 sax adds nothing to them; the Claude rows' fee prices Claude Code's typical run in estimates.
 
+Codex always searches with OpenAI's own web search tool, which OpenAI bills per call, so a model whose entry has no
+`web_search` (`gpt-6-luna`, or a model given in `-prices` without one; a `web_search` of 0 counts as none) is charged
+OpenAI's highest published web search fee: $25 per 1,000 calls, web search preview for non-reasoning models (OpenAI's
+API pricing docs, the built-in tools table, read 2026-12-09; `price.OpenAIWebSearch`). A typical pick run on Codex is
+estimated the same way.
+
 Two harnesses search outside the model's provider, and sax charges their searches at an estimate that never
 undercounts. OpenCode's `websearch` (on only with OpenCode's own provider or its hosted search switched
 on) runs at one of two hosted search providers, free without the user's key and billed at the
@@ -67,4 +73,4 @@ above 10 (counted up to 100; OpenCode asks for 8 by default). The base price inc
 $5 per 1,000 with 10 results and the same $1 for each extra, below the first's for any call OpenCode makes. The table's
 `web_search` doesn't apply to OpenCode. Cursor runs its web and X searches on the account's plan, at no published
 fee: each is charged at the model's `web_search`, else at the highest in this table ($14 per 1,000, Google's;
-`price.HighestWebSearch`), as an estimate. A typical pick run on a harness that searches is estimated the same way.
+`price.HighestWebSearch`), as an estimate. A typical pick run on any other harness that searches is estimated the same way.
