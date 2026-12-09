@@ -26,7 +26,6 @@ import (
 	"net/netip"
 	"net/url"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -358,11 +357,13 @@ func oneObjectNoDuplicates(b []byte) error {
 			why = "nested too deep"
 			return false
 		}
-		for i, k := range keys {
-			if slices.Contains(keys[:i], k) {
+		seen := make(map[string]bool, len(keys))
+		for _, k := range keys {
+			if seen[k] {
 				why = "the key " + strconv.Quote(k) + " twice"
 				return false
 			}
+			seen[k] = true
 		}
 		return true
 	})
