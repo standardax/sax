@@ -592,14 +592,9 @@ func (r *Redactor) NoSlots() *Redactor {
 	c := *r
 	ns := *r.set
 	ns.Slots = nil
-	ns.Registered = nil
-	for _, d := range r.set.Registered {
-		if u := detect.Unscoped(d); u != nil {
-			ns.Registered = append(ns.Registered, u)
-		}
-	}
+	ns.Registered = detect.Unscoped(ns.Registered)
 	c.set = &ns
-	if len(ns.Builtin) == 0 && len(ns.Registered) == 0 {
+	if ns.Builtin == nil && ns.Registered == nil {
 		c.set = nil
 	}
 	return &c
