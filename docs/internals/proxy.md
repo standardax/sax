@@ -126,7 +126,8 @@ than 8 characters (a masked `****`: logged, not refused; beside a `refresh_token
 unread or secret-bearing request, it fails closed), one
 in an encoding the proxy can't read, and large uploads. An upload's own JSON, form or text/plain 2xx response, since its unread body could have been a
 grant, is substituted whenever it holds an `access_token`, `refresh_token` or `id_token`, `token_type` or not, and
-fails closed when it starts as JSON the proxy can't read whole and names a token (`unreadableNamingToken`).
+fails closed when it starts as JSON the proxy can't read whole and names a token or holds a `\u` escape
+(`unreadableNamingToken`).
 `harness_hosts` are host patterns: the running harness's own hosts and its key's scope, less any of its other hosts
 a world credential's scope or token URL (or a keyless credential's), a guard's `to`, a charge's `to` or a remote MCP
 server's endpoint names (`harnessHosts` in `internal/runner`). A world reaching the key's scope or the harness's
@@ -571,7 +572,7 @@ or `device_code` credential (`secrets.secretBearing`: any part but an identifier
 in any text form, in the URL, a header or the body; not a token the proxy issued, so an API call's bearer isn't one)
 gets token handling on any success, whatever its path or grant type (`sniffTokens`, mode `secret`): read whatever its
 type, every token substituted with no shape needed, its tokens issued for that credential. It fails closed when it
-can't be read whole (an encoding it can't decode, over 16 MiB, or JSON it can't read that names a token) or names a
+can't be read whole (an encoding it can't decode, over 16 MiB, or JSON it can't read that names a token or holds a `\u` escape) or names a
 `token_type` with no token it reads; a
 response with only `expires_in` (device authorization, PAR) passes (`TestSecretBearingResponses`). Token names, in
 every token reading: `access_token`, `refresh_token` and `id_token` under case folding, and any name ending in

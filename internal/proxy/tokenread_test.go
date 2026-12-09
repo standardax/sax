@@ -131,6 +131,9 @@ func TestSniffedCutShortTokenResponsesFailClosed(t *testing.T) {
 		{"application/json", `{"accessToken":"` + realAT + `"`},
 		{"application/json", `{"data":{"access_` + "\\u0074" + `oken":"` + realAT + `"`},
 		{"text/plain", `{"access_token":"` + realAT + `"`},
+		{"application/json", "\xEF\xBB\xBF " + `{"access_token":"` + realAT + `"`},
+		{"application/json", `[{"access_token":"` + realAT + `"}`},
+		{"application/json", `{"a":1}` + "\n" + `{"access_token":"` + realAT + `"`},
 		// A form reader finds a token field in a string, and nothing else.
 		{"application/json", `{"access_token":"` + realAT + `","url":"https://x.test/?a=1&state_token=abcdef123456"`},
 	}
