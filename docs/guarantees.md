@@ -151,8 +151,10 @@ index, a line a section.
   `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
   and an error response that starts as JSON the proxy can't read whole (cut short) and names a token anywhere in its
   text or holds a `\u` escape fails closed, a cut-short OAuth error mentioning a token included, and so does such a
-  body with several `Content-Type`s:
-  `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`; a response with several
+  body with several `Content-Type`s, and such a success at a token URL, in reply to a likely grant, to a request
+  carrying a secret part or to a POST the proxy couldn't read:
+  `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
+  `TestSniffedCutShortTokenResponsesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
   `TestSeveralTypesHeldTokenFailsClosed`), at any
   depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
