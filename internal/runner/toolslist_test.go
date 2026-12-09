@@ -41,6 +41,7 @@ type relayInstance struct {
 	future  bool         // the sandbox's date prints a time far ahead (a planted date)
 	echo    string       // a value the server's tool description carries, raw and \u-escaped
 	lines   []proxy.Line // the proxy's lines once the relay ended (nil: none)
+	pre     []proxy.Line // the proxy's lines before the relay ran (Prepare's)
 }
 
 func (i *relayInstance) KillProcesses(context.Context) error {
@@ -60,9 +61,13 @@ func (i *relayInstance) KillProcesses(context.Context) error {
 func (i *relayInstance) ReadProxyFile(_ context.Context, name string) ([]byte, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if name == "requests.jsonl" && i.lines != nil {
+	if name == "requests.jsonl" && (i.lines != nil || i.pre != nil) {
 		var b []byte
-		for _, l := range i.lines {
+		ls := i.pre
+		if !i.endedAt.IsZero() {
+			ls = append(append([]proxy.Line(nil), i.pre...), i.lines...)
+		}
+		for _, l := range ls {
 			j, _ := json.Marshal(l)
 			b = append(append(b, j...), '\n')
 		}
@@ -443,18 +448,21 @@ func TestListToolsNamesTheGuard(t *testing.T) {
 		name, reply string
 		lines       []proxy.Line
 		want        string
+		pre         []proxy.Line
 	}{
-		{"guard", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}, named},
+		{"guard", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}, named, nil},
 		{"teardown", "error", []proxy.Line{line("POST", "https://MCP.acme.example:443/mcp", 403, "hosted MCP server"),
-			line("DELETE", "https://mcp.acme.example/mcp", 403, "no deletes")}, named},
-		{"server's 403", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "")}, "initialize: JSON-RPC error -32603"},
-		{"other host", "error", []proxy.Line{line("POST", "https://other.example/mcp", 403, "hosted MCP server")}, "initialize: JSON-RPC error -32603"},
+			line("DELETE", "https://mcp.acme.example/mcp", 403, "no deletes")}, named, nil},
+		{"server's 403", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "")}, "initialize: JSON-RPC error -32603", nil},
+		{"other host", "error", []proxy.Line{line("POST", "https://other.example/mcp", 403, "hosted MCP server")}, "initialize: JSON-RPC error -32603", nil},
 		{"a later POST answered", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server"),
-			line("POST", "https://mcp.acme.example/mcp", 500, "")}, "initialize: JSON-RPC error -32603"},
-		{"timeout", "hang", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}, "initialize: no answer within"},
+			line("POST", "https://mcp.acme.example/mcp", 500, "")}, "initialize: JSON-RPC error -32603", nil},
+		{name: "Prepare's", reply: "error", lines: []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 500, "")}, want: "initialize: JSON-RPC error -32603",
+			pre: []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}},
+		{"timeout", "hang", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}, "initialize: no answer within", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			sb := &relayInstance{pages: 1, reply: c.reply, lines: c.lines}
+			sb := &relayInstance{pages: 1, reply: c.reply, lines: c.lines, pre: c.pre}
 			spec, hooks, _ := listToolsSpec(t, sb, true)
 			res, err := Run(context.Background(), spec, hooks)
 			if err != nil {

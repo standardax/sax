@@ -112,7 +112,8 @@ scope. It runs only when that credential was given at Start (every declared cred
 `r.given` is the boundary), and never in a fix run's replay, a reference run or a keyless one. Anything that goes
 wrong is one note with no text of the server's. When a guard blocked the call, the bridge's JSON-RPC error is reported
 as the guard's: the last POST to the server's host among the proxy's lines (the last GET when there's none; never the
-bridge's teardown DELETE) was blocked, so the reason reads "initialize: blocked by the proxy guard \"<name>\""
+bridge's teardown DELETE; Prepare's and the pre-flight's lines aside) was blocked, so the reason reads
+"initialize: blocked by the proxy guard \"<name>\"" (or the call that failed in place of initialize)
 (`blockedGuard`; `TestListToolsNamesTheGuard`). The exchange's deadline closes the bridge's stdin, so a bridge that
 never reads it can't hang the start; once the exchange ends its stdout is drained until it exits, and a bridge still
 running after its stdin closes is killed with the agent's processes, of which none run yet. Its requests are

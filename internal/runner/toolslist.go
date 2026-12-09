@@ -84,6 +84,7 @@ func (r *run) listTools(sb sandbox.Instance) {
 		r.notes = append(r.notes, "sax didn't list the MCP server's tools itself: "+string(r.redact([]byte(err.Error()))))
 		return
 	}
+	before := len(r.linesSoFar()) // Prepare's and the pre-flight's: never the listing's guard
 	l, err := r.runToolsList(sb, listToolsArgv(s.URL, header))
 	lines := r.markPrepared(sb)
 	l.URL = s.URL
@@ -95,7 +96,7 @@ func (r *run) listTools(sb sandbox.Instance) {
 		why := cleanNote(string(r.redact([]byte(err.Error()))))
 		// The bridge makes a JSON-RPC error of the proxy's 403: a guard that blocked the call is named.
 		if re := (*rpcError)(nil); errors.As(err, &re) {
-			if g := blockedGuard(lines, host); g != "" {
+			if g := blockedGuard(lines[min(before, len(lines)):], host); g != "" {
 				why = cleanNote(fmt.Sprintf("%s: blocked by the proxy guard %q", re.method, string(r.redact([]byte(g)))))
 			}
 		}
@@ -398,6 +399,20 @@ func cleanNote(s string) string {
 	return s
 }
 
+// linesSoFar is the proxy's lines written so far (nil when they can't be read).
+func (r *run) linesSoFar() []proxy.Line {
+	if r.sb == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
+	defer cancel()
+	lines, err := r.proxyLines(ctx)
+	if err != nil {
+		return nil
+	}
+	return lines
+}
+
 // markPrepared marks every request made until now as made before the first turn: the sandbox's
 // clock, read once the relay ended, is prepareMark, and a request that arrived at the proxy before
 // it (the proxy stamps each line with its arrival, on that clock) is prepare's, even one the proxy
@@ -406,18 +421,11 @@ func cleanNote(s string) string {
 // first turn. It returns the lines it read (nil when it read none).
 func (r *run) markPrepared(sb sandbox.Instance) []proxy.Line {
 	var latest time.Time
-	var lines []proxy.Line
-	if r.sb != nil {
-		ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
-		if ls, err := r.proxyLines(ctx); err == nil {
-			lines = ls
-			for _, l := range lines {
-				if l.T.After(latest) {
-					latest = l.T
-				}
-			}
+	lines := r.linesSoFar()
+	for _, l := range lines {
+		if l.T.After(latest) {
+			latest = l.T
 		}
-		cancel()
 	}
 	// A reading is taken only when it's plausible: not before a line already recorded, nor past
 	// the host's clock (the measured skew allowed, and a few seconds), so a planted date can't
