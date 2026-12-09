@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -59,11 +60,12 @@ func (h *harness) fetchUA(header map[string][]string) bool {
 }
 
 // How far a request may be from the transcript's fetch of its page and still be that fetch's: the
-// fetch's time is its tool call's, which the request follows; it may seem a little earlier, by the
-// sandbox clock's skew the runner leaves uncorrected (under 2s) and the transcript's buffering.
+// fetch's time is its tool call's, which the request follows (after the tools called before it in
+// the same message, a command among them); it may seem a little earlier, by the sandbox clock's
+// skew the runner leaves uncorrected (under 2s) and the transcript's buffering.
 const (
 	fetchBefore = 5 * time.Second
-	fetchAfter  = 30 * time.Second
+	fetchAfter  = 2 * time.Minute
 	// fetchHops caps the redirects followed from one fetch.
 	fetchHops = 10
 )
@@ -96,13 +98,15 @@ func (h *harness) fetchPages(fetches []rec.Fetch) *fetchPages {
 }
 
 // claims reports whether q is the harness's fetch tool's own request (D-3): a GET or HEAD with its
-// user agent (fetchUA) for a page it asked for (host and path; scheme, query and a trailing "/"
-// aside, as the tool upgrades http and the record's query is redacted) at most fetchBefore before
-// and fetchAfter after it asked, each ask claimed by one request only. A redirect it got on the way
-// (a 3xx's Location) is a page it asked for from then, so the hops it follows are its too. Anything
-// else, a spoofed user agent included, stays the agent's, its calls counted.
+// user agent (fetchUA) and no credential (the tool sends none: no placeholder, Authorization or
+// Cookie) for a page it asked for (fetchKey: scheme and a trailing "/" aside, as the tool upgrades
+// http) at most fetchBefore before and fetchAfter after it asked, each ask claimed by one request
+// only. A redirect it got on the way to the same host (a 3xx's Location; the tool doesn't follow
+// one to another host) is a page it asked for from then, so the hops it follows are its too.
+// Anything else, a spoofed user agent included, stays the agent's, its calls counted.
 func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
-	if ps == nil || q.Method != "GET" && q.Method != "HEAD" || !h.fetchUA(q.Header) {
+	if ps == nil || q.Method != "GET" && q.Method != "HEAD" || !h.fetchUA(q.Header) || len(q.Using) > 0 ||
+		http.Header(q.Header).Get("Authorization") != "" || http.Header(q.Header).Get("Cookie") != "" {
 		return false
 	}
 	k := fetchKey(q.URL)
@@ -115,7 +119,7 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 		hops := p.hops
 		if loc := http.Header(q.RespHeader).Get("Location"); q.Status >= 300 && q.Status < 400 && loc != "" && hops < fetchHops {
 			if base, err := url.Parse(q.URL); err == nil {
-				if next, err := base.Parse(loc); err == nil {
+				if next, err := base.Parse(loc); err == nil && hostKey(next) == hostKey(base) {
 					if nk := fetchKey(next.String()); nk != "" {
 						*ps = append(*ps, askedPage{key: nk, at: q.At, hops: hops + 1})
 					}
@@ -127,18 +131,27 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 	return false
 }
 
-// fetchKey is a page's host (lower case, a default port dropped) and path (a trailing "/" dropped),
-// "" when raw isn't an absolute URL.
+// fetchKey is a page's host (hostKey), path (dot segments resolved, a trailing "/" dropped) and
+// query (its pairs sorted), "" when raw isn't an absolute URL.
 func fetchKey(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return ""
 	}
+	p := u.EscapedPath()
+	if p != "" {
+		p = path.Clean(p)
+	}
+	return hostKey(u) + strings.TrimSuffix(p, "/") + "?" + u.Query().Encode()
+}
+
+// hostKey is u's host, lower case, a default port dropped.
+func hostKey(u *url.URL) string {
 	host := strings.ToLower(u.Hostname())
 	if p := u.Port(); p != "" && p != "80" && p != "443" {
 		host += ":" + p
 	}
-	return host + strings.TrimSuffix(u.EscapedPath(), "/")
+	return host
 }
 
 // fetchTunnelWindow is how long after the harness's fetch of a host its CONNECT may arrive.

@@ -542,9 +542,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
-  send it; a GET or HEAD with it counts only for a page a WebFetch in the transcript asked for at most 30s before (5s
-  after, for clock skew), one request per ask, or a redirect such a request got, so a process posing as Claude Code has its calls counted
-  as the agent's (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
+  send it; a GET or HEAD with it and no credential (no placeholder, `Authorization` or `Cookie`) counts only for a
+  page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
+  skew), one request per ask, or a same-host redirect such a request got, so a process posing as Claude Code has its
+  credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
+  (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
   that user among its uids, so a main thread that exited while another runs doesn't hide it:
   `TestZombieLeaderSurvivesKill`, Modal's `TestKillScriptReachesAZombieLeadersThreads`): the sandbox's own processes are never the agent's user's (on
@@ -751,7 +753,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
   `TestGradingTrustWarnings`).
 
-**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). A remote MCP
+**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
+Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
+the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
+agent's calls; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
+`TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
+a long command) counts as the agent's. A remote MCP
 server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
 its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
 sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
