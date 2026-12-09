@@ -32,8 +32,8 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/netguard"
-
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/query"
 )
 
 // UserAgent is the probe's own user agent, and RobotsToken the robots.txt token it obeys.
@@ -345,66 +345,33 @@ func numeric(r json.RawMessage) bool {
 	return len(r) > 0 && (r[0] == '-' || r[0] >= '0' && r[0] <= '9')
 }
 
-// oneObjectNoDuplicates checks b is one JSON object with no key repeated in any object, and
-// nothing after it.
+// oneObjectNoDuplicates checks b is one JSON object with no key repeated in any object, objects
+// nested at most 16 deep, and nothing after it.
 func oneObjectNoDuplicates(b []byte) error {
-	d := json.NewDecoder(bytes.NewReader(b))
-	t, err := d.Token()
-	if err != nil || t != json.Delim('{') {
+	if t := bytes.TrimLeft(b, " \t\r\n"); len(t) == 0 || t[0] != '{' { // JSON's own whitespace only
 		return errors.New("not a JSON object")
 	}
-	if err := walkObject(d, 0); err != nil {
-		return err
-	}
-	if _, err := d.Token(); err != io.EOF {
-		return errors.New("data after the message")
-	}
-	return nil
-}
-
-// walkObject reads an object's members after its '{', refusing a repeated key.
-func walkObject(d *json.Decoder, depth int) error {
-	if depth > 16 {
-		return errors.New("nested too deep")
-	}
-	seen := map[string]bool{}
-	for d.More() {
-		t, err := d.Token()
-		if err != nil {
-			return errors.New("not valid JSON")
+	var why string
+	ok := query.ObjectKeys(b, func(depth int, keys []string) bool {
+		if depth > 16 {
+			why = "nested too deep"
+			return false
 		}
-		k, _ := t.(string)
-		if seen[k] {
-			return errors.New("the key " + strconv.Quote(k) + " twice")
-		}
-		seen[k] = true
-		if err := walkValue(d, depth); err != nil {
-			return err
-		}
-	}
-	if _, err := d.Token(); err != nil {
-		return errors.New("not valid JSON")
-	}
-	return nil
-}
-
-func walkValue(d *json.Decoder, depth int) error {
-	t, err := d.Token()
-	if err != nil {
-		return errors.New("not valid JSON")
-	}
-	switch t {
-	case json.Delim('{'):
-		return walkObject(d, depth+1)
-	case json.Delim('['):
-		for d.More() {
-			if err := walkValue(d, depth+1); err != nil {
-				return err
+		seen := make(map[string]bool, len(keys))
+		for _, k := range keys {
+			if seen[k] {
+				why = "the key " + strconv.Quote(k) + " twice"
+				return false
 			}
+			seen[k] = true
 		}
-		if _, err := d.Token(); err != nil {
-			return errors.New("not valid JSON")
-		}
+		return true
+	})
+	switch {
+	case why != "":
+		return errors.New(why)
+	case !ok:
+		return errors.New("not one JSON object")
 	}
 	return nil
 }
