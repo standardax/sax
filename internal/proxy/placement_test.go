@@ -45,28 +45,34 @@ func unswapped(cred, part, where, why string) rec.Unswapped {
 // A key placed in Authorization alone is swapped there and nowhere else: the same placeholder in
 // another header, the path, a query key and a body field goes upstream as it was sent, and the
 // record names each place.
+// Whatever scheme Authorization's value carries (sax-check places "bearer" and any other scheme
+// it's told, such as "token", as header:Authorization), the placeholder is swapped there alone.
 func TestPlacementUndeclaredGoesUnchanged(t *testing.T) {
-	e := newEnv(t, Config{Credentials: []Credential{placedCred("header:Authorization")}}, map[string]http.HandlerFunc{"api.vendor.test": echo})
-	body := fmt.Sprintf(`{"content":%q,"n":1}`, phKey)
-	e.post("https://api.vendor.test/v1/notes/"+phKey+"?q="+phKey, "application/json", []byte(body),
-		"Authorization", "Bearer "+phKey, "X-Note", phKey)
-	r, got := e.last()
-	if r.Header.Get("Authorization") != "Bearer "+realKey {
-		t.Errorf("Authorization %q", r.Header.Get("Authorization"))
+	for _, scheme := range []string{"Bearer", "Token"} {
+		t.Run(scheme, func(t *testing.T) {
+			e := newEnv(t, Config{Credentials: []Credential{placedCred("header:Authorization")}}, map[string]http.HandlerFunc{"api.vendor.test": echo})
+			body := fmt.Sprintf(`{"content":%q,"n":1}`, phKey)
+			e.post("https://api.vendor.test/v1/notes/"+phKey+"?q="+phKey, "application/json", []byte(body),
+				"Authorization", scheme+" "+phKey, "X-Note", phKey)
+			r, got := e.last()
+			if r.Header.Get("Authorization") != scheme+" "+realKey {
+				t.Errorf("Authorization %q", r.Header.Get("Authorization"))
+			}
+			if r.Header.Get("X-Note") != phKey || r.URL.Query().Get("q") != phKey || !strings.Contains(r.URL.Path, phKey) || string(got) != body {
+				t.Errorf("an undeclared place was swapped: %s %v %s", r.URL, r.Header, got)
+			}
+			want := []rec.Unswapped{
+				unswapped("vendor", "key", "body:content", rec.UnswappedUndeclared),
+				unswapped("vendor", "key", "header:X-Note", rec.UnswappedUndeclared),
+				unswapped("vendor", "key", "path", rec.UnswappedUndeclared),
+				unswapped("vendor", "key", "query:q", rec.UnswappedUndeclared),
+			}
+			if l := e.lines(1)[0]; !reflect.DeepEqual(l.Request.Unswapped, want) {
+				t.Errorf("unswapped %+v", l.Request.Unswapped)
+			}
+			assertNoSecrets(t, e.dir, realKey)
+		})
 	}
-	if r.Header.Get("X-Note") != phKey || r.URL.Query().Get("q") != phKey || !strings.Contains(r.URL.Path, phKey) || string(got) != body {
-		t.Errorf("an undeclared place was swapped: %s %v %s", r.URL, r.Header, got)
-	}
-	want := []rec.Unswapped{
-		unswapped("vendor", "key", "body:content", rec.UnswappedUndeclared),
-		unswapped("vendor", "key", "header:X-Note", rec.UnswappedUndeclared),
-		unswapped("vendor", "key", "path", rec.UnswappedUndeclared),
-		unswapped("vendor", "key", "query:q", rec.UnswappedUndeclared),
-	}
-	if l := e.lines(1)[0]; !reflect.DeepEqual(l.Request.Unswapped, want) {
-		t.Errorf("unswapped %+v", l.Request.Unswapped)
-	}
-	assertNoSecrets(t, e.dir, realKey)
 }
 
 // Each kind of place swaps: a header (inside its value), a query key, a form, JSON and multipart

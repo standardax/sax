@@ -130,7 +130,7 @@ func TestConfigRefuses(t *testing.T) {
 	}
 	// Header names are case-insensitive: api.auth's is read in lower case (as checks names it),
 	// and credential.placement's is taken as written. The scheme stays as written: "Bearer" is
-	// refused above.
+	// refused above, and below with the hint that a scheme is written in lower case.
 	c, err := LoadConfig(writeConfig(t, func(m map[string]any) {
 		m["api"].(map[string]any)["auth"] = []string{"header:Api-Token", "bearer+header:X-Acme-Key"}
 		m["credential"].(map[string]any)["placement"] = []string{"header:Api-Token"}
@@ -142,7 +142,7 @@ func TestConfigRefuses(t *testing.T) {
 		t.Errorf("api.auth %v, want %v", c.API.Auth, want)
 	}
 	if _, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["api"].(map[string]any)["auth"] = []string{"Bearer"} })); err == nil ||
-		strings.Contains(err.Error(), "lowercase") {
+		!strings.Contains(err.Error(), "Authorization scheme in lower case") {
 		t.Errorf("Bearer: %v", err)
 	}
 }

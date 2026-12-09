@@ -27,7 +27,8 @@ type FirstRequest struct {
 	// it isn't the scheme's default.
 	Host string
 	// Auth is how the request carried the credential, each way sorted and joined by "+":
-	// "bearer" or "basic" (the Authorization header's scheme, lowercased), "header:<name>"
+	// "bearer", "basic" or another scheme such as "token" (the Authorization header's scheme,
+	// lowercased, when authSchemeRE reads one), "header:<name>"
 	// (another header holding the placeholder, or an Authorization header with no scheme:
 	// "header:authorization"), "query:<name>", "path" (the placeholder in the URL's path),
 	// "userinfo" (in the URL's user or password), "body" (the placeholder in the body); "none"

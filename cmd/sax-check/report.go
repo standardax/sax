@@ -733,12 +733,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 			deprecatedPkgs[d.Name] = d.Why
 		}
 	}
-	authOK := map[string]bool{}
-	if b.c.API != nil {
-		for _, a := range b.c.API.Auth {
-			authOK[a] = true
-		}
-	}
+	authOK := b.c.authOK()
 	for _, r := range b.runs {
 		p := r.pack
 		kl := p.Mode == modeKeyless
@@ -1443,4 +1438,24 @@ func graphQLErrorText(kind string) string {
 		return ", GraphQL error"
 	}
 	return ""
+}
+
+// authOK holds api.auth's entries with their forms sorted, as checks.FirstRequest joins a
+// request's: "token+header:x-company-id" matches "header:x-company-id+token".
+func (c *Config) authOK() map[string]bool {
+	ok := map[string]bool{}
+	if c.API != nil {
+		for _, a := range c.API.Auth {
+			ok[sortedForms(a)] = true
+		}
+	}
+	return ok
+}
+
+// sortedForms is an api.auth entry's "+"-joined forms sorted and each kept once, as
+// checks.FirstRequest joins the forms a request used.
+func sortedForms(a string) string {
+	fs := strings.Split(a, "+")
+	slices.Sort(fs)
+	return strings.Join(slices.Compact(fs), "+")
 }
