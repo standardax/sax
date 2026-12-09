@@ -663,7 +663,7 @@ values stay. Formats never touch what the agent gets, nor a `fix` cassette, whic
 detector (`detect.Slots`, quiet: nothing is reported): each header's value is read at its name and the exchange's
 host (`redactHeader`), each body and WebSocket message whole (`recordBody`, `detect.Body`: a JSON document's members,
 SSE `data:` lines' JSON and a form's pairs give whole values; other text has no slots), the URL as a URL
-(`detect.URL`: its query's and fragment's pairs, a random userinfo user), and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
+(`detect.URL`: its query's and fragment's pairs, a random userinfo user, and a host-scoped format at the URL's own host), and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
 credentials' placements are slots whatever their names (`placementsLocked`); placeholders, substitutes and
 `redactedLabel` values stay, a Basic credential of them too (`TestSlotsRedactTheRecordOnly`,
 `TestSlotScopesInTheRecord`). A response from the vendor's API (`apiHost`: the world's patterns but guards', never
