@@ -1,4 +1,6 @@
-package sax
+// Package gradetrust reads a grading command's text for code the agent could write that it
+// trusts: validate's grading-trust warnings. It imports only the standard library.
+package gradetrust
 
 import (
 	"fmt"
@@ -13,9 +15,9 @@ import (
 
 // Grading commands run on the grading snapshot, as the agent's user: what one runs that the
 // agent wrote (the project's tests, a program on a PATH folder it writes, a dotfile a tool reads)
-// can write that command's checks. validate's gradingTrustWarnings name each such command, from
-// its text: the argv, its Env and World.Env, and its script (an inline -c, or a file under the
-// case's Grading). Code reached another way (a branch of Grade that empty replies don't take, a
+// can write that command's checks. Reasons names each such reason, from the command's text: the
+// argv, its Env and World.Env, and its script (an inline -c, or a file under the case's
+// Grading). Code reached another way (a branch of Grade that empty replies don't take, a
 // program a script calls by a name built at run time) isn't seen.
 
 // rootPathFolders are the PATH folders only root writes in the images: a program found there is
@@ -38,31 +40,6 @@ var startupVars = []string{"LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "PYTHONP
 	"PYTHONHOME", "NODE_OPTIONS", "NODE_PATH", "BASH_ENV", "ENV", "PERL5LIB", "PERL5OPT", "RUBYOPT", "RUBYLIB",
 	"JAVA_TOOL_OPTIONS", "GIT_EXEC_PATH", "GIT_CONFIG_GLOBAL"}
 
-// gradingTrustWarnings are validate's warnings for grading commands that trust code the agent
-// could write: each case's Grade is dry-run (every reply empty) and each command it runs read.
-func gradingTrustWarnings(s *Suite, suiteDir string) []string {
-	if s == nil {
-		return nil
-	}
-	var out []string
-	for _, c := range s.cases {
-		if c.Grade == nil || c.Drive == nil {
-			continue
-		}
-		for _, g := range dryRun(s, c, suiteDir).grades {
-			reasons := gradeTrust(g, c, suiteDir)
-			if len(reasons) == 0 {
-				continue
-			}
-			out = append(out, fmt.Sprintf("%s: grading command %q trusts code the agent could write: %s. It runs on the grading snapshot, "+
-				"but the checks it writes are only as trustworthy as that code: run the agent's code in a command of its own and "+
-				"compute the checks you trust in another, by absolute path with root's folders on PATH",
-				c.ID, g.name, strings.Join(reasons, "; ")))
-		}
-	}
-	return out
-}
-
 // trustReasons collects a command's reasons, each once, in the order found.
 type trustReasons struct {
 	list      []string
@@ -82,17 +59,23 @@ func (t *trustReasons) add(format string, args ...any) {
 	}
 }
 
-// gradeTrust is why grading command g trusts code the agent could write (none: it doesn't, as far
-// as its text shows).
-func gradeTrust(g dryGrade, c Case, suiteDir string) []string {
-	t := &trustReasons{dir: g.dir}
-	if t.dir == "" {
-		t.dir = agentDir(c.World)
-	}
-	t.readFile = func(p string) (string, bool) { return gradingFile(p, c, suiteDir) }
-	pathVar, ok := g.env["PATH"]
+// Command is one grading command as validate's dry run of Grade saw it.
+type Command struct {
+	Argv     []string          // the program and its arguments
+	Dir      string            // its working folder: the agent's folder when Grade set none (required: relative paths resolve against it)
+	Env      map[string]string // the command's own Env
+	WorldEnv map[string]string // the case's World.Env
+	Grading  string            // the case's Grading folder, absolute; "" for none (/grading/<p> is read from it)
+}
+
+// Reasons is why grading command c trusts code the agent could write (none: it doesn't, as far as
+// its text shows).
+func Reasons(c Command) []string {
+	t := &trustReasons{dir: c.Dir}
+	t.readFile = func(p string) (string, bool) { return gradingFile(p, c.Grading) }
+	pathVar, ok := c.Env["PATH"]
 	if !ok {
-		pathVar, ok = c.World.Env["PATH"]
+		pathVar, ok = c.WorldEnv["PATH"]
 	}
 	if ok {
 		for _, f := range strings.Split(pathVar, ":") {
@@ -104,15 +87,15 @@ func gradeTrust(g dryGrade, c Case, suiteDir string) []string {
 			}
 		}
 	}
-	for _, env := range []map[string]string{g.env, c.World.Env} {
+	for _, env := range []map[string]string{c.Env, c.WorldEnv} {
 		for _, k := range startupVars {
 			if v, set := env[k]; set && v != "" {
 				t.add("its environment sets %s, which loads what it names", k)
 			}
 		}
 	}
-	if len(g.cmd) > 0 {
-		t.command(g.cmd, nil)
+	if len(c.Argv) > 0 {
+		t.command(c.Argv, nil)
 	}
 	return t.list
 }
@@ -385,25 +368,18 @@ func shellCommands(text string) [][]string {
 	return out
 }
 
-// gradingFile is the text of /grading/<p> (the case's Grading, from suiteDir), at most 1 MiB;
-// false when it isn't one or can't be read.
-func gradingFile(p string, c Case, suiteDir string) (string, bool) {
-	var dir string
-	switch {
-	case strings.HasPrefix(p, "/grading/") && c.Grading != "":
-		dir, p = c.Grading, strings.TrimPrefix(p, "/grading/")
-	default:
+// gradingFile is the text of /grading/<p> (from the case's Grading folder, absolute), at most
+// 1 MiB; false when it isn't one, there's no Grading, or it can't be read.
+func gradingFile(p, grading string) (string, bool) {
+	if !strings.HasPrefix(p, "/grading/") || grading == "" {
 		return "", false
 	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(suiteDir, dir)
-	}
-	root, err := os.OpenRoot(dir)
+	root, err := os.OpenRoot(grading)
 	if err != nil {
 		return "", false
 	}
 	defer root.Close()
-	f, err := root.Open(filepath.FromSlash(path.Clean(p)))
+	f, err := root.Open(filepath.FromSlash(path.Clean(strings.TrimPrefix(p, "/grading/"))))
 	if err != nil {
 		return "", false
 	}

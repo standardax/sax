@@ -750,7 +750,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   program found through a PATH folder the agent writes, loader and startup variables, Python's user site, `node -e`
   in the workspace, and tools that read the agent's dotfiles (`curl` without `-q`, `jq` without
   `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
-  `TestGradingTrustWarnings`).
+  `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
 Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
