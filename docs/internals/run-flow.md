@@ -83,7 +83,7 @@ today's behavior as the default ([extend](../extend/README.md)).
    with it), `passed-tokens.json` and `rotated-tokens.json`; the post-session notes (how
    the run differs from `sax.lock`) are taken; then the case's `Cleanup` runs.
 6. Judging, through the Judge hook: sax's `newRecord` wraps the record with the secrets and the offline Exec the
-   runner gives it; `judgeCase` (`assert.go`) runs `Check` and the suite's baselines. The sets a check builds were
+   runner gives it; `judgeCase` (`check.go`) runs `Check` and the suite's baselines. The sets a check builds were
    filtered as it built them, so `t.Require(set.Exists())` only asks whether any event is left; `Judge` assertions
    call the judge engine (`internal/llm`). The result is a `verdict.Run`, its notes after the runner's.
 7. The snapshots are redacted in place; `record.json` and `verdict.json` are written (redacted, owner-only), and

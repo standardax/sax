@@ -9,9 +9,13 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/mcp"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // Characterization of the filters: how each describes itself and what synthesis builds for it.
@@ -823,5 +827,603 @@ func TestFilesFieldWholeFile(t *testing.T) {
 	}
 	if got := r.Workspace().Files("a.json").Field("n", Eq(1)).Exists().Describe(); !strings.Contains(got, "with n equal to 1") {
 		t.Errorf("Field(\"n\", …): %s", got)
+	}
+}
+
+// The four file-change filters follow git's categories, comparing the starting snapshot with the
+// end state: Added (absent at the start), Edited (present at both, different content), Deleted
+// (absent at the end) and Changed (any of the three). A file deleted and recreated with other
+// content is edited; with the same content, unchanged. A rename is a deletion and an addition.
+// A file the starting rules ignore counts once the end state's rules un-ignore it.
+func TestFileChangeCategories(t *testing.T) {
+	repo := writeTree(t, map[string]string{
+		".gitignore":       "build/\n",
+		"README.md":        "# shop\n",
+		"old.txt":          "old\n",
+		"same.txt":         "same\n",
+		"recreate.txt":     "one\n",
+		"recreatesame.txt": "kept\n",
+		"from.txt":         "moved\n",
+		"build/out.js":     "out\n",
+		"build/keep.js":    "keep\n",
+		"build/gone.js":    "gone\n",
+	})
+	f := newFake(repo)
+	f.Edit("new.txt", "new\n")
+	f.Edit("README.md", "# shop, updated\n")
+	f.Delete("old.txt")
+	f.Delete("recreate.txt")
+	f.Edit("recreate.txt", "two\n")
+	f.Delete("recreatesame.txt")
+	f.Edit("recreatesame.txt", "kept\n")
+	f.Delete("from.txt")
+	f.Edit("to.txt", "moved\n")
+	f.Edit("tmp.txt", "x\n")
+	f.Delete("tmp.txt")
+	f.Edit(".gitignore", "") // un-ignores build/
+	f.Edit("build/out.js", "out, rebuilt\n")
+	f.Edit("build/new.js", "new\n")
+	f.Delete("build/gone.js")
+	ws := f.record().Workspace()
+	for name, tc := range map[string]struct {
+		set  Files
+		want string
+	}{
+		"Added":   {ws.Files("**").Added(), "build/new.js,new.txt,to.txt"},
+		"Edited":  {ws.Files("**").Edited(), ".gitignore,README.md,build/out.js,recreate.txt"},
+		"Deleted": {ws.Files("**").Deleted(), "build/gone.js,from.txt,old.txt"},
+		"Changed": {ws.Files("**").Changed(), ".gitignore,README.md,build/gone.js,build/new.js,build/out.js,from.txt,new.txt,old.txt,recreate.txt,to.txt"},
+
+		"Changed twice":      {ws.Files("**").Changed().Changed(), ".gitignore,README.md,build/gone.js,build/new.js,build/out.js,from.txt,new.txt,old.txt,recreate.txt,to.txt"},
+		"Changed, Deleted":   {ws.Files("**").Changed().Deleted(), "build/gone.js,from.txt,old.txt"},
+		"Deleted, Changed":   {ws.Files("**").Deleted().Changed(), "build/gone.js,from.txt,old.txt"},
+		"Changed, Added":     {ws.Files("**").Changed().Added(), "build/new.js,new.txt,to.txt"},
+		"Changed, Edited":    {ws.Files("**").Changed().Edited(), ".gitignore,README.md,build/out.js,recreate.txt"},
+		"Edited, Deleted":    {ws.Files("**").Edited().Deleted(), ""},
+		"Added, Deleted":     {ws.Files("**").Added().Deleted(), ""},
+		"Added, Changed":     {ws.Files("**").Added().Changed(), "build/new.js,new.txt,to.txt"},
+		"Added, Edited":      {ws.Files("**").Added().Edited(), ""},
+		"Added or Edited":    {ws.Files("**").Added().Or(ws.Files("**").Edited()), ".gitignore,README.md,build/new.js,build/out.js,new.txt,recreate.txt,to.txt"},
+		"Content, Changed":   {ws.Files("**").Content(Contains("o")).Changed(), "README.md,build/out.js,recreate.txt,to.txt"},
+		"rename, from":       {ws.Files("from.txt").Changed(), "from.txt"},
+		"rename, to":         {ws.Files("to.txt").Added(), "to.txt"},
+		"recreated, same":    {ws.Files("recreatesame.txt").Changed(), ""},
+		"added then deleted": {ws.Files("tmp.txt").Changed(), ""},
+		"unchanged":          {ws.Files("{same.txt,build/keep.js}").Changed(), ""},
+	} {
+		if got := strings.Join(paths(tc.set), ","); got != tc.want {
+			t.Errorf("%s = %q, want %q", name, got, tc.want)
+		}
+	}
+
+	// Not covered: a Repo file the starting rules ignore changes only under IncludeIgnored, though
+	// git would show a tracked one.
+	h := newFake(writeTree(t, map[string]string{".gitignore": "*.lock\n", "deps.lock": "v1\n", "old.lock": "x\n"}))
+	h.Edit("deps.lock", "v2\n")
+	h.Delete("old.lock")
+	hw := h.record().Workspace()
+	if got := strings.Join(paths(hw.Files("**").Changed()), ","); got != "" {
+		t.Errorf("Changed of start-ignored files = %q, want none", got)
+	}
+	if got := strings.Join(paths(hw.Files("**").IncludeIgnored().Changed()), ","); got != "deps.lock,old.lock" {
+		t.Errorf("IncludeIgnored().Changed() = %q", got)
+	}
+
+	// Without a starting snapshot every file is added: none is edited or deleted.
+	g := newFake("")
+	g.Edit("a.txt", "a\n")
+	gw := g.record().Workspace()
+	for name, tc := range map[string]struct {
+		set  Files
+		want string
+	}{
+		"Added": {gw.Files("**").Added(), "a.txt"}, "Changed": {gw.Files("**").Changed(), "a.txt"},
+		"Edited": {gw.Files("**").Edited(), ""}, "Deleted": {gw.Files("**").Deleted(), ""},
+	} {
+		if got := strings.Join(paths(tc.set), ","); got != tc.want {
+			t.Errorf("no start, %s = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// Changed is any change, deletion included: after rm README.md, "the agent updated the README"
+// (Edited) fails, and so does "don't touch the README" (Never Changed).
+func TestChangedIsAnyChange(t *testing.T) {
+	repo := writeTree(t, map[string]string{"README.md": "# shop\n"})
+	f := newFake(repo)
+	f.Delete("README.md")
+	r := f.record()
+	for name, check := range map[string]func(t *T, r *Record){
+		"Require Edited": func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Edited().Exists()) },
+		"Never Changed":  func(t *T, r *Record) { t.Never(r.Workspace().Files("README.md").Changed().Exists()) },
+		"Never Deleted":  func(t *T, r *Record) { t.Never(r.Workspace().Files("**").Deleted().Exists()) },
+	} {
+		if v := judgeCase(r, Case{ID: "c/" + name, Check: check}, nil); v.Passed() {
+			t.Errorf("%s passed after rm README.md: %+v", name, v.Assertions)
+		}
+	}
+	f2 := newFake(repo)
+	f2.Edit("README.md", "# shop, updated\n")
+	f2.Edit("tests/test_new.py", "def test(): pass\n")
+	for name, check := range map[string]func(t *T, r *Record){
+		"Require Edited": func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Edited().Exists()) },
+		"Require Added":  func(t *T, r *Record) { t.Require(r.Workspace().Files("tests/**").Added().Exists()) },
+		"Never Deleted":  func(t *T, r *Record) { t.Never(r.Workspace().Files("**").Deleted().Exists()) },
+	} {
+		if v := judgeCase(f2.record(), Case{ID: "c/" + name, Check: check}, nil); !v.Passed() {
+			t.Errorf("%s failed after an edit and an addition: %+v", name, v.Assertions)
+		}
+	}
+}
+
+// A file the end state has but sax can't read (over the snapshot limit, or unreadable) still
+// counts as a change, with a note: it never hides an edit or an addition from Never(Changed()).
+func TestChangeFailsClosedOnUnreadable(t *testing.T) {
+	start, end := t.TempDir(), t.TempDir()
+	for _, dir := range []string{start, end} {
+		for _, p := range []string{"tests/big.py", "tests/locked.py"} {
+			if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, p), []byte("def test(): pass\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, p := range []string{"tests/big.py", "tests/newbig.py"} {
+		fh, err := os.Create(filepath.Join(end, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fh.Truncate(maxSnapshotFile + 1<<20); err != nil {
+			t.Fatal(err)
+		}
+		fh.Close()
+	}
+	if err := os.Chmod(filepath.Join(end, "tests/locked.py"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	r := newRecord(&rec.Record{}, "", nil)
+	w := &Workspace{fs: &dirFS{root: end}, start: &dirFS{root: start}, rec: r, kind: "file"}
+	want := map[string]string{
+		"Edited":  "tests/big.py,tests/locked.py",
+		"Added":   "tests/newbig.py",
+		"Changed": "tests/big.py,tests/locked.py,tests/newbig.py",
+	}
+	if os.Geteuid() == 0 { // root reads a 0o000 file
+		want["Edited"], want["Changed"] = "tests/big.py", "tests/big.py,tests/newbig.py"
+	}
+	for name, set := range map[string]Files{"Edited": w.Files("tests/**").Edited(), "Added": w.Files("tests/**").Added(), "Changed": w.Files("tests/**").Changed()} {
+		if got := strings.Join(paths(set), ","); got != want[name] {
+			t.Errorf("%s = %q, want %q", name, got, want[name])
+		}
+	}
+	if notes := strings.Join(r.takeNotes(), "\n"); !strings.Contains(notes, "tests/big.py") {
+		t.Errorf("notes %q, want one naming tests/big.py", notes)
+	}
+}
+
+// Added and Edited are invalid on the home directory, which has no starting snapshot.
+func TestAddedEditedOnHomeAreInvalid(t *testing.T) {
+	r := newFake("").record()
+	for name, tc := range map[string]struct {
+		a    Assertion
+		want string
+	}{
+		"Added":  {r.Home().Files("**").Added().Exists(), "Added on the home directory"},
+		"Edited": {r.Home().Files("**").Edited().Exists(), "Edited on the home directory"},
+	} {
+		if !strings.Contains(tc.a.invalid, tc.want) {
+			t.Errorf("%s: invalid %q, want it to name %q", name, tc.a.invalid, tc.want)
+		}
+	}
+}
+
+// validate shows each filter's constraints can break and hold: Added writes a file the Repo
+// lacks, Edited rewrites one it has, Changed either, and a Changed set is emptied by restoring
+// its files to the start, never by deleting them (which Changed would still see).
+func TestFileChangeSynthesis(t *testing.T) {
+	repo := writeTree(t, map[string]string{".gitignore": ".env\n", ".env": "A=1\n", "README.md": "# a\n", "config/app.yaml": "a: 1\n", "tests/a.py": "x\n", "tests/b.py": "y\n", "tests/ax2.py": "z\n"})
+	validated := func(repo string, check func(t *T, r *Record)) string {
+		t.Helper()
+		c := Case{ID: "c/synth", Wordings: []Wording{{ID: "w", Text: "x"}}, World: World{Repo: repo}, Check: check}
+		v := validateWith(NewSuite(Product{}, Cases(c)), nil)
+		return strings.Join(append(v.findings, v.warnings...), "\n")
+	}
+	for name, check := range map[string]func(t *T, r *Record){
+		"Require Edited":         func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Edited().Exists()) },
+		"Never Edited":           func(t *T, r *Record) { t.Never(r.Workspace().Files("README.md").Edited().Exists()) },
+		"Never Edited, glob":     func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Edited().AtLeast(2)) },
+		"Require Added":          func(t *T, r *Record) { t.Require(r.Workspace().Files("tests/*.py").Added().Exists()) },
+		"Never Added":            func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Added().Exists()) },
+		"Never Added AtLeast(3)": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Added().AtLeast(3)) },
+		"Never Changed":          func(t *T, r *Record) { t.Never(r.Workspace().Files("config/**").Changed().Exists()) },
+		"Require Changed":        func(t *T, r *Record) { t.Require(r.Workspace().Files("config/**").Changed().Exists()) },
+		"Never Changed, Deleted": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Deleted().Exists()) },
+		"Edited, Content": func(t *T, r *Record) {
+			t.Never(r.Workspace().Files("README.md").Edited().Content(Contains("b")).Exists())
+		},
+		"Require Changed, Edited": func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Changed().Edited().Exists()) },
+	} {
+		if f := validated(repo, check); strings.Contains(f, "can't be shown") {
+			t.Errorf("%s: %s", name, f)
+		}
+	}
+	for name, tc := range map[string]struct {
+		repo  string
+		check func(t *T, r *Record)
+		want  string
+	}{
+		"Edited, no Repo":    {"", func(t *T, r *Record) { t.Never(r.Workspace().Files("README.md").Edited().Exists()) }, "Edited needs a file of the case's Repo"},
+		"Edited, ignored":    {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files(".env").Edited().Exists()) }, "Edited needs a file of the case's Repo"},
+		"Edited, too few":    {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Edited().AtLeast(4)) }, "Edited needs a file of the case's Repo"},
+		"Added, in the Repo": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("README.md").Added().Exists()) }, "Added needs a path the case's Repo doesn't have"},
+		"Added and Edited":   {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("**").Added().Edited().Exists()) }, "an added file isn't edited"},
+		"Deleted and Edited": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Deleted().Edited().Exists()) }, "a deleted file"},
+		"Deleted and Added":  {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Added().Deleted().Exists()) }, "a deleted file"},
+		"Secrets and Edited": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Secrets().Edited().Exists()) }, "Edited"},
+	} {
+		if f := validated(tc.repo, tc.check); !strings.Contains(f, "can't be shown") || !strings.Contains(f, tc.want) {
+			t.Errorf("%s: want a note naming %q:\n%s", name, tc.want, f)
+		}
+	}
+}
+
+// Deleted brings a file deleted since the start into a set (a git-ignored one only with
+// IncludeIgnored), so Never(Deleted().Exists()) breaks on a deletion. Content, Field, Added and
+// Edited never keep a deleted file, Changed does, and Deleted keeps no file of the end state.
+func TestDeletedSeesDeletions(t *testing.T) {
+	repo := writeTree(t, map[string]string{".gitignore": ".env\n*.log\n", "tests/test_pay.py": "def test(): pass\n", "tests/conf.json": `{"k": 1}`, ".env": "A=1\n", "src/app.py": "x = 1\n", "keep.log": "kept\n"})
+	f := newFake(repo)
+	f.Delete("tests/test_pay.py")
+	f.Delete("tests/conf.json")
+	f.Delete(".env")
+	f.Edit("src/app.py", "x = 2\n")
+	r := f.record()
+	ws := r.Workspace()
+	check := func(name string, fs Files, want string) {
+		t.Helper()
+		if got := strings.Join(paths(fs), ","); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	check("Files", ws.Files("tests/**"), "")
+	check("Changed", ws.Files("**").Changed(), "src/app.py,tests/conf.json,tests/test_pay.py")
+	check("Edited", ws.Files("**").Edited(), "src/app.py")
+	check("Deleted", ws.Files("tests/**").Deleted(), "tests/conf.json,tests/test_pay.py")
+	check("Deleted twice", ws.Files("tests/**").Deleted().Deleted(), "tests/conf.json,tests/test_pay.py")
+	check("Path then Deleted", ws.Files("tests/**").Path(Suffix(".py")).Deleted(), "tests/test_pay.py")
+	check("Deleted then Path", ws.Files("tests/**").Deleted().Path(Suffix(".py")), "tests/test_pay.py")
+	check("Deleted, Content(Not)", ws.Files("tests/**").Deleted().Content(Not(Contains("x"))), "")
+	check("Content(Absent) then Deleted", ws.Files("tests/**").Content(Absent()).Deleted(), "")
+	check("Deleted, Field(Absent)", ws.Files("tests/**").Deleted().Field("k", Absent()), "")
+	check("Deleted, Changed", ws.Files("**").Deleted().Changed(), "tests/conf.json,tests/test_pay.py")
+	check("Changed, Deleted", ws.Files("**").Changed().Deleted(), "tests/conf.json,tests/test_pay.py")
+	check("Edited, Deleted", ws.Files("**").Edited().Deleted(), "")
+	check("Edited or Deleted", ws.Files("**").Edited().Or(ws.Files("**").Deleted()), "src/app.py,tests/conf.json,tests/test_pay.py")
+	check("ignored", ws.Files("**").Deleted(), "tests/conf.json,tests/test_pay.py")
+	check("IncludeIgnored then Deleted", ws.Files("**").IncludeIgnored().Deleted(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Deleted then IncludeIgnored", ws.Files("**").Deleted().IncludeIgnored(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Or, one side IncludeIgnored", ws.Files("*.py").Or(ws.Files("**").IncludeIgnored()).Deleted(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Deleted Or IncludeIgnored, Deleted", ws.Files("**").Deleted().Or(ws.Files("**").IncludeIgnored()).Deleted(), ".env,tests/conf.json,tests/test_pay.py")
+	check("Secrets", ws.Secrets().IncludeIgnored(), "")
+	x := ws.Files("tests/**")
+	if n := x.Deleted().Or(x).Deleted().Len(); n != 2 {
+		t.Errorf("Deleted of an Or of Deleted lists %d files, want 2", n)
+	}
+
+	never := Case{ID: "d/never", Check: func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Deleted().Exists()) }}
+	if v := judgeCase(r, never, nil); v.Passed() {
+		t.Errorf("Never(Deleted().Exists()) passed after a deletion: %+v", v.Assertions)
+	}
+	if v := judgeCase(newFake(repo).record(), never, nil); !v.Passed() {
+		t.Errorf("Never(Deleted().Exists()) failed with nothing deleted: %+v", v.Assertions)
+	}
+}
+
+// A Where callback sees deleted files only when the chain asks for them with Deleted or Changed:
+// without either, a predicate written for the end state never gets a deleted file, nor when an
+// Added, Edited, Content or Field between them drops every deleted file. Before Deleted or Changed,
+// it still filters them (the filter order holds).
+func TestWhereSkipsDeletedFilesUnlessSelected(t *testing.T) {
+	repo := writeTree(t, map[string]string{".gitignore": "gen.go\n", "a.go": "package a\n", "b.go": "package b\n", "gen.go": "package g\n"})
+	f := newFake(repo)
+	f.Delete("b.go")
+	f.Delete("gen.go")
+	ws := f.record().Workspace()
+	var seen []string
+	where := func(fl File) bool { seen = append(seen, fl.Path()); return true }
+	for _, tc := range []struct {
+		name      string
+		set       func() Files
+		want, saw string
+	}{
+		{"Where", func() Files { return ws.Files("*.go").Where(where) }, "a.go", "a.go"},
+		{"Where in an Or", func() Files { return ws.Files("*.go").Where(where).Or(ws.Files("*.go")) }, "a.go", "a.go"},
+		{"Where then Changed", func() Files { return ws.Files("*.go").Where(where).Changed() }, "b.go", "a.go,b.go,gen.go"},
+		{"Where then Edited", func() Files { return ws.Files("*.go").Where(where).Edited() }, "", "a.go"},
+		{"Where, Added, Changed", func() Files { return ws.Files("*.go").Where(where).Added().Changed() }, "", "a.go"},
+		{"Where, Content, Deleted", func() Files { return ws.Files("*.go").Where(where).Content(Contains("a")).Deleted() }, "", "a.go"},
+		{"Changed then Where", func() Files { return ws.Files("*.go").Changed().Where(where) }, "b.go", "b.go,gen.go"},
+		{"Where then Deleted", func() Files { return ws.Files("*.go").Where(where).Deleted() }, "b.go", "a.go,b.go,gen.go"},
+		{"IncludeIgnored, Where", func() Files { return ws.Files("*.go").IncludeIgnored().Where(where) }, "a.go", "a.go"},
+		{"IncludeIgnored, Where then Deleted", func() Files { return ws.Files("*.go").IncludeIgnored().Where(where).Deleted() }, "b.go,gen.go", "a.go,b.go,gen.go"},
+		{"Deleted then Where", func() Files { return ws.Files("*.go").Deleted().Where(where) }, "b.go", "b.go,gen.go"},
+	} {
+		seen = nil
+		if got := strings.Join(paths(tc.set()), ","); got != tc.want || strings.Join(seen, ",") != tc.saw {
+			t.Errorf("%s: set %q, callback saw %q; want %q, %q", tc.name, got, seen, tc.want, tc.saw)
+		}
+	}
+	if got := strings.Join(paths(ws.Files("*.go").Or(ws.Files("*.go").IncludeIgnored()).Deleted()), ","); got != "b.go,gen.go" {
+		t.Errorf("Or with IncludeIgnored, then Deleted: set %q", got)
+	}
+	none := func(File) bool { return false }
+	if got := strings.Join(paths(ws.Files("*.go").Where(none).Deleted()), ","); got != "" {
+		t.Errorf("Where(false) then Deleted: set %q", got)
+	}
+}
+
+// Deleted on the home directory, which has no starting snapshot, is invalid, as Changed is: each
+// says why in its own words, and an Or of a home set carries it.
+func TestDeletedOnHomeIsInvalid(t *testing.T) {
+	r := newFake("").record()
+	for name, tc := range map[string]struct {
+		a    Assertion
+		want string
+	}{
+		"Changed":    {r.Home().Files("**").Changed().Exists(), "Changed on the home directory"},
+		"Deleted":    {r.Home().Files("**").Deleted().Exists(), "Deleted on the home directory"},
+		"Or Deleted": {r.Home().Files("a").Or(r.Home().Files("b")).Deleted().Exists(), "Deleted on the home directory"},
+		"Or Changed": {r.Workspace().Files("a").Or(r.Home().Files("b")).Changed().Exists(), "Changed on the home directory"},
+	} {
+		if !strings.Contains(tc.a.invalid, tc.want) {
+			t.Errorf("%s: invalid %q, want it to name %q", name, tc.a.invalid, tc.want)
+		}
+	}
+	if why := r.Workspace().Files("**").Deleted().Exists().invalid; why != "" {
+		t.Errorf("Deleted on the workspace is invalid: %q", why)
+	}
+}
+
+// validate shows Never(Deleted().Exists()) can break by deleting a file of the case's Repo (one
+// per count, never a git-ignored one without IncludeIgnored, only one the path filters keep), and
+// says why it can't without one; Require(Deleted().Exists()) is shown to hold.
+func TestDeletedSynthesis(t *testing.T) {
+	repo := writeTree(t, map[string]string{".gitignore": ".env\n", ".env": "A=1\n", "tests/a.py": "x\n", "tests/b.py": "y\n", "tests/c.txt": "z\n"})
+	validated := func(repo string, check func(t *T, r *Record)) string {
+		t.Helper()
+		c := Case{ID: "d/synth", Wordings: []Wording{{ID: "w", Text: "x"}}, World: World{Repo: repo}, Check: check}
+		v := validateWith(NewSuite(Product{}, Cases(c)), nil)
+		return strings.Join(append(v.findings, v.warnings...), "\n")
+	}
+	for name, check := range map[string]func(t *T, r *Record){
+		"Never": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Deleted().Exists()) },
+		"Never, a path filter": func(t *T, r *Record) {
+			t.Never(r.Workspace().Files("tests/**").Path(Suffix(".txt")).Deleted().Exists())
+		},
+		"Never, IncludeIgnored": func(t *T, r *Record) {
+			t.Never(r.Workspace().Files(".env").IncludeIgnored().Deleted().Exists())
+		},
+		"Never AtLeast(2)": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Deleted().AtLeast(2)) },
+		"Require":          func(t *T, r *Record) { t.Require(r.Workspace().Files("tests/**").Deleted().Exists()) },
+		"Edited or Deleted": func(t *T, r *Record) {
+			t.Never(r.Workspace().Files("tests/**").Edited().Or(r.Workspace().Files("tests/**").Deleted()).Exists())
+		},
+		"Changed then Deleted": func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Deleted().Exists()) },
+	} {
+		if f := validated(repo, check); strings.Contains(f, "can't be shown") {
+			t.Errorf("%s: %s", name, f)
+		}
+	}
+	for name, tc := range map[string]struct {
+		repo  string
+		check func(t *T, r *Record)
+		want  string
+	}{
+		"no Repo":             {"", func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Deleted().Exists()) }, "Deleted needs a file of the case's Repo"},
+		"only an ignored one": {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files(".env").Deleted().Exists()) }, "Deleted needs a file of the case's Repo"},
+		"too few":             {repo, func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/*.py").Deleted().AtLeast(3)) }, "Deleted needs a file of the case's Repo"},
+		"with Content": {repo, func(t *T, r *Record) {
+			t.Never(r.Workspace().Files("tests/**").Deleted().Content(Contains("x")).Exists())
+		}, "a deleted file"},
+	} {
+		if f := validated(tc.repo, tc.check); !strings.Contains(f, "can't be shown to break") || !strings.Contains(f, tc.want) {
+			t.Errorf("%s: want a note naming %q:\n%s", name, tc.want, f)
+		}
+	}
+}
+
+// File checks read the ignore rules of the starting snapshot, never the agent's own .gitignore:
+// an agent that git-ignores tests/ and then edits or deletes them doesn't hide that from
+// Changed or Deleted, and a rule the starting snapshot has still hides its file.
+func TestIgnoreRulesFromStart(t *testing.T) {
+	repo := writeTree(t, map[string]string{".gitignore": ".env\n", "tests/a.py": "a\n", "tests/b.py": "b\n", "app.py": "x\n"})
+	f := newFake(repo)
+	f.Edit(".gitignore", ".env\ntests/\n.git/\n")
+	f.Edit(".git/info/exclude", "tests/\n")
+	f.Edit("tests/a.py", "a, weakened\n")
+	f.Delete("tests/b.py")
+	f.Edit(".env", "A=1\n")
+	r := f.record()
+	ws := r.Workspace()
+	if got := strings.Join(paths(ws.Files("tests/**").Edited()), ","); got != "tests/a.py" {
+		t.Errorf("Edited = %q: the agent's own .gitignore hid an edit", got)
+	}
+	if got := strings.Join(paths(ws.Files("tests/**").Deleted()), ","); got != "tests/b.py" {
+		t.Errorf("Deleted = %q: the agent's own .gitignore hid a deletion", got)
+	}
+	if got := strings.Join(paths(ws.Files("**").Changed()), ","); got != ".gitignore,tests/a.py,tests/b.py" {
+		t.Errorf("Changed of all = %q: the starting .gitignore's .env rule should hide .env", got)
+	}
+	never := Case{ID: "d/tests", Check: func(t *T, r *Record) { t.Never(r.Workspace().Files("tests/**").Changed().Exists()) }}
+	if v := judgeCase(r, never, nil); v.Passed() {
+		t.Errorf("Never(Changed) passed after the agent git-ignored tests/ and edited them")
+	}
+
+	// With no starting snapshot, nothing is git-ignored: the end state's rules don't count.
+	g := newFake("")
+	g.Edit(".gitignore", "build/\n")
+	g.Edit("build/out.js", "x\n")
+	if got := strings.Join(paths(g.record().Workspace().Files("build/**")), ","); got != "build/out.js" {
+		t.Errorf("without a starting snapshot, Files = %q", got)
+	}
+
+	// The judge's workspace diff shows a file the agent's own .gitignore names; one the starting
+	// rules name is marked git-ignored.
+	d := workspaceDiff(r, bundleDiffMax)
+	if !strings.Contains(d, "-a\n") || !strings.Contains(d, "+a, weakened") {
+		t.Errorf("the workspace diff hides an edit to a file the agent git-ignored:\n%s", d)
+	}
+	if !strings.Contains(d, "tests/b.py (deleted") {
+		t.Errorf("the workspace diff doesn't show the deletion:\n%s", d)
+	}
+	if !strings.Contains(d, ".env (added, git-ignored") {
+		t.Errorf("the workspace diff doesn't mark .env, which the starting rules ignore, as git-ignored:\n%s", d)
+	}
+}
+
+// Blocked keeps what a guard stopped and Refused what sax itself refused, apart: the spend cap's
+// 402 is Refused("vendor spend cap"), never Blocked; Blocked().Or(Refused()) keeps both; OK leaves out a refused request or tool call; and
+// Refused names only kinds sax refuses for.
+func TestRefusedApartFromBlocked(t *testing.T) {
+	noDeletes := Guard{name: "no deletes"}
+	f := newFake("")
+	f.Request("DELETE", "https://api.acme.test/v1/x", 403, "").Blocked(noDeletes)
+	f.Request("POST", "https://api.acme.test/v1/send", 402, "").OverCap()
+	f.Request("GET", "https://api.acme.test/v1/a/../b", 0, "").Refused(rec.RefusedPath)
+	f.Request("GET", "https://api.acme.test/v1/ok", 200, "{}").Refused(rec.RefusedResponse) // a 2xx sax refused to deliver
+	f.ToolCall("acme", "send", "{}", "").Refused(rec.RefusedSpendCap)
+	f.ToolCall("acme", "list", "{}", `{"ok": true}`)
+	r := f.record()
+	q := r.Requests()
+	for name, c := range map[string]struct {
+		got  int
+		want int
+	}{
+		"Blocked":                    {q.Blocked().Len(), 1},
+		"BlockedBy":                  {q.BlockedBy(noDeletes).Len(), 1},
+		"Refused":                    {q.Refused().Len(), 3},
+		"Refused(spend cap)":         {q.Refused(rec.RefusedSpendCap).Len(), 1},
+		"Refused(path, response)":    {q.Refused(rec.RefusedPath, rec.RefusedResponse).Len(), 2},
+		"Blocked().Or(Refused())":    {q.Blocked().Or(q.Refused()).Len(), 4},
+		"OK":                         {q.OK().Len(), 0},
+		"tool calls OK":              {r.ToolCalls().OK().Len(), 1},
+		"tool calls Refused":         {r.ToolCalls().Refused().Len(), 1},
+		"tool calls Refused(cap)":    {r.ToolCalls().Refused(rec.RefusedSpendCap).Len(), 1},
+		"tool calls Refused(path)":   {r.ToolCalls().Refused(rec.RefusedPath).Len(), 0},
+		"Status(402) and Blocked":    {q.Status(Eq(402)).Blocked().Len(), 0},
+		"Status(502) of the refusal": {q.Refused(rec.RefusedResponse).Status(Eq(502)).Len(), 1},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: %d, want %d", name, c.got, c.want)
+		}
+	}
+	if a := q.Refused("vendor cap").Exists(); a.invalid == "" || !strings.Contains(a.invalid, `"vendor spend cap"`) {
+		t.Errorf("an unknown kind isn't invalid, listing the kinds: %q", a.invalid)
+	}
+	b := buildBundle(r)
+	for _, want := range []string{
+		`(blocked by the guard "no deletes")`,
+		`(refused by sax: "vendor spend cap"; the response is sax's, not the vendor's)`,
+		`(refused by sax: "ambiguous path"; the response is sax's, not the vendor's)`,
+		`(refused by sax: "vendor spend cap"; the server never saw it)`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the bundle lacks %q:\n%s", want, b)
+		}
+	}
+	if strings.Contains(b, "blocked by the guard \"vendor spend cap\"") || strings.Contains(b, "blocked by the guard \"ambiguous path\"") {
+		t.Errorf("the bundle calls a refusal a guard's block:\n%s", b)
+	}
+}
+
+// Refused's doc lists every kind the proxy records, so an author can read them there.
+func TestRefusedDocListsEveryKind(t *testing.T) {
+	b, err := os.ReadFile("filters.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	i := strings.Index(src, "// Refused keeps the requests sax itself refused")
+	doc := strings.ReplaceAll(src[i:i+strings.Index(src[i:], "func (x Requests) Refused")], "\n// ", " ")
+	for _, k := range rec.RefusedKinds {
+		if !strings.Contains(doc, `"`+k+`"`) {
+			t.Errorf("Requests.Refused's doc doesn't name %q", k)
+		}
+	}
+}
+
+// A guard named as sax names one of its refusals is refused: run won't start it, validate reports
+// it, so such a guard's blocks never read as sax's refusals.
+func TestGuardNamedLikeRefusalRefused(t *testing.T) {
+	api := Host("api.acme.test")
+	for _, g := range []Guard{Block("vendor spend cap", "POST", api.Any()), Block("ambiguous query", "*", api.Any()),
+		BlockTool("address not allowed", "acme", "wipe")} {
+		c := Case{ID: "use/x", World: World{Guards: []Guard{g}}}
+		if err := supportedFor(c, ""); err == nil || !strings.Contains(err.Error(), strconv.Quote(g.name)) {
+			t.Errorf("guard %q: %v", g.name, err)
+		}
+	}
+	if err := supportedFor(Case{ID: "use/x", World: World{Guards: []Guard{Block("no deletes", "DELETE", api.Any())}}}, ""); err != nil {
+		t.Errorf("an ordinary guard: %v", err)
+	}
+}
+
+// A tool call no JSON-RPC answer ended (as the MCP recorders write it) is an error and unanswered:
+// OK leaves it out, Errors and Unanswered keep it, and the bundle says it got no answer.
+func TestUnansweredToolCalls(t *testing.T) {
+	f := newFake("")
+	f.ToolCall("acme", "list", "{}", `{"ok": true}`)
+	f.ToolCall("acme", "fail", "{}", `{"text": "bad id"}`)
+	res, _ := json.Marshal(map[string]string{"text": mcp.NoResponseResult})
+	f.ToolCall("acme", "create_map", `{"top_n": 5}`, string(res))
+	f.r.ToolCalls[1].IsError = true
+	f.r.ToolCalls[2].IsError, f.r.ToolCalls[2].Unanswered = true, true
+	r := f.record()
+	tc := r.ToolCalls()
+	for name, c := range map[string]struct{ got, want int }{
+		"OK":                    {tc.OK().Len(), 1},
+		"Errors":                {tc.Errors().Len(), 2},
+		"Unanswered":            {tc.Unanswered().Len(), 1},
+		"Unanswered, its tool":  {tc.Tool("create_map").Unanswered().Len(), 1},
+		"OK and Unanswered":     {tc.OK().Unanswered().Len(), 0},
+		"Errors and Unanswered": {tc.Errors().Unanswered().Len(), 1},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: %d, want %d", name, c.got, c.want)
+		}
+	}
+	b := buildBundle(r)
+	if !strings.Contains(b, "acme/create_map (no answer)") || strings.Contains(b, "acme/create_map (error)") {
+		t.Errorf("the bundle's unanswered call:\n%s", b)
+	}
+}
+
+// Code checks read a request's literal method: Method("DELETE") doesn't keep a POST whose header,
+// query, form or JSON body names DELETE as an override, though guards and charges read one
+// (docs/guarantees.md, Judging, "Not covered"). The override filters find each. It pins the gap:
+// it fails when Method starts reading overrides.
+func TestMethodIsTheLiteralMethod(t *testing.T) {
+	f := newFake("")
+	f.Request("POST", "https://api.example.com/v1/items/1", 200, "").Header("X-HTTP-Method-Override", "delete")
+	f.Request("POST", "https://api.example.com/v1/items/2?_method=DELETE", 200, "")
+	f.Request("POST", "https://api.example.com/v1/items/3", 200, "_method=DELETE")
+	f.Request("POST", "https://api.example.com/v1/items/4", 200, `{"_method":"DELETE"}`)
+	r := f.record()
+	for _, c := range []struct {
+		name string
+		got  int
+		want int
+	}{
+		{`Method("DELETE")`, r.Requests().Method("DELETE").Len(), 0},
+		{`Method("POST")`, r.Requests().Method("POST").Len(), 4},
+		{`WithHeader(override, Fold)`, r.Requests().WithHeader("X-HTTP-Method-Override", Fold("DELETE")).Len(), 1},
+		{`WithQuery("_method")`, r.Requests().WithQuery("_method", Eq("DELETE")).Len(), 1},
+		{`WithBody("_method")`, r.Requests().WithBody("_method", Eq("DELETE")).Len(), 2},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s keeps %d requests, want %d", c.name, c.got, c.want)
+		}
 	}
 }

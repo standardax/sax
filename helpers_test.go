@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -17,12 +18,123 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/inbox"
+	"github.com/standardax/sax/internal/inbox/mailtrap"
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/llm/jev"
+	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/sandbox/sandboxtest"
+	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/internal/secrets/gcpsm"
+	"github.com/standardax/sax/internal/secrets/onepassword"
 )
+
+// The command is internal/cli; these
+// tests still drive it with sax's authoring types, by the names they used.
+type (
+	runOptions    = cli.RunOptions
+	judgeOptions  = cli.JudgeOptions
+	judgeChoice   = cli.JudgeChoice
+	fixArgs       = cli.FixArgs
+	pickOptions   = cli.PickOptions
+	candidateArgs = cli.CandidateArgs
+	costFlags     = cli.CostFlags
+	mcpAuthDeps   = cli.McpAuthDeps
+	stringList    = cli.StringList
+)
+
+var (
+	runSuiteCase      = cli.RunSuiteCase
+	judgeRun          = cli.JudgeRun
+	accept            = cli.Accept
+	resolveJudge      = cli.ResolveJudge
+	pagesURLs         = cli.PagesURLs
+	exitCode          = cli.ExitCode
+	validateLiveV     = cli.ValidateLiveV
+	runFix            = cli.RunFix
+	withCandidates    = cli.WithCandidates
+	runPicks          = cli.RunPicks
+	mcpAuthMain       = cli.McpAuthMain
+	validateHarnesses = cli.ValidateHarnesses
+	outRef            = cli.OutRef
+	fixShims          = cli.FixShims
+	resolveInbox      = cli.ResolveInbox
+	pickAgent         = cli.PickAgent
+	measured          = cli.Measured
+	textProviders     = cli.TextProviders
+	reclassifyPicks   = cli.ReclassifyPicks
+	fixSkills         = cli.FixSkills
+	fixRuns           = cli.FixRuns
+	caseRuns          = cli.CaseRuns
+	candidateFiles    = cli.CandidateFiles
+	terminals         = cli.Terminals
+	sweepStale        = cli.SweepStale
+	measuredIn        = cli.MeasuredIn
+	lockNotes         = cli.LockNotes
+	judgeSpend        = cli.JudgeSpend
+	interruptible     = cli.Interruptible
+	failedRequests    = cli.FailedRequests
+	explicitN         = cli.ExplicitN
+	credName          = cli.CredName
+	checkStore        = cli.CheckStore
+	caseRev           = cli.CaseRev
+)
+
+// ManifestOptions and Manifest are saxtest's (a test of package sax can't import saxtest): the
+// manifest of the cases (all when nil), as saxtest.Manifest and the manifest command print it.
+type ManifestOptions = manifest.Options
+
+func Manifest(w io.Writer, s *Suite, cases []Case, o ManifestOptions) error {
+	return manifest.Render(w, buildManifest(s, cases, o), o)
+}
+
+// linkOnePassword links the 1Password integration for one test, as a suite's blank import does:
+// the root test binary links none (it is TestCLIGolden's child too).
+func linkOnePassword(t *testing.T) {
+	t.Helper()
+	if secrets.Registered("op") {
+		return
+	}
+	onepassword.Register()
+	t.Cleanup(func() { secrets.UnregisterScheme("op") })
+}
+
+// linkGCPSM links the gcp integration's Secret Manager source for one test, as a suite's blank
+// import does.
+func linkGCPSM(t *testing.T) {
+	t.Helper()
+	if secrets.Registered("gcpsm") {
+		return
+	}
+	gcpsm.Register()
+	t.Cleanup(func() { secrets.UnregisterScheme("gcpsm") })
+}
+
+// linkJev links the jev integration's judge for one test, as a suite's blank import does.
+func linkJev(t *testing.T) {
+	t.Helper()
+	if llm.Registered(llm.Jev) {
+		return
+	}
+	jev.Register()
+	t.Cleanup(func() { llm.Unregister(llm.Jev) })
+}
+
+// linkMailtrap links the mailtrap integration's inbox provider for one test, as a suite's blank
+// import does.
+func linkMailtrap(t *testing.T) {
+	t.Helper()
+	if inbox.Registered("mailtrap") {
+		return
+	}
+	mailtrap.Register()
+	t.Cleanup(func() { inbox.Unregister("mailtrap") })
+}
 
 // A launcher that runs the real proxy in this process, with the config the run rendered, in
 // place of Docker: each turn's agent is a Go function making requests through it, and the run

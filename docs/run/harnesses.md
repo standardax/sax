@@ -201,7 +201,7 @@ redactor) but never puts it in the sandbox or the proxy's config: only the host 
 
 ### What it refuses
 
-**What it refuses** (`supportedFor(c, "chat")`, `harnessUnsupported` in `chat.go`), before a run and in `validate`
+**What it refuses** (`supportedFor(c, "chat")`, `harnessUnsupported` in `lower.go`), before a run and in `validate`
 for each harness the suite runs on (`-harness`, default the harnesses `sax.lock` pins): `World.Repo`,
 `World.RepoGit`, `World.Prepare`, `World.SetupFiles`, `World.Skills`, `World.Browser`,
 `World.Services`, `World.Person` and `Case.Grade`. `World.Person` is refused deliberately: the person answers what
