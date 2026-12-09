@@ -575,7 +575,7 @@ func rewriteTokens(tb *tokenBody, form bool, pairs [][2]string) (string, bool) {
 // its tokens substituted and encoded again, compactly, members in the order they came: a token
 // field (tokenField, token_type aside) whose value is a real token gets its substitute (subs), and
 // every other string, keys included, has any real token in it replaced (rr, one pass, longest
-// first). false when body isn't one JSON object or array, has text after it, nests deeper than
+// first). false when tb isn't one JSON object or array, has text after it, nests deeper than
 // maxJSONDepth, or an object gives a key twice (exactly, or as one token field under case
 // folding): a client may read either.
 func canonicalJSONTokens(tb *tokenBody, subs map[string]string, rr *strings.Replacer) (string, bool) {
