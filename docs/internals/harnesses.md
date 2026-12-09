@@ -667,7 +667,7 @@ as JSON-RPC (a message or a batch; other lines pass through): a `tools/call` a g
 the proxy records them, in `/var/lib/mcp-host/<name>-<n>.tool-calls.jsonl` (root's, 0700). A session's record
 holds a started line once the server first answers the client's `initialize` or the tap forwards it a `tools/call`
 (`{"t", "started": "initialize"|"tools/call"}`, before that call's line), and ends with an end line however the
-session ends (`{"t", "end": {"lost", "error", "how", "code", "began", "canceled", "asked"}}`, `mcp.SessionEnd`; a session that
+session ends (`{"t", "end": {"lost", "unread", "error", "how", "code", "began", "canceled", "asked"}}`, `mcp.SessionEnd`; a session that
 never got its ready frame leaves no record): `how` is `client_closed` (the relay's connection went), `stopped`
 (`mcp-host stop`), `exited` (the server ended on its own; `code` its exit code, none for a signal), `start_failed`
 (it never ran: its command couldn't, or a guard didn't validate) or `kill_failed` (stop couldn't end it, and ended
@@ -682,7 +682,8 @@ user. At `collect`, once the agent's processes are stopped, `mcp-host stop` send
 signal that fails, or a session still running after, fails it, a host fault that makes the run incomplete; `mcp-host records` prints the records framed (`WriteHostRecords`, at most 64
 MiB; `ReadHostRecords`), which the runner reads (also at `Now`) and redacts. A read that fails, or is cut, makes the
 run incomplete, as does, at `collect` (`mcp.ParseSession`), a record line that doesn't read, a last line with no
-newline, a session record with no end line, or an end line counting lines it couldn't write. Then `mcpStarts` reads
+newline, a session record with no end line, or an end line counting lines it couldn't write or lines it forwarded unread (a line
+that isn't JSON-RPC, on a server without tool guards). Then `mcpStarts` reads
 how each local server's sessions went: a `kill_failed` end makes the run incomplete, as does a `start_failed` one
 when no session of the server started (else it's noted); a server none of whose sessions started or made a call,
 each ended saying how, fails the run (`rec.Record.Failures`: "MCP server <name> didn't start before the client gave

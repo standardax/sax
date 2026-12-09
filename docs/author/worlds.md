@@ -121,7 +121,10 @@ installs into a fresh `/tmp`, downloading the runtime again, and for Python firs
 ## MCP servers
 
 Give the agent an MCP server in `World.MCP`: a local one runs in a container of its own beside the agent's (`Cmd`),
-a remote one is reached through the proxy (`URL`). Every tool call is recorded with its server as the source, whatever the harness reports,
+a remote one is reached through the proxy (`URL`). Every tool call is recorded with its server as the source, whatever the harness reports; a message sax can't read
+for tool calls (JSON-RPC it can't parse, keys repeated or in another case, a remote request's body too big to read) is
+refused when the server has tool guards, and otherwise reaches it and makes the run incomplete, since it could have
+been a call the record lacks,
 and `sax.BlockTool(name, server, tools...)` refuses calls (`"*"` for every tool), narrowed with `.WhenArg(path, m)`
 (the proxy's matchers, as above); the client gets a JSON-RPC error and the call stays in the record as blocked.
 Only `tools/call` is guarded: other methods (`resources/read`, `prompts/get`) reach the server.
