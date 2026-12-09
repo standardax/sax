@@ -2,6 +2,7 @@ package sse
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -78,6 +79,11 @@ func TestCaps(t *testing.T) {
 		if want := []Event{ev("message", "12345", ""), ev("message", "12\n34", ""), ev("message", "ok", "")}; !reflect.DeepEqual(got, want) || p.Dropped != 3 {
 			t.Errorf("by %d: got %q, dropped %d", n, got, p.Dropped)
 		}
+	}
+	// The data buffer counts its line feeds: empty data lines alone pass the cap.
+	p = &Parser{MaxEvent: 5}
+	if got := read(p, strings.Repeat("data\n", 7)+"\n", 0); len(got) != 0 || p.Dropped != 1 || len(p.data) > 6 {
+		t.Errorf("empty data lines: got %q, dropped %d", got, p.Dropped)
 	}
 	p = &Parser{MaxLine: 8}
 	got := read(p, "data: 0123456789\ndata: also long, same event", 1)
