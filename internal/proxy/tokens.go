@@ -453,6 +453,11 @@ func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw []byte, tb *tok
 			return fmt.Errorf("%w: the %s is shorter than %d characters", errTokenSub, f, redact.MinLen)
 		}
 	}
+	// Every token is known before any substitute is chosen: a JWT's claims may hold a sibling.
+	reals := make([]string, 0, len(paths))
+	for _, f := range paths {
+		reals = append(reals, tokens[f])
+	}
 	var pairs [][2]string
 	for _, f := range paths {
 		real := tokens[f]
@@ -463,7 +468,7 @@ func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw []byte, tb *tok
 				return fmt.Errorf("%w: recording a passed token: %v", errTokenSub, err)
 			}
 		}
-		sub, fresh, err := p.sec.issue(c, real)
+		sub, fresh, err := p.sec.issue(c, real, reals...)
 		if err != nil {
 			return fmt.Errorf("%w: %v", errTokenSub, err)
 		}
