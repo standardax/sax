@@ -112,12 +112,22 @@ type packer struct {
 	expect               *Expect
 	// auth is api.auth's entries, each its forms sorted (sortedForms), for addAuthCompanions.
 	auth [][]string
+	// keyHeaders are the headers credential.placement puts the key in, lower case: never a
+	// companion addAuthCompanions fills in.
+	keyHeaders []string
 }
 
 func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 	p := packer{mode: mode, cred: cred, hasCred: !t.Accountless, apiHosts: c.apiHosts(), domains: c.Domains,
 		deprecated: rules(c.Deprecated), recommended: rules(c.Recommended), version: c.versionRule(),
 		facts: c.facts(), manifests: t.Repo == "", apiBase: "/", vendorDomains: c.vendorDomains()}
+	if c.Credential != nil {
+		for _, pl := range c.Credential.Placement {
+			if name, ok := strings.CutPrefix(strings.ToLower(pl), "header:"); ok {
+				p.keyHeaders = append(p.keyHeaders, name)
+			}
+		}
+	}
 	if c.API != nil {
 		for _, a := range c.API.Auth {
 			p.auth = append(p.auth, strings.Split(sortedForms(a), "+"))
@@ -274,7 +284,10 @@ func (p packer) pack(r *sax.Record) Pack {
 // key's that the request sent with a value ("header:x-api-key+header:x-api-id", the ID not a secret,
 // so checks.FirstRequest finds no placeholder in it): only for a request that carried the key, whose
 // Auth matches no entry and is part of one whose other forms are all such headers it sent. Never
-// Authorization, which checks.FirstRequest reads (a scheme, or the whole value).
+// Authorization, which checks.FirstRequest reads (a scheme, or the whole value), nor a header
+// credential.placement puts the key in (a request that sent the key in the ID's header and
+// something else in the key's fails). Without a placement, api.auth doesn't say which header is
+// the key's: a swap there isn't caught.
 func (p packer) addAuthCompanions(r *sax.Record, first []checks.FirstRequest) {
 	if len(p.auth) == 0 {
 		return
@@ -297,7 +310,7 @@ func (p packer) addAuthCompanions(r *sax.Record, first []checks.FirstRequest) {
 			}
 			for _, f := range e {
 				name, isHeader := strings.CutPrefix(f, "header:")
-				if !slices.Contains(have, f) && (!isHeader || name == "authorization" || !sentHeader(q, name)) {
+				if !slices.Contains(have, f) && (!isHeader || name == "authorization" || slices.Contains(p.keyHeaders, name) || !sentHeader(q, name)) {
 					complete = false
 				}
 			}

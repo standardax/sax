@@ -248,6 +248,10 @@ func TestAuthCompanionHeaders(t *testing.T) {
 			t.Errorf("api.auth %q, headers %v: auth %q, want %q", c.auth, c.hdr, got, c.want)
 		}
 	}
+	// The key in the ID's header, something else in the key's: the key's header isn't filled in.
+	if got := first(pair, map[string]string{"X-Api-Id": ph, "X-Api-Key": "undefined"}, nil); got != "header:x-api-id" {
+		t.Errorf("swapped headers: auth %q", got)
+	}
 	// The ID on the harness's request at the same moment isn't this request's.
 	got := first(pair, map[string]string{"X-Api-Key": ph}, func(f *sax.Fake) {
 		f.Request("GET", "https://api.crawlkit.example/v2/incidents", 200, "").At(2*time.Second).By(sax.FromHarness).Header("X-Api-Id", "5f0c8e1a2b3c")
