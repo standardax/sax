@@ -15,7 +15,9 @@ import (
 )
 
 // Blocks reports whether g alone keeps r from going upstream, by the evaluation the proxy runs on
-// every request (admission, with the body read and decoded as newGuardReq reads it), for testing
+// every request (admission, with the body read and decoded as newGuardReq reads it, and the header
+// as forwarded, but for Range and If-Range, which a running proxy drops on a credential's host:
+// Blocks knows no credentials), for testing
 // a guard offline: blocked by g, or refused by sax where g makes the request ambiguous (its path,
 // query, body, query keys or headers read differently by a server, a WebSocket g would have to
 // read), or a port that isn't one. Effects a running proxy adds (the keyless cap, the record, the
@@ -48,6 +50,8 @@ func Blocks(g Guard, r *http.Request) (bool, error) {
 		h = http.Header{}
 	}
 	hopByHop(h) // as the proxy reads it (prepare): the header the upstream would get
+	// Its own reading's changes too, but Range's on a credential's host: Blocks knows no credentials.
+	forOwnReading(h, false)
 	var body []byte
 	if r.Body != nil {
 		b, err := io.ReadAll(io.LimitReader(r.Body, swapLimit+1))

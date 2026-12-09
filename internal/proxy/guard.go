@@ -247,7 +247,8 @@ func paramsHold(cs []Cond, params map[string]string) bool {
 
 // headersHold reports whether every condition holds on its header's values, as
 // Requests().WithHeader reads them: any value matching (under each, every one), none being the
-// absent value.
+// absent value. It reads the header as forwarded (forOwnReading), where WithHeader reads the
+// agent's.
 func headersHold(cs []Cond, h http.Header) bool {
 	for i := range cs {
 		if !cs[i].Match.MatchMany(query.HeaderVals(h, cs[i].Path)) {
