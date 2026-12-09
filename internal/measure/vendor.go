@@ -71,7 +71,7 @@ func loadLedger(dir string) (*vendorLedger, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := verdict.CheckFile(l.path, b, true); err != nil {
+	if err := verdict.CheckFile(l.path, b); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(b, l); err != nil {

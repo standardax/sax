@@ -212,7 +212,7 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 					return nil, nil, nil, err
 				}
 				var pr pickRun
-				if err := verdict.CheckFile(filepath.Join(shown, "classification.json"), b, true); err != nil {
+				if err := verdict.CheckFile(filepath.Join(shown, "classification.json"), b); err != nil {
 					return nil, nil, nil, err
 				}
 				if err := json.Unmarshal(b, &pr); err != nil {
@@ -232,7 +232,7 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 				return nil, nil, nil, err
 			}
 			var r rec.Record
-			if err := verdict.CheckFile(filepath.Join(shown, "record.json"), b, true); err != nil {
+			if err := verdict.CheckFile(filepath.Join(shown, "record.json"), b); err != nil {
 				return nil, nil, nil, err
 			}
 			if err := json.Unmarshal(b, &r); err != nil {
@@ -242,7 +242,7 @@ func loadAllFrom(ctx context.Context, st store.Store, dirs []string, labels map[
 			var verr error
 			if vb, err := st.ReadFile(ctx, d, "verdict.json"); err == nil {
 				var vr verdict.Run
-				if err := verdict.CheckFile(filepath.Join(shown, "verdict.json"), vb, true); err != nil {
+				if err := verdict.CheckFile(filepath.Join(shown, "verdict.json"), vb); err != nil {
 					return nil, nil, nil, err
 				}
 				if err := json.Unmarshal(vb, &vr); err != nil {
