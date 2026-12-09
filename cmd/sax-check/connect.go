@@ -149,7 +149,10 @@ func (b *builder) addConnectRuns() {
 		}
 	}
 	if len(hostOrder) > 0 {
-		sort.SliceStable(hostOrder, func(i, j int) bool { return hostRuns[hostOrder[i]] > hostRuns[hostOrder[j]] })
+		sort.Slice(hostOrder, func(i, j int) bool {
+			a, b := hostOrder[i], hostOrder[j]
+			return hostRuns[a] > hostRuns[b] || hostRuns[a] == hostRuns[b] && a < b
+		})
 		var parts []string
 		for i, h := range hostOrder {
 			if i == 5 {
