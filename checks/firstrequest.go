@@ -29,8 +29,8 @@ type FirstRequest struct {
 	// Auth is how the request carried the credential, each way sorted and joined by "+":
 	// "bearer", "basic" or another scheme such as "token" (the Authorization header's scheme,
 	// lowercased, when authSchemeRE reads one), "header:<name>"
-	// (another header holding the placeholder, or an Authorization header with no scheme:
-	// "header:authorization"), "query:<name>", "path" (the placeholder in the URL's path),
+	// (another header holding the placeholder, or an Authorization header with no scheme or whose
+	// value is the whole placeholder, a scheme word in it: "header:authorization"), "query:<name>", "path" (the placeholder in the URL's path),
 	// "userinfo" (in the URL's user or password), "body" (the placeholder in the body); "none"
 	// when it carried no Authorization header and no placeholder.
 	Auth string
@@ -131,8 +131,10 @@ func firstRequest(r *sax.Record, c sax.Credential, q sax.Request) FirstRequest {
 			fr.Placeholder = fr.Placeholder || has
 			switch {
 			case ln == "authorization":
-				// The scheme, never the value: with no scheme the header's value is the key.
-				if scheme, _, ok := strings.Cut(strings.TrimSpace(v), " "); ok && authSchemeRE.MatchString(scheme) {
+				// The scheme, never the value: with no scheme the header's value is the key, and so
+				// it is when the value is the whole placeholder, a scheme word in it ("JWT …").
+				tv := strings.TrimSpace(v)
+				if scheme, _, ok := strings.Cut(tv, " "); ok && authSchemeRE.MatchString(scheme) && !startsWithAny(tv, phs) {
 					add(strings.ToLower(scheme))
 				} else {
 					add("header:authorization")
@@ -191,6 +193,11 @@ func apiVersionHeader(ln string) bool {
 		}
 	}
 	return true
+}
+
+// startsWithAny reports whether s starts with one of prefixes.
+func startsWithAny(s string, prefixes []string) bool {
+	return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(s, p) })
 }
 
 // authSchemeRE is an HTTP authentication scheme's name (a token, short): "Bearer", "Basic",
