@@ -391,7 +391,11 @@ func checkAuth(a string) string {
 			return why
 		}
 		if !authPartRE.MatchString(f) && !authScheme(f) {
-			return fmt.Sprintf("%q isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)", a)
+			name := fmt.Sprintf("%q", f)
+			if f != a {
+				name += fmt.Sprintf(" (in %q)", a)
+			}
+			return fmt.Sprintf("%s isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)", name)
 		}
 	}
 	return ""

@@ -41,6 +41,7 @@ func TestAuthSchemeForms(t *testing.T) {
 		{[]string{"t"}, "isn't an auth form"},
 		{[]string{strings.Repeat("a", 21)}, "isn't an auth form"},
 		{[]string{"token+"}, "isn't an auth form"},
+		{[]string{"bearer+Token"}, `"Token" (in "bearer+Token") isn't an auth form`},
 	}
 	for _, c := range refused {
 		_, err := LoadConfig(writeConfig(t, withAuth(c.auth...)))
@@ -189,4 +190,6 @@ func TestAuthSchemeConventionMatch(t *testing.T) {
 	is(report([]string{"token+header:x-company-id"}, "header:x-company-id+token"), resPass)
 	is(report([]string{"query:account+header:x-api-key"}, "header:x-api-key+query:account"), resPass)
 	is(report([]string{"token+header:x-company-id"}, "token"), resFail)
+	// A form repeated in an entry counts once, as checks.FirstRequest records it once.
+	is(report([]string{"token+header:x-company-id+token"}, "header:x-company-id+token"), resPass)
 }
