@@ -52,7 +52,6 @@ var longFuncs = map[string]struct {
 	"internal/runner/blindprobe.go:BlindProbe":         {147, "a test's probe of the agent's view: one check after another (the harness key's in checkHarnessKey)"},
 	"backends/modal/instance.go:Backend.Start":         {185, "Modal's start: deferred with the Modal package split"},
 	"internal/harness/codex/rollout.go:webCall.events": {162, "one case per kind of Codex web call"},
-	"manifest.go:buildCaseManifest":                    {154, "one manifest section per part of the world"},
 }
 
 func TestFunctionLengths(t *testing.T) {
