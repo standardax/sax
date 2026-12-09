@@ -85,7 +85,7 @@ Sample: 3 runs per harness (6 complete, 0 errors) · detail: -v, -failures, -run
   the runs not counted, when any). The text never says "decides", "advises" or "deciding": those are the API's
   names, and it prints no percentages or intervals (`-json` keeps them).
 - Lines keep to 100 columns (a cell to 28 with one or two columns, else 24); prose wraps. Columns align by display
-  width (✅ and ❌ take two). `-ascii`, `NO_COLOR` or `TERM=dumb` print `ok` and `!!` (and ASCII for the dashes and
+  width (✅ and ❌ take two). `NO_COLOR` or `TERM=dumb` print `ok` and `!!` (and ASCII for the dashes and
   dots) in place of ✅ and ❌.
 
 Rows show the suite's name for an assertion (`Assertion.As`, below) where it gave one. Otherwise the name is short
@@ -148,8 +148,8 @@ prints it). Per case with a failure, one block:
   there's no `Base:` line;
 - `Cost:` as the report's, and `Sample:` with where the rest is (`rules: -v · raw JSON: -json`).
 
-`-v` adds each failed row's kind, source and description to the table, and the models' full IDs. `-ascii` (or
-`NO_COLOR`, `TERM=dumb`) marks them `ok` and `!!`. Narration isn't printed: the reply holds what it says.
+`-v` adds each failed row's kind, source and description to the table, and the models' full IDs. `NO_COLOR` or
+`TERM=dumb` marks them `ok` and `!!`. Narration isn't printed: the reply holds what it says.
 
 `-json` prints each failing assertion (deciding ones first, then the most failed) with up to 5 sample runs: each
 sample has its `dir` and `turn`, what it `matched`, the last failures `instead` of a require that matched nothing,
@@ -270,7 +270,7 @@ the suite for a person to approve. By default it prints a summary (`internal/man
 - **The footer:** `Budget:` (the cases' agent spend caps per run, the pick studies' caps and their total, the
   suite's budget) and `More:` (where the rest is).
 
-`-ascii` (or `NO_COLOR`, `TERM=dumb`) prints `[ ]`, `|`, `->`, `-` and `...` for `☐`, `·`, `→`, `—` and `…`, as
+`NO_COLOR` or `TERM=dumb` prints `[ ]`, `|`, `->`, `-` and `...` for `☐`, `·`, `→`, `—` and `…`, as
 report's checklist does. `-v` prints the full text below; each wording after the first is followed by `differs
 from <first>:` and its word-level diff (`"GROUND" → "the cheapest ground shipping"`, `adds "…"`, `drops "…"`; at
 most 4 differences of 8 words a side, then `and N more`; `reworded (they share K of N words)` for texts that

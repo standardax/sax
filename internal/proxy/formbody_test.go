@@ -230,7 +230,7 @@ func TestRewriteFormTokensKeepsSeparators(t *testing.T) {
 		"access_token=" + real + "&scope=a;b":   "access_token=" + sub + "&scope=a;b",
 		"scope=a;access_token=" + real:          "scope=a;access_token=" + sub,
 	} {
-		out, ok := rewriteTokens([]byte(in), true, [][2]string{{real, sub}})
+		out, ok := rewriteTokens(inspectTokenBody([]byte(in)), true, [][2]string{{real, sub}})
 		if !ok || out != want {
 			t.Errorf("rewriteTokens(%q) = %q, %v; want %q", in, out, ok, want)
 		}

@@ -430,13 +430,9 @@ func TestEstimateFromHistory(t *testing.T) {
 	}
 	h := historyOf(rs)
 	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02, map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"})
-	// claude-code's search pick runs (the example's mode) from history; its research runs (if any) and codex's at the default.
+	// claude-code's search pick runs (the example's mode) from history; codex's at the default.
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
-	modes := 1
-	if c.Pick.Research {
-		modes = 2
-	}
-	want := 0.06 + c.limits().USD + float64(k)*0.054 + float64(2*modes-1)*float64(k)*(pickAgentUSD("search")+0.02)
+	want := 0.06 + c.limits().USD + float64(k)*0.054 + float64(k)*(pickAgentUSD("search")+0.02)
 	if math.Abs(e.total()-want) > 1e-9 || e.fromHistory != 1+k {
 		t.Errorf("estimate %+v (%.4f), want %.4f", e, e.total(), want)
 	}

@@ -6,15 +6,12 @@ import (
 	"strings"
 )
 
-// Set is the detectors one piece of text runs through, in order, and what they spare.
+// Set is the detectors one piece of text runs through, in order, and what they spare. Exact values are replaced
+// before a Set runs (internal/redact).
 type Set struct {
-	// Values find the exact values sax holds and the tokens the proxy swaps. Their spans are never dropped for a
-	// marker, a Keep value or NotSecrets.
-	Values []Detector
-	// Builtin are the built-in formats (Builtin), Registered the suite's (Compile), and Slots the slot detector and
-	// any later candidate-only plugin. Their spans are dropped when they overlap a marker sax emits or lie within a
-	// Keep value.
-	Builtin, Registered, Slots []Detector
+	// Builtin is the built-in formats' detector (Builtin), Registered the suite's (Compile), and Slots the slot
+	// detector; nil for none. Their spans are dropped when they overlap a marker sax emits or lie within a Keep value.
+	Builtin, Registered, Slots Detector
 	// Keep are values left alone: placeholders and substitutes. A span holding one and more besides is redacted
 	// whole.
 	Keep []string
@@ -26,11 +23,10 @@ type Set struct {
 	Kinds []string
 }
 
-// Tiers, which also rank a joined span's name: a configured value's first, then a loud candidate's, so a joined
-// span's marker agrees with its Finding.
+// Tiers, which also rank a joined span's name: a loud candidate's first, so a joined span's marker agrees with its
+// Finding.
 const (
-	tierValues = iota
-	tierLoud
+	tierLoud = iota
 	tierBuiltin
 	tierRegistered
 	tierSlots
@@ -38,7 +34,7 @@ const (
 
 type tagged struct {
 	Span
-	tier, det, idx int
+	tier, idx int
 }
 
 // Redact replaces every span Spans finds, and returns the loud findings.
@@ -68,20 +64,17 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 		return nil, nil
 	}
 	var all []tagged
-	add := func(tier int, ds []Detector) {
-		for di, d := range ds {
-			if d == nil {
+	add := func(tier int, d Detector) {
+		if d == nil {
+			return
+		}
+		for i, sp := range d.Detect(text, at) {
+			if sp.Start < 0 || sp.End > len(text) || sp.Start >= sp.End {
 				continue
 			}
-			for i, sp := range d.Detect(text, at) {
-				if sp.Start < 0 || sp.End > len(text) || sp.Start >= sp.End {
-					continue
-				}
-				all = append(all, tagged{sp, tier, di, i})
-			}
+			all = append(all, tagged{sp, tier, i})
 		}
 	}
-	add(tierValues, s.Values)
 	add(tierBuiltin, s.Builtin)
 	add(tierRegistered, s.Registered)
 	add(tierSlots, s.Slots)
@@ -92,13 +85,11 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 	keeps := s.keeps(text)
 	kept := all[:0]
 	for _, t := range all {
-		if t.tier != tierValues {
-			if overMarker(t.Start, t.End, markers) || withinAny(t.Start, t.End, keeps) {
-				continue
-			}
-			if (t.tier == tierBuiltin || t.tier == tierSlots && !t.Known) && s.notSecret(text[t.Start:t.End]) {
-				continue
-			}
+		if overMarker(t.Start, t.End, markers) || withinAny(t.Start, t.End, keeps) {
+			continue
+		}
+		if (t.tier == tierBuiltin || t.tier == tierSlots && !t.Known) && s.notSecret(text[t.Start:t.End]) {
+			continue
 		}
 		kept = append(kept, t)
 	}
@@ -156,12 +147,7 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 				best = n
 			}
 		}
-		sp := Span{Start: cur.Start, End: cur.End, Kind: best.Kind, Replace: best.Replace, Known: cur.Known}
-		if j > i+1 && best.Replace != "" && (best.Start != sp.Start || best.End != sp.End) {
-			// A replacement made for a part (a placeholder) doesn't stand for more than it covered.
-			sp.Replace = ""
-		}
-		out = append(out, sp)
+		out = append(out, Span{Start: cur.Start, End: cur.End, Kind: best.Kind, Known: cur.Known})
 		i = j
 	}
 	return out, fs
@@ -179,13 +165,10 @@ func SlotName(name string) string {
 	return "value"
 }
 
-// before reports whether a ranks before b: by tier, then detector, then the span's order.
+// before reports whether a ranks before b: by tier, then the span's order.
 func before(a, b tagged) bool {
 	if a.tier != b.tier {
 		return a.tier < b.tier
-	}
-	if a.det != b.det {
-		return a.det < b.det
 	}
 	return a.idx < b.idx
 }
@@ -205,8 +188,7 @@ func (s *Set) protected(text string) [][4]int {
 		}
 		mark := [4]int{m[0], m[1], m[4], m[5]}
 		kind := text[m[2]:m[3]]
-		switch kind {
-		case "format", "slot", "unrecognized", "obtained":
+		if DetectorKind(kind) {
 			out = append(out, mark)
 			continue
 		}
@@ -304,4 +286,15 @@ func uncovered(text string, a, b int, cover [][2]int) string {
 		sb.WriteString(text[pos:b])
 	}
 	return sb.String()
+}
+
+// DetectorKind reports whether kind is a marker kind sax's own detectors and the proxy use ("[redacted <kind>/…]"):
+// format, slot, unrecognized, obtained. A credential's markers take its name as their kind, so no credential may be
+// named one.
+func DetectorKind(kind string) bool {
+	switch kind {
+	case "format", "slot", "unrecognized", "obtained":
+		return true
+	}
+	return false
 }

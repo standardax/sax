@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/detect"
 )
 
 const (
@@ -274,8 +276,8 @@ func TestURIPasswordsBySyntax(t *testing.T) {
 		if out := URIPasswords(in, nil); out != in {
 			t.Errorf("stand-in %q changed: %q", pw, out)
 		}
-		if !StandIn(pw) {
-			t.Errorf("StandIn(%q) false", pw)
+		if !detect.StandIn(pw) {
+			t.Errorf("detect.StandIn(%q) false", pw)
 		}
 	}
 }

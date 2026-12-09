@@ -370,7 +370,10 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
   slots or scoped formats again by a later pass, which has no exchange's host, so `record.json`'s requests and
   `requests.jsonl` keep another host's match as the proxy did, and the checks see a match on its own host redacted
-  while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker.
+  while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker,
+  and a credential can't be named like one (`format`, `slot`, `unrecognized`, `obtained`) nor hold, in its name or a
+  part's, a character a marker can't, so a configured value's marker is never taken for a slot's
+  (`TestCredentialNamedLikeAMarkerKind`); a run saved before this check, judged again, isn't checked.
 - A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks

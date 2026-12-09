@@ -44,7 +44,7 @@ func TestScopedFormatsInURLsAndFreeText(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	set := &Set{Registered: []Detector{c.Detector()}, Slots: []Detector{c.Slots(nil)}}
+	set := &Set{Registered: c.Detector(), Slots: c.Slots(nil)}
 	for _, cs := range []struct {
 		at       Position
 		in, want string
@@ -64,7 +64,7 @@ func TestScopedFormatsInURLsAndFreeText(t *testing.T) {
 func TestHostScopedFormatInItsBodies(t *testing.T) {
 	hk := "hk_" + key("", 24)
 	c := Config{Formats: []Format{{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`, Host: "hooks.example.test"}}}
-	set := &Set{Registered: []Detector{c.Detector()}, Slots: []Detector{c.Slots(nil)}}
+	set := &Set{Registered: c.Detector(), Slots: c.Slots(nil)}
 	const marker = "[redacted format/hook-secret]"
 	for _, cs := range []struct {
 		at       Position
