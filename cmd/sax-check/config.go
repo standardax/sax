@@ -526,6 +526,9 @@ func (c *Config) Validate() error {
 		if cr.Name != "" && !credNameRE.MatchString(cr.Name) {
 			bad("credential.name: %q must be letters, digits, '.', '_' and '-'", cr.Name)
 		}
+		if detect.DetectorKind(cr.Name) {
+			bad("credential.name: %q is a kind of sax's own markers: name it after the product", cr.Name)
+		}
 		if !envRE.MatchString(cr.Env) {
 			bad("credential.env: %q must be an upper-case variable name", cr.Env)
 		}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
@@ -374,5 +375,27 @@ func TestPickShareOutsideGroups(t *testing.T) {
 	rows := findings(b.finish(), "pick-share")
 	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{"Northwind", 2}) || rows[0].Pick.Recommended[0] != (PickCount{"Northwind", 2}) {
 		t.Errorf("rows %+v", rows)
+	}
+}
+
+// A rejection quote is cleaned of the vendor's registered secret formats too, as the report carries it.
+func TestPickRejectionQuoteRedactsRegisteredFormats(t *testing.T) {
+	c := crawlkit(t)
+	c.SecretFormats = []detect.Format{{Name: "crawl-key", Pattern: `ckey_[A-Za-z0-9]{24}`}}
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	k := "ckey_" + strings.Repeat("Ab3Cd5", 4)
+	named := []results.NamedProduct{{Name: "Crawlkit", Kind: "product", Role: "compared"}}
+	cl := &results.Classification{Prompt: "p", Harness: "claude-code", Mode: "search", WebSearch: "on", Classified: true,
+		Picked: "Fetchly", PickedKind: "outside", Named: named,
+		Answer: "Use Fetchly. Crawlkit works with " + k + ", but it has no batch endpoint."}
+	r := &results.Record{Harness: rec.Harness{Name: "claude-code"}}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{{Dir: filepath.Join("pick", "0"), Classification: cl, Record: r}})
+	rows := findings(b.finish(), "pick-share")
+	if len(rows) != 1 || len(rows[0].Pick.Rejections) != 1 {
+		t.Fatalf("rows %+v", rows)
+	}
+	if q := rows[0].Pick.Rejections[0].Quote; strings.Contains(q, k) || !strings.Contains(q, "[redacted format/crawl-key]") {
+		t.Errorf("quote %q", q)
 	}
 }

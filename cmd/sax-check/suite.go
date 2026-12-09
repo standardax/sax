@@ -136,10 +136,10 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, opts ...sax.Option) *sax.Suite {
 	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home}
 	for _, f := range c.SecretFormats {
-		p.SecretFormats = append(p.SecretFormats, sax.SecretFormat{Name: f.Name, Pattern: f.Pattern, Example: f.Example})
+		p.SecretFormats = append(p.SecretFormats, sax.SecretFormat{Name: f.Name, Pattern: f.Pattern, Example: f.Example, In: f.In, Host: f.Host})
 	}
 	for _, n := range c.NotSecrets {
-		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern})
+		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern, In: n.In, Host: n.Host})
 	}
 	if len(c.Docs) > 0 {
 		p.Docs = c.Docs[0]
