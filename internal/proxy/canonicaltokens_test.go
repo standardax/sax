@@ -25,7 +25,7 @@ func TestCanonicalJSONTokenResponses(t *testing.T) {
 			`{"z":"<a&b>","access_token":"SUB","a":"é"}`},
 		{"nested array", `[{"data":{"access_token":"` + real + `"}}]`, `[{"data":{"access_token":"SUB"}}]`},
 	} {
-		out, ok := canonicalJSONTokens([]byte(c.body), map[string]string{real: "SUB"}, rawReplacer([][2]string{{real, "SUB"}}))
+		out, ok := canonicalJSONTokens(inspectTokenBody([]byte(c.body)), map[string]string{real: "SUB"}, rawReplacer([][2]string{{real, "SUB"}}))
 		if !ok || out != c.want {
 			t.Errorf("%s: %q, %v; want %q", c.name, out, ok, c.want)
 		}
@@ -39,7 +39,7 @@ func TestCanonicalJSONTokenResponses(t *testing.T) {
 		"too deep":        strings.Repeat("[", maxJSONDepth+1) + strings.Repeat("]", maxJSONDepth+1),
 		"broken":          `{"access_token":"` + real + `",}`,
 	} {
-		if out, ok := canonicalJSONTokens([]byte(body), map[string]string{real: "SUB"}, rawReplacer([][2]string{{real, "SUB"}})); ok {
+		if out, ok := canonicalJSONTokens(inspectTokenBody([]byte(body)), map[string]string{real: "SUB"}, rawReplacer([][2]string{{real, "SUB"}})); ok {
 			t.Errorf("%s: rewritten to %q", name, out)
 		}
 	}
