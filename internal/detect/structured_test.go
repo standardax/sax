@@ -76,6 +76,7 @@ func TestHostScopedFormatInItsBodies(t *testing.T) {
 		{Position{Where: Body, Host: "hooks.example.test"}, `{"s":"` + hk, `{"s":"` + marker},
 		{Position{Where: Form, Host: "hooks.example.test"}, "note=x+" + hk, "note=x+" + marker},
 		{Position{Where: URL}, "https://hooks.example.test/in/" + hk + "/x", "https://hooks.example.test/in/" + marker + "/x"},
+		{Position{Where: URL}, "https://" + hk + "@hooks.example.test/x?" + hk + "#" + hk, "https://" + marker + "@hooks.example.test/x?" + marker + "#" + marker},
 		{Position{Where: Body, Host: "other.example.test"}, "secret: " + hk, "secret: " + hk},
 		{Position{Where: Form, Host: "other.example.test"}, "note=x+" + hk, "note=x+" + hk},
 		{Position{Where: URL}, "https://other.example.test/in/" + hk + "/x", "https://other.example.test/in/" + hk + "/x"},
