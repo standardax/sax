@@ -314,9 +314,9 @@ func TestWSReaderAnyBytes(t *testing.T) {
 	}
 }
 
-// A secret the agent obtained over a WebSocket (a URI's password in a message) is learned, as it
-// would be from a body: listed for the runner, and kept out of the record.
-func TestWebSocketObtainedSecretsLearned(t *testing.T) {
+// A secret the agent obtained over a WebSocket (a URI's password in a message) is kept out of the record, as it
+// would be from a body (a built-in format).
+func TestWebSocketURIPasswordRedacted(t *testing.T) {
 	const pw = "madeUpWsPassword0123"
 	var offered string
 	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"ws.vendor.test": wsServer(t, &offered)})
@@ -327,9 +327,6 @@ func TestWebSocketObtainedSecretsLearned(t *testing.T) {
 	readWSMessage(br)
 	rw.Close()
 	e.lines(1)
-	if !passedReals(t, e.dir)[pw] {
-		t.Error("the password isn't listed for the runner")
-	}
 	assertNoSecrets(t, e.dir, pw)
 }
 

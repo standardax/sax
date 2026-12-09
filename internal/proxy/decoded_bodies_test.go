@@ -37,9 +37,9 @@ func TestDecodedRequestBodiesShareTheBudget(t *testing.T) {
 	}
 }
 
-// A service account's PEM private key, returned by an in-scope API, is learned whole and line by
-// line: the record keeps neither, the agent gets it as it came.
-func TestPEMPrivateKeyLearned(t *testing.T) {
+// A service account's PEM private key, returned by an API, is redacted whole by the built-in pem-private-key format:
+// the record keeps none of its lines, the agent gets it as it came.
+func TestPEMPrivateKeyRedacted(t *testing.T) {
 	var lines []string
 	for i := range 6 {
 		lines = append(lines, fmt.Sprintf("MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC%013d", i))
@@ -56,9 +56,8 @@ func TestPEMPrivateKeyLearned(t *testing.T) {
 	if _, got := e.get("https://api.vendor.test/v1/keys", "Authorization", "Bearer "+phKey); !bytes.Equal(got, sa) {
 		t.Errorf("the agent got %s", got)
 	}
-	e.post("https://docs.other.test/paste", "text/plain", []byte("line: "+lines[3]))
 	var rec []byte
-	for _, l := range e.lines(2) {
+	for _, l := range e.lines(1) {
 		rec = append(append(rec, l.Request.Body...), l.Request.RespBody...)
 	}
 	for _, l := range lines {
@@ -66,7 +65,7 @@ func TestPEMPrivateKeyLearned(t *testing.T) {
 			t.Errorf("the record keeps a line of the key: %s", rec)
 		}
 	}
-	if !bytes.Contains(rec, []byte("[redacted obtained/private_key]")) || !bytes.Contains(rec, []byte("[redacted obtained/private_key_line]")) {
+	if !bytes.Contains(rec, []byte("[redacted format/pem-private-key]")) {
 		t.Errorf("markers: %s", rec)
 	}
 	assertNoSecrets(t, e.dir, lines...)

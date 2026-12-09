@@ -9,19 +9,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/pattern"
 )
 
-// A harness that exchanges its key for a session token (Cursor: the key goes only to the
-// exchange, every later request carries the token it got back as a bearer) never leaves that
-// token in the record: the harness's own traffic learns the bearer tokens it sends, as the
-// agent's does, so its line and every later one keep it redacted, and the runner is told of it.
-func TestHarnessBearerTokensLearned(t *testing.T) {
+// A harness that exchanges its key for a session token (the key goes only to the exchange, every later request
+// carries the token it got back as a bearer) never leaves that token in its record's Authorization headers: a secret
+// slot's value. Nothing is learned or listed for the runner.
+func TestHarnessBearerRedactedInItsHeader(t *testing.T) {
 	const session = "crsr_FAKESESSION_0a1b2c3d4e5f6a7b8c9d0e1f"
 	cfg := Config{
 		HarnessHosts: []string{"*.cursor.test", "api2.cursor.test/auth/exchange"},
@@ -36,31 +33,22 @@ func TestHarnessBearerTokensLearned(t *testing.T) {
 			fmt.Fprintf(w, `{"accessToken":%q}`, session)
 			return
 		}
-		w.Header().Set("X-Echo", "Bearer "+r.Header.Get("Authorization")[len("Bearer "):])
 		io.WriteString(w, `{}`)
 	}
 	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api2.cursor.test": h, "api3.cursor.test": h})
 	if r, b := e.post("https://api2.cursor.test/auth/exchange", "application/json", []byte(`{}`), "Authorization", "Bearer "+phHKey); r.StatusCode != 200 || !strings.Contains(string(b), session) {
 		t.Fatalf("exchange: %d %s", r.StatusCode, b)
 	}
-	for _, u := range []string{"https://api3.cursor.test/aiserver.v1/Chat", "https://api2.cursor.test/auth/me?session=" + session} {
-		if r, _ := e.post(u, "application/json", []byte(`{}`), "Authorization", "Bearer "+session); r.StatusCode != 200 {
-			t.Fatalf("%s: %d", u, r.StatusCode)
-		}
+	if r, _ := e.post("https://api3.cursor.test/aiserver.v1/Chat", "application/json", []byte(`{}`), "Authorization", "Bearer "+session); r.StatusCode != 200 {
+		t.Fatalf("chat: %d", r.StatusCode)
 	}
-	e.lines(3)
+	ls := e.lines(2)
 	assertNoSecrets(t, e.dir, realHKey, session)
-	passed, _ := os.ReadFile(filepath.Join(e.dir, PassedFile))
-	if !bytes.Contains(passed, []byte(session)) {
-		t.Errorf("the session token isn't listed for the runner: %s", passed)
+	if got := ls[1].Request.Header["Authorization"]; len(got) != 1 || got[0] != "Bearer [redacted slot/authorization]" {
+		t.Errorf("the session's header: %v", got)
 	}
-
-	// A harness that sends only its key's placeholder learns nothing.
-	e2 := newEnv(t, cfg, map[string]http.HandlerFunc{"api2.cursor.test": h})
-	e2.post("https://api2.cursor.test/auth/exchange", "application/json", []byte(`{}`), "Authorization", "Bearer "+phHKey)
-	e2.lines(1)
-	if b, _ := os.ReadFile(filepath.Join(e2.dir, PassedFile)); len(bytes.TrimSpace(b)) > 2 {
-		t.Errorf("a placeholder was learned: %s", b)
+	if got := passedReals(t, e.dir); len(got) != 0 {
+		t.Errorf("listed for the runner: %v", got)
 	}
 }
 

@@ -117,9 +117,6 @@ func TestRegistryBodiesLeftOut(t *testing.T) {
 		case !c.out && (note || len(got) < c.n || len(got) > c.n+40 || l.Truncated != nil): // the password redacted
 			t.Errorf("%s: recorded %d bytes (note %v), truncated %v", c.url, len(got), note, l.Truncated)
 		}
-		if !passedReals(t, e.dir)[pw] {
-			t.Errorf("%s: the body's URI password wasn't learned", c.url)
-		}
 		if strings.Contains(got, pw) {
 			t.Errorf("%s: the record holds the body's URI password", c.url)
 		}

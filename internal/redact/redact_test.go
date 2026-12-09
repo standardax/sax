@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -162,23 +161,22 @@ func TestBasicUnpaddedAndSpacing(t *testing.T) {
 	}
 }
 
-// Patterns (a suite's KeyPatterns) and URIs' passwords are redacted after the values; placeholders
-// and substitutes (Keep), markers and a template's stand-ins stay.
-func TestPatternsAndURIPasswords(t *testing.T) {
+// URIs' passwords are redacted after the values (Options.URIPasswords, for messages); placeholders and
+// substitutes (Keep), markers and a template's stand-ins stay.
+func TestURIPasswords(t *testing.T) {
 	r := New([]Set{{{Value: "sk_test_madeUpRealValue0001", To: "[redacted api/key]"}}}, Options{
-		Patterns:  []*regexp.Regexp{regexp.MustCompile(`\bnpg_[A-Za-z0-9]{12,}`), regexp.MustCompile(`\bsk_test_[A-Za-z0-9]{12,}`)},
-		PatternTo: Marker("obtained", "key"), URIPasswords: true, Keep: []string{"sk_test_placeholder00001", "npg_placeholder0001"}})
+		URIPasswords: true, Keep: []string{"sk_test_placeholder00001", "npg_placeholder0001"}})
 	for in, want := range map[string]string{
-		"psql 'postgresql://neondb_owner:npg_A1b2C3d4E5f6@ep-cool-x.us-east-2.aws.neon.tech/neondb?sslmode=require'": "psql 'postgresql://neondb_owner:[redacted obtained/key]@ep-cool-x.us-east-2.aws.neon.tech/neondb?sslmode=require'",
-		"DATABASE_URL=postgres://app:hunter2hunter2@db.example.com:5432/app":                                         "DATABASE_URL=postgres://app:[redacted]@db.example.com:5432/app",
-		`{"uri":"postgresql:\/\/u:s3cretpass@h\/d","next":"x@y"}`:                                                    `{"uri":"postgresql:\/\/u:[redacted]@h\/d","next":"x@y"}`,
-		`{"a":"redis://:p4ssw0rdp4ss@cache:6379","b":"z@q"}`:                                                         `{"a":"redis://:[redacted]@cache:6379","b":"z@q"}`,
-		"smtp://user:pw@sandbox.smtp.mailtrap.io:2525":                                                               "smtp://user:[redacted]@sandbox.smtp.mailtrap.io:2525",
+		"psql 'postgresql://db_owner:dbA1b2C3d4E5f6@db-1.vendor.test/db?sslmode=require'": "psql 'postgresql://db_owner:[redacted]@db-1.vendor.test/db?sslmode=require'",
+		"DATABASE_URL=postgres://app:hunter2hunter2@db.example.com:5432/app":              "DATABASE_URL=postgres://app:[redacted]@db.example.com:5432/app",
+		`{"uri":"postgresql:\/\/u:s3cretpass@h\/d","next":"x@y"}`:                         `{"uri":"postgresql:\/\/u:[redacted]@h\/d","next":"x@y"}`,
+		`{"a":"redis://:p4ssw0rdp4ss@cache:6379","b":"z@q"}`:                              `{"a":"redis://:[redacted]@cache:6379","b":"z@q"}`,
+		"smtp://user:pw@smtp.vendor.test:2525":                                            "smtp://user:[redacted]@smtp.vendor.test:2525",
 		// Stand-ins, placeholders and markers stay; so does an address that isn't a URI.
-		"postgres://app:${PGPASSWORD}@h/app postgres://app:{{.password}}@h postgres://app:****@h":    "postgres://app:${PGPASSWORD}@h/app postgres://app:{{.password}}@h postgres://app:****@h",
-		"postgres://app:npg_placeholder0001@h/app":                                                   "postgres://app:npg_placeholder0001@h/app",
-		"key sk_test_placeholder00001 and sk_test_madeUpRealValue0001 and sk_test_obtainedByAgent99": "key sk_test_placeholder00001 and [redacted api/key] and [redacted obtained/key]",
-		"mail ada@example.com, git@github.com:org/repo.git":                                          "mail ada@example.com, git@github.com:org/repo.git",
+		"postgres://app:${PGPASSWORD}@h/app postgres://app:{{.password}}@h postgres://app:****@h": "postgres://app:${PGPASSWORD}@h/app postgres://app:{{.password}}@h postgres://app:****@h",
+		"postgres://app:npg_placeholder0001@h/app":                                                "postgres://app:npg_placeholder0001@h/app",
+		"key sk_test_placeholder00001 and sk_test_madeUpRealValue0001":                            "key sk_test_placeholder00001 and [redacted api/key]",
+		"mail ada@example.com, git@github.com:org/repo.git":                                       "mail ada@example.com, git@github.com:org/repo.git",
 	} {
 		if got := r.String(in); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)

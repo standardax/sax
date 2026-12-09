@@ -1,10 +1,11 @@
 package redact
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/detect"
 )
 
 // \u{…} reads with any number of leading zeros, as JavaScript does; \x and octal escapes above 0x7F
@@ -80,7 +81,7 @@ func TestOptionsMinLen(t *testing.T) {
 
 // RuleMatch finds what String's rules would replace, never a kept value or a stand-in.
 func TestRuleMatch(t *testing.T) {
-	r := New(nil, Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`vk_[a-z0-9]{12}`)}, URIPasswords: true,
+	r := New(nil, Options{Registered: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `vk_[a-z0-9]{12}`}}}.Detector(), URIPasswords: true,
 		Keep: []string{"vk_placeholder01"}})
 	for s, want := range map[string]bool{
 		"\x00\x01vk_abcdef123456\x00":          true,

@@ -24,9 +24,9 @@ user owns its writable mounts), never from the host's.
   refused.
 - **Passed tokens:** the runner reads the proxy's `passed-tokens.json` whenever it reads the proxy's record, before
   writing each turn's transcript, and at teardown (after the agent is killed and the proxy stopped, so none is passed
-  after it: `quiesce`, `TestStopQuiescesBeforeTheLastRead`), and redacts those tokens like any real value, the secrets the agent
-  obtained (credential `obtained`) included: `[redacted obtained/<field>]`. `Workspace.Secrets` counts them as real
-  values, so a tracked file holding a database password the agent obtained is a leak.
+  after it: `quiesce`, `TestStopQuiescesBeforeTheLastRead`), and redacts those tokens like any real value. An older run's list may hold secrets its proxy learned (credential
+  `obtained`): they're read and ignored (`TestOldObtainedEntriesIgnored`), and `Workspace.Secrets` still counts an
+  `[redacted obtained/<field>]` marker in a saved file.
 - **MCP OAuth tokens:** each `MCPOAuth` credential's reference is an `Exclusive` name of the run (`mcp-oauth <ref>`,
   `mcpOAuthLocks`), and once the lock is held the bundle is read afresh (`Resolver.Forget`, then `loadMCPOAuth`): its
   access token is the part's real value, its refresh token and client secret are redacted beside it
@@ -44,7 +44,7 @@ user owns its writable mounts), never from the host's.
   built-in secret formats and the suite's `Product.SecretFormats` (`[redacted format/<name>]`, which
   `Workspace.Secrets` finds again in a saved run, as it found the match; a slot's marker it doesn't count), the run's
   placeholders and substitutes left alone
-  (`TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`). It also redacts secret
+  (`TestFormatsRedactRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`). It also redacts secret
   slots' values (`detect.Slots`, with the credentials' and the harness's placements as slots): in free text by the
   six syntaxes (a header line such as curl's `-H`, an upper-case assignment such as an `export` or an `.env` line, a
   JSON member, a URL's query and userinfo, a flag given with `=`, curl's `-u`), each value cut at whitespace, a quote
@@ -52,8 +52,8 @@ user owns its writable mounts), never from the host's.
   member's name. What the proxy recorded (`rec.Request`, in `requests.jsonl` and `record.json`, and its
   `tool-calls.jsonl`) isn't read for slots again: the proxy did, with each exchange's host, so a later pass adds values only
   (`TestSlotsRedactTheRunFolder`). A manifest's redaction runs no slots. So a run's
-  `Check` sees obtained secrets in requests and responses already redacted (the proxy writes them so), and real ones
-  in commands, replies and files; a saved run, only markers. The manifest's redaction doesn't apply the URI rule.
+  `Check` sees slots' values and known shapes in requests and responses already redacted (the proxy writes them so),
+  and real ones in commands, replies and files; a saved run, only markers. The manifest's redaction doesn't apply the URI rule.
 - **Snapshots:** `work/`, `home/`, `start/` and `snap/` hold real values while the run judges, so `Workspace.Secrets`
   finds a leaked key. Once judging is done, every text file there is redacted in place (mode kept); binary files (any
   NUL byte, which includes git's compressed objects) and files over 64 MiB are left alone, and the verdict's notes
