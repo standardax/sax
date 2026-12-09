@@ -359,22 +359,6 @@ func oauthSets(c *cred) []redact.Set {
 	return sets
 }
 
-// oauthValues are every real value of an mcp_oauth credential beyond its current part; callers
-// hold mu.
-func oauthValues(c *cred) []string {
-	o := c.oauth
-	if o == nil {
-		return nil
-	}
-	out := append(append([]string(nil), o.oldAccess...), o.oldRefresh...)
-	for _, v := range []string{o.b.RefreshToken, o.b.ClientSecret} {
-		if v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 // ShutdownGrace is how long the proxy's shutdown waits for requests in flight: past
 // refreshTimeout, so a refresh under way when the run stops finishes and is listed.
 const ShutdownGrace = refreshTimeout + 10*time.Second
