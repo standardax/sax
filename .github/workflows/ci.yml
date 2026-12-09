@@ -59,8 +59,7 @@ jobs:
         run: |
           if go list -deps ./internal/... | grep -qx 'github.com/standardax/sax'; then echo "internal imports sax"; exit 1; fi
       - name: the public API as recorded (testdata/cli-golden/api.txt)
-        # The root's aliases and forwarders, then internal/sax, which declares their fields and methods.
-        run: '{ go doc -all . && go doc -all ./internal/sax; } | diff testdata/cli-golden/api.txt -'
+        run: go doc -all . | diff testdata/cli-golden/api.txt -
       - name: actionlint (pinned; with ShellCheck, which the runner has)
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
@@ -122,8 +121,8 @@ jobs:
             proxy) pkgs="$m/internal/proxy" ;;
             sandbox) pkgs="$m/internal/sandbox" ;;
             runner) pkgs="$m/internal/runner" ;;
-            root) pkgs="$m $m/internal/sax $(go list ./cmd/...)" ;;
-            rest) pkgs="$(go list ./... | grep -v -x -e "$m" -e "$m/internal/sax" -e "$m/internal/proxy" -e "$m/internal/sandbox" -e "$m/internal/runner" | grep -v "^$m/cmd/")" ;;
+            root) pkgs="$m $(go list ./cmd/...)" ;;
+            rest) pkgs="$(go list ./... | grep -v -x -e "$m" -e "$m/internal/proxy" -e "$m/internal/sandbox" -e "$m/internal/runner" | grep -v "^$m/cmd/")" ;;
           esac
           # shellcheck disable=SC2086 # a list of packages
           go test -short -count=1 $pkgs

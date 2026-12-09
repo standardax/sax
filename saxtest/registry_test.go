@@ -215,7 +215,7 @@ func TestAmbiguousCapturedState(t *testing.T) {
 func staticBaseline(t *sax.T, r *sax.Record) { t.Require(r.Replies().Exists().As("b-static")) }
 
 // Two call sites that make the same suite still make its case IDs ambiguous: where a suite was
-// made is NewSuite's caller, past the public package's forwarder, never the forwarder's own line.
+// made is NewSuite's caller.
 func TestAmbiguousAcrossCallSites(t *testing.T) {
 	c := regCase("reg/sites")
 	sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c))

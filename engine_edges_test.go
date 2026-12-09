@@ -430,11 +430,11 @@ func TestValidateWithoutTheSource(t *testing.T) {
 	if !strings.Contains(strings.Join(f, "\n"), "determinism: no Go source") {
 		t.Errorf("no finding for a directory without source: %q", f)
 	}
-	f, _ = toolChecks(s, "../../testdata/analyze/config", "")
+	f, _ = toolChecks(s, "testdata/analyze/config", "")
 	if strings.Contains(strings.Join(f, "\n"), "no case literal with the ID") {
 		t.Errorf("a data-driven suite is held to a literal per ID: %q", f)
 	}
-	f, _ = toolChecks(s, "../../testdata/analyze/clean", "")
+	f, _ = toolChecks(s, "testdata/analyze/clean", "")
 	if !strings.Contains(strings.Join(f, "\n"), `no case literal with the ID "edge/case"`) {
 		t.Errorf("a suite validated against another suite's source: %q", f)
 	}

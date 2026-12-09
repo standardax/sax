@@ -504,7 +504,7 @@ func TestExampleFixShims(t *testing.T) {
 	api := Host("api.tally.example")
 	c := Case{ID: "use/create-invoice", World: World{Credentials: []Credential{{Name: "tally-test",
 		Secrets: map[string]string{"key": "TALLY_TEST_KEY"}, Scope: []Pattern{api.Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}}}}
-	file := filepath.Join("..", "..", "examples", "fix", "shims", "clearer-error.json")
+	file := filepath.Join("examples", "fix", "shims", "clearer-error.json")
 	ss, _, err := fixShims([]string{file}, ptr(caseInfo(c)))
 	if err != nil || len(ss) != 1 {
 		t.Fatalf("fix refuses the example's shim: %v (%d shims)", err, len(ss))
