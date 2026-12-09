@@ -45,7 +45,7 @@ func nearCopyBody(t *testing.T) []byte {
 // nearMatchRun is a run that learned learnedPassword, with a record of one request.
 func nearMatchRun(t *testing.T, body []byte) *run {
 	r := secretRun(t)
-	r.store.addPassed([]byte(`[{"credential":"`+proxy.ObtainedCredential+`","field":"uri","real":"`+learnedPassword+`"}]`), nil)
+	r.store.addPassed([]byte(`[{"credential":"vendor","field":"uri","real":"`+learnedPassword+`"}]`), nil)
 	r.rec.Requests = []rec.Request{{Method: "GET", URL: "https://registry.example/@made-up%2fprompts", Status: 200, RespBody: body}}
 	return r
 }
@@ -78,7 +78,7 @@ func TestRecordBodyNearMatchStillSaves(t *testing.T) {
 	if sp := r.redactor().Spans(string(b)); len(sp) > 0 {
 		t.Errorf("record.json holds a form of the value at %v", sp)
 	}
-	if got := string(back.Requests[1].RespBody); strings.Contains(got, learnedPassword) || !strings.Contains(got, "[redacted obtained/uri]") {
+	if got := string(back.Requests[1].RespBody); strings.Contains(got, learnedPassword) || !strings.Contains(got, "[redacted vendor/uri]") {
 		t.Errorf("the value itself wasn't redacted: %s", got)
 	}
 	if res.Record == nil {
@@ -153,7 +153,7 @@ func TestBackstopStillRedactsUnwalkedBase64(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(b), enc) || !strings.Contains(string(b), "[redacted obtained/uri]") {
+		if strings.Contains(string(b), enc) || !strings.Contains(string(b), "[redacted vendor/uri]") {
 			t.Errorf("offset %d: %s", off, b)
 		}
 	}
@@ -221,7 +221,7 @@ func TestRedactLineFallsBackToText(t *testing.T) {
 		t.Fatalf("error: %v", err)
 	}
 	got, _ := os.ReadFile(p)
-	if strings.Contains(string(got), learnedPassword) || !strings.Contains(string(got), "[redacted obtained/uri]") {
+	if strings.Contains(string(got), learnedPassword) || !strings.Contains(string(got), "[redacted vendor/uri]") {
 		t.Errorf("the line: %s", got)
 	}
 }
@@ -270,7 +270,7 @@ func TestBackstopMixedWalkedAndUnwalked(t *testing.T) {
 		t.Errorf("a form is left at %v: %s", sp, b)
 	}
 	var back mixed
-	if err := json.Unmarshal(b, &back); err != nil || !strings.Contains(back.blob, "[redacted obtained/uri]") ||
+	if err := json.Unmarshal(b, &back); err != nil || !strings.Contains(back.blob, "[redacted vendor/uri]") ||
 		!strings.Contains(string(back.Body), "[redacted]") || back.Notes != "made-up notes" {
 		t.Errorf("read back %v: %+v", err, back)
 	}

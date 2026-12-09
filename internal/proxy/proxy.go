@@ -282,7 +282,6 @@ type entry struct {
 	line    Line
 	harness bool
 
-	rawURL    string // the URL as the agent sent it, unredacted, for learnObtained only
 	reqBody   []byte
 	reqHeader http.Header // the agent's, for its Content-Encoding
 	reqTotal  func() int64
@@ -290,9 +289,7 @@ type entry struct {
 	status     int
 	respHeader http.Header
 	respCap    *capture
-	respBody   []byte      // a response the proxy made itself
-	liveBody   []byte      // a live body a shim replaced, decoded, for learnObtained and the record
-	liveHeader http.Header // that live response's headers, as they came
+	respBody   []byte // a response the proxy made itself
 
 	settle  settleFunc  // settles the request's vendor charge, if it has one
 	sent    atomic.Bool // the vendor had the whole request (wroteTrace), for settling it with no response
@@ -303,7 +300,7 @@ type entry struct {
 	noCookies   bool // the source's cookies stay out of the record (noCookies)
 	unrecorded  bool // refused because the record is broken: no line is written
 	respRefused bool // the proxy refused the upstream's response (ModifyResponse failed): Refused, not a network failure
-	inScope     bool // the request is in a credential's scope or token URL (learnObtained)
+	inScope     bool // the request is in a credential's scope or token URL
 	encodedSep  bool // its path holds an encoded separator (encodedSeparator; withheld)
 
 	// What the stages read and settle as the request goes through (prepare, admit, reserveSpend,
@@ -424,10 +421,9 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	e.orig = r.Header.Clone()
 	hopByHop(e.orig)
 	e.usingBody = head
-	e.rawURL = u.String()
 	e.line.Request = rec.Request{
 		Method:  r.Method,
-		URL:     p.sec.redactURL(e.rawURL),
+		URL:     p.sec.redactURL(u.String()),
 		Header:  p.sec.redactHeader(e.orig, bareHost(host)),
 		Harness: harness,
 		Using:   p.sec.using(e.requestHay()),
@@ -991,44 +987,17 @@ func (p *Proxy) finish(e *entry) {
 		}
 		rq := &e.line.Request
 		rq.Status = e.status
-		// Bodies decoded, for learning the secrets the agent obtained and for the record; nil when
-		// they can't be (compressed bytes can't be redacted, so none are recorded).
-		var reqDec, respDec []byte
-		reqOK, respOK := true, true
-		if !e.harness {
-			reqDec = e.reqBody
-			if len(reqDec) > 0 {
-				reqDec, reqOK = decodeHeaderPartial(e.reqHeader, reqDec, p.cfg.MaxBody+1)
-			}
-			switch {
-			case e.respCap != nil:
-				respDec, respOK = decodeHeaderPartial(e.respHeader, e.respCap.buf, p.cfg.MaxBody+1)
-			case e.respBody != nil:
-				respDec = e.respBody
-			}
-			p.learnObtained(e.rawURL, e.reqHeader, e.respHeader, reqDec, respDec, e.liveBody, e.inScope)
-			if e.ws != nil {
-				// A WebSocket's messages, both ways, before they're recorded below.
-				p.learnObtained("", nil, nil, nil, e.ws.text(), nil, e.inScope)
-			}
-			// Learned now: what was recorded when the request came is redacted again.
-			rq.URL = p.sec.redactURL(e.rawURL)
-			rq.Header = p.sec.redactHeader(rq.Header, e.hostname())
-			if e.liveHeader != nil {
-				rq.LiveRespHeader = p.sec.redactHeader(e.liveHeader, e.hostname())
-				rq.LiveRespBody, _ = p.recordBody(e.liveBody, false, e.hostname(), e.liveHeader)
-			}
-			if e.noCookies {
-				http.Header(rq.Header).Del("Cookie")
-			}
-		} else {
-			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.Header, e.hostname())
-		}
 		rq.RespHeader = p.sec.redactHeader(e.respHeader, e.hostname())
 		if e.noCookies {
 			http.Header(rq.RespHeader).Del("Set-Cookie")
 		}
 		if !e.harness {
+			// Bodies decoded for the record; nil when they can't be (compressed bytes can't be redacted, so none are
+			// recorded).
+			reqDec, reqOK := e.reqBody, true
+			if len(reqDec) > 0 {
+				reqDec, reqOK = decodeHeaderPartial(e.reqHeader, reqDec, p.cfg.MaxBody+1)
+			}
 			total := e.reqTotal()
 			var cut bool
 			if !reqOK {
@@ -1043,6 +1012,7 @@ func (p *Proxy) finish(e *entry) {
 			switch {
 			case e.respCap != nil:
 				c := e.respCap
+				respDec, respOK := decodeHeaderPartial(e.respHeader, c.buf, p.cfg.MaxBody+1)
 				if p.registryBody(e, c.n, len(respDec)) {
 					// A package registry's large answer: left out, a note and its size in its place.
 					rq.RespBody = registryNote(c.n)

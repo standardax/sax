@@ -56,10 +56,6 @@ var KeyShapedRE = regexp.MustCompile(`\b(?:(?:sk|pk|rk)-(?:[a-z._\-]{5,}[A-Z0-9*
 type Secret struct {
 	Value string
 	To    string // "" for Redacted
-	// Learned is a value learned from what the agent sent or got (a secret it obtained itself),
-	// which the agent can choose: it's never redacted from a URL's scheme, host or path, nor from a
-	// name (Structural, URL).
-	Learned bool
 }
 
 // Set is related values, such as one credential's parts: base64 of "a:b" for every two of them
@@ -75,11 +71,6 @@ type Options struct {
 	// KeyShaped also replaces anything matching KeyShapedRE with Redacted.
 	KeyShaped bool
 
-	// Patterns also replace, after the values, anything matching one of them (a suite's
-	// Product.KeyPatterns: credentials the agent obtained itself) with PatternTo (Redacted when
-	// ""), unless the match lies within one of Keep.
-	Patterns  []*regexp.Regexp
-	PatternTo string
 	// URIPasswords also replaces the password of a URI's userinfo (scheme://user:password@host,
 	// slashes JSON-escaped or not) with Redacted, keeping the scheme, user and host, unless it's one
 	// of Keep, a marker, or a template's stand-in ("$PASSWORD", "{password}", "<password>", "****").
@@ -98,7 +89,7 @@ type Options struct {
 	// Keep. The record's redactors set it, never what the agent gets.
 	Slots *detect.Slots
 
-	// Keep are values Formats, Registered, Patterns, URIPasswords and KeyShaped leave alone:
+	// Keep are values Formats, Registered, URIPasswords and KeyShaped leave alone:
 	// placeholders and substitutes.
 	Keep []string
 	// MinLen is the shortest value (and form of one, and Keep) redacted; 0 is the package's MinLen.
@@ -119,16 +110,10 @@ type Redactor struct {
 	to    map[string]string // each form's replacement
 	first [256][][]byte     // forms by their first byte, longest first (Reader)
 	keys  bool
-	pats  []*regexp.Regexp
-	patTo string
 	uris  bool
 	keep  []string
 	// set is the formats' pass (Options.Formats, Registered), nil without one.
 	set *detect.Set
-	// learned are the forms only learned values have (Secret.Learned), and fixed the same
-	// Redactor without the learned values (Structural); both nil when there are none.
-	learned map[string]bool
-	fixed   *Redactor
 }
 
 // TextForms are a value's forms in a URL, a form body or a JSON string: raw, query-escaped and
@@ -256,55 +241,24 @@ func New(sets []Set, o Options) *Redactor {
 	if o.OwnBase64 {
 		b64 = b64Enc[:ownB64]
 	}
-	// Configured values' forms come first: a form a learned value shares with one isn't
-	// learned-only, and keeps the configured replacement (pairs is sorted stably below).
-	var fixedSets []Set
-	learnedFrom := 0 // pairs from here on are learned values'
-	for pass := 0; pass < 2; pass++ {
-		if pass == 1 {
-			learnedFrom = len(pairs)
-		}
-		for _, set := range sets {
-			var part Set
-			for _, s := range set {
-				if s.Learned == (pass == 1) {
-					part = append(part, s)
-				}
-			}
-			if len(part) == 0 {
+	for _, set := range sets {
+		for _, sec := range set {
+			if len(sec.Value) < minLen {
 				continue
 			}
-			if pass == 0 {
-				fixedSets = append(fixedSets, part)
-			}
-			for _, s := range part {
-				if len(s.Value) < minLen {
+			add(textEnc, sec.Value, to(sec))
+			add(b64, sec.Value, to(sec))
+		}
+		for _, a := range set {
+			for _, b := range set {
+				if a == b || len(a.Value) < minLen || len(b.Value) < minLen {
 					continue
 				}
-				add(textEnc, s.Value, to(s))
-				add(b64, s.Value, to(s))
-			}
-			for _, a := range part {
-				for _, b := range part {
-					if a == b || len(a.Value) < minLen || len(b.Value) < minLen {
-						continue
-					}
-					add(b64, a.Value+":"+b.Value, to(a)+":"+to(b))
-				}
+				add(b64, a.Value+":"+b.Value, to(a)+":"+to(b))
 			}
 		}
 	}
-	fromLearned := map[string]bool{}
-	for _, p := range pairs[learnedFrom:] {
-		fromLearned[p[0]] = true
-	}
-	for _, p := range pairs[:learnedFrom] {
-		delete(fromLearned, p[0])
-	}
-	r := &Redactor{keys: o.KeyShaped, to: map[string]string{}, pats: o.Patterns, patTo: o.PatternTo, uris: o.URIPasswords}
-	if r.patTo == "" {
-		r.patTo = Redacted
-	}
+	r := &Redactor{keys: o.KeyShaped, to: map[string]string{}, uris: o.URIPasswords}
 	for _, k := range o.Keep {
 		if len(k) >= minLen {
 			r.keep = append(r.keep, k)
@@ -340,28 +294,7 @@ func New(sets []Set, o Options) *Redactor {
 		}
 	}
 	r.rep = strings.NewReplacer(args...)
-	for f := range fromLearned {
-		if seen[f] && r.to[f] != f {
-			if r.learned == nil {
-				r.learned = map[string]bool{}
-			}
-			r.learned[f] = true
-		}
-	}
-	if r.learned != nil {
-		r.fixed = New(fixedSets, o)
-	}
 	return r
-}
-
-// Structural is r without its learned values (Secret.Learned): what a name, and a URL's scheme,
-// host and path, are redacted with, so a value the agent chose and sent as a secret can't hide
-// one. r itself when it has none.
-func (r *Redactor) Structural() *Redactor {
-	if r == nil || r.fixed == nil {
-		return r
-	}
-	return r.fixed
 }
 
 // Strings is a Redactor for plain values, each becoming to ("" for Redacted), each its own Set.
@@ -387,20 +320,12 @@ func (r *Redactor) At(s string, at detect.Position) string {
 		return s
 	}
 	s = basicRE.ReplaceAllStringFunc(s, func(m string) string { return MapBasic(m, r.rep.Replace) })
-	s = r.replace(s)
+	s = r.rep.Replace(s)
 	if r.set != nil {
 		s, _ = r.set.Redact(s, at)
 	}
 	if r.keys {
 		s = keyShaped(s, r.keptKey)
-	}
-	for _, re := range r.pats {
-		s = re.ReplaceAllStringFunc(s, func(m string) string {
-			if r.kept(m) {
-				return m
-			}
-			return r.patTo
-		})
 	}
 	if r.uris {
 		s = URIPasswords(s, func(pw string) bool { return !r.keptExactly(pw) })
@@ -443,14 +368,14 @@ func markerKinds(sets []Set) []string {
 	return out
 }
 
-// HasRules reports whether r also redacts by rule (Options.Formats, Registered, Patterns,
-// URIPasswords, KeyShaped), so it may change text holding none of its values' forms.
+// HasRules reports whether r also redacts by rule (Options.Formats, Registered, URIPasswords,
+// KeyShaped), so it may change text holding none of its values' forms.
 func (r *Redactor) HasRules() bool {
-	return r != nil && (len(r.pats) > 0 || r.uris || r.keys || r.set != nil)
+	return r != nil && (r.uris || r.keys || r.set != nil)
 }
 
 // RuleMatch reports whether s holds a match String's rules would replace (Formats, Registered,
-// KeyShaped, Patterns, a URI's password), Keep and stand-ins left out: for text that can't be
+// KeyShaped, a URI's password), Keep and stand-ins left out: for text that can't be
 // rewritten (a binary file), whose holding one is all that's asked.
 func (r *Redactor) RuleMatch(s string) bool {
 	if !r.HasRules() {
@@ -464,13 +389,9 @@ func (r *Redactor) RuleMatch(s string) bool {
 			}
 		}
 	}
-	var res []*regexp.Regexp
 	if r.keys {
-		res = append(res, KeyShapedRE)
-	}
-	for _, re := range append(res, r.pats...) {
-		for _, m := range re.FindAllString(s, -1) {
-			if re == KeyShapedRE && !r.keptKey(m) || re != KeyShapedRE && !r.kept(m) {
+		for _, m := range KeyShapedRE.FindAllString(s, -1) {
+			if !r.keptKey(m) {
 				return true
 			}
 		}
@@ -488,17 +409,6 @@ func (r *Redactor) RuleMatch(s string) bool {
 // Kept are the values r keeps (Options.Keep), for a pass of its own that keeps the same.
 func (r *Redactor) Kept() []string { return append([]string(nil), r.keep...) }
 
-// kept reports whether m is one of Keep or lies within one. A match that holds one and more
-// besides (a real password with a placeholder inside it) isn't kept.
-func (r *Redactor) kept(m string) bool {
-	for _, k := range r.keep {
-		if strings.Contains(k, m) {
-			return true
-		}
-	}
-	return false
-}
-
 // benignTail is what may follow a kept value inside a key-shaped match: a sentence's period, or a
 // short lowercase word joined by -, _ or . ("-backup"), never anything key-like.
 var benignTail = regexp.MustCompile(`^(?:[.]+|[-_.][a-z]{1,12}[.]?)$`)
@@ -507,11 +417,8 @@ var benignTail = regexp.MustCompile(`^(?:[.]+|[-_.][a-z]{1,12}[.]?)$`)
 // or one of Keep followed only by benignTail (KeyShapedRE's tail takes "." and "-"). Anything else
 // around a kept value (a real key glued to it) leaves the match redacted whole.
 func (r *Redactor) keptKey(m string) bool {
-	if r.kept(m) {
-		return true
-	}
 	for _, k := range r.keep {
-		if k != "" && strings.HasPrefix(m, k) && benignTail.MatchString(m[len(k):]) {
+		if strings.Contains(k, m) || k != "" && strings.HasPrefix(m, k) && benignTail.MatchString(m[len(k):]) {
 			return true
 		}
 	}
@@ -698,18 +605,16 @@ func (r *Redactor) NoSlots() *Redactor {
 	if len(ns.Builtin) == 0 && len(ns.Registered) == 0 {
 		c.set = nil
 	}
-	c.fixed = r.fixed.NoSlots()
 	return &c
 }
 
-// ValuesOnly is r without its rules (Patterns, URIPasswords, KeyShaped): it replaces the values'
+// ValuesOnly is r without its rules (Formats, Registered, Slots, URIPasswords, KeyShaped): it replaces the values'
 // forms alone, so it never touches text that only looks like a key (a hash, a field name).
 func (r *Redactor) ValuesOnly() *Redactor {
 	if r == nil {
 		return nil
 	}
 	c := *r
-	c.pats, c.uris, c.keys, c.set = nil, false, false, nil
-	c.fixed = r.fixed.ValuesOnly()
+	c.uris, c.keys, c.set = false, false, nil
 	return &c
 }

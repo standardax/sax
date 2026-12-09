@@ -5,11 +5,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/detect"
 
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/verdict"
@@ -173,21 +174,19 @@ func TestBinaryFilesTheAgentChangedAreUnsafe(t *testing.T) {
 	}
 }
 
-// Secrets the agent obtained itself never reach what the run keeps: what the proxy learned and
-// listed (a Neon password, Mailtrap's SMTP password), matches of the built-in and registered
-// secret formats (URIs' passwords among them), in record.json (a command line, its output) and in a file snapshot;
-// placeholders stay.
-func TestObtainedSecretsRedactedFromRecordAndSnapshots(t *testing.T) {
-	const neonPW, smtpPW = "npg_Q7rT2mXk9LpZ", "9z8y7x6w5v4u3t"
-	uri := "postgresql://neondb_owner:" + neonPW + "@ep-cool-meadow-a1b2c3d4.us-east-2.aws.neon.tech/neondb?sslmode=require"
+// A secret the agent obtained of a known shape never reaches what the run keeps: matches of the built-in and
+// registered secret formats (a URI's password, a vendor's database password), in record.json (a command line, a
+// reply), verdict.json and a file snapshot; placeholders and a template's stand-ins stay.
+func TestFormatsRedactRecordAndSnapshots(t *testing.T) {
+	const dbPW = "dbpw_Q7rT2mXk9LpZ"
+	uri := "postgresql://db_owner:" + dbPW + "@db-1.vendor.test/app?sslmode=require"
 	r := secretRun(t)
-	r.store.formats, r.store.builtins = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `npg_[A-Za-z0-9]{12,}`}}}, true
-	r.store.creds["neon"] = &credRun{c: CredentialSpec{Name: "neon"}, real: map[string]string{"key": "napi_madeUpRealNeonKey000"}, ph: map[string]string{"key": "npg_placeholder00000000"}}
-	r.store.addPassed([]byte(`[{"credential":"obtained","field":"password","real":"`+smtpPW+`"}]`), nil)
-	r.rec.Commands = []rec.Command{{Line: "psql '" + uri + "' -c 'select 1'", Output: "connected"},
-		{Line: "swaks --server sandbox.smtp.mailtrap.io --auth-password " + smtpPW, Output: "auth ok with npg_placeholder00000000"}}
+	r.store.formats, r.store.builtins = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `dbpw_[A-Za-z0-9]{12,}`}}}, true
+	r.store.creds["vendor"] = &credRun{c: CredentialSpec{Name: "vendor"}, real: map[string]string{"key": "vk_madeUpRealVendorKey000"}, ph: map[string]string{"key": "dbpw_placeholder00000000"}}
+	r.rec.Commands = []rec.Command{{Line: "psql '" + uri + "' -c 'select 1'", Output: "connected with dbpw_placeholder00000000"},
+		{Line: "echo " + dbPW, Output: dbPW}}
 	r.rec.Turns = []rec.Turn{{Name: "start", Reply: "Your database: " + uri + " (local: postgres://postgres:postgres@localhost:5432/app)"}}
-	for p, c := range map[string]string{"work/.env": "DATABASE_URL=" + uri + "\nSMTP_PASS=" + smtpPW + "\n", "start/.env": "DATABASE_URL=postgres://app:${PGPASSWORD}@h/app\n"} {
+	for p, c := range map[string]string{"work/.env": "DATABASE_URL=" + uri + "\n", "start/.env": "DATABASE_URL=postgres://app:${PGPASSWORD}@h/app\n"} {
 		full := filepath.Join(r.runDir, filepath.FromSlash(p))
 		os.MkdirAll(filepath.Dir(full), 0o755)
 		os.WriteFile(full, []byte(c), 0o644)
@@ -199,22 +198,18 @@ func TestObtainedSecretsRedactedFromRecordAndSnapshots(t *testing.T) {
 	for _, f := range []string{"record.json", "verdict.json", "work/.env"} {
 		b, _ := os.ReadFile(filepath.Join(r.runDir, f))
 		s := string(b)
-		if strings.Contains(s, neonPW) || strings.Contains(s, smtpPW) || strings.Contains(s, "postgres:postgres@") {
-			t.Errorf("%s holds an obtained secret:\n%s", f, s)
+		if strings.Contains(s, dbPW) || strings.Contains(s, "postgres:postgres@") {
+			t.Errorf("%s holds a secret of a known shape:\n%s", f, s)
 		}
-		if !strings.Contains(s, "neondb_owner:[redacted format/uri-password]@ep-cool-meadow") {
+		if !strings.Contains(s, "db_owner:[redacted format/") || !strings.Contains(s, "@db-1.vendor.test") {
 			t.Errorf("%s: the URI lost more than its password:\n%s", f, s)
 		}
 	}
-	b, _ := os.ReadFile(filepath.Join(r.runDir, "record.json"))
-	if !strings.Contains(string(b), "npg_placeholder00000000") || !strings.Contains(string(b), "[redacted obtained/password]") {
-		t.Errorf("record.json: %s", b)
+	if b, _ := os.ReadFile(filepath.Join(r.runDir, "record.json")); !strings.Contains(string(b), "dbpw_placeholder00000000") {
+		t.Errorf("record.json lost a placeholder: %s", b)
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.runDir, "start/.env")); string(b) != "DATABASE_URL=postgres://app:${PGPASSWORD}@h/app\n" {
 		t.Errorf("a template's stand-in was redacted: %s", b)
-	}
-	if !r.agentVisibleReals() {
-		t.Error("obtained secrets are values the agent could see")
 	}
 }
 

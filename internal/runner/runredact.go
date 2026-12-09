@@ -158,8 +158,8 @@ func (r *run) redactSnapshots() snapshotRedaction {
 							break
 						}
 					}
-					// A key the agent obtained that only a rule knows (a KeyPattern, a URI's
-					// password), the proxy never having learned it: matched, never rewritten.
+					// A secret only a rule knows (a format's match, a URI's password): matched, never
+					// rewritten.
 					held = held || red.RuleMatch(string(b))
 					if held {
 						res.holding++
@@ -242,15 +242,14 @@ func (r *run) readSavedIssued() {
 }
 
 // agentVisibleReals reports whether the agent was handed real values: a signing credential's, the
-// real tokens of a PassTokens credential, the person's test accounts', or secrets it obtained
-// itself that the proxy learned.
+// real tokens of a PassTokens credential, or the person's test accounts'.
 func (r *run) agentVisibleReals() bool {
 	for _, c := range r.spec.Credentials {
 		if c.Flow == FlowSigning || c.PassTokens {
 			return true
 		}
 	}
-	return len(r.store.accounts) > 0 || r.store.obtained()
+	return len(r.store.accounts) > 0
 }
 
 // hasSigning reports whether the run has a Signing credential, whose real value the agent's

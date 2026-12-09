@@ -505,8 +505,8 @@ What sax does for Cursor (its `Def` in `internal/harness/cursor`):
 - Auth and hosts: `--api-key` holds a placeholder (`CURSOR_API_KEY`, which every command would see, isn't set); the key's scope is only
   `api2.cursor.sh/auth/exchange_user_api_key`, where the CLI sends it as a bearer token, so the placeholder is
   swapped nowhere else. The exchange is harness traffic (its body isn't recorded); the session token it answers with
-  reaches the record only as the bearer token of later requests, which the proxy learns as obtained and redacts from
-  the record and, listed for the runner, from everything the run keeps. Harness traffic: `*.cursor.sh` (its API, agent and
+  reaches the record only as the bearer token of later requests, redacted in their `Authorization` header (a secret
+  slot). Harness traffic: `*.cursor.sh` (its API, agent and
   repository services), `*.statsigcdn.com`, `downloads.cursor.com`, Statsig's and Sentry's own hosts
   (`statsig.com`, `*.statsig.com`, `*.sentry.io`), and its plugin marketplace's clone (`github.com/cursor/plugins/*`,
   `github.com/cursor/plugins.git/*`). A placeholder for a key starting `key_` or `crsr_` keeps that prefix.
