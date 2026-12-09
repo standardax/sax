@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
@@ -94,7 +95,7 @@ func (r *run) post(to string, body []byte, proto, session string, maxBody int64)
 
 // classify reads an answer's kind and, for a result, the result.
 func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
-	msg = rpcResponse(resp.Body, id)
+	msg = rpcResponse(resp.Body, strconv.Itoa(id))
 	switch {
 	case !resp.OK():
 		return "no_response", msg

@@ -87,6 +87,9 @@ func TestBodySlots(t *testing.T) {
 		{`{"note":"export GH_TOKEN=` + tok + `"}`, `{"note":"export GH_TOKEN=` + tok + `"}`},
 		{"DB_PASSWORD=abcdefgh", "DB_PASSWORD=abcdefgh"},
 		{"event: x\ndata: {\"access_token\":\"" + tok + "\"}\n\n", "event: x\ndata: {\"access_token\":\"[redacted slot/access_token]\"}\n\n"},
+		// An event stream's lines end in CR, LF or CRLF, and it may start with a BOM.
+		{"event: x\rdata: {\"access_token\":\"" + tok + "\"}\r\r", "event: x\rdata: {\"access_token\":\"[redacted slot/access_token]\"}\r\r"},
+		{"\xEF\xBB\xBFdata: {\"access_token\":\"" + tok + "\"}\r\n\r\n", "\xEF\xBB\xBFdata: {\"access_token\":\"[redacted slot/access_token]\"}\r\n\r\n"},
 		{"plain text with GH_TOKEN=" + tok, "plain text with GH_TOKEN=" + tok},
 	} {
 		if got := slotRedact(t, s, c.in, Position{Where: Body, Host: "api.example.test"}); got != c.want {

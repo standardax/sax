@@ -403,18 +403,19 @@ func (o *oneByte) Read(p []byte) (int, error) {
 }
 
 // readSSE dispatches an event only at its blank line: a CR at the end of one read and the LF
-// that starts the next are one line end, never a blank line that would cut a multi-line event,
-// and an answer under the read cap isn't truncated.
+// that starts the next are one line end, never a blank line that would cut a multi-line event; a
+// CR ends its line at once, so the read stops at the blank line's CR. An answer under the read cap
+// isn't truncated.
 func TestReadSSEChunkBoundaries(t *testing.T) {
 	stream := "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\r\ndata: \"id\":1,\"result\":{\"ok\":true}}\r\n\r\nevent: later\r\n"
 	body, trunc, err := readSSE(&oneByte{stream}, 1<<20, "1")
 	if err != nil || trunc {
 		t.Fatalf("err %v, truncated %v", err, trunc)
 	}
-	if !strings.HasSuffix(string(body), "}}\r\n\r\n") {
+	if !strings.HasSuffix(string(body), "}}\r\n\r") {
 		t.Errorf("stopped at %q, not right after the answering event", body)
 	}
-	if m := rpcResponse(body, 1); m == nil || m.Result["ok"] != true {
+	if m := rpcResponse(body, "1"); m == nil || m.Result["ok"] != true {
 		t.Errorf("the answer doesn't read: %q", body)
 	}
 	// The answer whole within the cap, its blank line past it: answered, not truncated.

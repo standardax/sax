@@ -377,9 +377,12 @@ func (s *Slots) body(text, host string) []Span {
 		return s.jsonDoc(text, 0, host)
 	}
 	var out []Span
-	off := 0
-	for _, line := range strings.SplitAfter(text, "\n") {
-		l := strings.TrimRight(line, "\r\n")
+	// Lines end in CR, LF or CRLF, and one BOM may lead, as the event-stream standard has them.
+	for off := len(text) - len(strings.TrimPrefix(text, "\uFEFF")); off < len(text); {
+		l := text[off:]
+		if end := strings.IndexAny(l, "\r\n"); end >= 0 {
+			l = l[:end]
+		}
 		if rest, ok := strings.CutPrefix(l, "data:"); ok {
 			start := off + len("data:")
 			lead := len(rest) - len(strings.TrimLeft(rest, " \t"))
@@ -388,7 +391,7 @@ func (s *Slots) body(text, host string) []Span {
 				out = append(out, s.jsonDoc(doc, start+lead, host)...)
 			}
 		}
-		off += len(line)
+		off += len(l) + 1
 	}
 	return out
 }

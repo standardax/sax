@@ -6,6 +6,7 @@ package sse
 import (
 	"bytes"
 	"cmp"
+	"io"
 	"strconv"
 )
 
@@ -25,13 +26,12 @@ type Parser struct {
 	MaxLine, MaxEvent int
 	Dropped           int   // the events the caps dropped
 	Retry             int64 // the reconnection time (ms) the last valid retry field set
+	Stop              bool  // set (by On) to end Consume
 
 	line, data         []byte
 	typ, id            string
 	cr, cut, over, mid bool // a CR ended the last line; the line passed MaxLine; the event was dropped; a line ended
 }
-
-var bom = []byte("\xEF\xBB\xBF")
 
 // Write reads b; it never fails, so it can be io.TeeReader's writer.
 func (p *Parser) Write(b []byte) (int, error) {
@@ -44,13 +44,12 @@ func (p *Parser) Write(b []byte) (int, error) {
 		switch {
 		case c == '\n' || c == '\r':
 			if !p.mid {
-				p.mid, p.line = true, bytes.TrimPrefix(p.line, bom)
+				p.mid, p.line = true, bytes.TrimPrefix(p.line, []byte("\xEF\xBB\xBF")) // a BOM
 			}
 			if !p.cut {
 				p.field(p.line)
 			}
 			p.line, p.cut = p.line[:0], false
-		case p.cut:
 		case p.MaxLine > 0 && len(p.line) >= p.MaxLine:
 			p.cut = true
 			p.drop()
@@ -59,6 +58,18 @@ func (p *Parser) Write(b []byte) (int, error) {
 		}
 	}
 	return len(b), nil
+}
+
+// Consume writes what r reads to p until r ends (a nil error), Stop is set or a cap drops an event.
+func (p *Parser) Consume(r io.Reader) (err error) {
+	for buf, k := make([]byte, 32<<10), 0; !p.Stop && p.Dropped == 0 && err == nil; {
+		k, err = r.Read(buf)
+		p.Write(buf[:k])
+	}
+	if err == io.EOF {
+		return nil
+	}
+	return err
 }
 
 // Pending is the event a blank line would dispatch now, an unfinished last line counted as ended.
@@ -105,8 +116,8 @@ func (p *Parser) field(l []byte) {
 			p.id = string(v)
 		}
 	case "retry":
-		if n, err := strconv.ParseInt(string(v), 10, 64); err == nil && len(bytes.Trim(v, "0123456789")) == 0 {
-			p.Retry = n
+		if n, err := strconv.ParseUint(string(v), 10, 63); err == nil { // ASCII digits only
+			p.Retry = int64(n)
 		}
 	}
 }

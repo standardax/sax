@@ -374,7 +374,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   like; never `max_tokens`, `token_type`, `page_token`, `public_key` and the other exclusions), every place a
   credential is placed whatever its name, and every name a registered format's `in` lists, and a URL's userinfo
   user when it looks random. The structured places are the proxy's record (headers at their names and host, bodies
-  and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON give whole values, and so does a body
+  and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON (lines ending in CR, LF or CRLF) give whole values, and so does a body
   whose Content-Type says it's a form, pair by pair; the request's URL; a remote server's tool calls) and local tool
   calls' arguments and results (`TestSlotNames`, `TestStructuredSlots`, `TestBodySlots`, `TestSlotsOnlyInStructuredPlaces`,
   `TestSlotsRedactTheRecordOnly`, `TestSlotsRedactTheRunFolder`, `TestRedactorSlots`, `FuzzSlots`). Placeholders,
@@ -716,8 +716,8 @@ sessions are held to (an agent can open that many streams), has no session, so t
 leave both calls recorded as unanswered errors, and an answer to a request the proxy didn't read (a body it can't
 parse, on a server with no tool guards) can complete a held call with the same id (pinned by
 `TestStreamAnswersPairedBySessionAndID`). A call that was answered, but whose answer the recorder couldn't read (an
-encoding the proxy didn't ask for, a body or event past its cap, a content type other than JSON or an event stream, a
-stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
+encoding the proxy didn't ask for, a body or event past its cap, an event the stream ended inside, which the event-stream
+standard drops, a content type other than JSON or an event stream, a stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
 is recorded as an unanswered error. A record written before sax recorded unanswered calls has them with no result and
 `is_error` false, and is read as it is: judged again, `OK()` counts them; Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
 MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
@@ -1282,10 +1282,13 @@ envelope ([sax-check](check/README.md)):
   read as the bridge reads a message (`"jsonrpc":"2.0"`, no keys colliding case-folded). A result counts only on a 2xx:
   a 5xx carrying one is the HTTP error the MCP clients see, never a handshake or a tool list (`TestMCPPaging`,
   `TestMCP5xxResultIsntAHandshake`, `TestMCP5xxToolsPage`, `TestRPCAnswerNeedsJSONRPC20`, `TestMCPRequestCap`,
-  `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is read up to the
-  event that answers the request, within the same read cap, and the stream is closed there; an answer that arrived
-  counts even when the timeout then cuts the stream, and a notification's SSE stream isn't read
-  (`TestMCPSSEHeldOpen`, `TestSSEAnswerBeforeDeadlineCounts`, `TestReadSSEChunkBoundaries`). A list behind sign-in on any page
+  `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is a `message` event read as the
+  HTML standard reads one (`internal/sse`: CR, LF or CRLF line ends, dispatched at its blank line), up to the event
+  that answers the request, within the same read cap, and the stream is closed there; an answer that arrived counts
+  even when the timeout or the read cap then cuts the stream before its blank line, but not when the server ends the
+  stream there (the standard drops that event); a notification's SSE stream isn't read (`TestMCPSSEHeldOpen`,
+  `TestSSEAnswerBeforeDeadlineCounts`, `TestReadSSEChunkBoundaries`, `TestReadSSEUnendedAnswer`,
+  `TestRPCResponseFollowsTheStandard`). A list behind sign-in on any page
   is never a pass (`TestMCPToolsSignIn`).
 - It never sends a credential: a request can't carry an `Authorization`, `Cookie` or API-key header (the client has
   no field for one), and a URL with credentials in it is refused (`TestEnvelopeRefuses`; every probe test fails on a

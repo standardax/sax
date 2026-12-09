@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/standardax/sax/internal/sse"
 )
 
 // Bridge relays a stdio MCP session to a remote server, for the chat harness (sax-mcp-tap
@@ -253,10 +255,10 @@ func (b *Bridge) post(ctx context.Context, endpoint string, msg []byte, initiali
 		// Read up to the answer to msg's id, then close the stream: a server may hold it open, and
 		// initialize's answer gates every later message.
 		id := requestID(msg)
-		return readEvents(resp.Body, maxMessage, func(event, data string) bool {
-			if event == "" || event == "message" {
-				b.answer([]byte(data), initialize)
-				return id != nil && answers([]byte(data), id)
+		return readEvents(resp.Body, maxMessage, func(e sse.Event) bool {
+			if e.Type == "message" {
+				b.answer([]byte(e.Data), initialize)
+				return id != nil && answers([]byte(e.Data), id)
 			}
 			return false
 		})
@@ -333,13 +335,13 @@ func (b *Bridge) openSSE(ctx context.Context) error {
 		defer close(b.sseDone)
 		defer resp.Body.Close()
 		got := false
-		err := readEvents(resp.Body, maxMessage, func(event, data string) bool {
-			switch event {
+		err := readEvents(resp.Body, maxMessage, func(e sse.Event) bool {
+			switch e.Type {
 			case "endpoint":
 				u, perr := url.Parse(b.URL)
 				if perr == nil {
 					var ref *url.URL
-					if ref, perr = url.Parse(strings.TrimSpace(data)); perr == nil {
+					if ref, perr = url.Parse(strings.TrimSpace(e.Data)); perr == nil {
 						// The server's own origin only: the headers go with every post.
 						if to := u.ResolveReference(ref); to.Scheme != u.Scheme || to.Host != u.Host {
 							perr = fmt.Errorf("the SSE stream named an endpoint on another origin, %s://%s", to.Scheme, to.Host)
@@ -354,8 +356,8 @@ func (b *Bridge) openSSE(ctx context.Context) error {
 					got = true
 					ready <- perr
 				}
-			case "", "message":
-				b.write([]byte(data))
+			case "message":
+				b.write([]byte(e.Data))
 			}
 			return false
 		})
@@ -380,8 +382,8 @@ func (b *Bridge) messagesURL() string {
 	return b.messages
 }
 
-// maxMessage is the largest message the relay takes from a server (an event's data line is
-// bounded the same, by readEvents' buffer).
+// maxMessage is the largest message the relay takes from a server, a JSON body or an event's
+// data (readEvents).
 const maxMessage = 64 << 20
 
 // requestID is a JSON-RPC request's id, nil for a notification or anything else.
@@ -424,32 +426,15 @@ func sameID(a, b json.RawMessage) bool {
 	return bytes.Equal(ca.Bytes(), cb.Bytes())
 }
 
-// readEvents reads a text/event-stream, calling f with each event's name and data, until f says
-// it's done.
-func readEvents(r io.Reader, max int, f func(event, data string) (done bool)) error {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), maxMessage)
-	var event string
-	var data []string
-	for sc.Scan() {
-		line := sc.Text()
-		switch {
-		case line == "":
-			if len(data) > 0 && f(event, strings.Join(data, "\n")) {
-				return nil
-			}
-			event, data = "", nil
-		case strings.HasPrefix(line, ":"):
-		case strings.HasPrefix(line, "event:"):
-			event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-		case strings.HasPrefix(line, "data:"):
-			data = append(data, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
-		}
+// readEvents reads a text/event-stream (internal/sse, lines and data capped at max), calling f
+// with each event until f says it's done. An event past the cap ends it with an error.
+func readEvents(r io.Reader, max int, f func(sse.Event) (done bool)) error {
+	p := &sse.Parser{MaxLine: max, MaxEvent: max}
+	p.On = func(e sse.Event) { p.Stop = p.Stop || p.Dropped == 0 && f(e) }
+	if err := p.Consume(r); err != nil || p.Stop || p.Dropped == 0 {
+		return err
 	}
-	if len(data) > 0 {
-		f(event, strings.Join(data, "\n"))
-	}
-	return sc.Err()
+	return fmt.Errorf("an event from the server is over %d MiB", max>>20)
 }
 
 // unwrapURL drops a *url.Error's repetition of the URL.
