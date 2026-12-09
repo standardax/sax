@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -88,7 +90,9 @@ func (builtin) Detect(text string, _ Position) []Span {
 }
 
 // bounded finds re's matches in text that no token byte ([A-Za-z0-9_-]) comes just before, resuming one byte after a
-// match that one does to the end of that run of token bytes: a token after a delimiter later on is still found.
+// match that one does to the end of that run of token bytes: a token after a delimiter later on is still found. An
+// escape of a byte that isn't a token byte (escaped) counts as that byte, so a key at the start of a line inside a
+// JSON string (after "\n") or a URL-encoded value (after "%0A") is found.
 func bounded(re *regexp.Regexp, text string) [][2]int {
 	var out [][2]int
 	for pos := 0; pos <= len(text); {
@@ -97,9 +101,9 @@ func bounded(re *regexp.Regexp, text string) [][2]int {
 			break
 		}
 		a, b := pos+loc[0], pos+loc[1]
-		if a > 0 && tokenByte(text[a-1]) {
-			// Every later start in this run of token bytes has one before it too: skip the run, so the
-			// search stays linear.
+		if a > 0 && tokenByte(text[a-1]) && !escaped(text, a) {
+			// Every later start in this run of token bytes has one before it too (an escape starts with "\\"
+			// or "%", which ends the run): skip the run, so the search stays linear.
 			for pos = a + 1; pos < len(text) && tokenByte(text[pos-1]); pos++ {
 			}
 			continue
@@ -116,4 +120,31 @@ func bounded(re *regexp.Regexp, text string) [][2]int {
 
 func tokenByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-'
+}
+
+// escaped reports whether text[:a] ends in an escape of a byte that isn't a token byte: JSON's \n, \r, \t, \b or \f
+// (after an odd run of backslashes), its \uXXXX of one, or a URL's %XX of one.
+func escaped(text string, a int) bool {
+	switch {
+	case a >= 2 && strings.IndexByte("nrtbf", text[a-1]) >= 0 && oddBackslashes(text, a-1):
+		return true
+	case a >= 6 && text[a-5] == 'u' && oddBackslashes(text, a-5):
+		if n, err := strconv.ParseUint(text[a-4:a], 16, 16); err == nil {
+			return n >= 0x80 || !tokenByte(byte(n))
+		}
+	case a >= 3 && text[a-3] == '%':
+		if n, err := strconv.ParseUint(text[a-2:a], 16, 8); err == nil {
+			return !tokenByte(byte(n))
+		}
+	}
+	return false
+}
+
+// oddBackslashes reports whether an odd run of backslashes ends just before text[i].
+func oddBackslashes(text string, i int) bool {
+	n := 0
+	for j := i - 1; j >= 0 && text[j] == '\\'; j-- {
+		n++
+	}
+	return n%2 == 1
 }

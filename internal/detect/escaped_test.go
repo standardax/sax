@@ -12,6 +12,7 @@ func TestFormatsAfterAnEscape(t *testing.T) {
 	sk := key("sk-proj-", 24)
 	akia := "AKIA" + strings.ToUpper(key("", 16))
 	hk := "hk_" + key("", 24)
+	pw := key("pw", 14)
 	reg, err := Compile([]Format{{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`}})
 	if err != nil {
 		t.Fatal(err)
@@ -23,6 +24,10 @@ func TestFormatsAfterAnEscape(t *testing.T) {
 		{`{"output":"key:\r\n` + sk + `"}`, `{"output":"key:\r\n[redacted format/dash-sk-key]"}`},
 		{`{"output":"key:\u000a` + sk + `"}`, `{"output":"key:\u000a[redacted format/dash-sk-key]"}`},
 		{`{"output":"key:\u00e9` + sk + `"}`, `{"output":"key:\u00e9[redacted format/dash-sk-key]"}`},
+		{`{"output":"key:\b` + sk + `"}`, `{"output":"key:\b[redacted format/dash-sk-key]"}`},
+		{`{"output":"key:\f` + sk + `"}`, `{"output":"key:\f[redacted format/dash-sk-key]"}`},
+		{`{"output":"key:\u000A` + sk + `"}`, `{"output":"key:\u000A[redacted format/dash-sk-key]"}`},
+		{`{"output":"C:\\\n` + sk + `"}`, `{"output":"C:\\\n[redacted format/dash-sk-key]"}`},
 		{"a=1%0A" + sk, "a=1%0A[redacted format/dash-sk-key]"},
 		{"a=1%0a" + sk, "a=1%0a[redacted format/dash-sk-key]"},
 		{"a=1%20" + sk, "a=1%20[redacted format/dash-sk-key]"},
@@ -34,8 +39,13 @@ func TestFormatsAfterAnEscape(t *testing.T) {
 		// An escape of a token byte: the key is glued to a word.
 		{`{"output":"t\u0041` + sk + `"}`, `{"output":"t\u0041` + sk + `"}`},
 		{"a=%41" + sk, "a=%41" + sk},
+		{`{"output":"t\u002d` + sk + `"}`, `{"output":"t\u002d` + sk + `"}`},
+		{"a=%2D" + sk, "a=%2D" + sk},
 		// Glued to a word with no escape: still not a key.
 		{"risk-assessment-" + sk, "risk-assessment-" + sk},
+		// A URI's password after an escape.
+		{`{"output":"db:\npostgres://app:` + pw + `@db.example.test/app"}`, `{"output":"db:\npostgres://app:[redacted format/uri-password]@db.example.test/app"}`},
+		{"a=1%0Apostgres://app:" + pw + "@db.example.test", "a=1%0Apostgres://app:[redacted format/uri-password]@db.example.test"},
 	} {
 		if got, _ := s.Redact(c.in, Position{}); got != c.want {
 			t.Errorf("%q\n got %q\nwant %q", c.in, got, c.want)
@@ -60,5 +70,16 @@ func TestEscapedSlotValueJudgedDecoded(t *testing.T) {
 	got, fs = s.Redact(`{"api_key":"`+random+`\u0026"}`, at)
 	if got != `{"api_key":"[redacted unrecognized/api_key]"}` || len(fs) != 1 || fs[0].Length != 32 {
 		t.Errorf("redacted %s, findings %+v", got, fs)
+	}
+	// An escaped Bearer value: its token alone is read.
+	got, fs = s.Redact(`{"authorization":"Bearer `+random+`\u0026"}`, at)
+	if got != `{"authorization":"[redacted unrecognized/authorization]"}` || len(fs) != 1 || fs[0].Length != 32 {
+		t.Errorf("Bearer: redacted %s, findings %+v", got, fs)
+	}
+	// A known format with an escape beside it: the candidate's other bytes are read, not the known key.
+	s.Builtin = []Detector{Builtin()}
+	got, fs = s.Redact(`{"api_key":"`+key("sk-proj-", 24)+`\u0026"}`, at)
+	if got != `{"api_key":"[redacted format/dash-sk-key]"}` || len(fs) != 0 {
+		t.Errorf("known key: redacted %s, findings %+v", got, fs)
 	}
 }
