@@ -21,7 +21,7 @@ import (
 func TestToolCallArgsStayJSONUnderAFormat(t *testing.T) {
 	red := redact.New(nil, redact.Options{Registered: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `sk-[a-z0-9]{8}`}}}.Detector()})
 	var got []Line
-	tr := &Tracker{Server: "s", Redact: red.Bytes, Emit: func(l Line) { got = append(got, l) }}
+	tr := &Tracker{Server: "s", JSON: red.JSON, Emit: func(l Line) { got = append(got, l) }}
 	msgs, _, ok := Parse([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_thing","arguments":{"key":"sk-12345678","id":"t1"}}}`))
 	if !ok {
 		t.Fatal("parse")

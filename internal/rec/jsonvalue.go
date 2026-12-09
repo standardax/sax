@@ -162,3 +162,39 @@ func (c *RejectedCall) UnmarshalJSON(b []byte) error {
 	c.Args = v.Args
 	return nil
 }
+
+// MarshalJSON writes l with its pages as JSONValue (embedded JSON, or base64).
+func (l ToolsList) MarshalJSON() ([]byte, error) {
+	type plain ToolsList
+	pages := make([]JSONValue, len(l.Pages))
+	for i, p := range l.Pages {
+		pages[i] = p
+	}
+	if l.Pages == nil {
+		pages = nil
+	}
+	return json.Marshal(struct {
+		plain
+		Pages    []JSONValue `json:"pages,omitempty"`
+		Relisted JSONValue   `json:"relisted,omitempty"`
+	}{plain(l), pages, l.Relisted})
+}
+
+// UnmarshalJSON reads l, its pages embedded or base64 (JSONValue).
+func (l *ToolsList) UnmarshalJSON(b []byte) error {
+	type plain ToolsList
+	var v struct {
+		plain
+		Pages    []JSONValue `json:"pages"`
+		Relisted JSONValue   `json:"relisted"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*l = ToolsList(v.plain)
+	l.Pages, l.Relisted = nil, v.Relisted
+	for _, p := range v.Pages {
+		l.Pages = append(l.Pages, p)
+	}
+	return nil
+}

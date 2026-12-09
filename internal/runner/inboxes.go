@@ -38,15 +38,6 @@ type mailState struct {
 	noted    map[string]bool
 }
 
-// InboxSidecars are the sidecars a provider spec needs, for a backend check before a run.
-func InboxSidecars(spec string) ([]sandbox.Sidecar, error) {
-	d, cfg, err := inbox.Lookup(spec)
-	if err != nil {
-		return nil, err
-	}
-	return d.Sidecars(cfg), nil
-}
-
 // startMail starts the run's sidecars and opens its inbox provider, creating each inbox.
 func (r *run) startMail() error {
 	if len(r.spec.Inboxes) == 0 {

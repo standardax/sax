@@ -20,21 +20,13 @@ import (
 	"github.com/standardax/sax/internal/redact"
 )
 
-// redactValue is a deep copy of v with red applied to every string (map keys too) as String does
-// and every []byte as Bytes does, wherever they fall: a struct's exported fields, slices, maps,
-// pointers and interfaces. A []byte is redacted as bytes, never as the base64 JSON writes it, so a
-// rule (a KeyPattern) can't cut into an encoding; a field's name and a time are never touched.
-// Unexported fields are copied as they are.
-func redactValue[T any](red *redact.Redactor, v T) T {
-	out := redactReflect(red, reflect.ValueOf(&v).Elem(), nil, "")
-	return out.Interface().(T)
-}
-
 var (
 	timeType = reflect.TypeOf(time.Time{})
 	// requestType is a request the proxy recorded: its slots were redacted there, with the exchange's host, which a
-	// later pass can't know, so a later pass adds only values (redact.Redactor.NoSlots).
-	requestType = reflect.TypeOf(rec.Request{})
+	// later pass can't know, so a later pass adds only values (redact.Redactor.NoSlots). toolsListType is sax's own
+	// tools/list, whose pages the runner redacted at the server's host, slots included, when it kept them (listTools).
+	requestType   = reflect.TypeOf(rec.Request{})
+	toolsListType = reflect.TypeOf(rec.ToolsList{})
 )
 
 // walkedBytes are the redacted []byte values a walk wrote, each by the SHA-256 of its standard base64 (how JSON
@@ -49,7 +41,11 @@ func (w walkedBytes) add(b []byte) {
 
 func (w walkedBytes) has(s []byte) bool { return len(w) > 0 && len(s) > 0 && w[sha256.Sum256(s)] }
 
-// redactReflect is redactValue's walk. tag is the sax tag of the field v is (or is an element of): "json" is
+// redactReflect is a deep copy of v with red applied to every string (map keys too) as String
+// does and every []byte as Bytes does, wherever they fall: a struct's exported fields, slices,
+// maps, pointers and interfaces. A []byte is redacted as bytes, never as the base64 JSON writes
+// it, so a format can't cut into an encoding; a field's name and a time are never touched.
+// Unexported fields are copied as they are. tag is the sax tag of the field v is (or is an element of): "json" is
 // redacted as JSON (redact.Redactor.JSON: a format never breaks a tool call's arguments).
 func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, tag string) reflect.Value {
 	t := v.Type()
@@ -93,7 +89,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 		for _, key := range keys {
 			k := redactReflect(red, key, walked, "")
 			if out.MapIndex(k).IsValid() && k.Kind() == reflect.String {
-				// Two keys redacted alike (two header names a key pattern matches): both are kept,
+				// Two keys redacted alike (two header names a format matches): both are kept,
 				// the later one numbered, so no value is lost.
 				for n := 2; ; n++ {
 					if c := reflect.ValueOf(k.String() + "#" + strconv.Itoa(n)).Convert(k.Type()); !out.MapIndex(c).IsValid() {
@@ -128,7 +124,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 		if t == timeType {
 			return out
 		}
-		if t == requestType {
+		if t == requestType || t == toolsListType {
 			red = red.NoSlots()
 		}
 		for i := range t.NumField() {
@@ -141,13 +137,13 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 	return v
 }
 
-// redactedJSON is v redacted (redactValue) and marshalled, indented when indent is set; the
+// redactedJSON is v redacted (redactReflect) and marshalled, indented when indent is set; the
 // values' forms are replaced once more in the JSON (no rules, so nothing that only looks like a
 // key, a field name or a timestamp, is touched): a backstop for what the walk can't reach (what a
 // MarshalJSON writes from unexported fields). Inside the base64 string of a []byte the walk
 // redacted, the backstop never cuts a marker into the encoding (the JSON wouldn't decode): a form
 // found there (a value's form inside a longer base64 doesn't cover its edge bits, so a near-copy
-// such as "Password" for a learned "password" matches) has the bytes under it replaced instead
+// such as "Password" for a configured "password" matches) has the bytes under it replaced instead
 // (scrubBase64). A result the backstop changed must read back as v's own type.
 func redactedJSON(red *redact.Redactor, v any, indent bool) (_ []byte, err error) {
 	defer func() {
@@ -271,7 +267,7 @@ func scrubBase64(red *redact.Redactor, enc string) string {
 }
 
 // redactJSONLines rewrites a JSON Lines file (the proxy's requests.jsonl, tool-calls.jsonl) with
-// red: each line that reads as a T is redacted as a value (redactValue: its bodies as bytes), one
+// red: each line that reads as a T is redacted as a value (redactReflect: its bodies as bytes), one
 // that doesn't (a file cut short) as text, and a line that changes nothing stays byte for byte.
 // A line that reads but can't be redacted as a value is redacted as text, and the first such is
 // the error, returned once the file is rewritten (the caller marks it unsafe).

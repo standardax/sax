@@ -436,20 +436,6 @@ type selRow struct {
 	dir     string
 }
 
-// RunSelection runs each case sel chooses once (RunChosen); false, said on w when nothing ran,
-// for RunChosen's errors.
-func RunSelection(ctx context.Context, w io.Writer, s Suite, sel Selection, runDir, harness, group string, run RunFunc) bool {
-	ch, err := s.Choose(sel)
-	if err == nil {
-		err = RunChosen(ctx, w, s, ch, runDir, harness, group, run)
-	}
-	var rf *RunFailed
-	if err != nil && !errors.As(err, &rf) {
-		fmt.Fprintln(w, "sax:", err)
-	}
-	return err == nil
-}
-
 // RunChosen runs each case of a selection's choice once, in its own folder under runDir, and
 // prints the summary. Its error is for the exit code: a usage error or a Refused before anything
 // ran (no run folder, cases whose folders clash, an unreadable vendor spend ledger); a RunFailed

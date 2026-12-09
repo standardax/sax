@@ -1,31 +1,22 @@
 package probe
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/query"
 )
 
-// The tool list's bounds (docs/guarantees.md, "The static probe").
-const (
-	// MCPMaxRequests caps the MCP POSTs of one probe run: the handshake (server/discover, the
-	// fallback initialize, the older initialize), notifications/initialized, the pages and one
-	// page listed again.
-	MCPMaxRequests = 16
-	// MCPMaxPages is the most tools/list pages read from one server.
-	MCPMaxPages = 10
-	// MCPPageMaxBody is one tools/list answer's read cap, and MCPListMaxBytes all pages' together.
-	MCPPageMaxBody  = 4 << 20
-	MCPListMaxBytes = 8 << 20
-	// MCPMaxCursor is the longest cursor sent back.
-	MCPMaxCursor = 2 << 10
-)
+// MCPMaxRequests caps the MCP POSTs of one probe run: the handshake (server/discover, the fallback
+// initialize, the older initialize), notifications/initialized, the pages and one page listed
+// again. The pages' own bounds are mcptool's (MaxPages, PageMaxBytes, ListMaxBytes, MaxCursor;
+// docs/guarantees.md, "The static probe").
+const MCPMaxRequests = 16
 
 // rpcMsg is one JSON-RPC response.
 type rpcMsg struct {
@@ -74,7 +65,10 @@ func rpcAnswer(data []byte, want string) *rpcMsg {
 	}
 	if res := m["result"]; res != nil {
 		msg.raw = res
-		if json.Unmarshal(res, &msg.Result) != nil || msg.Result == nil {
+		// Numbers as json.Number: a tool schema's 1e400 is still an object's member.
+		d := json.NewDecoder(bytes.NewReader(res))
+		d.UseNumber()
+		if d.Decode(&msg.Result) != nil || msg.Result == nil {
 			msg.Result = map[string]any{} // a result that isn't an object
 		}
 		return msg
@@ -150,18 +144,14 @@ type listedTools struct {
 // page, cursor, size and request bounds.
 func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 	var l listedTools
-	cursor, seen, total := "", map[string]bool{}, 0
+	cursor, cursors, total := "", mcptool.Cursors{Max: maxPages}, 0
 	for page := 1; ; page++ {
-		if page > maxPages {
-			l.partial = fmt.Sprintf("still more after %d pages", maxPages)
-			return l
-		}
 		params := listParams{Cursor: cursor}
 		if a.stateless {
 			params.Meta = newMeta()
 		}
 		id := 1 + page
-		resp := r.post(a.url, rpcBody(id, "tools/list", params), a.proto, a.session, int64(min(MCPPageMaxBody, max(MCPListMaxBytes-total, 1))))
+		resp := r.post(a.url, rpcBody(id, "tools/list", params), a.proto, a.session, int64(min(mcptool.PageMaxBytes, max(mcptool.ListMaxBytes-total, 1))))
 		l.ev = appendN(l.ev, resp.N)
 		kind, msg := classify(resp, id)
 		var why string
@@ -169,7 +159,7 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 		case kind == "no_response":
 			why = "no answer (" + firstOf(resp.Error, resp.Refused) + ")"
 		case resp.Truncated:
-			why = fmt.Sprintf("an answer over %d MiB (the page's cap, or what was left of %d MiB for the list)", MCPPageMaxBody>>20, MCPListMaxBytes>>20)
+			why = fmt.Sprintf("an answer over %d MiB (the page's cap, or what was left of %d MiB for the list)", mcptool.PageMaxBytes>>20, mcptool.ListMaxBytes>>20)
 		case kind == "auth" || kind == "rpc_error" && rpcSignIn(msg):
 			if page == 1 {
 				l.signIn, l.authAt = true, resp
@@ -182,10 +172,10 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 		case kind != "result":
 			why = fmt.Sprintf("tools/list answered %d without a tool list", resp.Status)
 		}
-		var tools []json.RawMessage
+		var p mcptool.Page
 		if why == "" {
-			raw, _ := json.Marshal(msg.Result["tools"])
-			if json.Unmarshal(raw, &tools) != nil || msg.Result["tools"] == nil {
+			var ok bool
+			if p, ok = mcptool.ReadPage(msg.raw); !ok {
 				why = fmt.Sprintf("tools/list answered %d without a tool list", resp.Status)
 			}
 		}
@@ -204,35 +194,19 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 		}
 		l.pages++
 		if page == 1 {
-			l.first = len(tools)
+			l.first = len(p.Tools)
 		}
 		total += len(resp.Body)
-		l.raw = append(l.raw, tools...)
-		if total > MCPListMaxBytes {
-			l.partial = fmt.Sprintf("the pages passed %d MiB", MCPListMaxBytes>>20)
+		l.raw = append(l.raw, p.Tools...)
+		if total > mcptool.ListMaxBytes {
+			l.partial = fmt.Sprintf("the pages passed %d MiB", mcptool.ListMaxBytes>>20)
 			return l
 		}
-		var c string
-		switch v := msg.Result["nextCursor"].(type) {
-		case nil:
-			return l // omitted or null: the list's end
-		case string:
-			c = v
-		default:
-			l.partial = "a nextCursor that isn't a string"
+		var stop string
+		if cursor, stop = cursors.Next(p); cursor == "" {
+			l.partial = stop
 			return l
 		}
-		switch {
-		case c == "":
-			return l
-		case len(c) > MCPMaxCursor || strings.IndexFunc(c, unicode.IsControl) >= 0:
-			l.partial = fmt.Sprintf("a cursor over %d KiB or with control characters", MCPMaxCursor>>10)
-			return l
-		case seen[c]:
-			l.partial = "the server sent a cursor again"
-			return l
-		}
-		seen[c], cursor = true, c
 	}
 }
 
@@ -263,7 +237,7 @@ func (r *run) mcpTools(a mcpAnswer, disc mcpAnswer) (string, []int) {
 		n := r.post(a.url, rpcBody(0, "notifications/initialized", nil), a.proto, a.session, 0)
 		ev = appendN(ev, n.N)
 	}
-	l := r.listPages(a, MCPMaxPages)
+	l := r.listPages(a, mcptool.MaxPages)
 	ev = append(ev, l.ev...)
 	if disc.stateless {
 		r.resultType(disc, &l)

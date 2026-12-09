@@ -213,11 +213,6 @@ func diffLines(a, b []string) []diffOp {
 	return ops
 }
 
-// unifiedDiff renders one file's diff with three lines of context.
-func unifiedDiff(path, before, after string, inStart, inEnd bool) string {
-	return unifiedDiffOps(path, diffLines(splitLines(before), splitLines(after)), inStart, inEnd)
-}
-
 // unifiedDiffOps renders a file's diff ops with three lines of context; path is shown as given.
 func unifiedDiffOps(path string, ops []diffOp, inStart, inEnd bool) string {
 	const ctx = 3
@@ -312,23 +307,17 @@ func rubricPaths(rubric string) []string {
 	return out
 }
 
-// rubricFiles is the section a rubric adds to the shared bundle: the final content, with line
+// rubricFilesCut is the section a rubric adds to the shared bundle: the final content, with line
 // numbers, of the workspace files it names (a path or the end of one: src/main.tsx names
 // apps/web/src/main.tsx; a word that matches no file, such as a URL's path, names nothing), then
 // of small changed files, shown with every rubric (named files come first, so they're never
 // crowded out; the changed ones serve rubrics that name none). A name matching many files shows the
 // shallowest few, git-ignored ones only when named exactly. Within filesMax, each file within
 // fileMax; binary files are named only, and a file that can't be read says so. Contents are
-// redacted before they're numbered or cut. "" when there's nothing to show.
-func rubricFiles(r *Record, rubric string) string {
-	s, _ := rubricFilesCut(r, rubric)
-	return s
-}
-
-// rubricFilesCut is rubricFiles and what it cut to fit ("" for nothing): files left out over the
-// section's limit, a file too large to show, cut by lines, unreadable or binary (named only), a
-// name's further matches. It's the
-// rubric's own, never the record's: rubrics sharing a record don't share it.
+// redacted before they're numbered or cut. "" when there's nothing to show. Second, what it cut
+// to fit ("" for nothing): files left out over the section's limit, a file too large to show, cut
+// by lines, unreadable or binary (named only), a name's further matches. It's the rubric's own,
+// never the record's: rubrics sharing a record don't share it.
 func rubricFilesCut(r *Record, rubric string) (string, string) {
 	ws := r.Workspace()
 	if ws == nil || ws.fs == nil {
@@ -425,7 +414,7 @@ func rubricFilesCut(r *Record, rubric string) (string, string) {
 	return r.backstop(b.String()), strings.Join(cuts, "; ")
 }
 
-// fileReadMax is the most of a file rubricFiles reads: it shows fileMax of it.
+// fileReadMax is the most of a file rubricFilesCut reads: it shows fileMax of it.
 const fileReadMax = fileMax * 4
 
 // attrQuote is s quoted for an attribute of the files section: Go-quoted, with <, > and &

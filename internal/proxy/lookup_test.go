@@ -1,13 +1,16 @@
 package proxy
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/rec"
 )
@@ -99,5 +102,29 @@ func TestUpstreamErrorRecordsLookup(t *testing.T) {
 		if ls[i].Request.Lookup != want {
 			t.Errorf("%s: lookup %q, want %q", ls[i].Request.URL, ls[i].Request.Lookup, want)
 		}
+	}
+}
+
+// A CONNECT's line is stamped when the CONNECT arrived, never when its slow lookup ended: a run
+// tells its own requests from the agent's by that time.
+func TestConnectLineStampedAtArrival(t *testing.T) {
+	e := newEnv(t, Config{}, map[string]http.HandlerFunc{"api.free.test": echo})
+	e.p.LookupHost = func(ctx context.Context, host string) ([]string, error) {
+		time.Sleep(500 * time.Millisecond)
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	c, err := net.Dial("tcp", e.proxy.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	sent := time.Now()
+	io.WriteString(c, "CONNECT slow.vendor.invalid:443 HTTP/1.1\r\nHost: slow.vendor.invalid:443\r\n\r\n")
+	if resp, err := http.ReadResponse(bufio.NewReader(c), nil); err != nil || resp.StatusCode != 502 {
+		t.Fatalf("CONNECT: %v %v", resp, err)
+	}
+	l := e.lines(1)[0]
+	if l.Request.Method != "CONNECT" || l.T.Sub(sent) > 250*time.Millisecond {
+		t.Errorf("the line's time is %s after the CONNECT was sent: %+v", l.T.Sub(sent), l)
 	}
 }

@@ -2223,11 +2223,10 @@ type SecretFormat struct {
     Example, when given, is a made-up value it matches whole.
 
     In scopes it to secret slots, matched against a slot's whole value
-    ("header:X-Session", "field:session", "query:key", "env:APP_TOKEN"; each
-    becomes a slot), where Pattern may use any printable ASCII but quotes, "\",
-    "[", "]" and whitespace; or, with Host, to that host's URL path segments
-    ("path"). Host scopes it to one host's exchanges: its headers', fields' and
-    query values.
+    ("header:X-Session", "field:session", "query:key"; each becomes a slot),
+    where Pattern may use any printable ASCII but quotes, "\", "[", "]" and
+    whitespace; or, with Host, to that host's URL path segments ("path"). Host
+    scopes it to one host's exchanges: its headers', fields' and query values.
 
 type Service struct {
 	Name  string // lowercase letters, digits and -, starting with a letter
