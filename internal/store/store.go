@@ -1,6 +1,6 @@
 // Package store keeps run folders: on the local disk (the default) or in Google Cloud Storage. A
-// run is written locally while it runs, then uploaded, already redacted, after it. report reads
-// through List and ReadFile; judge fetches what it needs locally and writes its verdict back with
+// run is written locally while it runs, then uploaded, already redacted, after it. report finds
+// runs through RunFiles and reads them with ReadFile (List only for -failures); judge fetches what it needs locally and writes its verdict back with
 // PutFile.
 //
 // A run's ID is its folder's path relative to the store's root, slash-separated ("runs/use_quote"

@@ -202,9 +202,12 @@ func drive(t testing.TB, s *sax.Suite, lookup bool, c sax.Case, reply func(f *sa
 	return out
 }
 
-// Validate runs sax validate's offline proofs on a suite and the determinism analyzer over the
-// test's working directory (under go test, the test's package directory), fails t for each
-// finding and logs each warning: "no sax.Case literal" says the analyzer checked nothing (the
+// Validate runs sax validate's offline proofs on each of a suite's cases and the determinism
+// analyzer over the test's working directory (under go test, the test's package directory), fails
+// t for each finding and logs each of the analyzer's warnings. It is narrower than validate: it
+// skips the proofs' warnings, the harness findings and the checks of the suite's folder (sax.lock,
+// grading trust, limits, the escalation threshold, pick studies' Repo and leaks), so run validate
+// too. A warning "no sax.Case literal" says the analyzer checked nothing (the
 // suite's source is in another directory: use ValidateAt).
 func Validate(t testing.TB, s *sax.Suite) {
 	t.Helper()

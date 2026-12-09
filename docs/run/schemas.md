@@ -103,7 +103,7 @@ Request is one HTTP request through the proxy and its response. Bodies are cappe
 | `resp_body`, omitempty | base64 string | the response's body, redacted and capped (a package registry's large answer: a note) |
 | `blocked`, omitempty | string | the guard's name, never sax's own refusal (Refused) |
 | `refused`, omitempty | string | why sax itself refused it, not a guard: a Refused* kind |
-| `harness_traffic`, omitempty | boolean | the harness's own API traffic (excluded from Requests) |
+| `harness_traffic`, omitempty | boolean | the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out) |
 | `using`, omitempty | array of string | credentials whose placeholders or substitutes it carried |
 | `unswapped`, omitempty | array of object (`results.Unswapped`) | Unswapped are the placeholders and substitutes of credentials in scope that went out as the agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine and the run's services): placed nowhere it declared (Credential.Placement), or not swappable there. Plain HTTP elsewhere and the simulated person's traffic aren't scanned. |
 | `lookup`, omitempty | string | Lookup is why the proxy couldn't look the request's host up: LookupNoSuchHost or LookupFailed, "" when it didn't try or the lookup worked. The agent is answered the same either way. |

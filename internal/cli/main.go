@@ -425,7 +425,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	}
 	if out.Written() {
 		// pick.json was written: its report is printed whether or not a run failed or a cap
-		// stopped the study (pick then exits 1 below, after the report).
+		// stopped the study (pick then exits 1, or 3 for a cap's stop alone, below, after the report).
 		fmt.Println()
 		measure.PrintPicks(os.Stdout, out.Cells)
 		for _, n := range out.Notes {

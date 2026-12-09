@@ -159,7 +159,9 @@ names is answered by the proxy with `200` and a JSON-RPC error (code `-32000`, `
 naming no guard), a batch holding one refused whole (each of its requests answered, the others "refused whole"), never sent,
 and the request recorded with `Blocked`; a body the proxy can't read whole, when the server has tool guards, is a
 `403` (the one generic 403), and so is a non-empty body that isn't JSON-RPC, or a batch with an element that isn't (the
-server could still run a call in it). `mcp.Parse` doesn't read a message (or a `tools/call`'s params) whose keys repeat,
+server could still run a call in it), and a WebSocket upgrade to a server with tool guards. Each of these is recorded with
+`Blocked` holding the server's first tool guard's name (`mcpRequest`), which may guard another tool: the proxy couldn't
+read which call the request held. `mcp.Parse` doesn't read a message (or a `tools/call`'s params) whose keys repeat,
 exactly or but for case, or spell one of its fields in another case (`"METHOD"`, `"Name"`): Go's decoder folds case and
 keeps the last key, a JavaScript or Python server matches exactly, so the method or tool it runs can't be known. A local server's sidecar host (`mcp-host`) does the same for a stdio line when its server has tool guards,
 answering it as an invalid request (JSON-RPC `-32600`). On a server without tool guards such a body or line (and one a server may decode by another charset, `query.CharsetDiffers`; not a UTF-8 form, text or whole JSON object with neither `jsonrpc` nor `method` among its keys, `mcp.MaybeJSONRPC`, which no server runs as a call; a stdio line holding a carriage return before its end is refused or counted the same, `parseLine`) goes on, counted in the record's end line (`unread`), which makes the run incomplete: any could be a call the record lacks; the proxy counts it only once nothing refused it (the spend cap, an unreadable grant). Tool guards are checked after request guards and before charges. The other calls wait for

@@ -21,6 +21,15 @@ interface ([extend](../extend/README.md)), though an adapter's author should rea
 - **Change redaction of the run folder, teardown, limits or Prepare:** [the runner](runner.md).
 - **Change the browser or the simulated person:** [the browser and the simulated person](browser-and-person.md).
 - **Change validation or the determinism analyzer:** [evaluation](evaluation.md).
+- **Add a sax-check check:** give it an ID constant and a `Check` in `internal/checkcatalog`'s `All` (its stage's
+  group, in report order; its name, sources, kind and the standards' requirements it answers); write what finds it:
+  a probe check in `internal/probe` (inside the probe's envelope, GET, HEAD and the MCP handshake, never a credential:
+  `TestEnvelopeRefuses`), a reading of the task runs in `cmd/sax-check`'s check pack (`Pack`, then its rows in
+  `results.go`), or of the pick study's; name it only by the constant; and add its row to its stage's table in
+  [docs/check/checks.md](../check/checks.md). The tests keep the four in step: `TestEveryCheckComplete`,
+  `TestChecksDocMatchesCatalog`, `TestCheckIDsAreCatalogConstants`, and `TestEveryReportedCheckIsCataloged`, whose
+  fixtures must reach the new check. A probe check also gets a test on `internal/probe`'s fake site that
+  shows its defect, and its absence on a site without it (`TestProbeFindsEachDefect` does that for the hard checks).
 - **Know what must keep holding:** [rules the code keeps](rules.md) (with their gaps) and [guarantees](../guarantees.md)
   (with their tests).
 

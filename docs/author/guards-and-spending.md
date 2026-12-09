@@ -154,7 +154,7 @@ spend is `Limits.USD` ("Limits and budgets").
 **Vendor spend caps.** `charges` declare what a request costs: `method` (`"*"` or empty for any), `to` (a pattern),
 `usd`, and `per_item`, a body path to an array (`@root` for a body that is one) whose length multiplies `usd` (without
 a cap, a body without the array pays once, and one the proxy can't read nothing), or `per_body`, a body path to a
-number (zero or more; a form's string reads as one) that multiplies `usd` the same way. A request pays its most specific matching charge (`Spec.Specificity`: literal segments, then exact paths, then each `Query` key; the first listed between equals), only on a 2xx
+number (zero or more; a form's string reads as one) that multiplies `usd` the same way. A request pays its most specific matching charge (`Spec.Specificity`: literal segments, then exact paths, then each `Query` key; then one naming the method over `*`). When several tie at the top, or the proxy reads the request more than one way (a method override, a query beside a body, a path a server may read otherwise) and the readings name different charges, it pays the largest it can count, and under a cap one it can't count up front (response-priced, or uncountable) is refused ([the proxy](../internals/proxy.md)). It pays only on a 2xx
 (the charge is reserved while the request is in flight), the vendor's own: a 2xx the proxy then refuses to deliver (a
 token response it can't substitute, a body it can't shield) is still paid (`TestUndeliveredResponseIsCharged`). With `vendor_usd` above 0, a request that would take the
 count past it, or that a per-item or per-body charge can't count (a body it can't read, or without the array or
@@ -185,7 +185,7 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
 - **`Limits.Turns`** counts Start, Say and Hint turns (Ask turns don't count). A Drive that asks for one more gets
   none: Drive is unwound (a `stopRun` panic recovered by the runner), `Stopped` "turn limit".
 - **`Limits.USD`** is checked after each turn against the agent's spend so far (`AgentUSD`, Claude Code's reported
-  cost; Codex's, agy's and chat's from the price table). Past it, no more turns, `Stopped` "usd limit". It's a soft
+  cost; Codex's, agy's, OpenCode's, Pi's, Cursor's and chat's from the price table). Past it, no more turns, `Stopped` "usd limit". It's a soft
   cap: nothing stops a turn in the middle, so the turn that passes it runs to its end, and a one-turn run is checked
   only once it's spent everything. A run can spend more than `Limits.USD` by up to its costliest turn, and judge spend
   comes on top: set it below the most a run may spend. It counts only what the harness's CLI reports: a process in the

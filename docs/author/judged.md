@@ -27,7 +27,8 @@ https://api.anthropic.com/v1/messages`, `x-api-key`, `anthropic-version: 2023-06
 `claude-opus-5-5`), key from `-judge-key-env` (default: the provider's variable, `ANTHROPIC_API_KEY` for anthropic; `sax run` and `fix` with an anthropic judge of Claude Code use `-harness-key-env`). Other providers and an
 escalating judge are in [model providers](../extend/judges.md). The key is never printed, logged or written. `sax run` and `sax judge`
 refuse a case with deciding judged assertions when the judge can't be called (`CheckAuth`: its key isn't set, or its
-secret reference can't be read), and so with a judged `Branch` or `When` condition that has a deciding assertion under
+secret reference can't be read; `judge` skips that refusal for a record with unrecognized secrets, which is never
+sent to the judge), and so with a judged `Branch` or `When` condition that has a deciding assertion under
 its arm or, in a `Switch`, under any of its arms, and with a `Record.Holds(sax.Judge(...))` in Drive or Check (found
 in the suite's source, or reached on the empty record), which without the judge reads false; judging takes the command's context, so Ctrl-C cancels a judge's calls. The
 judge gets the rubric and an evidence bundle built from the record (`internal/bundle`). The part every rubric shares
@@ -78,10 +79,13 @@ and `sax judge`'s over the saved run are the same bytes and the cache holds; the
 record knows (`newRecord`'s secrets, passed tokens included) is `[redacted]`. The judge's prompt calls the timeline the run's trace.
 The judge answers
 `{"pass": bool, "reason": string, "evidence": [string], "sections": [string]}`; an answer that can't be read (or a failed call) is retried
-once, then the sample is undecided. `JudgeSamples(n)` grades n times: pass or fail by more than half, otherwise
+once, then the sample is undecided. A refusal that would come back the same (a 4xx other than 408 and 429) isn't
+retried, a 429 waits for its `Retry-After` (at most 30 s), and a 401 refuses the key for the rest of that judge's calls
+(`GradeWithRetry`). `JudgeSamples(n)` grades n times: pass or fail by more than half, otherwise
 undecided. Decided samples are cached in the run folder's `judgments.json` (0600) by sha256 of (rubric, bundle
 with the rubric's files section, model, the judge's framing) for Anthropic, and of (rubric, bundle, provider/model, the
-framing) for the others, whose entries also name the provider. The framing is every provider's prompt text, so a judge
+framing) for the others, whose entries also name the provider. A judge given an endpoint other than its provider's
+own is keyed with that endpoint beside the model (`keyFor`): two endpoints serving one model name are two judges. The framing is every provider's prompt text, so a judge
 prompt that changes makes old entries miss once rather than return a verdict made under the old prompt. The evidence
 is framed between `<evidence>` tags, and a closing tag inside it is escaped, so the run's text can't end it. `judge`
 grades only what isn't cached. The file also counts calls and tokens (`by_model` splits them when a provider other
