@@ -4,10 +4,10 @@
 
 | Type | Where | What it is |
 |---|---|---|
-| `Case` | `ax.go` | A task: `World` (sandbox, repo, credentials, guards…), `Limits`, `Wordings`, and three functions: `Drive` runs the session, `Grade` runs live checks after it, `Check` judges. |
+| `Case` | `sax.go` | A task: `World` (sandbox, repo, credentials, guards…), `Limits`, `Wordings`, and three functions: `Drive` runs the session, `Grade` runs live checks after it, `Check` judges. |
 | `rec.Record` | `internal/rec` | Plain data: everything that happened in one run (turns with their token usage, requests, commands, edits, fetches, searches, skill loads, file reads, …, narrations, snapshot paths, grade results). JSON as `record.json`. The contract between the I/O half and the judging half. |
 | `Record` | `record.go` | `rec.Record` wrapped for judging: typed sets (`Requests()`, `Commands()`…), the workspace, values, and the hooks the runner provides (offline Exec, the judge). |
-| `Assertion` | `check.go`, `assert.go` | A statement about a record that describes itself: `eval` (does it hold?), `synth`/`lose` (how to build a record where it holds or fails, for validation), plus judge and role metadata. |
+| `Assertion` | `check.go` | A statement about a record that describes itself: `eval` (does it hold?), `synth`/`lose` (how to build a record where it holds or fails, for validation), plus judge and role metadata. |
 | `verdict.Run` | `internal/verdict` | Plain data: each assertion's kind, description, source (code or judged), role (decides or advises), whether it held and passed, and the events it matched. JSON as `verdict.json`. |
 
 Everything else serves one of these.
@@ -89,7 +89,7 @@ Everything else serves one of these.
 | `cmd/sax-proxy` | 80 | The proxy's entry point (cross-compiled for Linux). | proxy, proxyenv |
 | `cmd/sax-mcp-tap` | 150 | The relay's entry point, cross-compiled for Linux like the proxy and copied into the agent's container as `/usr/local/libexec/mcp-relay` (runnable, not readable): `sax-mcp-tap --server <name> -- <cmd>` relays the session to the server's sidecar its configuration names (a server without one is refused), and for the chat harness `--remote <url>` (`mcp.Bridge`). In a local server's sidecar it is `mcp-host` (`serve`, `init`, `records`, `stop`). | mcp |
 | `cmd/fake-oauth` | 240 | The fake OAuth server's command (image `sax/fake-oauth:6`), a service for the simulated person's tests and cases: `serve`, `init` (each init replaces the configuration), `health`. | fakeoauth |
-| `tools/gendocs` | 650 | Writes the generated reference, `docs/run/flags.md` and `docs/run/schemas.md` (`go generate`, `generate.go`). | cli, results, sax |
+| `tools/gendocs` | 650 | Writes the generated reference, `docs/run/flags.md` and `docs/run/schemas.md` (`go generate`, `sax.go`). | cli, results, sax |
 | `tools/release` | 350 | Tags a release: sax's `vX.Y.Z`, then the Modal backend's `backends/modal/vX.Y.Z` one commit later, its `go.mod` requiring that sax and its `go.sum` holding its lines; `check` is the release guard's (docs/run/modal.md, "Releasing"). Never pushes. | saxmod |
 | `tools/imageindex` | 220 | Checks the image indexes `release-images.yml` publishes: a published version is reused only if it holds exactly linux/amd64 and linux/arm64 and is annotated with this repository as its source (a shape check, not a signature); a new one must hold the digests the run pushed, each image's configuration built for the platform it's published under. | — |
 
@@ -123,19 +123,19 @@ The table lists every package of the module but those under `examples/` (each ex
 
 ## The root package, file by file
 
-**Public API (what suite authors read):** `ax.go` (package docs, `Suite`, `Case`, `Product`, `PickStudy`,
-options), `world.go` (`World`, `Credential` and flows, `Guard`, `Pattern`), `drive.go` (`Driver`, `Session`,
-`Reply`), `check.go` (`T`, `Assertion`, matchers' signatures, `Record` and `Workspace` methods' docs).
+**Public API (what suite authors read):** `sax.go` (package docs, `Suite`, `Case`, `Product`, `PickStudy`,
+options, and `Main`, one line: `cli.Main(os.Args[1:], s.lower())`, with the `go generate` line that writes docs/run's
+generated reference through `tools/gendocs`), `world.go` (`World`, `Credential` and flows, `Guard`, `Pattern`),
+`drive.go` (`Driver`, `Session`, `Reply` and the "asked" rules, and `Driver`/`Session`/`Grader`/`Setup`, thin wrappers
+over the runner's handles), `check.go` (`T`, `Assertion`, matchers' signatures, `Record` and `Workspace` methods'
+docs, and the judging state below).
 `activity.go` holds the event sets, their common filters and value readers (`TestSetsAreUniform` keeps the
 common filters uniform), and the event types; each set's own filters are in `filters.go`.
 
 **Evaluation engine (pure: a record in, verdicts out):**
-- `values.go`: `Val` (a value with where it came from), `Vals`, refs, equality and number rules.
-- `paths.go`, `body.go`: thin adapters over `internal/query`, which holds the path language (`a.b`, `items.*.to`, `#`,
-  `#(k==v)`) and request bodies by content type (JSON, forms with bracket keys, multipart, GraphQL, batched
-  JSON-RPC), shared with the proxy's guards, and over `internal/conffmt`, the file formats (JSON with comments, YAML
-  and TOML subsets, `.env`). sax keeps
-  `matchPath` (its matchers at a path) and `setPath` (for synthesis).
+- `values.go`: `Val` (a value with where it came from), `Vals`, refs, equality and number rules, and a thin adapter
+  over `internal/query`, which holds the path language (`a.b`, `items.*.to`, `#`, `#(k==v)`): sax keeps `matchPath`
+  (its matchers at a path) and `setPath` (for synthesis).
 - `matchers.go`: every matcher, each with `Match`, `Describe` and `Example` (the example drives synthesis).
 - `sets.go`, `filters.go`: the generic set machinery. Each filter (`filt[E]`) carries its three parts: its words
   (a `phrase`: the text and where it goes), its evaluation (a Go closure that filters the events right away) and
@@ -145,13 +145,16 @@ common filters uniform), and the event types; each set's own filters are in `fil
   reads the spec. It describes the set in words ("a PUT to … in the turn "cancel" … happened") and tells
   synthesis what event to build. The filters every set has (`Since`, `In`, `Within`, `By`, `Earliest`…) are
   written once, generically.
-- `record.go`: `Record` over `rec.Record`, turns and replies, the "asked" rules, values from state and vars.
+- `record.go`: `Record` over `rec.Record`, turns and replies, values from state and vars, and request bodies through
+  `internal/query` (by content type: JSON, forms with bracket keys, multipart, GraphQL, batched JSON-RPC, shared with
+  the proxy's guards) and `internal/conffmt` (the file formats: JSON with comments, YAML and TOML subsets, `.env`).
 - `workspace.go`: snapshots, globs, `.gitignore` (the starting snapshot's rules), the file-change categories (`Added`, `Edited`, `Deleted`, `Changed`), `Secrets`.
-- `assert.go`: `T` and the judging state: requirements, constraints, Branch and Switch arms, groups,
+- `check.go`: `T` and the judging state: requirements, constraints, Branch and Switch arms, groups,
   metrics, the verdict roles, disagreement notes; `judgeCase` is the entry point, and `staticDecides` its static
-  view (the Check judged on the empty record) of whether a run that decided nothing is advisory only.
-- `judge.go`, `bundle.go`: `Judge(rubric)`: which assertions are judged and whether a case's judges decide
-  (`hasDecidingJudges`), `judgeOutcome`, and the evidence bundle a model reads: shared by every rubric, the turns,
+  view (the Check judged on the empty record) of whether a run that decided nothing is advisory only. Then
+  `Judge(rubric)`: which assertions are judged and whether a case's judges decide (`hasDecidingJudges`) and
+  `judgeOutcome`.
+- `bundle.go`, `bundle_files.go`: the evidence bundle a model reads: shared by every rubric, the turns,
   the run's trace (a labeled timeline of actions and narrations, a command's output kept at its head and tail), the
   reply and the workspace diff; then, per rubric (`rubricFilesCut`), the numbered final content of the files it names
   and of small changed files; secrets redacted. Narrations are bundle-only: no `Check` set reads them. The model
@@ -161,40 +164,35 @@ common filters uniform), and the event types; each set's own filters are in `fil
 **Validation (proving checks before spending on agents):** `fake.go` (hand-built records for `ProvedBy`),
 `synth.go` (building records from a set's filters and matchers' examples, including the events a referenced value
 needs; an `Or` is built from its left side, or from its right when the left can't be, each try starting from the
-state before it), `drafts.go` (one draft type per kind, `reqDraft`, `cmdDraft`, `fileDraft`…, each with the
+state before it; then one draft type per kind, `reqDraft`, `cmdDraft`, `fileDraft`…, each with the
 `finish` that adds its event to the fake), `validate.go` (every requirement fails on an empty record, every constraint can be broken,
-every branch is reachable, judged assertions listed or graded with `-judges`).
+every branch is reachable, judged assertions listed or graded with `-judges`; it also sets `saxhook`'s factories
+(`Suite`, `Case`) for `saxtest`, and holds the manifest's `dryHandle`, Drive and Grade played dry), `gradetrust.go`
+(validate's warnings for grading commands that run what the agent wrote).
 
 **Lowering (the command is `internal/cli`; the I/O half is `internal/runner`):**
-- `main.go`: `Main`, one line: `cli.Main(os.Args[1:], s.lower())`.
 - `lower.go`: `Suite.lower` (the suite as `suite.Suite`: each case's `CaseInfo`, the pick studies, budgets and
   options) and the engine (`suite.Engine`), which reads a copy of the suite per `-suite-dir`: `Refusals` (what this
   build can't run, `supported`, `-allow-live` for Live credentials, the sandbox backend's `backendRefusals`, the inbox
   provider's, `worldFindings`), `Judged`, `RunSpec` (the case's world, limits, wording and functions completing the
   `runner.Spec` the command built), `Judge` (Check over a live run's record or a saved one's, with offline Exec),
-  `Validate`, `Manifest` and `CaseHash`; `caseOf` makes a pick study's one-turn case. `supported.go`: `supported` and
-  `liveAllowed`. `backend.go`: `backendRefusals` and validate's sandbox findings. `render.go`: the wording and
-  World.Env templates. `handles.go`: `Driver`/`Session`/`Grader`/`Setup`, thin wrappers over the runner's handles.
+  `Validate`, `Manifest` and `CaseHash`; `caseOf` makes a pick study's one-turn case. In the same file, in turn: the
+  wiring (credentials as `runner.CredentialSpec` and their templates' findings, the charges as the proxy's,
+  offline Exec's config, and `installExec`, which gives `Record.Exec` the runner's offline Exec);
+  `backendRefusals` and validate's sandbox findings; what a harness can't give its agent (the chat harness's
+  refusals, `harnessUnsupported`, behind `supportedFor(c, harness)`, and validate's per-harness findings);
+  `supported` and `liveAllowed`; the case's half of `sax.lock` (`internal/saxlock` holds the file: `caseHash` over the
+  manifest's view of the case, whether an acceptance stands, and validate's lock findings); and the wording and
+  World.Env templates.
+- `lower_world.go`: the world's parts for the runner, with their findings: World.MCP (`mcpSpecs`, the credentials
+  its servers bring, `worldCredentials`: a credential only local servers name is swapped only on their traffic, and
+  validate's findings for servers and `BlockTool`; `guards.go`'s `compileToolGuard` compiles `BlockTool`);
+  World.Services (`serviceSpecs`, `{{service "name"}}` through `withServices`); World.Person (`personSpec`,
+  `accountSpec`, its refusals, `personUnsupported`); World.Inboxes (`InboxProvider`, `Inbox.Messages` and the emails'
+  events, the provider's refusals, `inboxRefusals`).
 - `guards.go`: guards as the proxy enforces them: `compileGuard` turns a guard's conditions into `internal/query`
   matchers, refs resolved when the sandbox starts (`proxyGuards`), and refuses what the proxy can't evaluate, for both
   `supported` (`guardUnsupported`) and the run.
-- `lockcase.go`: the case's half of `sax.lock` (`internal/saxlock` holds the file): `caseHash` over the manifest's
-  view of the case, whether an acceptance stands, and validate's lock findings.
-- `mcp.go`: World.MCP for the runner (`mcpSpecs`), the credentials its servers bring (`worldCredentials`: a
-  credential only local servers name is swapped only on their traffic), and validate's findings for servers
-  and `BlockTool`. `guards.go`'s `compileToolGuard` compiles `BlockTool`.
-- `chat.go`: what a harness can't give its agent: the chat harness's refusals (`harnessUnsupported`, behind
-  `supportedFor(c, harness)` in `supported.go`) and validate's per-harness findings.
-- `wiring.go`: credentials as `runner.CredentialSpec` (and their templates' findings), the charges as the proxy's,
-  offline Exec's config, and `installExec`, which gives
-  `Record.Exec` the runner's offline Exec.
-- `services.go`: World.Services for the runner (`serviceSpecs`), `{{service "name"}}` (`withServices`), validate's
-  findings for services.
-- `person.go`: World.Person for the runner (`personSpec`, `accountSpec`), its refusals (`personUnsupported`) and
-  validate's findings. `inboxes.go`: World.Inboxes: `InboxProvider`, `Inbox.Messages` and the emails' events, the
-  provider's refusals (`inboxRefusals`) and validate's findings.
-- `generate.go`: the `go generate` line that writes docs/run's generated reference (`tools/gendocs`).
-- `validate.go` also sets `saxhook`'s factories (`Suite`, `Case`) for `saxtest`.
 
 **In `internal/cli` (the command):**
 - `main.go`: `Main` and its commands (`Commands`; cancelled on SIGINT/SIGTERM); `mcpauth_cmd.go`, `mcp-auth`
@@ -286,7 +284,7 @@ every branch is reachable, judged assertions listed or graded with `-judges`).
 
 **Tooling (for the people who approve and maintain suites):** `manifest.go` builds the manifest's model
 (`internal/manifest`) of every case in plain words, from its fields, from Check run on an empty record, and from
-Drive run dry, through a `dryHandle` in `manifest_dry.go`, or a reference run's turns, with what that can't show;
+Drive run dry, through a `dryHandle` in `validate.go`, or a reference run's turns, with what that can't show;
 `manifest_world.go` words the World and its structured forms. `internal/manifest` prints it: `text.go` the summary a
 person approves (scope and safeguards, what cases share, checks by name as the report names them, through `measure.RowNames`),
 `print.go` the full text (`-v`), `diff.go` what changed since `sax.manifest.json`; `Render` chooses. Drive's

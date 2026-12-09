@@ -1,6 +1,6 @@
 // Command gendocs writes sax's generated reference: docs/run/flags.md, the flags of every
 // command of sax.Main, and docs/run/schemas.md, the JSON fields of the files a run folder
-// holds. Run it from the module's root, through go generate (generate.go).
+// holds. Run it from the module's root, through go generate (sax.go).
 package main
 
 import (

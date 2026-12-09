@@ -754,7 +754,7 @@ func harnessFindings(s *Suite, harnesses []string) []string {
 // What a run refuses before it starts: what this build or the harness can't provide, and Live credentials not asked for.
 
 // supportedFor refuses a case that uses what this build can't provide yet, or what the harness
-// can't give its agent (harnessUnsupported, chat.go; "" for no harness's), before anything starts.
+// can't give its agent (harnessUnsupported; "" for no harness's), before anything starts.
 // Offline validate reports the same (unsupportedFindings, harnessFindings).
 func supportedFor(c Case, harness string) error {
 	if missing := unsupported(c); len(missing) > 0 {

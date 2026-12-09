@@ -289,7 +289,7 @@ func Budget(usd float64) Option { return func(s *Suite) { s.budget = usd } }
 // started. Invocations don't see each other's runs in flight, nor count a killed process's.
 func VendorBudget(usd float64) Option { return func(s *Suite) { s.vendorBudget = usd } }
 
-// Baseline is in assert.go.
+// Baseline is in check.go.
 
 // PageSources maps docs pages to the files they're built from in the vendor's repository, for
 // sax run -changed: a function from a changed file to the pages it affects.

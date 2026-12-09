@@ -42,8 +42,8 @@ An event kind (a new set on `Record`) touches, in order:
    type; add the set to `TestSetsAreUniform`'s list, which checks every set has the common filters with the same
    signatures.
 3. `record.go`: the set built in `build` (an Ask turn's events left out unless they come from outside) and its
-   `Record` method; `filters.go`: each filter, a method of the set, with its evaluation and words; `drafts.go`: its draft, so synthesis can make
-   one (`filters_char_test.go`'s goldens list what can't be). The event's kind (`evMeta.ref`, a `verdict.Event`)
+   `Record` method; `filters.go`: each filter, a method of the set, with its evaluation and words; `synth.go`: its draft, so synthesis can make
+   one (`filters_test.go`'s goldens list what can't be). The event's kind (`evMeta.ref`, a `verdict.Event`)
    is a new name: add it to the list in `internal/verdict/verdict.go`'s `Event.Kind` comment.
 4. `fake.go`: a `Fake` method, the event in `clone` and `events` (`TestFakeCloneCopiesEveryRecordField`), and its
    `FakeEvent.ev` case; `TestSetsAreUniform` lists the sets.
@@ -56,8 +56,8 @@ An event kind (a new set on `Record`) touches, in order:
 8. The docs: docs/author/checks.md's set table, and docs/run/schemas.md (`go generate ./...`).
 
 A matcher touches `matchers.go` (its type: `Match`, `Describe`, `Example`; `bind` when it reads a `Val`,
-`synthExample` when its example needs the record, `customMatcher` when it wraps another), `synth.go` and `drafts.go`
-when synthesis must build a value it matches (`filters_char_test.go`'s goldens), and docs/author/checks.md's
+`synthExample` when its example needs the record, `customMatcher` when it wraps another), `synth.go`
+when synthesis must build a value it matches (`filters_test.go`'s goldens), and docs/author/checks.md's
 Matchers list (`TestChecksDocListsEveryMatcher`). When guards, scopes or charges may use it (the proxy evaluates the
 same matcher): `guards.go`'s `compileQuery` (the one lowering to the proxy's subset, and the refusal's list of
 matchers it names), `internal/query/match.go`'s op (`Matcher.Compile`'s switch and `Match`, with the op's semantics
@@ -75,7 +75,7 @@ A command of `Main` (`sax <command>`, and a suite's `go run ./cmd/<suite> <comma
 2. `TestMainDispatches` (`internal/repocheck/complexity_test.go`: `cli.Main` only dispatches), and the command's own tests.
    `tools/gendocs` reads the commands from `cli.Commands`.
 3. `tools/gendocs`, then `go generate ./...`: docs/run/flags.md lists every command's flags (`TestGeneratedDocsCurrent`).
-4. The docs: docs/run/README.md's list of commands, `ax.go`'s package comment where it names the commands, the
+4. The docs: docs/run/README.md's list of commands, `sax.go`'s package comment where it names the commands, the
    skills that list flags (`skills/`), and `examples/ci/workflow_test.go` when CI should run it.
 
 ## Known holes

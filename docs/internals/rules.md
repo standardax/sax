@@ -43,7 +43,7 @@ Each rule says what holds today and where it doesn't yet. The gaps are listed so
   synthesis (`filt[E]`), so a new filter can't compile without them, and `Or` is synthesized from either side.
 - **Uniform sets.** Every event set has the same common filters with the same signatures;
   `TestSetsAreUniform` fails when one is missing or differs.
-- **Refuse rather than half-do.** `supported` in `supported.go` refuses unbuilt features before a run, `validate` reports
+- **Refuse rather than half-do.** `supported` in `lower.go` refuses unbuilt features before a run, `validate` reports
   them, and `TestEveryFieldIsClassified` makes every field of `World`, `Guard`, `Limits`, `Credential` and `Case`
   supported or refused. `Grader.Run` honors `FreshPlaceholders` and `ExecTimeout` and can't override the runner's
   variables; `World.Env` is templated; Prepare's requests are the turn "prepare"; `World.Repo` is a git repository.
