@@ -394,6 +394,17 @@ func (b *builder) addProbe(rep *probe.Report, file string) {
 	b.probeWarnings(rep)
 }
 
+// deadlineCut counts a probe report's checks the deadline left Not tested.
+func deadlineCut(rep *probe.Report) int {
+	n := 0
+	for _, r := range rep.Results {
+		if r.Status == probe.NotChecked && r.Summary == probe.DeadlinePassed {
+			n++
+		}
+	}
+	return n
+}
+
 // probeFinding is a probe result's row: a failing hard blocker stands alone, any other result is
 // a fact or a pass; evidence names the exchanges (or records) it rests on.
 func probeFinding(r probe.Result, evidence []string) Finding {
@@ -436,26 +447,40 @@ func (b *builder) warnOnce(msg string, first bool) {
 // request it sent got no answer (exit 1: the probe couldn't reach the network), or robots.txt
 // kept it off the API's paths (the checks it left untested, named).
 func (b *builder) probeWarnings(rep *probe.Report) {
-	sent, unanswered := 0, 0
+	sent, unanswered, noNetwork := 0, 0, 0
 	firstErr := ""
 	for _, e := range rep.Exchanges {
-		if e.Refused != "" {
-			continue
+		answered := e.Status != 0 || len(e.Hops) > 0
+		if e.Refused != "" || e.Error == probe.DeadlinePassed && !answered {
+			continue // never sent, or cut by the deadline before any answer: not the network's
 		}
 		sent++
 		// No status and no redirect followed: nothing answered. An interrupted probe is said
-		// apart (exit 1 too); a request's own timeout is the network's.
-		if e.Error != "" && e.Status == 0 && len(e.Hops) == 0 && !strings.Contains(e.Error, "context canceled") {
+		// apart (exit 1 too).
+		if e.Error != "" && !answered && !strings.Contains(e.Error, "context canceled") {
 			unanswered++
 			if firstErr == "" {
 				firstErr = e.Error
 			}
+			if probe.NetFailure(e.Error) == "no_network" {
+				noNetwork++
+			}
 		}
 	}
-	if sent > 0 && unanswered == sent {
+	switch {
+	case sent > 0 && noNetwork == sent:
+		// Only errors that mean no network (DNS failing, dials timing out, an unreachable
+		// network) on every request: nothing shows the network works.
 		b.warnOnce(fmt.Sprintf("the probe couldn't reach the network: all %s it sent got no answer (first: %s); its results are Not tested, not findings about %s",
 			plural(sent, "request"), oneLine(firstErr), b.c.Product), true)
 		b.failed = true
+	case sent > 0 && unanswered == sent:
+		// The network answered (a TLS alert, a refused connection: the tls row says whose), or
+		// nothing settles whose failure it was: a warning, not exit 1.
+		b.warnOnce(fmt.Sprintf("no host answered the probe over HTTP (first: %s): its other results are Not tested", oneLine(firstErr)), true)
+	}
+	if n := deadlineCut(rep); n > 0 {
+		b.warnOnce(fmt.Sprintf("the probe's deadline passed before it finished, leaving %s Not tested; raise -probe-timeout", plural(n, "check")), false)
 	}
 	if b.c.API == nil {
 		return

@@ -1,0 +1,199 @@
+package probe
+
+import (
+	"fmt"
+	"net/url"
+	"sort"
+	"strings"
+
+	"github.com/standardax/sax/internal/checkcatalog"
+)
+
+// NetFailure reads a request's error, from its text (probe.json keeps no more):
+//   - "no_network" when nothing shows the network works: a name that doesn't resolve (the
+//     resolver itself refusing included), a dial that timed out, an unreachable or down network;
+//   - "vendor" when the vendor's host answered below HTTP, which proves the network works: a TLS
+//     alert or another TLS failure, a certificate it can't prove, a refused or reset connection;
+//   - "" for anything else, which settles neither (a TLS handshake or response timeout, EOF, an
+//     address the envelope refused, the probe's deadline).
+//
+// Each line of a joined error (the dial tries each address) is read on its own; a vendor line
+// wins over a no-network one, since one address answering proves the network.
+func NetFailure(msg string) string {
+	out := ""
+	for _, line := range strings.Split(msg, "\n") {
+		switch lineFailure(line) {
+		case "vendor":
+			return "vendor"
+		case "no_network":
+			out = "no_network"
+		}
+	}
+	return out
+}
+
+func lineFailure(l string) string {
+	has := func(subs ...string) bool {
+		for _, s := range subs {
+			if strings.Contains(l, s) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case l == "" || l == DeadlinePassed:
+		return ""
+	// DNS first: a resolver that refuses or resets is the local network's failure, never the
+	// vendor's host's.
+	case has("lookup ", "no such host", "server misbehaving", " has no address"):
+		return "no_network"
+	case has("x509: ", "tls: ") && !has("TLS handshake timeout", "use of closed"):
+		return "vendor"
+	case has("connection refused", "connection reset"):
+		return "vendor"
+	case has("network is unreachable", "no route to host", "host is down", "network is down"):
+		return "no_network"
+	case has("dial tcp") && has("i/o timeout"):
+		return "no_network"
+	}
+	return ""
+}
+
+// vendorFailureText is a vendor failure's reason, for a report.
+func vendorFailureText(msg string) string {
+	switch {
+	case strings.Contains(msg, "x509: "):
+		return "a certificate the probe can't verify"
+	case strings.Contains(msg, "tls: "):
+		return "its TLS fails"
+	case strings.Contains(msg, "connection refused"):
+		return "it refuses the connection"
+	}
+	return "it resets the connection"
+}
+
+// terminalHost is the host an exchange ended on: its last redirect's target, else its URL's.
+func terminalHost(e Exchange) string {
+	raw := e.URL
+	if len(e.Hops) > 0 {
+		raw = e.Hops[len(e.Hops)-1].Location
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}
+
+// isVendors is whether host is one of the vendor's: its main, docs and other domains, or the
+// host of a URL it configured (API, API probe, pricing, spec, MCP server).
+func (r *run) isVendors(host string) bool {
+	if host == "" {
+		return false
+	}
+	if r.vendorHost(host) {
+		return true
+	}
+	for _, c := range []string{r.t.API, r.t.APIProbe, r.t.Pricing, r.t.OpenAPI, r.t.MCP} {
+		if r.ownHost(host, c) {
+			return true
+		}
+	}
+	return false
+}
+
+// tlsCheck: every vendor host the probe sent to answered over HTTPS. A host that never answered
+// and failed with a vendor failure (NetFailure) fails it: the network worked, the vendor's host
+// didn't. A third party's host (an llms.txt link, a sign-in host) is never judged.
+func (r *run) tlsCheck(exchanges []Exchange) {
+	res := Result{ID: checkcatalog.TLS, Stage: "Find", Hard: true}
+	answered := map[string]bool{}
+	failed := map[string][]Exchange{}
+	cutHosts := map[string]bool{}
+	for _, e := range exchanges {
+		if e.Refused != "" {
+			continue
+		}
+		for _, h := range e.Hops {
+			if u, err := url.Parse(h.URL); err == nil {
+				answered[strings.ToLower(u.Hostname())] = true
+			}
+		}
+		host := terminalHost(e)
+		if !r.isVendors(host) {
+			continue
+		}
+		switch {
+		case e.Status != 0:
+			answered[host] = true
+		case e.Error == DeadlinePassed:
+			cutHosts[host] = true
+		case NetFailure(e.Error) == "vendor":
+			failed[host] = append(failed[host], e)
+		}
+	}
+	var down, flaky []string
+	for h := range failed {
+		if answered[h] {
+			flaky = append(flaky, h)
+		} else {
+			down = append(down, h)
+		}
+	}
+	sort.Strings(down)
+	sort.Strings(flaky)
+	vendorAnswered := false
+	for h := range answered {
+		vendorAnswered = vendorAnswered || r.isVendors(h)
+	}
+	describeHost := func(h string) string {
+		e := failed[h][0]
+		return fmt.Sprintf("%s: %s (%s)", h, vendorFailureText(e.Error), errLine(e.Error))
+	}
+	evidence := func(hosts []string) []int {
+		var ev []int
+		for _, h := range hosts {
+			for _, e := range failed[h] {
+				ev = appendN(ev, e.N)
+			}
+		}
+		return ev
+	}
+	switch {
+	case len(down) > 0:
+		res.Status, res.Summary = Fail, "the site's HTTPS fails before any answer: "+describeHost(down[0])
+		for _, h := range down[1:] {
+			res.Details = append(res.Details, describeHost(h))
+		}
+		res.Evidence = evidence(down)
+	case len(cutHosts) > 0 && deadlinePassed(r.ctx):
+		res.Status, res.Summary = NotChecked, DeadlinePassed
+	case len(flaky) > 0:
+		res.Status, res.Summary = NotSettled, "answered some requests and failed others below HTTP: "+describeHost(flaky[0])
+		for _, h := range flaky[1:] {
+			res.Details = append(res.Details, describeHost(h))
+		}
+		res.Evidence = evidence(flaky)
+	case vendorAnswered:
+		res.Status, res.Summary = Pass, "every vendor host the probe reached answered over HTTPS"
+	default:
+		res.Status, res.Summary = NotChecked, "no request to the vendor's hosts got an answer or failed on the vendor's side"
+	}
+	r.rep.Results = append(r.rep.Results, res) // after the deadline rewrite: it decides its own
+}
+
+// errLine is an error's text on one line, at most 200 bytes.
+func errLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return excerpt([]byte(s), 200)
+}
+
+// afterDeadline rewrites a result added once the probe's deadline passed: it may rest on requests
+// the deadline cut, so it's Not tested. (sax-check leaves out a check vendor.json doesn't
+// configure, whatever its result says.)
+func afterDeadline(res Result) Result {
+	res.Status, res.Summary = NotChecked, DeadlinePassed
+	res.Details, res.Observed = nil, ""
+	return res
+}

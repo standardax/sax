@@ -159,7 +159,7 @@ func (r *run) listPages(a mcpAnswer, maxPages int) listedTools {
 			params.Meta = newMeta()
 		}
 		id := 1 + page
-		resp := r.post(rpcBody(id, "tools/list", params), a.proto, a.session, int64(min(MCPPageMaxBody, max(MCPListMaxBytes-total, 1))))
+		resp := r.post(a.url, rpcBody(id, "tools/list", params), a.proto, a.session, int64(min(MCPPageMaxBody, max(MCPListMaxBytes-total, 1))))
 		l.ev = appendN(l.ev, resp.N)
 		kind, msg := classify(resp, id)
 		var why string
@@ -258,7 +258,7 @@ func typeText(v any) string {
 func (r *run) mcpTools(a mcpAnswer, disc mcpAnswer) (string, []int) {
 	ev := []int{a.resp.N}
 	if !a.stateless {
-		n := r.post(rpcBody(0, "notifications/initialized", nil), a.proto, a.session, 0)
+		n := r.post(a.url, rpcBody(0, "notifications/initialized", nil), a.proto, a.session, 0)
 		ev = appendN(ev, n.N)
 	}
 	l := r.listPages(a, MCPMaxPages)

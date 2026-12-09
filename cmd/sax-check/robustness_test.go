@@ -173,6 +173,16 @@ func TestProbeUnreachableWarns(t *testing.T) {
 		{"redirect then error", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "tls", Hops: []probe.Hop{{}}}}, false},
 		{"interrupted", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "context canceled"}}, false},
 		{"nothing sent", []probe.Exchange{refused}, false},
+		{"dial timeouts", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "dial tcp 1.2.3.4:443: i/o timeout"},
+			{N: 2, URL: "https://y.example/", Error: "dial tcp 1.2.3.5:443: connect: network is unreachable"}}, true},
+		{"a TLS alert", []probe.Exchange{{N: 1, URL: "https://x.example/robots.txt", Error: `Get "https://x.example/robots.txt": remote error: tls: internal error`}, refused}, false},
+		{"a certificate error", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "x509: certificate has expired or is not yet valid"}}, false},
+		{"connection refused", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "dial tcp 1.2.3.4:443: connect: connection refused"}}, false},
+		{"connection reset", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "read tcp 10.0.0.2:5000->1.2.3.4:443: read: connection reset by peer"}}, false},
+		{"DNS on one host, refused on another", []probe.Exchange{dns, {N: 3, URL: "https://y.example/", Error: "dial tcp 1.2.3.4:443: connect: connection refused"}}, false},
+		{"a response timeout", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: "net/http: timeout awaiting response headers"}}, false},
+		{"the deadline", []probe.Exchange{{N: 1, URL: "https://x.example/", Error: probe.DeadlinePassed}}, false},
+		{"DNS, then the deadline", []probe.Exchange{dns, {N: 3, URL: "https://x.example/", Error: probe.DeadlinePassed}}, true},
 	} {
 		b := newBuilder(c, "static")
 		b.rep.Warnings = []string{"earlier"}
@@ -181,6 +191,66 @@ func TestProbeUnreachableWarns(t *testing.T) {
 		if got != tc.want || b.failed != tc.want {
 			t.Errorf("%s: warnings %q, failed %v", tc.name, b.rep.Warnings, b.failed)
 		}
+	}
+}
+
+// One vendor host's TLS alert on robots.txt, every other request refused by robots.txt's
+// fail-closed rule: the network answered, so it's no exit-1 warning about the network.
+func TestTLSAlertIsntNoNetwork(t *testing.T) {
+	c := crawlkit(t)
+	ex := []probe.Exchange{{N: 1, URL: "https://docs.crawlkit.example/robots.txt", Error: `Get "https://docs.crawlkit.example/robots.txt": remote error: tls: internal error`}}
+	for i := 2; i <= 18; i++ {
+		ex = append(ex, probe.Exchange{N: i, URL: "https://docs.crawlkit.example/x", Refused: "robots.txt on docs.crawlkit.example answered 0 (Get …: remote error: tls: internal error), which disallows every path"})
+	}
+	b := newBuilder(c, "static")
+	b.addProbe(&probe.Report{Exchanges: ex}, "probe.json")
+	if b.failed || strings.Contains(strings.Join(b.rep.Warnings, "\n"), "couldn't reach the network") {
+		t.Errorf("a TLS alert from the vendor read as no network: failed %v, warnings %q", b.failed, b.rep.Warnings)
+	}
+}
+
+// The probe's deadline passing is a warning naming -probe-timeout, never exit 1 by itself, and
+// the report is still written.
+func TestProbeDeadlineWarns(t *testing.T) {
+	c := crawlkit(t)
+	b := newBuilder(c, "static")
+	b.addProbe(&probe.Report{Exchanges: []probe.Exchange{{N: 1, URL: "https://x.example/", Status: 200}, {N: 2, URL: "https://x.example/a", Error: probe.DeadlinePassed}},
+		Results: []probe.Result{{ID: "no_js_text", Stage: "Find", Status: probe.NotChecked, Summary: probe.DeadlinePassed, Evidence: []int{2}}}}, "probe.json")
+	w := strings.Join(b.rep.Warnings, "\n")
+	if b.failed || !strings.Contains(w, "the probe's deadline passed") || !strings.Contains(w, "-probe-timeout") {
+		t.Errorf("failed %v, warnings %q", b.failed, b.rep.Warnings)
+	}
+}
+
+// staticProbe stops at -probe-timeout: a site whose every page hangs still gives a report soon
+// after the deadline, its pending checks Not tested.
+func TestStaticProbeDeadline(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	old := probeOptions
+	probeOptions = probe.Options{PerHost: time.Millisecond, AllowLoopback: true}
+	defer func() { probeOptions = old }()
+	c := &Config{Product: "Crawlkit", Home: srv.URL + "/"}
+	start := time.Now()
+	rep, _ := staticProbe(context.Background(), c, options{probeTimeout: time.Second})
+	if el := time.Since(start); el > 5*time.Second {
+		t.Errorf("the probe took %s past a 1s deadline", el)
+	}
+	n := 0
+	for _, r := range rep.Results {
+		if r.Summary == probe.DeadlinePassed {
+			n++
+		}
+	}
+	if n == 0 {
+		t.Errorf("no check Not tested for the deadline: %+v", rep.Results)
 	}
 }
 

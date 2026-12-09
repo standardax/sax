@@ -244,10 +244,11 @@ func TestToSignInAccessGateway(t *testing.T) {
 	}
 }
 
-// An MCP URL whose POST answers a redirect the probe doesn't follow (another origin) is Not
-// settled with where it leads, never a failure as "not MCP"; nothing is sent to the new origin.
+// An MCP URL whose POST answers a 307 or 308 the probe doesn't follow (another origin, not the
+// host's www. form) is Not settled with where it leads, never a failure as "not MCP"; nothing is
+// sent to the new origin. (A 301 or 302 fails: TestMCPPostRedirectFails.)
 func TestMCPRedirectNotFollowedNotSettled(t *testing.T) {
-	for _, code := range []int{301, 302, 307, 308} {
+	for _, code := range []int{307, 308} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			s := &site{mcp: "ok"}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
