@@ -16,7 +16,7 @@ import (
 
 // The evidence bundle a judge reads: the turns, the run's trace (what the agent did and said, in
 // order), the final reply and the workspace changes, shared by every rubric; then, for each rubric,
-// the final content of the files it names and of small changed files (rubricFiles). Each event is
+// the final content of the files it names and of small changed files (rubricFilesCut). Each event is
 // labeled with its kind and its index in the record's list of that kind ([request 3] is
 // rec.Record.Requests[3]), as verdict.Event refers to it. Harness traffic is left out, and
 // World.Prepare's requests are only counted (a setup's downloads can be dozens).

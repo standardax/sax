@@ -79,6 +79,9 @@ type Record struct {
 	// registry that didn't answer made the run Incomplete (an environment fault) before the agent
 	// started.
 	Preflight []RegistryCheck `json:"preflight,omitempty"`
+	// ToolsList is sax's own tools/list of a remote MCP server, made through the proxy before the
+	// first turn (sax-check's keyed runs): nil when the run didn't list.
+	ToolsList *ToolsList `json:"tools_list,omitempty"`
 
 	// Workspace and Home are directories (relative to the run folder) holding snapshots taken when
 	// Drive returned. StartWorkspace is the starting state after Prepare, for Changed.
@@ -200,6 +203,17 @@ type Keyless struct {
 	Cap      int `json:"cap"`
 	Requests int `json:"requests"` // requests sent to the scopes (Cap above)
 	Blocked  int `json:"blocked"`  // of them, refused past a cap
+}
+
+// ToolsList is sax's own tools/list of a remote MCP server before the first turn: each page's
+// result as the server sent it (redacted, as the record is), the first page listed once more for
+// the order check, and why it stopped short.
+type ToolsList struct {
+	URL          string   `json:"url"`                           // the server's URL
+	Pages        [][]byte `json:"pages,omitempty" sax:"json"`    // each tools/list result, in order
+	Relisted     []byte   `json:"relisted,omitempty" sax:"json"` // the first page's result, listed again
+	Partial      string   `json:"partial,omitempty"`             // why the list isn't whole ("" when every page was read)
+	RelistFailed string   `json:"relist_failed,omitempty"`       // why the first page couldn't be listed again
 }
 
 // RegistryCheck is one package registry the runner fetched through the proxy, as the agent would,

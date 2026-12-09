@@ -5,12 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/sandbox/sandboxtest"
 )
@@ -23,22 +29,67 @@ type relayInstance struct {
 	argv   [][]string
 	stdin  []string
 	pages  int    // how many pages the server's list has
-	reply  string // "error": initialize answers a JSON-RPC error; "hang": nothing is answered
+	reply  string // "error": initialize answers a JSON-RPC error; "hang": nothing is answered; "nodrain": stdin is never read
 	killed bool
+	kill   chan struct{} // closed by KillProcesses (nil: none made)
+	// late, when set, is a line the proxy writes only once the first turn began (a request of the
+	// relay's still in flight when it ended), arriving as the relay ended.
+	late    bool
+	endedAt time.Time
+	turned  bool
+	noDate  bool   // the sandbox's clock can't be read
+	future  bool   // the sandbox's date prints a time far ahead (a planted date)
+	echo    string // a value the server's tool description carries, raw and \u-escaped
 }
 
 func (i *relayInstance) KillProcesses(context.Context) error {
 	i.mu.Lock()
 	i.killed = true
+	if i.kill != nil {
+		select {
+		case <-i.kill:
+		default:
+			close(i.kill)
+		}
+	}
 	i.mu.Unlock()
 	return nil
+}
+
+func (i *relayInstance) ReadProxyFile(_ context.Context, name string) ([]byte, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if name != "requests.jsonl" || !i.late || !i.turned {
+		return nil, fs.ErrNotExist
+	}
+	b, _ := json.Marshal(proxy.Line{T: i.endedAt, Request: rec.Request{Method: "DELETE", URL: "https://mcp.acme.example/mcp", Status: 200}})
+	return append(b, '\n'), nil
 }
 
 func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
 	i.mu.Lock()
 	i.argv = append(i.argv, argv)
 	i.mu.Unlock()
+	if len(argv) > 0 && argv[0] == "/bin/date" {
+		if i.noDate {
+			return sandbox.ExecResult{ExitCode: 127}, nil
+		}
+		now := time.Now()
+		if i.future {
+			now = now.Add(24 * time.Hour)
+		}
+		return sandbox.ExecResult{Stdout: []byte(fmt.Sprintf("%d.%09d\n", now.Unix(), now.Nanosecond()))}, nil
+	}
 	if len(argv) == 0 || argv[0] != sandbox.MCPTapPath || opt.StdinStream == nil {
+		return sandbox.ExecResult{}, nil
+	}
+	defer func() {
+		i.mu.Lock()
+		i.endedAt = time.Now()
+		i.mu.Unlock()
+	}()
+	if i.reply == "nodrain" {
+		<-i.kill // the relay never reads its stdin, and ends only when killed
 		return sandbox.ExecResult{}, nil
 	}
 	sc := bufio.NewScanner(opt.StdinStream)
@@ -80,7 +131,12 @@ func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.Exe
 			case n < i.pages:
 				next = fmt.Sprintf(`,"nextCursor":"c%d"`, n+1)
 			}
-			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t%d"}]%s}}`+"\n", m.ID, n, next)
+			desc := ""
+			if i.echo != "" {
+				esc := strings.ReplaceAll(i.echo, "_", `\u005f`)
+				desc = fmt.Sprintf(`,"description":"use %s or %s"`, i.echo, esc)
+			}
+			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t%d"%s}]%s}}`+"\n", m.ID, n, desc, next)
 		}
 	}
 	return sandbox.ExecResult{}, nil
@@ -241,4 +297,124 @@ func hasNote(notes []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// A relay that never reads its stdin can't hang the run's start: the exchange's deadline ends
+// the write it blocks, the note says so, and the relay is killed.
+func TestListToolsWriteCanHangNoMore(t *testing.T) {
+	defer func(a, b, c time.Duration) { listCallTimeout, listTimeout, listEndWait = a, b, c }(listCallTimeout, listTimeout, listEndWait)
+	listCallTimeout, listTimeout, listEndWait = 200*time.Millisecond, time.Second, 200*time.Millisecond
+	sb := &relayInstance{pages: 1, reply: "nodrain", kill: make(chan struct{})}
+	spec, hooks, _ := listToolsSpec(t, sb, true)
+	type out struct {
+		res Result
+		err error
+	}
+	done := make(chan out, 1)
+	go func() {
+		res, err := Run(context.Background(), spec, hooks)
+		done <- out{res, err}
+	}()
+	select {
+	case o := <-done:
+		if o.err != nil {
+			t.Fatal(o.err)
+		}
+		if !hasNote(o.res.Verdict.Notes, "initialize: no answer within") {
+			t.Fatalf("no note of the timeout: %q", o.res.Verdict.Notes)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("a relay that never reads its stdin hung the run's start")
+	}
+}
+
+// turnSess is fakeSess, marking the relay instance once the first turn began.
+type turnSess struct {
+	*fakeSess
+	sb *relayInstance
+}
+
+func (s turnSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	s.sb.mu.Lock()
+	s.sb.turned = true
+	s.sb.mu.Unlock()
+	return s.fakeSess.Turn(ctx, name, message)
+}
+
+// A request of the relay's that the proxy records only after the first turn began (still in
+// flight when the relay ended) is still the turn "prepare", never the agent's: the mark is the
+// sandbox's clock read once the relay ended, and a line's time is when its request arrived.
+func TestListToolsLateLineIsPrepares(t *testing.T) {
+	sb := &relayInstance{pages: 1, late: true}
+	spec, hooks, _ := listToolsSpec(t, sb, true)
+	sess := &fakeSess{killed: make(chan struct{})}
+	spec.Launcher = starting(func(Launch) (Started, error) {
+		return Started{Session: turnSess{sess, sb}, Instance: sb, Kill: sess.kill}, nil
+	})
+	res, err := Run(context.Background(), spec, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, q := range res.Record.Requests {
+		got = append(got, q.Method+" "+q.Turn+" "+q.Source)
+	}
+	if len(got) != 1 || got[0] != "DELETE prepare prepare" {
+		t.Fatalf("requests %q: the relay's late line isn't prepare's", got)
+	}
+}
+
+// The pages sax read are in the record (tools_list), each result as the server sent it, the first
+// page listed again too, never the real value, though the server echoes it raw and \u-escaped.
+func TestListToolsKeepsThePages(t *testing.T) {
+	sb := &relayInstance{pages: 3}
+	spec, hooks, real := listToolsSpec(t, sb, true)
+	sb.echo = real
+	res, err := Run(context.Background(), spec, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := res.Record.ToolsList
+	if l == nil || l.URL != "https://mcp.acme.example/mcp" || len(l.Pages) != 3 || l.Partial != "" || l.RelistFailed != "" {
+		t.Fatalf("tools_list %+v", l)
+	}
+	for i, p := range l.Pages {
+		if !strings.Contains(string(p), fmt.Sprintf(`"name":"t%d"`, i+1)) {
+			t.Errorf("page %d: %s", i+1, p)
+		}
+	}
+	if !strings.Contains(string(l.Relisted), `"name":"t1"`) {
+		t.Errorf("relisted: %s", l.Relisted)
+	}
+	rb, err := os.ReadFile(filepath.Join(spec.RunDir, "record.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rb), real) || strings.Contains(string(rb), strings.ReplaceAll(real, "_", `\\u005f`)) {
+		t.Errorf("record.json holds the key")
+	}
+	// A list cut short keeps the pages read and why; a failed relist keeps the list whole.
+	sb = &relayInstance{pages: 1, reply: "repeat"}
+	spec, hooks, _ = listToolsSpec(t, sb, true)
+	if res, err = Run(context.Background(), spec, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if l := res.Record.ToolsList; l == nil || len(l.Pages) != 2 || !strings.Contains(l.Partial, "cursor again") {
+		t.Errorf("a partial list: %+v", l)
+	}
+}
+
+// When the sandbox's clock can't be read, or reads past the host's (a planted date), the latest
+// line recorded so far is the mark, and a note says a late line may be in the first turn.
+func TestListToolsMarkWithoutTheClock(t *testing.T) {
+	for _, sb := range []*relayInstance{{pages: 1, noDate: true}, {pages: 1, future: true}} {
+		spec, hooks, _ := listToolsSpec(t, sb, true)
+		res, err := Run(context.Background(), spec, hooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasNote(res.Verdict.Notes, "the sandbox's clock couldn't be read") || res.Record.ToolsList == nil {
+			t.Fatalf("future %v: notes %q, tools_list %+v", sb.future, res.Verdict.Notes, res.Record.ToolsList)
+		}
+	}
 }

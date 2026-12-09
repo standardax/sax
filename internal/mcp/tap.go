@@ -101,14 +101,10 @@ func ChildEnv(base []string, s ServerEnv) []string {
 // A tools/call a guard refuses never reaches the server: the client gets a JSON-RPC error and the
 // call is recorded as blocked.
 type Tap struct {
-	Server string
-	Guards []Guard   // the server's tool guards
-	Env    []string  // the server's environment (ChildEnv)
-	Record io.Writer // where Lines go (nil: nowhere)
-	// Redact, if set, is applied to each call's arguments and result before it's recorded
-	// (Tracker.Redact). The runner applies its redactor again when it reads the record.
-	Redact func([]byte) []byte
-
+	Server         string
+	Guards         []Guard   // the server's tool guards
+	Env            []string  // the server's environment (ChildEnv)
+	Record         io.Writer // where Lines go (nil: nowhere)
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 
@@ -303,7 +299,7 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 	defer stop()
 
 	var outMu sync.Mutex
-	tr := &Tracker{Server: t.Server, Redact: t.Redact, Emit: write}
+	tr := &Tracker{Server: t.Server, Emit: write}
 	toClient := func(b []byte) {
 		outMu.Lock()
 		_, _ = t.Stdout.Write(b)

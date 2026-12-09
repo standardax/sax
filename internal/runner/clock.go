@@ -92,23 +92,27 @@ const skewTries = 3
 // readSkewOnce is one reading of the sandbox's clock, and how long its exec took (a failed one's
 // too).
 func (r *run) readSkewOnce(sb sandbox.Instance) (time.Duration, time.Time, time.Duration, bool) {
-	ctx, cancel := context.WithTimeout(r.detached(), 10*time.Second)
-	defer cancel()
 	t0 := time.Now()
-	// By absolute path with system folders on PATH: World.Env may put a folder the agent writes
-	// first on PATH, where a planted date would forge the skew and move the session's requests
-	// between turns.
-	res, err := sb.Exec(ctx, []string{"/bin/date", "+%s.%N"}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
+	at, ok := r.sandboxNow(sb)
 	t1 := time.Now()
-	if err != nil || res.ExitCode != 0 || t1.Sub(t0) > time.Second {
-		return 0, time.Time{}, t1.Sub(t0), false
-	}
-	at, ok := parseEpoch(strings.TrimSpace(string(res.Stdout)))
-	if !ok {
+	if !ok || t1.Sub(t0) > time.Second {
 		return 0, time.Time{}, t1.Sub(t0), false
 	}
 	mid := t0.Add(t1.Sub(t0) / 2)
 	return at.Sub(mid), mid, t1.Sub(t0), true
+}
+
+// sandboxNow reads the sandbox's clock once (date, through Exec). By absolute path with system
+// folders on PATH: World.Env may put a folder the agent writes first on PATH, where a planted date
+// would forge the reading and move the session's requests between turns.
+func (r *run) sandboxNow(sb sandbox.Instance) (time.Time, bool) {
+	ctx, cancel := context.WithTimeout(r.detached(), 10*time.Second)
+	defer cancel()
+	res, err := sb.Exec(ctx, []string{"/bin/date", "+%s.%N"}, sandbox.ExecOptions{Dir: "/", Env: sandbox.SystemEnv()})
+	if err != nil || res.ExitCode != 0 {
+		return time.Time{}, false
+	}
+	return parseEpoch(strings.TrimSpace(string(res.Stdout)))
 }
 
 // parseEpoch reads date's "+%s.%N" (seconds and nanoseconds since the epoch), each part as an

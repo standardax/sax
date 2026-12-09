@@ -228,7 +228,7 @@ func (c *Config) keyedAssertIDs() []string {
 
 // keyedAssertSpecs builds the task assertions for a keyed vendor.json case. At most one assertion
 // (decideID) decides pass/fail; the rest advise so fix measures one target cleanly while still
-// reporting the others in fix.json's changes. api-calls-succeed isn't among them: taskCase adds it.
+// reporting the others in fix.json's changes. api-calls-succeed isn't among them: taskCaseWithAssert adds it.
 func (c *Config) keyedAssertSpecs(pk packer, decideID string) []assertSpec {
 	wrap := func(id string, fn func(*sax.Record) sax.Assertion) assertSpec {
 		decides := id == decideID
@@ -369,11 +369,7 @@ func ruleApplies(ru checks.Rule, q sax.Request, hosts []string) bool {
 	return checks.EndpointMatches(strings.TrimSpace(path), q.URL.EscapedPath())
 }
 
-// taskCase is one task as a case.
-func (c *Config) taskCase(t Task, dir, suiteDir, mode string) sax.Case {
-	return c.taskCaseWithAssert(t, dir, suiteDir, mode, "")
-}
-
+// taskCaseWithAssert is one task as a case.
 func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert string) sax.Case {
 	w := sax.World{Guards: c.guards()}
 	if t.Repo != "" {

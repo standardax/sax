@@ -263,7 +263,7 @@ func (s *secretStore) addRotated(rt proxy.Rotated) {
 }
 
 // runError is the run's MCP OAuth error, as Run returns it, redacted again (with every token the
-// run learned since).
+// run has seen since).
 func (r *run) runError() error {
 	if r.oauthErr == nil {
 		return nil

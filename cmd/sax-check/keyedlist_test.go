@@ -7,9 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/measure"
-	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/suite"
@@ -120,25 +118,6 @@ func TestKeyedMCPWarnings(t *testing.T) {
 	}
 	if !strings.Contains(out.String()+errb.String(), keyedMCPScopeWarning) {
 		t.Fatalf("-estimate-only didn't warn:\n%s\n%s", out.String(), errb.String())
-	}
-}
-
-// sax's own tools/list, recorded in the turn "prepare", feeds the tool checks, and each row names
-// the keyed run's tools/list as its source.
-func TestKeyedToolListReadsSaxsOwnExchange(t *testing.T) {
-	dir := t.TempDir()
-	if err := writeJSON(filepath.Join(dir, "probe.json"), signInProbe()); err != nil {
-		t.Fatal(err)
-	}
-	q := listReq("2", "", 200, `{"jsonrpc":"2.0","id":2,"result":{"tools":[`+goodTool+`]}}`)
-	q.Source, q.Turn = "prepare", "prepare"
-	q.Header = map[string][]string{"Mcp-Session-Id": {"s1"}, "MCP-Protocol-Version": {"2025-11-25"}}
-	q.Body = []byte(`{"id":2,"jsonrpc":"2.0","method":"tools/list","params":{}}`)
-	writeKeyedRun(t, dir, "0", []rec.Request{q})
-	rep := keyedToolsReport(t, dir, "-keyed")
-	r := checkOf(t, rep, checkcatalog.MCPToolSchema)
-	if r.Result != resPass || !strings.HasPrefix(r.Detail, "from the keyed run's tools/list") {
-		t.Fatalf("mcp-tool-schema: %+v", r)
 	}
 }
 

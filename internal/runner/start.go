@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -564,18 +563,6 @@ func (r *run) readIssued(ctx context.Context) []string {
 	}
 	r.store.setIssued(issued)
 	return issued
-}
-
-// validPatterns are the patterns that compile (validate reports the others), so the proxy's
-// config never fails on one.
-func validPatterns(ps []string) []string {
-	var out []string
-	for _, p := range ps {
-		if _, err := regexp.Compile(p); err == nil {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 // proxyLines is the proxy's requests.jsonl, in the order the lines were written (a request's
