@@ -40,8 +40,6 @@ jobs:
   ci:
     if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ci.yml
-    secrets:
-      SAX_PRIVATE_NAMES_LIST: ${{ secrets.SAX_PRIVATE_NAMES_LIST }}
 
   build:
     needs: ci
