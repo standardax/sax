@@ -149,7 +149,7 @@ func readRecordFile(dir string) (rec.Record, error) {
 	if err != nil {
 		return rec.Record{}, err
 	}
-	if err := verdict.CheckFile(path, b, true); err != nil {
+	if err := verdict.CheckFile(path, b); err != nil {
 		return rec.Record{}, err
 	}
 	var r rec.Record

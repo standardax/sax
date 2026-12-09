@@ -7,20 +7,17 @@ import (
 	"html"
 	"io"
 	"mime"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/standardax/sax/internal/detect"
-	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/mcpauth"
 )
 
 // Skill is an agent skill installed before the first turn (sax's World.Skills): a directory in
@@ -307,30 +304,10 @@ func stripFrontmatter(text string) string {
 }
 
 // publicClient fetches Page skills on the host, one for the process (its idle connections shared,
-// not left behind by each skill): it connects only to public addresses (netguard.Public, checked
-// on the address dialed, redirects included), so a docs page's link or redirect can't aim the
-// operator's machine at its own network or a metadata service. (fakeoauth's publicFetch is the
-// same client; sharing it would move the fake-oauth image's inputs.)
-var publicClient = sync.OnceValue(func() *http.Client {
-	d := &net.Dialer{Timeout: 15 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
-		host, _, err := net.SplitHostPort(address)
-		if err != nil {
-			return err
-		}
-		ip, err := netip.ParseAddr(host)
-		if err != nil {
-			return fmt.Errorf("%s isn't an address", host)
-		}
-		if !netguard.Public(ip) {
-			return fmt.Errorf("%s is not a public address: refused", ip)
-		}
-		return nil
-	}}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy = nil
-	tr.DialContext = d.DialContext
-	return &http.Client{Timeout: time.Minute, Transport: tr}
-})
+// not left behind by each skill): mcpauth.PublicClient, which connects only to public addresses.
+// (fakeoauth's publicFetch is the same client; sharing it would move the fake-oauth image's
+// inputs.)
+var publicClient = sync.OnceValue(func() *http.Client { return mcpauth.PublicClient(time.Minute) })
 
 // dropTags are the elements htmlText drops (scripts, styles, navigation), each with its opening
 // tag and its own closing tag: RE2 has no backreferences, so one pattern per tag, and an element

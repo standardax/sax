@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // CostCheck is run's, fix's and pick's refusal to start past a spending cap: MaxUSD against the
@@ -196,7 +198,7 @@ func pricedCells(known, cells int) string {
 	if known == cells {
 		return ""
 	}
-	return fmt.Sprintf(" for %d of %s", known, plural(cells, "cell"))
+	return fmt.Sprintf(" for %d of %s", known, textfmt.Plural(cells, "cell"))
 }
 
 // historyRuns reads the history's case and pick runs, saying why when they can't be read.

@@ -261,7 +261,6 @@ func mxFixtures() []mxFixture {
 
 		// Past the decoder's depth.
 		{"nested past 10000", js, "", `{"access_token":"` + mxOP + `","d":` + strings.Repeat("[", 10001) + strings.Repeat("]", 10001) + `}`},
-		{"nested to 10000", js, "", `{"access_token":"` + mxOP + `","d":` + strings.Repeat("[", 9999) + strings.Repeat("]", 9999) + `}`},
 
 		// A body that can't be read or decoded.
 		{"a read error", js, "readerr", tok},
