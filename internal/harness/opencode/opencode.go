@@ -57,7 +57,7 @@ type turn struct {
 	// usage is this turn's tokens: the sum of its steps' (each step is one model response;
 	// OpenCode reports each step's own tokens, never a running total), its subagents' included.
 	usage rec.Usage
-	// searchMillis is its searches' cost at Exa's prices, in thousandths of a dollar (searchMillis).
+	// searchMillis is its searches' cost at the search provider's prices, in thousandths of a dollar (searchMillis).
 	searchMillis int64
 	// priced reports whether the price table had Model, so CostUSD is a cost and not just 0.
 	priced bool
@@ -91,7 +91,7 @@ func (t *turn) result(name string) harness.TurnResult {
 //   - Commands: bash calls, with output and exit codes
 //   - Edits: writes, edits and patches that applied, relative to /work
 //   - Fetches: webfetch calls
-//   - Searches: websearch and codesearch calls (off unless OpenCode's own provider or Exa is on)
+//   - Searches: websearch and codesearch calls (off unless OpenCode's own provider or its hosted search is on)
 //   - Skills: skill tool calls
 //   - Reads: read tool calls, paths as the agent gave them
 //   - ToolCalls: MCP tool calls
@@ -191,7 +191,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.Model = s.name
 	}
 	if pr, ok := common.LookupPrice(s.prices, tr.Model); ok {
-		// Its searches run at Exa or Parallel, not the model's provider: charged at Exa's price.
+		// Its searches run at a hosted search provider, not the model's provider: charged at its price.
 		tokens := pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output})
 		tr.CostUSD, tr.priced = tokens+float64(tr.searchMillis)/1e3, true
 	}

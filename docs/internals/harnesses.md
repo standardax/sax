@@ -302,7 +302,7 @@ OpenAI models edit with) → one edit per `metadata.files[]` (`add` create, `upd
 delete and a create), else per the patch's `*** Add/Update/Delete File:` and `*** Move to:` lines; a failed edit
 records nothing. Paths relative to `/work`. `read` → `rec.Read` (`filePath` as given). `webfetch` → `rec.Fetch`
 (Status 200 when completed). `websearch` and `codesearch` (on only for OpenCode's own provider or with
-`OPENCODE_ENABLE_EXA` or `OPENCODE_ENABLE_PARALLEL`) → `rec.Search` (Query, Text = the output capped at 8 KiB, Results = its URLs, Domains their
+its hosted search switched on) → `rec.Search` (Query, Text = the output capped at 8 KiB, Results = its URLs, Domains their
 hosts). `skill` → `rec.Skill` (`input.name`). `invalid` (OpenCode's stand-in for a call to an unknown tool or with bad
 arguments) → `rec.RejectedCall` (Tool = `input.tool`, Error = `input.error`). A tool named `<server>_<tool>` for a
 configured MCP server (`MCPServers`; the server's name with characters other than letters, digits, `_` and `-` made
@@ -326,7 +326,7 @@ turn and against `opencode export`): `input` excludes `cache.read` and `cache.wr
 (OpenCode prices reasoning on top of output: a step's own `cost` matches only that way). A turn's Usage is its steps'
 sum in `rec.Usage`'s accounting (Input = input + cache reads + cache writes, Cached the reads, CacheWrite the writes,
 Output = output + reasoning, Reasoning), priced from the table by `provider/model`, else the model ID alone, plus
-each `websearch` or `codesearch` (failed ones too, subagents' included) at Exa's published price for its arguments
+each `websearch` or `codesearch` (failed ones too, subagents' included) at the search provider's published price for its arguments
 (`searchMillis`: $7 per 1,000 for `type` `auto`, `fast` or none, $12 for `deep`, $15 otherwise and for codesearch, plus
 $1 per 1,000 for each `numResults` above 10, rounded up, at most 100, one that isn't a number as 100; OpenCode's default is 8), summed in thousandths of a dollar; only when the
 turn is priced. The table's `web_search` isn't used. OpenCode's
