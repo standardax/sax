@@ -522,7 +522,7 @@ type Request (not comparable) struct
 	Harness bool `json:"harness_traffic,omitempty"`
 	Using []string `json:"using,omitempty"`
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
-	Lookup string `json:"lookup,omitempty" sax:"name"`
+	Lookup string `json:"lookup,omitempty"`
 	Replay string `json:"replay,omitempty"`
 	LiveStatus int `json:"live_status,omitempty"`
 	LiveRespHeader map[string][]string `json:"live_resp_header,omitempty"`

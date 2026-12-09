@@ -1115,10 +1115,11 @@ trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWith
   egress filter refuses is answered as a name that doesn't resolve is (a 502 "could not connect to …" at the dial,
   a bare `502 Bad Gateway` at the CONNECT), on purpose: the agent can't tell which names resolve to an address it
   may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
-  `blocked`), and, for a host whose lookup failed, why (`lookup`: `no such host` or `lookup failed`, never the
-  error's text; the judge's bundle doesn't show it: `TestConnectRefusalLookupKind`, `TestUpstreamErrorRecordsLookup`,
-  `TestRequestLookup`), and the judge's bundle labels requests and tool calls from those fields
+  `blocked`), and the judge's bundle labels requests and tool calls from those fields
   (`TestRefusalsTellTheAgentNothing`, `TestRefusalHeadsIdentical`, `TestTap`, `TestRefusedApartFromBlocked`).
+  For a host whose lookup failed the record also says why (`lookup`: `no such host` or `lookup failed`, never the
+  error's text), which neither the agent's answer nor the judge's bundle shows (`TestConnectRefusalLookupKind`,
+  `TestUpstreamErrorRecordsLookup`, `TestBundleIsBlindToLookup`).
 - The judge can't tell a `fix` run's arms apart: the bundle never shows how a request was served
   (`TestBundleIsBlindToReplay`, `TestRubricFilesAreBlindToReplay`).
 
@@ -1241,6 +1242,8 @@ envelope ([sax-check](check/README.md)):
   carries an MCP POST to another origin, and never sends its MCP session ID off the server's origin
   (`TestProbeRedirects`). A redirect it doesn't follow on the MCP handshake is reported with its `Location`, Not
   settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
+- `auth-error-status` quotes, from keyless runs only, at most 160 bytes of a recorded 2xx body, as the record
+  redacted it and with key-shaped strings scrubbed again before it's cut (`TestAuthErrorQuoteScrubbed`).
 - It obeys robots.txt for every page it reads (its token `sax-check`, else `*`; longest match, unreserved `%XX`
   escapes decoded in rules and paths; one file per host whatever its case, trailing dot or default port; a 5xx, no
   answer or a file cut short disallows everything), and a check that tests another agent's treatment also needs that agent's token allowed. MCP

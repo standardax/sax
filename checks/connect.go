@@ -58,7 +58,8 @@ type AuthErrorBody struct {
 	Host     string
 	Status   int
 	// Excerpt is the start of the body as the record holds it (redacted there): one line, control
-	// and format characters dropped, at most 160 bytes, cut at a character's boundary.
+	// and format characters dropped, at most 512 bytes, cut at a character's boundary. sax-check
+	// scrubs key-shaped strings from it before quoting its start.
 	Excerpt string
 }
 
@@ -86,16 +87,15 @@ func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 			continue
 		}
 		seen[ep] = true
-		out = append(out, AuthErrorBody{Endpoint: ep, Host: hostPort(q.URL), Status: q.Status, Excerpt: excerpt(string(q.RespBody), 160)})
+		out = append(out, AuthErrorBody{Endpoint: ep, Host: hostPort(q.URL), Status: q.Status, Excerpt: excerpt(string(q.RespBody), 512)})
 	}
 	return out
 }
 
 // envelopes are the keys whose object authErrorShaped also reads, one level down: where APIs nest
 // their status ({"status":{"error":"yes"}}, {"response":{"status":"fail"}}). Any other key's
-// object is the API's data ({"job":{"status":"failed"}}), not its answer.
-var envelopes = map[string]bool{"status": true, "response": true, "result": true, "data": true, "meta": true,
-	"error": true, "body": true, "payload": true}
+// object, data and result among them, is the API's data ({"data":{"status":"failed"}}), not its answer.
+var envelopes = map[string]bool{"status": true, "response": true, "meta": true, "error": true, "body": true, "payload": true}
 
 // authMessageRE is an auth failure's wording in a message.
 var authMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|(authentication|authorization) failed|` +

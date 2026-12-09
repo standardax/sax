@@ -115,8 +115,12 @@ func (p *Proxy) connectRefusal(ctx context.Context, target string) (status, look
 		filtered = true
 	}
 	if !filtered {
-		// No address at all: the lookup's failure, not the filter's.
-		return connectUnreachable, rec.LookupNoSuchHost
+		// No address at all: the lookup's failure, not the filter's. An answer with no address is
+		// a name without one; one with only strings that aren't addresses, a failed lookup.
+		if len(addrs) == 0 {
+			return connectUnreachable, rec.LookupNoSuchHost
+		}
+		return connectUnreachable, rec.LookupFailed
 	}
 	return connectFiltered, ""
 }

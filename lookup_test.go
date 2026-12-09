@@ -1,8 +1,7 @@
 package sax
 
 import (
-	"bytes"
-	"os"
+	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
@@ -17,12 +16,22 @@ func TestRequestLookup(t *testing.T) {
 	if len(qs) != 1 || qs[0].Lookup != LookupNoSuchHost {
 		t.Errorf("got %+v", qs)
 	}
-	// The judge's bundle doesn't show it.
-	src, err := os.ReadFile("bundle.go")
-	if err != nil {
-		t.Fatal(err)
+}
+
+// The judge's bundle doesn't show why a lookup failed: records that differ only in Lookup give
+// the same bundle, byte for byte.
+func TestBundleIsBlindToLookup(t *testing.T) {
+	base := &rec.Record{Case: "c", Wording: "w", Turns: []rec.Turn{{Name: "start", Kind: "start", Message: "go", Reply: "done"}}}
+	plain, marked := *base, *base
+	q := rec.Request{Event: rec.Event{Source: "shell", Turn: "start"}, Method: "CONNECT", URL: "https://gone.vendor.test:443", Status: 502}
+	plain.Requests = []rec.Request{q}
+	q.Lookup = rec.LookupNoSuchHost
+	marked.Requests = []rec.Request{q}
+	a, b := buildBundle(newRecord(&plain, t.TempDir(), nil)), buildBundle(newRecord(&marked, t.TempDir(), nil))
+	if a != b {
+		t.Fatalf("the bundles differ:\n%s\n---\n%s", a, b)
 	}
-	if bytes.Contains(src, []byte(".Lookup")) {
-		t.Error("bundle.go reads Lookup")
+	if !strings.Contains(b, "gone.vendor.test") || strings.Contains(b, "no such host") {
+		t.Errorf("bundle: %s", b)
 	}
 }

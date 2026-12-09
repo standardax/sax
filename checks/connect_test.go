@@ -92,7 +92,8 @@ func TestAuthErrorBodies(t *testing.T) {
 		{"status string 403", `{"statusCode":"403"}`, true},
 		{"camel case", `{"Success":false,"Message":"x"}`, true},
 		{"unauthenticated", `{"Message":"Unauthenticated."}`, true},
-		{"data envelope", `{"data":{"success":false}}`, true},
+		{"data object", `{"data":{"status":"failed","error":"timeout"}}`, false},
+		{"meta envelope", `{"meta":{"success":false}}`, true},
 	}
 	for _, c := range cases {
 		r := rec.Record{Placeholders: map[string]string{"vendor/key": phKey}, Keyless: keyless,
@@ -128,7 +129,7 @@ func TestAuthErrorBodies(t *testing.T) {
 	if got[0].Endpoint != "GET /v1/items/{id}" || got[0].Host != "api.vendor.test" || got[0].Status != 200 {
 		t.Errorf("first: %+v", got[0])
 	}
-	if ex := got[0].Excerpt; len(ex) > 160 || !strings.HasPrefix(ex, `{"error":"Invalid API Key", "success":false,`) || strings.ContainsAny(ex, "\n\t") {
+	if ex := got[0].Excerpt; len(ex) > 512 || !strings.HasPrefix(ex, `{"error":"Invalid API Key", "success":false,`) || strings.ContainsAny(ex, "\n\t") {
 		t.Errorf("excerpt %q", ex)
 	}
 	if got[1].Endpoint != "GET /v1/q" {

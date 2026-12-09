@@ -332,7 +332,7 @@ type Request struct {
 	Unswapped []Unswapped `json:"unswapped,omitempty"`
 	// Lookup is why the proxy couldn't look the request's host up: LookupNoSuchHost or LookupFailed,
 	// "" when it didn't try or the lookup worked. The agent is answered the same either way.
-	Lookup string `json:"lookup,omitempty" sax:"name"`
+	Lookup string `json:"lookup,omitempty"`
 
 	// Replay is how sax fix served it: "hit" (from the cassette), "miss" (fetched live and added
 	// to the cassette, or a 504 with -strict-replay), "overlay" (a candidate page) or "shimmed"

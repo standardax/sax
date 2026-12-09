@@ -7,8 +7,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/redact"
 )
 
 // secondLevels are labels that, below a two-letter country code, belong to the public suffix
@@ -21,7 +23,8 @@ var secondLevels = map[string]bool{"co": true, "com": true, "net": true, "org": 
 // company's name there is never the vendor's.
 var sharedHosting = []string{"github.io", "gitbook.io", "readme.io", "readthedocs.io", "mintlify.app", "vercel.app",
 	"netlify.app", "pages.dev", "workers.dev", "fly.dev", "herokuapp.com", "onrender.com", "run.app", "amazonaws.com",
-	"cloudfront.net", "azurewebsites.net", "web.app", "firebaseapp.com", "notion.site", "webflow.io", "framer.app"}
+	"cloudfront.net", "azurewebsites.net", "web.app", "firebaseapp.com", "notion.site", "webflow.io", "framer.app",
+	"supabase.co", "appspot.com", "azure-api.net", "cloudfunctions.net", "netlify.com", "glitch.me", "replit.app"}
 
 // registered is a host's registered domain, as sax approximates the public suffix list (the module
 // takes no dependency): its last two labels, or three when the second-to-last is a common second
@@ -179,7 +182,7 @@ func (b *builder) addConnectRuns() {
 				parts = append(parts, fmt.Sprintf("and %d more", len(answers)-3))
 				break
 			}
-			parts = append(parts, fmt.Sprintf("%s on %s answered %d: %s (%s)", a.endpoint, a.host, a.status, a.excerpt, runsText(answerRuns[a.host+" "+a.endpoint])))
+			parts = append(parts, fmt.Sprintf("%s on %s answered %d: %s (%s)", a.endpoint, a.host, a.status, quoteBody(a.excerpt), runsText(answerRuns[a.host+" "+a.endpoint])))
 		}
 		text := "the API answered agents' requests carrying an unknown key with a success status and an auth error in the body, which code that checks the status reads as success: " + strings.Join(parts, "; ")
 		for _, r := range b.runs {
@@ -198,4 +201,19 @@ func runsText(n int) string {
 		return "1 run"
 	}
 	return fmt.Sprintf("%d runs", n)
+}
+
+// quoteBody is the start of a recorded body as a report quotes it: key-shaped strings scrubbed
+// (redact.KeyShapedRE, which the record's redaction of configured values doesn't cover: a token the
+// API issued or echoed) before it's cut to 160 bytes at a character's boundary.
+func quoteBody(s string) string {
+	s = redact.KeyShapedRE.ReplaceAllString(s, "[redacted]")
+	if len(s) <= 160 {
+		return s
+	}
+	n := 160
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }

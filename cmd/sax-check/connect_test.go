@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
@@ -183,5 +184,14 @@ func TestAuthErrorStatusKeyedNotTested(t *testing.T) {
 	}
 	if r := checkOf(t, rep, checkcatalog.NonexistentHost); r.Result != resFail {
 		t.Errorf("nonexistent-host: %+v", r)
+	}
+}
+
+// auth-error-status's quote scrubs key-shaped strings the record's redaction of configured values
+// doesn't cover (a token the API echoed) before it cuts the body to 160 bytes.
+func TestAuthErrorQuoteScrubbed(t *testing.T) {
+	got := quoteBody(`{"error":"invalid key","echo":"sk_live_abcdefgh12345678","pad":"` + strings.Repeat("é", 200) + `"}`)
+	if strings.Contains(got, "sk_live_") || !strings.Contains(got, "[redacted]") || len(got) > 160+len("…") || !utf8.ValidString(got) {
+		t.Errorf("quote %q", got)
 	}
 }
