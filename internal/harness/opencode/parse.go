@@ -470,7 +470,8 @@ func parse(transcript []byte, servers ...string) (turn, error) {
 // (keyless, it's free), so this never undercounts. Per 1,000 requests: $7 for an auto (the default)
 // or fast search, $12 for a deep one, and $15, Exa's highest, for any other type and for codesearch
 // (Exa's code search, whose price for OpenCode's call isn't published); each result above 10 adds
-// $1 per 1,000, numResults rounded up and counted up to Exa's most, 100.
+// $1 per 1,000, numResults rounded up and counted up to Exa's most, 100 (one that isn't a number
+// counts as 100).
 func searchMillis(tool, typ string, numResults json.RawMessage) int64 {
 	fee := int64(15)
 	if tool == "websearch" {
@@ -481,8 +482,13 @@ func searchMillis(tool, typ string, numResults json.RawMessage) int64 {
 			fee = 12
 		}
 	}
-	var n float64
-	if json.Unmarshal(numResults, &n) == nil && n > 10 {
+	n := 100.0
+	if len(numResults) == 0 || string(numResults) == "null" {
+		n = 0
+	} else if json.Unmarshal(numResults, &n) != nil {
+		n = 100
+	}
+	if n > 10 {
 		fee += int64(min(math.Ceil(n), 100)) - 10
 	}
 	return fee

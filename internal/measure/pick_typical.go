@@ -45,8 +45,9 @@ func (t pickProfile) cost(p price.Price) float64 {
 }
 
 // PickPrice is the price a typical pick run on harness h is estimated at: p, with a search fee
-// where it has none (price.SearchFeeOrHighest) when h searches the web, so an estimate never counts
-// a search as free. A harness with no web search of its own keeps p.
+// where it has none (price.SearchFeeOrHighest) when h searches the web, so an estimate never prices
+// a search it counts as free. A harness with no web search of its own keeps p (OpenCode's search,
+// off unless its environment turns it on, is charged as it runs).
 func PickPrice(h string, p price.Price) price.Price {
 	if harnessapi.WebSearch(h, false) == "off" {
 		return p

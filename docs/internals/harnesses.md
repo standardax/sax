@@ -328,7 +328,7 @@ sum in `rec.Usage`'s accounting (Input = input + cache reads + cache writes, Cac
 Output = output + reasoning, Reasoning), priced from the table by `provider/model`, else the model ID alone, plus
 each `websearch` or `codesearch` (failed ones too, subagents' included) at Exa's published price for its arguments
 (`searchMillis`: $7 per 1,000 for `type` `auto`, `fast` or none, $12 for `deep`, $15 otherwise and for codesearch, plus
-$1 per 1,000 for each `numResults` above 10, rounded up, at most 100), summed in thousandths of a dollar; only when the
+$1 per 1,000 for each `numResults` above 10, rounded up, at most 100, one that isn't a number as 100; OpenCode's default is 8), summed in thousandths of a dollar; only when the
 turn is priced. The table's `web_search` isn't used. OpenCode's
 own `cost` isn't used. Not counted: the title OpenCode generates for a new session (one short request on the
 provider's small model, `claude-haiku-5-5` for Anthropic), which isn't in its output; the proxy records the request.

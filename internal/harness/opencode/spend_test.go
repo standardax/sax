@@ -73,7 +73,7 @@ func TestTurnPricesWebSearches(t *testing.T) {
 }
 
 // A search's fee, in thousandths of a dollar: by type (an unknown one, and codesearch, at Exa's
-// highest), plus each result above 10, rounded up and counted up to 100.
+// highest), plus each result above 10, rounded up and counted up to 100 (one that isn't a number as 100).
 func TestSearchMillis(t *testing.T) {
 	for _, c := range []struct {
 		tool, typ, n string
@@ -83,7 +83,7 @@ func TestSearchMillis(t *testing.T) {
 		{"websearch", "deep", "", 12}, {"websearch", "deep-reasoning", "", 15}, {"websearch", "DEEP", "", 15},
 		{"codesearch", "", "", 15},
 		{"websearch", "", "15", 12}, {"websearch", "", "10.5", 8}, {"websearch", "", "-5", 7},
-		{"websearch", "", "1e308", 97}, {"websearch", "deep", "100", 102}, {"websearch", "", `"20"`, 7},
+		{"websearch", "", "1e308", 97}, {"websearch", "deep", "100", 102}, {"websearch", "", `"20"`, 97}, {"websearch", "", "1e999", 97}, {"websearch", "", "null", 7},
 	} {
 		if got := searchMillis(c.tool, c.typ, json.RawMessage(c.n)); got != c.want {
 			t.Errorf("%s %q numResults %s: %d, want %d", c.tool, c.typ, c.n, got, c.want)
