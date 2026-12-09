@@ -129,7 +129,7 @@ export GEMINI_API_KEY=...
 
 ## Write your own suite
 
-Graduate from `vendor.json` to a Go suite when you need outcome grading (`Grade` scripts), MCP tool calls, OAuth, stateful fixtures (repos, inboxes, databases, browsers), Modal, or PR-scoped CI ([when to graduate](docs/README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go), [skills/sax-author](skills/sax-author/SKILL.md)). Try an offline suite now:
+Graduate from `vendor.json` to a Go suite when you need outcome grading (`Grade` scripts), MCP tool calls (also [as a chat app](docs/run/harnesses.md#the-chat-harness)), OAuth, stateful fixtures (repos, inboxes, databases, browsers), Modal, or PR-scoped CI ([when to graduate](docs/README.md#when-to-graduate-from-vendorjson-to-a-go-suite), [docs/author](docs/author/README.md), [`examples/notes`](examples/notes/suite.go), [skills/sax-author](skills/sax-author/SKILL.md)). Try an offline suite now:
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free
