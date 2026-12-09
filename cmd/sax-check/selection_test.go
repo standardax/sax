@@ -256,3 +256,26 @@ func TestReportRecordsSelection(t *testing.T) {
 		t.Errorf("-report dropped the selection: %+v", bld.rep.Selection)
 	}
 }
+
+// A key pasted into -harness, or a second -harness-key-env entry for one harness, is refused
+// without echoing the value; a short misspelled name is still named, to be fixed.
+func TestHarnessFlagNeverEchoesAPastedKey(t *testing.T) {
+	keysEnv(t, "ANTHROPIC_API_KEY")
+	pasted := "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"
+	for _, args := range [][]string{
+		{"-harness", pasted},
+		{"-harness", "claude-code," + pasted},
+		{"-harness", pasted + ",,claude-code"},
+		{"-harness", "claude-code", "-harness-key-env", "claude-code=ANTHROPIC_API_KEY,claude-code=MY_GEMINI"},
+	} {
+		var errb bytes.Buffer
+		code := run(context.Background(), append([]string{"-config", examplePath, "-estimate-only"}, args...), io.Discard, &errb)
+		if code != 2 || strings.Contains(errb.String(), "abcdefghij") || strings.Contains(errb.String(), "MY_GEMINI") {
+			t.Errorf("%v: exit %d: %s", args, code, errb.String())
+		}
+	}
+	var errb bytes.Buffer
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-harness", "claude-cod"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), `"claude-cod"`) {
+		t.Errorf("a misspelled harness should be named: exit %d: %s", code, errb.String())
+	}
+}

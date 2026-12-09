@@ -1281,8 +1281,9 @@ envelope ([sax-check](check/README.md)):
   `TestReportRecordsSelection`); with `-harness`, a listed harness whose key isn't set fails env-precheck
   (`TestExplicitHarnessKeyMissing`). A `-harness-key-env` entry for a harness that won't run is refused (exit 2),
   never echoing a name that isn't a harness, and a variable that merely exists in the environment never fails a run
-  (`TestKeyForUnlistedHarnessRefused`, `TestAmbientKeyForUnlistedHarnessPasses`). Only whether a key variable is set
-  is read, and only its name printed.
+  (`TestKeyForUnlistedHarnessRefused`, `TestAmbientKeyForUnlistedHarnessPasses`). A key pasted into `-harness`, or a
+  second `-harness-key-env` entry for one harness, is refused without echoing it (`TestHarnessFlagNeverEchoesAPastedKey`).
+  Only whether a key variable is set is read, and only its name printed.
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
   `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before

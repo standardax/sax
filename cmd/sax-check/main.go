@@ -47,6 +47,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/textfmt"
@@ -202,6 +203,10 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 				who = "the entry for " + h
 			}
 			fmt.Fprintf(stderr, "-harness-key-env: %s (%d characters, not shown) must be harness=VARIABLE, naming the variable that holds the key\n", who, len(kv))
+			return o, 2, false
+		}
+		if _, dup := o.harnessKeys[h]; dup {
+			fmt.Fprintf(stderr, "-harness-key-env: %s has two entries: give each harness one\n", shownName(h))
 			return o, 2, false
 		}
 		o.harnessKeys[h] = v
@@ -947,13 +952,25 @@ func splitHarnesses(v string) []string {
 func checkHarnesses(v string) error {
 	for _, h := range splitHarnesses(v) {
 		if h == "" {
-			return fmt.Errorf("%q has an empty name", v)
+			return fmt.Errorf("a name is empty (%d names given)", len(splitHarnesses(v)))
 		}
 		if _, ok := harness.CLI(h); !ok {
-			return fmt.Errorf("%q isn't an agent harness sax runs: %s", h, harness.AgentList())
+			return fmt.Errorf("%s isn't an agent harness sax runs: %s", shownName(h), harness.AgentList())
 		}
 	}
 	return nil
+}
+
+// harnessNameRE is what a misspelled harness name looks like: short, lower case.
+var harnessNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
+
+// shownName is how a message names an unknown -harness entry: quoted when it reads as a misspelled
+// harness name, else its length alone (it may be a key, pasted where a name belongs).
+func shownName(h string) string {
+	if harnessNameRE.MatchString(h) && !redact.KeyShapedRE.MatchString(h) {
+		return strconv.Quote(h)
+	}
+	return fmt.Sprintf("an entry (%d characters, not shown)", len(h))
 }
 
 // staticProbe runs the static probe on vendor.json's public surfaces, and returns its client for
