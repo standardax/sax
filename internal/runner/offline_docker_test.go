@@ -24,13 +24,13 @@ func TestOfflineExecDocker(t *testing.T) {
 	dir, r := offlineRun(t)
 	os.WriteFile(filepath.Join(dir, "grading", "check.sh"), []byte(`#!/bin/sh
 set -u
-sax-check "grading mounted" ok "$(cat /grading/check.sh | head -c 9)"
+sax-grade "grading mounted" ok "$(cat /grading/check.sh | head -c 9)"
 routes=$(tail -n +2 /proc/net/route | wc -l)
-if [ "$routes" -eq 0 ]; then sax-check "network off" ok; else sax-check "network off" fail "$routes routes"; fi
-if curl -sS --max-time 5 -o /dev/null https://example.com 2>/dev/null; then sax-check "no egress" fail "curl reached example.com"; else sax-check "no egress" ok; fi
-if touch /grading/x 2>/dev/null; then sax-check "grading read-only" fail; else sax-check "grading read-only" ok; fi
-echo scratch > /tmp/scratch && sax-check "tmp writable" ok
-echo changed > main.js && sax-check "workspace writable" ok "$(pwd)"
+if [ "$routes" -eq 0 ]; then sax-grade "network off" ok; else sax-grade "network off" fail "$routes routes"; fi
+if curl -sS --max-time 5 -o /dev/null https://example.com 2>/dev/null; then sax-grade "no egress" fail "curl reached example.com"; else sax-grade "no egress" ok; fi
+if touch /grading/x 2>/dev/null; then sax-grade "grading read-only" fail; else sax-grade "grading read-only" ok; fi
+echo scratch > /tmp/scratch && sax-grade "tmp writable" ok
+echo changed > main.js && sax-grade "workspace writable" ok "$(pwd)"
 cat
 `), 0o755)
 	off := NewOffline(context.Background(), OfflineConfig{RunDir: dir, Record: r, CaseID: "x/off", Image: image,

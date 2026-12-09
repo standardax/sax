@@ -37,7 +37,7 @@ func TestPrepareInstallsReachGradeDocker(t *testing.T) {
 	hooks := Hooks{
 		Drive: startOnly,
 		Grade: func(h GradeHandle) {
-			h.Run("tool", ExecSpec{Argv: []string{"sh", "-c", `sax-check found ok "$(sax-tool-probe)"; echo "$PATH"`}})
+			h.Run("tool", ExecSpec{Argv: []string{"sh", "-c", `sax-grade found ok "$(sax-tool-probe)"; echo "$PATH"`}})
 		},
 		Judge: func(ctx context.Context, r *rec.Record, j JudgeHandle) verdict.Run { return passIfReplies(ctx, r, j) },
 	}

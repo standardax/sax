@@ -180,6 +180,14 @@ func TestCIPinInHistory(t *testing.T) {
 	if err := ciPinInHistory(); err != nil {
 		t.Errorf("a pin with a trailing comment: %v", err)
 	}
+	// Every SAX_REF line is checked, not just the first: a later override (a job's env) of a branch is refused.
+	if err := os.WriteFile(ciExample, []byte("env:\n  SAX_REF: "+first+"\njobs:\n  full:\n    env:\n      SAX_REF: main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ciPinInHistory(); err == nil || !strings.Contains(err.Error(), "pins SAX_REF main, which isn't a full commit") {
+		t.Errorf("a second SAX_REF of a branch: %v", err)
+	}
+	git("checkout", "-q", "--", ciExample)
 	outside := strings.Repeat("ab", 20)
 	for ref, want := range map[string]string{
 		outside:    "pins SAX_REF " + outside + ", which isn't in this release's history: pin a commit of main first",

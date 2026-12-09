@@ -356,24 +356,26 @@ func goCmd(dir string, args ...string) error {
 	return nil
 }
 
-// ciPinInHistory refuses unless the CI example's SAX_REF is a full commit in HEAD's history: a
-// release's example must build a commit its users can fetch, so a pin of a commit outside it (one
-// that never reached main) or of a tag or branch is refused.
+// ciPinInHistory refuses unless every SAX_REF in the CI example is a full commit in HEAD's history:
+// a release's example must build a commit its users can fetch, so a pin of a commit outside it (one
+// that never reached main) or of a tag or branch is refused, in a job's override too.
 func ciPinInHistory() error {
 	b, err := os.ReadFile(ciExample)
 	if err != nil {
 		return err
 	}
-	m := saxRefRE.FindSubmatch(b)
-	if m == nil {
+	ms := saxRefRE.FindAllSubmatch(b, -1)
+	if len(ms) == 0 {
 		return fmt.Errorf("%s has no SAX_REF", ciExample)
 	}
-	ref := string(m[1])
-	if !fullCommitRE.MatchString(ref) {
-		return fmt.Errorf("%s pins SAX_REF %s, which isn't a full commit: pin a commit of main (40 hex digits) first", ciExample, ref)
-	}
-	if _, err := git("merge-base", "--is-ancestor", ref, "HEAD"); err != nil {
-		return fmt.Errorf("%s pins SAX_REF %s, which isn't in this release's history: pin a commit of main first", ciExample, ref)
+	for _, m := range ms {
+		ref := string(m[1])
+		if !fullCommitRE.MatchString(ref) {
+			return fmt.Errorf("%s pins SAX_REF %s, which isn't a full commit: pin a commit of main (40 hex digits) first", ciExample, ref)
+		}
+		if _, err := git("merge-base", "--is-ancestor", ref, "HEAD"); err != nil {
+			return fmt.Errorf("%s pins SAX_REF %s, which isn't in this release's history: pin a commit of main first", ciExample, ref)
+		}
 	}
 	return nil
 }
