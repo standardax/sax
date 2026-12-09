@@ -659,7 +659,9 @@ SSE `data:` lines' JSON and a form's pairs give whole values; other text has no 
 (`detect.URL`: its query's and fragment's pairs, a random userinfo user), and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
 credentials' placements are slots whatever their names (`placementsLocked`); placeholders, substitutes and
 `redactedLabel` values stay, a Basic credential of them too (`TestSlotsRedactTheRecordOnly`,
-`TestSlotScopesInTheRecord`). A body cut at `max_body` first loses what the cut
+`TestSlotScopesInTheRecord`). A response from the vendor's API (`apiHost`: the world's patterns but guards', never
+the harness's) is read at Loud positions: a slot's value that looks random there and matches no known format becomes
+`[redacted unrecognized/<name>]`, and `Line.Unrecognized` describes it without a byte of it (`TestLoudBoundary`). A body cut at `max_body` first loses what the cut
 left of a known shape (`detect.TrimCut`: the trailing run of token characters, 256 bytes at most, and an unterminated
 PEM key), so a broken-off start isn't left because it no longer matches (`TestCutInsideAFormatKeepsNothing`). The harness's own traffic (its bodies unrecorded) has its
 headers redacted the same way: a bearer token it sends that isn't a placeholder (the session token Cursor's CLI

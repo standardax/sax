@@ -271,7 +271,7 @@ func TestWebSocketRecordCapAfterRedaction(t *testing.T) {
 	tap := &wsTap{p: p, left: p.cfg.MaxBody}
 	tap.add(true, false, []byte(real), int64(len(real)))
 	tap.add(false, false, []byte(real), int64(len(real)))
-	fs, _, cut := tap.record()
+	fs, _, cut := tap.record(nil)
 	total := 0
 	for _, f := range fs {
 		total += len(f.Data)

@@ -477,6 +477,7 @@ type Record (not comparable) struct
 	Handovers []Handover `json:"handovers,omitempty"`
 	HelpLevel int `json:"help_level"`
 	Incomplete string `json:"incomplete,omitempty"`
+	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
 	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
@@ -657,6 +658,13 @@ type Turn (not comparable) struct
 	Usage *Usage `json:"usage,omitempty"`
 	CostUSD float64 `json:"cost_usd,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
+type UnrecognizedSecret (comparable) struct
+	Where string `json:"where"`
+	Name string `json:"name"`
+	Host string `json:"host"`
+	Length int `json:"length"`
+	Classes string `json:"classes,omitempty"`
+	method (T) Describe() string
 type Unswapped (comparable) struct
 	Credential string `json:"credential"`
 	Part string `json:"part"`

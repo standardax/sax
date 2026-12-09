@@ -51,6 +51,7 @@ Record is one run of one case.
 | `handovers`, omitempty | array of object (`results.Handover`) | Handovers are the credentials Session.Handover gave the agent mid-session. |
 | `help_level` | number | how many hint turns the agent was given |
 | `incomplete`, omitempty | string | why sax couldn't observe the run, if it couldn't |
+| `unrecognized_secrets`, omitempty | array of object (`results.UnrecognizedSecret`) | UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and matched no known secret format: each redacted where it stood, described here without a byte of it. A run with any isn't judged by the AI judge, isn't uploaded, and doesn't pass (UnrecognizedMessage). |
 | `failures`, omitempty | array of object (`results.Failure`) | Failures are what sax saw fail the run whatever its Check finds (a local MCP server that never started): each is judged a failed, deciding assertion. Since schema version 4. |
 | `stopped`, omitempty | string | Stopped is the limit that stopped the run, if one did: "timeout", "turn limit", "usd limit", "suite budget" or "vendor budget". Incomplete then says how. |
 | `vendor_usd`, omitempty | number | VendorUSD is what the run spent on the product, counted from the case's declared charges by the proxy (Grade's commands included) and Grader.Client: 0 without charges. |
@@ -329,6 +330,18 @@ Handover is credentials given to the agent from a turn on (Session.Handover).
 | --- | --- | --- |
 | `credentials` | array of string | the credentials handed over |
 | `from_turn` | number | the first turn that had them (Turn.N) |
+
+### `results.UnrecognizedSecret`
+
+UnrecognizedSecret is a value in a secret slot of a response from the vendor's API that looked random and matched no known secret format: where it was, and its length and classes of character, never the value or any part of it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `where` | string | the slot's kind: "header", "field" (a JSON or form member), "query" |
+| `name` | string | the slot's name, normalized ("api_key", "authorization") |
+| `host` | string | the response's host |
+| `length` | number | the value's length in bytes |
+| `classes`, omitempty | string | the classes of character it holds: "letters, digits, _" |
 
 ### `results.Failure`
 

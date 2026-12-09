@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -187,9 +188,10 @@ func (t *wsTap) lost() {
 	t.mu.Unlock()
 }
 
-// record is the messages for the line, redacted (finish calls it).
-// Redaction can lengthen a message, so max_body is applied again to them all together.
-func (t *wsTap) record() ([]rec.Frame, int64, bool) {
+// record is the messages for the line, redacted (finish calls it), the server's read at Loud positions with found
+// (a response from the vendor's API). Redaction can lengthen a message, so max_body is applied again to them all
+// together.
+func (t *wsTap) record(found *[]detect.Finding) ([]rec.Frame, int64, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	out := make([]rec.Frame, 0, len(t.msgs))
@@ -204,7 +206,11 @@ func (t *wsTap) record() ([]rec.Frame, int64, bool) {
 		if t.e != nil {
 			host = t.e.hostname()
 		}
-		data, cut := t.p.recordBody(m.Data, m.Size > 0, host, nil)
+		f := found
+		if m.Sent {
+			f = nil // the agent's own messages are quiet
+		}
+		data, cut := t.p.recordBody(m.Data, m.Size > 0, host, nil, f)
 		if len(data) > left {
 			data, cut = t.p.sec.trimPartial(data[:max(left, 0)]), true
 		}
