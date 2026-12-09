@@ -415,14 +415,19 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 				// A line that isn't JSON-RPC, or a batch with an element that isn't, could still
 				// carry a call the server would run: with guards, it never reaches the server;
 				// without, it does, counted unread before it's written (a server that exits on it
-				// can't end the record first), so the run is incomplete.
+				// can't end the record first), so the run is incomplete. Once the record has ended it
+				// can't be counted, so it isn't sent.
 				if len(t.Guards) > 0 {
 					toClient(append(InvalidRequest(line), '\n'))
 					continue
 				}
 				t.recMu.Lock()
+				ended := t.ended
 				t.unread++
 				t.recMu.Unlock()
+				if ended {
+					return
+				}
 			}
 			if _, werr := in.Write(line); werr != nil {
 				return
