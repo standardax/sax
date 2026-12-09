@@ -24,7 +24,8 @@ var pickProfiles = map[string]pickProfile{
 
 // pickSearchNoRepo is a search run's first turn when its study has no starter repository: the
 // agent answers rather than sets a project up. Measured search runs without one read 17k (Claude
-// Code) to 34k (Codex) tokens, wrote under 600 and searched at most once; this counts more of each,
+// Code) to 34k (Codex) tokens, wrote under 600 and searched at most once (50 runs, 5 studies); this
+// counts more of each,
 // output for a thinking model's reasoning, and 2 searches (research runs searched 1.7 to 2.3 times
 // on average).
 var pickSearchNoRepo = pickProfile{cached: 30_000, fresh: 18_000, output: 2_000, searches: 2}
@@ -33,9 +34,10 @@ var pickSearchNoRepo = pickProfile{cached: 30_000, fresh: 18_000, output: 2_000,
 // short comparison.
 var pickFollowupProfile = pickProfile{cached: 45_000, fresh: 1_500, output: 1_400}
 
-// taskRunProfile is a typical sax-check task run's tokens, its turns together: about the 95th
-// percentile of measured runs (about 650 runs of Claude Code and Codex: 150k to 165k input, most of
-// it cached, up to 4k output, up to 2 searches).
+// taskRunProfile is a typical sax-check task run's tokens, its turns together: more than about 98
+// in 100 of about 650 measured runs of Claude Code and Codex cost (150k to 165k input at the 90th
+// percentile, most of it cached, up to 4k output, up to 2 searches; the dearest, a Codex run, cost
+// $0.23 against this profile's $0.13 at its price).
 var taskRunProfile = pickProfile{cached: 140_000, fresh: 30_000, output: 4_000, searches: 2}
 
 // PickRunTypicalUSD is what a typical pick agent run in mode (plain, search, research; another

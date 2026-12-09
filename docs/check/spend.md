@@ -17,8 +17,8 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run by
   harness and mode (plain, search, research), its classifier included. Runs whose spend is unknown, or that spent nothing, aren't history.
 - **Without:** a task run counts as a typical run at its harness's model's price, never above its cap (`limits.usd`),
-  and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, about
-  the 95th percentile of measured task runs (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
+  and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, more
+  than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
   5.5's). The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
   typical run of its mode at its agent's model's price (`-model`, else `sax.lock`'s, else the harness's default),
   plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
@@ -43,9 +43,10 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   harness with no web search of its own).
 - **The steps' own lines:** each step sax-check runs prints its own estimate too. A task step's prices each run at
   its cap (`up to $2.00 at each run's Limits.USD`), the most it can spend; the pick step's prices a cell without
-  history at the same typical run as above (`about $0.99 to $0.99 at a typical run of each mode`). sax-check passes
+  history at the same typical run as above (`about $1.46 to $2.43 at a typical run for 4 of 6 cells`). sax-check passes
   each step `-yes` once its own estimate fits `-max-usd` (or with `-yes`), so a step whose most is over what's left
-  still starts: what's left of `-max-usd` caps it ([the cap](#the-cap)).
+  still starts: what's left of `-max-usd` caps it, each run able to pass its share by its last turn, as under `-yes`
+  ([the cap](#the-cap)).
 
 The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
 $1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.

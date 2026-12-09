@@ -84,8 +84,8 @@ func TestPickTypicalWithoutRepo(t *testing.T) {
 	}
 }
 
-// A typical sax-check task run, about p95 of measured runs (Claude Code at most $0.142, Codex
-// $0.231 across about 650): $0.134 at Sonnet 5.5's price, its 2 searches included.
+// A typical sax-check task run, above about 98 in 100 of about 650 measured runs (Claude Code at
+// most $0.142, Codex $0.231): $0.134 at Sonnet 5.5's price, its 2 searches included.
 func TestTaskRunTypical(t *testing.T) {
 	if got := TaskRunTypicalUSD(price.Default()["claude-sonnet-5-5"]); math.Abs(got-0.134) > 1e-9 {
 		t.Errorf("a typical task run $%.4f, want $0.134", got)
