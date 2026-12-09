@@ -493,7 +493,7 @@ func (r *run) readToolCalls(final bool) []rec.ToolCall {
 		// results are redacted here (a local server's credential is swapped on its own traffic,
 		// so its results may carry a real value the upstream echoed).
 		for _, l := range ls {
-			// String by string where they're JSON, so a key pattern never breaks them.
+			// String by string where they're JSON, so a format never breaks them.
 			l.Call.Args, l.Call.Result = red.JSON(l.Call.Args), red.JSON(l.Call.Result)
 			lines = append(lines, l)
 		}
@@ -539,7 +539,7 @@ func (r *run) toolCallsOf(lines []mcp.Line) []rec.ToolCall {
 }
 
 // checkUnreadToolCalls makes the run incomplete when a tool call's arguments or result can't be
-// kept redacted as they were (redact.UnreadJSON: a key pattern matched across their members): a
+// kept redacted as they were (redact.UnreadJSON: a secret value matched across their members): a
 // check on them would judge a stand-in. Every call is checked, the harness's own and rejected ones
 // too, with the redactor the save uses.
 func (r *run) checkUnreadToolCalls() {

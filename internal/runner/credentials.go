@@ -213,14 +213,6 @@ func (s *secretStore) values() []string {
 	return out
 }
 
-// redactBytes is b redacted, in a new slice (nil stays nil).
-func redactBytes(red *redact.Redactor, b []byte) []byte {
-	if b == nil {
-		return nil
-	}
-	return append([]byte(nil), red.Bytes(b)...)
-}
-
 // passedPath is where the proxy lists the real tokens it handed the agent (PassTokens).
 func passedPath(runDir string) string {
 	return filepath.Join(runDir, "proxy", "out", proxy.PassedFile)
@@ -371,9 +363,9 @@ func SavedRedactor(ctx context.Context, creds []CredentialSpec, person *PersonSp
 }
 
 // WriteRedactedJSON writes v as indented JSON, redacted, readable only by the owner, and reads
-// the redacted JSON back into out (when not nil). v is redacted as a value (redactValue): every
+// the redacted JSON back into out (when not nil). v is redacted as a value (redactReflect): every
 // string field as text and every []byte (a record's bodies, arguments and results, base64 in the
-// JSON) as bytes, so a rule (a KeyPattern) never cuts into an encoding, a field's name or a time;
+// JSON) as bytes, so a format never cuts into an encoding, a field's name or a time;
 // the values' forms are then replaced once more in the JSON itself. The file is replaced whole: written
 // to a temporary file in the same folder, then renamed into place (a read-only file or a symlink at
 // path is replaced, never written through), so on an error the file at path is left as it was and
