@@ -1410,7 +1410,10 @@ envelope ([sax-check](check/README.md)):
 - Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
 - Nothing spends before the gate and the estimate: env-precheck blocks every agent run on a failure, and an estimate
-  over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). Each step, the pick study
+  over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). The estimate is an expected
+  figure (each run as a typical one at its model's price, a task run never above `limits.usd`;
+  `TestTaskEstimateTypical`, `TestPickEstimateByRepo`), not the cap: once it fits, each step is passed `-yes`, so its
+  own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
   nothing paid (`TestMaxUSDZeroRunsNothing`), and a step whose spend can't be read, or is unknown because a model had
@@ -1432,13 +1435,13 @@ envelope ([sax-check](check/README.md)):
   `TestClassifierCountsCacheWrites`, `TestUsageUSDPricesCacheWrites`).
   A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
   else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
-  `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).
+  `TestPickExpectedStopIsPerCell`, `TestPickFirstRunExpectedByRepo`, `TestPickMaxUSD`).
 - Codex's search actions and agy's `search_web` steps are charged at the price table's `web_search`, one each
   (Gemini's free quota counted as none); a Codex model with no fee (0 included) is charged OpenAI's highest published
   fee ($25 per 1,000, `price.OpenAIWebSearch`), and an agy model with none Google's highest published Gemini API
   grounding fee ($35 per 1,000, `price.GoogleWebSearch`), in their runs and their typical run's expected cost; Claude Code's reported dollars, which include Anthropic's fee, are left as
-  they are; a `-prices` entry that omits the fee keeps the built-in one; a typical search or research run counts 3
-  searches (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
+  they are; a `-prices` entry that omits the fee keeps the built-in one; a typical research run, or search run in a
+  study with a starter repository, counts 3 searches, a search run without one 2 (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
   `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
   an estimate at the model's `web_search`, else at the higher of OpenAI's and Google's published fees ($35 per 1,000, `price.HighestWebSearch`),
   and OpenCode's at its search provider's published price for each call ($7, $12 for a deep search, $15 for any other type or a

@@ -662,10 +662,10 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 			return
 		}
 		full := append([]string{suiteArg, o.config, m}, args...)
-		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64))
-		if o.yes {
-			full = append(full, "-yes")
-		}
+		// -yes: sax-check's own estimate (an expected figure) passed its gate above, or -yes did; a
+		// step's own estimate prices task runs at their cap, so it would refuse a step that fits.
+		// The step stays capped at what's left (-max-usd, its suite's Budget: stepOptions).
+		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
 		cmd := childCommand(ctx, exe, full...)
 		cmd.Stdout, cmd.Stderr = stderr, stderr
 		cmd.Env = childEnv(c)

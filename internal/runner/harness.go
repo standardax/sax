@@ -3,9 +3,11 @@ package runner
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	_ "github.com/standardax/sax/internal/harness/builtin"
@@ -54,6 +56,47 @@ func (h *harness) fetches(header map[string][]string) bool {
 		}
 	}
 	return false
+}
+
+// fetchTunnelWindow is how long after the harness's fetch of a host its CONNECT may arrive.
+const fetchTunnelWindow = 10 * time.Second
+
+// fetchTunnel reports whether q, a CONNECT the proxy recorded with no headers (the tunnel never
+// opened: no such host, a refused connection), was the harness's own fetch tool's: the harness's
+// fetches are seen (FetchUA), it fetched q's host at most fetchTunnelWindow before q, and the agent
+// started no command in that window (a command at the fetch's time included). A command started
+// earlier and still running isn't seen (a command carries its start only). It decides only the record's label: what the proxy allowed was decided by
+// its own source.
+func (h *harness) fetchTunnel(q rec.Request, fetches []rec.Fetch, cmds []rec.Command) bool {
+	if h == nil || h.Traits.FetchUA == "" || q.Method != "CONNECT" || len(q.Header) > 0 {
+		return false
+	}
+	host := hostnameOf(q.URL)
+	var last *rec.Fetch
+	for i := range fetches {
+		f := &fetches[i]
+		if f.Source == "harness" && f.At <= q.At && host != "" && hostnameOf(f.URL) == host && (last == nil || f.At >= last.At) {
+			last = f
+		}
+	}
+	if last == nil || q.At-last.At > fetchTunnelWindow {
+		return false
+	}
+	for _, c := range cmds {
+		if c.At >= q.At-fetchTunnelWindow && c.At <= q.At {
+			return false
+		}
+	}
+	return true
+}
+
+// hostnameOf is a URL's host name, lower case, without its port ("" when it has none).
+func hostnameOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
 }
 
 // lookupHarness is the registered harness named name (internal/harness/builtin), nil for none.

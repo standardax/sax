@@ -1,7 +1,7 @@
 === pick: pick -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate, pick pick/developers: 18 to 30 runs, cost unknown (no runs of the study in the history); capped by its MaxUSD $25.00
+estimate, pick pick/developers: 18 to 30 runs, about $1.46 to $2.43 at a typical run for 4 of 6 cells (no runs of the study in the history); capped by its MaxUSD $25.00
   pick/developers/photo-books claude-code search #0: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code search #1: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code search #2: picked Pressline (3 disagreements)
@@ -1721,6 +1721,6 @@ spent $0.00; wrote $TMP/pick/pick.json
 === pick: pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick
 --- exit 0
 --- stdout
-estimate, pick pick/developers: 18 to 30 runs, cost unknown (no runs of the study in the history); capped by its MaxUSD $25.00
+estimate, pick pick/developers: 18 to 30 runs, about $1.46 to $2.43 at a typical run for 4 of 6 cells (no runs of the study in the history); capped by its MaxUSD $25.00
 estimate only: nothing was run
 --- stderr

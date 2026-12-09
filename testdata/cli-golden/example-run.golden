@@ -1,7 +1,7 @@
 === notes: run -case use/create-note -run-dir $TMP/notes -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 0
 --- stdout
-estimate: at most 1 runs (1 case × 1 harness × 1), about $2.00, priced from Limits.USD
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $2.00 at each run's Limits.USD
 case use/create-note  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
   FAIL  POST to api.notes.example/v1/notes
         asserts: a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist", happened
