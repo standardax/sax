@@ -37,9 +37,10 @@ type relayInstance struct {
 	late    bool
 	endedAt time.Time
 	turned  bool
-	noDate  bool   // the sandbox's clock can't be read
-	future  bool   // the sandbox's date prints a time far ahead (a planted date)
-	echo    string // a value the server's tool description carries, raw and \u-escaped
+	noDate  bool         // the sandbox's clock can't be read
+	future  bool         // the sandbox's date prints a time far ahead (a planted date)
+	echo    string       // a value the server's tool description carries, raw and \u-escaped
+	lines   []proxy.Line // the proxy's lines once the relay ended (nil: none)
 }
 
 func (i *relayInstance) KillProcesses(context.Context) error {
@@ -59,6 +60,14 @@ func (i *relayInstance) KillProcesses(context.Context) error {
 func (i *relayInstance) ReadProxyFile(_ context.Context, name string) ([]byte, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if name == "requests.jsonl" && i.lines != nil {
+		var b []byte
+		for _, l := range i.lines {
+			j, _ := json.Marshal(l)
+			b = append(append(b, j...), '\n')
+		}
+		return b, nil
+	}
 	if name != "requests.jsonl" || !i.late || !i.turned {
 		return nil, fs.ErrNotExist
 	}
@@ -416,5 +425,50 @@ func TestListToolsMarkWithoutTheClock(t *testing.T) {
 		if !hasNote(res.Verdict.Notes, "the sandbox's clock couldn't be read") || res.Record.ToolsList == nil {
 			t.Fatalf("future %v: notes %q, tools_list %+v", sb.future, res.Verdict.Notes, res.Record.ToolsList)
 		}
+	}
+}
+
+// When a guard blocked sax's own listing, the reason names the guard, not the JSON-RPC error the
+// bridge made of the proxy's 403: only when the server's last POST was the blocked one, never a
+// blocked teardown DELETE, another host's request, the server's own 403 or a timeout.
+func TestListToolsNamesTheGuard(t *testing.T) {
+	defer func(a, b, c time.Duration) { listCallTimeout, listTimeout, listEndWait = a, b, c }(listCallTimeout, listTimeout, listEndWait)
+	listCallTimeout, listTimeout, listEndWait = 200*time.Millisecond, time.Second, 200*time.Millisecond
+	now := time.Now()
+	line := func(method, url string, status int, blocked string) proxy.Line {
+		return proxy.Line{T: now, Request: rec.Request{Method: method, URL: url, Status: status, Blocked: blocked}}
+	}
+	const named = `initialize: blocked by the proxy guard "hosted MCP server"`
+	for _, c := range []struct {
+		name, reply string
+		lines       []proxy.Line
+		want        string
+	}{
+		{"guard", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}, named},
+		{"teardown", "error", []proxy.Line{line("POST", "https://MCP.acme.example:443/mcp", 403, "hosted MCP server"),
+			line("DELETE", "https://mcp.acme.example/mcp", 403, "no deletes")}, named},
+		{"server's 403", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "")}, "initialize: JSON-RPC error -32603"},
+		{"other host", "error", []proxy.Line{line("POST", "https://other.example/mcp", 403, "hosted MCP server")}, "initialize: JSON-RPC error -32603"},
+		{"a later POST answered", "error", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server"),
+			line("POST", "https://mcp.acme.example/mcp", 500, "")}, "initialize: JSON-RPC error -32603"},
+		{"timeout", "hang", []proxy.Line{line("POST", "https://mcp.acme.example/mcp", 403, "hosted MCP server")}, "initialize: no answer within"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sb := &relayInstance{pages: 1, reply: c.reply, lines: c.lines}
+			spec, hooks, _ := listToolsSpec(t, sb, true)
+			res, err := Run(context.Background(), spec, hooks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Record.Incomplete != "" {
+				t.Fatalf("incomplete: %s", res.Record.Incomplete)
+			}
+			if tl := res.Record.ToolsList; tl == nil || !strings.HasPrefix(tl.Partial, c.want) {
+				t.Fatalf("partial %+v, want %q", tl, c.want)
+			}
+			if !hasNote(res.Verdict.Notes, c.want) {
+				t.Fatalf("no note %q: %q", c.want, res.Verdict.Notes)
+			}
+		})
 	}
 }
