@@ -405,3 +405,13 @@ func TestEnvelopeDepthBoundary(t *testing.T) {
 		t.Errorf("17 deep: %v", err)
 	}
 }
+
+// A number past float64's range is valid JSON: inside a _meta value it's sent; as the id it isn't.
+func TestEnvelopeNumberRange(t *testing.T) {
+	if _, err := mcpMessage([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/x":1e400}}}`)); err != nil {
+		t.Errorf("1e400 in _meta: %v", err)
+	}
+	if _, err := mcpMessage([]byte(`{"jsonrpc":"2.0","id":1e400,"method":"tools/list"}`)); err == nil {
+		t.Error("an id of 1e400 was accepted")
+	}
+}
