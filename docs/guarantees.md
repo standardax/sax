@@ -363,10 +363,17 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
   placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
   it matches whole, wherever the slot; a
-  scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there (`TestSlotNotSecrets`,
-  `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestNotSecretsNamingAPlacementRefused`,
+  scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there, a host-only format in its host's
+  header values, URLs, bodies of any type and fields, and in text with no host (`TestSlotNotSecrets`,
+  `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestHostScopedFormatInItsBodies`,
+  `TestRedactorHostScopedFormats`, `TestNotSecretsNamingAPlacementRefused`,
   `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
-  slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker.
+  slots or scoped formats again by a later pass, which has no exchange's host, so `record.json`'s requests and
+  `requests.jsonl` keep another host's match as the proxy did, and the checks see a match on its own host redacted
+  while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker,
+  and a credential can't be named like one (`format`, `slot`, `unrecognized`, `obtained`) nor hold, in its name or a
+  part's, a character a marker can't, so a configured value's marker is never taken for a slot's
+  (`TestCredentialNamedLikeAMarkerKind`); a run saved before this check, judged again, isn't checked.
 - A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
@@ -446,7 +453,10 @@ may send such an echo to the judge's model, a forged `record.json` controls
 the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
 check into an incomplete run (never a pass); a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
-again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
+again without its host, so a field a host-scoped not_secrets entry spared there is redacted, as is another host's
+match of a host-only format; a host-only format's match in another host's traffic stays, even inside a URL naming
+its host (a callback in a body), and so does one in a request's method, a header's name or a remote tool's name;
+an `Exec` environment's
 variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a PEM key re-wrapped to other line lengths, base64-encoded or
 double-escaped; a prefixed format's match after a double-escaped newline (`\\n`, JSON held in a JSON string); a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
@@ -1246,7 +1256,10 @@ envelope ([sax-check](check/README.md)):
 - It reads an MCP server's tool list within bounds: at most 10 pages, 4 MiB a page and 8 MiB in all, stopping on a
   cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP messages in a run; every message
   is built by `json.Marshal` (a server's cursor is never spliced into text), and an answer is the response with the
-  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request (`TestMCPPaging`, `TestMCPRequestCap`,
+  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request,
+  read as the bridge reads a message (`"jsonrpc":"2.0"`, no keys colliding case-folded). A result counts only on a 2xx:
+  a 5xx carrying one is the HTTP error the MCP clients see, never a handshake or a tool list (`TestMCPPaging`,
+  `TestMCP5xxResultIsntAHandshake`, `TestMCP5xxToolsPage`, `TestRPCAnswerNeedsJSONRPC20`, `TestMCPRequestCap`,
   `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is read up to the
   event that answers the request, within the same read cap, and the stream is closed there; an answer that arrived
   counts even when the timeout then cuts the stream, and a notification's SSE stream isn't read
@@ -1326,8 +1339,10 @@ envelope ([sax-check](check/README.md)):
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
   in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
-  probe's deadline passed" (`tls` too, unless a host failed with none of its requests cut), and probe.json and the report are still written (`TestProbeDeadline`,
-  `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`). A robots.txt request the envelope never sent (the cap,
+  probe's deadline passed" (`tls` too, when it cut a vendor host that never answered, unless a host failed with none
+  of its requests cut; a third party's host never counts, and a host that answered and also failed stays Not settled), and probe.json and the report are still written
+  (`TestProbeDeadline`, `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`,
+  `TestTLSDeadlineCutsOnlyUnansweredVendorHosts`). A robots.txt request the envelope never sent (the cap,
   the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
   (`TestRobotsRefusedIsNotAnAnswer`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
@@ -1382,7 +1397,10 @@ envelope ([sax-check](check/README.md)):
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
   unreachable network, on every request), exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
-  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). A request refused unsent (robots.txt, the cap, the
+  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). So does a probe whose deadline (`-probe-timeout`) left a
+  hard check the report keeps Not tested: the report and its warnings are still written, that warning first unless
+  the network's is, and a report written again (`-report`) keeps one wording of it (`TestProbeDeadlineHardUntestedFails`,
+  `TestProbeDeadlineWarningOnce`). A request refused unsent (robots.txt, the cap, the
   deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
   host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
   Not settled). Only the error after the request line is read, never the URL in it

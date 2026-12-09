@@ -241,7 +241,7 @@ func metricCell(g textfmt.Glyphs, m *metricReport, complete, limit int) string {
 	}
 	s := average(m.Number.Mean)
 	if m.Runs < complete {
-		s += " (" + plural(m.Runs, "run") + ")"
+		s += " (" + textfmt.Plural(m.Runs, "run") + ")"
 	}
 	return s
 }
@@ -445,10 +445,10 @@ func hiddenLine(hidden []assertionReport) string {
 	}
 	var what []string
 	if reqs > 0 {
-		what = append(what, plural(reqs, "requirement"))
+		what = append(what, textfmt.Plural(reqs, "requirement"))
 	}
 	if checks > 0 {
-		what = append(what, plural(checks, "check"))
+		what = append(what, textfmt.Plural(checks, "check"))
 	}
 	verb := "didn't"
 	return fmt.Sprintf("%s %s apply (%s); report -v lists them.", strings.Join(what, " and "), verb, reason)
@@ -627,10 +627,10 @@ func metricRows(t *table, g textfmt.Glyphs, cols []column, verbose bool) {
 				who = " (" + cols[c].head[0] + ")"
 			}
 			if m != nil && m.Missing > 0 {
-				missing = append(missing, plural(m.Missing, "run")+who)
+				missing = append(missing, textfmt.Plural(m.Missing, "run")+who)
 			}
 			if n := cols[c].twice[k.group+"\x00"+k.name]; n > 0 {
-				twice = append(twice, plural(n, "run")+who)
+				twice = append(twice, textfmt.Plural(n, "run")+who)
 			}
 		}
 		if !verbose {
@@ -672,11 +672,4 @@ func unknownSpendSuffix(agent, judge int, judged string) string {
 		s += fmt.Sprintf(" (%s %s spend unknown, counted as $0)", runs(judge), judged)
 	}
 	return s
-}
-
-func plural(n int, what string) string {
-	if n == 1 {
-		return "1 " + what
-	}
-	return fmt.Sprintf("%d %ss", n, what)
 }

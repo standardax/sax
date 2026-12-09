@@ -716,7 +716,7 @@ func Accept(w io.Writer, in AcceptInput) error {
 	if err != nil {
 		return fmt.Errorf("run %s has no verdict: %w", r.RunID, err)
 	}
-	if err := verdict.CheckFile("verdict.json", vb, true); err != nil {
+	if err := verdict.CheckFile("verdict.json", vb); err != nil {
 		return err
 	}
 	var v verdict.Run

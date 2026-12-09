@@ -16,12 +16,12 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
-	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxrev"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
 
@@ -404,7 +404,33 @@ func slicesOf(ns []int) []string {
 	return out
 }
 
-// deadlineCut counts a probe report's checks the deadline left Not tested.
+// deadlineWarning warns when the probe's deadline left checks the report keeps Not tested (those
+// vendor.json doesn't configure aside, as addProbe leaves them out): first, and exit 1, when one is
+// hard. A report written again (-report) replaces the earlier report's wording of it.
+func (b *builder) deadlineWarning(rep *probe.Report) {
+	n, hard := 0, 0
+	for _, r := range rep.Results {
+		if r.Status == probe.NotChecked && r.Summary == probe.DeadlinePassed && b.probeInput(r.ID) == "" {
+			n++
+			if r.Hard {
+				hard++
+			}
+		}
+	}
+	b.rep.Warnings = slices.DeleteFunc(b.rep.Warnings, func(w string) bool { return strings.HasPrefix(w, deadlineWarningStart) })
+	switch {
+	case hard > 0:
+		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested, %d of them hard (exit 1): raise -probe-timeout", deadlineWarningStart, textfmt.Plural(n, "check"), hard), true)
+		b.failed = true
+	case n > 0:
+		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested; raise -probe-timeout", deadlineWarningStart, textfmt.Plural(n, "check")), false)
+	}
+}
+
+// deadlineWarningStart starts the vendor probe's deadline warning (a peer's starts with its name).
+const deadlineWarningStart = "the probe's deadline passed before it finished"
+
+// deadlineCut counts a probe report's checks the deadline left Not tested (a peer's: -with-peers).
 func deadlineCut(rep *probe.Report) int {
 	n := 0
 	for _, r := range rep.Results {
@@ -453,10 +479,12 @@ func (b *builder) warnOnce(msg string, first bool) {
 	b.rep.Warnings = append(b.rep.Warnings, msg)
 }
 
-// probeWarnings warns, at the top of the report, when the probe's results aren't findings: every
-// request it sent got no answer (exit 1: the probe couldn't reach the network), or robots.txt
-// kept it off the API's paths (the checks it left untested, named).
+// probeWarnings warns, at the top of the report, when the probe's results aren't findings: its
+// deadline left a hard check Not tested (exit 1) or others, every request it sent got no answer
+// (exit 1: the probe couldn't reach the network, said first), or robots.txt kept it off the API's
+// paths (the checks it left untested, named).
 func (b *builder) probeWarnings(rep *probe.Report) {
+	b.deadlineWarning(rep)
 	sent, unanswered, noNetwork := 0, 0, 0
 	firstErr := ""
 	for _, e := range rep.Exchanges {
@@ -482,15 +510,12 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 		// Only errors that mean no network (DNS failing, dials timing out, an unreachable
 		// network) on every request: nothing shows the network works.
 		b.warnOnce(fmt.Sprintf("the probe couldn't reach the network: all %s it sent got no answer (first: %s); its results are Not tested, not findings about %s",
-			plural(sent, "request"), oneLine(firstErr), b.c.Product), true)
+			textfmt.Plural(sent, "request"), oneLine(firstErr), b.c.Product), true)
 		b.failed = true
 	case sent > 0 && unanswered == sent:
 		// The network answered (a TLS alert, a refused connection: the tls row says whose), or
 		// nothing settles whose failure it was: a warning, not exit 1.
 		b.warnOnce(fmt.Sprintf("no host answered the probe over HTTP (first: %s): its other results are Not tested", oneLine(firstErr)), true)
-	}
-	if n := deadlineCut(rep); n > 0 {
-		b.warnOnce(fmt.Sprintf("the probe's deadline passed before it finished, leaving %s Not tested; raise -probe-timeout", plural(n, "check")), false)
 	}
 	if b.c.API == nil {
 		return
@@ -1282,7 +1307,7 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 	for _, pc := range b.c.Peers {
 		st.Peers = append(st.Peers, measure.Peer{Name: pc.Name, Domains: pc.Domains, Aliases: pc.Aliases, Ambiguous: pc.Ambiguous})
 	}
-	ev := measure.PickEvidenceOf(p, st, runs, detect.Config{})
+	ev := measure.PickEvidenceOf(p, st, runs, b.c.formats())
 	text := ""
 	if ev.InSearch.N > 0 {
 		f.InSearch = &PickRatio{ev.InSearch.K, ev.InSearch.N}

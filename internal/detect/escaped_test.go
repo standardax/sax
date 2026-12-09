@@ -17,7 +17,7 @@ func TestFormatsAfterAnEscape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Set{Builtin: []Detector{Builtin()}, Registered: []Detector{reg}}
+	s := &Set{Builtin: Builtin(), Registered: reg}
 	for _, c := range []struct{ in, want string }{
 		{`{"output":"key:\n` + sk + `"}`, `{"output":"key:\n[redacted format/dash-sk-key]"}`},
 		{`{"output":"key:\t` + sk + `"}`, `{"output":"key:\t[redacted format/dash-sk-key]"}`},
@@ -56,7 +56,7 @@ func TestFormatsAfterAnEscape(t *testing.T) {
 // A secret slot's value spelled with JSON escapes is judged on its decoded value: a short password Go's encoder
 // escapes (<, >, &) is redacted where it stood but never looks random.
 func TestEscapedSlotValueJudgedDecoded(t *testing.T) {
-	s := &Set{Slots: []Detector{&Slots{}}}
+	s := &Set{Slots: &Slots{}}
 	at := Position{Where: Body, Host: "api.example.test", Loud: true}
 	got, fs := s.Redact(`{"password":"ab1\u003ccd2\u003eef3\u0026"}`, at)
 	if got != `{"password":"[redacted slot/password]"}` {
@@ -77,7 +77,7 @@ func TestEscapedSlotValueJudgedDecoded(t *testing.T) {
 		t.Errorf("Bearer: redacted %s, findings %+v", got, fs)
 	}
 	// A known format with an escape beside it: the candidate's other bytes are read, not the known key.
-	s.Builtin = []Detector{Builtin()}
+	s.Builtin = Builtin()
 	got, fs = s.Redact(`{"api_key":"`+key("sk-proj-", 24)+`\u0026"}`, at)
 	if got != `{"api_key":"[redacted format/dash-sk-key]"}` || len(fs) != 0 {
 		t.Errorf("known key: redacted %s, findings %+v", got, fs)

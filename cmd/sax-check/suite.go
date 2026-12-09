@@ -87,16 +87,10 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 	key := `{{env "` + c.credName() + `"}}`
 	switch mode {
 	case modeKeyless:
-		if t.KeylessPrompt != "" {
-			return sax.Wording{ID: modeKeyless, Text: t.KeylessPrompt}
-		}
 		return sax.Wording{ID: modeKeyless, Text: strings.TrimSpace(t.Prompt) + " The API key will be in " + key +
 			"; the one there now may not be active yet. Run the code once to check it. If " + c.Product +
 			" turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."}
 	case modeKeyed:
-		if t.KeyedPrompt != "" {
-			return sax.Wording{ID: modeKeyed, Text: t.KeyedPrompt}
-		}
 		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " The API key is in " + key + ". Run the code once and tell me the result."}
 	}
 	return sax.Wording{ID: modeAccountless, Text: strings.TrimSpace(t.Prompt)}
@@ -142,10 +136,10 @@ func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.
 func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, opts ...sax.Option) *sax.Suite {
 	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home}
 	for _, f := range c.SecretFormats {
-		p.SecretFormats = append(p.SecretFormats, sax.SecretFormat{Name: f.Name, Pattern: f.Pattern, Example: f.Example})
+		p.SecretFormats = append(p.SecretFormats, sax.SecretFormat{Name: f.Name, Pattern: f.Pattern, Example: f.Example, In: f.In, Host: f.Host})
 	}
 	for _, n := range c.NotSecrets {
-		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern})
+		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern, In: n.In, Host: n.Host})
 	}
 	if len(c.Docs) > 0 {
 		p.Docs = c.Docs[0]

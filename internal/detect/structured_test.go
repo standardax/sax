@@ -44,7 +44,7 @@ func TestScopedFormatsInURLsAndFreeText(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	set := &Set{Registered: []Detector{c.Detector()}, Slots: []Detector{c.Slots(nil)}}
+	set := &Set{Registered: c.Detector(), Slots: c.Slots(nil)}
 	for _, cs := range []struct {
 		at       Position
 		in, want string
@@ -52,6 +52,35 @@ func TestScopedFormatsInURLsAndFreeText(t *testing.T) {
 		{Position{Where: URL}, "https://hooks.example.test/x?s=hk_" + v24, "https://hooks.example.test/x?s=[redacted format/hook-secret]"},
 		{Position{Where: URL}, "https://other.example.test/x?s=hk_" + v24, "https://other.example.test/x?s=hk_" + v24},
 		{Position{}, "curl -d s=hk_" + v24 + " https://hooks.example.test/in/" + v24, "curl -d s=[redacted format/hook-secret] https://hooks.example.test/in/" + v24},
+	} {
+		if got, _ := set.Redact(cs.in, cs.at); got != cs.want {
+			t.Errorf("%v %q:\n got %q\nwant %q", cs.at, cs.in, got, cs.want)
+		}
+	}
+}
+
+// A host-scoped format applies to all of its host's text: a body that isn't one JSON document (text, XML, JSON Lines,
+// one cut short), a form, a path segment; never another host's.
+func TestHostScopedFormatInItsBodies(t *testing.T) {
+	hk := "hk_" + key("", 24)
+	c := Config{Formats: []Format{{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`, Host: "hooks.example.test"}}}
+	set := &Set{Registered: c.Detector(), Slots: c.Slots(nil)}
+	const marker = "[redacted format/hook-secret]"
+	for _, cs := range []struct {
+		at       Position
+		in, want string
+	}{
+		{Position{Where: Body, Host: "hooks.example.test"}, "secret: " + hk, "secret: " + marker},
+		{Position{Where: Body, Host: "hooks.example.test"}, "<s>" + hk + "</s>", "<s>" + marker + "</s>"},
+		{Position{Where: Body, Host: "hooks.example.test"}, `{"a":1}` + "\n" + `{"s":"` + hk + `"}`, `{"a":1}` + "\n" + `{"s":"` + marker + `"}`},
+		{Position{Where: Body, Host: "hooks.example.test"}, `{"s":"` + hk, `{"s":"` + marker},
+		{Position{Where: Form, Host: "hooks.example.test"}, "note=x+" + hk, "note=x+" + marker},
+		{Position{Where: URL}, "https://hooks.example.test/in/" + hk + "/x", "https://hooks.example.test/in/" + marker + "/x"},
+		{Position{Where: URL}, "http://hooks.example.test.:9999/in/" + hk, "http://hooks.example.test.:9999/in/" + marker},
+		{Position{Where: URL}, "https://" + hk + "@hooks.example.test/x?" + hk + "#" + hk, "https://" + marker + "@hooks.example.test/x?" + marker + "#" + marker},
+		{Position{Where: Body, Host: "other.example.test"}, "secret: " + hk, "secret: " + hk},
+		{Position{Where: Form, Host: "other.example.test"}, "note=x+" + hk, "note=x+" + hk},
+		{Position{Where: URL}, "https://other.example.test/in/" + hk + "/x", "https://other.example.test/in/" + hk + "/x"},
 	} {
 		if got, _ := set.Redact(cs.in, cs.at); got != cs.want {
 			t.Errorf("%v %q:\n got %q\nwant %q", cs.at, cs.in, got, cs.want)

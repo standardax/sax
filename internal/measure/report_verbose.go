@@ -103,13 +103,13 @@ func costRows(t *table, g textfmt.Glyphs, b []groupReport) {
 			if gr.Cost.TokenRuns == 0 {
 				return g.None
 			}
-			return fmt.Sprintf("%s (%s cached)", thousands(gr.Cost.Tokens.Input), thousands(gr.Cost.Tokens.Cached))
+			return fmt.Sprintf("%s (%s cached)", textfmt.Thousands(gr.Cost.Tokens.Input), textfmt.Thousands(gr.Cost.Tokens.Cached))
 		}))
 		add("  agent output tokens (reasoning)", cells(func(gr groupReport) string {
 			if gr.Cost.TokenRuns == 0 {
 				return g.None
 			}
-			return fmt.Sprintf("%s (%s reasoning)", thousands(gr.Cost.Tokens.Output), thousands(gr.Cost.Tokens.Reasoning))
+			return fmt.Sprintf("%s (%s reasoning)", textfmt.Thousands(gr.Cost.Tokens.Output), textfmt.Thousands(gr.Cost.Tokens.Reasoning))
 		}))
 	}
 	// A row per judge model, in name order; a judgments.json from before by_model gives one row.
@@ -128,9 +128,9 @@ func costRows(t *table, g textfmt.Glyphs, b []groupReport) {
 		if u.Calls == 0 {
 			return g.None
 		}
-		s := fmt.Sprintf("%s %s %s/%s tok", plural(u.Calls, "call"), g.Sep, thousands(u.InputTokens), thousands(u.OutputTokens))
+		s := fmt.Sprintf("%s %s %s/%s tok", textfmt.Plural(u.Calls, "call"), g.Sep, textfmt.Thousands(u.InputTokens), textfmt.Thousands(u.OutputTokens))
 		if u.CacheWriteTokens > 0 {
-			s += fmt.Sprintf(" (%s in written to cache)", thousands(u.CacheWriteTokens))
+			s += fmt.Sprintf(" (%s in written to cache)", textfmt.Thousands(u.CacheWriteTokens))
 		}
 		return s
 	}
@@ -150,18 +150,4 @@ func costRows(t *table, g textfmt.Glyphs, b []groupReport) {
 			add("  judge", cells(func(gr groupReport) string { return usage(gr.Cost.JudgeUsage) }))
 		}
 	}
-}
-
-// thousands is n with commas between its thousands ("225,747").
-func thousands(n int) string {
-	s := strconv.Itoa(n)
-	neg := strings.HasPrefix(s, "-")
-	s = strings.TrimPrefix(s, "-")
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	if neg {
-		s = "-" + s
-	}
-	return s
 }

@@ -135,7 +135,7 @@ func PrintLive(w io.Writer, r LiveReport, g textfmt.Glyphs, verbose bool) {
 // the revisions.
 func (r LiveReport) meta(g textfmt.Glyphs) []string {
 	n := len(r.Cases)
-	out := []string{plural(n, "case")}
+	out := []string{textfmt.Plural(n, "case")}
 	var how []string
 	if r.count(LiveVerified, LiveFailed, LiveIncomplete) > 0 {
 		how = append(how, "reference scripts")
@@ -458,7 +458,7 @@ func printLiveChecklist(w io.Writer, v verdict.Run, g textfmt.Glyphs, nameCol in
 			}
 			if a.Reason != "" {
 				labeled(w, "    ", "judge", a.Reason)
-			} else if c := judgeConfidence(a.Judge); c != "" {
+			} else if c := measure.JudgeConfidence(a.Judge); c != "" {
 				labeled(w, "    ", "confidence", c)
 			}
 			for _, e := range a.Evidence {
@@ -611,8 +611,8 @@ func (r LiveReport) cost(g textfmt.Glyphs) string {
 		if m := r.judgeModels(); len(m) > 0 {
 			parts = append(parts, strings.Join(m, ", ")+",")
 		}
-		parts = append(parts, plural(u.Calls, "call"), g.Sep, thousands(u.InputTokens), "in", g.Sep,
-			thousands(u.OutputTokens), "out")
+		parts = append(parts, textfmt.Plural(u.Calls, "call"), g.Sep, textfmt.Thousands(u.InputTokens), "in", g.Sep,
+			textfmt.Thousands(u.OutputTokens), "out")
 		judge += " (" + strings.Join(parts, " ") + ")"
 	}
 	if len(unpriced) > 0 {
@@ -626,16 +626,16 @@ func (r LiveReport) cost(g textfmt.Glyphs) string {
 func (r LiveReport) sample(g textfmt.Glyphs, verbose bool) string {
 	var parts []string
 	if n := r.count(LiveVerified, LiveFailed, LiveIncomplete); n > 0 {
-		parts = append(parts, plural(n, "reference run"))
+		parts = append(parts, textfmt.Plural(n, "reference run"))
 	}
 	if n := r.count(LiveAccepted); n > 0 {
-		parts = append(parts, plural(n, "accepted run"))
+		parts = append(parts, textfmt.Plural(n, "accepted run"))
 	}
 	if n := r.count(LiveRefused); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d refused", n))
 	}
 	if n := r.count(LiveError); n > 0 {
-		parts = append(parts, plural(n, "error"))
+		parts = append(parts, textfmt.Plural(n, "error"))
 	}
 	if n := r.count(LiveUnverified); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d unverified", n))
@@ -647,43 +647,4 @@ func (r LiveReport) sample(g textfmt.Glyphs, verbose bool) string {
 		parts = append(parts, "every checklist and judge reason: validate -live -v")
 	}
 	return strings.Join(parts, " "+g.Sep+" ")
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
-}
-
-// thousands is n with its thousands grouped by commas: 8,845.
-func thousands(n int) string {
-	s := strconv.Itoa(n)
-	neg := strings.HasPrefix(s, "-")
-	s = strings.TrimPrefix(s, "-")
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	if neg {
-		s = "-" + s
-	}
-	return s
-}
-
-// judgeConfidence is a decision-only judge's confidence, which it gives in place of a reason:
-// its first sample's, with the provider and model ("" when no sample has one).
-func judgeConfidence(j *verdict.JudgeRun) string {
-	if j == nil {
-		return ""
-	}
-	for _, s := range j.Samples {
-		if s.Confidence != nil {
-			out := fmt.Sprintf("%.2f", *s.Confidence)
-			if s.Provider != "" {
-				out += " (" + s.Provider + "/" + s.Model + ")"
-			}
-			return out
-		}
-	}
-	return ""
 }

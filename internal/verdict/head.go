@@ -6,18 +6,14 @@ import (
 	"fmt"
 )
 
-// CheckFile checks a run folder's JSON file b (at path, for the error) before it's decoded: a
-// file that is JSON null is an error (decoding it would leave an empty value, which reads as a
-// passed run), and so is a versioned file's (every run-folder file SchemaVersion lists)
-// schema_version newer than SchemaVersion or an explicit null. So is one without a
-// schema_version or with one below 2: a sax before schema version 2 wrote it, under names this
-// one doesn't read.
-func CheckFile(path string, b []byte, versioned bool) error {
+// CheckFile checks a run folder's JSON file b (every run-folder file SchemaVersion lists; at path,
+// for the error) before it's decoded: a file that is JSON null is an error (decoding it would
+// leave an empty value, which reads as a passed run), and so is a schema_version newer than
+// SchemaVersion or an explicit null. So is one without a schema_version or with one below 2: a sax
+// before schema version 2 wrote it, under names this one doesn't read.
+func CheckFile(path string, b []byte) error {
 	if string(bytes.TrimSpace(b)) == "null" {
 		return fmt.Errorf("%s: the document is null", path)
-	}
-	if !versioned {
-		return nil
 	}
 	var head struct {
 		SchemaVersion json.RawMessage `json:"schema_version"` // a raw value tells an explicit null from absent

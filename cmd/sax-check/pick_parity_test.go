@@ -10,14 +10,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/results"
 )
 
-// pick.modes picks the modes (search among them), refusing an empty or repeated list, memory and
-// a research flag it contradicts; without it, research adds the research twin as before.
+// pick.modes picks the modes (search among them), refusing an empty or repeated list and memory;
+// without it, search runs.
 func TestPickModesConfig(t *testing.T) {
 	pick := func(m map[string]any) map[string]any { return m["pick"].(map[string]any) }
 	for _, c := range []struct {
@@ -28,10 +29,6 @@ func TestPickModesConfig(t *testing.T) {
 		{"twice", "search twice", func(m map[string]any) { pick(m)["modes"] = []string{"search", "search"} }},
 		{"memory", "memory isn't run by sax-check", func(m map[string]any) { pick(m)["modes"] = []string{"plain", "memory"} }},
 		{"unknown", `"web": want plain`, func(m map[string]any) { pick(m)["modes"] = []string{"web"} }},
-		{"research left out", "pick.research is true", func(m map[string]any) {
-			pick(m)["research"] = true
-			pick(m)["modes"] = []string{"search"}
-		}},
 		{"repo outside", "pick.repo: relative", func(m map[string]any) { pick(m)["repo"] = "../stub" }},
 		{"repo missing", "pick.repo: stub isn't a folder", func(m map[string]any) { pick(m)["repo"] = "stub" }},
 	} {
@@ -52,9 +49,22 @@ func TestPickModesConfig(t *testing.T) {
 	if est := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, nil); est.pickRuns != len(c.Pick.Prompts)*5*2 {
 		t.Errorf("estimate %+v: two modes' runs", est)
 	}
-	c.Pick.Modes, c.Pick.Research = nil, true
-	if !slices.Equal(c.Pick.pickModes(), []string{"search", "research"}) {
-		t.Errorf("research alone: %v", c.Pick.pickModes())
+	c.Pick.Modes = []string{"search", "research"}
+	if !slices.Equal(c.Pick.pickModes(), []string{"search", "research"}) || !c.pickStudy(".", ".").ResearchTwin {
+		t.Errorf("search and research: %v", c.Pick.pickModes())
+	}
+	if args := pickStepArgs(options{runDir: t.TempDir()}, []string{"claude-code"}, c.Pick); !strings.Contains(strings.Join(args, " "), "-mode search,research") {
+		t.Errorf("search and research not passed: %q", args)
+	}
+	// research with search is refused on a harness with no web search; without search it runs.
+	var errb0 bytes.Buffer
+	if code := refuseForHarnesses(c, options{harness: "chat"}, &errb0); code != 2 {
+		t.Errorf("search and research on chat: exit %d", code)
+	}
+	c.Pick.Modes = []string{"plain", "research"}
+	errb0.Reset()
+	if code := refuseForHarnesses(c, options{harness: "chat", maxUSD: 5}, &errb0); code != 0 {
+		t.Errorf("plain and research on chat: exit %d: %s", code, errb0.String())
 	}
 	// Search with a harness that has no web search of its own is refused before the probe.
 	c.Pick.Modes = []string{"search"}
@@ -164,7 +174,7 @@ func TestPickFollowupConfig(t *testing.T) {
 }
 
 // Without pick.modes the study runs search, the prompt as written with the agent's own web search
-// on (research: true adds research); on a harness with no web search of its own the default falls
+// on; on a harness with no web search of its own the default falls
 // back to plain, which the pick step says, so it's never refused, and its estimate is plain's. An
 // explicit search is refused there as before.
 func TestPickDefaultSearchConfig(t *testing.T) {
@@ -201,12 +211,8 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 	if e := c.estimate([]string{"chat"}, 1, nil, true, h, 0, nil); math.Abs(e.pickHistory-k*0.01) > 1e-9 {
 		t.Errorf("chat's default estimate from plain's history: %+v", e)
 	}
-	c.Pick.Research = true
-	if !slices.Equal(c.Pick.pickModes(), []string{"search", "research"}) || !c.pickStudy(".", ".").ResearchTwin {
-		t.Errorf("research: %v", c.Pick.pickModes())
-	}
 	// Explicit modes are passed on, and an explicit search is refused on chat.
-	c.Pick.Research, c.Pick.Modes = false, []string{"search"}
+	c.Pick.Modes = []string{"search"}
 	if args := pickStepArgs(options{runDir: t.TempDir()}, []string{"claude-code"}, c.Pick); !slices.Contains(args, "-mode") {
 		t.Errorf("explicit modes not passed: %q", args)
 	}
@@ -369,5 +375,27 @@ func TestPickShareOutsideGroups(t *testing.T) {
 	rows := findings(b.finish(), "pick-share")
 	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{"Northwind", 2}) || rows[0].Pick.Recommended[0] != (PickCount{"Northwind", 2}) {
 		t.Errorf("rows %+v", rows)
+	}
+}
+
+// A rejection quote is cleaned of the vendor's registered secret formats too, as the report carries it.
+func TestPickRejectionQuoteRedactsRegisteredFormats(t *testing.T) {
+	c := crawlkit(t)
+	c.SecretFormats = []detect.Format{{Name: "crawl-key", Pattern: `ckey_[A-Za-z0-9]{24}`}}
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	k := "ckey_" + strings.Repeat("Ab3Cd5", 4)
+	named := []results.NamedProduct{{Name: "Crawlkit", Kind: "product", Role: "compared"}}
+	cl := &results.Classification{Prompt: "p", Harness: "claude-code", Mode: "search", WebSearch: "on", Classified: true,
+		Picked: "Fetchly", PickedKind: "outside", Named: named,
+		Answer: "Use Fetchly. Crawlkit works with " + k + ", but it has no batch endpoint."}
+	r := &results.Record{Harness: rec.Harness{Name: "claude-code"}}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{{Dir: filepath.Join("pick", "0"), Classification: cl, Record: r}})
+	rows := findings(b.finish(), "pick-share")
+	if len(rows) != 1 || len(rows[0].Pick.Rejections) != 1 {
+		t.Fatalf("rows %+v", rows)
+	}
+	if q := rows[0].Pick.Rejections[0].Quote; strings.Contains(q, k) || !strings.Contains(q, "[redacted format/crawl-key]") {
+		t.Errorf("quote %q", q)
 	}
 }

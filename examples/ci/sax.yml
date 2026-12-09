@@ -107,7 +107,7 @@ jobs:
           {
             echo "## sax"
             echo '```text'
-            go run "$SUITE_CMD" report -ascii "$RUNNER_TEMP/runs"
+            NO_COLOR=1 go run "$SUITE_CMD" report "$RUNNER_TEMP/runs"
             echo '```'
             echo "<details><summary>report -json</summary>"
             echo

@@ -26,7 +26,7 @@ func Normalize(name string) string {
 
 // StandIn reports whether a value is a template's stand-in or one already redacted, by its whole shape: "${NAME}",
 // "$NAME" (upper case), "{name}" or "{{name}}", "<name>", "[redacted…]" or another bracketed marker, a printf verb
-// ("%s", "%(name)s"), or masking ("****", "xxxx", "•••"). internal/redact's StandIn is the same.
+// ("%s", "%(name)s"), or masking ("****", "xxxx", "•••").
 func StandIn(v string) bool {
 	if v == "" || strings.Trim(v, "*xX•.") == "" {
 		return true

@@ -310,6 +310,54 @@ func TestMCPStatelessListedDespiteOldSignIn(t *testing.T) {
 	}
 }
 
+// An HTTP 5xx is never a working handshake, whatever its body says: the MCP clients refuse a
+// non-2xx before reading it, as sax's own bridge does.
+func TestMCP5xxResultIsntAHandshake(t *testing.T) {
+	rs, _ := probeSite(t, &site{mcp: "ok", mcp5xx: "handshake"}, true)
+	r := rs["mcp-handshake"]
+	if r.Status == Pass || !strings.Contains(r.Summary, "503") {
+		t.Fatalf("a 503 handshake: %+v", r)
+	}
+	for _, id := range []string{"mcp-tool-schema", "mcp-tool-list"} {
+		if _, ok := rs[id]; ok {
+			t.Errorf("%s judged on a 503 handshake", id)
+		}
+	}
+}
+
+// A tools/list page answered 500 is no tool list, whatever its body holds.
+func TestMCP5xxToolsPage(t *testing.T) {
+	rs, _ := probeSite(t, &site{mcp: "ok", mcp5xx: "list"}, true)
+	want(t, rs, "mcp-handshake", Pass)
+	if _, ok := rs["mcp-tool-schema"]; ok {
+		t.Error("a tool list read off a 500")
+	}
+	if !strings.Contains(rs["listing_keyless"].Summary, "answered 500 without a tool list") {
+		t.Errorf("listing: %s", rs["listing_keyless"].Summary)
+	}
+}
+
+// An answer is a JSON-RPC 2.0 message as the recorder and the bridge read it: "jsonrpc":"2.0", and
+// no keys that collide case-folded.
+func TestRPCAnswerNeedsJSONRPC20(t *testing.T) {
+	for name, body := range map[string]string{
+		"no jsonrpc":     `{"id":1,"result":{}}`,
+		"jsonrpc 1.0":    `{"jsonrpc":"1.0","id":1,"result":{}}`,
+		"case-folded id": `{"jsonrpc":"2.0","ID":2,"id":1,"result":{}}`,
+	} {
+		if m := rpcAnswer([]byte(body), "1"); m != nil {
+			t.Errorf("%s: read as an answer: %+v", name, m)
+		}
+	}
+	if m := rpcAnswer([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`), "1"); m == nil {
+		t.Error("a proper answer wasn't read")
+	}
+	rs, _ := probeSite(t, &site{mcp: "ok", mcpNoVersion: true}, true)
+	if r := rs["mcp-handshake"]; r.Status == Pass {
+		t.Errorf("answers without jsonrpc passed the handshake: %+v", r)
+	}
+}
+
 // The envelope's JSON reading: one object, no key twice in any object, nothing after it, and
 // objects nested at most 16 deep (arrays count toward an object's depth).
 func TestOneObjectNoDuplicates(t *testing.T) {

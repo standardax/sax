@@ -856,22 +856,7 @@ func (s Set[E]) includeIgnored() Set[E] {
 		return true
 	}}
 	out := Set[E]{spec: s.spec.add(n), rec: s.rec}
-	type pair struct {
-		e E
-		m evMeta
-	}
-	var ps []pair
-	for i := range s.items {
-		ps = append(ps, pair{s.items[i], s.meta[i]})
-	}
-	for i := range s.hidden {
-		ps = append(ps, pair{s.hidden[i], s.hmeta[i]})
-	}
-	sort.SliceStable(ps, func(i, j int) bool { return ps[i].m.ref.Path < ps[j].m.ref.Path })
-	for _, p := range ps {
-		out.items = append(out.items, p.e)
-		out.meta = append(out.meta, p.m)
-	}
+	out.items, out.meta = byPath(append(append([]E(nil), s.items...), s.hidden...), append(append([]evMeta(nil), s.meta...), s.hmeta...))
 	if prev := s.gone; prev != nil {
 		out.gone = func() ([]E, []evMeta) {
 			es, gms := prev()
@@ -959,4 +944,19 @@ func pathText(path string) string {
 		return ""
 	}
 	return " " + path
+}
+
+// byPath is es and their metas ms sorted by path, stably, in new slices (nil when empty).
+func byPath[E any](es []E, ms []evMeta) ([]E, []evMeta) {
+	idx := make([]int, len(es))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return ms[idx[a]].ref.Path < ms[idx[b]].ref.Path })
+	var oes []E
+	var oms []evMeta
+	for _, i := range idx {
+		oes, oms = append(oes, es[i]), append(oms, ms[i])
+	}
+	return oes, oms
 }

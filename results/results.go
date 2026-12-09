@@ -346,7 +346,7 @@ func read[T any](dir, name string) (*T, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	// Every file of a run folder is versioned (from version 2): a newer one is refused.
-	if err := verdict.CheckFile(path, b, true); err != nil {
+	if err := verdict.CheckFile(path, b); err != nil {
 		return nil, err
 	}
 	v := new(T)

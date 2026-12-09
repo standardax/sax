@@ -11,7 +11,8 @@
 // after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
 // a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
 // env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
-// not all be saved), every run of a step ended incomplete, or the probe couldn't reach the network.
+// not all be saved), every run of a step ended incomplete, the probe couldn't reach the network, or
+// its deadline left a hard check Not tested.
 // When several apply, 1 wins over 2, and 2 over 3.
 package main
 
@@ -161,7 +162,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
 	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0; 1 when -harness isn't given and no default harness has its key)")
 	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
-	fs.DurationVar(&o.probeTimeout, "probe-timeout", defaultProbeTimeout, "the static probe's deadline, for the vendor and again for each peer: what's still pending then is canceled and its checks are Not tested")
+	fs.DurationVar(&o.probeTimeout, "probe-timeout", defaultProbeTimeout, "the static probe's deadline, for the vendor and again for each peer: what's still pending then is canceled and its checks are Not tested (exit 1 when one of the vendor's is a hard check)")
 	fs.BoolVar(&o.barred, "allow-barred-peers", false, "with -with-peers, also probe peers whose terms bar benchmarking (terms_bar_benchmarking)")
 	fs.BoolVar(&o.keyed, "keyed", false, "run tasks with the real key (credential.secret) instead of keyless (the default: the agent holds a placeholder the vendor answers 401 to): adds what happens past the first call")
 	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data)")
@@ -925,8 +926,8 @@ func checkFlags(o *options, stderr io.Writer) int {
 }
 
 // refuseBeforeProbe is the refusals the config decides for agent runs (exit 2), before minutes
-// of probing and before the harnesses are chosen: -keyed with a live credential and no
-// -allow-live, a task the mode can't word.
+// of probing and before the harnesses are chosen: -keyed without a secret, or with a live
+// credential and no -allow-live, a -sax-dir that isn't a checkout, and a classifier that can't run.
 func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
@@ -953,14 +954,6 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
-	}
-	mode := modeKeyless
-	if o.keyed {
-		mode = modeKeyed
-	}
-	if p := c.promptProblems(mode); len(p) > 0 {
-		fmt.Fprintln(stderr, strings.Join(p, "\n"))
-		return 2
 	}
 	return 0
 }

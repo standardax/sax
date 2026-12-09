@@ -71,7 +71,9 @@ proxy swaps, substitutes tokens and redacts is in [the proxy](../internals/proxy
 
 ## Flows and placeholders
 
-The agent never holds a real secret unless the case says so. A `sax.Credential` names the variables holding
+The agent never holds a real secret unless the case says so. A credential's `Name` and its parts' names are its markers'
+(`[redacted <name>/<part>]`): letters, digits, `.`, `_` and `-`, and the name never `format`, `slot`, `unrecognized`
+or `obtained`. A `sax.Credential` names the variables holding
 real values on the machine running sax (`Secrets`), the variables the agent sees (`AgentEnv`), where the value
 is valid (`Scope`) and its `Flow`: nil or `sax.StaticKey{}` (a key in a header or query),
 `sax.ClientCredentials{TokenURL: ...}` (the proxy swaps the client's parts at the token URL and hands back a
@@ -143,7 +145,7 @@ sees the marker there; `Workspace.Secrets` doesn't count it.
 
 `SecretFormat.In` scopes a format to slots (`"header:X-Session"`, `"field:session"`, `"query:key"`),
 matched against the slot's whole value, where its pattern may use any printable ASCII but quotes, `\`, `[`, `]` and
-whitespace; each name becomes a slot. `SecretFormat.Host` scopes it to one host's headers, fields and query values (and free text, which has no host),
+whitespace; each name becomes a slot. `SecretFormat.Host` scopes it to one host's traffic: its headers, URLs, bodies, fields and query values (and free text, which has no host),
 and with `In: []string{"path"}` to that host's URL path segments (a webhook URL's secret segment). `NotSecret.In`
 (with an optional `Host`) names slots whose values aren't secrets (a trace token); `validate` refuses one naming
 `Authorization` or a credential's placement.

@@ -222,6 +222,55 @@ func TestProbeDeadlineWarns(t *testing.T) {
 	}
 }
 
+// A hard check the probe's deadline left Not tested makes sax-check exit 1, its warning first,
+// the report still written; one vendor.json doesn't configure doesn't count.
+func TestProbeDeadlineHardUntestedFails(t *testing.T) {
+	c := crawlkit(t)
+	ex := []probe.Exchange{{N: 1, URL: "https://x.example/", Status: 200}, {N: 2, URL: "https://x.example/a", Error: probe.DeadlinePassed}}
+	cut := func(id string, hard bool) probe.Result {
+		return probe.Result{ID: id, Stage: "Connect", Status: probe.NotChecked, Hard: hard, Summary: probe.DeadlinePassed, Evidence: []int{2}}
+	}
+	b := newBuilder(c, "static")
+	b.rep.Warnings = []string{"earlier"}
+	b.addProbe(&probe.Report{Exchanges: ex, Results: []probe.Result{cut("no_js_text", false), cut("tls", true)}}, "probe.json")
+	if !b.failed || b.exitCode() != 1 || !strings.Contains(b.rep.Warnings[0], "1 of them hard") || !strings.Contains(b.rep.Warnings[0], "-probe-timeout") {
+		t.Errorf("a hard check cut: failed %v, warnings %q", b.failed, b.rep.Warnings)
+	}
+	b = newBuilder(c, "static")
+	b.addProbe(&probe.Report{Exchanges: ex, Results: []probe.Result{cut(checkcatalog.MCPHandshake, true)}}, "probe.json")
+	if b.probeInput(checkcatalog.MCPHandshake) == "" {
+		t.Fatal("the fixture configures mcp: pick a check it doesn't")
+	}
+	if b.failed {
+		t.Errorf("a cut hard check vendor.json doesn't configure failed the run: %q", b.rep.Warnings)
+	}
+}
+
+// A report written again (-report) keeps one wording of the deadline warning, first, though another
+// warning came before it; the network's warning stays first when both apply.
+func TestProbeDeadlineWarningOnce(t *testing.T) {
+	c := crawlkit(t)
+	cut := probe.Result{ID: "tls", Stage: "Find", Status: probe.NotChecked, Hard: true, Summary: probe.DeadlinePassed}
+	b := newBuilder(c, "static")
+	b.rep.Warnings = []string{"a config warning", "the probe's deadline passed before it finished, leaving 2 checks Not tested; raise -probe-timeout"}
+	b.addProbe(&probe.Report{Exchanges: []probe.Exchange{{N: 1, URL: "https://x.example/", Status: 200}}, Results: []probe.Result{cut}}, "probe.json")
+	n := 0
+	for _, w := range b.rep.Warnings {
+		if strings.HasPrefix(w, "the probe's deadline passed") {
+			n++
+		}
+	}
+	if n != 1 || !strings.Contains(b.rep.Warnings[0], "1 of them hard") || !b.failed {
+		t.Errorf("warnings %q", b.rep.Warnings)
+	}
+	b = newBuilder(c, "static")
+	dns := probe.Exchange{N: 1, URL: "https://docs.crawlkit.example/", Error: "dial tcp: lookup docs.crawlkit.example: no such host"}
+	b.addProbe(&probe.Report{Exchanges: []probe.Exchange{dns}, Results: []probe.Result{cut}}, "probe.json")
+	if !strings.HasPrefix(b.rep.Warnings[0], "the probe couldn't reach the network") || !b.failed {
+		t.Errorf("no network and the deadline: %q", b.rep.Warnings)
+	}
+}
+
 // staticProbe stops at -probe-timeout: a site whose every page hangs still gives a report soon
 // after the deadline, its pending checks Not tested.
 func TestStaticProbeDeadline(t *testing.T) {
@@ -381,13 +430,9 @@ func TestEstimateFromHistory(t *testing.T) {
 	}
 	h := historyOf(rs)
 	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02, map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"})
-	// claude-code's search pick runs (the example's mode) from history; its research runs (if any) and codex's at the default.
+	// claude-code's search pick runs (the example's mode) from history; codex's at the default.
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
-	modes := 1
-	if c.Pick.Research {
-		modes = 2
-	}
-	want := 0.06 + c.limits().USD + float64(k)*0.054 + float64(2*modes-1)*float64(k)*(pickAgentUSD("search")+0.02)
+	want := 0.06 + c.limits().USD + float64(k)*0.054 + float64(k)*(pickAgentUSD("search")+0.02)
 	if math.Abs(e.total()-want) > 1e-9 || e.fromHistory != 1+k {
 		t.Errorf("estimate %+v (%.4f), want %.4f", e, e.total(), want)
 	}
