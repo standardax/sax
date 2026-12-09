@@ -187,9 +187,9 @@ func pickMeta(cells []pickCell, g textfmt.Glyphs) []string {
 	case most == 1:
 		runs = "1 run per cell"
 	}
-	meta := []string{plural(classified, "classified answer"), runs}
+	meta := []string{textfmt.Plural(classified, "classified answer"), runs}
 	if noAnswer > 0 {
-		meta = append(meta, "not counted: "+plural(noAnswer, "run")+" without an answer")
+		meta = append(meta, "not counted: "+textfmt.Plural(noAnswer, "run")+" without an answer")
 	}
 	switch {
 	case first == "":
@@ -796,7 +796,7 @@ func pickCostLine(cols []*pickCol, g textfmt.Glyphs) string {
 		parts = append(parts, s)
 	}
 	parts[0] = textfmt.Money(total) + " total"
-	parts = append(parts, textfmt.Money(judge)+" classifier ("+plural(calls, "call")+")")
+	parts = append(parts, textfmt.Money(judge)+" classifier ("+textfmt.Plural(calls, "call")+")")
 	// Each item stays whole on a line, a wrapped line starting at its separator.
 	for i, p := range parts {
 		parts[i] = strings.ReplaceAll(p, " ", nbsp)
@@ -824,11 +824,11 @@ func pickSampleLine(cells []pickCell, g textfmt.Glyphs, verbose bool) string {
 	if fewest != most {
 		per = fmt.Sprintf("%d%s%d", fewest, rangeDash(g), most)
 	}
-	parts := []string{fmt.Sprintf("%s (%s per cell)", plural(classified, "classified answer"), per)}
+	parts := []string{fmt.Sprintf("%s (%s per cell)", textfmt.Plural(classified, "classified answer"), per)}
 	if len(stops) > 0 {
 		var why []string
 		for _, r := range byCount(stops) {
-			why = append(why, fmt.Sprintf("%s (%s)", r, plural(stops[r], "cell")))
+			why = append(why, fmt.Sprintf("%s (%s)", r, textfmt.Plural(stops[r], "cell")))
 		}
 		label := "stopped early: "
 		if verbose {

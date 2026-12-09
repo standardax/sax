@@ -249,16 +249,20 @@ func shift(spans []Span, by int) []Span {
 	return spans
 }
 
-// mapSpans puts spans found in a decoded value into the raw text's [a, b): as they are when the raw is the value
-// (direct), and otherwise as the whole raw value, never cut inside an escape.
-func mapSpans(spans []Span, a, b int, direct bool) []Span {
-	for k := range spans {
+// mapSpans puts spans found in the decoded value v into the raw text's [a, b): as they are when the raw is the value
+// (direct), and otherwise as the whole raw value, never cut inside an escape, a candidate's Check then the decoded
+// bytes it covered (unless it has one), so the randomness test never reads the escapes.
+func mapSpans(spans []Span, v string, a, b int, direct bool) []Span {
+	for k, sp := range spans {
 		if direct {
 			spans[k].Start += a
 			spans[k].End += a
-		} else {
-			spans[k].Start, spans[k].End = a, b
+			continue
 		}
+		if !sp.Known && sp.Check == "" && 0 <= sp.Start && sp.Start < sp.End && sp.End <= len(v) {
+			spans[k].Check = v[sp.Start:sp.End]
+		}
+		spans[k].Start, spans[k].End = a, b
 	}
 	return spans
 }
@@ -278,15 +282,13 @@ func (s *Slots) url(u string) []Span {
 		ae = p + k
 	}
 	auth := u[p:ae]
-	hostport := auth
 	if at := strings.LastIndexByte(auth, '@'); at >= 0 {
 		user, _, _ := strings.Cut(auth[:at], ":")
-		hostport = auth[at+1:]
 		if Random(user) && !StandIn(user) && !s.kept(user) {
 			out = append(out, Span{Start: p, End: p + len(user), Kind: "slot/userinfo"})
 		}
 	}
-	host := strings.ToLower(hostOnly(hostport))
+	host := urlHost(u)
 	rest := u[ae:]
 	path, query, frag := rest, "", ""
 	if k := strings.IndexByte(path, '#'); k >= 0 {
@@ -312,6 +314,22 @@ func (s *Slots) url(u string) []Span {
 		out = append(out, s.pairs(u, len(u)-len(frag), len(u), Query, host)...)
 	}
 	return out
+}
+
+// urlHost is the URL u's host, lower case, without its userinfo, port or trailing dot; "" when u has no "://".
+func urlHost(u string) string {
+	p := strings.Index(u, "://")
+	if p < 0 {
+		return ""
+	}
+	auth := u[p+3:]
+	if k := strings.IndexAny(auth, "/?#"); k >= 0 {
+		auth = auth[:k]
+	}
+	if at := strings.LastIndexByte(auth, '@'); at >= 0 {
+		auth = auth[at+1:]
+	}
+	return strings.TrimSuffix(strings.ToLower(hostOnly(auth)), ".")
 }
 
 // hostOnly is a URL authority's host without its port.
@@ -433,7 +451,7 @@ func (s *Slots) jsonDoc(doc string, off int, host string) []Span {
 			raw := doc[start+1 : end-1]
 			direct := raw == v
 			spans := s.structured(v, Position{Where: Field, Name: name, Host: host})
-			out = append(out, mapSpans(spans, off+start+1, off+end-1, direct)...)
+			out = append(out, mapSpans(spans, v, off+start+1, off+end-1, direct)...)
 		default:
 			if top != nil && top.object {
 				top.wantKey = true

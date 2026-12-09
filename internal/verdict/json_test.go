@@ -134,7 +134,7 @@ func TestCheckFileVersions(t *testing.T) {
 	}
 	for v, ok := range map[int]bool{1: false, 2: true, 3: true, 4: true, 5: false} {
 		b := []byte(`{"schema_version":` + strconv.Itoa(v) + `}`)
-		if err := CheckFile("verdict.json", b, true); (err == nil) != ok {
+		if err := CheckFile("verdict.json", b); (err == nil) != ok {
 			t.Errorf("version %d: %v", v, err)
 		}
 	}
