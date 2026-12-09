@@ -50,16 +50,18 @@ without `web_search` keeps the built-in model's fee; a model the built-in table 
 one. Codex always searches with OpenAI's own web search tool, so a Codex model with no fee (`gpt-6-luna`, or one given
 in `-prices` without `web_search` or with `"web_search": 0`) is charged OpenAI's highest published fee, $25 per 1,000,
 and a typical search run on it is estimated with 3 such searches (a run's admission under a cap reads `-prices`;
-`sax-check`'s estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). On agy such a model's searches are counted as free.
+`sax-check`'s estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). agy always
+searches with Google's grounding, so an agy model with no fee is charged Google's highest published Gemini API
+grounding fee, $35 per 1,000, in its runs and its estimate.
 
 OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
 counts them. OpenCode's (on only when its own provider or its hosted search is turned on; off in sax's runs
 by default) are charged at the search provider's published price for each call: $7 per 1,000 for a default search, $12 for a deep
 one, $15 for any other type, and $1 per 1,000 for each result above 10. The other provider OpenCode can call costs less, and without the
 user's own key both are free, so OpenCode's searches record more than they cost. Cursor bills its web and X
-searches on the account's plan; each is charged at the model's `web_search`, else at the highest in sax's built-in table, $14 per
-1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
-$0.04 more when its model's price has no fee (a run's admission under a cap reads `-prices`; `sax-check`'s estimate
+searches on the account's plan; each is charged at the model's `web_search`, else at the highest fee any model provider
+publishes, $35 per 1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
+$0.11 more when its model's price has no fee (a run's admission under a cap reads `-prices`; `sax-check`'s estimate
 reads the built-in table, where Cursor's models usually aren't, and uses its flat figure). Runs recorded before sax charged the fee don't include it, so an estimate
 from their history expects less; the cap still counts each new run's fees.
 

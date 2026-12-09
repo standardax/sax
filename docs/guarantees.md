@@ -1407,16 +1407,17 @@ envelope ([sax-check](check/README.md)):
   `TestPickExpectedStopIsPerCell`, `TestPickMaxUSD`).
 - Codex's search actions and agy's `search_web` steps are charged at the price table's `web_search`, one each
   (Gemini's free quota counted as none); a Codex model with no fee (0 included) is charged OpenAI's highest published
-  fee ($25 per 1,000, `price.OpenAIWebSearch`), in its runs and its typical run's estimate; Claude Code's reported dollars, which include Anthropic's fee, are left as
+  fee ($25 per 1,000, `price.OpenAIWebSearch`), and an agy model with none Google's highest published Gemini API
+  grounding fee ($35 per 1,000, `price.GoogleWebSearch`), in their runs and their typical run's estimate; Claude Code's reported dollars, which include Anthropic's fee, are left as
   they are; a `-prices` entry that omits the fee keeps the built-in one; a typical search or research run counts 3
   searches (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
   `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
-  an estimate at the model's `web_search`, else at the highest in sax's built-in table ($14 per 1,000, `price.HighestWebSearch`),
+  an estimate at the model's `web_search`, else at the highest fee any model provider publishes ($35 per 1,000, `price.HighestWebSearch`),
   and OpenCode's at its search provider's published price for each call ($7, $12 for a deep search, $15 for any other type or a
   codesearch, plus $1 per 1,000 for each result above 10), failed ones too; a typical pick run on another harness that
-  searches is estimated at $14 when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,
+  searches is estimated at $35 when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,
   `TestFailedAndUnpricedSearches`, `TestHighestWebSearch`, `TestPickPriceChargesSearches`). Known under-counts: an agy
-  step that runs several queries is charged as one, an agy model with no `web_search` pays nothing per search, and Codex's page opens and finds aren't charged (OpenAI's guide
+  step that runs several queries is charged as one, and Codex's page opens and finds aren't charged (OpenAI's guide
   names search actions as billed), so if they're billed the run spent more than recorded.
 - A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
   run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,

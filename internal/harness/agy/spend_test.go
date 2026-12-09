@@ -54,3 +54,22 @@ func TestTurnPricesWebSearches(t *testing.T) {
 		t.Fatalf("cost %v want %v (tokens and one search)", r.CostUSD, want)
 	}
 }
+
+// agy always searches with Google's grounding, which Google bills, so a model whose price has no
+// search fee (a -prices entry without web_search, or with 0) is charged Google's highest
+// published one (price.GoogleWebSearch); a fee the price gives is kept.
+func TestTurnPricesSearchesWithoutFee(t *testing.T) {
+	for _, c := range []struct{ fee, want float64 }{{0, price.GoogleWebSearch / 1e3}, {14, 0.014}} {
+		f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "read_search.jsonl")}}
+		p := price.Price{Input: 3, CachedInput: 0.15, Output: 15, WebSearch: c.fee}
+		s := New(f, "gemini-4-neon-medium", Prices(map[string]price.Price{"gemini-4-neon-medium": p}))
+		r, err := s.Turn(context.Background(), "1", "Quote a paperback.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens := p.Cost(price.Tokens{Input: 16770 + 78233, Cached: 78233, Output: 4722})
+		if math.Abs(r.CostUSD-tokens-c.want) > 1e-12 {
+			t.Errorf("fee %v: cost %v, want tokens %v plus %v", c.fee, r.CostUSD, tokens, c.want)
+		}
+	}
+}
