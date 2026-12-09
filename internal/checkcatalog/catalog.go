@@ -111,6 +111,7 @@ const (
 	EnvPrecheck = "env-precheck"
 	AgentRuns   = "agent-runs"
 
+	TLS             = "tls"
 	RobotsPurpose   = "robots_purpose"
 	BlockingLayer   = "blocking_layer"
 	DocsSignIn      = "docs-sign-in"
@@ -194,6 +195,7 @@ var All = []Check{
 	{EnvPrecheck, "Environment ready for agent runs", StageGate, gateOnly, Fact, nil},
 	{AgentRuns, "Agent runs took place", StageGate, gateOnly, Fact, nil},
 
+	{TLS, "Vendor's hosts answer over HTTPS", StageFind, probeOnly, Hard, nil},
 	{RobotsPurpose, "robots.txt lets search and user agents in", StageFind, probeOnly, Hard, ar("AR-FIND-01")},
 	{BlockingLayer, "No bot wall stops agents a browser gets past", StageFind, probeOnly, Hard, ar("AR-FIND-01")},
 	{DocsSignIn, "Docs readable without signing in", StageFind, probeOnly, Hard, nil},

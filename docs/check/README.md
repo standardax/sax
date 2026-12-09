@@ -51,7 +51,7 @@ any Go suite.
 sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
-49 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 6 not tested, 19 not configured, 0 not run
+50 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 7 not tested, 19 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -115,7 +115,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-static-only` | the probe only |
 | `-keyed`, `-allow-live` | the real key from `credential.secret` instead (keyless is the default); `-allow-live` for a key marked `live` |
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
-| `-with-peers`, `-allow-barred-peers` | probe the peers too |
+| `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
 | `-model`, `-judge-provider`, `-judge-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |

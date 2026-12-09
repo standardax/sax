@@ -1,7 +1,7 @@
 sax check - Crawlkit (probe + keyless tasks) | 2026-12-07
 task: scrape (2 runs/harness) | probe: 7 requests | sax REV
 
-49 checks: 14 passed, 3 failed, 1 inconclusive, 5 info, 8 not tested, 18 not configured, 0 not run
+50 checks: 14 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -13,6 +13,7 @@ Gate
     4 of 4 task runs complete
 
 Find
+  Vendor's hosts answer over HTTPS              probe   -- not tested (no result in probe.json)
   robots.txt lets search and user agents in     probe   ?? inconclusive
     robots.txt on docs.crawlkit.example answered 429
   No bot wall stops agents a browser gets past  probe   -- not tested (no result in probe.json)
