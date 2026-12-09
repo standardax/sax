@@ -151,7 +151,9 @@ func (o jsonObject) kept() []jsonMember {
 }
 
 // eachObject calls f with every object in v at any depth, its members as kept, under segs, its
-// path's segments (an array element's its index); f returns true to stop. It reports whether f did.
+// path's segments (an array element's its index), shared down the walk: f copies what it keeps (a
+// copy per level would make a deep document's walk quadratic). f returns true to stop. It reports
+// whether f did.
 func eachObject(v any, segs []string, f func(segs []string, members []jsonMember) bool) bool {
 	switch x := v.(type) {
 	case jsonObject:
@@ -160,13 +162,13 @@ func eachObject(v any, segs []string, f func(segs []string, members []jsonMember
 			return true
 		}
 		for _, m := range ms {
-			if eachObject(m.val, append(segs[:len(segs):len(segs)], m.key), f) {
+			if eachObject(m.val, append(segs, m.key), f) {
 				return true
 			}
 		}
 	case []any:
 		for i, e := range x {
-			if eachObject(e, append(segs[:len(segs):len(segs)], strconv.Itoa(i)), f) {
+			if eachObject(e, append(segs, strconv.Itoa(i)), f) {
 				return true
 			}
 		}
