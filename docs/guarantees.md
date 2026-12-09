@@ -55,6 +55,7 @@ did. The promises in this document are made against four adversaries, in the ord
 | [Guards](#guards): vendor spend caps | yes | yes | yes, but for grading-time spend by code the agent wrote | best effort, as for guards |
 | [The agent's blindness](#the-agents-blindness) | yes | yes | yes for which guard or check stopped a request; no for which query keys, headers and paths are watched | as for gaming the grader |
 | [The static probe](#the-static-probe-sax-check) | bounds sax's own client, not an agent | | | |
+| [The crawl](#the-crawl) | what's kept from a crawler's pages, and where crawled text goes; not what a crawler does on the site | | | |
 
 **Parser-differential hardening is frozen.** No new server-family modeling goes into the proxy's request readers. A
 newly found differential is recorded under "Not covered" with a regression test pinning today's behavior, unless
@@ -110,6 +111,8 @@ index, a line a section.
     and the cap misses calls with a harness's key outside its CLI (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
+11. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
+    URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -1577,3 +1580,42 @@ an `EOF`, an address the envelope refused) is neither the vendor's `tls` finding
 every request ends so, the report warns that no host answered, and exits 0. A failure on the operator's side
 that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as
 the vendor's `tls` failure.
+
+## The crawl
+
+`sax-check crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
+of them in the run folder's `inventory.json`. These promises are about what sax keeps and where crawled text goes,
+the same for every crawler; how a crawler reaches a page is its own. No crawler ships yet: the tests drive the crawl
+through a stand-in.
+
+- Only in-scope pages are kept: `https` on port 443, no user or query string, a host that is a seed's (or its `www.`
+  pair) or an `include_hosts` entry, on `domains`, and a plain path that isn't excluded, a sign-in, account or
+  user-content path, or an asset. A sign-in, app or user-content subdomain, or an IP address, is never in scope, and
+  `vendor.json` naming one in the crawl is refused (`TestScope`, `TestScopeRefusals`,
+  `TestScopeDeniedLabelIsForSubdomains`, `TestCrawlConfigValidation`).
+- Never inventoried, by one filter in a fixed order whatever the crawler: a page redirected to a sign-in page, out of
+  scope, a bot wall's challenge (by its markers, with any status or none), a non-2xx status, a body that isn't HTML
+  or plain text, an HTML sign-in page read in full, a page marked `noindex` or `none` by its robots meta tags or
+  `X-Robots-Tag` for sax, and a duplicate (`TestFilterOrder`, `TestFilterNotHTML`, `TestFilterRobotsDirectives`,
+  `TestChallengeBody`, `TestSignInFormHTMLTruncated`).
+- The caps hold on what's kept: at most `max_pages` pages and `max_mb` of their bodies, each body read to 4 MiB
+  (`TestFilterCaps`, `TestFilterBytesSkippedAndHosts`).
+- A page's title and excerpt are cleaned (control and format characters dropped, one line), scrubbed of key-shaped
+  strings, the built-in secret formats, `secret_formats`, URIs' passwords, email addresses and phone numbers before
+  they're cut to 120 and 600 bytes, and trimmed by `nosnippet` and `max-snippet` (`TestExcerptCleanedAndScrubbed`,
+  `TestScrubBeforeCut`). An inventory is read back at most 8 MiB, version 1 only, and cleaned again
+  (`TestReadCleansAgain`, `TestReadRefuses`).
+- `sax-check crawl` and `sax-check inventory` print counts, never a crawled title or excerpt; `-situations` prints them
+  only as `untrusted_title` and `untrusted_text` in JSON, at most 15 pages, after a line saying they're untrusted
+  (`TestCrawlCommand`, `TestInventoryCommand`, `TestSituations`).
+- `crawl.json` holds no body, excerpt or query string: a kept page's URL and status, a dropped page's scheme, host
+  and path and the reason (`TestCrawlJSONLines`). A crawler's failure writes `crawl.json` and never replaces an
+  inventory already in the run folder (`TestCrawlErrorKeepsInventory`).
+- Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it
+  (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
+  request of its own (`TestHomeHosts`).
+
+**Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
+inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
+isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`); CSS-hidden text stays in excerpts; and
+personal data the scrub doesn't match stays in the run folder.

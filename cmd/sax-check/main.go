@@ -246,8 +246,15 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "suite" {
-		return runSuiteCmd(ctx, args[1:], stdout, stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "suite":
+			return runSuiteCmd(ctx, args[1:], stdout, stderr)
+		case "crawl":
+			return runCrawlCmd(ctx, args[1:], stdout, stderr)
+		case "inventory":
+			return runInventoryCmd(args[1:], stdout, stderr)
+		}
 	}
 	o, code, ok := parseOptions(args, stdout, stderr)
 	if !ok {

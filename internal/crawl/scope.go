@@ -1,0 +1,216 @@
+package crawl
+
+import (
+	"fmt"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// deniedLabels are the first labels (after a leading www.) of hosts never crawled: sign-in, app and
+// user-content hosts.
+var deniedLabels = map[string]bool{"app": true, "dashboard": true, "console": true, "login": true, "log-in": true,
+	"auth": true, "account": true, "accounts": true, "signin": true, "sign-in": true, "sso": true, "admin": true,
+	"portal": true, "my": true, "id": true, "community": true, "forum": true, "forums": true, "discuss": true,
+	"ideas": true, "feedback": true}
+
+// signInSegments are path segments of a sign-in page, anywhere in a path (/en/login): never in
+// scope. (auth and sso aren't: docs have /auth and /sso guides.)
+var signInSegments = map[string]bool{"login": true, "log-in": true, "log_in": true, "signin": true, "sign-in": true,
+	"sign_in": true}
+
+// deniedPrefixes are path prefixes never in scope: accounts and dashboards, and user content.
+var deniedPrefixes = []string{"/account", "/dashboard", "/community", "/forum", "/discuss", "/t", "/u", "/users",
+	"/members", "/profile", "/questions"}
+
+// assetRE is a path to an asset, not a page.
+var assetRE = regexp.MustCompile(`(?i)\.(pdf|png|jpe?g|gif|webp|avif|ico|bmp|tiff?|svg|zip|gz|tgz|tar|rar|7z|js|mjs|css|map|json|xml|mp4|webm|mov|avi|mkv|mp3|wav|ogg|woff2?|ttf|otf|eot|dmg|exe|msi|pkg|deb|rpm|apk)$`)
+
+// pageSuffixRE is a page's file suffix, ignored when a segment is compared (login.html).
+var pageSuffixRE = regexp.MustCompile(`(?i)\.(html?|php|aspx?|jsp)$`)
+
+// MaxURLBytes is the longest URL a kept page may have.
+const MaxURLBytes = 2048
+
+// Scope is the crawl's allowlist: the hosts and paths a kept page may have.
+type Scope struct {
+	hosts   map[string]bool
+	domains []string
+	exclude []string
+}
+
+// NewScope is the scope of a crawl from vendor.json: the seeds' hosts and each one's www. pair,
+// and include, each kept only on one of domains. A seed host off domains is dropped with a
+// warning (docs on a hosting platform's own domain); an include host off domains, an IP literal
+// anywhere, or a host whose first label is denied, is an error, and so is a scope with no host.
+// exclude are path prefixes the operator never wants.
+func NewScope(domains, seeds, include, exclude []string) (*Scope, []string, error) {
+	for _, d := range domains {
+		if isIP(d) {
+			return nil, nil, fmt.Errorf("domains: %q is an IP address: the crawl needs host names", d)
+		}
+	}
+	s := &Scope{hosts: map[string]bool{}}
+	for _, d := range domains {
+		if d = strings.TrimPrefix(canonHost(d), "www."); d != "" {
+			s.domains = append(s.domains, d)
+		}
+	}
+	var warns []string
+	// add puts h in scope; a seed's host with its www. pair, warned about when it's off domains.
+	add := func(field, h string, seed bool) error {
+		switch {
+		case isIP(h):
+			return fmt.Errorf("%s: %q is an IP address: the crawl needs host names", field, h)
+		case !hostRE.MatchString(h):
+			return fmt.Errorf("%s: %q is not a host name", field, h)
+		case s.denied(h):
+			return fmt.Errorf("%s: %s is a sign-in, app or user-content host, never crawled", field, h)
+		case !s.OnDomains(h) && seed:
+			warns = append(warns, fmt.Sprintf("%s's host %s isn't on domains: not crawled (add its domain to domains to crawl it)", field, h))
+			return nil
+		case !s.OnDomains(h):
+			return fmt.Errorf("%s: %s isn't on domains", field, h)
+		}
+		s.hosts[h] = true
+		if seed {
+			bare := strings.TrimPrefix(h, "www.")
+			s.hosts[bare], s.hosts["www."+bare] = true, true
+		}
+		return nil
+	}
+	for _, raw := range seeds {
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" {
+			return nil, nil, fmt.Errorf("seed %q isn't a URL", raw)
+		}
+		if err := add("seed "+u.Scheme+"://"+u.Host, canonHost(u.Hostname()), true); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, h := range include {
+		if err := add("crawl.include_hosts", canonHost(h), false); err != nil {
+			return nil, nil, err
+		}
+	}
+	if len(s.hosts) == 0 {
+		return nil, warns, fmt.Errorf("no seed is on domains: nothing to crawl")
+	}
+	for _, p := range exclude {
+		s.exclude = append(s.exclude, "/"+strings.Trim(p, "/"))
+	}
+	return s, warns, nil
+}
+
+// URL is raw's canonical form and whether it's in scope: https on port 443, no user, a host in
+// scope, no query string, at most MaxURLBytes, and a path that is plain (no empty, "." or ".."
+// segment, backslash or encoded slash) and isn't excluded, robots.txt, a sign-in, account or
+// user-content path, or an asset. Canonical: the host lowercased without a trailing dot, no :443 or
+// fragment, an empty path "/".
+func (s *Scope) URL(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Opaque != "" {
+		return "", false
+	}
+	if p := u.Port(); p != "" && p != "443" {
+		return "", false
+	}
+	h := canonHost(u.Hostname())
+	if !s.hosts[h] {
+		return "", false
+	}
+	p := u.EscapedPath()
+	if p == "" {
+		p = "/"
+	}
+	out := "https://" + h + p
+	if len(out) > MaxURLBytes || !s.pathOK(p) {
+		return "", false
+	}
+	return out, true
+}
+
+// pathOK reports whether an escaped path may be crawled.
+func (s *Scope) pathOK(escaped string) bool {
+	low := strings.ToLower(escaped)
+	if strings.Contains(low, "//") || strings.Contains(low, `\`) || strings.Contains(low, "%2f") ||
+		strings.Contains(low, "%5c") || low == "/robots.txt" || assetRE.MatchString(low) {
+		return false
+	}
+	segs := strings.Split(low, "/")[1:]
+	for i, seg := range segs {
+		if seg == "." || seg == ".." || seg == "%2e" || seg == "%2e%2e" || seg == ".%2e" || seg == "%2e." ||
+			seg == "" && i < len(segs)-1 || signInSegments[pageSuffixRE.ReplaceAllString(seg, "")] {
+			return false
+		}
+	}
+	for _, pre := range append(slices.Clone(deniedPrefixes), s.exclude...) {
+		if underPrefix(low, strings.ToLower(pre)) {
+			return false
+		}
+	}
+	return true
+}
+
+// underPrefix reports whether path p is prefix or under it, on a segment boundary (/blog holds
+// /blog and /blog/x, not /blogging).
+func underPrefix(p, prefix string) bool {
+	p = strings.TrimSuffix(p, "/")
+	return p == prefix || strings.HasPrefix(p, prefix+"/")
+}
+
+// Hosts are the hosts in scope, sorted.
+func (s *Scope) Hosts() []string {
+	var out []string
+	for h := range s.hosts {
+		out = append(out, h)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Exclude are the path prefixes never in scope: the operator's, the sign-in segments' and the
+// denied prefixes, for a crawl service's own path rules (which save it work; the filter is what
+// keeps a page out).
+func (s *Scope) Exclude() []string {
+	out := slices.Clone(s.exclude)
+	for seg := range signInSegments {
+		out = append(out, "/"+seg)
+	}
+	out = append(out, deniedPrefixes...)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// OnDomains reports whether a host is one of the domains or under one.
+func (s *Scope) OnDomains(h string) bool {
+	h = canonHost(h)
+	return slices.ContainsFunc(s.domains, func(d string) bool {
+		return strings.TrimPrefix(h, "www.") == d || strings.HasSuffix(h, "."+d)
+	})
+}
+
+// hostRE is a DNS host name: dot-separated labels of letters, digits and hyphens.
+var hostRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
+
+func canonHost(h string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+}
+
+func isIP(h string) bool {
+	_, err := netip.ParseAddr(strings.Trim(h, "[]"))
+	return err == nil
+}
+
+// denied reports whether a host is a subdomain of the domains whose first label, after a leading
+// www., is on deniedLabels: a domain itself (auth.example as the vendor's own) never is.
+func (s *Scope) denied(h string) bool {
+	bare := strings.TrimPrefix(h, "www.")
+	if slices.Contains(s.domains, bare) {
+		return false
+	}
+	label, _, _ := strings.Cut(bare, ".")
+	return deniedLabels[label]
+}

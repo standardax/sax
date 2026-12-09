@@ -1,0 +1,157 @@
+// Package crawl is sax-check's site crawl: what a crawler is asked for (Job) and returns (Result),
+// the one filter that decides which returned pages are kept (Filter), and the inventory written from
+// them (inventory.json, with crawl.json as its evidence). A crawler decides how a page is reached;
+// sax decides, in Filter, what is kept, the same way for every crawler (docs/check/crawl.md).
+package crawl
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/standardax/sax/internal/probe"
+)
+
+// The crawl's caps (vendor.json's crawl block): each default and the most it may be set to.
+const (
+	DefaultMaxPages   = 100
+	MaxPagesCeiling   = 1000
+	DefaultMaxMB      = 32
+	MaxMBCeiling      = 128
+	DefaultMaxMinutes = 5
+	MaxMinutesCeiling = 15
+	// MaxDepth is how many links deep a crawler follows from a seed.
+	MaxDepth = 3
+	// PageMaxBody is the most of one page's body the filter reads: the probe's page cap.
+	PageMaxBody = probe.PageMaxBody
+	// RulesVersion is the version of the scope and filter rules, part of an inventory's content
+	// hash: a change to what's kept makes older inventories stale.
+	RulesVersion = 1
+)
+
+// Job is what sax asks a crawler for. Every field comes from vendor.json and sax-check's flags,
+// never from crawled text; a crawler treats it as limits it must not exceed and never chooses a
+// host.
+type Job struct {
+	Seeds    []string // in-scope HTTPS URLs, the home page first
+	Hosts    []string // the hosts in scope (Scope.Hosts)
+	Exclude  []string // path prefixes never wanted (Scope.Exclude)
+	MaxPages int
+	MaxDepth int
+	Deadline time.Time
+	MaxBytes int64
+}
+
+// Page is one page a crawler read. Everything in it is untrusted.
+type Page struct {
+	// SourceURL is the URL asked for, "" when the crawler doesn't report it; URL the final one,
+	// after any redirect the crawler followed.
+	SourceURL, URL string
+	// Status is the answer's status, 0 when the crawler doesn't report one.
+	Status int
+	// ContentType is the answer's, "" when the crawler doesn't report one.
+	ContentType string
+	Body        []byte
+	Truncated   bool
+	// XRobots is the answer's X-Robots-Tag, when the crawler reports headers.
+	XRobots string
+}
+
+// Result is what a crawler returns.
+type Result struct {
+	Pages []Page
+	// Stopped is why the crawl ended: done, pages, requests, bytes, time, blocked or spend.
+	Stopped string
+	// Skipped counts what the crawler itself left out, by reason (Reasons).
+	Skipped  map[string]int
+	Requests int // the requests a crawler sent itself, when it sends them
+	Bytes    int64
+	Credits  float64 // what a crawl service reported it used
+	Evidence []Line  // crawl.json's lines about the crawler's own calls
+}
+
+// Crawler crawls a site within a Job.
+type Crawler interface {
+	Crawl(ctx context.Context, j Job) (Result, error)
+}
+
+// Line is one entry of crawl.json: a call a crawler made ("call": its method, the path's template,
+// status, bytes and the job's ID) or a page it returned ("page": a kept page's URL and status, a
+// dropped one's scheme, host and path and the reason). Never a body, a header or a query value.
+type Line struct {
+	Kind   string `json:"kind"`
+	Method string `json:"method,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Job    string `json:"job,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Status int    `json:"status,omitempty"`
+	Bytes  int64  `json:"bytes,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// Evidence is crawl.json.
+type Evidence struct {
+	SchemaVersion int    `json:"schema_version"`
+	Crawler       string `json:"crawler"`
+	Lines         []Line `json:"lines"`
+	// OffScopeHosts are the hosts on domains whose pages were out of scope (Filtered.OffScopeHosts).
+	OffScopeHosts []string `json:"off_scope_hosts,omitempty"`
+}
+
+// Reasons are the reasons a page is left out, the keys of an inventory's skipped.
+var Reasons = []string{"sign_in", "out_of_scope", "blocked", "status", "not_html", "noindex", "duplicate",
+	"over_limit", "robots", "too_big", "external"}
+
+// stops are Result.Stopped's values.
+var stops = []string{"done", "pages", "requests", "bytes", "time", "blocked", "spend"}
+
+// Options are a crawl's inputs besides the crawler.
+type Options struct {
+	Crawler     string // the crawler's name, recorded in the inventory
+	Scope       *Scope
+	Seeds       []string // in scope, the home page first
+	Limits      Limits
+	Facts       Facts
+	Now         time.Time
+	ContentHash string
+}
+
+// Run asks c to crawl, filters what it returns and builds the inventory. A crawler's error with no
+// page returned gives no inventory, only the evidence; with pages, both and the error.
+func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, error) {
+	if o.Scope == nil {
+		return nil, nil, errors.New("crawl: no scope")
+	}
+	j := Job{Seeds: o.Seeds, Hosts: o.Scope.Hosts(), Exclude: o.Scope.Exclude(), MaxPages: o.Limits.MaxPages,
+		MaxDepth: MaxDepth, MaxBytes: o.Limits.MaxBytes}
+	if dl, ok := ctx.Deadline(); ok {
+		j.Deadline = dl
+	}
+	res, err := c.Crawl(ctx, j)
+	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Lines: append([]Line(nil), res.Evidence...)}
+	if err != nil && len(res.Pages) == 0 {
+		return nil, ev, err
+	}
+	f := Filter(res, o.Scope, o.Limits)
+	ev.Lines, ev.OffScopeHosts = append(ev.Lines, f.Lines...), f.OffScopeHosts
+	inv := &Inventory{SchemaVersion: 1, CrawledAt: o.Now.UTC().Format(time.RFC3339), Crawler: o.Crawler,
+		ContentHash: o.ContentHash, Stopped: stopped(res.Stopped, f), Requests: res.Requests, Credits: res.Credits,
+		Bytes: res.Bytes, Skipped: f.Skipped, Pages: Entries(f.Kept, o.Facts)}
+	return inv, ev, err
+}
+
+// stopped is the crawl's stop: the crawler's, a value it doesn't know read as done, and done read
+// as pages or bytes when the filter's caps were reached.
+func stopped(s string, f Filtered) string {
+	if !slices.Contains(stops, s) {
+		s = "done"
+	}
+	switch {
+	case s == "done" && f.PagesFull:
+		return "pages"
+	case s == "done" && f.BytesFull:
+		return "bytes"
+	}
+	return s
+}

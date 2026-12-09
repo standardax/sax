@@ -26,6 +26,9 @@ var (
 	mdLinkRE    = regexp.MustCompile(`\]\((https?://[^)\s]+|/[^)\s]*)\)|(https?://[^\s<>()"'\]]+)`)
 )
 
+// VisibleText is visibleText, for the crawl's excerpts.
+func VisibleText(page string) string { return visibleText(page) }
+
 // visibleText is a page's text as a reader without JavaScript sees it: scripts, styles, SVG and
 // templates removed, tags stripped, entities decoded, whitespace collapsed.
 func visibleText(page string) string {

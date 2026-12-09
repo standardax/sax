@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"encoding/json"
 	"html"
 	"mime"
 	"net/url"
@@ -196,6 +197,19 @@ func linkHeader(v string, base *url.URL) []relLink {
 		}
 		if href := resolve(target, base); href != "" {
 			out = append(out, relLink{rels: strings.Fields(strings.ToLower(params["rel"])), typ: mediaType(params["type"]), href: href})
+		}
+	}
+	return out
+}
+
+// JSONLDTypes are the @type values of a page's JSON-LD blocks (their @graph's included), in order;
+// a block that doesn't parse gives none. For the crawl's page kinds.
+func JSONLDTypes(page string) []string {
+	var out []string
+	for _, b := range jsonLDBlocks(page) {
+		var v any
+		if json.Unmarshal([]byte(b.text), &v) == nil {
+			out = append(out, ldTypes(v)...)
 		}
 	}
 	return out
