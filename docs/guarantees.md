@@ -544,9 +544,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
-  send it; a GET or HEAD with it and no credential (no placeholder, `Authorization` or `Cookie`) counts only for a
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for a
   page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
-  skew), one request per ask, or a same-host redirect such a request got, so a process posing as Claude Code has its
+  skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
   credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
   (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with

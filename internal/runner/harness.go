@@ -101,8 +101,8 @@ func (h *harness) fetchPages(fetches []rec.Fetch) *fetchPages {
 // user agent (fetchUA) and no credential (the tool sends none: no placeholder, Authorization or
 // Cookie) for a page it asked for (fetchKey: scheme and a trailing "/" aside, as the tool upgrades
 // http) at most fetchBefore before and fetchAfter after it asked, each ask claimed by one request
-// only. A redirect it got on the way to the same host (a 3xx's Location; the tool doesn't follow
-// one to another host) is a page it asked for from then, so the hops it follows are its too.
+// only. A redirect it got on the way to the same host, "www." aside (a 3xx's Location; the tool
+// doesn't follow one to another host) is a page it asked for from then, so the hops it follows are its too.
 // Anything else, a spoofed user agent included, stays the agent's, its calls counted.
 func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 	if ps == nil || q.Method != "GET" && q.Method != "HEAD" || !h.fetchUA(q.Header) || len(q.Using) > 0 ||
@@ -119,7 +119,7 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 		hops := p.hops
 		if loc := http.Header(q.RespHeader).Get("Location"); q.Status >= 300 && q.Status < 400 && loc != "" && hops < fetchHops {
 			if base, err := url.Parse(q.URL); err == nil {
-				if next, err := base.Parse(loc); err == nil && hostKey(next) == hostKey(base) {
+				if next, err := base.Parse(loc); err == nil && sameSite(next, base) {
 					if nk := fetchKey(next.String()); nk != "" {
 						*ps = append(*ps, askedPage{key: nk, at: q.At, hops: hops + 1})
 					}
@@ -142,7 +142,17 @@ func fetchKey(raw string) string {
 	if p != "" {
 		p = path.Clean(p)
 	}
-	return hostKey(u) + strings.TrimSuffix(p, "/") + "?" + u.Query().Encode()
+	q := u.RawQuery
+	if vs, err := url.ParseQuery(q); err == nil {
+		q = vs.Encode() // its pairs sorted; one Go can't read whole is compared as written
+	}
+	return hostKey(u) + strings.TrimSuffix(p, "/") + "?" + q
+}
+
+// sameSite reports whether a and b are one host, but for a leading "www." (a redirect Claude Code's
+// fetch tool follows, as it follows one on the same host).
+func sameSite(a, b *url.URL) bool {
+	return strings.TrimPrefix(hostKey(a), "www.") == strings.TrimPrefix(hostKey(b), "www.")
 }
 
 // hostKey is u's host, lower case, a default port dropped.

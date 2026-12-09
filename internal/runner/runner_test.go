@@ -469,6 +469,11 @@ func TestClaudeUserFetchIsTheHarnesss(t *testing.T) {
 			[]proxy.Line{get(100*time.Second, page)}, false, []string{"harness"}},
 		{"posing as Claude Code, another query", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
 			[]proxy.Line{req(11*time.Second, "GET", page+"?bad=1", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, a query Go can't parse", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", page+"?limit=1;", ua, 500, "")}, false, []string{"shell"}},
+		{"a www. redirect", "claude-code", []rec.Fetch{fetch(10*time.Second, "https://vendor.test/api/x")},
+			[]proxy.Line{req(11*time.Second, "GET", "https://vendor.test/api/x", ua, 301, "https://www.vendor.test/api/x"),
+				req(12*time.Second, "GET", "https://www.vendor.test/api/x", ua, 404, "")}, false, []string{"harness", "harness"}},
 		{"posing as Claude Code, with a credential", "claude-code", []rec.Fetch{fetch(10*time.Second, page), fetch(10*time.Second, page), fetch(10*time.Second, page)},
 			[]proxy.Line{
 				{T: start.Add(11 * time.Second), Request: rec.Request{Method: "GET", URL: page, Status: 401, Using: []string{"vendor"}, Header: map[string][]string{"User-Agent": {ua}}}},
