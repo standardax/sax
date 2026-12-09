@@ -65,7 +65,8 @@ secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password
 `public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. Slots exist only in
 those structured places: commands, transcripts and files are redacted of real values and known shapes only, so
 register the shape of any key an agent may type there. Agents always get the values as they are. A value that looks
-random in a slot of your API's response and matches no known format makes the run incomplete, names the slot, and
+random in a slot of your API's response and matches no known format makes the run incomplete (or leaves it failed
+when a check fails), names the slot, and
 keeps the run off `-store` and away from the AI judge: register its shape in `secret_formats` and run again.
 
 - `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and

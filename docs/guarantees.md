@@ -367,8 +367,8 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   no known format is redacted as `[redacted unrecognized/<name>]` and listed in `record.json`'s
   `unrecognized_secrets` by its place, length and character classes, never a byte of it. The run is incomplete
   ("unrecognized secret format in the response field api_key from api.vendor.test (40 characters: letters, digits):
-  register it in vendor.json's secret_formats"), or failed with that note when a deciding check definitively failed,
-  so a finding never turns a failure into "couldn't be judged" and never makes a pass; its AI judge isn't called
+  register it in vendor.json's secret_formats"), or keeps its earlier reason or its failure (a deciding check
+  that definitively failed) with that note, the same at save for a finding read late, so a finding never turns a failure into "couldn't be judged" and never makes a pass; its AI judge isn't called
   (live or with `judge -run-dir`, which then needs no judge key), and `-store` uploads none of its files nor a
   re-judged verdict (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
   `TestUnrecognizedSecretsReachTheRecord`, `TestUnrecognizedSecretsVerdict`, `TestPutRunWithheld`). Requests, the
@@ -433,7 +433,9 @@ text after it, or one cut at `max_body` before it was read) has no slots; a secr
 API sends inside a JSON string (a remote MCP tool result's text), in a non-JSON body, under a name that isn't a slot,
 or from a host the world doesn't name (an `accountless` task's API with no credential) makes no run incomplete; on an
 incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
-turn's persona (`Session.PersonaReply`) may send such an echo to the judge's model, a forged `record.json` controls
+turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
+that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
+may send such an echo to the judge's model, a forged `record.json` controls
 the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
 check into an incomplete run (never a pass); a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots

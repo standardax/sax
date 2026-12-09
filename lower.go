@@ -214,34 +214,8 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 		v.Incomplete = "" // a pick run's Check is empty: its classification, not a verdict, is its result
 	}
 	v.Notes = append(v.Notes, rr.takeNotes()...)
-	if ref.Pick == nil {
-		unrecognized(&v, r.UnrecognizedSecrets)
-	}
+	verdict.Unrecognized(&v, rec.UnrecognizedMessage(r.UnrecognizedSecrets))
 	return v
-}
-
-// unrecognized is the rule for a run whose record holds secrets of an unknown format the vendor's API sent
-// (rec.Record.UnrecognizedSecrets), the same live and judged again: its judged assertions weren't judged
-// (judgeOutcome), and it's incomplete with rec.UnrecognizedMessage, unless a deciding assertion definitively failed:
-// then it stays failed, the message a note, so provoking a finding can't turn a failure into "couldn't be judged".
-// A pass can only become incomplete.
-func unrecognized(v *verdict.Run, us []rec.UnrecognizedSecret) {
-	msg := rec.UnrecognizedMessage(us)
-	if msg == "" {
-		return
-	}
-	for i, a := range v.Assertions {
-		if a.NotJudged && a.Judged() {
-			v.Assertions[i].Reason = "not judged: the vendor's API sent a secret of an unknown format"
-		}
-	}
-	for _, a := range v.Assertions {
-		if a.Applied && a.Decides() && !a.Undecided && !a.Pass {
-			v.Notes = append(v.Notes, msg)
-			return
-		}
-	}
-	v.Incomplete = msg
 }
 
 func (e *engine) Validate(in suite.ValidateInput) suite.Findings {

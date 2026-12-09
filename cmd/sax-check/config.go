@@ -679,7 +679,7 @@ func (c *Config) KeyShapeWarnings() []string {
 	if c.formats().Matches(c.standIn()) {
 		return nil
 	}
-	return []string{"your key's shape is unknown: keys the agent creates or reads through the API will make runs incomplete; add a secret_formats entry (docs/check/config.md)"}
+	return []string{"your key's shape is unknown: keys the agent creates or reads through the API will make runs incomplete, and aren't redacted outside a secret slot; add a secret_formats entry (docs/check/config.md)"}
 }
 
 // DropExpired removes every entry whose expires date is before today, and returns a warning for

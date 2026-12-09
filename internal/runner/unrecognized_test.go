@@ -38,8 +38,13 @@ func TestUnrecognizedSecretsReachTheRecord(t *testing.T) {
 	if got := r.rec.UnrecognizedSecrets; len(got) != 2 || got[1] != u2 {
 		t.Errorf("record: %+v", got)
 	}
-	if _, err := r.save(r.runDir, verdict.Run{}); err != nil {
+	// Read after judging (a late line), the findings still withhold the pass verdict.json records.
+	res, err := r.save(r.runDir, verdict.Run{Assertions: []verdict.Assertion{{Kind: "never", Applied: true, Pass: true, Holds: true}}})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if res.Verdict.Incomplete != rec.UnrecognizedMessage(r.rec.UnrecognizedSecrets) || res.Verdict.RunPassed == nil || *res.Verdict.RunPassed {
+		t.Errorf("verdict: incomplete %q, passed %v", res.Verdict.Incomplete, res.Verdict.RunPassed)
 	}
 	b, _ := os.ReadFile(filepath.Join(r.runDir, "record.json"))
 	var saved rec.Record
