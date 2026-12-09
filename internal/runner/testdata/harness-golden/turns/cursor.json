@@ -418,7 +418,7 @@
         ],
         "Result": {
           "AskedFor": null,
-          "CostUSD": 0.175187,
+          "CostUSD": 0.23818699999999998,
           "Events": {
             "Commands": null,
             "Edits": null,
@@ -815,7 +815,7 @@
         ],
         "Result": {
           "AskedFor": null,
-          "CostUSD": 0.034,
+          "CostUSD": 0.05500000000000001,
           "Events": {
             "Commands": [
               {

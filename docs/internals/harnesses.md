@@ -206,7 +206,9 @@ opts...)` (`WorkDir(dir)`; `Prices(map[model]price.Price)`), `Session.Turn`, `Pa
 (this turn's tokens, in Codex's form; the session keeps agy's running total), Version (`agy --version`, once per
 session), Model (the `init` event's, else the one asked for), Events, Raw; `ConversationID()` is agy's conversation.
 A model the table lacks is unpriced (`NoPrice`); a turn without agy's total (no result with usage, or the result's
-`finished_reason` is `print_timeout`) is unreported.
+`finished_reason` is `print_timeout`) is unreported. A priced turn's cost is its tokens and each `search_web` step (failed
+ones too) at the entry's `WebSearch`, else `price.GoogleWebSearch` (Google's highest published Gemini API grounding
+fee; `Price.SearchFeeOr`), since agy always searches with Google's grounding.
 
 Each turn runs `agy --model <m> --output-format stream-json --input-format stream-json
 --dangerously-skip-permissions --settings '{"modelProvider":"gemini"}' [--print-timeout <d>] [--conversation <id>]
@@ -480,7 +482,7 @@ the turn has no tokens and its session leaves the run's spend unknown (`Unpriced
 table holds; so does a turn with no result, whose model calls' sum leaves out a call in flight. Input is read as
 excluding the cache's reads and writes (Usage.Input = input + cache reads + cache writes), as the Anthropic API counts
 them. Cost is priced from the table by Model, with each `rec.Search` (web and X, failed ones too) at the entry's
-`WebSearch`, else `price.HighestWebSearch` (`Price.SearchFeeOr`); Cursor reports no dollars, and its billing
+`WebSearch`, else `price.HighestWebSearch` (the higher of OpenAI's and Google's published fees, above every built-in one; `Price.SearchFeeOr`); Cursor reports no dollars, and its billing
 is the account's plan.
 
 **Checked against live runs** (2026-12-06, `sax/cursor:2026.12.04-3564be9-r7`, `-model claude-sonnet-5-5-medium`;

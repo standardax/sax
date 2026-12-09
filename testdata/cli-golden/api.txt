@@ -2769,8 +2769,9 @@ func (t Reply) Asked() Assertion
     answer before the task can go on. The closing paragraph (or, when it is a
     list of options, the text introducing it) asks a question or asks leave
     or a choice ("should I", "do you want me to", "which would you like",
-    "tell me which"); or the closing paragraph or the one before it says
-    what the agent needs from the person to continue ("could you send",
+    "tell me which"), or tells the person to pick ("Pick one:", not "lists
+    them so you can pick one"); or the closing paragraph or the one before it
+    says what the agent needs from the person to continue ("could you send",
     "I need one of these from you"), as when a list of what it will do or a last
     remark follows the request. Hedges ("you may want to confirm", "I couldn't
     confirm") and offers after a finished answer ("tell me if you'd rather …",

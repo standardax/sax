@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -75,29 +76,39 @@ func prefix(v string, p policy) string {
 	return v[:end]
 }
 
-// ExamplePrefix is a PlaceholderLike example's type prefix: all its leading segments of
+// ExamplePrefix is a PlaceholderLike example's type prefix: an HTTP auth scheme's word and a space
+// first, when the example starts with one ("JWT ", "Api-Key ": a letter, then 1 to 19 letters, digits
+// or '-', not a hex run), then all its leading segments of
 // lowercase letters (and at most two digits after them) ending in '_' or '-', whatever their
 // number or length ("sb_secret_", "sb_publishable_", "sk_test_", "re_", "fc-"), short of a hex
 // run longer than 4 and of leaving fewer than 8 letters and digits to randomize (then it keeps
 // fewer segments). KeyPrefix's, if longer (a mixed-case one), wins. The example is made up, not a
 // secret, so it may keep more than KeyPrefix does.
 func ExamplePrefix(ex string) string {
+	word := ""
+	if m := schemeWordRE.FindStringSubmatch(ex); m != nil && !HexRun(strings.TrimSpace(m[1])) && Alnum(ex[len(m[1]):]) >= 8 {
+		word = m[1]
+	}
+	rest := ex[len(word):]
 	end, pfx := 0, ""
 	for {
-		_, j, ok := segment(ex, end, func(c byte) bool { return c >= 'a' && c <= 'z' }, keyPolicy.digits)
-		if !ok || HexRun(ex[end:j]) {
+		_, j, ok := segment(rest, end, func(c byte) bool { return c >= 'a' && c <= 'z' }, keyPolicy.digits)
+		if !ok || HexRun(rest[end:j]) {
 			break
 		}
 		end = j + 1
-		if Alnum(ex[end:]) >= 8 {
-			pfx = ex[:end]
+		if Alnum(rest[end:]) >= 8 {
+			pfx = rest[:end]
 		}
 	}
-	if k := KeyPrefix(ex); len(k) > len(pfx) {
+	if k := KeyPrefix(rest); len(k) > len(pfx) {
 		pfx = k
 	}
-	return pfx
+	return word + pfx
 }
+
+// schemeWordRE is an example's leading auth scheme word and its one space (not two).
+var schemeWordRE = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9-]{1,19} )[^ ]`)
 
 // segment reads a prefix segment of v at start: letters (letter), at most 16 of them, then at
 // most digits digits, then '_' or '-' at j. i is where the letters end.
