@@ -27,8 +27,7 @@ var pickFollowupProfile = pickProfile{cached: 45_000, fresh: 1_500, output: 1_40
 
 // PickRunTypicalUSD is what a typical pick agent run in mode (plain, search, research; another
 // mode is priced as search) costs at p, its web searches at p's search fee, with a follow-up turn when followup: an expected figure
-// for estimates and for admitting a run under a cap, not a bound. Cached input a price lacks is
-// priced as fresh input.
+// for estimates and for admitting a run under a cap, not a bound.
 func PickRunTypicalUSD(p price.Price, mode string, followup bool) float64 {
 	prof, ok := pickProfiles[mode]
 	if !ok {
@@ -42,17 +41,7 @@ func PickRunTypicalUSD(p price.Price, mode string, followup bool) float64 {
 }
 
 func (t pickProfile) cost(p price.Price) float64 {
-	cachedPrice := p.CachedInput
-	if cachedPrice == 0 {
-		cachedPrice = p.Input
-	}
-	// Each product converted on its own, as price.Cost does, so the figure is the same on every
-	// platform (no fused multiply-add).
-	cached := float64(float64(t.cached) * cachedPrice)
-	fresh := float64(float64(t.fresh) * p.Input)
-	out := float64(float64(t.output) * p.Output)
-	searches := float64(float64(t.searches) * p.WebSearch)
-	return (cached+fresh+out)/1e6 + searches/1e3
+	return p.Cost(price.Tokens{Input: t.cached + t.fresh, Cached: t.cached, Output: t.output, Searches: t.searches})
 }
 
 // ModelPrice is model's price in prices: under its own name, else its model ID (a
