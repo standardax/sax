@@ -173,7 +173,7 @@ func sampleLine(r *Report) string {
 		}
 		s := oneLine(name) + " ("
 		if slices.Min(runs) == slices.Max(runs) {
-			s += plural(runs[0], "run") + "/harness"
+			s += textfmt.Plural(runs[0], "run") + "/harness"
 		} else {
 			var hs []string
 			for _, rc := range rcs {
@@ -209,13 +209,13 @@ func sampleLine(r *Report) string {
 	switch {
 	case r.PickRuns > 0:
 		// The pick study's runs are agent runs too: counted apart from the task runs.
-		p := ", pick: " + plural(r.PickRuns, "run") + " (" + strconv.Itoa(max(classified, 0)) + " classified"
+		p := ", pick: " + textfmt.Plural(r.PickRuns, "run") + " (" + strconv.Itoa(max(classified, 0)) + " classified"
 		if r.PickIncomplete > 0 {
 			p += fmt.Sprintf(", %d incomplete", r.PickIncomplete)
 		}
 		out += p + ")"
 	case classified >= 0: // a report.json from before pick runs were counted
-		out += ", pick: " + plural(classified, "classified run")
+		out += ", pick: " + textfmt.Plural(classified, "classified run")
 	}
 	return out
 }
@@ -223,7 +223,7 @@ func sampleLine(r *Report) string {
 // probeLine is the header's count of the probe's requests: those sent, and those its envelope
 // refused to send when there are any.
 func probeLine(r *Report) string {
-	s := "probe: " + plural(r.Probe, "request")
+	s := "probe: " + textfmt.Plural(r.Probe, "request")
 	if r.ProbeNotSent > 0 {
 		s += fmt.Sprintf(" (%d not sent)", r.ProbeNotSent)
 	}
@@ -535,13 +535,6 @@ func checkName(id string) string {
 		return c.Name
 	}
 	return id
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return strconv.Itoa(n) + " " + word + "s"
 }
 
 // oneLine is s with every control character (a newline, a carriage return, an escape) and format

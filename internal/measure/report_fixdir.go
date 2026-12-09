@@ -47,7 +47,7 @@ func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptio
 		if o.Verbose || (o.GroupBy != "" && o.GroupBy != "case") {
 			return nil, fmt.Errorf("%s is a fix folder: report prints fix's report for it; for an arm's runs in detail: report -v %s/baseline (or %s/candidate)", d, d, d)
 		}
-		if err := verdict.CheckFile(path.Join(d, fixFile), b, true); err != nil {
+		if err := verdict.CheckFile(path.Join(d, fixFile), b); err != nil {
 			return nil, err
 		}
 		f := &fixFolderReport{dir: d, raw: b}
