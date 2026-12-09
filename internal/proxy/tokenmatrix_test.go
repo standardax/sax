@@ -239,6 +239,12 @@ func mxFixtures() []mxFixture {
 		{"lines: a scalar, then case variants", text, "", "123\n" + `{"refresh_token":true,"REFRESH_TOKEN":{"value":"` + mxRT + `"}}`},
 		{"lines: a document, then one cut short", js, "", `{"a":1}` + "\n" + `{"access_token":"` + mxAT + `"`},
 		{"lines: two documents with tokens", text, "", `{"access_token":"` + mxAT + `"}` + "\n" + `{"refresh_token":"` + mxRT + `"}`},
+		{"lines: a string, then a token", js, "", `"ok"` + "\n" + tok},
+		{"lines: a scalar, then one cut short", js, "", "123\n" + `{"access_token":"` + mxAT + `"`},
+		{"a number, then words naming a token", text, "", "401 Unauthorized: invalid token"},
+		{"a date, then words naming a token", text, "", "2026-04-15: invalid token"},
+		{"an anti-hijacking prefix", js, "", ")]}',\n" + tok},
+		{"lines typed as ndjson", "application/x-ndjson", "", `{"a":1}` + "\n" + tok},
 
 		// Two names for one field that case folding keeps apart.
 		{"token_type beside tokenType", js, "", `{"access_token":"` + mxAT + `","token_type":"bearer","tokenType":"mac"}`},
@@ -257,6 +263,8 @@ func mxFixtures() []mxFixture {
 		{"two BOMs, a token", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + tok},
 		{"two BOMs, cut short", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + `{"access_token":"` + mxAT + `"`},
 		{"two BOMs, a masked copy", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + `{"access_token":"` + mxAT + `","access_token":"****"}`},
+		{"three BOMs, a masked copy", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF\xEF\xBB\xBF" + `{"access_token":"` + mxAT + `","access_token":"****"}`},
+		{"two BOMs, an oauth error", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + `{"error":"invalid_grant"}`},
 		{"cut short, a form-looking string", js, "", `{"access_token":"` + mxAT + `","url":"https://x.test/?a=1&state_token=abcdef123456"`},
 
 		// Past the decoder's depth.
@@ -266,6 +274,7 @@ func mxFixtures() []mxFixture {
 		// A body that can't be read or decoded.
 		{"a read error", js, "readerr", tok},
 		{"gzip cut short", js, "gzip-cut", tok},
+		{"oauth error, br", js, "br", `{"error":"invalid_client"}`},
 
 		// Over what the proxy reads.
 		{"over the limit", js, "", `{"access_token":"` + mxAT + `","pad":"` + strings.Repeat("x", tokenLimit) + `"}`},

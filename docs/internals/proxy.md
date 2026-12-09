@@ -126,8 +126,9 @@ than 8 characters (a masked `****`: logged, not refused; beside a `refresh_token
 unread or secret-bearing request, it fails closed), one
 in an encoding the proxy can't read, and large uploads. An upload's own JSON, form or text/plain 2xx response, since its unread body could have been a
 grant, is substituted whenever it holds an `access_token`, `refresh_token` or `id_token`, `token_type` or not, and
-fails closed when it starts as JSON the proxy can't read whole and names a token or holds a `\u` escape
-(`unreadableNamingToken`).
+fails closed when the proxy can't read it whole: over 16 MiB, in an encoding it can't decode or that decodes cut
+short (`readTokens`), or text that starts as JSON but isn't one document and names a token or holds a `\u` escape
+(`tokenBody.unreadableNamingToken`).
 `harness_hosts` are host patterns: the running harness's own hosts and its key's scope, less any of its other hosts
 a world credential's scope or token URL (or a keyless credential's), a guard's `to`, a charge's `to` or a remote MCP
 server's endpoint names (`harnessHosts` in `internal/runner`). A world reaching the key's scope or the harness's
@@ -532,14 +533,22 @@ anything else becomes `utf-8` (`utf8Charset`). A token field (any name `tokenFie
 value is an array, an object, a number or a bool fails closed, at a token URL and in a likely grant's response
 (`tokenBody.nonString`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
 response is read too (`substituteErrorTokens`): one naming a token (a token field with a non-empty value, or a
-non-string one) is substituted as a success is, or fails closed, and one that starts as a JSON object or array the
-proxy can't read whole (cut short, or JSON lines) but whose text names a token, values included, or holds a `\u` escape
-(`unreadableNamingToken`) fails closed. So does such a success at a token URL, in reply to a likely grant, to a
-secret-bearing request or to an unread POST (`sniffTokens`), and on a response with several `Content-Type`s
-(`severalTypes`): the readings would find no token in it, or only one a form reader sees inside a string
-(`…&state_token=…`), and pass the rest as it came (`TestSniffedCutShortTokenResponsesFailClosed`). An ordinary
-response in a grant scope cut short still passes as it came. An OAuth error
-(`error`, `error_description`) passes byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
+non-string one) is substituted as a success is, or fails closed. One rule covers every careful token reader (a token
+URL's every response, and a likely grant's, a secret-bearing request's or an unread POST's success): a body the proxy
+can't read whole is refused. That's one over 16 MiB, or in an encoding it can't decode or that decodes cut short
+(`readTokens`, no naming test, since the text can't be seen), and text that starts as JSON but isn't exactly one
+document after one byte order mark, when its text names a token, values included, or holds a `\u` escape
+(`tokenBody.unreadableNamingToken`). Text starts as JSON when some document in it is an object or an array (JSON
+lines, whatever the first is: `123` then an object), or when the reading of every document stops at `{`, `[` or a
+byte order mark (cut short, a second mark, a document past the decoder's depth after a scalar). Text that only
+starts with scalars (`401 Unauthorized: invalid token`, a form whose first key is a number) isn't JSON and is read
+as before. The same test applies on a response with several `Content-Type`s (`severalTypes`). The readings would
+find no token in such a body, or only one a form reader sees inside a string (`…&state_token=…`), and pass the rest
+as it came (`TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`). An ordinary
+response in a grant scope (plain sniffing) that can't be read still passes as it came: it's any API's response, and
+refusing every one that is cut short or JSON lines and mentions a token-like name (a `next_page_token` cursor) would
+refuse ordinary traffic. An OAuth error (`error`, `error_description`) passes byte for byte
+(`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is
 decoded again (every JSON string at any depth, every form key and value, the form read as `query.LenientForm` reads it: pairs at `&` and `;`, each valid escape decoded beside a bad one): a real token still readable there fails
