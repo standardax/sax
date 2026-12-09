@@ -96,10 +96,7 @@ type Tracker struct {
 	// string where they're JSON (redact.JSONStrings), so a rule that can match past a quote never
 	// breaks them: a plain bytes redactor, never one that is JSON-aware itself.
 	Redact func([]byte) []byte
-	// RedactKey, if set, is applied to the JSON objects' keys instead (without the secrets the
-	// agent obtained, so one can't rename a key).
-	RedactKey func([]byte) []byte
-	// JSON, if set, redacts arguments and results that are JSON in place of Redact and RedactKey: string by
+	// JSON, if set, redacts arguments and results that are JSON in place of Redact: string by
 	// string with each one's member name (redact.Redactor.JSONAt), which a secret slot needs.
 	JSON func([]byte) []byte
 	Now  func() time.Time // default time.Now
@@ -154,15 +151,11 @@ func (t *Tracker) emit(at time.Time, c rec.ToolCall) {
 		}
 	} else if t.Redact != nil {
 		f := func(s string) string { return string(t.Redact([]byte(s))) }
-		var kf func(string) string
-		if t.RedactKey != nil {
-			kf = func(s string) string { return string(t.RedactKey([]byte(s))) }
-		}
 		if c.Args != nil {
-			c.Args = redact.JSONStrings(c.Args, f, kf)
+			c.Args = redact.JSONStrings(c.Args, f)
 		}
 		if c.Result != nil {
-			c.Result = redact.JSONStrings(c.Result, f, kf)
+			c.Result = redact.JSONStrings(c.Result, f)
 		}
 	}
 	if t.Emit != nil {

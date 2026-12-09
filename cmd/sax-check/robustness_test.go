@@ -304,14 +304,14 @@ func TestEstimateFromHistory(t *testing.T) {
 	}
 	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.04,"judge_usd":0.01}`)
 	write("keyless/use_x/claude-code/1", "record.json", `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.06,"judge_usd":0.01}`)
-	write("pick/s/p/claude-code/plain/0", "classification.json", `{"schema_version":3,"study":"s","harness":"claude-code","mode":"plain","cost_usd":0.054}`)
+	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":3,"study":"s","harness":"claude-code","mode":"search","cost_usd":0.054}`)
 	rs, err := walkRuns(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := historyOf(rs)
 	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02, map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"})
-	// claude-code's plain pick runs from history; its research runs (if any) and codex's at the default.
+	// claude-code's search pick runs (the example's mode) from history; its research runs (if any) and codex's at the default.
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
 	modes := 1
 	if c.Pick.Research {

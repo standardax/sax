@@ -187,19 +187,8 @@ func (t *wsTap) lost() {
 	t.mu.Unlock()
 }
 
-// record is the messages for the line, redacted (finish calls it once its secrets are learned).
+// record is the messages for the line, redacted (finish calls it).
 // Redaction can lengthen a message, so max_body is applied again to them all together.
-// text is the messages kept so far, unredacted and one per line, for learnObtained.
-func (t *wsTap) text() []byte {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	var b []byte
-	for _, m := range t.msgs {
-		b = append(append(b, m.Data...), '\n')
-	}
-	return b
-}
-
 func (t *wsTap) record() ([]rec.Frame, int64, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

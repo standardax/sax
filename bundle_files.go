@@ -62,7 +62,7 @@ func workspaceDiff(r *Record, limit int) string {
 		case !inEnd:
 			state = "deleted"
 		}
-		name := r.lblName(p)
+		name := r.lbl(p)
 		ignored := ign != nil && ign.ignored(p)
 		switch {
 		case ignored && (len(before) > diffIgnoredMax || len(after) > diffIgnoredMax || shownIgnored >= diffIgnoredShow):
@@ -384,7 +384,7 @@ func rubricFilesCut(r *Record, rubric string) (string, string) {
 	b.WriteString("\n# Files for this rubric [files]: final content, with line numbers\n<files>\n")
 	var left []string
 	for _, f := range show {
-		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.nameText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
+		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.redactText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
 		var entry string
 		content, err := ws.fs.readMax(f.path, fileReadMax)
 		switch {

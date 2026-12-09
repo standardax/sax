@@ -19,7 +19,7 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    handshake. It never sends a credential, never writes, reads one page a second per host, obeys robots.txt and saves
    every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
    fails or refuses paid runs. Free and keyless.
-2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that each selected harness's key is set
+2. **env-precheck**, the gate, runs before any agent spends. It checks that each selected harness's key is set
    ([choosing harnesses](harnesses.md)) and its model priced, that the sandbox image has `python3`
    (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
    key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
@@ -35,7 +35,7 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default, each whose key is set.
    Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
    runs keyed tasks with the real key instead.
-6. **The pick study** runs through sax's `pick`, `pick.runs` (5+) per prompt and harness, only if
+6. **The pick study** runs sax's `pick`, `pick.runs` (5+) per prompt and harness, only if
    [`pick`](config.md#the-pick-study-and-peers) is set and `-no-pick` isn't (no `pick`: Not configured).
 7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
    the runs' folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
@@ -48,7 +48,7 @@ any Go suite.
 ## The report
 
 ```
-sax check — Crawlkit (keyless) · 2026-12-07
+sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
 47 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 4 not tested, 19 not configured, 0 not run

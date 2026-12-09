@@ -4,26 +4,24 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/detect"
 
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 )
 
-// A KeyPattern with no prefix (a vendor's bare alphanumeric keys) matches inside the base64 the
-// JSON writes a body as, in a field's name and in a time: record.json is still saved, its bodies
-// read back unchanged, and a key in a string field, a body or a map's key is still redacted.
-func TestKeyPatternNeverCorruptsRecordBodies(t *testing.T) {
+// A registered format never cuts into the base64 the JSON writes a body as, a field's name or a time: record.json
+// is still saved, its bodies read back unchanged, and a key in a string field, a body or a map's key is still
+// redacted.
+func TestFormatNeverCorruptsRecordBodies(t *testing.T) {
 	const key = "AbCdEfGhIjKlMnOpQrStUvWxYz012345"
-	red := redact.New(nil, redact.Options{Patterns: []*regexp.Regexp{
-		regexp.MustCompile(`[A-Za-z0-9]{32}`), regexp.MustCompile(`[a-z_]{16}`), regexp.MustCompile(`[0-9T:-]{19}`)},
-		PatternTo: redact.Marker("obtained", "key")})
+	red := redact.New(nil, redact.Options{Registered: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `AbC[A-Za-z0-9]{29}`}}}.Detector()})
 	body := []byte(strings.Repeat(`{"name":"widget","description":"an ordinary product body"}`, 4))
 	r := &rec.Record{Requests: []rec.Request{{Method: "POST", URL: "https://x.test/?k=" + key, Body: body,
 		RespBody: []byte(`{"key":"` + key + `"}`), LiveRespHeader: map[string][]string{"X": {"y"}}}},
@@ -46,7 +44,7 @@ func TestKeyPatternNeverCorruptsRecordBodies(t *testing.T) {
 		strings.Contains(string(out.ToolCalls[0].Result), key) {
 		t.Errorf("the key survived:\n%s", b)
 	}
-	if !strings.Contains(out.Requests[0].URL, "[redacted obtained/key]") || out.State["k"] != "[redacted obtained/key]" {
+	if !strings.Contains(out.Requests[0].URL, "[redacted format/key-1]") || out.State["k"] != "[redacted format/key-1]" {
 		t.Errorf("string fields: %q %v", out.Requests[0].URL, out.State)
 	}
 }
@@ -74,7 +72,7 @@ func TestLateSecretsRedactedFromTurnsAndProxyRecord(t *testing.T) {
 		os.MkdirAll(filepath.Dir(full), 0o700)
 		os.WriteFile(full, []byte(c), 0o600)
 	}
-	r.store.addPassed([]byte(`[{"credential":"obtained","field":"bearer","real":"`+late+`"}]`), nil)
+	r.store.addPassed([]byte(`[{"credential":"vendor","field":"bearer","real":"`+late+`"}]`), nil)
 	if n := r.redactSnapshots().notes(); len(n) > 0 {
 		t.Errorf("notes %q", n)
 	}
@@ -91,7 +89,7 @@ func TestLateSecretsRedactedFromTurnsAndProxyRecord(t *testing.T) {
 	}
 	var l proxy.Line
 	if err := json.Unmarshal([]byte(lines[1]), &l); err != nil || !strings.HasPrefix(string(l.Request.Body), "an ordinary body without secrets") ||
-		!strings.HasSuffix(string(l.Request.Body), "[redacted obtained/bearer]") {
+		!strings.HasSuffix(string(l.Request.Body), "[redacted vendor/bearer]") {
 		t.Errorf("line %q: %v %q", lines[1], err, l.Request.Body)
 	}
 	b, _ = os.ReadFile(filepath.Join(r.runDir, "judgments.json"))

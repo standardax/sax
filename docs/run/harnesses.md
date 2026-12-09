@@ -152,7 +152,7 @@ How they're driven and turned into the record is in [the harness drivers](../int
 
 `-harness cursor` runs the Cursor CLI, `cursor-agent` (the image pins 2026.12.04-3564be9), headless. Its key is a
 Cursor user API key in `CURSOR_API_KEY`; the agent sees a placeholder, swapped only on the one request that exchanges
-it for a session token (the token Cursor sends back is redacted from the record like any obtained secret).
+it for a session token (the token Cursor sends back is redacted from the record's `Authorization` headers, as a secret slot's value).
 
 - **Models and spend:** `-model` is a model as Cursor's `--model` names it (`cursor-agent --list-models` lists the
   account's); without one, Cursor runs the account's default. Cursor routes and bills models on the account's own plan

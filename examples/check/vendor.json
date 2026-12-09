@@ -56,6 +56,7 @@
       {"id": "invoice-extraction", "text": "I need to pull totals and line items out of supplier invoices (PDFs) from a Node app. Which document extraction API should I use? Pick one."}
     ],
     "outdated": ["Acme Extract v1"],
+    "modes": ["search"],
     "runs": 5
   },
   "peers": [

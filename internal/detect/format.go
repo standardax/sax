@@ -14,7 +14,7 @@ type Format struct {
 	Pattern string `json:"pattern"`
 	// Example, when given, is a made-up value Pattern matches whole.
 	Example string `json:"example,omitempty"`
-	// In scopes the format to slots ("header:X-Session", "field:session", "query:key", "env:APP_TOKEN"), matched
+	// In scopes the format to slots ("header:X-Session", "field:session", "query:key"), matched
 	// against the slot's whole value, or, with Host, to that host's URL path segments ("path"). Empty: everywhere.
 	In []string `json:"in,omitempty"`
 	// Host scopes the format to one host's exchanges: its headers', fields' and query parameters' values.
@@ -190,12 +190,8 @@ func (f Format) Validate(notSecrets []NotSecret) error {
 			path = true
 			continue
 		}
-		w, _, err := parseIn(in)
-		if err != nil {
+		if _, _, err := parseIn(in); err != nil {
 			return fmt.Errorf("secret format %q: %w", f.Name, err)
-		}
-		if w == Env && f.Host != "" {
-			return fmt.Errorf("secret format %q: in %q never meets host %q: a variable has no host", f.Name, in, f.Host)
 		}
 	}
 	if path && (len(f.In) > 1 || f.Host == "") {
@@ -240,9 +236,6 @@ func (n NotSecret) Validate() error {
 		if err != nil {
 			return fmt.Errorf("not_secrets: %w", err)
 		}
-		if w == Env && n.Host != "" {
-			return fmt.Errorf("not_secrets: in %q never meets host %q: a variable has no host", in, n.Host)
-		}
 		if w == Header && (name == "authorization" || name == "proxy_authorization") {
 			return fmt.Errorf("not_secrets: %q always holds a credential and can't be spared", in)
 		}
@@ -265,11 +258,11 @@ func CompileNotSecrets(notSecrets []NotSecret) []*regexp.Regexp {
 	return out
 }
 
-// parseIn reads a slot entry of In: "header:", "field:", "query:" or "env:" and a name, normalized.
+// parseIn reads a slot entry of In: "header:", "field:" or "query:" and a name, normalized.
 func parseIn(in string) (Where, string, error) {
 	kind, name, ok := strings.Cut(in, ":")
 	if !ok || strings.TrimSpace(name) == "" {
-		return 0, "", fmt.Errorf("in %q: header:, field:, query: or env: and a name", in)
+		return 0, "", fmt.Errorf("in %q: header:, field: or query: and a name", in)
 	}
 	var w Where
 	switch kind {
@@ -279,10 +272,8 @@ func parseIn(in string) (Where, string, error) {
 		w = Field
 	case "query":
 		w = Query
-	case "env":
-		w = Env
 	default:
-		return 0, "", fmt.Errorf("in %q: header:, field:, query: or env: and a name", in)
+		return 0, "", fmt.Errorf("in %q: header:, field: or query: and a name", in)
 	}
 	return w, Normalize(name), nil
 }
@@ -338,7 +329,9 @@ func (d registered) Detect(text string, at Position) []Span {
 	var out []Span
 	for _, f := range d {
 		kind := "format/" + f.Name
-		if f.host != "" && !strings.EqualFold(at.Host, f.host) {
+		// Free text has no host: a host-only format (it has a fixed prefix) applies there wherever it matches.
+		hostOnly := f.host != "" && f.slots == nil && !f.path
+		if f.host != "" && !strings.EqualFold(at.Host, f.host) && !(hostOnly && at.Where == Text) {
 			continue
 		}
 		switch {
@@ -352,7 +345,7 @@ func (d registered) Detect(text string, at Position) []Span {
 				continue
 			}
 		case f.host != "":
-			if at.Where != Header && at.Where != Field && at.Where != Query {
+			if at.Where != Header && at.Where != Field && at.Where != Query && at.Where != Text {
 				continue
 			}
 		}
