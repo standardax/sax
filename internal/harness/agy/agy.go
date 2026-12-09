@@ -306,10 +306,11 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" {
 		// Each search_web step is a grounded search Google bills apart (WebSearch), a failed one
-		// included: at least one query each (a step that ran several costs more).
+		// included: at least one query each (a step that ran several costs more). A model whose
+		// price has no fee (0 included) is charged Google's highest (price.GoogleWebSearch).
 		t := tr.usage.Tokens()
 		t.Searches = int64(len(tr.Events.Searches))
-		tr.CostUSD, tr.priced = pr.Cost(t), true
+		tr.CostUSD, tr.priced = pr.SearchFeeOr(price.GoogleWebSearch).Cost(t), true
 	}
 	// Read even when the turn's context ended (its time limit, or agy's print timeout just before
 	// it): the version and the searches' results are still wanted, within postTurnTimeout.

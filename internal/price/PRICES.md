@@ -62,6 +62,12 @@ OpenAI's highest published web search fee: $25 per 1,000 calls, web search previ
 API pricing docs, the built-in tools table, read 2026-12-09; `price.OpenAIWebSearch`). A typical pick run on Codex is
 estimated the same way.
 
+agy always searches with Google's grounding (Grounding with Google Search on the Gemini API), which Google bills, so
+an agy model whose entry has no `web_search` (or 0) is charged Google's highest published Gemini API grounding fee for
+Google Search: $35 per 1,000 grounded prompts, Gemini 2.5 models (Google AI Studio pricing,
+aistudio.google.com/docs/pricing, read 2026-12-09; Gemini 3 and newer pay $14 per 1,000 requests;
+`price.GoogleWebSearch`). A typical pick run on agy is estimated the same way.
+
 Two harnesses search outside the model's provider, and sax charges their searches at an estimate that never
 undercounts. OpenCode's `websearch` (on only with OpenCode's own provider or its hosted search switched
 on) runs at one of two hosted search providers, free without the user's key and billed at the
@@ -72,5 +78,6 @@ type and for the older `codesearch`, whose price isn't published for OpenCode's 
 above 10 (counted up to 100; OpenCode asks for 8 by default). The base price includes the results' page contents; the provider lists no charge for live crawling. The other provider's search API (its published price, read 2026-12-09) is $1 or
 $5 per 1,000 with 10 results and the same $1 for each extra, below the first's for any call OpenCode makes. The table's
 `web_search` doesn't apply to OpenCode. Cursor runs its web and X searches on the account's plan, at no published
-fee: each is charged at the model's `web_search`, else at the highest in this table ($14 per 1,000, Google's;
-`price.HighestWebSearch`), as an estimate. A typical pick run on any other harness that searches is estimated the same way.
+fee: each is charged at the model's `web_search`, else at the higher of OpenAI's and Google's fees above, and above every fee in this table ($35 per
+1,000, Google's above; `price.HighestWebSearch`), as an estimate. A typical pick run on any other harness that searches
+is estimated the same way.

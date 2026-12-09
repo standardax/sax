@@ -13,15 +13,20 @@ type Price struct {
 	WebSearch   float64 // a web search the provider bills apart from tokens (its search tool's fee), per 1,000; 0 for none (SearchFeeOr)
 }
 
-// HighestWebSearch is the highest web search fee in the built-in table, Google's $14 per 1,000: what
-// a search is charged at when it runs outside the model's provider and its price has no fee
-// (Cursor's), so spend is never undercounted.
-const HighestWebSearch = 14.0
-
 // OpenAIWebSearch is OpenAI's highest published web search fee, $25 per 1,000 calls: what Codex's
 // searches are charged at when the model's price has none, since Codex always searches with
 // OpenAI's own web search tool.
 const OpenAIWebSearch = 25.0
+
+// GoogleWebSearch is Google's highest published Gemini API grounding fee for Google Search, $35 per
+// 1,000 grounded prompts: what agy's searches are charged at when the model's price has none, since
+// agy always searches with Google's grounding.
+const GoogleWebSearch = 35.0
+
+// HighestWebSearch is the higher of OpenAI's and Google's published web search fees, above every
+// fee in the built-in table (TestHighestWebSearch): what a search is charged at when it runs
+// outside the model's provider and its price has none (Cursor's), so spend is never undercounted.
+const HighestWebSearch = max(OpenAIWebSearch, GoogleWebSearch)
 
 // SearchFeeOr is p with WebSearch at fee when it has none.
 func (p Price) SearchFeeOr(fee float64) Price {
