@@ -1,7 +1,7 @@
-// Package detect finds the secrets in a piece of text a run keeps, by fixed, deterministic detectors: the exact
-// values sax holds, the tokens the proxy swaps, built-in token formats (formats.json), formats a suite registers
-// (Format), and the value in a secret slot of a structured place (Slots). Nothing is learned from what the agent
-// sends or gets.
+// Package detect finds the secrets in a piece of text a run keeps, by fixed, deterministic detectors: built-in token
+// formats (formats.json), formats a suite registers (Format), and the value in a secret slot of a structured place
+// (Slots). The exact values sax holds and the tokens the proxy swaps are replaced before (internal/redact). Nothing
+// is learned from what the agent sends or gets.
 //
 // A Detector returns Spans; a Set runs its detectors in order and merges what they find (Set.Spans): it drops spans
 // out of bounds, spans of a format or slot over a marker sax emits or within a value it keeps, and candidates known
@@ -18,10 +18,10 @@ import (
 )
 
 // MinLen is the shortest secret value: a value shorter isn't redacted, and a registered pattern's shortest match is
-// at least this long. internal/redact's MinLen is the same.
+// at least this long. internal/redact.MinLen is the same constant.
 const MinLen = 8
 
-// Redacted is the marker with no kind, which a Span with no Kind and no Replace becomes.
+// Redacted is the marker with no kind, which a Span with no Kind becomes.
 const Redacted = "[redacted]"
 
 // Where is the kind of position text has in what a run keeps.
@@ -58,14 +58,13 @@ type Position struct {
 	Loud       bool
 }
 
-// Span is a piece of text a detector says is a secret, [Start, End) in bytes. Replace is what it becomes ("" for
-// "[redacted " + Kind + "]"); the proxy's placeholders and substitutes set it. Known is false for a candidate: a
+// Span is a piece of text a detector says is a secret, [Start, End) in bytes, which becomes "[redacted " + Kind +
+// "]" ("[redacted]" with no Kind). Known is false for a candidate: a
 // value that only sits where a secret goes. Check, on a candidate, is the value the randomness test reads instead of
 // the span's own bytes (a Basic credential's decoded password, a JSON string's decoded value).
 type Span struct {
 	Start, End int
 	Kind       string
-	Replace    string
 	Known      bool
 	Check      string
 }
@@ -87,10 +86,7 @@ type Finding struct {
 
 // marker returns the text Span s becomes.
 func (s Span) marker() string {
-	switch {
-	case s.Replace != "":
-		return s.Replace
-	case s.Kind == "":
+	if s.Kind == "" {
 		return Redacted
 	}
 	return "[redacted " + s.Kind + "]"

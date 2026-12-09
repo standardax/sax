@@ -27,14 +27,14 @@ import (
 )
 
 // MinLen is the shortest value redacted, and the shortest credential value sax accepts.
-const MinLen = 8
+const MinLen = detect.MinLen
 
 // PartialMin is the shortest tail TrimPartial drops: a cut body may keep fewer bytes of a value.
 const PartialMin = 4
 
 // Redacted is what Options.KeyShaped replaces a key-shaped string with, and what a Secret with
 // no To becomes.
-const Redacted = "[redacted]"
+const Redacted = detect.Redacted
 
 // Marker is the runner's stand-in for a real value: it names the credential and part, so a
 // redacted file still shows which secret was there.
@@ -269,14 +269,12 @@ func New(sets []Set, o Options) *Redactor {
 		if o.Slots != nil {
 			sl := *o.Slots
 			sl.Keep = append(append([]string(nil), o.Slots.Keep...), r.keep...)
-			r.set.Slots = []detect.Detector{&sl}
+			r.set.Slots = &sl
 		}
 		if o.Formats {
-			r.set.Builtin = []detect.Detector{detect.Builtin()}
+			r.set.Builtin = detect.Builtin()
 		}
-		if o.Registered != nil {
-			r.set.Registered = []detect.Detector{o.Registered}
-		}
+		r.set.Registered = o.Registered
 	}
 	sort.SliceStable(pairs, func(i, j int) bool { return len(pairs[i][0]) > len(pairs[j][0]) })
 	seen := map[string]bool{}
@@ -460,7 +458,7 @@ func URIPasswords(s string, redact func(password string) bool) string {
 	return uriRE.ReplaceAllStringFunc(s, func(m string) string {
 		sm := uriRE.FindStringSubmatch(m)
 		pw := sm[2]
-		if standIn(pw) || (redact != nil && !redact(pw)) {
+		if detect.StandIn(pw) || (redact != nil && !redact(pw)) {
 			return m
 		}
 		return sm[1] + Redacted + "@"
@@ -475,28 +473,12 @@ func URIPasswordsIn(s string) []string {
 	}
 	var out []string
 	for _, sm := range uriRE.FindAllStringSubmatch(s, -1) {
-		if !standIn(sm[2]) {
+		if !detect.StandIn(sm[2]) {
 			out = append(out, sm[2])
 		}
 	}
 	return out
 }
-
-// StandIn reports whether a value is a template's stand-in or one already redacted, by its whole
-// shape, never by its first character (a real password may start with "%", "$", "[", "{" or "<"):
-// "${NAME}", "$NAME" (upper case), "{name}" or "{{name}}", "<name>", "[redacted…]" or another
-// bracketed marker, a printf verb ("%s", "%(name)s"), or masking ("****", "xxxx", "•••").
-func StandIn(v string) bool {
-	if v == "" || strings.Trim(v, "*xX•.") == "" {
-		return true
-	}
-	return standInRE.MatchString(v)
-}
-
-var standInRE = regexp.MustCompile(`^(?:\$\{[^{}]*\}|\$[A-Z_][A-Z0-9_]*|\{\{[^{}]*\}\}|\{[^{}]*\}|<[^<>]*>|\[[^\[\]]*\]|%[a-zA-Z]|%\([^()]*\)[a-zA-Z])$`)
-
-// standIn is StandIn for a URI's password.
-func standIn(pw string) bool { return StandIn(pw) }
 
 // Bytes is String for bytes.
 func (r *Redactor) Bytes(b []byte) []byte {
@@ -610,14 +592,9 @@ func (r *Redactor) NoSlots() *Redactor {
 	c := *r
 	ns := *r.set
 	ns.Slots = nil
-	ns.Registered = nil
-	for _, d := range r.set.Registered {
-		if u := detect.Unscoped(d); u != nil {
-			ns.Registered = append(ns.Registered, u)
-		}
-	}
+	ns.Registered = detect.Unscoped(ns.Registered)
 	c.set = &ns
-	if len(ns.Builtin) == 0 && len(ns.Registered) == 0 {
+	if ns.Builtin == nil && ns.Registered == nil {
 		c.set = nil
 	}
 	return &c

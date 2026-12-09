@@ -386,11 +386,7 @@ func knownMarker(b []byte) bool {
 // registered ones, fake (placeholders and substitutes) kept.
 func (r *Record) knownSet(fake []string) *detect.Set {
 	f := r.formats()
-	s := &detect.Set{Builtin: []detect.Detector{detect.Builtin()}, Keep: fake, NotSecrets: f.NotSecretPatterns()}
-	if d := f.Detector(); d != nil {
-		s.Registered = []detect.Detector{d}
-	}
-	return s
+	return &detect.Set{Builtin: detect.Builtin(), Registered: f.Detector(), Keep: fake, NotSecrets: f.NotSecretPatterns()}
 }
 
 func isFake(s string, fake []string) bool {
