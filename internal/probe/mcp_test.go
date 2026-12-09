@@ -245,6 +245,7 @@ func TestEnvelopeMCPMessages(t *testing.T) {
 		"a notification's id":   `{"jsonrpc":"2.0","id":1,"method":"notifications/initialized"}`,
 		"params a list":         `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":[]}`,
 		"a case-folded key":     `{"jsonrpc":"2.0","id":1,"Method":"tools/list"}`,
+		"nested 17 deep":        `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/x":` + strings.Repeat(`{"a":`, 15) + `1` + strings.Repeat(`}`, 18),
 		"a 17 KiB body":         `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"` + strings.Repeat("a", 17<<10) + `"}}`,
 	} {
 		if r := c.Do(context.Background(), Request{Method: "POST", URL: "https://example.com/mcp", Body: []byte(body)}); r.Refused == "" {
@@ -306,5 +307,53 @@ func TestMCPStatelessListedDespiteOldSignIn(t *testing.T) {
 	want(t, rs, "mcp-oauth-metadata", Pass)
 	if !strings.Contains(rs["listing_keyless"].Summary, "agents can list the tools") {
 		t.Errorf("listing: %s", rs["listing_keyless"].Summary)
+	}
+}
+
+// The envelope's JSON reading: one object, no key twice in any object, nothing after it, and
+// objects nested at most 16 deep (arrays count toward an object's depth).
+func TestOneObjectNoDuplicates(t *testing.T) {
+	nest := func(n int) string { return strings.Repeat(`{"a":`, n) + `1` + strings.Repeat(`}`, n) }
+	for body, want := range map[string]string{
+		`{"a":1}`:                          "",
+		nest(17):                           "",
+		nest(18):                           "nested too deep",
+		`{"a":[[{"b":` + nest(15) + `}]]}`: "nested too deep",
+		`{"a":1,"a":2}`:                    `the key "a" twice`,
+		`{"a":{"b":1,"b":2}}`:              `the key "b" twice`,
+		`{"a":1}{"b":2}`:                   "not one JSON object",
+		`{"a":`:                            "not one JSON object",
+		`[1]`:                              "not a JSON object",
+		` `:                                "not a JSON object",
+		`{"a":[[` + nest(14) + `]]}`:       "",
+		`{"a":[[` + nest(15) + `]]}`:       "nested too deep",
+		`{"a":` + strings.Repeat(`[`, 30) + strings.Repeat(`]`, 30) + `}`: "",
+		"\f{}": "not a JSON object",
+		"{}\f": "not one JSON object",
+	} {
+		err := oneObjectNoDuplicates([]byte(body))
+		if got := ""; err != nil {
+			got = err.Error()
+			if got != want {
+				t.Errorf("%.40s: %q, want %q", body, got, want)
+			}
+		} else if want != "" {
+			t.Errorf("%.40s: accepted, want %q", body, want)
+		}
+	}
+}
+
+// A message nested exactly 16 deep under its object is sent; one deeper is refused by its depth
+// alone (its _meta keys are the protocol's).
+func TestEnvelopeDepthBoundary(t *testing.T) {
+	meta := func(n int) []byte {
+		return []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/x":` +
+			strings.Repeat(`{"a":`, n) + `1` + strings.Repeat(`}`, n+3))
+	}
+	if _, err := mcpMessage(meta(14)); err != nil {
+		t.Errorf("16 deep refused: %v", err)
+	}
+	if _, err := mcpMessage(meta(15)); err == nil || !strings.Contains(err.Error(), "nested too deep") {
+		t.Errorf("17 deep: %v", err)
 	}
 }
