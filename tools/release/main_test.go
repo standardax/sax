@@ -135,3 +135,70 @@ func TestSameRootInASubfolder(t *testing.T) {
 		t.Errorf("a change in the module outside backends/modal: %v", err)
 	}
 }
+
+// tagRoot refuses a release whose CI example pins SAX_REF to anything but a full commit already
+// in the release's history: a commit outside it (one only a private history held, or a mistyped
+// one) or a tag or branch name would leave the example building something else, or nothing.
+func TestCIPinInHistory(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := t.TempDir()
+	t.Chdir(repo)
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	pin := func(ref string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(ciExample), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		body := "env:\n  VENDOR_JSON: sax/vendor.json\n  # the sax commit to build\n  SAX_REF: " + ref + "\n  GATE_CHECKS: \"\"\n"
+		if ref == "" {
+			body = "env:\n  VENDOR_JSON: sax/vendor.json\n"
+		}
+		if err := os.WriteFile(ciExample, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "-A")
+		git("commit", "-q", "-m", "pin "+ref)
+	}
+	git("init", "-q")
+	pin("0000000000000000000000000000000000000000")
+	first := git("rev-parse", "HEAD")
+	pin(first)
+	if err := ciPinInHistory(); err != nil {
+		t.Errorf("a pin of a commit in HEAD's history: %v", err)
+	}
+	pin(first + " # a comment")
+	if err := ciPinInHistory(); err != nil {
+		t.Errorf("a pin with a trailing comment: %v", err)
+	}
+	outside := strings.Repeat("ab", 20)
+	for ref, want := range map[string]string{
+		outside:    "pins SAX_REF " + outside + ", which isn't in this release's history: pin a commit of main first",
+		"v1.2.3":   "pins SAX_REF v1.2.3, which isn't a full commit",
+		first[:12]: "which isn't a full commit",
+		"":         "has no SAX_REF",
+	} {
+		pin(ref)
+		if err := ciPinInHistory(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("pin %q: %v, want %q", ref, err, want)
+		}
+	}
+	// A commit made after HEAD, on another branch, isn't in its history either.
+	git("checkout", "-q", "-b", "side")
+	pin(first)
+	side := git("rev-parse", "HEAD")
+	git("checkout", "-q", "-")
+	pin(side)
+	if err := ciPinInHistory(); err == nil || !strings.Contains(err.Error(), "isn't in this release's history") {
+		t.Errorf("a pin of a commit on another branch: %v", err)
+	}
+}

@@ -47,7 +47,8 @@ and no Go suite. It builds `sax-check` from a pinned sax (`SAX_REF`) and runs tw
    (`sax-check-full-runs`) only when sax-check exited 0 or 3, as `sax.yml` does. Delete the job to stay free.
 
 To use it: copy it to `.github/workflows/sax-check.yml` and change `VENDOR_JSON`, `SAX_REF` (a release tag or a
-commit) and `GATE_CHECKS`.
+commit) and `GATE_CHECKS`. The copy here pins a commit of sax's own history, which a release checks before it's
+tagged.
 
 ### Gating on hard blockers
 
