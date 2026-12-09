@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// supaExample is a made-up Supabase secret key, PlaceholderLike's example.
-const supaExample = "sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz"
-
 // A credential's placeholder keeps the real value's type prefix (an agent refused a Stripe
 // placeholder that read "da_tcjt_…" as not a test key), and only the prefix: the rest is random.
 func TestPlaceholderKeepsTypePrefix(t *testing.T) {

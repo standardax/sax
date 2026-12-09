@@ -191,7 +191,7 @@ func TestRefusal(t *testing.T) {
 func TestTrackerAndResponses(t *testing.T) {
 	var lines []Line
 	tr := &Tracker{Server: "s", Emit: func(l Line) { lines = append(lines, l) },
-		Redact: func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("REAL"), []byte("[r]")) }}
+		JSON: func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("REAL"), []byte("[r]")) }}
 	sent, _, _ := Parse([]byte(`[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"a","arguments":{"k":"v"}}},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"b"}},{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"c"}},{"jsonrpc":"2.0","id":4,"method":"tools/list"}]`))
 	tr.Sent(sent)
 
