@@ -242,20 +242,19 @@ func (tb *tokenBody) tokens(ct string) (fields map[string]string, form, conflict
 }
 
 // unreadableNamingToken reports whether the text starts as JSON but isn't exactly one document
-// (json.Valid), and names a token in its text. It starts as JSON when some document in it is an
-// object or an array (JSON lines, whatever the first is: `123` then an object), or the reading of
-// every document stops at a "{", a "[" or a byte order mark (cut short, a second mark, a document
-// past the decoder's depth after a scalar). It names a token when one of the names tokenField reads
-// (a token field or token_type), once case is folded and "_" and "-" are dropped, is anywhere in it,
-// values included, or it holds a "\u" escape, which could spell one. Text that only starts with
-// scalars ("401 Unauthorized: invalid token", a form whose first key is a number) isn't JSON.
-func (tb *tokenBody) unreadableNamingToken() bool {
+// (json.Valid), and names a token (names, given the text). It starts as JSON when some document in it
+// is an object or an array (JSON lines, whatever the first is: `123` then an object), or the reading
+// of every document stops at a "{", a "[" or a byte order mark (cut short, a second mark, a document
+// past the decoder's depth after a scalar). Text that only starts with scalars ("401 Unauthorized:
+// invalid token", a form whose first key is a number) isn't JSON. The careful paths name a token as
+// a key does (namesTokenKey); several Content-Types, anywhere in the text (namesToken).
+func (tb *tokenBody) unreadableNamingToken(names func(string) bool) bool {
 	t := tb.tail
 	startsJSON := len(t) > 0 && (t[0] == '{' || t[0] == '[') || bytes.HasPrefix(t, utf8BOM)
 	if tb.valid || !tb.container && !startsJSON {
 		return false
 	}
-	return namesToken(string(tb.text))
+	return names(string(tb.text))
 }
 
 // namesToken reports whether s names a token anywhere, values included: one of the names tokenField
@@ -271,11 +270,11 @@ func namesToken(s string) bool {
 
 // leftoverNamesToken reports whether text the careful paths would hand the agent, outside the token
 // fields they substitute (tokens, as tb.tokens read them; form, which reading), still names a token
-// (leftoverToken): a second token there would reach the agent raw. A JSON document read as JSON
-// has none: every key in it is read. Any other text is read as query.LenientPieces reads a form: a
-// piece whose key is a token field (or token_type) leaves its value, unless it's a value about to be
-// substituted that holds nothing a single token doesn't (no line break, space, quote, brace or
-// comma); any other piece is left whole. Each is read raw and with its escapes decoded.
+// as a key (namesTokenKey): a second token there would reach the agent raw. A JSON document read as
+// JSON has none: every key in it is read. Any other text is read as query.LenientPieces reads a
+// form: a piece whose key is a token field (or token_type) leaves its value, unless it's a value
+// about to be substituted that holds nothing a single token doesn't (no line break, space, quote,
+// brace or comma); any other piece is left whole.
 func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) bool {
 	paths := tokenPaths(tokens)
 	if tb.doc != nil && !(form && len(paths) > 0) {
@@ -294,19 +293,23 @@ func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) boo
 				continue
 			}
 		}
-		if leftoverToken(left) || leftoverToken(query.LenientUnescape(left)) {
+		if namesTokenKey(left) {
 			return true
 		}
 	}
 	return false
 }
 
-// leftoverToken reports whether s names a token before "=" or a quoted ":" (the name read back to a
-// separator, whitespace and a closing quote, and any "\" before it, skipped: `refresh_token = `,
-// `"refresh_token":`, `\"refresh_token\":`), as anyTokenName reads it, its escapes decoded or not,
-// or holding a "\u" escape; or whether a line of it, after whitespace and byte order marks, starts
-// with "{" or "[" and the text from there names a token (namesToken).
-func leftoverToken(s string) bool {
+// namesTokenKey reports whether s, raw or with its escapes decoded (query.LenientUnescape), uses a
+// token's name as a key: before "=" or a quoted ":" (the name read back to a separator, whitespace
+// and a closing quote, and any "\" before it, skipped: `refresh_token = `, `"refresh_token" :`,
+// `\"refresh_token\":`), as anyTokenName reads it, its escapes decoded or not, or holding a "\u"
+// escape. Prose that only mentions a token ("invalid token") doesn't.
+func namesTokenKey(s string) bool {
+	return keyedToken(s) || keyedToken(query.LenientUnescape(s))
+}
+
+func keyedToken(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] != '=' && s[i] != ':' {
 			continue
@@ -330,21 +333,10 @@ func leftoverToken(s string) bool {
 			return true
 		}
 	}
-	for at := 0; at < len(s); {
-		line := strings.TrimLeft(s[at:], " \t\r\uFEFF") // within the line: each is read once
-		if strings.HasPrefix(line, "{") || strings.HasPrefix(line, "[") {
-			return namesToken(line)
-		}
-		n := strings.IndexByte(s[at:], '\n')
-		if n < 0 {
-			break
-		}
-		at += n + 1
-	}
 	return false
 }
 
-// leftoverSeparators end the name leftoverToken reads back from "=" or ":" ("\" isn't one, so a
+// leftoverSeparators end the name keyedToken reads back from "=" or ":" ("\" isn't one, so a
 // "\u" escape stays in the name).
 const leftoverSeparators = " \t\r\n\"'{}[](),&;=:<>?/"
 

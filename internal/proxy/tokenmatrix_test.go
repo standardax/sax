@@ -292,11 +292,16 @@ func mxFixtures() []mxFixture {
 		{"lines: a number and a word, then a document", text, "", "123\nfoo\n" + tok},
 		{"lines: a string and a comma, then a document", js, "", `"ok",` + tok},
 		{"lines: a record separator", text, "", "\x1e" + tok},
-		{"lines: an array on a later line", text, "", "401 Unauthorized\n" + `["refresh_token","` + mxRT + `"]`},
+		{"lines: a word, then a document", text, "", "abc\n" + tok},
+		{"lines: a number and a word on one line, then a document", text, "", "123 abc\n" + tok},
+		{"lines: a comment, then a document", js, "", "// c\n" + tok},
+		{"lines: a code, then an object, then words naming a token", text, "", `401 {"code":7} token expired`},
+		{"a date, then a bracket naming a token", text, "", "2026-04-15 [ERROR] invalid token"},
 		{"lines: words, then an oauth error naming a token", text, "", "401 Unauthorized\n" + `{"error":"invalid_grant","error_description":"invalid token"}`},
 		{"lines typed as jsonl", "application/jsonl", "", `{"a":1}` + "\n" + tok},
 		{"a JSON string holding a document", js, "", `"{\"access_token\":\"` + mxAT + `\"}"`},
 		{"gap: a token in a document's string", js, "", `{"access_token":"` + mxAT + `","x":"{\"refresh_token\":\"` + mxRT + `\"}"}`},
+		{"gap: a token beside its name in an array", text, "", "401 Unauthorized\n" + `["refresh_token","` + mxRT + `"]`},
 		{"gap: a token after an unquoted colon", text, "", "access_token=" + mxAT + "&token_type=bearer\nrefresh_token: " + mxRT},
 	}
 	return f

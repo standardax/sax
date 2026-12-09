@@ -29,7 +29,8 @@ var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
 // never a real token; so does a body it can't read whole (readTokens), or that starts as JSON
-// but isn't one document and names a token (tokenBody.unreadableNamingToken).
+// but isn't one document and uses a token's name as a key (tokenBody.unreadableNamingToken), or
+// whose text outside the fields it substitutes does (tokenBody.leftoverNamesToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 	raw, tb, err := readTokens(resp, true)
 	if err != nil {
@@ -43,7 +44,7 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return fmt.Errorf("%w: several Content-Types: a client may read the body as either", errTokenSub)
 	}
-	if tb.unreadableNamingToken() {
+	if tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	ct := resp.Header.Get("Content-Type")
@@ -74,7 +75,7 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 	if err != nil {
 		return err
 	}
-	if tb.unreadableNamingToken() {
+	if tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
 	ct := resp.Header.Get("Content-Type")
@@ -157,7 +158,7 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if err != nil || tb == nil {
 		return err
 	}
-	if careful && tb.unreadableNamingToken() {
+	if careful && tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	tokens, form, conflict := tb.tokens(ct)
@@ -358,7 +359,7 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 	// read: under OAuth's own names in any spelling, and under any token name beside a token_type.
 	named = named || tb.held(oauthTokenName) || tb.givesTokenType() && tb.held(anyTokenName)
 	// And one that starts as JSON the proxy can't read whole (cut short) naming a token.
-	named = named || tb.unreadableNamingToken()
+	named = named || tb.unreadableNamingToken(namesToken)
 	if named {
 		return fmt.Errorf("%w: several Content-Types on a response with a token field", errTokenSub)
 	}
