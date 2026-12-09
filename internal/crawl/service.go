@@ -64,6 +64,26 @@ func ResolveKey(ctx context.Context, ref, defaultVar string) (Key, error) {
 	return Key(v), nil
 }
 
+// transportError is a failed call's error as a fixed class (the context's own errors kept, for
+// errors.Is): never text the network or the service chose, such as a malformed answer's bytes or a
+// certificate's names.
+func transportError(err error) error {
+	var ne net.Error
+	switch {
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case errors.Is(err, context.DeadlineExceeded):
+		return context.DeadlineExceeded
+	case errors.As(err, &ne) && ne.Timeout():
+		return errors.New("timed out")
+	case strings.Contains(err.Error(), "tls:") || strings.Contains(err.Error(), "x509:") || strings.Contains(err.Error(), "certificate"):
+		return errors.New("the TLS handshake failed")
+	case strings.Contains(err.Error(), "non-public"):
+		return errors.New("the service's host resolves to a non-public address")
+	}
+	return errors.New("the connection failed or the answer was malformed")
+}
+
 // ServiceAnswerMax is the most of one crawl service answer read.
 const ServiceAnswerMax = 16 << 20
 
@@ -100,6 +120,9 @@ type ServiceClient struct {
 	key    Key
 	hc     *http.Client
 }
+
+// Format prints the client without its key, whatever the verb.
+func (c *ServiceClient) Format(f fmt.State, _ rune) { fmt.Fprintf(f, "ServiceClient(%s)", c.origin) }
 
 // NewServiceClient is a client for origin (https://host, a plugin's constant) with key.
 func NewServiceClient(origin string, key Key, o ClientOptions) *ServiceClient {
@@ -206,22 +229,14 @@ func (c *ServiceClient) Do(ctx context.Context, method, tmpl, path string, query
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return 0, 0, fmt.Errorf("%s %s: %w", method, tmpl, err)
+		return 0, 0, fmt.Errorf("%s %s: %w", method, tmpl, transportError(err))
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, ServiceAnswerMax+1))
 	n := int64(len(b))
 	switch {
 	case err != nil:
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return resp.StatusCode, n, fmt.Errorf("%s %s: reading the answer: %w", method, tmpl, err)
+		return resp.StatusCode, n, fmt.Errorf("%s %s: reading the answer: %w", method, tmpl, transportError(err))
 	case resp.StatusCode == 401 || resp.StatusCode == 403:
 		return resp.StatusCode, n, fmt.Errorf("%s %s: %w", method, tmpl, ErrUnauthorized)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:

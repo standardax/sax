@@ -51,8 +51,8 @@ func TestSpendUnderOnePage(t *testing.T) {
 	}
 }
 
-// What a job is charged: a completed job its credits' or its pages' cost, whichever is more; any
-// other its reservation, or more when its count says more; a bad count releases nothing.
+// What a job is charged: its whole reservation, never refunded on the service's word, or more when
+// its count or its pages say more; a bad count changes nothing.
 func TestSpendCharges(t *testing.T) {
 	for _, c := range []struct {
 		name      string
@@ -61,8 +61,8 @@ func TestSpendCharges(t *testing.T) {
 		want      int64
 		overbills bool
 	}{
-		{"completed under", JobResult{Completed: true, Returned: 50, Credits: credits(50)}, 500000, 250000, false},
-		{"completed, credits 50, pages 50 at 2 credits", JobResult{Completed: true, Returned: 50, Credits: credits(50)}, 500000, 250000, false},
+		{"completed under", JobResult{Completed: true, Returned: 50, Credits: credits(50)}, 500000, 500000, false},
+		{"pages past the count", JobResult{Completed: true, Returned: 120, Credits: credits(50)}, 500000, 600000, true},
 		{"completed over", JobResult{Completed: true, Returned: 10, Credits: credits(200)}, 500000, 1000000, true},
 		{"completed, no count", JobResult{Completed: true, Returned: 10}, 500000, 500000, false},
 		{"completed, NaN", JobResult{Completed: true, Returned: 10, Credits: credits(math.NaN())}, 500000, 500000, false},
@@ -103,21 +103,16 @@ func TestJobsSplit(t *testing.T) {
 	if d := got[0].Deadline.Sub(now); d != 100*time.Second {
 		t.Errorf("the first job's time %v, want a third of 5 minutes", d)
 	}
-	if res.Jobs != 3 || len(res.Pages) != 9 || res.SpendUSD != 0.045 || res.Bytes != 90 || res.Stopped != "done" {
+	if res.Jobs != 3 || len(res.Pages) != 9 || res.SpendUSD != 0.1 || res.Bytes != 90 || res.Stopped != "done" {
 		t.Errorf("result: jobs %d pages %d spend %v bytes %d stopped %q", res.Jobs, len(res.Pages), res.SpendUSD, res.Bytes, res.Stopped)
 	}
 }
 
-// max_pages 15 across two hosts asks for at most 15; a job not seen to complete is charged its
-// whole limit; an overbilling is charged in full and warned about, and the next job sees less.
+// A job not seen to complete is charged its whole limit; a job billed past its reservation is
+// charged in full, warned about, and ends the crawl with spend: its true bill is uncertain.
 func TestJobsOverbillingAndCaps(t *testing.T) {
-	n := 0
 	s, jobs := jobsService(Micros(0.1), func(sj ServiceJob) (JobResult, error) {
-		n++
-		if n == 1 {
-			return JobResult{Returned: 2, Credits: credits(12), Result: Result{Stopped: "time"}}, nil
-		}
-		return JobResult{Completed: true, Returned: 1, Credits: credits(1)}, nil
+		return JobResult{Returned: 2, Credits: credits(12), Result: Result{Stopped: "time"}}, nil
 	})
 	var warns []string
 	s.Warn = func(w string) { warns = append(warns, w) }
@@ -126,16 +121,11 @@ func TestJobsOverbillingAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := *jobs
-	if len(g) != 2 || g[0].Limit+g[1].Limit > 15 || g[0].Limit != 7 || g[1].Limit != 8 {
-		t.Errorf("limits: %+v", g)
+	if g := *jobs; len(g) != 1 || g[0].Limit != 7 {
+		t.Errorf("jobs: %+v", g)
 	}
-	// $0.10: job 1 reserves 7 pages ($0.035), is billed 12 credits ($0.06); $0.04 left: 8 pages.
-	if len(warns) != 1 || !strings.Contains(warns[0], "billed $0.0600") {
-		t.Errorf("warnings: %q", warns)
-	}
-	if res.SpendUSD != 0.065 || res.Stopped != "time" {
-		t.Errorf("spend %v stopped %q", res.SpendUSD, res.Stopped)
+	if len(warns) != 1 || !strings.Contains(warns[0], "billed $0.0600") || res.SpendUSD != 0.06 || res.Stopped != "spend" {
+		t.Errorf("warnings %q, spend %v, stopped %q", warns, res.SpendUSD, res.Stopped)
 	}
 }
 

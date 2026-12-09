@@ -1629,17 +1629,19 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never
   headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
   resolve to public addresses (`TestJobsErrorRedactsAndKeepsReservation`).
-- A hosted crawl spends within `-max-usd`, which it requires (at most $1,000): each job's page limit, sent to the
-  service, is reserved at the plugin's price before the job is created; the create call is never retried, and a job
-  not seen to complete keeps its whole reservation; a count above it is charged in full, warned about, and leaves the
-  next job less, and a crawl billed past `-max-usd` exits 3; a running job past its limit is canceled; a budget
+- A hosted crawl spends within `-max-usd`, which it requires (at most $1,000, rounded down to the micro-dollar): each
+  job's page limit, sent to the service, is reserved at the plugin's price before the job is created and never
+  refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
+  retried; a count or a page count above a job's reservation is charged in full, warned about, and ends the crawl,
+  and a crawl billed past `-max-usd` exits 3; a running job past its limit is canceled; a budget
   under one page creates no job, writes no inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`,
   `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`, `TestCreateNotRetried`,
   `TestFirecrawlOverrun`, `TestFirecrawlStatuses`, `TestCrawlSpendExit3`).
-- A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` calls a job, `2 × limit` pages and `max_mb`
-  of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus 70 seconds, a job's
-  deadline canceling it and reading what it finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`,
-  `TestJobsTimeLeft`).
+- A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, `2 × limit`
+  pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
+  70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it
+  finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
+  names a fixed class of failure, never text the network or the service chose (`TestServiceClient`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
@@ -1652,5 +1654,8 @@ rendering, subresource loads, user agent, addresses, caching and retention, and 
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
 sax-check leaves running runs until its page limit ends it. A key in an environment variable is readable by whatever
-reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts
-sees the key.
+reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
+or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
+is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,
+isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
+and a failed read of a finished job's pages discards them, though they were charged.

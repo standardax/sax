@@ -105,7 +105,7 @@ func TestCrawlFirecrawlFake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if inv.Crawler != "firecrawl" || len(inv.Pages) != 2 || inv.SpendUSD != 0.01 || inv.Credits != 2 {
+	if inv.Crawler != "firecrawl" || len(inv.Pages) != 2 || inv.SpendUSD != 0.5 || inv.Credits != 2 {
 		t.Errorf("inventory: %+v", inv)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "crawl.json"))
@@ -147,8 +147,9 @@ func TestCrawlServiceFlags(t *testing.T) {
 	if f.posts != 0 {
 		t.Errorf("%d jobs created", f.posts)
 	}
-	if code, _, _ := runCrawl(t, "crawl", "-config", filepath.Join(dir, "missing.json"), "-run-dir", dir, "-crawler", "firecrawl", "-max-usd", "1", "-crawler-secret", "file:///nonexistent/key"); code != 2 {
-		t.Errorf("a missing config: exit %d", code)
+	// The config is read before the key: a bad config is the error, never the key's source.
+	if code, _, errs := runCrawl(t, "crawl", "-config", filepath.Join(dir, "missing.json"), "-run-dir", dir, "-crawler", "firecrawl", "-max-usd", "1", "-crawler-secret", "file:///nonexistent/key"); code != 2 || !strings.Contains(errs, "missing.json") || strings.Contains(errs, "nonexistent") {
+		t.Errorf("a missing config: exit %d: %s", code, errs)
 	}
 }
 

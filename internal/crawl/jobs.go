@@ -55,6 +55,9 @@ const MaxUSD = 1000
 // Micros is dollars in micro-dollars, rounded.
 func Micros(usd float64) int64 { return int64(math.Round(usd * 1e6)) }
 
+// BudgetMicros is -max-usd in micro-dollars, rounded down: a budget never buys a fraction more.
+func BudgetMicros(usd float64) int64 { return int64(math.Floor(usd * 1e6)) }
+
 // MinJobTime is the least time a hosted job is created with.
 const MinJobTime = 15 * time.Second
 
@@ -115,6 +118,9 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 	pages, bytesLeft := j.MaxPages, j.MaxBytes
 	stop := ""
 	for i, st := range starts {
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
 		hostsLeft := len(starts) - i
 		limit := min(max(pages/hostsLeft, 1), int(left/s.Price.MicrosPerPage))
 		timeLeft := j.Deadline.Sub(now())
@@ -139,7 +145,7 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		left -= reserved
 		jr, err := s.Run(ctx, sj, func(ls []Line) {
 			if s.Evidence != nil {
-				s.Evidence(append(slices.Clone(out.Evidence), redactLines(red, ls)...))
+				s.Evidence(callLines(append(slices.Clone(out.Evidence), redactLines(red, ls)...)))
 			}
 		})
 		redactJob(red, &jr)
@@ -150,6 +156,9 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		}
 		left = max(left+reserved-charge, 0)
 		spent += charge
+		if charge > reserved {
+			stop = "spend" // the true bill of a job billed past its reservation is uncertain: no more jobs
+		}
 		if jr.Completed {
 			pages -= jr.Returned
 		} else {
@@ -161,6 +170,9 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		}
 		merge(&out, jr.Result)
 		out.Jobs++
+		if err == nil && stop != "" {
+			break
+		}
 		if err != nil {
 			out.SpendUSD = float64(spent) / 1e6
 			return out, errors.New(red.String(err.Error()))
@@ -177,17 +189,12 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 	return out, nil
 }
 
-// charge is what a job is charged, in micro-dollars: seen completed with a valid count, its
-// credits' cost or its pages', whichever is more (less than reserved when it used less); otherwise
-// the reservation, or the count's cost when that's more.
+// charge is what a job is charged, in micro-dollars: its whole reservation, never refunded on the
+// service's word, or more when its count or its pages say more.
 func (s *Service) charge(jr JobResult, reserved int64) int64 {
-	cost, valid := int64(0), false
+	cost := int64(jr.Returned) * s.Price.MicrosPerPage
 	if c := jr.Credits; c != nil && validCount(*c) {
-		valid = true
-		cost = int64(math.Ceil(min(*c, maxCredits) * float64(s.Price.MicrosPerCredit)))
-	}
-	if jr.Completed && valid {
-		return max(cost, int64(jr.Returned)*s.Price.MicrosPerPage)
+		cost = max(cost, int64(math.Ceil(min(*c, maxCredits)*float64(s.Price.MicrosPerCredit))))
 	}
 	return max(reserved, cost)
 }

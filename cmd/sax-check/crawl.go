@@ -124,7 +124,6 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 	minutes := time.Duration(c.crawlCap().MaxMinutes) * time.Minute
-	o.Deadline = now.Add(minutes)
 	if err := os.MkdirAll(f.runDir, 0o700); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -141,6 +140,7 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	o.Deadline = time.Now().Add(minutes) // from after the key is read: a slow secret source takes no crawl time
 	cctx, cancel := context.WithTimeout(ctx, outer)
 	defer cancel()
 	fmt.Fprintf(stderr, "sax-check: crawling %d hosts from %d seeds with %s, at most %d pages and %d minutes…\n",
@@ -174,11 +174,14 @@ func (svc crawlService) crawler(ctx context.Context, f crawlFlags, stderr io.Wri
 	ref := cmp.Or(f.secret, svc.keyVar)
 	fmt.Fprintf(stderr, "sax-check: %s's key, %s, goes only to %s; $%.4f a page (its price read %s), at most $%.2f\n",
 		f.name, secrets.Describe(ref), svc.origin, svc.usdPerPage, svc.priceRead, f.maxUSD)
-	key, err := crawl.ResolveKey(ctx, ref, svc.keyVar)
+	kctx, done := context.WithTimeout(ctx, 2*time.Minute)
+	defer done()
+	key, err := crawl.ResolveKey(kctx, ref, svc.keyVar)
 	if err != nil {
 		return nil, err
 	}
 	crawlJSON := filepath.Join(f.runDir, "crawl.json")
+	printed := map[string]bool{}
 	return svc.make(firecrawl.Options{Key: key, MaxUSD: f.maxUSD,
 		Warn: func(w string) { fmt.Fprintln(stderr, "warning:", w) },
 		Evidence: func(ls []crawl.Line) {
@@ -186,10 +189,11 @@ func (svc crawlService) crawler(ctx context.Context, f crawlFlags, stderr io.Wri
 			if err := writeJSONAtomic(crawlJSON, &crawl.Evidence{SchemaVersion: 1, Crawler: f.name, Lines: ls}); err != nil {
 				fmt.Fprintln(stderr, "warning: writing crawl.json:", err)
 			}
+			// Each job's ID once, as it's created.
 			for _, l := range ls {
-				if l.Job != "" {
+				if l.Job != "" && !printed[l.Job] {
+					printed[l.Job] = true
 					fmt.Fprintf(stderr, "sax-check: %s job %s created\n", f.name, l.Job)
-					break
 				}
 			}
 		}}), nil

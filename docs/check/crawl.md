@@ -104,12 +104,14 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
   or a redirect. Nothing sax-check prints or writes holds it; `vendor.json` never does.
 - **Spend:** `-max-usd` is required, at most $1,000. Each job's page limit is sent to Firecrawl and reserved at $0.005
   a page (Firecrawl's highest published pay-as-you-go rate, a $5 top-up of 1,000 credits, read 2026-12-09; one credit
-  a page with the options sax sends) before the job is created. A job seen to complete is charged what it used, its
-  credits or its pages, whichever costs more; any other is charged its whole reservation. A job is created once, never
-  retried. A crawl that stopped for its budget exits 3; when no job could be created, `inventory.json` isn't written.
+  a page with the options sax sends, its basic proxy among them) before the job is created. Each job is charged its
+  whole reservation, never refunded on Firecrawl's word, or more when its credits or pages say more; a job billed past
+  its reservation is warned about and ends the crawl. A job is created once, never retried. A crawl that stopped for,
+  or was billed past, its budget exits 3; when no job could be created, `inventory.json` isn't written.
 - **Jobs:** one per seed host (a host and its `www.` pair are one), the home page's first, then each `include_hosts`
   entry's at its root, sharing `max_pages` and `max_minutes`; a host that doesn't resolve to public addresses is
-  refused before any job. sax polls each job and never registers a webhook. At a job's deadline sax cancels it and reads
+  refused before any job. sax polls each job (at most 1,000 times) and never registers a webhook; it reads at most the
+  page limit plus 100 pages of results. At a job's deadline sax cancels it and reads
   what it finished, within 70 seconds; on Ctrl-C it cancels it and reads nothing.
 - **What Firecrawl is trusted with:** robots.txt (sax sends `ignoreRobotsTxt: false`), pacing, rendering, retries, its
   user agent and IP addresses, and keeping the pages (it caches them for up to 2 days). sax sends only the seed, the

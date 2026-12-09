@@ -229,7 +229,7 @@ func TestFirecrawlCreateBody(t *testing.T) {
 		}
 		return o
 	}(), "|") + `)$"],"ignoreQueryParameters":true,"ignoreRobotsTxt":false,"limit":10,"maxDiscoveryDepth":3,` +
-		`"scrapeOptions":{"formats":["rawHtml"],"onlyMainContent":false,"parsers":[],"proxy":"auto"},"sitemap":"include","url":"https://acme.example/"}`
+		`"scrapeOptions":{"formats":["rawHtml"],"onlyMainContent":false,"parsers":[],"proxy":"basic"},"sitemap":"include","url":"https://acme.example/"}`
 	if string(b) != want {
 		t.Errorf("create body:\n%s\nwant\n%s", b, want)
 	}
@@ -475,9 +475,9 @@ func TestFirecrawlBounds(t *testing.T) {
 	s, clk = newFake(t, f)
 	j = testJob(clk)
 	j.Deadline = clk.now().Add(24 * time.Hour)
-	j.MaxPages = 1
+	j.MaxPages = 5
 	_, err := s.Crawl(context.Background(), j)
-	if err == nil || f.count("DELETE") != 1 || len(f.requests()) > 1+101+1 {
+	if err == nil || f.count("DELETE") != 1 || len(f.requests()) > 1+maxPolls+1 {
 		t.Errorf("call cap: err %v, %d requests, %d deletes", err, len(f.requests()), f.count("DELETE"))
 	}
 }
@@ -532,4 +532,45 @@ type failing struct{}
 
 func (failing) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("connection reset")
+}
+
+// A poll the service holds open ends at the job's deadline, so the cancel and the final read keep
+// their time: the job ends within its deadline plus their 70 seconds (here, at once).
+func TestFirecrawlPollHeldOpen(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out a 16-second job deadline in real time")
+	}
+	release := make(chan struct{})
+	var mu sync.Mutex
+	canceled := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		held := !canceled
+		if r.Method == "DELETE" {
+			canceled = true
+		}
+		mu.Unlock()
+		switch {
+		case r.Method == "POST":
+			fmt.Fprintf(w, `{"id": %q}`, testID)
+		case r.Method == "GET" && held:
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		default:
+			fmt.Fprint(w, `{"status": "scraping", "data": []}`)
+		}
+	}))
+	t.Cleanup(func() { close(release); srv.Close() })
+	s := New(Options{Key: crawl.Key(testKey), MaxUSD: 1, Transport: toFake{srv}, Resolve: publicResolve})
+	start := time.Now()
+	j := crawl.Job{Seeds: []string{"https://acme.example/"}, Hosts: []string{"acme.example"}, MaxPages: 5, MaxBytes: 1 << 20,
+		Deadline: start.Add(16 * time.Second)}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	res, _ := s.Crawl(ctx, j)
+	if d := time.Since(start); d > 30*time.Second || res.Stopped != "time" {
+		t.Errorf("took %v, stopped %q", d, res.Stopped)
+	}
 }

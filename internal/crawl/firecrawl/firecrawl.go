@@ -77,7 +77,7 @@ func New(o Options) *crawl.Service {
 			}
 		}
 	}
-	return &crawl.Service{Run: r.run, Price: Price, Budget: crawl.Micros(o.MaxUSD), Key: o.Key, Resolve: o.Resolve,
+	return &crawl.Service{Run: r.run, Price: Price, Budget: crawl.BudgetMicros(o.MaxUSD), Key: o.Key, Resolve: o.Resolve,
 		Warn: o.Warn, Evidence: o.Evidence, Now: o.Now}
 }
 
@@ -124,7 +124,7 @@ type scrapeOptions struct {
 func body(sj crawl.ServiceJob) createBody {
 	return createBody{URL: sj.Seed, Limit: sj.Limit, MaxDiscoveryDepth: crawl.MaxDepth, ExcludePaths: excludePaths(sj.Exclude),
 		CrawlEntireDomain: true, IgnoreQueryParameters: true, Sitemap: "include",
-		ScrapeOptions: scrapeOptions{Formats: []string{"rawHtml"}, Parsers: []string{}, Proxy: "auto"}}
+		ScrapeOptions: scrapeOptions{Formats: []string{"rawHtml"}, Parsers: []string{}, Proxy: "basic"}}
 }
 
 // excludePaths are Firecrawl's path rules for what sax never wants: each prefix anchored on a
@@ -164,6 +164,7 @@ var jobIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 type statusAnswer struct {
 	Status      string   `json:"status"`
 	CreditsUsed *float64 `json:"creditsUsed"`
+	Completed   int      `json:"completed"`
 }
 
 // pagesAnswer is GET /v2/crawl/{id} read for its pages, after the job ended.
@@ -181,22 +182,37 @@ type pagesAnswer struct {
 	} `json:"data"`
 }
 
-// job is one job's state: its calls (at most Limit + 100), its result.
+// job is one job's state: its page reads (at most Limit + 100) and polls (at most maxPolls; the
+// deadline bounds them first), its result.
 type job struct {
-	r     *runner
-	sj    crawl.ServiceJob
-	jr    crawl.JobResult
-	calls int
+	r            *runner
+	sj           crawl.ServiceJob
+	jr           crawl.JobResult
+	reads, polls int
 }
+
+// maxPolls is the most status polls of one job: more than max_minutes' ceiling allows at pollEvery.
+const maxPolls = 1000
 
 var errCallCap = errors.New("the job's call cap was reached")
 
 // call sends one call within the job's cap, and records it as crawl.json's line.
 func (j *job) call(ctx context.Context, method, tmpl, path string, q url.Values, body, out any) (int, error) {
-	if j.calls >= j.sj.Limit+100 {
+	n, max := &j.reads, j.sj.Limit+100
+	if method == http.MethodGet && q == nil && out != nil {
+		if _, ok := out.(*statusAnswer); ok {
+			n, max = &j.polls, maxPolls
+		}
+	}
+	if *n >= max {
 		return 0, errCallCap
 	}
-	j.calls++
+	*n++
+	return j.send(ctx, method, tmpl, path, q, body, out)
+}
+
+// send sends one call and records it as crawl.json's line.
+func (j *job) send(ctx context.Context, method, tmpl, path string, q url.Values, body, out any) (int, error) {
 	st, n, err := j.r.c.Do(ctx, method, tmpl, path, q, body, out)
 	j.jr.Evidence = append(j.jr.Evidence, crawl.Line{Kind: "call", Method: method, Path: tmpl, Status: st, Bytes: n, Job: j.jr.ID})
 	return st, err
@@ -207,8 +223,7 @@ func (j *job) call(ctx context.Context, method, tmpl, path string, q url.Values,
 func (j *job) cancel() {
 	ctx, done := context.WithTimeout(context.Background(), cancelTime)
 	defer done()
-	st, n, _ := j.r.c.Do(ctx, http.MethodDelete, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, nil, nil, nil)
-	j.jr.Evidence = append(j.jr.Evidence, crawl.Line{Kind: "call", Method: http.MethodDelete, Path: "/v2/crawl/{id}", Status: st, Bytes: n, Job: j.jr.ID})
+	_, _ = j.send(ctx, http.MethodDelete, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, nil, nil, nil)
 }
 
 // run creates one job, once (never retried: an unknown outcome may have started one), polls it
@@ -257,7 +272,17 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 			return j.jr, j.read(rctx)
 		}
 		var st statusAnswer
-		code, err := j.call(ctx, http.MethodGet, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, nil, nil, &st)
+		pctx, done := ctx, func() {}
+		if !j.sj.Deadline.IsZero() {
+			// A poll in flight ends at the job's deadline, so the cancel and final read keep their time.
+			pctx, done = context.WithTimeout(ctx, j.sj.Deadline.Sub(j.r.now()))
+		}
+		code, err := j.call(pctx, http.MethodGet, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, nil, nil, &st)
+		late := pctx.Err() != nil && ctx.Err() == nil
+		done()
+		if late {
+			continue // the deadline: cancel and read at the loop's top
+		}
 		switch {
 		case err == nil:
 			wait, failures = pollEvery, 0
@@ -279,12 +304,10 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 			j.cancel()
 			return j.jr, fmt.Errorf("polling the job: %w", err)
 		}
-		if st.CreditsUsed != nil {
-			j.jr.Credits = st.CreditsUsed
-		}
+		j.credits(st.CreditsUsed)
 		switch st.Status {
 		case "scraping":
-			if c := st.CreditsUsed; c != nil && *c > float64(j.sj.Limit)*CreditsPerPage {
+			if c := st.CreditsUsed; c != nil && *c > float64(j.sj.Limit)*CreditsPerPage || st.Completed > j.sj.Limit {
 				j.cancel()
 				j.jr.Stopped = "spend"
 				return j.jr, nil
@@ -296,9 +319,16 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 			return j.jr, fmt.Errorf("the job ended %s on Firecrawl", st.Status)
 		default:
 			j.cancel()
-			return j.jr, fmt.Errorf("the job's status %q isn't one sax-check knows", mcptool.CleanMax(st.Status, 40))
+			return j.jr, errors.New("the job's status isn't one sax-check knows")
 		}
 		j.r.sleep(ctx, j.untilDeadline(wait))
+	}
+}
+
+// credits keeps the highest valid count reported, so a later lower one can't shrink the charge.
+func (j *job) credits(c *float64) {
+	if c != nil && (j.jr.Credits == nil || *c > *j.jr.Credits) {
+		j.jr.Credits = c
 	}
 }
 
@@ -321,9 +351,7 @@ func (j *job) read(ctx context.Context) error {
 		if _, err := j.call(ctx, http.MethodGet, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, q, nil, &pg); err != nil {
 			return fmt.Errorf("reading the job's pages: %w", err)
 		}
-		if pg.CreditsUsed != nil {
-			j.jr.Credits = pg.CreditsUsed
-		}
+		j.credits(pg.CreditsUsed)
 		for _, e := range pg.Data {
 			if j.jr.Returned >= 2*j.sj.Limit {
 				return nil
