@@ -655,8 +655,8 @@ values stay. Formats never touch what the agent gets, nor a `fix` cassette, whic
 (`TestFormatsRedactTheRecordOnly`, `TestCassetteKeepsFormats`). The record's redactor also runs the slot
 detector (`detect.Slots`, quiet: nothing is reported): each header's value is read at its name and the exchange's
 host (`redactHeader`), each body and WebSocket message whole (`recordBody`, `detect.Body`: a JSON document's members,
-SSE `data:` lines' JSON and a form's pairs give whole values; text the six free-text syntaxes), the URL by its own
-host, and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
+SSE `data:` lines' JSON and a form's pairs give whole values; other text has no slots), the URL as a URL
+(`detect.URL`: its query's and fragment's pairs, a random userinfo user), and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
 credentials' placements are slots whatever their names (`placementsLocked`); placeholders, substitutes and
 `redactedLabel` values stay, a Basic credential of them too (`TestSlotsRedactTheRecordOnly`,
 `TestSlotScopesInTheRecord`). A body cut at `max_body` first loses what the cut

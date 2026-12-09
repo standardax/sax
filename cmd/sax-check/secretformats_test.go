@@ -32,7 +32,7 @@ func TestVendorSecretFormats(t *testing.T) {
 	}{
 		{[]detect.Format{{Name: "greedy", Pattern: `sk-\S+`}}, nil, `secret format "greedy"`},
 		{nil, []detect.NotSecret{{In: []string{"header:Authorization"}}}, "always holds a credential"},
-		{nil, []detect.NotSecret{{In: []string{"header:X-Env-Token"}, Host: "api.acme.example"}, {In: []string{"env:X_TOKEN"}, Host: "api.acme.example"}}, "a variable has no host"},
+		{nil, []detect.NotSecret{{In: []string{"header:X-Env-Token"}, Host: "api.acme.example"}, {In: []string{"env:X_TOKEN"}, Host: "api.acme.example"}}, "header:, field: or query:"},
 		{[]detect.Format{{Name: "a", Pattern: `ak_[a-z0-9]{20}`}, {Name: "a", Pattern: `bk_[a-z0-9]{20}`}}, nil, "a second format"},
 	} {
 		c := load()

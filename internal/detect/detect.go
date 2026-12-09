@@ -1,6 +1,7 @@
 // Package detect finds the secrets in a piece of text a run keeps, by fixed, deterministic detectors: the exact
 // values sax holds, the tokens the proxy swaps, built-in token formats (formats.json), formats a suite registers
-// (Format), and later the value in a secret slot. Nothing is learned from what the agent sends or gets.
+// (Format), and the value in a secret slot of a structured place (Slots). Nothing is learned from what the agent
+// sends or gets.
 //
 // A Detector returns Spans; a Set runs its detectors in order and merges what they find (Set.Spans): it drops spans
 // out of bounds, spans of a format or slot over a marker sax emits or within a value it keeps, and candidates known
@@ -28,18 +29,17 @@ type Where int
 
 // The kinds of position.
 const (
-	Text     Where = iota // free text: a transcript, a command, a text body, a file
-	Header                // an HTTP header's value
-	Field                 // a JSON member's or a form or multipart field's value
-	Query                 // a URL query parameter's value
-	Userinfo              // a URL's userinfo
-	Env                   // an environment variable's value
-	Path                  // one segment of a URL's path
-	Body                  // a whole HTTP body or WebSocket message: a JSON document and SSE data lines' JSON are read structured
-	Form                  // a whole form body (its Content-Type says so): its pairs are read structured
+	Text   Where = iota // free text: a transcript, a command, a text body, a file
+	Header              // an HTTP header's value
+	Field               // a JSON member's or a form or multipart field's value
+	Query               // a URL query parameter's value
+	URL                 // a whole URL: its query's and fragment's pairs, its userinfo
+	Path                // one segment of a URL's path
+	Body                // a whole HTTP body or WebSocket message: a JSON document and SSE data lines' JSON are read structured
+	Form                // a whole form body (its Content-Type says so): its pairs are read structured
 )
 
-var whereNames = [...]string{"text", "header", "field", "query", "userinfo", "env", "path", "body", "form"}
+var whereNames = [...]string{"text", "header", "field", "query", "url", "path", "body", "form"}
 
 // String is the position's kind in lower case, as Format.In names it.
 func (w Where) String() string {
@@ -49,8 +49,8 @@ func (w Where) String() string {
 	return whereNames[w]
 }
 
-// Position is where text sits: the kind, its slot's name (a header's, a JSON or form field's, a query parameter's,
-// a variable's; "" for free text), the exchange's host ("" outside one), and Loud when the text is part of a response
+// Position is where text sits: the kind, its slot's name (a header's, a JSON or form field's, a query parameter's;
+// "" elsewhere), the exchange's host ("" outside one), and Loud when the text is part of a response
 // from the vendor's API, where a candidate that looks random is reported.
 type Position struct {
 	Where      Where

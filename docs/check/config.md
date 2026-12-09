@@ -60,17 +60,17 @@ Scoped entries:
 Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
 keys such as `sk-…` and `sk_live_…`, access key IDs, JWTs, PEM private keys, URIs' passwords) and the ones you
 register here, each as `[redacted format/<name>]`. A secret slot's value is redacted where it stands, as
-`[redacted slot/<name>]`: a header, a JSON or form field, a query parameter or a variable whose name says it holds
-a secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`, `GH_TOKEN`; not `max_tokens`,
-`page_token` or `public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. In
-commands and transcripts a value ends at whitespace, a quote or a shell metacharacter, so a slot never hides a
-command. Agents always get the values as they are.
+`[redacted slot/<name>]`: a header, a JSON or form field or a URL's query parameter whose name says it holds a
+secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`; not `max_tokens`, `page_token` or
+`public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. Slots exist only in
+those structured places: commands, transcripts and files are redacted of real values and known shapes only, so
+register the shape of any key an agent may type there. Agents always get the values as they are.
 
 - `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and
   `-`. `pattern` holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters, and
   matches 8 characters or more (`acme_sk_[a-f0-9]{32}`, not `acme_\S+`), so a match can never take a command, a host
   or a path. `example`, when given, is a made-up value the pattern matches whole.
-  - `in` scopes a format to slots (`header:`, `field:`, `query:` or `env:` and a name): it's matched against the
+  - `in` scopes a format to slots (`header:`, `field:` or `query:` and a name): it's matched against the
     slot's whole value, each name becomes a slot, and its pattern may use any printable ASCII but quotes, `\`, `[`,
     `]` and whitespace (a generated password).
   - `host` scopes it to one host's headers, fields and query values (with no `in`, it still needs its fixed prefix);
