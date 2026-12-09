@@ -29,8 +29,8 @@ var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
 // never a real token; so does a body it can't read whole (readTokens), or that starts as JSON
-// but isn't one document and uses a token's name as a key (tokenBody.unreadableNamingToken), or
-// whose text outside the fields it substitutes does (tokenBody.leftoverNamesToken).
+// but isn't one document and names a token (tokenBody.unreadableNamingToken), or whose text
+// outside the fields it substitutes uses a token's name as a key (tokenBody.leftoverNamesToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 	raw, tb, err := readTokens(resp, true)
 	if err != nil {
@@ -109,7 +109,7 @@ func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "t
 // oauthTokenName reports whether k is one of OAuth's own token fields (tokenFields: access_token,
 // refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
 func oauthTokenName(k string) bool {
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	n := foldName(k)
 	for _, f := range tokenFields {
 		if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
 			return true
@@ -226,12 +226,15 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 // folding, so "ſ" is "s" and the Kelvin sign "k"), "_" and "-" are dropped (session_token,
 // bot_access_token, accessToken, oauth_token_secret). "" for any other key.
 func tokenField(k string) string {
+	if !strings.ContainsAny(k, "kKwW") && !strings.Contains(k, "\u212A") {
+		return "" // every name it reads, folded, has a "k" (TOKEN; the Kelvin sign folds to one) or a "w" (JWT)
+	}
 	for _, f := range append([]string{"token_type"}, tokenFields...) {
 		if strings.EqualFold(k, f) {
 			return f
 		}
 	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	n := foldName(k)
 	if n == foldedTokenType {
 		return "token_type" // tokenType, token-type
 	}
@@ -248,6 +251,11 @@ func tokenField(k string) string {
 var foldedTokenType = query.FoldKey("tokentype")
 
 var foldedTokenSuffixes = []string{query.FoldKey("token"), query.FoldKey("jwt"), query.FoldKey("tokensecret")}
+
+// foldName is a name as tokenField compares it: "_" and "-" dropped, case-folded (query.FoldKey).
+func foldName(k string) string { return query.FoldKey(nameDashes.Replace(k)) }
+
+var nameDashes = strings.NewReplacer("_", "", "-", "")
 
 // ambiguousWhy is why a response tokenBody.ambiguous finds is refused.
 const ambiguousWhy = "a token response a client could read two ways (a key given twice)"

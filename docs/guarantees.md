@@ -154,13 +154,16 @@ index, a line a section.
   secret part or to a POST the proxy couldn't read, fails closed when the proxy can't read it whole: over 16 MiB, in an
   encoding it can't decode or that decodes cut short (`br`, a gzip body cut short), or text that starts as JSON but
   isn't exactly one document after one byte order mark (cut short, a second byte order mark, JSON lines whatever their
-  first document) and uses a token's name as a key (before `=` or a quoted `:`, the name possibly spelled with a `\u`
-  escape), and so does such text with several `Content-Type`s when it names a token anywhere; each of those also fails
-  closed when text outside the fields it substitutes, in a body that isn't one JSON document read as JSON, uses a
-  token's name as a key (a second token on another line or inside a form value, JSON lines whose first line isn't
-  JSON, a prefix such as `)]}'` or a comment), while prose that only mentions a token (`2026-04-15 [ERROR] invalid
-  token`) passes, and an unread POST's reply typed as JSON lines (`application/x-ndjson`, `application/jsonl`) is
-  read as text (`TestLeftoverTokenTextFailsClosed`):
+  first document) and names a token: anywhere in its text, values included, or with a `\u` escape when its first byte
+  is `{` or `[` (a cut-short OAuth error mentioning a token, a document then more text), and otherwise when it uses a
+  token's name as a key (below), and so does such text with several `Content-Type`s when it names a token anywhere;
+  each of those also fails closed when text outside the fields it substitutes, in a body that isn't one JSON document
+  read as JSON, uses a token's name as a key (a second token on another line or inside a form value, JSON lines whose
+  first line isn't JSON, a prefix such as `)]}'` or a comment): before `=` or a quoted `:`, any spacing between,
+  in a bracketed key too (`data[refresh_token]`, `refresh_token[]`), the name possibly spelled with an escape, while
+  prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes, and an unread POST's reply typed as
+  JSON lines (`application/x-ndjson`, `application/jsonl`) is read as text (`TestLeftoverTokenTextFailsClosed`; its
+  cost on a 16 MiB body: `TestLeftoverTokenTextIsQuick`):
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
   `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
@@ -292,14 +295,15 @@ given as a JSON value that isn't a string (an array, a number, or an object whos
 `{"access_token": {"value": …}}`, under any token name) in a response that isn't a likely grant's, a
 secret-bearing request's or one giving a `token_type`, or under a name other than OAuth's own in a reply to a POST the
 proxy couldn't read; a token in a non-2xx response to a likely grant or a secret-bearing request that isn't to a
-token URL; a token under a form key with brackets (`access_token[]`), or
+token URL; a token under a form key with brackets (`access_token[]`) outside the careful paths above, or
 in a token response in UTF-16 or UTF-32. An ordinary success in an `auth_code` or `device_code` credential's scope
 (not a likely grant, a secret-bearing request's or an unread POST's) that the proxy can't read whole passes as it
 came, even shaped as a token response (`token_type` beside `access_token`, cut short), since refusing every such
 response that mentions a token-like name (a `next_page_token` cursor in JSON lines) would refuse ordinary API
 traffic. On the careful paths, a second token inside a string of a JSON document read whole (`{"x":"{\"refresh_token\":…}"}`),
-or in text that doesn't use its name as a key, before `=` or a quoted `:` (`refresh_token: …`,
-`cb({refresh_token: …})`, `["refresh_token", …]`); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
+or in text whose first byte isn't `{` or `[` that doesn't use its name as a key, before `=` or a quoted `:`
+(`401` then `refresh_token: …`, `cb({refresh_token: …})`, `401` then `["refresh_token", …]`, a record separator or
+`)]}'` before `["refresh_token", …]`, `data["refresh_token"]=…`); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
 credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a

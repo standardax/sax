@@ -538,13 +538,14 @@ non-string one) is substituted as a success is, or fails closed. One rule covers
 URL's every response, and a likely grant's, a secret-bearing request's or an unread POST's success): a body the proxy
 can't read whole is refused. That's one over 16 MiB, or in an encoding it can't decode or that decodes cut short
 (`readTokens`, no naming test, since the text can't be seen), and text that starts as JSON but isn't exactly one
-document after one byte order mark, when it uses a token's name as a key (`namesTokenKey`, below)
-(`tokenBody.unreadableNamingToken`). Text starts as JSON when some document in it is an object or an array (JSON
+document after one byte order mark, when it names a token (`tokenBody.unreadableNamingToken`): anywhere in its
+text, values included, or with a `\u` escape (`namesToken`) when its first byte, byte order marks and spaces aside,
+is `{` or `[`, and otherwise when it uses a token's name as a key (`namesTokenKey`, below). Text starts as JSON when some document in it is an object or an array (JSON
 lines, whatever the first is: `123` then an object), or when the reading of every document stops at `{`, `[` or a
 byte order mark (cut short, a second mark, a document past the decoder's depth after a scalar). Text that only
 starts with scalars (`401 Unauthorized: invalid token`, a form whose first key is a number) isn't JSON and is read
-as before. A response with several `Content-Type`s (`severalTypes`, plain sniffing) applies it with the older,
-wider test: its text names a token anywhere, values included, or holds a `\u` escape (`namesToken`). The readings would
+as before. A response with several `Content-Type`s (`severalTypes`, plain sniffing) applies `namesToken` whatever
+its first byte. The readings would
 find no token in such a body, or only one a form reader sees inside a string (`…&state_token=…`), and pass the rest
 as it came (`TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`). An ordinary
 response in a grant scope (plain sniffing) that can't be read still passes as it came: it's any API's response, and
@@ -553,10 +554,14 @@ refuse ordinary traffic. The same careful readers refuse a body whose text outsi
 names a token (`tokenBody.leftoverNamesToken`, `TestLeftoverTokenTextFailsClosed`): one that isn't a single JSON
 document read as JSON is read in the form reader's pieces (split at `&` and `;`), and a piece whose key isn't a token
 field, or a token field's value other than a clean one about to be substituted (no line break, space, quote, brace or
-comma), raw and with its escapes decoded, fails closed when it uses a token's name as a key (`namesTokenKey`: a name
-`tokenField` reads, `token_type` aside, or one holding a `\u` escape, before `=` or a quoted `:`, any spacing:
-`token_type=bearer\nrefresh_token=…`, `x={"refresh_token":…}`, `401 Unauthorized` then a document, an
-anti-hijacking prefix, a comment). Prose that only mentions a token (`429 [rate limited] token bucket empty`,
+comma), raw and with its escapes decoded, fails closed when it uses a token's name as a key (`namesTokenKey`: a key
+read back from `=` or a quoted `:`, past any spacing (`\v` and `\f` included), that holds a `\u` escape or whose
+segments between `[` and `]` include a name `tokenField` reads, `token_type` aside (`keyNamesToken`:
+`data[refresh_token]`, `refresh_token[]`): `token_type=bearer\nrefresh_token=…`, `x={"refresh_token":…}`,
+`401 Unauthorized` then a document, an anti-hijacking prefix, a comment). It reads each byte a bounded number of
+times: `mayNameToken` first looks for a letter every token's name has once folded (`k`, `w`, the Kelvin sign) or a
+`\`, in the text and in its escapes, and the test stops without one (`TestLeftoverTokenTextIsQuick` pins it on
+16 MiB of keys). Prose that only mentions a token (`429 [rate limited] token bucket empty`,
 `401 {"code":7} token expired`) passes. A JSON document read whole is left to the readers
 above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). An unread POST's reply
 typed as JSON lines (`application/x-ndjson`, `application/ndjson`, `application/jsonl`, `application/json-seq`;

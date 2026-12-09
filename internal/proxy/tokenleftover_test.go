@@ -1,8 +1,13 @@
 package proxy
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
+	"time"
+	"unicode"
+
+	"github.com/standardax/sax/internal/query"
 )
 
 // TestLeftoverTokenTextFailsClosed: on the careful paths (a token URL's success and error, a likely
@@ -36,6 +41,22 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 		{"a comment, then a document", js, "", "// c\n" + tok},
 		{"a spaced key", text, "", "401\n" + `{"refresh_token" : "` + mxRT + `"}`},
 		{"a JSON string holding a document", js, "", `"{\"access_token\":\"` + mxAT + `\"}"`},
+		// A token name inside a bracketed key, raw or escaped.
+		{"a bracketed key in a form", text, "", "access_token=" + mxAT + "&data[refresh_token]=" + mxRT},
+		{"a bracketed key alone", text, "", "data[refresh_token]=" + mxRT},
+		{"a token name with []", text, "", "access_token=" + mxAT + "&refresh_token[]=" + mxRT},
+		{"a token name with an index", text, "", "access_token=" + mxAT + "&session_token[0]=" + mxRT},
+		{"an escaped bracketed key", form, "", "access_token=" + mxAT + "&data%5Brefresh_token%5D=" + mxRT},
+		{"a document, then a bracketed key", text, "", `{"error":"x"}` + "\ndata[refresh_token]=" + mxRT},
+		// Text that starts as JSON but isn't one document names a token anywhere.
+		{"a document, then an unquoted key", text, "", `{"error":"x"}` + "\n{refresh_token: \"" + mxRT + `"}`},
+		{"an unquoted key, cut short", text, "", `{refresh_token: "` + mxRT + `"`},
+		{"an array naming a token, cut short", text, "", `["refresh_token","` + mxRT + `"`},
+		{"a document, then an array naming a token", text, "", `{"error":"x"}` + "\n" + `["refresh_token","` + mxRT + `"]`},
+		{"a document, then a colon", text, "", `{"error":"x"}` + "\nrefresh_token: " + mxRT},
+		// A vertical tab or form feed before the "=" or ":".
+		{"a vertical tab before the =", text, "", "access_token=" + mxAT + "\nrefresh_token\v=" + mxRT},
+		{"a form feed before the :", text, "", "401\n" + `{"refresh_token"` + "\f:" + `"` + mxRT + `"}`},
 		// JSON lines typed as such.
 		{"lines typed as ndjson", "application/x-ndjson", "", `{"a":1}` + "\n" + tok},
 		{"lines typed as jsonl", "application/jsonl", "", `{"a":1}` + "\n" + tok},
@@ -79,6 +100,56 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 					t.Errorf("%s | %s: %s", fx.name, pol.name, got)
 				}
 			}
+		}
+	}
+}
+
+// TestLeftoverTokenTextIsQuick pins the key test's cost on the largest body the proxy reads: on text
+// made of nothing but keys (`a=`, `a=&`, `"a":`, escaped "=" and "\u"), with or without a word
+// naming a token in front, it takes no longer than reading the body (inspectTokenBody), which every
+// token path does, with room for a busy machine or the race detector: within about twice what the
+// readers took before it.
+func TestLeftoverTokenTextIsQuick(t *testing.T) {
+	for _, unit := range []string{"a=", "a=&", `"a":`, "%3D", "%5Cu="} {
+		for _, lead := range []string{"", "token "} {
+			body := []byte(lead + strings.Repeat(unit, (tokenLimit-len(lead))/len(unit)))
+			start := time.Now()
+			tb := inspectTokenBody(body)
+			tb.form()
+			read := time.Since(start)
+			start = time.Now()
+			tb.unreadableNamingToken(namesTokenKey)
+			tb.leftoverNamesToken(map[string]string{}, true)
+			keys := time.Since(start)
+			t.Logf("%q%s: read %v, key test %v", lead, unit, read, keys)
+			if keys > 5*read+250*time.Millisecond { // before it, up to 12 s
+				t.Errorf("%q then %q: the key test took %v, reading the body %v", lead, unit, keys, read)
+			}
+		}
+	}
+}
+
+// TestMayNameTokenIsSound: the cheap first test never misses a key the costly one could read as a
+// token's name. Every rune folding to a "K" or a "W" (TOKEN's, JWT's) is one it looks for, and
+// whenever it finds nothing, the text decoded once or twice has none of them either.
+func TestMayNameTokenIsSound(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if f := query.FoldKey(string(r)); strings.ContainsAny(f, "KW") && !strings.ContainsRune("kKwWK", r) {
+			t.Errorf("%U folds to %q", r, f)
+		}
+	}
+	has := func(s string) bool { return strings.ContainsAny(s, `kKwW\`) || strings.Contains(s, "K") }
+	parts := []string{"%", "2", "5", "3", "6", "4", "B", "b", "C", "7", "a", "=", "&", "E2", "84", "AA", "\xE2", "\x84", "\xAA", "k", "\\"}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 200000 {
+		var b strings.Builder
+		for range 1 + rng.IntN(9) {
+			b.WriteString(parts[rng.IntN(len(parts))])
+		}
+		s := b.String()
+		once := query.LenientUnescape(s)
+		if !mayNameToken(s) && (has(s) || has(once) || has(query.LenientUnescape(once))) {
+			t.Fatalf("mayNameToken(%q) = false", s)
 		}
 	}
 }

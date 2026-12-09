@@ -247,12 +247,16 @@ func (tb *tokenBody) tokens(ct string) (fields map[string]string, form, conflict
 // of every document stops at a "{", a "[" or a byte order mark (cut short, a second mark, a document
 // past the decoder's depth after a scalar). Text that only starts with scalars ("401 Unauthorized:
 // invalid token", a form whose first key is a number) isn't JSON. The careful paths name a token as
-// a key does (namesTokenKey); several Content-Types, anywhere in the text (namesToken).
+// a key does (namesTokenKey), unless the text's first byte (byte order marks and spaces aside) is
+// "{" or "[": that text names one anywhere (namesToken), as several Content-Types' does.
 func (tb *tokenBody) unreadableNamingToken(names func(string) bool) bool {
 	t := tb.tail
 	startsJSON := len(t) > 0 && (t[0] == '{' || t[0] == '[') || bytes.HasPrefix(t, utf8BOM)
 	if tb.valid || !tb.container && !startsJSON {
 		return false
+	}
+	if first := bytes.TrimLeft(tb.text, " \t\r\n\v\f\xEF\xBB\xBF"); len(first) > 0 && (first[0] == '{' || first[0] == '[') {
+		names = namesToken
 	}
 	return names(string(tb.text))
 }
@@ -264,32 +268,86 @@ func namesToken(s string) bool {
 	if strings.Contains(s, `\u`) {
 		return true
 	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(s))
+	n := foldName(s)
 	return slices.ContainsFunc(foldedTokenSuffixes, func(f string) bool { return strings.Contains(n, f) })
+}
+
+// mayNameToken is namesTokenKey's cheap first test, which reads s once and allocates nothing: s,
+// raw or with its escapes decoded once or twice (as namesTokenKey reads a key), could hold a letter
+// every token's name has once folded ("k" or "w" in either case, or the Kelvin sign) or a "\" (a
+// "\u" escape). It's true on such a byte, an escape decoding to one or to "%", a "%" before another
+// within two bytes (`%%36%42` decodes to `%6B`), or the Kelvin sign's first byte before its second
+// or an escape. Without one, nothing in s names a
+// token, and the costlier test is skipped.
+func mayNameToken(s string) bool {
+	if !strings.ContainsAny(s, `kKwW\%`) && strings.IndexByte(s, 0xE2) < 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '%' && i+2 < len(s) && isHexDigit(s[i+1]) && isHexDigit(s[i+2]) {
+			c = hexValue(s[i+1])<<4 | hexValue(s[i+2])
+			if c == '%' {
+				return true
+			}
+			i += 2
+		} else if c == '%' && strings.Contains(s[i+1:min(i+3, len(s))], "%") {
+			return true // a "%" an escaped hex digit follows: decoded, it starts an escape
+		}
+		switch c {
+		case 'k', 'K', 'w', 'W', '\\':
+			return true
+		case 0xE2: // the Kelvin sign is E2 84 AA
+			if i+1 < len(s) && (s[i+1] == 0x84 || s[i+1] == '%') {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isHexDigit(c byte) bool { return strings.IndexByte("0123456789abcdefABCDEF", c) >= 0 }
+
+func hexValue(c byte) byte {
+	switch {
+	case c <= '9':
+		return c - '0'
+	case c >= 'a':
+		return c - 'a' + 10
+	}
+	return c - 'A' + 10
 }
 
 // leftoverNamesToken reports whether text the careful paths would hand the agent, outside the token
 // fields they substitute (tokens, as tb.tokens read them; form, which reading), still names a token
 // as a key (namesTokenKey): a second token there would reach the agent raw. A JSON document read as
-// JSON has none: every key in it is read. Any other text is read as query.LenientPieces reads a
-// form: a piece whose key is a token field (or token_type) leaves its value, unless it's a value
+// JSON has none: every key in it is read. Any other text is read in pieces as query.LenientPieces
+// splits a form (at "&" and ";"): a piece whose key is a token field (or token_type) leaves its value, unless it's a value
 // about to be substituted that holds nothing a single token doesn't (no line break, space, quote,
 // brace or comma); any other piece is left whole.
 func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) bool {
 	paths := tokenPaths(tokens)
-	if tb.doc != nil && !(form && len(paths) > 0) {
+	if tb.doc != nil && !(form && len(paths) > 0) || !mayNameToken(string(tb.text)) {
 		return false
 	}
 	substituted := map[string]bool{}
 	for _, p := range paths {
 		substituted[tokens[p]] = true
 	}
-	_, pieces := query.LenientPieces(string(tb.text))
-	for _, part := range pieces {
+	for text := string(tb.text); text != ""; {
+		part := text
+		if n := strings.IndexAny(text, "&;"); n >= 0 {
+			part, text = text[:n], text[n+1:]
+		} else {
+			text = ""
+		}
+		if !mayNameToken(part) {
+			continue // no token field's name, nor one used as a key
+		}
 		left := part
 		if k, v, _ := strings.Cut(part, "="); tokenField(query.LenientUnescape(k)) != "" {
 			left = v
-			if d := query.LenientUnescape(v); substituted[d] && !strings.ContainsAny(d, "\r\n\"'{[ \t,") {
+			if d := query.LenientUnescape(v); substituted[d] && !strings.ContainsAny(d, "\r\n\v\f\"'{[ \t,") {
 				continue
 			}
 		}
@@ -303,10 +361,13 @@ func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) boo
 // namesTokenKey reports whether s, raw or with its escapes decoded (query.LenientUnescape), uses a
 // token's name as a key: before "=" or a quoted ":" (the name read back to a separator, whitespace
 // and a closing quote, and any "\" before it, skipped: `refresh_token = `, `"refresh_token" :`,
-// `\"refresh_token\":`), as anyTokenName reads it, its escapes decoded or not, or holding a "\u"
-// escape. Prose that only mentions a token ("invalid token") doesn't.
+// `\"refresh_token\":`), as keyNamesToken reads it. Prose that only mentions a token ("invalid
+// token") doesn't.
 func namesTokenKey(s string) bool {
-	return keyedToken(s) || keyedToken(query.LenientUnescape(s))
+	if !mayNameToken(s) {
+		return false
+	}
+	return keyedToken(s) || strings.ContainsAny(s, "%+") && keyedToken(query.LenientUnescape(s))
 }
 
 func keyedToken(s string) bool {
@@ -315,7 +376,7 @@ func keyedToken(s string) bool {
 			continue
 		}
 		j := i
-		for j > 0 && strings.IndexByte(" \t\r\n", s[j-1]) >= 0 {
+		for j > 0 && keyBytes[s[j-1]] == keySpaceByte {
 			j--
 		}
 		quoted := j > 0 && (s[j-1] == '"' || s[j-1] == '\'')
@@ -325,20 +386,59 @@ func keyedToken(s string) bool {
 		} else if s[i] == ':' {
 			continue
 		}
-		end := j
-		for j > 0 && strings.IndexByte(leftoverSeparators, s[j-1]) < 0 {
-			j--
+		end, may := j, false
+		for ; j > 0 && keyBytes[s[j-1]] != keySpaceByte && keyBytes[s[j-1]] != keySeparatorByte; j-- {
+			may = may || keyBytes[s[j-1]] == keyRootByte
 		}
-		if name := s[j:end]; anyTokenName(name) || anyTokenName(query.LenientUnescape(name)) || strings.Contains(name, `\u`) {
+		if may && keyNamesToken(s[j:end]) {
 			return true
 		}
 	}
 	return false
 }
 
-// leftoverSeparators end the name keyedToken reads back from "=" or ":" ("\" isn't one, so a
-// "\u" escape stays in the name).
-const leftoverSeparators = " \t\r\n\"'{}[](),&;=:<>?/"
+// keyNamesToken reports whether a key keyedToken read names a token: it holds a "\u" escape, or one
+// of its segments between "[" and "]" (`data[refresh_token]`, `refresh_token[]`), raw or with its
+// escapes decoded, is a name anyTokenName reads.
+func keyNamesToken(key string) bool {
+	if !mayNameToken(key) {
+		return false
+	}
+	for _, k := range []string{key, query.LenientUnescape(key)} {
+		if strings.Contains(k, `\u`) {
+			return true
+		}
+		for seg := range strings.FieldsFuncSeq(k, func(r rune) bool { return r == '[' || r == ']' }) {
+			if anyTokenName(seg) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// keyBytes sorts the bytes keyedToken reads back from "=" or ":": the spacing it skips, the
+// separators that end the key it reads ("\" isn't one, so a "\u" escape stays in the key, nor are
+// "[" and "]", which keyNamesToken reads), and those without which mayNameToken finds no token's
+// name in a key.
+var keyBytes = func() (b [256]byte) {
+	for _, c := range []byte(" \t\r\n\v\f") {
+		b[c] = keySpaceByte
+	}
+	for _, c := range []byte("\"'{}(),&;=:<>?/") {
+		b[c] = keySeparatorByte
+	}
+	for _, c := range []byte("kKwW\\%\xE2") {
+		b[c] = keyRootByte
+	}
+	return b
+}()
+
+const (
+	keySpaceByte = 1 + iota
+	keySeparatorByte
+	keyRootByte
+)
 
 // ambiguous reports whether a token response could be read two ways by a client, which the decoded
 // readings (tokens) can't see: a JSON document (one that starts as an object or an array, or is
