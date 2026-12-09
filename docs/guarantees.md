@@ -1256,7 +1256,10 @@ envelope ([sax-check](check/README.md)):
 - It reads an MCP server's tool list within bounds: at most 10 pages, 4 MiB a page and 8 MiB in all, stopping on a
   cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP messages in a run; every message
   is built by `json.Marshal` (a server's cursor is never spliced into text), and an answer is the response with the
-  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request (`TestMCPPaging`, `TestMCPRequestCap`,
+  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request,
+  read as the bridge reads a message (`"jsonrpc":"2.0"`, no keys colliding case-folded). A result counts only on a 2xx:
+  a 5xx carrying one is the HTTP error the MCP clients see, never a handshake or a tool list (`TestMCPPaging`,
+  `TestMCP5xxResultIsntAHandshake`, `TestMCP5xxToolsPage`, `TestRPCAnswerNeedsJSONRPC20`, `TestMCPRequestCap`,
   `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is read up to the
   event that answers the request, within the same read cap, and the stream is closed there; an answer that arrived
   counts even when the timeout then cuts the stream, and a notification's SSE stream isn't read
@@ -1336,8 +1339,10 @@ envelope ([sax-check](check/README.md)):
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
   in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
-  probe's deadline passed" (`tls` too, unless a host failed with none of its requests cut), and probe.json and the report are still written (`TestProbeDeadline`,
-  `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`). A robots.txt request the envelope never sent (the cap,
+  probe's deadline passed" (`tls` too, when it cut a vendor host that never answered, unless a host failed with none
+  of its requests cut; a third party's host never counts, and a host that answered and also failed stays Not settled), and probe.json and the report are still written
+  (`TestProbeDeadline`, `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`,
+  `TestTLSDeadlineCutsOnlyUnansweredVendorHosts`). A robots.txt request the envelope never sent (the cap,
   the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
   (`TestRobotsRefusedIsNotAnAnswer`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
@@ -1392,7 +1397,10 @@ envelope ([sax-check](check/README.md)):
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
   unreachable network, on every request), exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
-  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). A request refused unsent (robots.txt, the cap, the
+  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). So does a probe whose deadline (`-probe-timeout`) left a
+  hard check the report keeps Not tested: the report and its warnings are still written, that warning first unless
+  the network's is, and a report written again (`-report`) keeps one wording of it (`TestProbeDeadlineHardUntestedFails`,
+  `TestProbeDeadlineWarningOnce`). A request refused unsent (robots.txt, the cap, the
   deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
   host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
   Not settled). Only the error after the request line is read, never the URL in it

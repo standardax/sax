@@ -125,9 +125,9 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-report`, `-rejudge` | rewrite the report from `-run-dir` with no network or spend; `-rejudge` first judges saved task runs again with this version's check pack (free; see [rule hits](checks.md#run)) |
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
 
-Exit codes: 0 when the report is written (findings are results); 2 for a bad config or flag (a step's
-too); 3 for the estimate over `-max-usd`, or a step refused for cost; 1 for anything else, the report still written
-with the reason in its warnings, unless no harness has its key ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
+Exit codes: 0 when the report is written; 2 for a bad config or flag; 3 for the estimate over
+`-max-usd`, or a step refused for cost; 1 for anything else (a hard check the probe's deadline left Not tested too),
+the reason in the report's warnings, unless no harness has its key ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
 ([interrupting](spend.md#interrupting)).
 
 ## Use it in CI
