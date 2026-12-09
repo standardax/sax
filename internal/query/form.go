@@ -119,14 +119,8 @@ func NonUTF8Charset(contentTypes []string) bool {
 // it) or a _charset_ field (RFC 7578 4.6, the default for parts without one). A multipart body that
 // doesn't parse is left to Unstructured.
 func CharsetDiffers(contentTypes []string, body []byte) bool {
-	for _, ct := range contentTypes {
-		if !NonUTF8Charset([]string{ct}) {
-			continue
-		}
-		_, params, err := mime.ParseMediaType(ct)
-		if err != nil || !asciiCompatible[strings.ToLower(strings.TrimSpace(params["charset"]))] || !ascii(string(body)) {
-			return true
-		}
+	if headerCharsetDiffers(contentTypes, body) {
+		return true
 	}
 	if len(contentTypes) == 0 {
 		return false
@@ -148,7 +142,7 @@ func CharsetDiffers(contentTypes []string, body []byte) bool {
 		if err != nil {
 			return false
 		}
-		if CharsetDiffers(p.Header.Values("Content-Type"), data) {
+		if headerCharsetDiffers(p.Header.Values("Content-Type"), data) {
 			return true
 		}
 		if p.FormName() == "_charset_" {
@@ -157,6 +151,21 @@ func CharsetDiffers(contentTypes []string, body []byte) bool {
 			}
 		}
 	}
+}
+
+// headerCharsetDiffers reports whether Content-Type values name a charset other than UTF-8, unless
+// an ASCII-compatible one on an ASCII body.
+func headerCharsetDiffers(contentTypes []string, body []byte) bool {
+	for _, ct := range contentTypes {
+		if !NonUTF8Charset([]string{ct}) {
+			continue
+		}
+		_, params, err := mime.ParseMediaType(ct)
+		if err != nil || !asciiCompatible[strings.ToLower(strings.TrimSpace(params["charset"]))] || !ascii(string(body)) {
+			return true
+		}
+	}
+	return false
 }
 
 // utf8Names are the charset names servers read as UTF-8.
