@@ -26,10 +26,17 @@ var errTokenSub = errors.New("token response not substituted")
 // tokenFields are the token response fields the proxy substitutes.
 var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 
+// nameEnds are the last letters of every name tokenField reads, "_" and "-" aside.
+var nameEnds = [256]bool{'e': true, 'E': true, 'n': true, 'N': true, 't': true, 'T': true}
+
+// namedFields are the names tokenField reads as they are: token_type and tokenFields.
+var namedFields = append([]string{"token_type"}, tokenFields...)
+
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
 // never a real token; so does a body it can't read whole (readTokens), or that starts as JSON
-// but isn't one document and names a token (tokenBody.unreadableNamingToken).
+// but isn't one document and names a token (tokenBody.unreadableNamingToken), or whose text
+// outside the fields it substitutes uses a token's name as a key (tokenBody.leftoverNamesToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 	raw, tb, err := readTokens(resp, true)
 	if err != nil {
@@ -43,7 +50,7 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return fmt.Errorf("%w: several Content-Types: a client may read the body as either", errTokenSub)
 	}
-	if tb.unreadableNamingToken() {
+	if tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	ct := resp.Header.Get("Content-Type")
@@ -56,6 +63,9 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	}
 	if tb.nonString() {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
+	}
+	if tb.leftoverNamesToken(tokens, form) {
+		return fmt.Errorf("%w: %s", errTokenSub, leftoverWhy)
 	}
 	return p.substituteBody(resp, c, raw, tb, tokens, form)
 }
@@ -71,16 +81,16 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 	if err != nil {
 		return err
 	}
-	if tb.unreadableNamingToken() {
+	if tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
 	ct := resp.Header.Get("Content-Type")
-	tokens, _, conflict := tb.tokens(ct)
+	tokens, form, conflict := tb.tokens(ct)
 	delete(tokens, "token_type")
 	// Before deciding it names no token, as substituteTokens does: a body a client could read two
 	// ways (a repeated key keeping the real token from the decoded map, text after the document) or
 	// typed twice is substituted, which fails closed on it.
-	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) {
+	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) && !tb.leftoverNamesToken(tokens, form) {
 		return nil
 	}
 	return p.substituteRead(resp, c, raw, tb)
@@ -95,13 +105,17 @@ const unreadableWhy = "a response the gateway can't read whole that names a toke
 // or a bool fails closed.
 const nonStringWhy = "a token field whose value isn't a string: a client may read a token inside it"
 
+// leftoverWhy is why a careful path refuses a response tokenBody.leftoverNamesToken finds: text
+// outside the fields the gateway substitutes still names a token, which would reach the agent raw.
+const leftoverWhy = "a response naming a token outside the fields the gateway substitutes"
+
 // anyTokenName is tokenField's reading of a token field's name, token_type aside.
 func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "token_type" }
 
 // oauthTokenName reports whether k is one of OAuth's own token fields (tokenFields: access_token,
 // refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
 func oauthTokenName(k string) bool {
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	n := foldName(k)
 	for _, f := range tokenFields {
 		if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
 			return true
@@ -150,7 +164,7 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if err != nil || tb == nil {
 		return err
 	}
-	if careful && tb.unreadableNamingToken() {
+	if careful && tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	tokens, form, conflict := tb.tokens(ct)
@@ -172,6 +186,9 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		(m.secret || tb.givesTokenType()) && tb.held(anyTokenName) ||
 		m.unread && tb.held(oauthTokenName) {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
+	}
+	if careful && tb.leftoverNamesToken(tokens, form) {
+		return fmt.Errorf("%w: %s", errTokenSub, leftoverWhy)
 	}
 	if !m.grant {
 		// Shaped as a token response: token_type beside access_token in some object, at any depth
@@ -215,12 +232,22 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 // folding, so "ſ" is "s" and the Kelvin sign "k"), "_" and "-" are dropped (session_token,
 // bot_access_token, accessToken, oauth_token_secret). "" for any other key.
 func tokenField(k string) string {
-	for _, f := range append([]string{"token_type"}, tokenFields...) {
+	// Every name it reads, folded, has a "K" (TOKEN; the Kelvin sign folds to one) or a "W" (JWT),
+	// and ends, "_" and "-" aside, in an "E" (TOKENTYPE), an "N" (TOKEN) or a "T" (JWT, TOKENSECRET),
+	// which only ASCII letters fold to.
+	i := len(k) - 1
+	for i >= 0 && (k[i] == '_' || k[i] == '-') {
+		i--
+	}
+	if i < 0 || !nameEnds[k[i]] || !strings.ContainsAny(k, "kKwW") && !strings.Contains(k, "\u212A") {
+		return ""
+	}
+	for _, f := range namedFields {
 		if strings.EqualFold(k, f) {
 			return f
 		}
 	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	n := foldName(k)
 	if n == foldedTokenType {
 		return "token_type" // tokenType, token-type
 	}
@@ -237,6 +264,11 @@ func tokenField(k string) string {
 var foldedTokenType = query.FoldKey("tokentype")
 
 var foldedTokenSuffixes = []string{query.FoldKey("token"), query.FoldKey("jwt"), query.FoldKey("tokensecret")}
+
+// foldName is a name as tokenField compares it: "_" and "-" dropped, case-folded (query.FoldKey).
+func foldName(k string) string { return query.FoldKey(nameDashes.Replace(k)) }
+
+var nameDashes = strings.NewReplacer("_", "", "-", "")
 
 // ambiguousWhy is why a response tokenBody.ambiguous finds is refused.
 const ambiguousWhy = "a token response a client could read two ways (a key given twice)"
@@ -340,7 +372,7 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 	// read: under OAuth's own names in any spelling, and under any token name beside a token_type.
 	named = named || tb.held(oauthTokenName) || tb.givesTokenType() && tb.held(anyTokenName)
 	// And one that starts as JSON the proxy can't read whole (cut short) naming a token.
-	named = named || tb.unreadableNamingToken()
+	named = named || tb.unreadableNamingToken(namesToken)
 	if named {
 		return fmt.Errorf("%w: several Content-Types on a response with a token field", errTokenSub)
 	}
