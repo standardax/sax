@@ -153,7 +153,7 @@ case golden/skipped
   What this can't show:
     - Drive's other branches: the suite's source wasn't read, so turns Drive takes on other replies aren't shown; its code is at $ROOT/cligolden_test.go:LINE
 --- stderr
-=== golden: manifest -ascii -case golden/pass -suite-dir $TMP/suite
+=== golden: manifest -case golden/pass -suite-dir $TMP/suite
 --- exit 0
 --- stdout
 manifest - Golden API
@@ -963,7 +963,7 @@ Run dir:
 --- stdout
 --- stderr
 sax: -group nope: no case has the label "nope" (choose case, harness, model, wording, or a label: tier)
-=== golden: report -ascii -group harness $TMP/rep
+=== golden: report -group harness $TMP/rep
 --- exit 0
 --- stdout
 claude-code

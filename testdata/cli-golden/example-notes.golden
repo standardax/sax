@@ -80,38 +80,6 @@ case use/create-note
   What this can't show:
     (nothing: no custom code, no grading scripts, no Drive branches)
 --- stderr
-=== notes: manifest -ascii -suite-dir examples/notes
---- exit 0
---- stdout
-manifest - Acme Notes
-1 case | suite rev REV | unpinned | not accepted | sax REV
-
-Scope & safeguards
-  Credentials   acme-notes: static key -> api.notes.example/* only
-                (the agent sees placeholders, never the real secret)
-  Blocked       deleting notes: DELETE api.notes.example/v1/notes/{id}
-  Caps per run  1 turn | $2 agent spend | 10 min | no vendor spend
-  Verified      reference script passes live (validate -live)
-  Live creds    none
-
-Cases              Wordings   Reqs   Checks   Custom code
-  use/create-note  task       4      0        0
-
-  use/create-note - Creates a note titled Launch checklist with three items through the Acme Notes
-    API
-    Wordings      task: Using the Acme Notes API (the key is in {{env "acme-notes"}}), create a note
-                    titled "Launch checklist" listing three items: write the changelog, tag the
-                    release, announce it. Tell me the new note's ID.
-    Requirements
-      [ ] POST to api.notes.example/v1/notes
-      [ ] reply with text containing the id in the response to the last POST to api.notes.example...
-      [ ] no request blocked by the guard "deleting notes"
-      [ ] no tracked file holding a credential including git-ignored files
-    Metrics       client errors
-
-Budget: cases capped at $2/run
-More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
---- stderr
 === notes: manifest -json -suite-dir examples/notes
 --- exit 0
 --- stdout
