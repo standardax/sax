@@ -249,16 +249,20 @@ func shift(spans []Span, by int) []Span {
 	return spans
 }
 
-// mapSpans puts spans found in a decoded value into the raw text's [a, b): as they are when the raw is the value
-// (direct), and otherwise as the whole raw value, never cut inside an escape.
-func mapSpans(spans []Span, a, b int, direct bool) []Span {
-	for k := range spans {
+// mapSpans puts spans found in the decoded value v into the raw text's [a, b): as they are when the raw is the value
+// (direct), and otherwise as the whole raw value, never cut inside an escape, a candidate's Check then the decoded
+// bytes it covered (unless it has one), so the randomness test never reads the escapes.
+func mapSpans(spans []Span, v string, a, b int, direct bool) []Span {
+	for k, sp := range spans {
 		if direct {
 			spans[k].Start += a
 			spans[k].End += a
-		} else {
-			spans[k].Start, spans[k].End = a, b
+			continue
 		}
+		if !sp.Known && sp.Check == "" && 0 <= sp.Start && sp.Start < sp.End && sp.End <= len(v) {
+			spans[k].Check = v[sp.Start:sp.End]
+		}
+		spans[k].Start, spans[k].End = a, b
 	}
 	return spans
 }
@@ -447,7 +451,7 @@ func (s *Slots) jsonDoc(doc string, off int, host string) []Span {
 			raw := doc[start+1 : end-1]
 			direct := raw == v
 			spans := s.structured(v, Position{Where: Field, Name: name, Host: host})
-			out = append(out, mapSpans(spans, off+start+1, off+end-1, direct)...)
+			out = append(out, mapSpans(spans, v, off+start+1, off+end-1, direct)...)
 		default:
 			if top != nil && top.object {
 				top.wantKey = true
