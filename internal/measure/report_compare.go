@@ -124,7 +124,7 @@ func printChanges(w io.Writer, rows []AssertionDelta, g textfmt.Glyphs, verdicts
 		fmt.Fprintln(w, line)
 	}
 	if same > 0 {
-		fmt.Fprintf(w, "  %s unchanged\n", plural(same, "assertion"))
+		fmt.Fprintf(w, "  %s unchanged\n", textfmt.Plural(same, "assertion"))
 	}
 }
 

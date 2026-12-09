@@ -73,7 +73,7 @@ type callback struct {
 // callback at most Timeout.
 func Authorize(ctx context.Context, o Options) (Bundle, error) {
 	if o.HTTP == nil {
-		o.HTTP = publicClient()
+		o.HTTP = PublicClient(30 * time.Second)
 	}
 	o.HTTP = noRedirects(o.HTTP)
 	if o.Timeout <= 0 {
@@ -460,10 +460,12 @@ func sameOrigin(a, b string) bool {
 	return err1 == nil && err2 == nil && strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(hostPort(ua), hostPort(ub))
 }
 
-// publicClient is mcp-auth's own HTTP client: it connects only to public addresses (never
-// loopback, private, link-local, shared or unspecified ones, checked on the address dialed), so a
-// server's metadata can't aim requests from the operator's machine at its network.
-func publicClient() *http.Client {
+// PublicClient is an HTTP client, with the given timeout, that connects only to public addresses
+// (never loopback, private, link-local, shared or unspecified ones, checked on the address dialed,
+// redirects included), so what a server sends (its metadata, a docs page's link or redirect) can't
+// aim requests from the operator's machine at its own network or a metadata service. mcp-auth's
+// own client (30 seconds) and the runner's Page skills fetches use it.
+func PublicClient(timeout time.Duration) *http.Client {
 	d := &net.Dialer{Timeout: 15 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -481,7 +483,7 @@ func publicClient() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.Proxy = nil
 	tr.DialContext = d.DialContext
-	return &http.Client{Timeout: 30 * time.Second, Transport: tr}
+	return &http.Client{Timeout: timeout, Transport: tr}
 }
 
 // getJSON GETs u (which must pass CheckURL) and decodes a 200's JSON body into v.

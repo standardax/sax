@@ -13,6 +13,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
 
@@ -30,10 +31,10 @@ func (e estimate) total() float64 { return e.tasks + e.pickAgents + e.pickClassi
 func (e estimate) parts() string {
 	var ps []string
 	if e.taskRuns > 0 {
-		ps = append(ps, fmt.Sprintf("%s $%.2f", plural(e.taskRuns, "task run"), e.tasks))
+		ps = append(ps, fmt.Sprintf("%s $%.2f", textfmt.Plural(e.taskRuns, "task run"), e.tasks))
 	}
 	if e.pickRuns > 0 {
-		p := fmt.Sprintf("%s $%.2f", plural(e.pickRuns, "pick run"), e.pickAgents+e.pickClassifier+e.pickHistory)
+		p := fmt.Sprintf("%s $%.2f", textfmt.Plural(e.pickRuns, "pick run"), e.pickAgents+e.pickClassifier+e.pickHistory)
 		if e.pickAgents+e.pickClassifier > 0 {
 			p += fmt.Sprintf(" (agents $%.2f, classifier $%.2f", e.pickAgents, e.pickClassifier)
 			if e.pickHistory > 0 {
@@ -44,7 +45,7 @@ func (e estimate) parts() string {
 		ps = append(ps, p)
 	}
 	if e.fromHistory > 0 {
-		ps = append(ps, fmt.Sprintf("%s priced from what the runs already in -run-dir spent", plural(e.fromHistory, "run")))
+		ps = append(ps, fmt.Sprintf("%s priced from what the runs already in -run-dir spent", textfmt.Plural(e.fromHistory, "run")))
 	}
 	if len(e.flat) > 0 {
 		ps = append(ps, fmt.Sprintf("%s pick runs at a flat figure an agent run (search $%.2f, plain $%.2f; no price for the model)", strings.Join(e.flat, ", "), pickAgentUSD("search"), pickAgentUSD("plain")))

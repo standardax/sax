@@ -84,33 +84,8 @@ func normAt(v any, d int) any {
 		return x.v
 	case string, bool, float64:
 		return x
-	case int:
-		return float64(x)
-	case int64:
-		return float64(x)
-	case int32:
-		return float64(x)
-	case int16:
-		return float64(x)
-	case int8:
-		return float64(x)
-	case uint:
-		return float64(x)
-	case uint64:
-		return float64(x)
-	case uint32:
-		return float64(x)
-	case uint16:
-		return float64(x)
-	case uint8:
-		return float64(x)
-	case float32:
-		return float64(x)
-	case json.Number:
-		if f, err := x.Float64(); err == nil {
-			return f
-		}
-		return x.String()
+	case int, int64, int32, int16, int8, uint, uint64, uint32, uint16, uint8, float32, json.Number:
+		return query.Scalar(x)
 	case time.Time:
 		return x.UTC().Format(time.RFC3339Nano)
 	case time.Duration:

@@ -194,7 +194,7 @@ func (f *SelectionDraft) noteRun(root, caseID, harness, dir string, res Result, 
 func WriteSelection(dir string, f *SelectionDraft) error {
 	path := filepath.Join(dir, SelectionFileName)
 	if b, err := os.ReadFile(path); err == nil {
-		if err := verdict.CheckFile(path, b, true); err != nil {
+		if err := verdict.CheckFile(path, b); err != nil {
 			return err // a newer sax's file: never overwritten
 		}
 		if old, err := ReadSelection(b); err == nil && old.Command == f.Command {
@@ -229,7 +229,7 @@ func NewSingleSelection(s Suite, id, harness, dir string, res Result, err error)
 
 // ReadSelection parses selection.json.
 func ReadSelection(b []byte) (*SelectionFile, error) {
-	if err := verdict.CheckFile(SelectionFileName, b, true); err != nil {
+	if err := verdict.CheckFile(SelectionFileName, b); err != nil {
 		return nil, err
 	}
 	var f SelectionFile
