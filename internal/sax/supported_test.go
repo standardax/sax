@@ -34,17 +34,18 @@ var fieldClass = map[string]func(c *Case){
 	"World.Cleanup":          nil,
 
 	// Guard has no exported fields: these are what its builders set.
-	"Guard.name":      nil,
-	"Guard.method":    nil,
-	"Guard.to":        nil,
-	"Guard.body":      nil, // conditions outside the proxy's matchers are refused: TestRefusedConditionsNeverReachTheProxy
-	"Guard.params":    nil,
-	"Guard.headers":   nil,
-	"Guard.server":    nil,                                                                                // BlockTool; a server the world lacks is validate's finding
-	"Guard.tools":     func(c *Case) { c.World.Guards = []Guard{{name: "t", tools: []string{"delete"}}} }, // with no server
-	"Guard.args":      nil,                                                                                // conditions outside the proxy's matchers are refused: TestUnenforceableGuardsNeverReachTheProxy
-	"Guard.gqlKind":   nil,
-	"Guard.gqlFields": nil,
+	"Guard.name":       nil,
+	"Guard.method":     nil,
+	"Guard.to":         nil,
+	"Guard.body":       nil, // conditions outside the proxy's matchers are refused: TestRefusedConditionsNeverReachTheProxy
+	"Guard.params":     nil,
+	"Guard.headers":    nil,
+	"Guard.server":     nil,                                                                                // BlockTool; a server the world lacks is validate's finding
+	"Guard.tools":      func(c *Case) { c.World.Guards = []Guard{{name: "t", tools: []string{"delete"}}} }, // with no server
+	"Guard.args":       nil,                                                                                // conditions outside the proxy's matchers are refused: TestUnenforceableGuardsNeverReachTheProxy
+	"Guard.gqlKind":    nil,
+	"Guard.gqlFields":  nil,
+	"Guard.mcpMethods": nil, // a bad list is refused: TestUnenforceableGuardsNeverReachTheProxy
 
 	"Limits.Turns":          nil,
 	"Limits.USD":            nil,
@@ -134,6 +135,13 @@ func TestUnenforceableGuardsNeverReachTheProxy(t *testing.T) {
 		BlockTool("no deletes", "vendor"),
 		BlockGraphQL("no deletes", "", Host("api.example.com").Path("/graphql"), "deleteAll"),
 		testGuard().When("to", MatchFunc("ours", func(any) bool { return true }, "x")),
+		BlockMCPMethods("no calls", nil, Host("mcp.example.com").Any()),
+		BlockMCPMethods("no calls", []string{"*"}, Host("mcp.example.com").Any()),
+		BlockMCPMethods("no calls", []string{""}, Host("mcp.example.com").Any()),
+		BlockMCPMethods("no calls", []string{"tools call"}, Host("mcp.example.com").Any()),
+		BlockMCPMethods("no calls", []string{"tools/call\x00"}, Host("mcp.example.com").Any()),
+		BlockMCPMethods("no calls", []string{"tools/call"}, Host("mcp.example.com").Any()).WhenArg("id", Eq("1")),
+		BlockMCPMethods("no calls", []string{"tools/call"}, Host("mcp.example.com").Any()).When("id", Eq("1")),
 	} {
 		if _, err := proxyGuards([]Guard{g}, runner.TemplateContext{}); err == nil {
 			t.Errorf("guard %q was sent to the proxy", g.Name())

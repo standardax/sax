@@ -150,6 +150,10 @@ type Guard struct {
 	Params  []Cond       `json:"params,omitempty"`
 	Headers []Cond       `json:"headers,omitempty"`
 	GraphQL *GraphQLCond `json:"graphql,omitempty"`
+	// MCPMethods narrows a guard to MCP JSON-RPC requests calling one of these methods
+	// ("tools/call"); a request that could carry JSON-RPC but isn't one readable message is blocked
+	// (mcpMethodBlocks). Its Method is "*" and it has no Body or GraphQL condition.
+	MCPMethods []string `json:"mcp_methods,omitempty"`
 
 	// A tool guard (BlockTool) has Server set, and To empty: it refuses MCP tool calls to Server
 	// ("*" for any) of Tools ("*" for any) whose arguments meet Args, not requests (mcp.go).
@@ -225,6 +229,9 @@ func (c *Config) Validate() error {
 			return err
 		}
 		if g.Server != "" {
+			if g.MCPMethods != nil {
+				return fmt.Errorf("config: tool guard %q has MCP methods: a tool guard names tools", g.Name)
+			}
 			tg := g.ToolGuard()
 			if err := tg.Validate(); err != nil {
 				return fmt.Errorf("config: %v", err)

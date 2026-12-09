@@ -184,8 +184,11 @@ func bodyOverlayProblem(body []byte, ct string, named, flat map[string]bool) boo
 func (c *Config) headerProblem(host string, h http.Header) bool {
 	var names []string
 	for _, g := range c.Guards {
-		if g.Server != "" || len(g.Headers) == 0 || !namesHost(g.To, host) {
+		if g.Server != "" || (len(g.Headers) == 0 && len(g.MCPMethods) == 0) || !namesHost(g.To, host) {
 			continue
+		}
+		if len(g.MCPMethods) > 0 {
+			names = append(names, "Mcp-Method") // an MCP-method guard reads it (mcpMethodBlocks)
 		}
 		for _, cond := range g.Headers {
 			base, _, _ := strings.Cut(cond.Path, ".")
@@ -216,7 +219,7 @@ func (c *Config) wsRefusal(gr guardReq) (guard, refused string) {
 	}
 	rd := newReads(gr)
 	for _, g := range c.Guards {
-		if g.Server != "" || (len(g.Body) == 0 && g.GraphQL == nil) {
+		if g.Server != "" || !g.needsBody() {
 			continue
 		}
 		for _, params := range rd.pathMatches(g.To) {

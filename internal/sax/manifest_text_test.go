@@ -480,6 +480,12 @@ func TestManifestDiffGuardNarrowings(t *testing.T) {
 	if !strings.Contains(flagged, `guard "g" now blocks tools of the MCP server other (was files)`) {
 		t.Errorf("server change not flagged:\n%s", flagged)
 	}
+	if s := guardText(BlockMCPMethods("m", []string{"tools/call"}, Host("mcp.x.test").Any())); !strings.Contains(s, "m: blocks MCP tools/call to mcp.x.test") {
+		t.Errorf("an MCP-method guard reads %q", s)
+	}
+	if s := guardSpecOf(BlockMCPMethods("m", []string{"tools/call"}, Host("mcp.x.test").Any())); s.Method != "MCP tools/call" {
+		t.Errorf("an MCP-method guard's spec: %+v", s)
+	}
 	if s := guardText(BlockTool("g", "files", "delete").WhenArg("path", Prefix("/etc"))); !strings.Contains(s, "when argument path is") {
 		t.Errorf("tool guard text: %s", s)
 	}

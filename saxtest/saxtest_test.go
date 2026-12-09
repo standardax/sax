@@ -357,6 +357,14 @@ func TestBlocks(t *testing.T) {
 	if !saxtest.Blocks(t, otherOrder, req("POST", "https://api.sandbox.acmeprint.example/print-jobs/", "application/json", `{"external_id": "BS-1043"`), order) {
 		t.Error("a body that claims JSON and doesn't parse wasn't blocked")
 	}
+	// An MCP-method guard lets sax's own tools/list through and stops tool calls.
+	mcpCalls := sax.BlockMCPMethods("MCP tool calls", []string{"tools/call"}, sax.Host("mcp.acmeprint.example").Any())
+	if saxtest.Blocks(t, mcpCalls, req("POST", "https://mcp.acmeprint.example/mcp", "application/json", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)) {
+		t.Error("tools/list was blocked")
+	}
+	if !saxtest.Blocks(t, mcpCalls, req("POST", "https://mcp.acmeprint.example/mcp", "application/json", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"print"}}`)) {
+		t.Error("tools/call wasn't blocked")
+	}
 	br := req("POST", "https://api.sandbox.acmeprint.example/print-jobs/", "application/json", "\x1b\x00")
 	br.Header.Set("Content-Encoding", "br")
 	if !saxtest.Blocks(t, otherOrder, br, order) {

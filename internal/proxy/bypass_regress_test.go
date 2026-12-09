@@ -426,3 +426,14 @@ func TestToolCallWithMetaPasses(t *testing.T) {
 		t.Errorf("case variant of name: %d %v", st, reached)
 	}
 }
+
+// Known gap: a JSON body condition reads the body as UTF-8 whatever charset its Content-Type
+// names, while Node's body-parser decodes charset=utf-7 ("+AGw-" is "l"): a body guard on
+// "action" == "delete" doesn't see "de+AGw-ete". MCP-method and tool guards refuse such a body.
+func TestJSONBodyConditionReadsAnyCharsetAsUTF8(t *testing.T) {
+	e := newEnv(t, viaJSON(t, Config{Guards: []Guard{{Name: "no deletes", Method: "POST", To: []pattern.Spec{spec(p1Host, "/v1/run")},
+		Body: []Cond{{Path: "action", Match: query.Matcher{Op: "eq", Value: "delete"}}}}}}), map[string]http.HandlerFunc{p1Host: echo})
+	if resp, b := e.post("https://"+p1Host+"/v1/run", jsonCT+"; charset=utf-7", []byte(`{"action":"de+AGw-ete"}`)); resp.StatusCode != 200 {
+		t.Errorf("the gap closed (%d %s): update docs/guarantees.md", resp.StatusCode, b)
+	}
+}

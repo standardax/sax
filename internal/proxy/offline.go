@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/pattern"
@@ -81,6 +82,7 @@ func BlocksCall(g Guard, server, tool string, args []byte) (bool, error) {
 func ownGuard(g Guard) Guard {
 	g.To = ownSpecs(g.To)
 	g.Body, g.Params, g.Headers = ownConds(g.Body), ownConds(g.Params), ownConds(g.Headers)
+	g.MCPMethods = slices.Clone(g.MCPMethods)
 	return g
 }
 

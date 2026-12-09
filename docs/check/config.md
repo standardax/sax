@@ -133,7 +133,13 @@ shape the agent creates or reads aren't recognized wherever they turn up.
 - `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
   (`package.json`, `requirements.txt`) counts as its own installs.
 - `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
-  reading the docs fails env-precheck.
+  reading the docs fails env-precheck. To guard a hosted MCP server's tools while sax still lists them in keyed runs
+  (the MCP tool checks), block its tool calls by JSON-RPC method instead of the whole host:
+  `{"name": "MCP tool calls", "method": "*", "urls": ["mcp.acme.example/*"], "mcp_methods": ["tools/call"]}`. It
+  lets `initialize` and `tools/list` through, blocks every `tools/call`, and blocks anything it can't read as one
+  JSON-RPC message (a batch, a body that isn't JSON-RPC); `method` must be `*`. `-keyed` and `-estimate-only` warn
+  when a guard would refuse sax's own `tools/list`: one blocking the `mcp` URL whole (`*` or `POST`), or `mcp_methods`
+  listing `initialize`, `notifications/initialized` or `tools/list`.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. When the agent's first reply ends by asking,
   sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.

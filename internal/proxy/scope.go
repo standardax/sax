@@ -343,8 +343,8 @@ func (f *formReader) leaf(path string) {
 func (c *Config) formReader(host string) formReader {
 	f := formReader{keys: map[string]bool{}, jsonKeys: map[string]bool{}, leaves: map[string]bool{}}
 	for _, g := range c.Guards {
-		if g.Server != "" || !g.needsBody() {
-			continue
+		if len(g.Body) == 0 && g.GraphQL == nil {
+			continue // reads no form (an MCP-method guard reads JSON-RPC alone; a tool guard has no patterns)
 		}
 		for _, s := range g.To {
 			if hostNamed(s, host) {

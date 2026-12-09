@@ -9,6 +9,7 @@ package main
 // header, makes it unauthenticated, and sax-check warns.
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -150,8 +151,8 @@ func (c *Config) mcpInScope() bool {
 	return false
 }
 
-// KeyedMCPWarnings warn when sax's own keyed tools/list will go without the key: the mcp host
-// outside the credential's scope, or a placement with no header. None without mcp, a credential,
+// KeyedMCPWarnings warn when sax's own keyed tools/list will go without the key (the mcp host
+// outside the credential's scope, or a placement with no header) or be refused by a guard. None without mcp, a credential,
 // or a readable mcp URL (validation refuses that).
 func (c *Config) KeyedMCPWarnings() []string {
 	if c.MCP == "" || c.Credential == nil {
@@ -160,11 +161,44 @@ func (c *Config) KeyedMCPWarnings() []string {
 	if u, err := url.Parse(c.MCP); err != nil || u.Host == "" {
 		return nil
 	}
+	var warns []string
 	switch {
 	case !c.mcpInScope():
-		return []string{keyedMCPScopeWarning}
+		warns = append(warns, keyedMCPScopeWarning)
 	case func() bool { n, _ := c.mcpAuthHeader(); return n == "" }():
-		return []string{keyedMCPHeaderWarning}
+		warns = append(warns, keyedMCPHeaderWarning)
 	}
-	return nil
+	return append(warns, c.keyedMCPGuardWarnings()...)
+}
+
+// listingMethods are the MCP methods sax's own keyed tools/list sends.
+var listingMethods = []string{"initialize", "notifications/initialized", "tools/list"}
+
+// keyedMCPGuardWarnings warn when a guard would refuse sax's own keyed tools/list: one covering the
+// mcp URL whole (method * or POST, without mcp_methods), or one whose mcp_methods list a method
+// the listing sends.
+func (c *Config) keyedMCPGuardWarnings() []string {
+	var warns []string
+	for _, g := range c.Guards {
+		if !slices.ContainsFunc(g.URLs, func(u string) bool { return guardCovers(u, c.MCP) }) {
+			continue
+		}
+		if g.MCPMethods == nil {
+			if g.Method == "*" || g.Method == "POST" {
+				warns = append(warns, fmt.Sprintf("guard %q blocks the mcp URL whole, so the keyed tools/list will be refused: "+
+					`add "mcp_methods": ["tools/call"] (method *) to block only its tool calls`, g.Name))
+			}
+			continue
+		}
+		var listed []string
+		for _, m := range listingMethods {
+			if slices.Contains(g.MCPMethods, m) {
+				listed = append(listed, m)
+			}
+		}
+		if len(listed) > 0 {
+			warns = append(warns, fmt.Sprintf("guard %q blocks %s on the mcp URL, so the keyed tools/list will be refused", g.Name, strings.Join(listed, ", ")))
+		}
+	}
+	return warns
 }

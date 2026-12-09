@@ -91,6 +91,26 @@ func FormProblem(b []byte, contentType string) bool {
 	return strings.Contains(text, ";") || badEscape(text) || !utf8.ValidString(decoded)
 }
 
+// NonUTF8Charset reports whether any of a request's Content-Type values names a charset other than
+// UTF-8 (or doesn't parse and mentions one): a server may decode the body by it (Node's body-parser
+// reads charset=utf-7, where "+AC8-" is "/"), while sax's readers read the bytes as UTF-8.
+func NonUTF8Charset(contentTypes []string) bool {
+	for _, ct := range contentTypes {
+		_, params, err := mime.ParseMediaType(ct)
+		if err != nil {
+			if strings.Contains(strings.ToLower(ct), "charset") {
+				return true
+			}
+			continue
+		}
+		cs := strings.ToLower(strings.TrimSpace(params["charset"]))
+		if cs != "" && !utf8Names[cs] || cs == "" && strings.Contains(strings.ToLower(ct), "charset") {
+			return true // another charset, or one spelled so it reads as none here (charset*=utf-7'')
+		}
+	}
+	return false
+}
+
 // utf8Names are the charset names servers read as UTF-8.
 var utf8Names = map[string]bool{"utf-8": true, "utf8": true, "utf_8": true}
 

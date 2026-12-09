@@ -20,7 +20,13 @@ JSON-RPC body is checked per operation), `.WhenParam(name, m)` on a `{name}` of 
 scope, charge or approve link reaches the proxy as the matcher itself, so it matches there as `Requests().To`
 matches in Check (`Absent()` holds without the key; `Present()` needs a value, so `?dry=` isn't present); it takes the
 matchers listed next, and refs only in a guard's patterns (nothing resolves one in a scope or charge). `sax.BlockGraphQL("no deletes", "mutation",
-gql, "deleteProject")` blocks mutations, optionally only those with those root fields. The proxy evaluates
+gql, "deleteProject")` blocks mutations, optionally only those with those root fields. `sax.BlockMCPMethods("vendor
+MCP tool calls", []string{"tools/call"}, sax.Host("mcp.vendor.example").Any())` blocks an MCP server's tool calls
+by their JSON-RPC method and lets `initialize` and `tools/list` through, for a hosted server you can't declare as an
+`MCPServer` or whose tools you want listed in keyed runs; anything it can't read as one JSON-RPC message (a batch, a
+body that isn't JSON-RPC, a repeated key) is blocked, and requests without a body (an SSE stream) pass. Name every
+URL the server takes messages at (its whole host); it narrows only with `WhenParam` and `WhenHeader`
+([guarantees](../guarantees.md#guards)). The proxy evaluates
 `Eq`, `OneOf`, `InState` (a list `Reset` recorded with `s.SetList`: [vendor state](vendor-state.md)), `Contains`, `ContainsFold`, `Prefix`, `Suffix`, `Fold`, `Regex`, `Present`, `Absent`, `Address`,
 `OnlyAddresses`, `Has`, `Includes`, `Each`, `Not`, `AllOf` and `AnyOf`, with `sax.StateRef`, `sax.VarRef` and
 `sax.RunIDRef` resolved when the sandbox starts: `.WhenParam("id", sax.Not(sax.Eq(sax.StateRef("staging_id"))))`.

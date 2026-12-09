@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -33,11 +34,13 @@ type GraphQLCond struct {
 
 // conditional reports whether g has any condition beyond its method and patterns.
 func (g Guard) conditional() bool {
-	return len(g.Body) > 0 || len(g.Params) > 0 || len(g.Headers) > 0 || g.GraphQL != nil
+	return len(g.Body) > 0 || len(g.Params) > 0 || len(g.Headers) > 0 || g.GraphQL != nil || len(g.MCPMethods) > 0
 }
 
 // needsBody reports whether g's conditions read the body.
-func (g Guard) needsBody() bool { return len(g.Body) > 0 || g.GraphQL != nil || g.Server != "" }
+func (g Guard) needsBody() bool {
+	return len(g.Body) > 0 || g.GraphQL != nil || g.Server != "" || len(g.MCPMethods) > 0
+}
 
 // validate checks g's conditions and compiles their matchers.
 func (g *Guard) validate() error {
@@ -51,7 +54,63 @@ func (g *Guard) validate() error {
 	if g.GraphQL != nil && g.GraphQL.Kind == "" {
 		return fmt.Errorf("config: guard %q: a GraphQL condition needs a kind", g.Name)
 	}
+	if g.MCPMethods != nil {
+		if err := ValidMCPMethods(g.MCPMethods); err != nil {
+			return fmt.Errorf("config: guard %q: %v", g.Name, err)
+		}
+		switch {
+		case g.Method != "" && g.Method != "*":
+			return fmt.Errorf("config: guard %q: an MCP-method guard's method is *", g.Name)
+		case len(g.Body) > 0 || g.GraphQL != nil:
+			return fmt.Errorf("config: guard %q: an MCP-method guard has no body or GraphQL condition", g.Name)
+		}
+	}
 	return nil
+}
+
+// ValidMCPMethods checks an MCP-method guard's methods: at least one, each a JSON-RPC method name
+// (not empty, not "*", no space or control character).
+func ValidMCPMethods(ms []string) error {
+	if len(ms) == 0 {
+		return errors.New("an MCP-method guard names no method")
+	}
+	for _, m := range ms {
+		if m == "" || m == "*" || strings.IndexFunc(m, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
+			return fmt.Errorf("MCP method %q: want a JSON-RPC method name (\"tools/call\"): printable ASCII, no spaces, not *", m)
+		}
+	}
+	return nil
+}
+
+// mcpMethodBlocks reports whether an MCP-method guard blocks a request its method, patterns and
+// other conditions matched: one that can't carry JSON-RPC (no body, no POST, no override to POST:
+// an SSE GET, a session's DELETE) only when it has an Mcp-Method header; any other unless it's
+// one readable JSON-RPC message (mcp.Parse, which refuses repeated and case-variant keys; never a
+// batch, nor a body whose Content-Type names a charset other than UTF-8) whose method isn't listed
+// and that a Mcp-Method header, if any, names exactly once.
+func mcpMethodBlocks(rd *reads, r guardReq, methods []string) bool {
+	vals := r.header.Values("Mcp-Method")
+	if !mcpPostOn(rd, r) {
+		// A bodiless request carries no message for an MCP server; one whose query mentions a
+		// method (?method=, ?request={"method":…}) could for a lenient JSON-RPC-over-GET server.
+		for k, vs := range r.q {
+			for _, s := range append([]string{k}, vs...) {
+				if strings.Contains(strings.ToLower(s), "method") {
+					return true
+				}
+			}
+		}
+		return len(vals) > 0
+	}
+	if !r.bodyOK || query.NonUTF8Charset(r.header.Values("Content-Type")) {
+		return true
+	}
+	msgs, batch, ok := mcp.Parse(r.body)
+	if !ok || batch || len(msgs) != 1 {
+		return true
+	}
+	m := msgs[0].Method
+	return slices.Contains(methods, m) || len(vals) > 1 || len(vals) == 1 && (m == "" || vals[0] != m)
 }
 
 // guardReq is what a guard reads of a request: what the agent sent.
@@ -117,6 +176,12 @@ func blockedBy(guards []Guard, r guardReq) string {
 			held = held || paramsHold(g.Params, params)
 		}
 		if !held || !headersHold(g.Headers, r.header) {
+			continue
+		}
+		if len(g.MCPMethods) > 0 {
+			if mcpMethodBlocks(rd, r, g.MCPMethods) {
+				return g.Name
+			}
 			continue
 		}
 		if !g.needsBody() {

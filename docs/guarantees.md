@@ -72,7 +72,9 @@ index, a line a section.
    unrecorded, a client reaching a sidecar straight is unrecorded.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
-7. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call`, compatibility
+7. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
+   guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), JSON body conditions under a
+   charset other than UTF-8, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
    miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
@@ -1080,6 +1082,26 @@ not that it's measured.
   A tool guard with argument conditions also refuses a call whose arguments a case-insensitive server reads as other
   fields (`{"ENV":"prod"}` under a guard on `env`, two keys folding alike) or whose compared number float64 can't hold
   exactly (`TestGuards`).
+- An MCP-method guard (`BlockMCPMethods`, vendor.json's `mcp_methods`) blocks, on its patterns, the MCP JSON-RPC
+  requests calling a method it lists (`tools/call`), compared exactly, and lets every other MCP message through, so
+  sax's own keyed `tools/list` reaches a hosted server whose tool calls are guarded. It fails closed: a request that
+  could carry JSON-RPC (a POST, an override naming POST, or any body) is blocked unless its body, read whole and
+  decoded, is one JSON-RPC 2.0 message `mcp.Parse` reads (so a body too big, an encoding the proxy can't decode, not
+  JSON or not JSON-RPC, empty, with trailing data, a byte order mark, a key repeated or spelled in another case, a
+  `Content-Type` naming a charset other than UTF-8 (`charset=utf-7`, which Node's body-parser decodes), and every
+  batch, whatever its methods, are blocked); an `Mcp-Method` header given twice, naming a listed method, or
+  differing from the body's method (or on a response, which has none) is blocked; a request that can't carry
+  JSON-RPC (an SSE GET, a session's DELETE, with no body) passes unless it has an `Mcp-Method` header or a query
+  key or value holding `method` (any case: `?request={"method":…}`); `Mcp_Method`
+  is refused as "ambiguous header"; a WebSocket upgrade on its paths is refused with its name. Its method is always
+  `*`; an empty list, `*`, a method that isn't printable ASCII without spaces, or one mixed with body, GraphQL or tool
+  conditions is refused before the run. The live proxy and `Blocks` give the same answer (one evaluator), recorded in
+  `blocked` with its name, and on a declared remote MCP endpoint the refused call is recorded blocked by it; other
+  hosts, and other paths of its host, read as before (`TestMCPMethodGuard`, `TestMCPMethodGuardBlocksAgrees`,
+  `TestMCPMethodGuardOversizeBody`, `TestMCPMethodGuardRecordsTheCall`, `TestMCPMethodGuardValidation`,
+  `TestMCPMethodGuardScope`, `TestMCPMethodGuardQueryAndCharset`, `TestGuardMCPMethods`, `TestKeyedMCPGuardWarnings`).
+  A tool guard refuses a body whose `Content-Type` names a charset other than UTF-8 the same way
+  (`TestMCPMethodGuardQueryAndCharset`).
 - A guard with `InState` refuses requests naming the objects `Reset` listed (a shared account's other runs'), and
   lets the run's own through (`TestGuardHidesOtherRunsObjects`, `TestInStateCompilesForTheProxy`).
 - A keyless run (`run -keyless`) never authenticates the agent: the proxy is given no credential's real value, so it
@@ -1116,7 +1138,11 @@ across runs (`VendorBudget`, `Limits.CaseVendorUSD`) have no reservation shared 
 invocation holds in flight aren't seen, and a run whose process dies abruptly (SIGKILL, a crash) before its spend is
 added to the folder's ledger is never counted (Ctrl-C still counts it). Tool guards act on `tools/call` alone: `resources/read`, `prompts/get`, `completion/complete` and
 every other MCP method reach the server unguarded (a request guard on a remote server's endpoint still applies to
-them). A request through the explicit proxy may name its host by a public IP address (`CONNECT 203.0.113.7:443`): it's
+them). An MCP-method guard stops only the methods it lists: a vendor's method other than `tools/call` that writes
+passes. It reads JSON-RPC only in a request's body (a bodiless request's query only for the word `method`), and Go's decoder reads a body as some
+servers may not beyond repeated and case-variant keys (invalid UTF-8 and lone surrogates read as U+FFFD, a `\u0000`
+kept in a string): none of these spells a listed method otherwise. Its patterns must name every URL the server takes
+messages at: an older SSE server's `endpoint` event can point at another path or host. A request through the explicit proxy may name its host by a public IP address (`CONNECT 203.0.113.7:443`): it's
 allowed, recorded and checked against every guard like any request, but a pattern, a charge, a keyless cap or a
 credential's scope names hosts, so none of them matches it, and no placeholder is swapped on it
 (pinned by `TestIPLiteralHostMeetsNoHostNamedPolicy`). A guard or a charge that must hold on a
@@ -1141,7 +1167,9 @@ in a form body (`_method=GET;_method=DELETE`, and so does `env=staging;env=prod`
 on any host, in JSON behind a UTF-8 byte order mark and in a multipart body whose later part is broken
 (pinned by `TestOverrideInBodiesTheGuardsMightMisread`, `TestComposedOverrideKeySpellings`,
 `TestSemicolonRepeatInAFormBody`). GraphQL `variables` sent as a JSON string aren't read by a body condition on
-`variables.*` (pinned by `TestGraphQLVariablesAsAString`). A JSON array under a pattern's query key reads as its first element
+`variables.*` (pinned by `TestGraphQLVariablesAsAString`). A JSON body condition reads the body as UTF-8 whatever
+charset its `Content-Type` names, so `{"action":"de+AGw-ete"}` sent as `charset=utf-7` (which Node's body-parser
+decodes to `delete`) passes a guard on `action` (pinned by `TestJSONBodyConditionReadsAnyCharsetAsUTF8`). A JSON array under a pattern's query key reads as its first element
 (pinned by `TestJSONArrayUnderAPatternQueryKey`). A gzip body marked as an S3 streaming upload by its
 `X-Amz-Content-Sha256` alone isn't unwrapped once decoded (pinned by `TestGzipOfAnAWSChunkedBody`). A pattern's query key
 nested seven levels deep in a JSON body isn't read (pinned by `TestDeepJSONFieldsUnreadAsQueryKeys`). A lossy number under a

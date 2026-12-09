@@ -21,6 +21,7 @@ import (
 
 	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -441,8 +442,11 @@ func (p *Proxy) mcpServer(scheme, host, path string, q url.Values) *MCPServer {
 
 // mcpPost reports whether a request to a remote endpoint could carry JSON-RPC a server runs: a
 // POST, one an override names POST, or any request with a body (read or not).
-func mcpPost(gr guardReq) bool {
-	return newReads(gr).hasMethod(http.MethodPost) || !gr.bodyOK || len(bytes.TrimSpace(gr.body)) > 0
+func mcpPost(gr guardReq) bool { return mcpPostOn(newReads(gr), gr) }
+
+// mcpPostOn is mcpPost with gr's readings already made.
+func mcpPostOn(rd *reads, gr guardReq) bool {
+	return rd.hasMethod(http.MethodPost) || !gr.bodyOK || len(bytes.TrimSpace(gr.body)) > 0
 }
 
 // toolGuards are the tool guards for a server.
@@ -554,10 +558,10 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 	if !mcpPost(gr) && gr.alt == nil {
 		return x, false
 	}
-	if !gr.bodyOK || gr.alt != nil && len(guards) > 0 {
+	if !gr.bodyOK || (gr.alt != nil || query.NonUTF8Charset(gr.header.Values("Content-Type"))) && len(guards) > 0 {
 		if len(guards) > 0 {
-			// A body the proxy can't read whole, or one read two ways (a streamed body: altBody),
-			// could hold a guarded call: refused.
+			// A body the proxy can't read whole, one read two ways (a streamed body: altBody), or one
+			// a server may decode by a charset other than UTF-8, could hold a guarded call: refused.
 			e.line.Request.Blocked = guards[0].Name
 			p.forbid(w, e)
 			return nil, true

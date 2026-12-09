@@ -147,6 +147,8 @@ func guardText(g Guard) string {
 		if len(g.gqlFields) > 0 {
 			s += " with root fields " + strings.Join(g.gqlFields, ", ")
 		}
+	} else if g.mcpMethods != nil {
+		s = fmt.Sprintf("%s: blocks MCP %s to %s", g.name, strings.Join(g.mcpMethods, ", "), patternsText(g.to))
 	} else {
 		method := g.method
 		if method == "" || method == "*" {
@@ -279,6 +281,9 @@ func guardSpecOf(g Guard) manifest.GuardSpec {
 		if len(g.gqlFields) > 0 {
 			s.Method += " " + strings.Join(g.gqlFields, ", ")
 		}
+	}
+	if g.mcpMethods != nil {
+		s.Method = "MCP " + strings.Join(g.mcpMethods, ", ")
 	}
 	for _, p := range g.to {
 		s.To = append(s.To, patternBase(p))
