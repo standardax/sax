@@ -252,8 +252,8 @@ func (s *secretStore) addPassed(b []byte, err error) {
 		return
 	}
 	for _, p := range ps {
-		if p.Credential == proxy.ObtainedCredential {
-			continue // an older proxy's learned value: never applied (nothing is learned)
+		if p.Credential == proxy.ObtainedCredential && s.creds[p.Credential] == nil {
+			continue // an older proxy's learned value: never applied (nothing is learned); a credential so named keeps its tokens
 		}
 		known := false
 		for _, q := range s.passed {

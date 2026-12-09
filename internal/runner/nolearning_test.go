@@ -24,4 +24,10 @@ func TestOldObtainedEntriesIgnored(t *testing.T) {
 			t.Errorf("values() holds an obtained entry %q", v)
 		}
 	}
+	// A pass_tokens credential the world named "obtained" keeps its tokens redacted.
+	named := &secretStore{creds: map[string]*credRun{"obtained": {c: CredentialSpec{Name: "obtained"}, real: map[string]string{}}}}
+	named.addPassed([]byte(`[{"credential":"obtained","field":"token","real":"passed_token_0123456789"}]`), nil)
+	if got := named.redactor().String("passed_token_0123456789"); got != "[redacted obtained/token]" {
+		t.Errorf("a credential named obtained: %s", got)
+	}
 }
