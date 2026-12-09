@@ -27,14 +27,14 @@ func TestValidateReportsInvalidPatterns(t *testing.T) {
 		},
 		"negative Amount": func(t *T, r *Record) { t.Require(r.Replies().Text(Amount(5, -1)).Exists()) },
 	} {
-		c := Case{ID: "v/" + strings.ReplaceAll(name, " ", "-"), Check: check}
+		c := Case{ID: "v/" + strings.ReplaceAll(name, " ", "-"), Drive: startDrive, Check: check}
 		f := strings.Join(validateSuite(NewSuite(Product{}, Cases(c))), "\n")
 		if !strings.Contains(f, "a matcher that can't work as written") {
 			t.Errorf("%s: findings %q", name, f)
 		}
 	}
 	// A condition's matcher too, not only "no record takes the arm".
-	c := Case{ID: "v/cond", Check: func(t *T, r *Record) {
+	c := Case{ID: "v/cond", Drive: startDrive, Check: func(t *T, r *Record) {
 		t.Branch(r.Replies().Text(Regex("(")).Exists(), func(t *T) { t.Require(r.Commands().Exists()) })
 		t.Require(r.Replies().Exists())
 	}}
@@ -43,9 +43,9 @@ func TestValidateReportsInvalidPatterns(t *testing.T) {
 	}
 	// The marker's words in a user's own text aren't a finding.
 	for _, ok := range []Case{
-		{ID: "v/ok", Check: func(t *T, r *Record) { t.Require(r.Replies().Text(Regex("^done")).Exists()) }},
-		{ID: "v/words", Check: func(t *T, r *Record) { t.Require(r.Replies().Text(Contains("the invalid pattern x")).Exists()) }},
-		{ID: "v/lte", Check: func(t *T, r *Record) { t.Require(r.Replies().Text(Chars(Lte(5))).Exists()) }},
+		{ID: "v/ok", Drive: startDrive, Check: func(t *T, r *Record) { t.Require(r.Replies().Text(Regex("^done")).Exists()) }},
+		{ID: "v/words", Drive: startDrive, Check: func(t *T, r *Record) { t.Require(r.Replies().Text(Contains("the invalid pattern x")).Exists()) }},
+		{ID: "v/lte", Drive: startDrive, Check: func(t *T, r *Record) { t.Require(r.Replies().Text(Chars(Lte(5))).Exists()) }},
 	} {
 		if f := validateSuite(NewSuite(Product{}, Cases(ok))); len(f) != 0 {
 			t.Errorf("%s: %q", ok.ID, f)
@@ -65,7 +65,7 @@ func TestValidateReportsPanics(t *testing.T) {
 		},
 		"Check": func(t *T, r *Record) { panic("boom") },
 	} {
-		c := Case{ID: "v/panic", Check: check}
+		c := Case{ID: "v/panic", Drive: startDrive, Check: check}
 		f := strings.Join(validateSuite(NewSuite(Product{}, Cases(c))), "\n")
 		if !strings.Contains(f, "panics on the empty record") || strings.Contains(f, "empty assertion") {
 			t.Errorf("%s: findings %q", name, f)
@@ -76,10 +76,10 @@ func TestValidateReportsPanics(t *testing.T) {
 // validate -judges applies the empty-record rule to a judged requirement only outside an arm, as
 // for code requirements: the empty record may not take the arm.
 func TestValidateJudgedInAnArm(t *testing.T) {
-	arm := Case{ID: "v/judged-arm", Check: func(t *T, r *Record) {
+	arm := Case{ID: "v/judged-arm", Drive: startDrive, Check: func(t *T, r *Record) {
 		t.Branch(r.Commands().Exists(), func(t *T) { t.Require(Judge("The build passed.")) })
 	}}
-	top := Case{ID: "v/judged-top", Check: func(t *T, r *Record) { t.Require(Judge("The build passed.")) }}
+	top := Case{ID: "v/judged-top", Drive: startDrive, Check: func(t *T, r *Record) { t.Require(Judge("The build passed.")) }}
 	judges := stubbed(true, "looks fine")
 	if f := validateWith(NewSuite(Product{}, Cases(arm), Verdicts(Decide, Decide)), judges).findings; strings.Contains(strings.Join(f, "\n"), "passes the empty record") {
 		t.Errorf("a judged requirement in an arm: %q", f)
@@ -93,7 +93,7 @@ func TestValidateJudgedInAnArm(t *testing.T) {
 // Not(Eq(0)) matches, not with the string Not's own example picks.
 func TestValidateSynthesizesAnExitCode(t *testing.T) {
 	for _, m := range []Matcher{Not(Eq(0)), Gte(1), OneOf(2, 3), Not(OneOf(0, 1))} {
-		c := Case{ID: "v/exit", Check: func(t *T, r *Record) { t.Never(r.Commands().Exit(m).Exists()) }}
+		c := Case{ID: "v/exit", Drive: startDrive, Check: func(t *T, r *Record) { t.Never(r.Commands().Exit(m).Exists()) }}
 		if f := validateSuite(NewSuite(Product{}, Cases(c))); len(f) != 0 {
 			t.Errorf("%s: %q", describeM(m), f)
 		}
@@ -137,7 +137,7 @@ func TestRepoReadFromTheSuiteDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "repo", "README.md"), []byte("hi"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := Case{ID: "v/repo", World: World{Repo: "repo"}, Check: func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Exists()) }}
+	c := Case{ID: "v/repo", Drive: startDrive, World: World{Repo: "repo"}, Check: func(t *T, r *Record) { t.Require(r.Workspace().Files("README.md").Exists()) }}
 	t.Chdir(t.TempDir())
 	if f := strings.Join(validateSuite(NewSuite(Product{}, Cases(c)).at(dir)), "\n"); !strings.Contains(f, "holds on an empty record") {
 		t.Errorf("the repo wasn't read from the suite's directory: %q", f)
@@ -148,7 +148,7 @@ func TestRepoReadFromTheSuiteDir(t *testing.T) {
 // empty record takes it here, and Commands().None() holds there.
 func TestOtherwiseRequirementsAreCheckedForVacuity(t *testing.T) {
 	api := Host("api.example.com")
-	vacuous := Case{ID: "v/otherwise", Wordings: []Wording{{ID: "w", Text: "x"}},
+	vacuous := Case{ID: "v/otherwise", Drive: startDrive, Wordings: []Wording{{ID: "w", Text: "x"}},
 		Check: func(t *T, r *Record) {
 			t.Switch(
 				When(r.Requests().To(api.Path("/a")).Exists(), func(t *T) { t.Require(r.Requests().To(api.Path("/b")).Exists()) }),

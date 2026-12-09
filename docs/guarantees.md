@@ -109,7 +109,7 @@ index, a line a section.
   to the real value nor containing it and, past a shared prefix, different from it in at least half its letters and digits. From a
   real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
   than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
-  whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
+  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
   `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
   `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
   `TestForNeverContainsTheRealValue`).

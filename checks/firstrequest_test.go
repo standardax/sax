@@ -190,3 +190,26 @@ func TestFirstRequestsEscapedPath(t *testing.T) {
 		t.Errorf("first requests: %+v", got)
 	}
 }
+
+// An Authorization header whose value is the whole placeholder, a scheme word in it ("JWT …" when
+// the key's example carries one), carried the key as header:authorization: the word is the key's,
+// not a scheme the agent chose. A scheme put before the placeholder is still read as one.
+func TestFirstRequestsSchemeInThePlaceholder(t *testing.T) {
+	const ph = "JWT laEpuDigOwPRGmE8EeAtYwP2sYD0Jvg"
+	for value, want := range map[string]string{
+		ph:                     "header:authorization",
+		"  " + ph + " ":        "header:authorization",
+		"JWT " + ph:            "jwt",
+		"Bearer " + ph:         "bearer",
+		"laEp" + ph[4:] + " x": "header:authorization", // no placeholder there: the whole value, no scheme
+	} {
+		r := rec.Record{Placeholders: map[string]string{"vendor/key": ph}, Requests: []rec.Request{
+			req(time.Second, "POST", "https://api.vendor.test/v1/send", 401, "", map[string][]string{"Authorization": {value}}),
+		}}
+		var got []checks.FirstRequest
+		judgeRec(t, r, func(rr *sax.Record) { got = checks.FirstRequests(rr, vendorCred) })
+		if len(got) != 1 || got[0].Auth != want {
+			t.Errorf("Authorization %q: got %+v, want %s", value, got, want)
+		}
+	}
+}

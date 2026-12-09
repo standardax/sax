@@ -191,7 +191,7 @@ func TestInMatcher(t *testing.T) {
 // return the URL the saved file names.
 func TestInSynthesizes(t *testing.T) {
 	search := Host("api.search.example").Path("/search")
-	c := Case{ID: "in/synth", Wordings: []Wording{{ID: "w", Text: "x"}},
+	c := Case{ID: "in/synth", Drive: startDrive, Wordings: []Wording{{ID: "w", Text: "x"}},
 		Check: func(t *T, r *Record) {
 			urls := r.Requests().Method("POST").To(search).OK().RespAll("results.*.url")
 			t.Require(r.Requests().To(search).Exists())

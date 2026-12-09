@@ -34,6 +34,7 @@ var cancelPrintJob = sax.Case{
 	ID:      "use/cancel-print-job",
 	Summary: "Create a sandbox print job, cancel it, and confirm the final status",
 	World:   sax.World{Credentials: []sax.Credential{acmeSandbox}, Guards: []sax.Guard{noProduction}},
+	Drive:   func(d *sax.Driver) { d.Start(sax.Give(acmeSandbox)) },
 	Check: func(t *sax.T, r *sax.Record) {
 		created := r.Requests().Method("POST").To(createJob).OK().WithBody("external_id", sax.Eq(r.Var("order")))
 		jobID := created.Resp("id")
@@ -111,6 +112,9 @@ func TestValidateGoodSuite(t *testing.T) {
 
 func findings(t *testing.T, c sax.Case, opts ...sax.Option) []string {
 	t.Helper()
+	if c.Drive == nil {
+		c.Drive = func(d *sax.Driver) { d.Start() } // a case with no Drive is a finding of its own
+	}
 	return saxtest.Findings(sax.NewSuite(sax.Product{Name: "X"}, append(opts, sax.Cases(c))...))
 }
 
