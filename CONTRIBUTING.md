@@ -56,8 +56,9 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
 - **The internal packages never import `sax`.** `go list -deps ./internal/...` must not list
   `github.com/standardax/sax`. The I/O half writes `record.json`; the judging half reads it
   ([docs/architecture.md](docs/architecture.md)).
-- **Every exported identifier has a doc comment** (`TestExportedIdentifiersDocumented`). A symbol's contract lives in
-  its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
+- **Every exported identifier has a doc comment.** `TestExportedIdentifiersDocumented` checks the public packages and
+  the extension points [docs/extend](docs/extend/README.md) names (`internal/sandbox`, `inbox`, `llm`, `lock`,
+  `secrets`, `store`, `harness`). A symbol's contract lives in its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
   place.
 - **Generated files stay generated.** `docs/run/flags.md` and `docs/run/schemas.md` come from `go generate ./...`.
   Edit the source, then regenerate: a test fails when they drift.
