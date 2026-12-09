@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcptool"
@@ -74,16 +75,15 @@ type Facts struct {
 
 // Entries are the inventory's entries for kept pages, in order.
 func Entries(kept []Kept, f Facts) []Entry {
-	scrub := scrubber(f.Formats)
+	scrub := Scrub(f.Formats)
 	out := []Entry{}
 	for _, k := range kept {
 		page := string(k.Body)
 		title, text := markdownTitle(page), page
 		if k.HTML {
-			shown := dropCode(page)
-			title, text = htmlTitle(shown), probe.VisibleText(page)
+			title, text = htmlTitle(probe.DropHidden(page)), probe.VisibleText(page)
 		}
-		e := Entry{URL: k.URL, Status: k.Status, Title: cut(scrub(mcptool.CleanMax(title, 4096)), maxTitle)}
+		e := Entry{URL: k.URL, Status: k.Status, Title: cut(scrub(window(title)), maxTitle)}
 		e.Kind, e.KindBy = kindOf(k, f, e.Title)
 		e.Surfaces = surfacesOf(k.URL, e.Title, text, page, e.Kind, f)
 		limit := maxExcerpt
@@ -93,7 +93,7 @@ func Entries(kept []Kept, f Facts) []Entry {
 		case k.MaxSnippet >= 0:
 			limit = min(limit, k.MaxSnippet)
 		}
-		e.Excerpt = cut(scrub(mcptool.CleanMax(text, 4096)), limit)
+		e.Excerpt = cut(scrub(window(text)), limit)
 		out = append(out, e)
 	}
 	return out
@@ -108,9 +108,10 @@ var (
 	markerTailRE = regexp.MustCompile(`\[[^\]]*$`)
 )
 
-// scrubber replaces in a text key-shaped strings, URIs' passwords, the built-in secret formats and
-// formats (sparing its not_secrets), email addresses and phone numbers.
-func scrubber(formats detect.Config) func(string) string {
+// Scrub replaces in a text key-shaped strings, URIs' passwords, the built-in secret formats and
+// formats (sparing its not_secrets), email addresses and phone numbers: what the crawl does to
+// crawled text before it's kept or printed.
+func Scrub(formats detect.Config) func(string) string {
 	r := redact.New(nil, redact.Options{KeyShaped: true, URIPasswords: true, Formats: true,
 		Registered: formats.Detector(), NotSecrets: formats.NotSecretPatterns()})
 	return func(s string) string {
@@ -145,16 +146,25 @@ func cut(s string, n int) string {
 }
 
 var (
-	titleRE  = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title\s*>`)
-	h1RE     = regexp.MustCompile(`(?is)<h1\b[^>]*>(.*?)</h1\s*>`)
-	tagRE    = regexp.MustCompile(`(?s)<[^>]*>`)
-	hiddenRE = regexp.MustCompile(`(?is)<(script|style|template|noscript|svg)\b.*?</(?:script|style|template|noscript|svg)\s*>|<!--.*?-->`)
+	titleRE = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title\s*>`)
+	h1RE    = regexp.MustCompile(`(?is)<h1\b[^>]*>(.*?)</h1\s*>`)
+	tagRE   = regexp.MustCompile(`(?s)<[^>]*>`)
 )
 
-// dropCode is a page without its comments and hidden elements (an <svg>'s <title> isn't the page's).
-func dropCode(page string) string { return hiddenRE.ReplaceAllString(page, " ") }
+// window is the start of a text the scrub reads, cleaned: 4 KiB, cut back to a space so a secret
+// or address the cut would split isn't half kept.
+func window(s string) string {
+	c := mcptool.CleanMax(s, 4096)
+	if len(c) == 4096 {
+		if i := strings.LastIndexByte(c, ' '); i > 0 {
+			c = c[:i]
+		}
+	}
+	return c
+}
 
-// htmlTitle is a page's <title>, else its first <h1>, as text.
+// htmlTitle is a page's <title>, else its first <h1>, as text: the page without its hidden
+// elements (an <svg>'s <title> isn't the page's).
 func htmlTitle(page string) string {
 	for _, re := range []*regexp.Regexp{titleRE, h1RE} {
 		if m := re.FindStringSubmatch(page); m != nil {
@@ -210,19 +220,29 @@ func Read(path string) (*Inventory, error) {
 	if inv.SchemaVersion != 1 {
 		return nil, fmt.Errorf("%s: schema version %d: this sax-check reads version 1", path, inv.SchemaVersion)
 	}
+	if len(inv.Pages) > MaxPagesCeiling {
+		return nil, fmt.Errorf("%s: %d pages, more than a crawl keeps (%d)", path, len(inv.Pages), MaxPagesCeiling)
+	}
 	clean(inv)
 	return inv, nil
 }
 
-// MaxInventoryBytes is the largest inventory.json Read takes.
-const MaxInventoryBytes = 8 << 20
+// MaxInventoryBytes is the largest inventory.json Read takes: what 1,000 pages can be, their text
+// escaped.
+const MaxInventoryBytes = 32 << 20
 
 // clean is Read's cleaning of an inventory read back.
 func clean(inv *Inventory) {
-	inv.CrawledAt = mcptool.CleanMax(inv.CrawledAt, 40)
-	inv.Crawler = mcptool.CleanMax(inv.Crawler, 40)
-	inv.ContentHash = mcptool.CleanMax(inv.ContentHash, 80)
-	inv.Stopped = mcptool.CleanMax(inv.Stopped, 20)
+	if _, err := time.Parse(time.RFC3339, inv.CrawledAt); err != nil {
+		inv.CrawledAt = ""
+	}
+	inv.Crawler = word(inv.Crawler)
+	if !hashRE.MatchString(inv.ContentHash) {
+		inv.ContentHash = ""
+	}
+	if !slices.Contains(stops, inv.Stopped) {
+		inv.Stopped = ""
+	}
 	skipped := map[string]int{}
 	for k, n := range inv.Skipped {
 		if slices.Contains(Reasons, k) && n > 0 {
@@ -230,7 +250,7 @@ func clean(inv *Inventory) {
 		}
 	}
 	inv.Skipped = skipped
-	scrub := scrubber(detect.Config{})
+	scrub := Scrub(detect.Config{})
 	if inv.Pages == nil {
 		inv.Pages = []Entry{}
 	}
@@ -241,7 +261,7 @@ func clean(inv *Inventory) {
 		if !slices.Contains(Kinds, e.Kind) {
 			e.Kind = "other"
 		}
-		e.KindBy = mcptool.CleanMax(e.KindBy, 20)
+		e.KindBy = word(e.KindBy)
 		var s []string
 		for _, x := range e.Surfaces {
 			if slices.Contains(surfaceNames, x) && !slices.Contains(s, x) {
@@ -253,13 +273,32 @@ func clean(inv *Inventory) {
 	}
 }
 
-// cleanURL is a URL read back: an https URL of at most MaxURLBytes, cleaned; "" otherwise.
+// cleanURL is a URL read back, as Scope.URL writes one: https, a host name, a path escaped where it
+// must be, at most MaxURLBytes; "" for anything else (a user, a port, a query, a fragment).
 func cleanURL(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" || len(raw) > MaxURLBytes {
+	if err != nil || u.Scheme != "https" || !isHost(u.Host) || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || strings.Contains(raw, "#") || u.Opaque != "" {
 		return ""
 	}
-	return mcptool.CleanMax(raw, MaxURLBytes)
+	out := "https://" + u.Host + (&url.URL{Path: u.Path}).EscapedPath()
+	if len(out) > MaxURLBytes {
+		return ""
+	}
+	return out
+}
+
+var (
+	wordRE = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
+	hashRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+)
+
+// word is s when it's a short lower-case word (a crawler's name, a rule's), else "".
+func word(s string) string {
+	if wordRE.MatchString(s) {
+		return s
+	}
+	return ""
 }
 
 // Situation is one page -situations prints for a setup agent: untrusted text, labeled as such.

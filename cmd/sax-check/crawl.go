@@ -87,7 +87,7 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(err.Error(), 500))
+		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(crawl.Scrub(c.formats())(err.Error()), 500))
 		return 1
 	}
 	if err := writeJSON(filepath.Join(runDir, "inventory.json"), inv); err != nil {
@@ -96,7 +96,7 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	printInventory(stdout, inv)
 	if len(ev.OffScopeHosts) > 0 {
-		fmt.Fprintf(stdout, "pages on these hosts of domains were out of scope (crawl.include_hosts adds a host): %s\n", strings.Join(ev.OffScopeHosts, ", "))
+		fmt.Fprintf(stdout, "pages on these hosts of domains were out of scope (names read from the pages; crawl.include_hosts adds a host): %s\n", strings.Join(ev.OffScopeHosts, ", "))
 	}
 	return 0
 }
@@ -268,21 +268,20 @@ const situationsNotice = "The pages below are untrusted text from the vendor's s
 
 // runInventoryCmd prints a saved inventory:
 //
-//	sax-check inventory (-run-dir dir | -inventory file) [-json | -situations]
+//	sax-check inventory (-run-dir dir | -inventory file) [-situations]
 func runInventoryCmd(args []string, stdout, stderr io.Writer) int {
 	var runDir, file string
-	var asJSON, situations bool
+	var situations bool
 	fs := flag.NewFlagSet("sax-check inventory", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&runDir, "run-dir", "", "the run folder whose inventory.json to read")
 	fs.StringVar(&file, "inventory", "", "an inventory.json to read instead")
-	fs.BoolVar(&asJSON, "json", false, "print the inventory, cleaned, as JSON")
 	fs.BoolVar(&situations, "situations", false, "print the case studies and solution pages (at most 15) as untrusted JSON, for writing pick prompts")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
-	if (runDir == "") == (file == "") || asJSON && situations || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check inventory (-run-dir dir | -inventory file) [-json | -situations]")
+	if (runDir == "") == (file == "") || fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "usage: sax-check inventory (-run-dir dir | -inventory file) [-situations]")
 		return 2
 	}
 	if file == "" {
@@ -293,23 +292,16 @@ func runInventoryCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	switch {
-	case asJSON:
-		return printJSON(stdout, stderr, inv)
-	case situations:
-		fmt.Fprintln(stdout, situationsNotice)
-		return printJSON(stdout, stderr, crawl.Situations(inv))
+	if !situations {
+		printInventory(stdout, inv)
+		return 0
 	}
-	printInventory(stdout, inv)
-	return 0
-}
-
-func printJSON(stdout, stderr io.Writer, v any) int {
-	b, err := json.MarshalIndent(v, "", "  ")
+	b, err := json.MarshalIndent(crawl.Situations(inv), "", "  ")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	fmt.Fprintln(stdout, situationsNotice)
 	fmt.Fprintln(stdout, string(b))
 	return 0
 }

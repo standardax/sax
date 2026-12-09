@@ -64,7 +64,7 @@ func NewScope(domains, seeds, include, exclude []string) (*Scope, []string, erro
 		switch {
 		case isIP(h):
 			return fmt.Errorf("%s: %q is an IP address: the crawl needs host names", field, h)
-		case !hostRE.MatchString(h):
+		case !isHost(h):
 			return fmt.Errorf("%s: %q is not a host name", field, h)
 		case s.denied(h):
 			return fmt.Errorf("%s: %s is a sign-in, app or user-content host, never crawled", field, h)
@@ -121,33 +121,44 @@ func (s *Scope) URL(raw string) (string, bool) {
 	if !s.hosts[h] {
 		return "", false
 	}
-	p := u.EscapedPath()
+	low := strings.ToLower(u.EscapedPath())
+	if strings.Contains(low, "%2f") || strings.Contains(low, "%5c") {
+		return "", false // an encoded slash: a server may read another path
+	}
+	// The path decoded, then escaped only where it must be: /%6Cogin is /login.
+	p := (&url.URL{Path: u.Path}).EscapedPath()
 	if p == "" {
 		p = "/"
 	}
 	out := "https://" + h + p
-	if len(out) > MaxURLBytes || !s.pathOK(p) {
+	if len(out) > MaxURLBytes || !s.pathOK(u.Path) {
 		return "", false
 	}
 	return out, true
 }
 
-// pathOK reports whether an escaped path may be crawled.
-func (s *Scope) pathOK(escaped string) bool {
-	low := strings.ToLower(escaped)
-	if strings.Contains(low, "//") || strings.Contains(low, `\`) || strings.Contains(low, "%2f") ||
-		strings.Contains(low, "%5c") || low == "/robots.txt" || assetRE.MatchString(low) {
+// pathOK reports whether a decoded path may be crawled: plain (no empty, "." or ".." segment, no
+// backslash), not robots.txt, an asset, a sign-in segment (a ";" parameter or a page suffix aside),
+// a denied prefix or an excluded one.
+func (s *Scope) pathOK(decoded string) bool {
+	low := strings.ToLower(decoded)
+	if low == "" {
+		low = "/"
+	}
+	if strings.Contains(low, `\`) || low == "/robots.txt" || assetRE.MatchString(low) {
 		return false
 	}
 	segs := strings.Split(low, "/")[1:]
 	for i, seg := range segs {
-		if seg == "." || seg == ".." || seg == "%2e" || seg == "%2e%2e" || seg == ".%2e" || seg == "%2e." ||
-			seg == "" && i < len(segs)-1 || signInSegments[pageSuffixRE.ReplaceAllString(seg, "")] {
+		seg, _, _ = strings.Cut(seg, ";")
+		if seg == "." || seg == ".." || seg == "" && i < len(segs)-1 || signInSegments[pageSuffixRE.ReplaceAllString(seg, "")] {
 			return false
 		}
+		segs[i] = seg
 	}
+	plain := "/" + strings.Join(segs, "/")
 	for _, pre := range append(slices.Clone(deniedPrefixes), s.exclude...) {
-		if underPrefix(low, strings.ToLower(pre)) {
+		if underPrefix(plain, strings.ToLower(pre)) {
 			return false
 		}
 	}
@@ -192,8 +203,12 @@ func (s *Scope) OnDomains(h string) bool {
 	})
 }
 
-// hostRE is a DNS host name: dot-separated labels of letters, digits and hyphens.
-var hostRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
+// hostRE is a DNS host name: dot-separated labels of letters, digits and hyphens, each at most 63
+// characters (and the whole at most 253: isHost).
+var hostRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
+
+// isHost reports whether h is a DNS host name.
+func isHost(h string) bool { return len(h) <= 253 && hostRE.MatchString(h) }
 
 func canonHost(h string) string {
 	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")

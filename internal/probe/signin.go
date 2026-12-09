@@ -52,20 +52,17 @@ func signInForm(p *Response) string {
 
 // SignInFormHTML is why an HTML body is a sign-in page, read outside scripts, styles, templates
 // and comments: "a password field" on a page with under 500 characters of text (a docs page with
-// a sign-in box in its header has its text too), or "a sign-in prompt" on one with under 300, one
-// of whose text runs (the text between two tags) asks to sign in (a single sign-on button, no
-// form); "" when it isn't one, and always for a body cut short (truncated), whose text may go on.
-// It needs no status, so the crawl's filter reads it too.
+// a sign-in box in its header has its text too), or "a sign-in prompt" on one read in full
+// (truncated false) with under 300, one of whose text runs (the text between two tags) asks to
+// sign in (a single sign-on button, no form); "" when it isn't one. It needs no status, so the
+// crawl's filter reads it too.
 func SignInFormHTML(body []byte, truncated bool) string {
-	if truncated {
-		return ""
-	}
-	page := dropElements(commentRE.ReplaceAllString(string(body), " "), hiddenTags)
+	page := DropHidden(string(body))
 	text := visibleText(page)
 	switch {
 	case passwordInputRE.MatchString(page) && len(text) < 500:
 		return "a password field"
-	case len(text) < 300:
+	case len(text) < 300 && !truncated:
 		for _, run := range tagRE.Split(page, -1) {
 			if signInPromptRE.MatchString(strings.TrimSpace(spaceRE.ReplaceAllString(html.UnescapeString(run), " "))) {
 				return "a sign-in prompt"

@@ -275,8 +275,21 @@ func TestReadRefuses(t *testing.T) {
 	if inv, err := Read(p); err != nil || strings.Contains(inv.Pages[0].Title, "@") || strings.Contains(inv.Pages[0].Excerpt, "sk_live") {
 		t.Errorf("not scrubbed again: %+v, %v", inv, err)
 	}
-	os.WriteFile(p, []byte(`{"schema_version": 1, "skipped": {"noindex": 2, "\u001b[2J": 1}}`), 0o600)
+	os.WriteFile(p, []byte(`{"schema_version": 1, "stopped": "made-up\n", "crawler": "a b", "crawled_at": "yesterday", "kind_by": "x", "pages": [`+
+		`{"url": "https://acme.example/a?token=x"}, {"url": "https://u:p@acme.example/b"}, {"url": "https://acme.example/c#f"},`+
+		`{"url": "https://acme.example:8443/d"}, {"url": "https://acme.example/%61bout"}]}`), 0o600)
 	inv, err := Read(p)
+	if err != nil || inv.Stopped != "" || inv.Crawler != "" || inv.CrawledAt != "" || inv.Pages[0].URL != "" || inv.Pages[1].URL != "" ||
+		inv.Pages[2].URL != "" || inv.Pages[3].URL != "" || inv.Pages[4].URL != "https://acme.example/about" {
+		t.Errorf("read %+v, %v", inv, err)
+	}
+	many := `{"schema_version": 1, "pages": [` + strings.TrimSuffix(strings.Repeat(`{},`, MaxPagesCeiling+1), ",") + `]}`
+	os.WriteFile(p, []byte(many), 0o600)
+	if _, err := Read(p); err == nil {
+		t.Error("more pages than a crawl keeps were read")
+	}
+	os.WriteFile(p, []byte(`{"schema_version": 1, "skipped": {"noindex": 2, "\u001b[2J": 1}}`), 0o600)
+	inv, err = Read(p)
 	if err != nil || len(inv.Skipped) != 1 || inv.Pages == nil {
 		t.Errorf("read %+v, %v", inv, err)
 	}

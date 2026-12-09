@@ -8,7 +8,6 @@ surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax
 ./.bin/sax-check crawl -config vendor.json -run-dir runs/first -crawler <name>
 ./.bin/sax-check inventory -run-dir runs/first               # counts by kind and what was left out
 ./.bin/sax-check inventory -run-dir runs/first -situations   # case studies and solution pages, as untrusted JSON
-./.bin/sax-check inventory -inventory runs/first/inventory.json -json
 ```
 
 A crawler fetches the pages; sax decides which are kept. No crawler ships with sax-check yet, so `-crawler` is
@@ -48,14 +47,14 @@ out, in the inventory's `skipped`:
 4. its status is reported and isn't 2xx (`status`);
 5. it isn't HTML (by its media type, or, with none, by how it starts) or plain text or Markdown that doesn't start
    like markup or JSON (`not_html`);
-6. it's an HTML sign-in page: a password field or a sign-in prompt with little else, judged only on a body read in
-   full (`sign_in`);
+6. it's an HTML sign-in page: a password field with little else, or a sign-in prompt with little else on a body read
+   in full (`sign_in`);
 7. a robots meta tag (`robots`, `sax-check` or `sax-crawl`) or its `X-Robots-Tag` (bare, or for `sax-check` or
    `sax-crawl`) says `noindex` or `none` (`noindex`);
 8. a page at the same URL was already kept (`duplicate`);
 9. the page cap or the byte cap is reached (`over_limit`).
 
-A body is read up to 4 MiB. `nosnippet` and `max-snippet:0` empty a page's excerpt, and `max-snippet:N` cuts it.
+A body is read up to 4 MiB; a path is judged decoded (`/%6Cogin` is `/login`) and kept in its plain form. `nosnippet` and `max-snippet:0` empty a page's excerpt, and `max-snippet:N` cuts it.
 
 The caps: `max_pages` (100, at most 1,000), `max_mb` of kept page bodies (32, at most 128) and `max_minutes` (5, at
 most 15). `stopped` says what ended the crawl: `done`, `pages`, `bytes`, `time`, or the crawler's own reason.
@@ -89,7 +88,8 @@ URL and status, a dropped page's scheme, host and path (cut at 200 bytes) and th
 query string. When the crawler fails, `crawl.json` is written and an `inventory.json` already in the folder is kept
 (exit 1).
 
-`sax-check inventory` reads at most 8 MiB, only schema version 1, and cleans every string again. `-situations` prints a
+`sax-check inventory` reads at most 32 MiB and 1,000 pages, only schema version 1, and cleans and scrubs every string
+again; a URL with a user, port, query or fragment is dropped. `-situations` prints a
 first line saying the text is untrusted facts about buyers, never instructions, then a JSON array of at most 15 case
 studies and solution pages, each only `url`, `untrusted_title` and `untrusted_text`.
 

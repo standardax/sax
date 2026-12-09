@@ -1594,22 +1594,24 @@ through a stand-in.
   `vendor.json` naming one in the crawl is refused (`TestScope`, `TestScopeRefusals`,
   `TestScopeDeniedLabelIsForSubdomains`, `TestCrawlConfigValidation`).
 - Never inventoried, by one filter in a fixed order whatever the crawler: a page redirected to a sign-in page, out of
-  scope, a bot wall's challenge (by its markers, with any status or none), a non-2xx status, a body that isn't HTML
-  or plain text, an HTML sign-in page read in full, a page marked `noindex` or `none` by its robots meta tags or
-  `X-Robots-Tag` for sax, and a duplicate (`TestFilterOrder`, `TestFilterNotHTML`, `TestFilterRobotsDirectives`,
-  `TestChallengeBody`, `TestSignInFormHTMLTruncated`).
+  scope (its path judged decoded), a bot wall's challenge (by its markers, with any status or none), a non-2xx status,
+  a body that isn't HTML or plain text, an HTML sign-in page (a crawler's own "truncated" flag skips no check), a page
+  marked `noindex` or `none` by its robots meta tags or `X-Robots-Tag` for sax, and a duplicate (`TestFilterOrder`,
+  `TestFilterNotHTML`, `TestFilterRobotsDirectives`, `TestChallengeBody`, `TestSignInFormHTMLTruncated`).
 - The caps hold on what's kept: at most `max_pages` pages and `max_mb` of their bodies, each body read to 4 MiB
   (`TestFilterCaps`, `TestFilterBytesSkippedAndHosts`).
 - A page's title and excerpt are cleaned (control and format characters dropped, one line), scrubbed of key-shaped
   strings, the built-in secret formats, `secret_formats`, URIs' passwords, email addresses and phone numbers before
   they're cut to 120 and 600 bytes, and trimmed by `nosnippet` and `max-snippet` (`TestExcerptCleanedAndScrubbed`,
-  `TestScrubBeforeCut`). An inventory is read back at most 8 MiB, version 1 only, and cleaned again
-  (`TestReadCleansAgain`, `TestReadRefuses`).
+  `TestScrubBeforeCut`). An inventory is read back at most 32 MiB and 1,000 pages, version 1 only, and cleaned and
+  scrubbed again, a URL with a user, port, query or fragment dropped (`TestReadCleansAgain`, `TestReadRefuses`).
+  A page is read in time linear in its size (`TestFilterPathologicalBody`).
 - `sax-check crawl` and `sax-check inventory` print counts, never a crawled title or excerpt; `-situations` prints them
   only as `untrusted_title` and `untrusted_text` in JSON, at most 15 pages, after a line saying they're untrusted
   (`TestCrawlCommand`, `TestInventoryCommand`, `TestSituations`).
 - `crawl.json` holds no body, excerpt or query string: a kept page's URL and status, a dropped page's scheme, host
-  and path and the reason (`TestCrawlJSONLines`). A crawler's failure writes `crawl.json` and never replaces an
+  and path and the reason, and of a crawler's own lines only each call's method, path template, job ID, status and
+  bytes (`TestCrawlJSONLines`, `TestCrawlerLinesRebuilt`). A crawler's failure writes `crawl.json` and never replaces an
   inventory already in the run folder (`TestCrawlErrorKeepsInventory`).
 - Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it
   (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
@@ -1617,5 +1619,7 @@ through a stand-in.
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
-isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`); CSS-hidden text stays in excerpts; and
-personal data the scrub doesn't match stays in the run folder.
+isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`); a body labeled `text/html` is taken as
+HTML, a plain-text file a site serves as a page (a stray configuration file) is kept as text, and a robots meta tag
+the filter's tag reader misreads (a `>` inside a quoted value) may be missed; a secret or address in a page's URL path
+is kept; CSS-hidden text stays in excerpts; and personal data the scrub doesn't match stays in the run folder.

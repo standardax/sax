@@ -39,23 +39,19 @@ func TestChallengeBody(t *testing.T) {
 	}
 }
 
-// SignInFormHTML gives no verdict on a truncated body, on both its branches; a fully read body is
-// judged as signInForm judged it.
+// SignInFormHTML judges a body as signInForm judged a page: a password field even on a truncated
+// body, a sign-in prompt only on one read in full.
 func TestSignInFormHTMLTruncated(t *testing.T) {
 	pw := "<html><body><form><input type=password name=p></form></body></html>"
 	prompt := "<html><body><button>Sign in with GitHub</button></body></html>"
-	for _, b := range []string{pw, prompt} {
-		if SignInFormHTML([]byte(b), false) == "" {
-			t.Errorf("full body not a sign-in page: %q", b)
-		}
-		if why := SignInFormHTML([]byte(b), true); why != "" {
-			t.Errorf("truncated body judged %q: %q", why, b)
-		}
-		if signInForm(&Response{Status: 200, Body: []byte(b), Header: map[string]string{"content-type": "text/html"}}) == "" {
-			t.Errorf("signInForm changed on a full body: %q", b)
-		}
-		if why := signInForm(&Response{Status: 200, Body: []byte(b), Truncated: true, Header: map[string]string{"content-type": "text/html"}}); why != "" {
-			t.Errorf("signInForm judged a truncated body %q", why)
+	for _, c := range []struct {
+		body            string
+		truncated, want bool
+	}{{pw, false, true}, {pw, true, true}, {prompt, false, true}, {prompt, true, false}} {
+		got := SignInFormHTML([]byte(c.body), c.truncated) != ""
+		probe := signInForm(&Response{Status: 200, Body: []byte(c.body), Truncated: c.truncated, Header: map[string]string{"content-type": "text/html"}}) != ""
+		if got != c.want || probe != c.want {
+			t.Errorf("%q truncated %v: SignInFormHTML %v, signInForm %v, want %v", c.body, c.truncated, got, probe, c.want)
 		}
 	}
 	if SignInFormHTML([]byte("<html><body>"+strings.Repeat("Docs text. ", 100)+"<input type=password></body></html>"), false) != "" {

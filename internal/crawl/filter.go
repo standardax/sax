@@ -43,9 +43,21 @@ type Filtered struct {
 	// OffScopeHosts are hosts on the domains whose pages were out of scope, sorted, at most
 	// maxOffScopeHosts: where include_hosts may be wanted.
 	OffScopeHosts []string
+	// LinesDropped counts the pages past crawl.json's cap on lines (addLine).
+	LinesDropped int
 }
 
 const maxOffScopeHosts = 10
+
+// addLine adds a page's line to crawl.json, at most 10 a kept page and 100 more; past that the
+// lines are counted (LinesDropped).
+func (f *Filtered) addLine(l Line, lim Limits) {
+	if len(f.Lines) >= 10*lim.MaxPages+100 {
+		f.LinesDropped++
+		return
+	}
+	f.Lines = append(f.Lines, l)
+}
 
 // Filter decides which of a crawler's pages are kept, the same way for every crawler, in the order
 // they were returned. Each page's body is cut to PageMaxBody first (a crawler's own cut isn't
@@ -72,34 +84,41 @@ func Filter(res Result, sc *Scope, lim Limits) Filtered {
 	seen, off := map[string]bool{}, map[string]bool{}
 	var kept int64
 	for _, p := range res.Pages {
+		// Only the filter's own cut counts as truncated: a crawler's flag would skip the sign-in
+		// prompt check.
+		p.Truncated = false
 		if len(p.Body) > PageMaxBody {
 			p.Body, p.Truncated = p.Body[:PageMaxBody], true
 		}
-		k, why := judge(p, sc)
-		switch {
-		case why != "":
-		case seen[k.URL]:
-			why = "duplicate"
-		case f.PagesFull || len(f.Kept) >= lim.MaxPages:
-			why, f.PagesFull = "over_limit", true
-		case f.BytesFull || kept+int64(len(p.Body)) > lim.MaxBytes:
-			// Monotonic: once a page is over, every later one is, small or not.
-			why, f.BytesFull = "over_limit", true
+		var k Kept
+		why := ""
+		if f.PagesFull || f.BytesFull {
+			why = "over_limit" // the caps are reached: what's left isn't read
+		} else if k, why = judge(p, sc); why == "" {
+			switch {
+			case seen[k.URL]:
+				why = "duplicate"
+			case len(f.Kept) >= lim.MaxPages:
+				why, f.PagesFull = "over_limit", true
+			case kept+int64(len(p.Body)) > lim.MaxBytes:
+				// Monotonic: once a page is over, every later one is, small or not.
+				why, f.BytesFull = "over_limit", true
+			}
 		}
 		if why == "out_of_scope" {
-			if u, err := url.Parse(p.URL); err == nil && hostRE.MatchString(canonHost(u.Hostname())) && sc.OnDomains(u.Hostname()) {
+			if u, err := url.Parse(p.URL); err == nil && isHost(canonHost(u.Hostname())) && sc.OnDomains(u.Hostname()) {
 				off[canonHost(u.Hostname())] = true
 			}
 		}
 		if why != "" {
 			f.Skipped[why]++
-			f.Lines = append(f.Lines, Line{Kind: "page", URL: droppedURL(p.URL), Status: p.Status, Reason: why})
+			f.addLine(Line{Kind: "page", URL: droppedURL(p.URL), Status: p.Status, Reason: why}, lim)
 			continue
 		}
 		seen[k.URL] = true
 		kept += int64(len(p.Body))
 		f.Kept = append(f.Kept, k)
-		f.Lines = append(f.Lines, Line{Kind: "page", URL: k.URL, Status: p.Status})
+		f.addLine(Line{Kind: "page", URL: k.URL, Status: p.Status}, lim)
 	}
 	for h := range off {
 		f.OffScopeHosts = append(f.OffScopeHosts, h)
@@ -196,10 +215,8 @@ func isText(b []byte, contentType string) bool {
 }
 
 var (
-	metaRE = regexp.MustCompile(`(?is)<meta\b[^>]*>`)
-	attrRE = regexp.MustCompile(`(?is)\b(name|content)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
-	// codeRE is an element whose content isn't markup: a meta tag inside one isn't the page's.
-	codeRE    = regexp.MustCompile(`(?is)<(script|style|template)\b.*?</(?:script|style|template)\s*>|<!--.*?-->`)
+	metaRE    = regexp.MustCompile(`(?is)<meta\b[^>]*>`)
+	attrRE    = regexp.MustCompile(`(?is)\s(name|content)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
 	robotsFor = map[string]bool{"robots": true, "sax-check": true, "sax-crawl": true}
 	// paramDirectives are directives with a parameter after a colon: never an agent's name.
 	paramDirectives = map[string]bool{"max-snippet": true, "max-image-preview": true, "max-video-preview": true,
@@ -207,10 +224,10 @@ var (
 )
 
 // metaRobots are the directives of a page's robots meta tags (robots, sax-check, sax-crawl),
-// lowercased, read outside comments, scripts, styles and templates.
+// lowercased, read outside comments, scripts, styles and templates (probe.DropCode).
 func metaRobots(body []byte) []string {
 	var out []string
-	for _, tag := range metaRE.FindAll(codeRE.ReplaceAll(body, []byte(" ")), -1) {
+	for _, tag := range metaRE.FindAll([]byte(probe.DropCode(string(body))), -1) {
 		var name, content string
 		for _, m := range attrRE.FindAllSubmatch(tag, -1) {
 			v := string(m[2]) + string(m[3]) + string(m[4])

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testScope(t *testing.T) *Scope {
@@ -47,8 +48,8 @@ func TestFilterOrder(t *testing.T) {
 		{"sign-in form, status 0", Page{URL: "https://acme.example/j", Body: signIn}, "sign_in"},
 		{"markdown quoting a password field and noindex", Page{URL: "https://docs.acme.example/forms.md", Status: 200, ContentType: "text/markdown",
 			Body: []byte("# Forms\n\nUse `<input type=password>` and `<meta name=robots content=noindex>`.\n")}, ""},
-		{"truncated page with a login modal", Page{URL: "https://acme.example/k", Status: 200, Truncated: true,
-			Body: []byte("<html><body><div class=modal><input type=password></div>")}, ""},
+		{"a crawler's truncated flag skips no check", Page{URL: "https://acme.example/k", Status: 200, Truncated: true,
+			Body: []byte("<html><body><div class=modal><input type=password></div>")}, "sign_in"},
 		{"noindex meta", Page{URL: "https://acme.example/l", Status: 200, Body: []byte(`<html><head><meta name="robots" content="index, NOINDEX"></head><body>` + longText + `</body></html>`)}, "noindex"},
 		{"none for sax-crawl", Page{URL: "https://acme.example/m", Status: 200, Body: []byte(`<html><head><meta content="none" name="sax-crawl"></head><body>` + longText + `</body></html>`)}, "noindex"},
 		{"another bot's noindex", Page{URL: "https://acme.example/n", Status: 200, Body: []byte(`<html><head><meta name="googlebot" content="noindex"></head><body>` + longText + `</body></html>`)}, ""},
@@ -86,7 +87,7 @@ func TestFilterOrder(t *testing.T) {
 	if len(f.Kept) != kept {
 		t.Errorf("%d kept, want %d", len(f.Kept), kept)
 	}
-	if f.Skipped["blocked"] != 3 || f.Skipped["sign_in"] != 3 || f.Skipped["noindex"] != 4 {
+	if f.Skipped["blocked"] != 3 || f.Skipped["sign_in"] != 4 || f.Skipped["noindex"] != 4 {
 		t.Errorf("skipped = %v", f.Skipped)
 	}
 }
@@ -215,13 +216,13 @@ func TestFilterRobotsDirectives(t *testing.T) {
 func TestFilterBytesSkippedAndHosts(t *testing.T) {
 	big, small := htmlPage("big", strings.Repeat("x", 5000)), htmlPage("s", "y")
 	res := Result{Skipped: map[string]int{"status": 2, "robots": 1, "bogus": 9, "noindex": -3}, Pages: []Page{
-		{URL: "https://acme.example/a", Status: 200, Body: big},
-		{URL: "https://acme.example/b", Status: 200, Body: big},
-		{URL: "https://acme.example/c", Status: 200, Body: small},
 		{URL: "https://blog.acme.example/x", Status: 200, Body: small},
 		{URL: "https://blog.acme.example/y", Status: 200, Body: small},
 		{URL: "https://help.acme.example/z", Status: 200, Body: small},
 		{URL: "https://other.example/z", Status: 200, Body: small},
+		{URL: "https://acme.example/a", Status: 200, Body: big},
+		{URL: "https://acme.example/b", Status: 200, Body: big},
+		{URL: "https://acme.example/c", Status: 200, Body: small},
 	}}
 	f := Filter(res, testScope(t), Limits{MaxPages: 100, MaxBytes: int64(len(big)) + 10})
 	if len(f.Kept) != 1 || f.Skipped["over_limit"] != 2 || !f.BytesFull {
@@ -238,5 +239,24 @@ func TestFilterBytesSkippedAndHosts(t *testing.T) {
 	}
 	if l := droppedURL("https://user:pw@acme.example/p?q=1#f"); l != "https://acme.example/p" {
 		t.Errorf("userinfo kept: %q", l)
+	}
+}
+
+// A body built to make a regex scan quadratic is read in linear time.
+func TestFilterPathologicalBody(t *testing.T) {
+	body := []byte("<html><head>" + strings.Repeat("<!--<script></script>", 100000) + "</head><body>" + longText + "</body></html>")
+	start := time.Now()
+	f := Filter(Result{Pages: []Page{{URL: "https://acme.example/slow", Status: 200, Body: body}}}, testScope(t), Limits{MaxPages: 1, MaxBytes: 32 << 20})
+	Entries(f.Kept, Facts{})
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("a 2 MiB page took %v", d)
+	}
+}
+
+// A crawler's own lines keep only a call's method, template, job, status and bytes, cleaned.
+func TestCrawlerLinesRebuilt(t *testing.T) {
+	ls := callLines([]Line{{Kind: "page", Method: "GET\x1b[2J", Path: "/v2/crawl/{id}", Job: "j\u202e1", URL: "https://acme.example/?token=x", Reason: "anything", Status: 200, Bytes: 9}})
+	if len(ls) != 1 || ls[0] != (Line{Kind: "call", Method: "GET[2J", Path: "/v2/crawl/{id}", Job: "j1", Status: 200, Bytes: 9}) {
+		t.Errorf("lines: %+v", ls)
 	}
 }

@@ -262,15 +262,10 @@ func TestInventoryCommand(t *testing.T) {
 			t.Errorf("situation %v", e)
 		}
 	}
-	code, out, _ = runCrawl(t, "inventory", "-run-dir", dir, "-json")
-	var back crawl.Inventory
-	if code != 0 || json.Unmarshal([]byte(out), &back) != nil || len(back.Pages) != 20 {
-		t.Errorf("-json: exit %d: %.200s", code, out)
-	}
 	for _, args := range [][]string{
 		{"inventory"},
 		{"inventory", "-run-dir", dir, "-inventory", filepath.Join(dir, "inventory.json")},
-		{"inventory", "-run-dir", dir, "-json", "-situations"},
+		{"inventory", "-run-dir", dir, "-json"},
 		{"inventory", "-run-dir", t.TempDir()},
 	} {
 		if code, _, _ := runCrawl(t, args...); code != 2 {

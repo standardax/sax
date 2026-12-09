@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/probe"
 )
 
@@ -95,8 +96,25 @@ type Evidence struct {
 	SchemaVersion int    `json:"schema_version"`
 	Crawler       string `json:"crawler"`
 	Lines         []Line `json:"lines"`
-	// OffScopeHosts are the hosts on domains whose pages were out of scope (Filtered.OffScopeHosts).
+	// OffScopeHosts are the hosts on domains whose pages were out of scope (Filtered.OffScopeHosts):
+	// names read from pages, not recommendations.
 	OffScopeHosts []string `json:"off_scope_hosts,omitempty"`
+	// LinesDropped counts the lines past the file's cap.
+	LinesDropped int `json:"lines_dropped,omitempty"`
+}
+
+// maxCallLines is the most call lines crawl.json keeps.
+const maxCallLines = 20000
+
+// callLines are a crawler's own lines as crawl.json keeps them: calls only, each its method, the
+// path's template and the job's ID cleaned and cut, its status and bytes; never a URL or reason.
+func callLines(ls []Line) []Line {
+	out := []Line{}
+	for _, l := range ls[:min(len(ls), maxCallLines)] {
+		out = append(out, Line{Kind: "call", Method: mcptool.CleanMax(l.Method, 10), Path: mcptool.CleanMax(l.Path, 100),
+			Job: mcptool.CleanMax(l.Job, 128), Status: l.Status, Bytes: l.Bytes})
+	}
+	return out
 }
 
 // Reasons are the reasons a page is left out, the keys of an inventory's skipped.
@@ -129,12 +147,12 @@ func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, erro
 		j.Deadline = dl
 	}
 	res, err := c.Crawl(ctx, j)
-	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Lines: append([]Line(nil), res.Evidence...)}
+	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Lines: callLines(res.Evidence)}
 	if err != nil && len(res.Pages) == 0 {
 		return nil, ev, err
 	}
 	f := Filter(res, o.Scope, o.Limits)
-	ev.Lines, ev.OffScopeHosts = append(ev.Lines, f.Lines...), f.OffScopeHosts
+	ev.Lines, ev.OffScopeHosts, ev.LinesDropped = append(ev.Lines, f.Lines...), f.OffScopeHosts, f.LinesDropped
 	inv := &Inventory{SchemaVersion: 1, CrawledAt: o.Now.UTC().Format(time.RFC3339), Crawler: o.Crawler,
 		ContentHash: o.ContentHash, Stopped: stopped(res.Stopped, f), Requests: res.Requests, Credits: res.Credits,
 		Bytes: res.Bytes, Skipped: f.Skipped, Pages: Entries(f.Kept, o.Facts)}

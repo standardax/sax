@@ -305,7 +305,7 @@ func homeHosts(home *Response, domains []string) []string {
 			continue
 		}
 		h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-		if !hostNameRE.MatchString(h) || sameSite(h, base.Hostname()) || slices.Contains(out, h) ||
+		if len(h) > 253 || !hostNameRE.MatchString(h) || sameSite(h, base.Hostname()) || slices.Contains(out, h) ||
 			!slices.ContainsFunc(domains, func(d string) bool {
 				d = strings.TrimSpace(d)
 				return d != "" && onDomain(h, d)
@@ -319,8 +319,9 @@ func homeHosts(home *Response, domains []string) []string {
 	return out
 }
 
-// hostNameRE is a DNS host name: dot-separated labels of letters, digits and hyphens.
-var hostNameRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$`)
+// hostNameRE is a DNS host name: dot-separated labels of letters, digits and hyphens, each at most
+// 63 characters.
+var hostNameRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // LinksPerLLMS is the most links the probe reads from one llms.txt, and MaxOffVendorLinks the
 // most of them on hosts that aren't the vendor's in one run (docs-redirects reads where they

@@ -30,6 +30,8 @@ func TestScope(t *testing.T) {
 		"https://acme.example/docs/accounting":        "https://acme.example/docs/accounting",
 		"HTTPS://ACME.EXAMPLE.:443/Docs/":             "https://acme.example/Docs/",
 		"https://acme.example:/":                      "https://acme.example/",
+		"https://acme.example/%61bout":                "https://acme.example/about",
+		"https://acme.example/a%20b":                  "https://acme.example/a%20b",
 	} {
 		if got, ok := sc.URL(raw); !ok || got != canon {
 			t.Errorf("URL(%q) = %q, %v; want %q", raw, got, ok, canon)
@@ -65,6 +67,15 @@ func TestScope(t *testing.T) {
 		"https://acme.example/signin.php",
 		"https://acme.example/robots.txt",
 		"https://[::1]/",
+		"https://acme.example/%6Cogin", // needless escapes decode to a denied path
+		"https://acme.example/%61ccount/x",
+		"https://acme.example/%75sers/bob",
+		"https://acme.example/%72obots.txt",
+		"https://acme.example/file%2Epdf",
+		"https://acme.example/c%61reers",      // and to an excluded one
+		"https://acme.example/%2e%2e/account", // an encoded dot-dot
+		"https://acme.example/login;x",        // a path parameter
+		"https://acme.example/account;x/settings",
 		"https://acme.example/" + strings.Repeat("a", MaxURLBytes),
 		"not a url\x7f",
 	} {

@@ -280,7 +280,7 @@ func describeAuthError(a Refusal) string {
 // ChallengeBody reports whether a body is a bot wall's challenge page, by its markers alone (no
 // status or header needed): kind's body-marker branch, which the crawl's filter also reads.
 func ChallengeBody(b []byte) bool {
-	body := strings.ToLower(excerpt(b[:min(len(b), 4000)], 4000))
+	body := strings.ToLower(excerpt(b, 4000))
 	return strings.Contains(body, "just a moment...") && strings.Contains(body, "challenge") ||
 		strings.Contains(body, "vercel security checkpoint") || strings.Contains(body, "_incapsula_resource") ||
 		strings.Contains(body, "captcha-delivery.com") || strings.Contains(body, "px-captcha")

@@ -490,8 +490,8 @@ func TestDocsRedirectsAllRootsSignIn(t *testing.T) {
 	}
 }
 
-// A page cut off at the read cap before its text isn't judged a sign-in page: its text may be past
-// the cut (a password form included: TestSignInFormHTMLTruncated).
+// A page cut off at the read cap before its text isn't judged a sign-in prompt: its text may be
+// past the cut. A password form still is, as before.
 func TestSignInPromptTruncated(t *testing.T) {
 	prompt := `<html><body><h1>Sign in to Acme</h1>`
 	r := &Response{Status: 200, Header: map[string]string{"content-type": "text/html"}, Body: []byte(prompt), Truncated: true}
