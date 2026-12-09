@@ -253,7 +253,7 @@ func (b *Bridge) post(ctx context.Context, endpoint string, msg []byte, initiali
 		// Read up to the answer to msg's id, then close the stream: a server may hold it open, and
 		// initialize's answer gates every later message.
 		id := requestID(msg)
-		return readEvents(resp.Body, func(event, data string) bool {
+		return readEvents(resp.Body, maxMessage, func(event, data string) bool {
 			if event == "" || event == "message" {
 				b.answer([]byte(data), initialize)
 				return id != nil && answers([]byte(data), id)
@@ -333,7 +333,7 @@ func (b *Bridge) openSSE(ctx context.Context) error {
 		defer close(b.sseDone)
 		defer resp.Body.Close()
 		got := false
-		err := readEvents(resp.Body, func(event, data string) bool {
+		err := readEvents(resp.Body, maxMessage, func(event, data string) bool {
 			switch event {
 			case "endpoint":
 				u, perr := url.Parse(b.URL)
@@ -426,7 +426,7 @@ func sameID(a, b json.RawMessage) bool {
 
 // readEvents reads a text/event-stream, calling f with each event's name and data, until f says
 // it's done.
-func readEvents(r io.Reader, f func(event, data string) (done bool)) error {
+func readEvents(r io.Reader, max int, f func(event, data string) (done bool)) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), maxMessage)
 	var event string
