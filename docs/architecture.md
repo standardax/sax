@@ -28,7 +28,8 @@ unlinked one provides is refused with its import line.
 `cmd/sax-check` is a thin command over both halves: it builds a suite from a `vendor.json`, runs it through `sax.Main`
 (as a child process for `sax-check`, and in-process for `sax-check suite`), adds the static probe (`internal/probe`,
 its own HTTP client with a read-only envelope, never given a credential; behind sign-in, the MCP tool checks read a
-keyed run's recorded `tools/list` answer instead) and reports by stage ([docs/check](check/README.md)).
+keyed run's recorded `tools/list` answer instead, which sax gets in each keyed run by listing the tools itself through
+the run's proxy) and reports by stage ([docs/check](check/README.md)).
 
 Read next, in [docs/internals](internals/README.md):
 
