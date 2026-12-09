@@ -1048,7 +1048,11 @@ not that it's measured.
   "Canonical paths and hosts"). A header a `Connection` value names, the hop-by-hop headers and `Expect` are dropped
   before anything reads the request, so a guard never reads a header the server doesn't get, and the record keeps the
   header the server got; a `User-Agent` keeps only its first value, and goes when that's empty, as Go sends it; the agent's trailers aren't forwarded (`TestForwardedIsAdmitted`,
-  `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`).
+  `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`). The header changes the proxy
+  makes for its own reading (`Range` and `If-Range` dropped on a credential's host, `Accept-Encoding` narrowed to the
+  codings it decodes, a WebSocket's extensions dropped) are made before admission too, so a guard on those headers
+  judges them as the upstream gets them; the record keeps what the agent sent of these three
+  (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
   (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a
@@ -1211,7 +1215,9 @@ guard or charge reads: a guard must name the batch endpoint itself to stop them.
 full-width or other compatibility forms (NFKC: `／`, `．`), and credential scopes, token URLs and `Requests().To` match
 paths exactly. A streaming S3 upload typed as a form, JSON or text is also read as its raw framed bytes: on a host
 where a guard reads bodies, a negative body condition (`dry_run != true`) can hold on that raw reading, and a signed
-form upload's `;chunk-signature=` reads as an ambiguous body there.
+form upload's `;chunk-signature=` reads as an ambiguous body there. With a `fix` cassette, a miss's request goes
+upstream without its conditional headers, `Range` and `Accept-Encoding`, dropped after the guards read them (the
+cassette is read after admission): a guard on those headers judges the request as the agent sent it.
 
 Request-reading gaps, each pinned by a test that fails when it closes (parser-differential hardening is frozen: see
 [Threat model](#threat-model)). Each needs a server that reads the request the way described. On a host whose guards

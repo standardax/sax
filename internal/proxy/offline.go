@@ -48,6 +48,8 @@ func Blocks(g Guard, r *http.Request) (bool, error) {
 		h = http.Header{}
 	}
 	hopByHop(h) // as the proxy reads it (prepare): the header the upstream would get
+	// Its own reading's changes too, but Range's on a credential's host: Blocks knows no credentials.
+	forOwnReading(h, false)
 	var body []byte
 	if r.Body != nil {
 		b, err := io.ReadAll(io.LimitReader(r.Body, swapLimit+1))

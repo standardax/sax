@@ -357,8 +357,10 @@ swaps and the record read the header the upstream gets (`TestForwardedIsAdmitted
 forwarded (`TestRequestTrailersDropped`); on the agent's
 traffic (not the harness's) `Range` and `If-Range` (on a host a credential's scope or token URL names) and a
 WebSocket's `Sec-WebSocket-Extensions` are dropped and
-`Accept-Encoding` narrowed to the codings the proxy reads (a `fix` cassette's miss also drops the conditional
-headers); `Content-Length` is recomputed. Since servers disagree on what `..`, `\` and
+`Accept-Encoding` narrowed to the codings the proxy reads, in `prepare` (`forOwnReading`), so admission, the guards and the
+swaps read them as the upstream gets them, while the record keeps what the agent sent of these three
+(`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`); a `fix` cassette's miss also drops the conditional
+headers, `Range` and `Accept-Encoding`, after the guards (docs/guarantees.md, "Not covered"); `Content-Length` is recomputed. Since servers disagree on what `..`, `\` and
 encoded `/`, `.` and `\` mean, a request gets the one generic `403` and is recorded with `Refused: "ambiguous path"` when its path holds a `..` segment, or a `.` or
 `..` segment spelled with `%2e` (`/%2e/`, `/%2e%2e/`, `/.%2e/`, `/%2e./`, any case), to a host any guard, charge, MCP
 endpoint, scope or token URL names; or a backslash, a `;` (a path parameter, which servlet containers strip from each
@@ -635,13 +637,13 @@ string aren't read as tokens: such a value reaches the agent unless it's a crede
 the one generic 502 (`upstream_error`, "bad gateway"), never the real token.
 
 Byte ranges: on a host any credential's scope or token URL names (`credHost`, any path; not a `Signing` credential's),
-no request but the harness's goes upstream with `Range` or `If-Range` (`outbound`), and a `206` or a
+no request but the harness's goes upstream with `Range` or `If-Range` (dropped in `prepare`, before the guards), and a `206` or a
 `multipart/byteranges` response is the one generic 502 before anything else reads it (`partialContent`, first
 in `inbound`): an API that stores what the agent wrote, which the swap made the real value, would otherwise serve it in
 slices shorter than any form the shield knows. Host-level, not the scope's paths, so a path spelled out of the scope
 (an encoded separator) can't dodge it. Elsewhere ranges pass both ways: an object such an API hands out from another
 host (a presigned URL) can be read in slices there (docs/guarantees.md, "Not covered"). RFC 9110 lets a server ignore `Range`, so clients take the whole body. `Content-Range` on a `200` (a
-page of a list) passes. A cassette's replay still answers `Range` from its redacted copy (`replayed`).
+page of a list) passes. A cassette's replay still answers `Range` from its redacted copy off those hosts (`replayed`); on them it serves the whole body, as the live path does.
 
 Echoes: every response to the agent, from any host, has each real value it must never get (a credential's part, a
 substituted token) replaced by what it holds instead (the placeholder, the substitute), in every form the record's

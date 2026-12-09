@@ -417,7 +417,8 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	}
 	head, rest := e.head, e.rest
 	// The header as the upstream will get it, before anything reads it: admission, the guards,
-	// the swaps and the record read the request that's forwarded (hopByHop).
+	// the swaps and the record read the request that's forwarded (hopByHop), and all but the record
+	// the proxy's own changes to it too (forOwnReading).
 	e.orig = r.Header.Clone()
 	hopByHop(e.orig)
 	e.usingBody = head
@@ -429,6 +430,10 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		Using:   p.sec.using(e.requestHay()),
 	}
 	e.line.Request.Source = source
+	if !harness {
+		// After the record's copy, which keeps what the agent sent of these headers.
+		forOwnReading(e.orig, p.credHost(host))
+	}
 	if tc, _ := r.Context().Value(tunnelKey{}).(*tunnelConn); tc != nil && tc.port != 0 && source == "" {
 		p.warnRestricted(host, e.line.Request.Using)
 	}
@@ -494,6 +499,31 @@ func hopByHop(h http.Header) {
 	if ws {
 		h.Set("Connection", "Upgrade")
 		h.Set("Upgrade", "websocket")
+	}
+}
+
+// forOwnReading makes the header changes the proxy needs to read what comes back, in prepare, so
+// admission, the guards and the swaps read the header the upstream gets (an agent's request, never
+// the harness's; the record keeps what the agent sent of these): on a host a credential's scope or token URL names (credHost), no
+// Range or If-Range (no slices of a stored echo: partialContent); Accept-Encoding narrowed to the
+// codings it decodes; and a WebSocket's Sec-WebSocket-Extensions dropped, so no compression
+// extension (permessage-deflate) hides the frames from the record.
+func forOwnReading(h http.Header, credHost bool) {
+	if credHost {
+		stripRanges(h)
+	}
+	// Every header is read, as contentEncoding does: an empty first one can't let a second one's
+	// br through.
+	if aes := h.Values("Accept-Encoding"); len(aes) > 0 {
+		if n := acceptEncoding(strings.Join(aes, ",")); n == "" {
+			// Nothing the proxy reads is left: identity, since no header at all means any coding.
+			h.Set("Accept-Encoding", "identity")
+		} else {
+			h.Set("Accept-Encoding", n)
+		}
+	}
+	if isWebSocket(h) {
+		h.Del("Sec-WebSocket-Extensions")
 	}
 }
 
@@ -680,25 +710,6 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	if e.preview != nil {
 		// The candidate's preview, fetched in place of the origin; the record keeps the origin's URL.
 		out.URL, out.Host = e.preview.url, e.preview.url.Host
-	}
-	if !e.harness {
-		if p.credHost(host) {
-			stripRanges(out.Header) // no slices of a stored echo (partialContent)
-		}
-		// Every header is read, as contentEncoding does: an empty first one can't let a second
-		// one's br through.
-		if aes := out.Header.Values("Accept-Encoding"); len(aes) > 0 {
-			if n := acceptEncoding(strings.Join(aes, ",")); n == "" {
-				// Nothing the proxy reads is left: identity, since no header at all means any coding.
-				out.Header.Set("Accept-Encoding", "identity")
-			} else {
-				out.Header.Set("Accept-Encoding", n)
-			}
-		}
-		if isWebSocket(out.Header) {
-			// No compression extension (permessage-deflate), so the record can read the frames.
-			out.Header.Del("Sec-WebSocket-Extensions")
-		}
 	}
 	if e.missKey != "" {
 		prepareMiss(out.Header)
