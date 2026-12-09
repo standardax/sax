@@ -46,13 +46,13 @@
     },
     {
       "id": "akia-asia-key-id",
-      "pattern": "\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b",
+      "pattern": "(?:AKIA|ASIA)[A-Z0-9]{16}\\b",
       "example": [
         "AKIA",
         "EXAMPLE0EXAMPLE1"
       ],
       "counter": "AKIAEXAMPLE",
-      "note": "AKIA or ASIA, then 16 capitals or digits, on word boundaries"
+      "note": "AKIA or ASIA, then 16 capitals or digits, ending on a word boundary"
     },
     {
       "id": "aiza-key-39",
@@ -115,7 +115,7 @@
     },
     {
       "id": "uri-password",
-      "pattern": "(?i)\\b[a-z][a-z0-9+.\\-]*:(?:\\\\?/){2}[^\\s:@/\\\\\\\"'<>]*:([A-Za-z0-9_+=~.%-]+)@",
+      "pattern": "(?i)[a-z][a-z0-9+.\\-]*:(?:\\\\?/){2}[^\\s:@/\\\\\\\"'<>]*:([A-Za-z0-9_+=~.%-]+)@",
       "example": [
         "postgres://app:",
         "examplePassw0rd",

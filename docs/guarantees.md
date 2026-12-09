@@ -337,6 +337,11 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestBuiltinNearMisses`, `TestSecretsByKnownShape`). A registered format holds only letters, digits and `_-+=~`
   behind a fixed prefix of 3 or more characters, so a match never takes whitespace, a quote, a shell metacharacter,
   a host or a later path segment (`TestValidateRefuses`, `TestBadKeyPatternRefused`, `TestVendorSecretFormats`). A
+  prefixed format (all but the PEM and URI-password rules) matches where no letter, digit, `_` or `-` comes just
+  before it, or where an escape of another byte does: a key
+  at the start of a line inside a JSON string (after `\n`, `\u000a`) or a URL-encoded value (after `%0A`) is
+  redacted (`TestFormatsAfterAnEscape`). A secret slot's value spelled with JSON escapes is judged on its decoded
+  value (`TestEscapedSlotValueJudgedDecoded`). A
   body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
   (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
   path segments readable to checks (`TestRecordedURLWithMarkers`).
@@ -444,7 +449,7 @@ stays (a tool call's is redacted as a string); a remote server's tool call in `r
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
 variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a PEM key re-wrapped to other line lengths, base64-encoded or
-double-escaped; a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
+double-escaped; a prefixed format's match after a double-escaped newline (`\\n`, JSON held in a JSON string); a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
 formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
 known shape, so a check reading one sees a marker unless the suite lists it in `NotSecrets`; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
 base64, `\x` escapes), from a server's echo or from a value the agent holds (a `Signing` credential's); a run killed with
