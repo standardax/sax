@@ -1,0 +1,230 @@
+package detect
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// Format is a secret format a suite registers (vendor.json's secret_formats, Product.SecretFormats).
+type Format struct {
+	// Name is the marker's name: "[redacted format/<name>]"; lower case letters, digits, "_" and "-".
+	Name    string
+	Pattern string
+	// Example, when given, is a made-up value Pattern matches whole.
+	Example string
+	// In scopes the format to slots ("header:X-Session", "field:session", "query:key", "env:APP_TOKEN"), matched
+	// against the slot's whole value, or, with Host, to that host's URL path segments ("path"). Empty: everywhere.
+	In []string
+	// Host scopes the format to one host's exchanges: its headers', fields' and query parameters' values.
+	Host string
+}
+
+// NotSecret spares values from the built-in formats and the slots: by slot (In, with an optional Host), or by
+// Pattern, never both. It never spares a configured value, a substituted token or a registered format.
+type NotSecret struct {
+	In      []string
+	Host    string
+	Pattern string
+}
+
+var formatNameRE = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+
+// scopeOf is the validator's scope for a format.
+func (f Format) scopeOf() scope {
+	switch {
+	case len(f.In) == 1 && f.In[0] == "path":
+		return scopePath
+	case len(f.In) > 0:
+		return scopeSlot
+	case f.Host != "":
+		return scopeHost
+	}
+	return scopeUnscoped
+}
+
+// Validate checks a format: its name, its scope, its pattern (validatePattern) and its example, which must match
+// it whole and match none of notSecrets' patterns.
+func (f Format) Validate(notSecrets []NotSecret) error {
+	if !formatNameRE.MatchString(f.Name) {
+		return fmt.Errorf("secret format name %q: lower-case letters, digits, _ and - only, 1 to 64 characters", f.Name)
+	}
+	if err := validHost(f.Host); err != nil {
+		return fmt.Errorf("secret format %q: %w", f.Name, err)
+	}
+	path := false
+	for _, in := range f.In {
+		if in == "path" {
+			path = true
+			continue
+		}
+		w, _, err := parseIn(in)
+		if err != nil {
+			return fmt.Errorf("secret format %q: %w", f.Name, err)
+		}
+		if w == Env && f.Host != "" {
+			return fmt.Errorf("secret format %q: in %q never meets host %q: a variable has no host", f.Name, in, f.Host)
+		}
+	}
+	if path && (len(f.In) > 1 || f.Host == "") {
+		return fmt.Errorf("secret format %q: in [\"path\"] stands alone and needs a host", f.Name)
+	}
+	if err := validatePattern(f.Pattern, f.scopeOf()); err != nil {
+		return fmt.Errorf("secret format %q: %w", f.Name, err)
+	}
+	if f.Example != "" {
+		if !regexp.MustCompile(`^(?:` + f.Pattern + `)$`).MatchString(f.Example) {
+			return fmt.Errorf("secret format %q: its example doesn't match its pattern whole", f.Name)
+		}
+		for _, re := range CompileNotSecrets(notSecrets) {
+			if re.MatchString(f.Example) {
+				return fmt.Errorf("secret format %q: its example matches a not_secrets pattern", f.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// Validate checks a not_secrets entry: a slot list (with an optional host) or a pattern, never both; never
+// Authorization or Proxy-Authorization.
+func (n NotSecret) Validate() error {
+	switch {
+	case n.Pattern != "" && (len(n.In) > 0 || n.Host != ""):
+		return errors.New("not_secrets: an entry has a pattern or a slot list (in, with an optional host), not both")
+	case n.Pattern == "" && len(n.In) == 0:
+		return errors.New("not_secrets: an entry needs a pattern or a slot list (in)")
+	}
+	if n.Pattern != "" {
+		if _, err := regexp.Compile(n.Pattern); err != nil {
+			return fmt.Errorf("not_secrets: pattern %q doesn't compile: %v", n.Pattern, err)
+		}
+		return nil
+	}
+	if err := validHost(n.Host); err != nil {
+		return fmt.Errorf("not_secrets: %w", err)
+	}
+	for _, in := range n.In {
+		w, name, err := parseIn(in)
+		if err != nil {
+			return fmt.Errorf("not_secrets: %w", err)
+		}
+		if w == Header && (name == "authorization" || name == "proxy_authorization") {
+			return fmt.Errorf("not_secrets: %q always holds a credential and can't be spared", in)
+		}
+	}
+	return nil
+}
+
+// CompileNotSecrets compiles the pattern entries of notSecrets, anchored to match a value whole, for Set.NotSecrets.
+// Entries that aren't valid patterns, and slot entries, are left out.
+func CompileNotSecrets(notSecrets []NotSecret) []*regexp.Regexp {
+	var out []*regexp.Regexp
+	for _, n := range notSecrets {
+		if n.Pattern == "" {
+			continue
+		}
+		if re, err := regexp.Compile(`^(?:` + n.Pattern + `)$`); err == nil {
+			out = append(out, re)
+		}
+	}
+	return out
+}
+
+// parseIn reads a slot entry of In: "header:", "field:", "query:" or "env:" and a name, normalized.
+func parseIn(in string) (Where, string, error) {
+	kind, name, ok := strings.Cut(in, ":")
+	if !ok || strings.TrimSpace(name) == "" {
+		return 0, "", fmt.Errorf("in %q: header:, field:, query: or env: and a name", in)
+	}
+	var w Where
+	switch kind {
+	case "header":
+		w = Header
+	case "field":
+		w = Field
+	case "query":
+		w = Query
+	case "env":
+		w = Env
+	default:
+		return 0, "", fmt.Errorf("in %q: header:, field:, query: or env: and a name", in)
+	}
+	return w, Normalize(name), nil
+}
+
+func validHost(h string) error {
+	if h == "" {
+		return nil
+	}
+	if strings.ContainsAny(h, "/: \t\r\n@") {
+		return fmt.Errorf("host %q: a host name alone (api.example.test), no scheme, port or path", h)
+	}
+	return nil
+}
+
+// Compile validates formats and returns their detector: each match is a Known span of kind "format/<name>". An
+// unscoped format applies everywhere, where no letter, digit, "_" or "-" comes just before it; a host-scoped one
+// only to that host's headers, fields and query values (or path segments, with In ["path"]); a slot-scoped one only
+// to the value of a slot it names, matched whole.
+func Compile(formats []Format) (Detector, error) {
+	var d registered
+	for _, f := range formats {
+		if err := f.Validate(nil); err != nil {
+			return nil, err
+		}
+		c := compiledFormat{Format: f, host: strings.ToLower(f.Host)}
+		if f.scopeOf() == scopeSlot {
+			c.re = regexp.MustCompile(`^(?:` + f.Pattern + `)$`)
+			c.slots = map[string]bool{}
+			for _, in := range f.In {
+				w, name, _ := parseIn(in)
+				c.slots[w.String()+":"+name] = true
+			}
+		} else {
+			c.re = regexp.MustCompile(f.Pattern)
+			c.path = len(f.In) == 1 && f.In[0] == "path"
+		}
+		d = append(d, c)
+	}
+	return d, nil
+}
+
+type compiledFormat struct {
+	Format
+	re    *regexp.Regexp
+	host  string
+	path  bool
+	slots map[string]bool
+}
+
+type registered []compiledFormat
+
+func (d registered) Detect(text string, at Position) []Span {
+	var out []Span
+	for _, f := range d {
+		kind := "format/" + f.Name
+		if f.host != "" && !strings.EqualFold(at.Host, f.host) {
+			continue
+		}
+		switch {
+		case f.slots != nil:
+			if f.slots[at.Where.String()+":"+Normalize(at.Name)] && f.re.MatchString(text) {
+				out = append(out, Span{Start: 0, End: len(text), Kind: kind, Known: true})
+			}
+			continue
+		case f.path:
+			if at.Where != Path {
+				continue
+			}
+		case f.host != "":
+			if at.Where != Header && at.Where != Field && at.Where != Query {
+				continue
+			}
+		}
+		for _, m := range bounded(f.re, text) {
+			out = append(out, Span{Start: m[0], End: m[1], Kind: kind, Known: true})
+		}
+	}
+	return out
+}
