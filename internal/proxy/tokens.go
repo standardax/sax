@@ -57,6 +57,9 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	if tb.nonString() {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
 	}
+	if tb.leftoverNamesToken(tokens, form) {
+		return fmt.Errorf("%w: %s", errTokenSub, leftoverWhy)
+	}
 	return p.substituteBody(resp, c, raw, tb, tokens, form)
 }
 
@@ -75,12 +78,12 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
 	ct := resp.Header.Get("Content-Type")
-	tokens, _, conflict := tb.tokens(ct)
+	tokens, form, conflict := tb.tokens(ct)
 	delete(tokens, "token_type")
 	// Before deciding it names no token, as substituteTokens does: a body a client could read two
 	// ways (a repeated key keeping the real token from the decoded map, text after the document) or
 	// typed twice is substituted, which fails closed on it.
-	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) {
+	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) && !tb.leftoverNamesToken(tokens, form) {
 		return nil
 	}
 	return p.substituteRead(resp, c, raw, tb)
@@ -94,6 +97,10 @@ const unreadableWhy = "a response the gateway can't read whole that names a toke
 // nonStringWhy is why a token response with a token field holding an array, an object, a number
 // or a bool fails closed.
 const nonStringWhy = "a token field whose value isn't a string: a client may read a token inside it"
+
+// leftoverWhy is why a careful path refuses a response tokenBody.leftoverNamesToken finds: text
+// outside the fields the gateway substitutes still names a token, which would reach the agent raw.
+const leftoverWhy = "a response naming a token outside the fields the gateway substitutes"
 
 // anyTokenName is tokenField's reading of a token field's name, token_type aside.
 func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "token_type" }
@@ -137,7 +144,7 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return p.severalTypes(resp, careful)
 	}
-	if !jsonType(ct) && !formType(ct) && !textType(ct) && !unparsableType(ct) && !m.secret {
+	if !jsonType(ct) && !formType(ct) && !textType(ct) && !unparsableType(ct) && !m.secret && !(m.unread && !m.grant && linesType(ct)) {
 		if m.grant {
 			// A likely grant's success in a type the proxy doesn't read tokens from could still
 			// carry one: fail closed.
@@ -172,6 +179,9 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		(m.secret || tb.givesTokenType()) && tb.held(anyTokenName) ||
 		m.unread && tb.held(oauthTokenName) {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
+	}
+	if careful && tb.leftoverNamesToken(tokens, form) {
+		return fmt.Errorf("%w: %s", errTokenSub, leftoverWhy)
 	}
 	if !m.grant {
 		// Shaped as a token response: token_type beside access_token in some object, at any depth
@@ -263,6 +273,14 @@ func tokenText(b []byte) []byte {
 
 // utf8BOM is UTF-8's byte order mark.
 var utf8BOM = []byte("\xEF\xBB\xBF")
+
+// linesType reports whether a Content-Type is one of JSON lines' (application/x-ndjson,
+// application/ndjson, application/jsonl, application/json-seq): an unread POST's reply in one is
+// read as text.
+func linesType(ct string) bool {
+	mt, _, err := mime.ParseMediaType(ct)
+	return err == nil && slices.Contains([]string{"application/x-ndjson", "application/ndjson", "application/jsonl", "application/json-seq"}, mt)
+}
 
 // unparsableType reports whether a Content-Type is given but doesn't parse.
 func unparsableType(ct string) bool {

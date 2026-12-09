@@ -138,7 +138,8 @@ index, a line a section.
   forwards from the agent gets no wider swap (`TestPlacementSwapTransport`).
 - A real OAuth token: token responses are substituted, however the server escaped the token (`\/`, `\u` escapes,
   lowercase or needless percent-escapes, in a form beside a `;` or a bad escape), or refused with a 502 when the proxy
-  can't read them or a real token could still be read from the result (`TestClientCredentials`,
+  can't read them or a real token it substitutes could still be read from the result (a token it doesn't read is
+  refused only as below; see "Not covered") (`TestClientCredentials`,
   `TestAuthCodeTokensSubstituted`, `TestTokenSubstitutionFailsClosed`, `TestShortTokenFailsClosed`,
   `TestTokenEscapingsSubstituted`, `TestTokenStillReadableFailsClosed`, `TestLenientTokenResponseNeverLeaks`; a JSON
   one is decoded, substituted in every string and encoded again, its numbers as written: `TestCanonicalJSONTokenResponses`,
@@ -154,7 +155,11 @@ index, a line a section.
   encoding it can't decode or that decodes cut short (`br`, a gzip body cut short), or text that starts as JSON but
   isn't exactly one document after one byte order mark (cut short, a second byte order mark, JSON lines whatever their
   first document) and names a token anywhere in its text or holds a `\u` escape, a cut-short OAuth error mentioning a
-  token included, and so does such text with several `Content-Type`s:
+  token included, and so does such text with several `Content-Type`s; each of those also fails closed when text
+  outside the fields it substitutes, in a body that isn't one JSON document read as JSON, still names a token before
+  `=` or a quoted `:` or on a line starting with `{` or `[` (a second token on another line or inside a form value,
+  JSON lines whose first line isn't JSON, a prefix such as `)]}'`), and an unread POST's reply typed as JSON lines
+  (`application/x-ndjson`, `application/jsonl`) is read as text (`TestLeftoverTokenTextFailsClosed`):
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
   `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
@@ -291,10 +296,9 @@ in a token response in UTF-16 or UTF-32. An ordinary success in an `auth_code` o
 (not a likely grant, a secret-bearing request's or an unread POST's) that the proxy can't read whole passes as it
 came, even shaped as a token response (`token_type` beside `access_token`, cut short), since refusing every such
 response that mentions a token-like name (a `next_page_token` cursor in JSON lines) would refuse ordinary API
-traffic. A token response behind a prefix that isn't JSON (an anti-hijacking prefix such as `)]}'`, a record
-separator, a comment) on a token URL's error or the other careful paths, and a JSON lines response typed
-`application/x-ndjson` or `application/jsonl` to a POST the proxy couldn't read (it reads JSON, forms and text there;
-each pinned in `internal/proxy/testdata/token-matrix.txt`). Tokens a vendor
+traffic. On the careful paths, a second token inside a string of a JSON document read whole (`{"x":"{\"refresh_token\":…}"}`),
+or in text that names it neither before `=` nor before a quoted `:` nor on a line starting with `{` or `[`
+(`refresh_token: …`, `cb({refresh_token: …})`); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
 credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a

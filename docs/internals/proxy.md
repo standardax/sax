@@ -547,8 +547,18 @@ find no token in such a body, or only one a form reader sees inside a string (`�
 as it came (`TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`). An ordinary
 response in a grant scope (plain sniffing) that can't be read still passes as it came: it's any API's response, and
 refusing every one that is cut short or JSON lines and mentions a token-like name (a `next_page_token` cursor) would
-refuse ordinary traffic. An OAuth error (`error`, `error_description`) passes byte for byte
-(`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
+refuse ordinary traffic. The same careful readers refuse a body whose text outside the fields they substitute still
+names a token (`tokenBody.leftoverNamesToken`, `TestLeftoverTokenTextFailsClosed`): one that isn't a single JSON
+document read as JSON is read in the form reader's pieces (split at `&` and `;`), and a piece whose key isn't a token
+field, or a token field's value other than a clean one about to be substituted (no line break, space, quote, brace or
+comma), raw and with its escapes decoded, fails closed when a name `tokenField` reads (`token_type` aside, or holding
+a `\u` escape) comes before `=` or a quoted `:` (`token_type=bearer\nrefresh_token=…`, `x={"refresh_token":…}`,
+`401 Unauthorized` then a document, an anti-hijacking prefix), or when a line of it starts with `{` or `[` and the text
+from there names a token as `unreadableNamingToken` tests it. A JSON document read whole is left to the readers
+above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). An unread POST's reply
+typed as JSON lines (`application/x-ndjson`, `application/ndjson`, `application/jsonl`, `application/json-seq`;
+`linesType`) is read as text. Plain sniffing applies none of this. A readable OAuth error (`error`,
+`error_description`) passes byte for byte (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is
 decoded again (every JSON string at any depth, every form key and value, the form read as `query.LenientForm` reads it: pairs at `&` and `;`, each valid escape decoded beside a bad one): a real token still readable there fails

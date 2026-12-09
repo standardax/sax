@@ -255,12 +255,98 @@ func (tb *tokenBody) unreadableNamingToken() bool {
 	if tb.valid || !tb.container && !startsJSON {
 		return false
 	}
-	if bytes.Contains(tb.text, []byte(`\u`)) {
+	return namesToken(string(tb.text))
+}
+
+// namesToken reports whether s names a token anywhere, values included: one of the names tokenField
+// reads (a token field or token_type), once case is folded and "_" and "-" are dropped, or a "\u"
+// escape, which could spell one.
+func namesToken(s string) bool {
+	if strings.Contains(s, `\u`) {
 		return true
 	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(string(tb.text)))
-	return slices.ContainsFunc(foldedTokenSuffixes, func(s string) bool { return strings.Contains(n, s) })
+	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(s))
+	return slices.ContainsFunc(foldedTokenSuffixes, func(f string) bool { return strings.Contains(n, f) })
 }
+
+// leftoverNamesToken reports whether text the careful paths would hand the agent, outside the token
+// fields they substitute (tokens, as tb.tokens read them; form, which reading), still names a token
+// (leftoverToken): a second token there would reach the agent raw. A JSON document read as JSON
+// has none: every key in it is read. Any other text is read as query.LenientPieces reads a form: a
+// piece whose key is a token field (or token_type) leaves its value, unless it's a value about to be
+// substituted that holds nothing a single token doesn't (no line break, space, quote, brace or
+// comma); any other piece is left whole. Each is read raw and with its escapes decoded.
+func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) bool {
+	paths := tokenPaths(tokens)
+	if tb.doc != nil && !(form && len(paths) > 0) {
+		return false
+	}
+	substituted := map[string]bool{}
+	for _, p := range paths {
+		substituted[tokens[p]] = true
+	}
+	_, pieces := query.LenientPieces(string(tb.text))
+	for _, part := range pieces {
+		left := part
+		if k, v, _ := strings.Cut(part, "="); tokenField(query.LenientUnescape(k)) != "" {
+			left = v
+			if d := query.LenientUnescape(v); substituted[d] && !strings.ContainsAny(d, "\r\n\"'{[ \t,") {
+				continue
+			}
+		}
+		if leftoverToken(left) || leftoverToken(query.LenientUnescape(left)) {
+			return true
+		}
+	}
+	return false
+}
+
+// leftoverToken reports whether s names a token before "=" or a quoted ":" (the name read back to a
+// separator, whitespace and a closing quote, and any "\" before it, skipped: `refresh_token = `,
+// `"refresh_token":`, `\"refresh_token\":`), as anyTokenName reads it, its escapes decoded or not,
+// or holding a "\u" escape; or whether a line of it, after whitespace and byte order marks, starts
+// with "{" or "[" and the text from there names a token (namesToken).
+func leftoverToken(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '=' && s[i] != ':' {
+			continue
+		}
+		j := i
+		for j > 0 && strings.IndexByte(" \t\r\n", s[j-1]) >= 0 {
+			j--
+		}
+		quoted := j > 0 && (s[j-1] == '"' || s[j-1] == '\'')
+		if quoted {
+			for j--; j > 0 && s[j-1] == '\\'; j-- {
+			}
+		} else if s[i] == ':' {
+			continue
+		}
+		end := j
+		for j > 0 && strings.IndexByte(leftoverSeparators, s[j-1]) < 0 {
+			j--
+		}
+		if name := s[j:end]; anyTokenName(name) || anyTokenName(query.LenientUnescape(name)) || strings.Contains(name, `\u`) {
+			return true
+		}
+	}
+	for at := 0; at < len(s); {
+		line := strings.TrimLeft(s[at:], " \t\r\uFEFF") // within the line: each is read once
+		if strings.HasPrefix(line, "{") || strings.HasPrefix(line, "[") {
+			return namesToken(line)
+		}
+		n := strings.IndexByte(s[at:], '\n')
+		if n < 0 {
+			break
+		}
+		at += n + 1
+	}
+	return false
+}
+
+// leftoverSeparators end the name leftoverToken reads back from "=" or ":" ("\" isn't one, so a
+// "\u" escape stays in the name).
+const leftoverSeparators = " \t\r\n\"'{}[](),&;=:<>?/"
 
 // ambiguous reports whether a token response could be read two ways by a client, which the decoded
 // readings (tokens) can't see: a JSON document (one that starts as an object or an array, or is

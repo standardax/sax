@@ -278,6 +278,26 @@ func mxFixtures() []mxFixture {
 
 		// Over what the proxy reads.
 		{"over the limit", js, "", `{"access_token":"` + mxAT + `","pad":"` + strings.Repeat("x", tokenLimit) + `"}`},
+
+		// Text outside the fields sax substitutes that still names a token.
+		{"form: a token on the next line", text, "", "access_token=" + mxAT + "&token_type=bearer\nrefresh_token=" + mxRT},
+		{"form: a token on the next line, no token_type", text, "", "access_token=" + mxAT + "\nrefresh_token=" + mxRT},
+		{"form: JSON in a value", text, "", "access_token=" + mxAT + `&token_type=bearer&x={"refresh_token":"` + mxRT + `"}`},
+		{"form: JSON in an escaped value", form, "", "access_token=" + mxAT + "&x=%7B%22refresh_token%22%3A%22" + mxRT + "%22%7D"},
+		{"form: a space before the =", text, "", "access_token = " + mxAT},
+		{"form: an escape in a name", text, "", `refresh_t\u006fken=` + mxRT},
+		{"form: a scope with a space on the next line", text, "", "access_token=" + mxAT + "&token_type=bearer\nscope=a b"},
+		{"form: a token ending in JWT=", form, "", "access_token=abcdefghijklmnopJWT=&token_type=bearer"},
+		{"lines: words, then a document", text, "", "401 Unauthorized\n" + tok},
+		{"lines: a number and a word, then a document", text, "", "123\nfoo\n" + tok},
+		{"lines: a string and a comma, then a document", js, "", `"ok",` + tok},
+		{"lines: a record separator", text, "", "\x1e" + tok},
+		{"lines: an array on a later line", text, "", "401 Unauthorized\n" + `["refresh_token","` + mxRT + `"]`},
+		{"lines: words, then an oauth error naming a token", text, "", "401 Unauthorized\n" + `{"error":"invalid_grant","error_description":"invalid token"}`},
+		{"lines typed as jsonl", "application/jsonl", "", `{"a":1}` + "\n" + tok},
+		{"a JSON string holding a document", js, "", `"{\"access_token\":\"` + mxAT + `\"}"`},
+		{"gap: a token in a document's string", js, "", `{"access_token":"` + mxAT + `","x":"{\"refresh_token\":\"` + mxRT + `\"}"}`},
+		{"gap: a token after an unquoted colon", text, "", "access_token=" + mxAT + "&token_type=bearer\nrefresh_token: " + mxRT},
 	}
 	return f
 }
