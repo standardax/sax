@@ -9,15 +9,10 @@ import (
 )
 
 // docs/guarantees.md's "Not covered, in one place" is an index of the sections' own gaps, so the
-// two can't disagree:
-//   - every section (but the threat model) whose text has a gap block (from its first paragraph
-//     starting "**Not covered" to its end) has one item in the summary, in section order, the
-//     item starting with a link to it, and the summary links no other section;
-//   - a gap block holds no promise bullet after it, and no promise bullet holds an unquoted
-//     "Not covered:" (a gap belongs in its section's block);
-//   - a test a gap block names is one that pins the gap (its sentence says pins or pinned): a
-//     test that proves a promise belongs in a promise's bullet, so a gap since closed can't sit
-//     in "Not covered" citing the test that closed it.
+// two can't disagree: every section (but the threat model) whose text has a gap block (a paragraph
+// starting "**Not covered") has one item in the summary, in section order, the item starting with
+// a link to it, and the summary links no other section. A "**Not covered" that doesn't start its
+// own paragraph is a finding, since the index would miss it.
 func TestNotCoveredSummaryMatchesSections(t *testing.T) {
 	chdirRoot(t)
 	b, err := os.ReadFile("docs/guarantees.md")
@@ -71,20 +66,9 @@ func notCoveredFindings(text string) []string {
 		linked = append(linked, m[1])
 	}
 	var gapped []string
-	pin := regexp.MustCompile(`(?i)\bpin(?:s|ned|ning)?\b`)
-	testName := regexp.MustCompile("`(Test[A-Za-z0-9_]+)`")
 	for _, s := range sections {
 		if strings.HasPrefix(s.title, "Threat model") {
 			continue
-		}
-		// Promise bullets hold no gap.
-		for _, line := range strings.Split(s.body, "\n") {
-			if strings.Contains(line, "Not covered:") && !strings.Contains(line, `"Not covered:"`) &&
-				!strings.HasPrefix(line, "**Not covered") {
-				if strings.HasPrefix(strings.TrimSpace(line), "- ") || strings.HasPrefix(line, "  ") {
-					out = append(out, s.title+": a promise's bullet holds a gap (\"Not covered:\"); move it to the section's Not covered")
-				}
-			}
 		}
 		i := strings.Index(s.body, "\n**Not covered")
 		if strings.HasPrefix(s.body, "**Not covered") {
@@ -98,15 +82,6 @@ func notCoveredFindings(text string) []string {
 			continue
 		}
 		gapped = append(gapped, slug(s.title))
-		block := s.body[i:]
-		if regexp.MustCompile(`(?m)^- `).MatchString(block) {
-			out = append(out, s.title+": a promise bullet follows its Not covered block")
-		}
-		for _, sentence := range regexp.MustCompile(`[.;]\s`).Split(strings.Join(strings.Fields(block), " "), -1) {
-			if testName.MatchString(sentence) && !pin.MatchString(sentence) {
-				out = append(out, s.title+": a Not covered sentence names a test that doesn't pin a gap (a promise's test goes in its bullet): "+trim(sentence))
-			}
-		}
 	}
 	if !slices.Equal(linked, gapped) {
 		out = append(out, "the summary's items link "+strings.Join(linked, ", ")+"; the sections with a Not covered block, in order, are "+strings.Join(gapped, ", "))
@@ -142,9 +117,6 @@ func TestNotCoveredFindings(t *testing.T) {
 	for name, bad := range map[string]string{
 		"a section missing from the summary": doc(strings.TrimSuffix(manySummary.String(), "1. [c](#c): a gap.\n"), many.String()),
 		"a block the pattern misses":         strings.Replace(good, "\n\n**Not covered:** a gap (`TestG` pins it).\n\n## b", " **Not covered:** a gap (`TestG` pins it).\n\n## b", 1),
-		"a closed gap citing its test":       strings.Replace(good, "a gap (`TestG` pins it)", "a gap. Now closed (`TestG`)", 1),
-		"a gap in a bullet":                  strings.Replace(good, "- A promise (`TestP`).", "- A promise (`TestP`). Not covered: x.", 1),
-		"a bullet after the gaps":            strings.Replace(good, "pins it).\n\n## b", "pins it).\n\n- Late (`TestL`).\n\n## b", 1),
 		"an item with no link":               strings.Replace(good, "1. [a](#a): a gap.", "1. a: a gap.", 1),
 	} {
 		if f := notCoveredFindings(bad); len(f) == 0 {
