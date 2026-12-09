@@ -77,8 +77,8 @@ the proxy never swaps but redacts, in every form, from everything it records and
 vendor answers unauthenticated; a request carrying one lists the credential in `using`. Each one's scope and token URL
 get `cap` requests (default 5) from anything but the harness, counted after the guards; later ones get the one
 generic 403 (below) and are recorded with `refused` `keyless request cap`. A
-name may not also be a credential's. Their placeholders are kept in the record like the others', never redacted as
-a secret the agent obtained when the suite's key patterns match them (`TestKeylessNeverSwappedAndCapped`,
+name may not also be a credential's. Their placeholders are kept in the record like the others', never redacted when a
+format matches them (`TestKeylessNeverSwappedAndCapped`,
 `TestKeylessDefaultCapAndTokenURL`, `TestKeylessConfigValidate`, `TestKeylessPlaceholderKeptFromKeyPatterns`).
 
 Flows: `static`, `client_credentials`, `signing` (no swap; the real value is only redacted), the person's
@@ -244,8 +244,7 @@ The proxy writes, in `out_dir`:
   `DefaultRegistries` host or one of `replay.registries`, not HTML or Markdown, and not the harness's, a remote MCP
   server's or on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a charge's),
   is recorded as the note `[sax: a package registry's
-  response body, <n> bytes as sent, not recorded]` with its size in `truncated`; the agent gets it whole, and
-  `learnObtained` still reads it. `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
+  response body, <n> bytes as sent, not recorded]` with its size in `truncated`; the agent gets it whole. `body` and `resp_body` are decoded (gzip, deflate); `header` keeps the
   `Content-Encoding` the agent sent, and `resp_header` is the response's header as the agent got it: with its
   `Content-Encoding` when the body went back as it came, without it when the proxy decoded the body for the agent (one
   it redacted, streamed decoded, or a shim replaced). A body the proxy can't decode (an unknown encoding, or several) isn't recorded (its size is
@@ -647,24 +646,11 @@ of 4 bytes or more that is the start of a real value's form (fewer may remain). 
 (`redact.MinLen`) can't be redacted reliably: the config refuses such a real value, and a token response with such a
 token gets the one generic 502.
 
-Secrets the agent obtained itself (`obtained.go`, `learnObtained`) are kept out of the record and logs, never out of
-what the agent gets (it needs a connection string it created). The proxy reads the URL as the agent sent it (not the
-record's redacted copy), request and response headers, bodies, a WebSocket's messages both ways (when it closes,
-before its line is written), and a live body a shim replaced: in a request or
-response in a credential's scope or token URL, the string values of JSON fields named `password`, `secret`, `client_secret`, `api_key`, `apiKey`,
-`access_token`, `refresh_token`, `id_token`, `private_key` or `smtp_password` (any case; read as text, so a body cut at
-`max_body` counts); anywhere, a bearer token in a request's `Authorization` that isn't a placeholder or substitute, the
-password of a URI's userinfo (`scheme://user:password@host`, slashes JSON-escaped or not), and every match of
-the suite's registered secret formats (`formats`: `Product.SecretFormats`; the built-in formats' matches aren't
-learned). Each value of at least 8 characters that isn't already known, holds
-no whitespace and isn't a stand-in (`YOUR_API_KEY`, `<token>`, `${…}`, `****`) is learned (one that only lies within a
-known value isn't; one that holds a known value and more besides is): redacted, in every form, from
-that exchange's line and every later one as `[redacted obtained/<field>]` (`password`, `bearer`, `uri`, `key`, the
-field's name), and listed in `passed-tokens.json` under the credential `obtained` before the line is written, so the
-runner redacts it from everything the run keeps; a listing that fails to write is tried again each time the value is
-seen (`TestObtainedPassRetried`). The record is also redacted by shape (`internal/detect`): the built-in formats
+Nothing the agent sends or gets is learned (`TestNothingLearnedFromABearer`): a secret the agent obtained itself
+(a connection string it created) reaches it unchanged and is kept out of the record where a format or a slot covers
+it. The record is redacted by shape (`internal/detect`): the built-in formats
 (prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords, scheme, user and host kept) and the
-registered ones, each as `[redacted format/<name>]`, learned or not; placeholders, substitutes and `redactedLabel`
+registered ones, each as `[redacted format/<name>]`; placeholders, substitutes and `redactedLabel`
 values stay. Formats never touch what the agent gets, nor a `fix` cassette, which is redacted of real values only
 (`TestFormatsRedactTheRecordOnly`, `TestCassetteKeepsFormats`). The record's redactor also runs the slot
 detector (`detect.Slots`, quiet: nothing is reported): each header's value is read at its name and the exchange's
@@ -673,15 +659,11 @@ SSE `data:` lines' JSON and a form's pairs give whole values; text the six free-
 host, and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
 credentials' placements are slots whatever their names (`placementsLocked`); placeholders, substitutes and
 `redactedLabel` values stay, a Basic credential of them too (`TestSlotsRedactTheRecordOnly`,
-`TestSlotScopesInTheRecord`). Learning still reads the raw exchange before any of this. A body cut at `max_body` first loses what the cut
+`TestSlotScopesInTheRecord`). A body cut at `max_body` first loses what the cut
 left of a known shape (`detect.TrimCut`: the trailing run of token characters, 256 bytes at most, and an unterminated
-PEM key), so a broken-off start isn't left because it no longer matches (`TestCutInsideAFormatKeepsNothing`). Outside every scope a field named like a secret isn't learned (a docs page's example): it's redacted only where it
-stands, as a slot's value; an SMTP
-`username` isn't a secret. The harness's own traffic (its bodies unrecorded) learns from its request's headers
-only: a bearer token it sends that isn't a placeholder (the session token Cursor's CLI exchanges its key for), URI
-passwords and registered formats' matches, its header recorded when it came redacted again (`TestHarnessBearerTokensLearned`).
-(`TestObtainedSecretsRedactedFromTheRecord`, `TestOutOfScopeFieldsNotLearned`,
-`TestWebSocketObtainedSecretsLearned`.)
+PEM key), so a broken-off start isn't left because it no longer matches (`TestCutInsideAFormatKeepsNothing`). The harness's own traffic (its bodies unrecorded) has its
+headers redacted the same way: a bearer token it sends that isn't a placeholder (the session token Cursor's CLI
+exchanges its key for) is a slot's value (`TestHarnessBearerRedactedInItsHeader`).
 
 `using` lists the credentials whose placeholders, substitutes or real values the request carried (anywhere: URL,
 headers, decoded Basic, body), in or out of scope. A signing credential shows only if its value or placeholder appears.

@@ -45,6 +45,11 @@ type Issued struct {
 // what it keeps. The runner removes it with proxy.json.
 const PassedFile = "passed-tokens.json"
 
+// ObtainedCredential is the credential name an older proxy listed the secrets it learned under (a secret the agent
+// obtained itself). Nothing is learned now: the runner reads such entries in an older run's PassedFile and ignores
+// them, and Workspace.Secrets still counts their "[redacted obtained/<field>]" markers.
+const ObtainedCredential = "obtained"
+
 // Passed is one entry of PassedFile: a real token the agent was given.
 type Passed struct {
 	Credential string `json:"credential"`
@@ -306,8 +311,7 @@ const RegistryBodyMax = 16 << 10
 // credential's scope or token URL, keyed or keyless, a guard or a charge: a registry that is the
 // product under test, whose answers a case may judge). The registries' large
 // answers are package documents and archives a package manager fetches on a cold start, which
-// would otherwise fill the record (megabytes each, up to max_body); nothing judges on them. The
-// body is still read for the secrets it holds (learnObtained).
+// would otherwise fill the record (megabytes each, up to max_body); nothing judges on them.
 func (p *Proxy) registryBody(e *entry, sent int64, decoded int) bool {
 	if e.harness || e.mc != nil || e.inScope || (sent <= RegistryBodyMax && decoded <= RegistryBodyMax) {
 		return false

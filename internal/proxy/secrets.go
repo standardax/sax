@@ -27,22 +27,14 @@ type secrets struct {
 	agent *redact.Redactor // what the agent must never get: real → placeholder or substitute (agentRedactor)
 	extra []Redaction      // further values to redact (Config.Redact)
 	// formats are Config.Formats (the registered secret formats, whose matches the record redacts
-	// with the built-in formats', and which learning learns), and obtained the secrets the agent
-	// obtained itself that the proxy learned (obtained.go): both kept out of the record and logs,
-	// never out of what the agent gets.
-	formats  detect.Config
-	reg      detect.Detector
-	obtained []redact.Secret
+	// with the built-in formats'), kept out of the record and logs, never out of what the agent gets.
+	formats detect.Config
+	reg     detect.Detector
 	// placeholders are keyless credentials' (Config.Keyless): the record keeps them, as it keeps
-	// the others', and they're never taken for a secret the agent obtained.
+	// the others'.
 	placeholders []string
 	// fallbacks counts the opaque markers issue minted, so each is unique across credentials.
 	fallbacks int
-	// stale is set when learn added obtained secrets the redactors don't have yet: they're
-	// rebuilt once, when next asked for, not once for every value a body yields. rebuilds counts
-	// the rebuilds (tests).
-	stale    bool
-	rebuilds int
 	// recSub is each substitute's record spelling (rebuild).
 	recSub map[string]string
 }
@@ -83,8 +75,6 @@ func redactedLabel(c, part string) string { return "sax-redacted." + c + "." + p
 // credential's parts are one set (base64 of "a:b" for two of them is redacted too); each token is
 // its own.
 func (s *secrets) rebuild() {
-	s.stale = false
-	s.rebuilds++
 	var sets, agent []redact.Set
 	for _, c := range s.creds {
 		if c.Flow != FlowSigning {
@@ -131,9 +121,6 @@ func (s *secrets) rebuild() {
 			s.recSub[sub] = values.String(sub)
 			sets = append(sets, redact.Set{{Value: real, To: s.recSub[sub]}})
 		}
-	}
-	for _, o := range s.obtained {
-		sets = append(sets, redact.Set{o})
 	}
 	s.red = redact.New(sets, redact.Options{Encoded: true, Formats: true, Registered: s.reg,
 		NotSecrets: s.formats.NotSecretPatterns(), Slots: s.formats.Slots(s.placementsLocked()), Keep: s.fakesLocked()})
@@ -184,68 +171,6 @@ func (s *secrets) recordSpelling(sub string) string {
 	return sub
 }
 
-// knownLocked reports whether v is, or lies within, a value the proxy already knows: a real
-// value, a placeholder, a substitute or one learned. A value that holds one and more besides (a
-// password with a placeholder inside it) isn't known, so it's learned. Callers hold mu.
-func (s *secrets) knownLocked(v string) bool {
-	in := func(k string) bool {
-		return len(k) >= redact.MinLen && strings.Contains(k, v)
-	}
-	for _, c := range s.creds {
-		for _, p := range c.Parts {
-			if in(p.Real) || in(p.Placeholder) {
-				return true
-			}
-		}
-		for sub, real := range c.sub2real {
-			if in(sub) || in(real) {
-				return true
-			}
-		}
-		for _, ov := range oauthValues(c) {
-			if in(ov) {
-				return true
-			}
-		}
-	}
-	for _, r := range s.extra {
-		if in(r.Value) {
-			return true
-		}
-	}
-	for _, ph := range s.placeholders {
-		if in(ph) {
-			return true
-		}
-	}
-	for _, o := range s.obtained {
-		if o.Value == v {
-			return true
-		}
-	}
-	return false
-}
-
-// learn adds a secret the agent obtained itself to what the record redacts, as the marker
-// "[redacted obtained/<field>]". obtained is whether v is one (learned now or before): false for a
-// value a credential, placeholder or substitute already covers. fresh is whether it was learned
-// now.
-func (s *secrets) learn(field, v string) (obtained, fresh bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, o := range s.obtained {
-		if o.Value == v {
-			return true, false
-		}
-	}
-	if s.knownLocked(v) {
-		return false, false
-	}
-	s.obtained = append(s.obtained, redact.Secret{Value: v, To: redact.Marker(ObtainedCredential, field), Learned: true})
-	s.stale = true // only the record's redactor holds them: rebuilt when next asked for
-	return true, true
-}
-
 // agentRedactor replaces, in what goes back to the agent, every real value it must never get with
 // what it holds instead, in every encoding: a credential's part with its placeholder, a token with
 // its substitute. A signing credential's value and a pass_tokens credential's tokens are the
@@ -278,16 +203,7 @@ func (s *secrets) withFormats(f detect.Config) *secrets {
 
 func (s *secrets) redactor() *redact.Redactor {
 	s.mu.RLock()
-	r, stale := s.red, s.stale
-	s.mu.RUnlock()
-	if !stale {
-		return r
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.stale {
-		s.rebuild()
-	}
+	defer s.mu.RUnlock()
 	return s.red
 }
 
@@ -296,9 +212,8 @@ func (s *secrets) redact(v string) string { return s.redactor().String(v) }
 
 func (s *secrets) redactBytes(b []byte) []byte { return s.redactor().Bytes(b) }
 
-// redactURL is redact for a URL the record keeps (redact.Redactor.URL): a secret the agent
-// obtained never rewrites its scheme, host or path, so it can't hide a request from a check.
-func (s *secrets) redactURL(v string) string { return s.redactor().URL(v) }
+// redactURL is redact for a URL the record keeps.
+func (s *secrets) redactURL(v string) string { return s.redactor().String(v) }
 
 // redactHeader returns a copy of h with real values replaced, Basic credentials decoded first, each header's value
 // read at its name and the exchange's host (a secret slot's, a scoped format's).

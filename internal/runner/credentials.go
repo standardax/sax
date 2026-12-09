@@ -104,10 +104,9 @@ type secretStore struct {
 }
 
 // redactor replaces every real value the run knows (credentials' parts, the harness's key, the
-// real tokens a PassTokens credential handed the agent, and the secrets the agent obtained itself
-// that the proxy learned, listed with them), in every form internal/redact knows, with a marker
-// naming the credential and part ("[redacted obtained/password]" for an obtained one). The agent
-// may legitimately hold a Signing credential's real value, a passed token or what it obtained, so
+// real tokens a PassTokens credential handed the agent), in every form internal/redact knows, with a marker
+// naming the credential and part. The agent
+// may legitimately hold a Signing credential's real value or a passed token, so
 // they can appear in transcripts, command output, replies and the workspace; the run folder must
 // not keep them. With builtins it also replaces a secret slot's value ("[redacted slot/<name>]": detect.Slots, with
 // the credentials' placements as slots). It also replaces matches of the built-in secret formats (with builtins) and the
@@ -139,9 +138,7 @@ func (s *secretStore) redactor() *redact.Redactor {
 	}
 	s.mu.Lock()
 	for _, p := range s.passed {
-		// A secret the agent obtained is the agent's to choose: it never rewrites a URL's scheme,
-		// host or path, nor a name (redact.Secret.Learned).
-		sets = append(sets, redact.Set{{Value: p.Real, To: redact.Marker(p.Credential, p.Field), Learned: p.Credential == proxy.ObtainedCredential}})
+		sets = append(sets, redact.Set{{Value: p.Real, To: redact.Marker(p.Credential, p.Field)}})
 	}
 	keep := append(append([]string(nil), s.issued...), s.keep...)
 	s.mu.Unlock()
@@ -178,18 +175,6 @@ func (s *secretStore) placements() []string {
 		}
 	}
 	return out
-}
-
-// obtained reports whether the proxy listed secrets the agent obtained itself.
-func (s *secretStore) obtained() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, p := range s.passed {
-		if p.Credential == proxy.ObtainedCredential {
-			return true
-		}
-	}
-	return false
 }
 
 // setIssued notes the substitutes the proxy issued so far, which redaction leaves alone.
@@ -267,6 +252,9 @@ func (s *secretStore) addPassed(b []byte, err error) {
 		return
 	}
 	for _, p := range ps {
+		if p.Credential == proxy.ObtainedCredential {
+			continue // an older proxy's learned value: never applied (nothing is learned)
+		}
 		known := false
 		for _, q := range s.passed {
 			known = known || q.Real == p.Real

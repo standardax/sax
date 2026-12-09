@@ -245,9 +245,8 @@ func (p *Proxy) tracker(server, host string) *mcp.Tracker {
 		s.trackers = map[string]*mcp.Tracker{}
 	}
 	host = bareHost(host)
-	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall,
-		RedactKey: func(b []byte) []byte { return p.sec.redactor().Structural().Bytes(b) },
-		JSON:      func(b []byte) []byte { return p.sec.redactor().JSONAt(b, host) }}
+	t := &mcp.Tracker{Server: server, Emit: p.writeToolCall,
+		JSON: func(b []byte) []byte { return p.sec.redactor().JSONAt(b, host) }}
 	if s.closing {
 		// Made after closeMCP took its trackers: closed already, so a call is recorded at once
 		// (and, after the end line, counted lost), never held unwritten.
@@ -500,9 +499,6 @@ type mcpExchange struct {
 	// it's held.
 	issued func(string) bool
 	msgs   []mcp.Message // the request's messages, noted as sent once nothing more can refuse it (send)
-	// learn notes the secrets a response's messages hand the agent (learnObtained) before the
-	// tracker records them, so tool-calls.jsonl has them redacted.
-	learn func([]byte)
 }
 
 // send notes the request's messages as sent to the server: called once every refusal (the spend
@@ -524,20 +520,6 @@ func (x *mcpExchange) refuse(kind string) {
 	x.msgs = nil
 }
 
-// received is the response reader's callback: what the messages carry is learned, then they
-// complete their calls in the exchange's scope.
-func (x *mcpExchange) received(msgs []mcp.Message) { x.receivedIn(x.scope, msgs) }
-
-// receivedIn is received in scope sc.
-func (x *mcpExchange) receivedIn(sc mcp.Scope, msgs []mcp.Message) {
-	if x.learn != nil {
-		if b, err := json.Marshal(msgs); err == nil {
-			x.learn(b)
-		}
-	}
-	x.t.ReceivedIn(sc, msgs)
-}
-
 // mcpRequest reads a request to a remote server's endpoint: it refuses one holding a guarded tool
 // call, or a WebSocket upgrade when the server has tool guards (answering it itself, true), else
 // notes its calls. nil when the request isn't a server's.
@@ -548,8 +530,7 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 	}
 	t := p.tracker(srv.Name, gr.host)
 	sc, ok := p.scope(srv.Name, gr)
-	x := &mcpExchange{t: t, scope: sc, issued: func(id string) bool { return p.issued(srv.Name, id) },
-		learn: func(b []byte) { p.learnObtained("", nil, nil, nil, b, nil, e.inScope) }}
+	x := &mcpExchange{t: t, scope: sc, issued: func(id string) bool { return p.issued(srv.Name, id) }}
 	if !ok {
 		// Which session the server runs it in can't be read for certain: refused, its calls
 		// recorded as sax's refusal.
@@ -671,7 +652,7 @@ func (x *mcpExchange) response(resp *http.Response) {
 			}
 		}
 	}
-	resp.Body = mcp.ResponseReaderEvents(resp.Body, ct, swapLimit, func(msgs []mcp.Message) { x.receivedIn(sc, msgs) }, onEndpoint)
+	resp.Body = mcp.ResponseReaderEvents(resp.Body, ct, swapLimit, func(msgs []mcp.Message) { x.t.ReceivedIn(sc, msgs) }, onEndpoint)
 	if mt, _, _ := mime.ParseMediaType(ct); mt == "application/json" || mt == "text/event-stream" {
 		// Its answers came on it: once it ends, its requests' placeholders go (Tracker.Done).
 		done := x.scope

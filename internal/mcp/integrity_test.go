@@ -7,19 +7,19 @@ import (
 	"errors"
 	"io"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 )
 
-// A key pattern that can match past a quote never breaks a tool call's arguments or result: they
+// A format never breaks a tool call's arguments or result: they
 // stay JSON, the key is gone, and the other arguments are still there for a check to read.
-func TestToolCallArgsStayJSONUnderAGreedyPattern(t *testing.T) {
-	red := redact.New(nil, redact.Options{Patterns: []*regexp.Regexp{regexp.MustCompile(`sk-\S+`)}, PatternTo: "[redacted obtained/key]"})
+func TestToolCallArgsStayJSONUnderAFormat(t *testing.T) {
+	red := redact.New(nil, redact.Options{Registered: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `sk-[a-z0-9]{8}`}}}.Detector()})
 	var got []Line
 	tr := &Tracker{Server: "s", Redact: red.Bytes, Emit: func(l Line) { got = append(got, l) }}
 	msgs, _, ok := Parse([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_thing","arguments":{"key":"sk-12345678","id":"t1"}}}`))
@@ -33,7 +33,7 @@ func TestToolCallArgsStayJSONUnderAGreedyPattern(t *testing.T) {
 		t.Fatalf("lines %d", len(got))
 	}
 	c := got[0].Call
-	if string(c.Args) != `{"key":"[redacted obtained/key]","id":"t1"}` || !json.Valid(c.Result) || strings.Contains(string(c.Result), "sk-abcdefgh") {
+	if string(c.Args) != `{"key":"[redacted format/key-1]","id":"t1"}` || !json.Valid(c.Result) || strings.Contains(string(c.Result), "sk-abcdefgh") {
 		t.Errorf("args %s, result %s", c.Args, c.Result)
 	}
 }
