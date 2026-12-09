@@ -252,12 +252,12 @@ func (p packer) pack(r *sax.Record) Pack {
 	}
 	out.API = p.apiCalls(r)
 	for _, q := range r.Requests().Blocked().All() {
-		if q.URL != nil {
+		if q.URL != nil && q.Source != sax.FromPrepare { // sax's own tools/list's aren't the agent's
 			out.Blocked = append(out.Blocked, q.Blocked+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
 		}
 	}
 	for _, q := range r.Requests().Refused().All() {
-		if q.URL != nil && q.Refused != "keyless request cap" {
+		if q.URL != nil && q.Refused != "keyless request cap" && q.Source != sax.FromPrepare {
 			out.Refused = append(out.Refused, q.Refused+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
 		}
 	}

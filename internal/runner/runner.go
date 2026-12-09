@@ -129,6 +129,12 @@ type Spec struct {
 
 	// MCP are the world's MCP servers (mcp.go).
 	MCP []MCPServerSpec
+	// ListTools, when set, is a remote MCP server whose tools the runner lists itself before the
+	// first turn (toolslist.go): initialize and tools/list from the agent's container through the
+	// proxy, Header's {{.part}} the credential's placeholder, which the proxy swaps where the
+	// credential's placement and scope allow. Its requests are in the turn "prepare". It isn't
+	// one of the agent's servers: no harness is configured with it.
+	ListTools *MCPServerSpec
 
 	Repo    string // a directory (relative to SuiteDir) copied as the starting workspace
 	RepoGit *GitRepo
@@ -326,6 +332,10 @@ type run struct {
 	// prepareEnd is when Spec.Prepare finished (an offset from Started; 0 without Prepare): the
 	// proxy's requests until then are Prepare's.
 	prepareEnd time.Duration
+	// prepareMark, when set, is the latest time (the sandbox's clock, as the proxy stamps its
+	// lines) of the requests recorded once sax's own tools/list ended (toolslist.go): they and
+	// every request before them were made before the first turn.
+	prepareMark time.Time
 
 	// exec, in tests, stands in for the sandbox's Exec in Grade.
 	exec func(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error)

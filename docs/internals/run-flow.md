@@ -63,7 +63,8 @@ today's behavior as the default ([extend](../extend/README.md)).
    proxy binary and hands it the config in its container's environment, never a file), measures its clock and starts
    the browser (`afterLaunch`), runs `Prepare` (`prepare`: its requests are the turn "prepare"), checks the package
    registries through the proxy (`preflight`: an unanswering one ends the run incomplete, as an environment fault,
-   before the agent starts), snapshots the starting workspace (`startSnapshot`), starts each local MCP server in its
+   before the agent starts), lists a remote MCP server's tools itself when `Spec.ListTools` asks (`listTools`: sax-check's
+   keyed runs, through the proxy with the key's placeholder, its requests in the turn "prepare"), snapshots the starting workspace (`startSnapshot`), starts each local MCP server in its
    sidecar with that snapshot as its `/work` (`initMCP`), and makes the harness's session from the registry
    (`newSession`).
 4. Each turn (`run.turn`) first checks the turn limit, then calls the session (`claudecode.Session.Turn` behind its

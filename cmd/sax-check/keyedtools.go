@@ -26,7 +26,7 @@ import (
 )
 
 // keyedSource starts every row the keyed list decides.
-const keyedSource = "from a keyed run's own tools/list answer (the probe, which sends no credential, was asked to sign in): "
+const keyedSource = "from the keyed run's tools/list (sax lists the tools itself through the run's proxy, which swaps the key in; the probe, which sends no credential, was asked to sign in): "
 
 // keyedRecord is one keyed task run's record, for its tools/list answers.
 type keyedRecord struct {

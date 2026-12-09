@@ -299,7 +299,7 @@ func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
 		return true
 	}
 	return len(r.Requests().Using(cred).Where(func(q sax.Request) bool {
-		return q.URL != nil && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL)
+		return q.URL != nil && q.Source != sax.FromPrepare && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL)
 	}).All()) > 0
 }
 
