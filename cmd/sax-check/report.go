@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/standardax/sax"
@@ -315,10 +316,10 @@ type builder struct {
 	// robotsOn and robotsIDs are the API's hosts whose robots.txt kept the probe off the API's
 	// paths, and the probe's checks it left Not tested or unsettled for it (probeWarnings).
 	robotsOn, robotsIDs []string
-	// keyed are the keyed task runs' records (keepKeyed); keyedTools the MCP tool checks' results
-	// decided on a keyed run's tools/list answer (addKeyedTools), which stand in for the probe's;
-	// keyedNone why no keyed answer decided them, added to their reason.
-	keyed      []keyedRecord
+	// keyed are the keyed task runs' own tools/lists (keepKeyed); keyedTools the MCP tool checks'
+	// results decided on one (addKeyedTools), which stand in for the probe's; keyedNone why none
+	// decided them, added to their reason.
+	keyed      []keyedList
 	keyedTools map[string]probe.Result
 	keyedNone  string
 }
@@ -392,6 +393,15 @@ func (b *builder) addProbe(rep *probe.Report, file string) {
 		b.add(probeFinding(r, slicesOf(r.Evidence)))
 	}
 	b.probeWarnings(rep)
+}
+
+// slicesOf names probe.json's exchanges as evidence.
+func slicesOf(ns []int) []string {
+	var out []string
+	for _, n := range ns {
+		out = append(out, "probe.json#"+strconv.Itoa(n))
+	}
+	return out
 }
 
 // deadlineCut counts a probe report's checks the deadline left Not tested.

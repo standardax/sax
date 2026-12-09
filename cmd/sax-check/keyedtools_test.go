@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,15 +50,24 @@ const (
 	badTool  = `{"name":"upload","description":"Uploads a file."}` // no inputSchema: fails mcp-tool-schema
 )
 
-// writeKeyedRun writes a keyed task run's folder holding reqs.
-func writeKeyedRun(t *testing.T, dir, n string, reqs []rec.Request) {
+// toolsPage is a tools/list result holding tools, naming next when it isn't "".
+func toolsPage(next string, tools ...string) []byte {
+	n := ""
+	if next != "" {
+		n = `,"nextCursor":"` + next + `"`
+	}
+	return []byte(`{"tools":[` + strings.Join(tools, ",") + `]` + n + `}`)
+}
+
+// writeKeyedRun writes a keyed task run's folder holding reqs and sax's own tools/list l.
+func writeKeyedRun(t *testing.T, dir, n string, reqs []rec.Request, l *rec.ToolsList) {
 	t.Helper()
 	run := filepath.Join(dir, modeKeyed, "use_extract-invoice", "claude-code", n)
 	if err := os.MkdirAll(run, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	pk, _ := json.Marshal(Pack{Mode: modeKeyed})
-	if err := writeJSON(filepath.Join(run, "record.json"), rec.Record{Case: "use/extract-invoice", Harness: rec.Harness{Name: "claude-code"}, Requests: reqs}); err != nil {
+	if err := writeJSON(filepath.Join(run, "record.json"), rec.Record{Case: "use/extract-invoice", Harness: rec.Harness{Name: "claude-code"}, Requests: reqs, ToolsList: l}); err != nil {
 		t.Fatal(err)
 	}
 	writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 3, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(pk)}}})
@@ -80,34 +88,26 @@ func keyedToolsReport(t *testing.T, dir string, args ...string) *Report {
 }
 
 // Under -keyed, a server whose tools/list asks the probe for sign-in has its MCP tool checks run on
-// the tools/list answer a keyed run got: its pages followed by cursor (JSON, then SSE with a string
-// id), each row and each check's detail saying where the list came from, and mcp-resulttype
-// decided on the pages too (the probe's server/discover confirmed 2026-07-28), in one row.
+// the pages sax listed itself in a keyed run (record.json's tools_list): each row and each check's
+// detail say where the list came from and name the record; the first page listed again settles
+// the order; mcp-resulttype stays the probe's.
 func TestKeyedToolList(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeJSON(filepath.Join(dir, "probe.json"), signInProbe()); err != nil {
 		t.Fatal(err)
 	}
-	page1 := `{"jsonrpc":"2.0","id":7,"result":{"resultType":"complete","tools":[` + goodTool + `],"nextCursor":"p2"}}`
-	page2 := "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\"}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":\"b\",\"result\":{\"tools\":[" + badTool + "]}}\n\n"
-	writeKeyedRun(t, dir, "0", []rec.Request{
-		listReq("7", "", 200, page1),
-		{Method: "GET", URL: "https://docs.acme.example/", Status: 200},
-		listReq(`"b"`, "p2", 200, page2),
-	})
+	writeKeyedRun(t, dir, "0", []rec.Request{{Method: "GET", URL: "https://docs.acme.example/", Status: 200}},
+		&rec.ToolsList{URL: keyedMCP, Pages: [][]byte{toolsPage("p2", goodTool), toolsPage("", badTool)}, Relisted: toolsPage("p2", goodTool)})
 	for _, args := range [][]string{{"-keyed"}, nil} { // -report on a keyed folder reads it either way
 		rep := keyedToolsReport(t, dir, args...)
 		for _, id := range []string{checkcatalog.MCPToolSchema, checkcatalog.MCPToolMetadata, checkcatalog.MCPToolList,
-			checkcatalog.MCPToolCatchAll, checkcatalog.MCPToolInjection, checkcatalog.MCPResultType} {
+			checkcatalog.MCPToolCatchAll, checkcatalog.MCPToolInjection} {
 			fs := findings(rep, id)
 			if len(fs) != 1 || !strings.HasPrefix(fs[0].Text, keyedSource) {
 				t.Fatalf("%v %s: rows %+v", args, id, fs)
 			}
-			ev := strings.Join(fs[0].Evidence, " ")
-			for _, want := range []string{"keyed/use_extract-invoice/claude-code/0/record.json#requests[0]", "keyed/use_extract-invoice/claude-code/0/record.json#requests[2]"} {
-				if !strings.Contains(ev, want) {
-					t.Errorf("%v %s: evidence %q lacks %s", args, id, ev, want)
-				}
+			if ev := strings.Join(fs[0].Evidence, " "); ev != "keyed/use_extract-invoice/claude-code/0/record.json#tools_list" {
+				t.Errorf("%v %s: evidence %q", args, id, ev)
 			}
 			if r := checkOf(t, rep, id); r.Result == resNotTested || !strings.Contains(r.Detail, "keyed run") {
 				t.Errorf("%v %s: %+v", args, id, r)
@@ -116,46 +116,32 @@ func TestKeyedToolList(t *testing.T) {
 		if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resFail || !strings.Contains(r.Detail, "upload") {
 			t.Errorf("mcp-tool-schema: %+v", r)
 		}
-		if r := checkOf(t, rep, checkcatalog.MCPResultType); r.Result != resFail || !strings.Contains(r.Detail, "page 2") {
-			t.Errorf("mcp-resulttype: %+v", r)
-		}
-		if r := checkOf(t, rep, checkcatalog.MCPToolList); !strings.Contains(r.Detail, "2 tools on 2 pages") || !strings.Contains(r.Detail, "order not checked") {
+		if r := checkOf(t, rep, checkcatalog.MCPToolList); !strings.Contains(r.Detail, "2 tools on 2 pages") || !strings.Contains(r.Detail, "same order") {
 			t.Errorf("mcp-tool-list: %+v", r)
+		}
+		if fs := findings(rep, checkcatalog.MCPResultType); len(fs) != 1 || strings.HasPrefix(fs[0].Text, keyedSource) || fs[0].Status != stPass {
+			t.Errorf("mcp-resulttype stays the probe's: %+v", fs)
 		}
 		if fs := findings(rep, checkcatalog.ListingKeyless); len(fs) != 1 || strings.HasPrefix(fs[0].Text, keyedSource) {
 			t.Errorf("listing_keyless stays the probe's: %+v", fs)
 		}
 	}
-	// A pass says where its list came from too; a page asked on an older version leaves
-	// mcp-resulttype the probe's.
-	writeKeyedRun(t, dir, "0", []rec.Request{listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","tools":[`+goodTool+`]}}`)})
+	// A pass says where its list came from too.
+	writeKeyedRun(t, dir, "0", nil, &rec.ToolsList{URL: keyedMCP, Pages: [][]byte{toolsPage("", goodTool)}, Relisted: toolsPage("", goodTool)})
 	rep := keyedToolsReport(t, dir, "-keyed")
 	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resPass || !strings.HasPrefix(r.Detail, keyedSource) {
 		t.Errorf("a keyed pass: %+v", r)
 	}
-	if r := checkOf(t, rep, checkcatalog.MCPResultType); r.Result != resPass || !strings.Contains(r.Detail, "keyed run") {
-		t.Errorf("mcp-resulttype on the keyed page: %+v", r)
-	}
-	old := listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"tools":[`+goodTool+`]}}`)
-	old.Header = map[string][]string{"MCP-Protocol-Version": {"2025-11-25"}}
-	writeKeyedRun(t, dir, "0", []rec.Request{old})
-	rep = keyedToolsReport(t, dir, "-keyed")
-	if fs := findings(rep, checkcatalog.MCPResultType); len(fs) != 1 || strings.HasPrefix(fs[0].Text, keyedSource) || fs[0].Status != stPass {
-		t.Errorf("mcp-resulttype off 2026-07-28: %+v", fs)
-	}
-	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resPass {
-		t.Errorf("mcp-tool-schema off 2026-07-28: %+v", r)
-	}
 }
 
-// With no keyed answer the checks stay Not tested, as without -keyed, with why; and a probe that
-// listed the tools itself is never replaced by a keyed answer.
+// With no list of sax's the checks stay Not tested, as without -keyed, with why; and a probe that
+// listed the tools itself is never replaced by a keyed list.
 func TestKeyedToolListAbsent(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeJSON(filepath.Join(dir, "probe.json"), signInProbe()); err != nil {
 		t.Fatal(err)
 	}
-	writeKeyedRun(t, dir, "0", []rec.Request{{Method: "GET", URL: "https://docs.acme.example/", Status: 200}})
+	writeKeyedRun(t, dir, "0", []rec.Request{{Method: "GET", URL: "https://docs.acme.example/", Status: 200}}, nil)
 	rep := keyedToolsReport(t, dir, "-keyed")
 	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resNotTested || !strings.Contains(r.Reason, "no keyed run listed the tools") {
 		t.Errorf("no keyed list: %+v", r)
@@ -163,10 +149,15 @@ func TestKeyedToolListAbsent(t *testing.T) {
 	if fs := findings(rep, checkcatalog.MCPToolSchema); len(fs) != 0 {
 		t.Errorf("rows without a list: %+v", fs)
 	}
-	writeKeyedRun(t, dir, "0", []rec.Request{listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"tools":[`+goodTool[:40])})
+	writeKeyedRun(t, dir, "0", nil, &rec.ToolsList{URL: keyedMCP, Partial: "initialize: JSON-RPC error -32001"})
 	rep = keyedToolsReport(t, dir, "-keyed")
-	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resNotTested || !strings.Contains(r.Reason, "couldn't be read") {
-		t.Errorf("a cut answer: %+v", r)
+	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resNotTested || !strings.Contains(r.Reason, "read no page (initialize: JSON-RPC error -32001)") {
+		t.Errorf("a list with no page: %+v", r)
+	}
+	writeKeyedRun(t, dir, "0", nil, &rec.ToolsList{URL: "https://mcp.other.example/mcp", Pages: [][]byte{toolsPage("", goodTool)}})
+	rep = keyedToolsReport(t, dir, "-keyed")
+	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resNotTested {
+		t.Errorf("another server's list was read: %+v", r)
 	}
 
 	listed := signInProbe()
@@ -175,143 +166,38 @@ func TestKeyedToolListAbsent(t *testing.T) {
 	if err := writeJSON(filepath.Join(dir, "probe.json"), listed); err != nil {
 		t.Fatal(err)
 	}
-	writeKeyedRun(t, dir, "0", []rec.Request{listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"tools":[`+badTool+`]}}`)})
+	writeKeyedRun(t, dir, "0", nil, &rec.ToolsList{URL: keyedMCP, Pages: [][]byte{toolsPage("", badTool)}})
 	rep = keyedToolsReport(t, dir, "-keyed")
 	if r := checkOf(t, rep, checkcatalog.MCPToolSchema); r.Result != resPass || r.Detail != "" {
 		t.Errorf("the probe's own list replaced: %+v", r)
 	}
 }
 
-// Only a tools/list exchange with the configured endpoint, answered 2xx with its own id's result,
-// is read: never another host, path or query, a request a guard or sax refused, the harness's own,
-// a fix run's candidate answer, a batch, or an answer to another id (a string "1" never answers 1).
-func TestKeyedToolListIgnores(t *testing.T) {
-	ok := `{"jsonrpc":"2.0","id":1,"result":{"tools":[` + goodTool + `]}}`
-	base := listReq("1", "", 200, ok)
-	want, _ := endpoint(keyedMCP)
-	if _, got, bad := listExchange(base, want); !got || bad {
-		t.Fatalf("the plain exchange isn't read")
+// A whole list in a later run wins over a partial one in an earlier; a partial list says why, and
+// a failed relist leaves the order unsettled.
+func TestKeyedToolListPick(t *testing.T) {
+	partial := &rec.ToolsList{URL: keyedMCP, Pages: [][]byte{toolsPage("a", goodTool)}, Partial: "tools/list: no answer within 20s"}
+	whole := &rec.ToolsList{URL: keyedMCP, Pages: [][]byte{toolsPage("", goodTool)}, RelistFailed: "tools/list: no answer within 20s"}
+	l, _ := keyedPick([]keyedList{{dir: "keyed/t/h/1", list: whole}, {dir: "keyed/t/h/0", list: partial}}, keyedMCP)
+	if l.list != whole {
+		t.Errorf("picked %+v", l)
 	}
-	if _, got, _ := listExchange(listReq("1", "", 200, "event: message\ndata: "+ok+"\n\n"), want); !got {
-		t.Error("an SSE answer isn't read")
+	if l, _ = keyedPick([]keyedList{{dir: "keyed/t/h/0", list: partial}}, keyedMCP); l.list != partial {
+		t.Errorf("the partial list alone: %+v", l)
 	}
-	for name, mod := range map[string]func(*rec.Request){
-		"another host": func(q *rec.Request) { q.URL = "https://mcp.other.example/mcp" },
-		"another path": func(q *rec.Request) { q.URL = "https://mcp.acme.example/mcp/v2" },
-		"a query":      func(q *rec.Request) { q.URL = keyedMCP + "?toolsets=read" },
-		"plain http":   func(q *rec.Request) { q.URL = "http://mcp.acme.example/mcp" },
-		"a GET":        func(q *rec.Request) { q.Method = "GET" },
-		"blocked":      func(q *rec.Request) { q.Blocked = "no-writes" },
-		"refused":      func(q *rec.Request) { q.Refused = rec.RefusedSpendCap },
-		"harness":      func(q *rec.Request) { q.Harness = true },
-		"shimmed":      func(q *rec.Request) { q.Replay = "shimmed" },
-		"a 401":        func(q *rec.Request) { q.Status = 401 },
-		"a batch":      func(q *rec.Request) { q.Body = []byte("[" + string(q.Body) + "]") },
-		"tools/call":   func(q *rec.Request) { q.Body = bytes.Replace(q.Body, []byte("tools/list"), []byte("tools/call"), 1) },
-		"a string id":  func(q *rec.Request) { q.RespBody = []byte(strings.Replace(ok, `"id":1`, `"id":"1"`, 1)) },
-		"another id":   func(q *rec.Request) { q.RespBody = []byte(strings.Replace(ok, `"id":1`, `"id":2`, 1)) },
-		"an error": func(q *rec.Request) {
-			q.RespBody = []byte(`{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"x"}}`)
-		},
-		"null tools": func(q *rec.Request) { q.RespBody = []byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":null}}`) },
-		"a cursor 5": func(q *rec.Request) {
-			q.Body = bytes.Replace(q.Body, []byte(`{"_meta"`), []byte(`{"cursor":5,"_meta"`), 1)
-		},
-		"a filter": func(q *rec.Request) {
-			q.Body = bytes.Replace(q.Body, []byte(`{"_meta"`), []byte(`{"toolset":"read","_meta"`), 1)
-		},
-		"no id":          func(q *rec.Request) { q.Body = bytes.Replace(q.Body, []byte(`"id":1,`), nil, 1) },
-		"a null id resp": func(q *rec.Request) { q.RespBody = []byte(strings.Replace(ok, `"id":1`, `"id":null`, 1)) },
-	} {
-		q := base
-		q.Header = map[string][]string{"MCP-Protocol-Version": {probe.MCPNew}}
-		mod(&q)
-		if _, got, _ := listExchange(q, want); got {
-			t.Errorf("%s: read as the tool list", name)
-		}
+	dir := t.TempDir()
+	if err := writeJSON(filepath.Join(dir, "probe.json"), signInProbe()); err != nil {
+		t.Fatal(err)
 	}
-	// A page counts as asked on 2026-07-28 only with one version header, the same version in its
-	// _meta, and no session.
-	if p, _, _ := listExchange(base, want); p.protocol != probe.MCPNew {
-		t.Errorf("a 2026-07-28 request: %q", p.protocol)
+	writeKeyedRun(t, dir, "0", nil, partial)
+	rep := keyedToolsReport(t, dir, "-keyed")
+	if r := checkOf(t, rep, checkcatalog.MCPToolList); !strings.Contains(r.Detail, "list truncated: tools/list: no answer within 20s") {
+		t.Errorf("partial: %+v", r)
 	}
-	for name, mod := range map[string]func(*rec.Request){
-		"no _meta": func(q *rec.Request) { q.Body = []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`) },
-		"a session": func(q *rec.Request) {
-			q.Header = map[string][]string{"MCP-Protocol-Version": {probe.MCPNew}, "Mcp-Session-Id": {"s"}}
-		},
-		"two values": func(q *rec.Request) {
-			q.Header = map[string][]string{"MCP-Protocol-Version": {probe.MCPNew, "2025-11-25"}}
-		},
-		"no header": func(q *rec.Request) { q.Header = nil },
-	} {
-		q := base
-		mod(&q)
-		if p, got, _ := listExchange(q, want); !got || p.protocol != "" {
-			t.Errorf("%s: read %v, protocol %q", name, got, p.protocol)
-		}
-	}
-	if _, _, bad := listExchange(listReq("1", "", 200, ok[:30]), want); !bad {
-		t.Error("an answer cut short isn't counted as unread")
-	}
-	// The default port and the host's case don't matter.
-	q := base
-	q.URL = "https://MCP.acme.example:443/mcp"
-	if _, got, _ := listExchange(q, want); !got {
-		t.Error("the same endpoint with its default port isn't read")
-	}
-}
-
-// The pages chain by cursor in the record's order, within the probe's bounds; a missing page, a
-// cursor that isn't a string or comes again makes the list partial; a later first page is the
-// list again; and a whole list in a later run wins over a partial one in an earlier.
-func TestKeyedToolListPages(t *testing.T) {
-	page := func(id, cursor, next string) rec.Request {
-		n := ""
-		if next != "" {
-			n = `,"nextCursor":` + next
-		}
-		return listReq(id, cursor, 200, `{"jsonrpc":"2.0","id":`+id+`,"result":{"tools":[`+goodTool+`]`+n+`}}`)
-	}
-	lists := func(reqs ...[]rec.Request) []keyedList {
-		var rs []keyedRecord
-		for i, r := range reqs {
-			rs = append(rs, keyedRecord{dir: "keyed/t/h/" + string(rune('0'+i)), rec: &rec.Record{Requests: r}})
-		}
-		ls, _ := keyedLists(rs, keyedMCP)
-		return ls
-	}
-	l := lists([]rec.Request{page("1", "", `"a"`), page("2", "a", ``), page("3", "", ``)})[0]
-	if len(l.pages) != 2 || l.partial != "" || l.relisted == nil || l.relisted.req != 2 {
-		t.Errorf("whole with a relist: %+v", l)
-	}
-	for name, tc := range map[string]struct {
-		reqs []rec.Request
-		want string
-	}{
-		"missing page":  {[]rec.Request{page("1", "", `"a"`)}, "read 1 page(s) and didn't list the rest"},
-		"number cursor": {[]rec.Request{page("1", "", `5`)}, "isn't a string"},
-		"cursor again":  {[]rec.Request{page("1", "", `"a"`), page("2", "a", `"a"`)}, "cursor again"},
-	} {
-		if ls := lists(tc.reqs); len(ls) != 1 || !strings.Contains(ls[0].partial, tc.want) {
-			t.Errorf("%s: %+v", name, ls)
-		}
-	}
-	// Pages past the cap.
-	var many []rec.Request
-	for i := range probe.MCPMaxPages + 1 {
-		c, n := "", `"c`+string(rune('a'+i))+`"`
-		if i > 0 {
-			c = "c" + string(rune('a'+i-1))
-		}
-		many = append(many, page(strconv.Itoa(i+1), c, n))
-	}
-	if ls := lists(many); len(ls) != 1 || !strings.Contains(ls[0].partial, "still more after") || len(ls[0].pages) != probe.MCPMaxPages {
-		t.Errorf("past the page cap: %d lists", len(ls))
-	}
-	ls := lists([]rec.Request{page("1", "", `"a"`)}, []rec.Request{page("1", "", ``)})
-	if len(ls) != 2 || ls[0].partial == "" || ls[1].partial != "" {
-		t.Errorf("two runs: %+v", ls)
+	writeKeyedRun(t, dir, "0", nil, whole)
+	rep = keyedToolsReport(t, dir, "-keyed")
+	if r := checkOf(t, rep, checkcatalog.MCPToolList); !strings.Contains(r.Detail, "order not settled") {
+		t.Errorf("a failed relist: %+v", r)
 	}
 }
 
@@ -381,10 +267,10 @@ func TestKeyedToolListIgnoresTheAgentsListing(t *testing.T) {
 	if err := writeJSON(filepath.Join(dir, "probe.json"), signInProbe()); err != nil {
 		t.Fatal(err)
 	}
-	writeKeyedRun(t, dir, "0", []rec.Request{listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","tools":[`+goodTool+`]}}`)})
+	writeKeyedRun(t, dir, "0", []rec.Request{listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","tools":[`+goodTool+`]}}`)}, nil)
 	rep := keyedToolsReport(t, dir, "-keyed")
 	r := checkOf(t, rep, checkcatalog.MCPToolSchema)
-	if r.Result != resNotTested || !strings.Contains(r.Detail, "no keyed run listed the tools") {
+	if r.Result != resNotTested || !strings.Contains(r.Reason, "no keyed run listed the tools") {
 		t.Fatalf("the agent's own listing read as sax's: %+v", r)
 	}
 }

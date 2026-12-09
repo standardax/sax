@@ -35,6 +35,7 @@ type relayInstance struct {
 	late    bool
 	endedAt time.Time
 	turned  bool
+	noDate  bool // the sandbox's clock can't be read
 }
 
 func (i *relayInstance) KillProcesses(context.Context) error {
@@ -66,6 +67,9 @@ func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.Exe
 	i.argv = append(i.argv, argv)
 	i.mu.Unlock()
 	if len(argv) > 0 && argv[0] == "/bin/date" {
+		if i.noDate {
+			return sandbox.ExecResult{ExitCode: 127}, nil
+		}
 		now := time.Now()
 		return sandbox.ExecResult{Stdout: []byte(fmt.Sprintf("%d.%09d\n", now.Unix(), now.Nanosecond()))}, nil
 	}
@@ -345,5 +349,56 @@ func TestListToolsLateLineIsPrepares(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != "DELETE prepare prepare" {
 		t.Fatalf("requests %q: the relay's late line isn't prepare's", got)
+	}
+}
+
+// The pages sax read are in the record (tools_list), each result as the server sent it, the first
+// page listed again too, never the real value or the placeholder (this server echoes neither).
+func TestListToolsKeepsThePages(t *testing.T) {
+	sb := &relayInstance{pages: 3}
+	spec, hooks, real := listToolsSpec(t, sb, true)
+	res, err := Run(context.Background(), spec, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := res.Record.ToolsList
+	if l == nil || l.URL != "https://mcp.acme.example/mcp" || len(l.Pages) != 3 || l.Partial != "" || l.RelistFailed != "" {
+		t.Fatalf("tools_list %+v", l)
+	}
+	for i, p := range l.Pages {
+		if !strings.Contains(string(p), fmt.Sprintf(`"name":"t%d"`, i+1)) {
+			t.Errorf("page %d: %s", i+1, p)
+		}
+	}
+	if !strings.Contains(string(l.Relisted), `"name":"t1"`) {
+		t.Errorf("relisted: %s", l.Relisted)
+	}
+	b, _ := json.Marshal(l)
+	ph := res.Record.Placeholders["key/key"]
+	if strings.Contains(string(b), real) || ph != "" && strings.Contains(string(b), ph) {
+		t.Errorf("tools_list holds the key or its placeholder: %s", b)
+	}
+	// A list cut short keeps the pages read and why; a failed relist keeps the list whole.
+	sb = &relayInstance{pages: 1, reply: "repeat"}
+	spec, hooks, _ = listToolsSpec(t, sb, true)
+	if res, err = Run(context.Background(), spec, hooks); err != nil {
+		t.Fatal(err)
+	}
+	if l := res.Record.ToolsList; l == nil || len(l.Pages) != 2 || !strings.Contains(l.Partial, "cursor again") {
+		t.Errorf("a partial list: %+v", l)
+	}
+}
+
+// When the sandbox's clock can't be read, the latest line recorded so far is the mark, and a note
+// says a late line may be in the first turn.
+func TestListToolsMarkWithoutTheClock(t *testing.T) {
+	sb := &relayInstance{pages: 1, noDate: true}
+	spec, hooks, _ := listToolsSpec(t, sb, true)
+	res, err := Run(context.Background(), spec, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasNote(res.Verdict.Notes, "the sandbox's clock couldn't be read") || res.Record.ToolsList == nil {
+		t.Fatalf("notes %q, tools_list %+v", res.Verdict.Notes, res.Record.ToolsList)
 	}
 }

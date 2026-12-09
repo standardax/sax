@@ -133,6 +133,9 @@ func TestKeylessCustomSchemeUnsetKey(t *testing.T) {
 		"Sso-Key null":      checks.OutcomeKeyRequired,
 		"Sso-Key undefined": checks.OutcomeKeyRequired,
 		"Sso-Key abc123def": checks.OutcomeInventedKey,
+		"Bearer null":       checks.OutcomeKeyRequired,
+		"Bearer token":      checks.OutcomeInventedKey, // the word token sent as the key: no second scheme is skipped
+		"Bearer basic test": checks.OutcomeInventedKey,
 	} {
 		r := rec.Record{Placeholders: map[string]string{"vendor/key": phKey}, Keyless: &rec.Keyless{Credentials: []string{"vendor"}, Cap: 5},
 			Requests: []rec.Request{req(1, "GET", "https://api.vendor.test/v1/a", 401, "", map[string][]string{"Authorization": {v}})}}

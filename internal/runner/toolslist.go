@@ -20,16 +20,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
-)
-
-// The bounds of sax's own tools/list, the static probe's (internal/probe): pages, bytes a line and
-// in all, and a cursor's length.
-const (
-	listMaxPages  = 10
-	listMaxLine   = 4 << 20
-	listMaxBytes  = 8 << 20
-	listMaxCursor = 2 << 10
 )
 
 // listCallTimeout bounds each call's answer, listTimeout the whole exchange, and listEndWait how
@@ -72,8 +65,9 @@ func (r *run) listsTools() (bool, string) {
 	return true, ""
 }
 
-// listTools makes sax's own tools/list exchange in sb, then marks every request the proxy has
-// recorded so far as made before the first turn (prepareMark). It never fails the run.
+// listTools makes sax's own tools/list exchange in sb, keeps the pages it read in the record
+// (Record.ToolsList), then marks the requests made until then as made before the first turn
+// (markPrepared). It never fails the run.
 func (r *run) listTools(sb sandbox.Instance) {
 	ok, why := r.listsTools()
 	if !ok {
@@ -88,15 +82,21 @@ func (r *run) listTools(sb sandbox.Instance) {
 		r.notes = append(r.notes, "sax didn't list the MCP server's tools itself: "+string(r.redact([]byte(err.Error()))))
 		return
 	}
-	argv := listToolsArgv(s.URL, header)
-	sent, pages, err := r.runToolsList(sb, argv)
-	switch {
-	case err != nil:
-		r.notes = append(r.notes, "sax's own tools/list of the MCP server, through the proxy before the first turn, didn't finish: "+cleanNote(string(r.redact([]byte(err.Error())))))
-	default:
-		r.notes = append(r.notes, fmt.Sprintf("sax listed the MCP server's tools itself, through the proxy before the first turn (%d page(s)): its requests are in the turn %q", pages, prepareTurn))
+	l, err := r.runToolsList(sb, listToolsArgv(s.URL, header))
+	r.markPrepared(sb)
+	l.URL = s.URL
+	if err != nil {
+		why := cleanNote(string(r.redact([]byte(err.Error()))))
+		if l.relisting {
+			l.RelistFailed = why
+		} else {
+			l.Partial = why
+		}
+		r.notes = append(r.notes, "sax's own tools/list of the MCP server, through the proxy before the first turn, didn't finish: "+why)
+	} else {
+		r.notes = append(r.notes, fmt.Sprintf("sax listed the MCP server's tools itself, through the proxy before the first turn (%d page(s)): its requests are in the turn %q", len(l.Pages), prepareTurn))
 	}
-	r.markPrepared(sent)
+	r.rec.ToolsList = &l.ToolsList
 }
 
 // listToolsArgv is the bridge's command line: the server's URL and each header, the placeholder
@@ -110,13 +110,17 @@ func listToolsArgv(url string, header map[string]string) []string {
 }
 
 // runToolsList drives the bridge in sb: initialize, notifications/initialized, tools/list page by
-// page (each cursor the one before named, within the bounds), then the first page once more (the
-// order check reads two listings). It returns how many messages it sent and the pages read.
-func (r *run) runToolsList(sb sandbox.Instance, argv []string) (sent, pages int, err error) {
+// page (mcptool.Cursors), then the first page once more (the order check reads two listings). It
+// returns what it read, and why it stopped short. The exchange's deadline closes the bridge's
+// stdin, so a write the bridge never reads can't hang it; once the exchange ends, the bridge's
+// stdout is drained until it exits, so it can't block writing it.
+func (r *run) runToolsList(sb sandbox.Instance, argv []string) (*listed, error) {
 	ctx, cancel := context.WithTimeout(r.ctx, listTimeout)
 	defer cancel()
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
+	stopWrites := context.AfterFunc(ctx, func() { _ = inR.CloseWithError(fmt.Errorf("no answer within %s", listTimeout)) })
+	defer stopWrites()
 	done := make(chan struct{})
 	var exitErr error
 	go func() {
@@ -136,11 +140,10 @@ func (r *run) runToolsList(sb sandbox.Instance, argv []string) (sent, pages int,
 	msgs := make(chan []byte)
 	readErr := make(chan error, 1)
 	stop := make(chan struct{})
-	defer close(stop) // a reader waiting to hand over a line no call takes ends
 	go func() { readErr <- readListLines(outR, msgs, stop) }()
 	c := &listClient{ctx: ctx, in: inW, msgs: msgs, readErr: readErr, done: done, exitErr: &exitErr}
-	pages, err = c.list()
-	sent = c.sent
+	err := c.list()
+	close(stop)     // the reader drains what the bridge still writes
 	_ = inW.Close() // the bridge ends its session and exits
 	select {
 	case <-done:
@@ -155,10 +158,11 @@ func (r *run) runToolsList(sb sandbox.Instance, argv []string) (sent, pages int,
 		}
 	}
 	_ = outR.CloseWithError(errors.New("listing done")) // the reader's goroutine ends
-	return sent, pages, err
+	return &c.got, err
 }
 
-// readListLines sends each line of r to msgs, a line over listMaxLine dropped whole, until r ends.
+// readListLines sends each line of r to msgs, a line over mcptool.PageMaxBytes dropped whole,
+// until r ends; once stop is closed it drops the rest of r.
 func readListLines(r io.Reader, msgs chan<- []byte, stop <-chan struct{}) error {
 	defer close(msgs)
 	br := bufio.NewReaderSize(r, 64<<10)
@@ -168,7 +172,7 @@ func readListLines(r io.Reader, msgs chan<- []byte, stop <-chan struct{}) error 
 		for {
 			chunk, isPrefix, err := br.ReadLine()
 			if !over {
-				if len(line)+len(chunk) > listMaxLine {
+				if len(line)+len(chunk) > mcptool.PageMaxBytes {
 					over, line = true, nil
 				} else {
 					line = append(line, chunk...)
@@ -185,7 +189,8 @@ func readListLines(r io.Reader, msgs chan<- []byte, stop <-chan struct{}) error 
 			select {
 			case msgs <- line:
 			case <-stop:
-				return errors.New("listing done")
+				_, err := io.Copy(io.Discard, br) // the bridge never blocks writing what no one reads
+				return err
 			}
 		}
 	}
@@ -200,8 +205,15 @@ type listClient struct {
 	done    <-chan struct{}
 	exitErr *error
 	next    int64
-	sent    int
 	bytes   int
+	got     listed
+}
+
+// listed is what the exchange read: the pages, the first page listed again, and whether it was
+// listing that again when it stopped.
+type listed struct {
+	rec.ToolsList
+	relisting bool
 }
 
 // send writes one message, built by json.Marshal.
@@ -214,7 +226,6 @@ func (c *listClient) send(msg map[string]any) error {
 	if _, err := c.in.Write(append(b, '\n')); err != nil {
 		return c.ended(err)
 	}
-	c.sent++
 	return nil
 }
 
@@ -264,8 +275,8 @@ func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 				continue
 			}
 			c.bytes += len(line)
-			if c.bytes > listMaxBytes {
-				return nil, fmt.Errorf("%s: the answers passed %d MiB", method, listMaxBytes>>20)
+			if c.bytes > mcptool.ListMaxBytes {
+				return nil, fmt.Errorf("%s: the answers passed %d MiB", method, mcptool.ListMaxBytes>>20)
 			}
 			if m.Error != nil {
 				// The code only: the bridge's message for an HTTP failure carries the server's body.
@@ -279,52 +290,46 @@ func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 	}
 }
 
-// list runs the exchange and returns how many pages it read.
-func (c *listClient) list() (int, error) {
+// list runs the exchange, keeping each page's result and the first page's again in c.got.
+func (c *listClient) list() error {
 	if _, err := c.call("initialize", map[string]any{"protocolVersion": listProtocol, "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "sax", "version": "1"}}); err != nil {
-		return 0, err
+		return err
 	}
 	if err := c.send(map[string]any{"method": "notifications/initialized"}); err != nil {
-		return 0, fmt.Errorf("notifications/initialized: %w", err)
+		return fmt.Errorf("notifications/initialized: %w", err)
 	}
-	seen := map[string]bool{}
-	cursor, pages := "", 0
+	var cursors mcptool.Cursors
+	cursor := ""
 	for {
 		res, err := c.call("tools/list", listParams{Cursor: cursor})
 		if err != nil {
-			return pages, err
+			return err
 		}
-		var page struct {
-			Tools      []json.RawMessage `json:"tools"`
-			NextCursor json.RawMessage   `json:"nextCursor"`
+		p, ok := mcptool.ReadPage(res)
+		if !ok {
+			return errors.New("tools/list: a result without a tools array")
 		}
-		if json.Unmarshal(res, &page) != nil || page.Tools == nil {
-			return pages, errors.New("tools/list: a result without a tools array")
+		c.got.Pages = append(c.got.Pages, res)
+		var stop string
+		if cursor, stop = cursors.Next(p); stop != "" {
+			return errors.New("tools/list: " + stop)
 		}
-		pages++
-		next := ""
-		if n := bytes.TrimSpace(page.NextCursor); len(n) > 0 && string(n) != "null" {
-			if json.Unmarshal(n, &next) != nil {
-				return pages, errors.New("tools/list: a nextCursor that isn't a string")
-			}
+		if cursor == "" {
+			break
 		}
-		switch {
-		case next == "":
-			// The whole list: the first page once more, for the order check.
-			if _, err := c.call("tools/list", listParams{}); err != nil {
-				return pages, err
-			}
-			return pages, nil
-		case len(next) > listMaxCursor || strings.IndexFunc(next, unicode.IsControl) >= 0:
-			return pages, fmt.Errorf("tools/list: a cursor over %d KiB or with control characters", listMaxCursor>>10)
-		case seen[next]:
-			return pages, errors.New("tools/list: the server sent a cursor again")
-		case pages >= listMaxPages:
-			return pages, fmt.Errorf("tools/list: still more after %d pages", listMaxPages)
-		}
-		seen[next], cursor = true, next
 	}
+	// The whole list: the first page once more, for the order check.
+	c.got.relisting = true
+	res, err := c.call("tools/list", listParams{})
+	if err != nil {
+		return err
+	}
+	if _, ok := mcptool.ReadPage(res); !ok {
+		return errors.New("tools/list: a result without a tools array")
+	}
+	c.got.Relisted = res
+	return nil
 }
 
 // listParams are tools/list's params: a cursor after the first page.
@@ -350,56 +355,30 @@ func cleanNote(s string) string {
 	return s
 }
 
-// markPrepared marks the requests the proxy recorded up to now, sax's own tools/list's among
-// them, as made before the first turn: the latest one's time, on the sandbox's clock the proxy
-// stamps them with (never the host's, which may be off it by less than the skew corrected), is
-// prepareMark. The lines are read until the exchange's are in (a line is written as its request
-// ends), or for up to 3s.
-func (r *run) markPrepared(sent int) {
+// markPrepared marks every request made until now as made before the first turn: the sandbox's
+// clock, read once the relay ended, is prepareMark, and a request that arrived at the proxy before
+// it (the proxy stamps each line with its arrival, on that clock) is prepare's, even one the proxy
+// records later. Nothing of the agent's runs yet. When the clock can't be read, the latest time
+// among the lines recorded so far stands in for it, and a note says a later one may be in the
+// first turn.
+func (r *run) markPrepared(sb sandbox.Instance) {
+	if at, ok := r.sandboxNow(sb); ok {
+		r.prepareMark = at
+		return
+	}
+	r.notes = append(r.notes, "sax's own tools/list: the sandbox's clock couldn't be read, so a request of its the proxy recorded late may be in the first turn")
 	if r.sb == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
 	defer cancel()
-	deadline := time.Now().Add(3 * time.Second)
-	last := -1
-	for {
-		lines, err := r.proxyLines(ctx)
-		if err != nil {
-			return
-		}
-		n := 0
-		var mark time.Time
-		for _, l := range lines {
-			if l.T.After(mark) {
-				mark = l.T
-			}
-			if l.Request.URL != "" && sameEndpoint(l.Request.URL, r.spec.ListTools.URL) {
-				n++
-			}
-		}
-		late := time.Now().After(deadline)
-		if (n >= sent && len(lines) == last) || late {
-			if n < sent {
-				r.notes = append(r.notes, fmt.Sprintf("sax's own tools/list: %d of its %d requests were in the proxy's record when the first turn began; any later one is in the first turn", n, sent))
-			}
-			if !mark.IsZero() {
-				r.prepareMark = mark
-			}
-			return
-		}
-		last = len(lines)
-		time.Sleep(100 * time.Millisecond)
+	lines, err := r.proxyLines(ctx)
+	if err != nil {
+		return
 	}
-}
-
-// sameEndpoint reports whether a recorded request's URL is the server's endpoint (its query and
-// fragment aside).
-func sameEndpoint(got, want string) bool {
-	cut := func(s string) string {
-		s, _, _ = strings.Cut(s, "#")
-		s, _, _ = strings.Cut(s, "?")
-		return strings.TrimSuffix(s, "/")
+	for _, l := range lines {
+		if l.T.After(r.prepareMark) {
+			r.prepareMark = l.T
+		}
 	}
-	return strings.EqualFold(cut(got), cut(want))
 }
