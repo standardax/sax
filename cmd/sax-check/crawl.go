@@ -260,13 +260,28 @@ func crawlCheck(f crawlFlags, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// writeJSONAtomic writes v as writeJSON does, through a temporary file renamed into place.
+// writeJSONAtomic writes v as writeJSON does (0600), through a temporary file of its own renamed
+// into place.
 func writeJSONAtomic(path string, v any) error {
-	tmp := path + ".tmp"
-	if err := writeJSON(tmp, v); err != nil {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(b, '\n'))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 // crawlCap is the crawl block's caps, defaults filled in.
