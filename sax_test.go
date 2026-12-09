@@ -1595,14 +1595,23 @@ func TestBundleIsBlindToReplay(t *testing.T) {
 			t.Errorf("the bundle shows %q", s)
 		}
 	}
-	// And bundle.go reads none of those fields.
-	src, err := os.ReadFile("bundle.go")
-	if err != nil {
-		t.Fatal(err)
+	// And internal/bundle reads none of those fields.
+	names, err := filepath.Glob(filepath.Join("internal", "bundle", "*.go"))
+	if err != nil || len(names) == 0 {
+		t.Fatalf("internal/bundle's files: %v %v", names, err)
 	}
-	for _, f := range []string{".Replay", ".LiveStatus", ".LiveRespHeader", ".LiveRespBody", ".ShimError"} {
-		if bytes.Contains(src, []byte(f)) {
-			t.Errorf("bundle.go reads %s", f)
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{".Replay", ".LiveStatus", ".LiveRespHeader", ".LiveRespBody", ".ShimError"} {
+			if bytes.Contains(src, []byte(f)) {
+				t.Errorf("%s reads %s", name, f)
+			}
 		}
 	}
 }

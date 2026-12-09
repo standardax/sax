@@ -3,6 +3,7 @@ package sax
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -13,9 +14,11 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -1326,10 +1329,10 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 	}
 	// The shared bundle, then the files this rubric names: the cache keys on both.
 	shared := r.evidence()
-	files, filesCut := rubricFilesCut(r, spec.rubric)
-	cuts := r.bundleCuts
+	files, filesCut := r.bundler().RubricFiles(spec.rubric)
+	cuts := r.bundler().Cuts()
 	if filesCut != "" {
-		cuts = append(slices.Clip(cuts), bundleCut{"files", filesCut})
+		cuts = append(slices.Clip(cuts), bundle.Cut{Key: "files", What: filesCut})
 	}
 	stakes := r.stakes
 	stakes.Cut = len(cuts) > 0
@@ -1353,11 +1356,11 @@ func (r *Record) judgeOutcome(spec *judgeSpec) outcome {
 // may rest on what the bundle doesn't show. It rests on the sections the judge named
 // (Judgment.Sections); when a sample that agrees named none (a decision-only judge, an answer
 // that left them out or named one sax doesn't know), on every section.
-func cutUndecided(cuts []bundleCut, j llm.Judgment) string {
+func cutUndecided(cuts []bundle.Cut, j llm.Judgment) string {
 	var hit []string
 	for _, c := range cuts {
-		if !j.SectionsKnown || slices.Contains(j.Sections, c.key) {
-			hit = append(hit, sectionNames[c.key]+" ("+c.what+")")
+		if !j.SectionsKnown || slices.Contains(j.Sections, c.Key) {
+			hit = append(hit, bundle.SectionNames[c.Key]+" ("+c.What+")")
 		}
 	}
 	if len(hit) == 0 {
@@ -1375,9 +1378,41 @@ func cutUndecided(cuts []bundleCut, j llm.Judgment) string {
 }
 
 // evidence is the bundle a judge reads, built once per record.
-func (r *Record) evidence() string {
-	r.bundleOnce.Do(func() { r.bundle = buildBundle(r) })
-	return r.bundle
+func (r *Record) evidence() string { return r.bundler().Shared() }
+
+// bundler is the record's evidence bundle (internal/bundle), made once.
+func (r *Record) bundler() *bundle.Bundle {
+	r.bundleOnce.Do(func() { r.bnd = bundle.New(r.bundleInput()) })
+	return r.bnd
+}
+
+// bundleInput is what the record's bundle is built from: the record, the run's redaction and the
+// workspace (its end, its start and its git-ignore rules).
+func (r *Record) bundleInput() bundle.Input {
+	in := bundle.Input{Rec: r.r, Redactor: r.red, Secrets: r.secrets, Formats: r.formats()}
+	if ws := r.Workspace(); ws != nil {
+		if ws.fs != nil {
+			in.End = bundleFS{ws.fs}
+		}
+		if ws.start != nil {
+			in.Start = bundleFS{ws.start}
+		}
+		in.Ignored = ws.ignore().ignored
+	}
+	return in
+}
+
+// bundleFS is a workspace snapshot as internal/bundle reads it.
+type bundleFS struct{ fs wsFS }
+
+func (b bundleFS) List() []string               { return b.fs.list() }
+func (b bundleFS) Read(p string) ([]byte, bool) { return b.fs.read(p) }
+func (b bundleFS) ReadMax(p string, max int64) ([]byte, error) {
+	data, err := b.fs.readMax(p, max)
+	if errors.Is(err, sandbox.ErrTooLarge) {
+		err = bundle.ErrTooLarge
+	}
+	return data, err
 }
 
 // judgeEngine is the judge's model side (internal/llm): samples, majority, the cache.

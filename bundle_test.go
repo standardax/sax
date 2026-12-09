@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -87,27 +88,6 @@ func TestBundleCommandHeadAndTail(t *testing.T) {
 	b := buildBundle(f.record())
 	if !strings.Contains(b, "HEAD-LINE") || !strings.Contains(b, "TAIL: build succeeded") || !strings.Contains(b, "bytes cut from the middle") {
 		t.Fatalf("the command's head or tail is missing:\n%s", b)
-	}
-	got := clipMiddle(out, bundleItemMax)
-	if len(got) > bundleItemMax+60 || !strings.HasPrefix(got, "HEAD-LINE\n") || !strings.HasSuffix(got, "TAIL: build succeeded\n") {
-		t.Fatalf("clipMiddle: %d bytes:\n%s", len(got), got)
-	}
-	if !strings.Contains(got, "[… ") || strings.ContainsRune(got, '\uFFFD') {
-		t.Fatalf("clipMiddle cut a character or left no marker:\n%s", got)
-	}
-	if clipMiddle("short", 10) != "short" {
-		t.Fatal("clipMiddle changed a short text")
-	}
-}
-
-func TestRubricPaths(t *testing.T) {
-	rubric := "{folder}/src/main.tsx wraps the app; `src/pages/login.js` calls identify. It POSTs to /capture/ or /i/v0/e/ " +
-		"(see https://beaconly.example/docs/api/capture.md), and package.json lists beaconly-js (or .js). Calls beaconly.reset(). " +
-		"See [hello.txt](file:///work/hello.txt), e.g. the .env file."
-	got := strings.Join(rubricPaths(rubric), " ")
-	want := "src/main.tsx src/pages/login.js i/v0/e package.json .js beaconly.reset hello.txt e.g .env"
-	if got != want {
-		t.Fatalf("paths:\n got %s\nwant %s", got, want)
 	}
 }
 
@@ -384,7 +364,7 @@ func TestBundleSmallTraceWhole(t *testing.T) {
 	f.Command("make", 0, out)
 	f.Reply("start", "Done.")
 	b := buildBundle(f.record())
-	if !strings.Contains(b, indent(out)) || strings.Contains(b, "not shown") || strings.Contains(b, "cut") {
+	if !strings.Contains(b, bundle.Indent(out)) || strings.Contains(b, "not shown") || strings.Contains(b, "cut") {
 		t.Errorf("a trace that fits was cut:\n%s", b)
 	}
 }
@@ -571,7 +551,7 @@ func TestBundleBackstopIsANoOpWhenFieldsAreRedacted(t *testing.T) {
 	r := f.record()
 	r.secrets = []string{bundleFakeSecret}
 	b := buildBundle(r)
-	if b != r.backstop(b) || strings.Contains(b, bundleFakeSecret) || !strings.Contains(b, "KEY=[redacted]") {
+	if b != r.bundler().Backstop(b) || strings.Contains(b, bundleFakeSecret) || !strings.Contains(b, "KEY=[redacted]") {
 		t.Errorf("the backstop changed a redacted bundle, or a value is left:\n%s", b)
 	}
 }
@@ -685,8 +665,8 @@ func TestTurnsAndFilesCuts(t *testing.T) {
 	f.Reply("start", strings.Repeat("x", bundleTextMax+10))
 	r := f.record()
 	r.evidence()
-	if len(r.bundleCuts) == 0 || r.bundleCuts[0].key != "turns" {
-		t.Errorf("a reply over the turns' cap: cuts %v", r.bundleCuts)
+	if len(r.bundler().Cuts()) == 0 || r.bundler().Cuts()[0].Key != "turns" {
+		t.Errorf("a reply over the turns' cap: cuts %v", r.bundler().Cuts())
 	}
 
 	g := newFake("")
@@ -782,8 +762,8 @@ func TestNeverOnAnOmittedBundle(t *testing.T) {
 	} {
 		tc.r.judge = seesMarker
 		v := judgeCase(tc.r, tc.c, nil)
-		if cut := len(tc.r.bundleCuts) > 0; cut != tc.omitted {
-			t.Errorf("%s: cut %v (%v), want %v", tc.name, cut, tc.r.bundleCuts, tc.omitted)
+		if cut := len(tc.r.bundler().Cuts()) > 0; cut != tc.omitted {
+			t.Errorf("%s: cut %v (%v), want %v", tc.name, cut, tc.r.bundler().Cuts(), tc.omitted)
 		}
 		a := v.Assertions[0]
 		if v.Passed() != tc.pass || a.Undecided != tc.undecided {
@@ -795,13 +775,115 @@ func TestNeverOnAnOmittedBundle(t *testing.T) {
 	}
 }
 
-// unifiedDiff renders one file's diff with three lines of context.
-func unifiedDiff(path, before, after string, inStart, inEnd bool) string {
-	return unifiedDiffOps(path, diffLines(splitLines(before), splitLines(after)), inStart, inEnd)
+// buildBundle is r's shared bundle built afresh (r.evidence() builds it once).
+func buildBundle(r *Record) string { return bundle.New(r.bundleInput()).Shared() }
+
+// rubricFilesCut is r's files section for rubric and what it cut.
+func rubricFilesCut(r *Record, rubric string) (string, string) {
+	return r.bundler().RubricFiles(rubric)
 }
 
 // rubricFiles is rubricFilesCut's section alone.
 func rubricFiles(r *Record, rubric string) string {
 	s, _ := rubricFilesCut(r, rubric)
 	return s
+}
+
+// workspaceDiff is r's workspace changes section, within limit bytes.
+func workspaceDiff(r *Record, limit int) string {
+	return bundle.New(r.bundleInput()).WorkspaceDiff(limit)
+}
+
+// The bundle's caps, as its tests name them.
+const (
+	bundleMax      = bundle.Max
+	bundleTurnsMax = bundle.TurnsMax
+	bundleItemMax  = bundle.ItemMax
+	bundleTextMax  = bundle.TextMax
+	bundleDiffMax  = bundle.DiffMax
+	filesMax       = bundle.FilesMax
+	fileMax        = bundle.FileMax
+	fileReadMax    = bundle.FileReadMax
+)
+
+// The bundle is the judge's cache key: a fixed run with every kind of event, cut sections, a
+// starting workspace with git-ignored files, a binary file and redacted values gives the same
+// bytes as testdata/bundle/every-event.golden (go test -run TestBundleGolden -update rewrites it).
+func TestBundleGolden(t *testing.T) {
+	secret := "sk_live_GOLDENVALUE0123456789abcdef"
+	ph := "sk_live_GOLDENPLACEHOLDER012345678"
+	f := newFake("")
+	f.start = newMemFS(nil)
+	f.start.(*memFS).write(".gitignore", []byte("node_modules/\n"))
+	f.start.(*memFS).write("src/app.ts", []byte("export const a = 1;\n"))
+	f.start.(*memFS).write("old.txt", []byte("gone\n"))
+	f.ws = newMemFS(nil)
+	f.ws.write(".gitignore", []byte("node_modules/\n"))
+	f.ws.write("src/app.ts", []byte("export const a = 2;\nexport const key = '"+secret+"';\n"))
+	f.ws.write("src/deep/util.ts", []byte(strings.Repeat("// line\n", 3000)))
+	f.ws.write("node_modules/x/index.js", []byte("module.exports = 1;\n"))
+	f.ws.write("img.png", []byte{0x89, 'P', 'N', 'G', 0})
+	f.ws.write("notes.md", []byte("small note\n"))
+	f.Command("npm run build", 0, "HEAD\n"+strings.Repeat("compiling é\n", 400)+"TAIL ok\n")
+	f.Command("echo "+secret, 0, secret+"\n")
+	f.Request("POST", "https://api.vendor.example/v1/charges?key="+ph, 200, `{"amount":100,"token":"`+secret+`"}`)
+	f.ToolCall("vendor", "create_charge", `{"amount":100}`, `{"id":"ch_1"}`)
+	f.Edit("src/app.ts", "export const a = 2;\n")
+	f.Delete("old.txt")
+	f.Fetch("https://docs.vendor.example/guide", 200)
+	f.Search("vendor charges api", "https://docs.vendor.example/a", "https://docs.vendor.example/b")
+	f.Skill("vendor-skill")
+	f.Read("README.md")
+	f.Email("inbox", "noreply@vendor.example", "Confirm your account", "Click https://vendor.example/confirm?c=1")
+	for i := range 300 {
+		f.Command(fmt.Sprintf("step %d", i), 0, strings.Repeat("output line\n", 40))
+	}
+	f.Reply("start", "Started.\n"+strings.Repeat("x", 20_000))
+	f.Reply("follow-up", "Done: key "+secret+" in src/app.ts.")
+	r := f.record()
+	r.secrets = []string{secret}
+	r.r.Placeholders = map[string]string{"vendor/key": ph}
+	r.r.Rejected = append(r.r.Rejected, rec.RejectedCall{Event: rec.Event{Turn: "start"}, Tool: "bash", Error: "No such tool"})
+	r.r.Person = append(r.r.Person, rec.PersonAction{Event: rec.Event{Turn: "start"}, Kind: "authorize", Signal: "browser", URL: "https://vendor.example/oauth", Outcome: "approved"})
+	r.r.Requests = append(r.r.Requests, rec.Request{Event: rec.Event{Turn: "start"}, Method: "GET", URL: "wss://vendor.example/socket", Status: 101,
+		Frames: []rec.Frame{{Sent: true, Data: []byte("subscribe " + secret)}, {Data: []byte("ack")}}},
+		rec.Request{Event: rec.Event{Turn: "start", Source: string(FromPrepare)}, Method: "GET", URL: "https://cdn.vendor.example/setup.tgz", Status: 200})
+	r.r.Narrations = append(r.r.Narrations, rec.Narration{Event: rec.Event{Turn: "start", At: time.Second}, Text: "Building first."})
+	r.r.Graded = map[string]rec.GradeResult{"tests": {ExitCode: 1, Stdout: "FAIL: TestCharge"}}
+	var b strings.Builder
+	b.WriteString(r.evidence())
+	fmt.Fprintf(&b, "\n=== cuts\n%s\n", bundleCutsText(r))
+	for _, rubric := range []string{"src/app.ts exports the key; util.ts and index.js are unchanged.", "The reply says done."} {
+		files, cut := rubricFilesCut(r, rubric)
+		fmt.Fprintf(&b, "\n=== rubric %q (cut %q)\n%s", rubric, cut, files)
+	}
+	got := b.String()
+	if strings.Contains(got, secret) {
+		t.Error("a real value reached the bundle")
+	}
+	golden := filepath.Join("testdata", "bundle", "every-event.golden")
+	if *updateGolden {
+		if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("the bundle changed (the judge's cache keys on it); got:\n%s", got)
+	}
+}
+
+// bundleCutsText is r's shared bundle's cuts, one per line.
+func bundleCutsText(r *Record) string {
+	var lines []string
+	for _, c := range r.bundler().Cuts() {
+		lines = append(lines, c.Key+": "+c.What)
+	}
+	return strings.Join(lines, "\n")
 }

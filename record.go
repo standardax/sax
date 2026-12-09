@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/conffmt"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
@@ -55,19 +56,10 @@ type Record struct {
 	ctx        context.Context // the judge's calls are canceled with it (Ctrl-C); nil: none
 	stakes     llm.Stakes      // the assertion being evaluated: whether it decides, and what fails it
 	bundleOnce sync.Once
-	bundle     string // the evidence a judge reads
-	// bundleCuts: the shared bundle's sections cut to fit (bundleCut), in the order they were
-	// built; a section cut can't show that something didn't happen.
-	bundleCuts []bundleCut
+	bnd        *bundle.Bundle // the evidence a judge reads (bundler)
 	// red is the run's redactor (the run folder's markers), set for a run's Check and sax judge;
-	// nil redacts the record's values as "[redacted]". redVals and redKeys are the bundle's
-	// passes, made once (redactors).
-	red              *redact.Redactor
-	redOnce          sync.Once
-	redVals, redKeys *redact.Redactor
-	// changes are the small files the run added or changed, shown with every rubric.
-	changesOnce sync.Once
-	changes     []smallChange
+	// nil redacts the record's values as "[redacted]".
+	red *redact.Redactor
 
 	// heldJudged is set when Holds is asked about a judged assertion: a branch on the judge that
 	// the refusal of a run without the judge's key counts.

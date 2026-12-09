@@ -30,7 +30,7 @@ refuse a case with deciding judged assertions when the judge can't be called (`C
 secret reference can't be read), and so with a judged `Branch` or `When` condition that has a deciding assertion under
 its arm or, in a `Switch`, under any of its arms, and with a `Record.Holds(sax.Judge(...))` in Drive or Check (found
 in the suite's source, or reached on the empty record), which without the judge reads false; judging takes the command's context, so Ctrl-C cancels a judge's calls. The
-judge gets the rubric and an evidence bundle built from the record (`bundle.go`). The part every rubric shares
+judge gets the rubric and an evidence bundle built from the record (`internal/bundle`). The part every rubric shares
 (built once per record): the turns (message and reply); the run's trace, everything the agent did and said in time
 order, each labeled by kind and index in the record (`[command 0]`, `[request 9]`, `[edit 2]`, `[fetch 0]`,
 `[search 0]`, `[tool_call 1]`, `[rejected 0]`, `[email 1]`, `[person 0]`, `[narration 3]`; a request's WebSocket

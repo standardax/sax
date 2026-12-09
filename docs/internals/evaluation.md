@@ -47,7 +47,7 @@ An event kind (a new set on `Record`) touches, in order:
    is a new name: add it to the list in `internal/verdict/verdict.go`'s `Event.Kind` comment.
 4. `fake.go`: a `Fake` method, the event in `clone` and `events` (`TestFakeCloneCopiesEveryRecordField`), and its
    `FakeEvent.ev` case; `TestSetsAreUniform` lists the sets.
-5. `bundle.go`'s `eventsSection`, so the judge sees it; the redaction of the saved record (`internal/runner`) when
+5. `internal/bundle`'s `eventItems`, so the judge sees it; the redaction of the saved record (`internal/runner`) when
    it can carry a secret.
 6. `checks/checks.go`, when the docs-use facts should read the event's text (`DocsUse`'s list of where a fact is
    found), and `manifest_world.go` when the world declares something the event records.

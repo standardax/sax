@@ -1,4 +1,4 @@
-package sax
+package bundle
 
 import (
 	"bytes"
@@ -21,7 +21,7 @@ import (
 // rec.Record.Requests[3]), as verdict.Event refers to it. Harness traffic is left out, and
 // World.Prepare's requests are only counted (a setup's downloads can be dozens).
 //
-// Real values are redacted from every field before it's formatted or cut (Record.redactText), so
+// Real values are redacted from every field before it's formatted or cut (Bundle.redactText), so
 // a value can't be split by a cut or an indent and escape its redaction, and the bundle of a run
 // judged as it ends is the same, byte for byte, as `sax judge`'s over the saved run folder: it's a
 // cache key.
@@ -55,7 +55,7 @@ const (
 	diffLinesMax    = 4_000_000 // cells of the line-diff table
 )
 
-func buildBundle(r *Record) string {
+func buildBundle(r *Bundle) string {
 	rr := r.r
 	var head strings.Builder
 	fmt.Fprintf(&head, "# Run\ncase %s, wording %s, harness %s\n", r.lbl(rr.Case), r.lbl(rr.Wording), r.lbl(rr.Harness.Name))
@@ -67,8 +67,8 @@ func buildBundle(r *Record) string {
 
 	var reply strings.Builder
 	reply.WriteString("\n# Final reply [reply]\n")
-	if f := r.FinalReply(); f.Text != "" {
-		text := r.redactText(f.Text)
+	if f := r.finalTurn(); f.Reply != "" {
+		text := r.redactText(f.Reply)
 		if len(text) > bundleReplyMax {
 			r.cutSection("reply", fmt.Sprintf("cut to %d of its %d bytes", bundleReplyMax, len(text)))
 		}
@@ -105,7 +105,7 @@ func buildBundle(r *Record) string {
 // folder's markers, or, without one, every value the record knows as "[redacted]", with the
 // built-in and the product's registered secret formats), then anything key-shaped, what each
 // keeps left alone (placeholders and substitutes).
-func (r *Record) redactors() (vals, keys *redact.Redactor) {
+func (r *Bundle) redactors() (vals, keys *redact.Redactor) {
 	r.redOnce.Do(func() {
 		vals = r.red
 		if vals == nil {
@@ -116,7 +116,7 @@ func (r *Record) redactors() (vals, keys *redact.Redactor) {
 				}
 				keep = append(keep, r.r.Issued...)
 			}
-			f := r.formats()
+			f := r.formats
 			vals = redact.Strings(r.secrets, redact.Redacted, redact.Options{Formats: true, Registered: f.Detector(), NotSecrets: f.NotSecretPatterns(), Keep: keep})
 		}
 		r.redVals = vals
@@ -126,7 +126,7 @@ func (r *Record) redactors() (vals, keys *redact.Redactor) {
 }
 
 // redactText is s with its real values replaced (redactors), before anything formats or cuts it.
-func (r *Record) redactText(s string) string {
+func (r *Bundle) redactText(s string) string {
 	if s == "" {
 		return s
 	}
@@ -136,7 +136,7 @@ func (r *Record) redactText(s string) string {
 
 // redactBytes is redactText for a file's content or a body, as the run folder's snapshots are
 // redacted: text and other files without a NUL byte; a binary one (any NUL) is left as it is.
-func (r *Record) redactBytes(b []byte) []byte {
+func (r *Bundle) redactBytes(b []byte) []byte {
 	if len(b) == 0 || bytes.IndexByte(b, 0) >= 0 {
 		return b
 	}
@@ -145,9 +145,9 @@ func (r *Record) redactBytes(b []byte) []byte {
 
 // lbl is a field for a label line: redacted, cut to bundleFieldMax from the middle (a URL keeps
 // its host and its path's head), its line breaks escaped. lblQ quotes it.
-func (r *Record) lbl(s string) string { return oneLine(clipLine(r.redactText(s), bundleFieldMax)) }
+func (r *Bundle) lbl(s string) string { return oneLine(clipLine(r.redactText(s), bundleFieldMax)) }
 
-func (r *Record) lblQ(s string) string {
+func (r *Bundle) lblQ(s string) string {
 	return strconv.Quote(clipLine(r.redactText(s), bundleFieldMax))
 }
 
@@ -171,7 +171,7 @@ func clipLine(s string, max int) string {
 // backstop replaces, in a finished section, any whole real value the record knows that a field
 // missed (values only: no rules, so nothing a field's redaction did is undone or split again),
 // leaving the run folder's markers as they are. On a well-formed bundle it changes nothing.
-func (r *Record) backstop(s string) string {
+func (r *Bundle) backstop(s string) string {
 	vals, _ := r.redactors()
 	v := vals.ValuesOnly()
 	var b strings.Builder
@@ -237,7 +237,7 @@ func clipMiddle(s string, max int) string {
 }
 
 // bodyText renders a body for the bundle, redacted: text as it is, binary as its size.
-func (r *Record) bodyText(b []byte) string {
+func (r *Bundle) bodyText(b []byte) string {
 	if len(b) == 0 {
 		return ""
 	}
@@ -446,7 +446,7 @@ func cutLine(cut []bundleItem, noun, where string) string {
 // turnsSection is every turn: its label, then the message to the agent and its reply. Within
 // bundleTurnsMax, the last turn is kept whole (each side to bundleTextMax) and earlier turns are
 // cut first.
-func turnsSection(r *Record) string {
+func turnsSection(r *Bundle) string {
 	rr := r.r
 	var items []bundleItem
 	for i, t := range rr.Turns {
@@ -485,22 +485,22 @@ func turnsSection(r *Record) string {
 	return out + lastText
 }
 
-// bundleCut is one section of the bundle cut to fit: its key (turns, trace, reply, workspace;
+// Cut is one section of the bundle cut to fit: its key (turns, trace, reply, workspace;
 // a rubric's files are its own) and how.
-type bundleCut struct{ key, what string }
+type Cut struct{ Key, What string }
 
 // cutSection records that the shared bundle cut a section.
-func (r *Record) cutSection(key, what string) {
-	r.bundleCuts = append(r.bundleCuts, bundleCut{key, what})
+func (r *Bundle) cutSection(key, what string) {
+	r.cuts = append(r.cuts, Cut{key, what})
 }
 
-// sectionNames are the bundle sections' names, for a reason.
-var sectionNames = map[string]string{"turns": "the turns", "trace": "the trace", "reply": "the final reply",
+// SectionNames are the bundle sections' names, for a reason.
+var SectionNames = map[string]string{"turns": "the turns", "trace": "the trace", "reply": "the final reply",
 	"workspace": "the workspace changes", "files": "the rubric's files"}
 
 // eventItems is the run's trace, in time order, and how many of World.Prepare's requests were
 // left out of it.
-func eventItems(r *Record) ([]bundleItem, int) {
+func eventItems(r *Bundle) ([]bundleItem, int) {
 	rr := r.r
 	var evs []bundleItem
 	add := func(kind string, index int, at time.Duration, label string, parts ...bundlePart) *bundleItem {
@@ -533,7 +533,7 @@ func eventItems(r *Record) ([]bundleItem, int) {
 		if q.Harness {
 			continue
 		}
-		if q.Source == string(FromPrepare) {
+		if q.Source == fromPrepare {
 			prepared++ // the setup's downloads, not the agent's: counted, not listed
 			continue
 		}
@@ -649,7 +649,7 @@ func eventItems(r *Record) ([]bundleItem, int) {
 }
 
 // gradedItems are Grade's commands, which ran after the session: last in the trace, by name.
-func gradedItems(r *Record) []bundleItem {
+func gradedItems(r *Bundle) []bundleItem {
 	rr, red := r.r, r.redactText
 	item := func(title, text string) bundlePart { return bundlePart{title: title, text: text, max: bundleItemMax} }
 	var evs []bundleItem
@@ -678,7 +678,7 @@ func gradedItems(r *Record) []bundleItem {
 }
 
 // recipients are an email's To for its label: the first 10, each a label field.
-func (r *Record) recipients(to []string) string {
+func (r *Bundle) recipients(to []string) string {
 	var out []string
 	for j, a := range to {
 		if j == 10 {
@@ -692,7 +692,7 @@ func (r *Record) recipients(to []string) string {
 
 // framesText is a WebSocket's messages, one per line: who sent each, text redacted, binary as
 // its size.
-func (r *Record) framesText(fs []rec.Frame) string {
+func (r *Bundle) framesText(fs []rec.Frame) string {
 	var b strings.Builder
 	for _, f := range fs {
 		who := "server"

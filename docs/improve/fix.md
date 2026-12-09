@@ -148,7 +148,7 @@ record; the response gets the new status, body and headers, without `Content-Enc
 `live_status`, `live_resp_header` and `live_resp_body` are the response a shim replaced, redacted; `status`,
 `resp_header` and `resp_body` are what the agent got; `shim_error` is why a matching shim's template didn't render. The runner's notes add `replay: <n> hit, <n> miss, …` and a
 `replay miss: <method> <url> (fetched live and added to the cassette)` line per miss (`(answered 504
-(-strict-replay))` with it). **The judge's bundle (`bundle.go`, a rubric's files section included) never shows
+(-strict-replay))` with it). **The judge's bundle (`internal/bundle`, a rubric's files section included) never shows
 `replay`, `shim_error` or the Live fields**, so judges can't tell the arms apart (`TestBundleIsBlindToReplay`,
 `TestRubricFilesAreBlindToReplay`).
 
