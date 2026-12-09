@@ -925,8 +925,8 @@ func checkFlags(o *options, stderr io.Writer) int {
 }
 
 // refuseBeforeProbe is the refusals the config decides for agent runs (exit 2), before minutes
-// of probing and before the harnesses are chosen: -keyed with a live credential and no
-// -allow-live, a task the mode can't word.
+// of probing and before the harnesses are chosen: -keyed without a secret, or with a live
+// credential and no -allow-live, a -sax-dir that isn't a checkout, and a classifier that can't run.
 func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
@@ -953,14 +953,6 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
-	}
-	mode := modeKeyless
-	if o.keyed {
-		mode = modeKeyed
-	}
-	if p := c.promptProblems(mode); len(p) > 0 {
-		fmt.Fprintln(stderr, strings.Join(p, "\n"))
-		return 2
 	}
 	return 0
 }

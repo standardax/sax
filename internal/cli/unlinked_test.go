@@ -65,3 +65,13 @@ func TestUnlinkedFlagsNameTheirImport(t *testing.T) {
 	}
 	t.Logf("commands per flag: %v", taken)
 }
+
+// report and manifest have no -ascii: NO_COLOR or TERM=dumb is how their output goes plain.
+func TestNoASCIIFlag(t *testing.T) {
+	for _, cmd := range []string{"report", "manifest"} {
+		code, _, stderr := captured(t, func() int { return Main([]string{cmd, "-ascii"}, &suite.Suite{}) })
+		if code != 2 || !strings.Contains(stderr, "flag provided but not defined: -ascii") {
+			t.Errorf("%s -ascii: exit %d: %s", cmd, code, stderr)
+		}
+	}
+}

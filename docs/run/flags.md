@@ -141,8 +141,6 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ## manifest
 
 ```text
-  -ascii
-    	print [ ], | and -> in place of ☐, · and → (also with NO_COLOR or TERM=dumb)
   -case string
     	only this case
   -changed string
@@ -256,8 +254,6 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ## report
 
 ```text
-  -ascii
-    	mark results ok and !! (plain ASCII; also with NO_COLOR or TERM=dumb)
   -compare
     	compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)
   -failures

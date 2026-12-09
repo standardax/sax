@@ -17,7 +17,7 @@ module, here `sax/`, with its command at `sax/cmd/acme`). On each pull request t
    `-history`) into a failure, since nothing would ever run. It never passes `-yes`, which would start past the cap.
    Its actions are pinned by commit SHA. The
    suite's own `sax.Budget` and each case's `Limits` still apply during the runs;
-4. **posts the report** as the job's summary: the checklist (`report -ascii`) with `report -json` under it, and keeps
+4. **posts the report** as the job's summary: the checklist (`report`, plain with `NO_COLOR=1`) with `report -json` under it, and keeps
    `report.json` as an artifact (`sax-report`) for 14 days. The runs' JSON files (`record.json`, `verdict.json`,
    `judgments.json` and the rest sax writes redacted) are kept too (`sax-runs`), but only when sax exited 0 or 3,
    every run torn down: a job killed part way, or a sax that failed or crashed, can leave a run with files its
