@@ -9,7 +9,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1252,22 +1251,22 @@ func (x Files) Except(globs ...string) Files {
 
 // Content keeps the files that exist and whose content matches m (never a deleted file, whatever m).
 func (x Files) Content(m Matcher) Files {
-	return Files{dropGone(x.with(fileFilt(words(slotQual, "with content "+describeM(m), m),
-		notGone(matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.Text(), e.Exists() })),
+	return x.present(fileFilt(words(slotQual, "with content "+describeM(m), m),
+		matchEval(m, func(e *File, _ *evMeta) (any, bool) { return e.Text(), e.Exists() }),
 		func(s *synth, d *fileDraft) bool {
 			d.hasContent = s.exTextInto(m, &d.content)
 			return d.hasContent
-		})))}
+		}))
 }
 
 // Field keeps the JSON, YAML or TOML files whose field at path matches m (never a deleted file,
 // whatever m).
 func (x Files) Field(path string, m Matcher) Files {
-	return Files{dropGone(x.with(fileFilt(words(slotQual, fieldText(path, m), m),
-		notGone(pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() })),
+	return x.present(fileFilt(words(slotQual, fieldText(path, m), m),
+		pathEval(path, m, func(_ *Record, e *File, _ *evMeta) (any, bool) { return e.parsed() }),
 		func(s *synth, d *fileDraft) bool {
 			return s.exInto(m, func(v any) { d.fields = setPath(d.fields, path, v) })
-		})))}
+		}))
 }
 
 // fieldText describes Files.Field: "with <path> <matcher>", or for the whole file (an empty path)
@@ -1325,7 +1324,10 @@ func dropGone(s Set[File]) Set[File] {
 }
 
 // withGone brings the deleted files the set keeps (Set.gone) into it, for Deleted and Changed:
-// the only place deleted files are evaluated.
+// the only place deleted files are evaluated. One already in the set stays as it is; a git-ignored
+// one is held back with the hidden files, unless one is there already; any other is shown, and
+// the hidden file with its key goes (held back by an earlier Deleted or Changed, not by this side
+// of an Or: IncludeIgnored). Both lists end sorted by path.
 func withGone(out Set[File]) Files {
 	var gone []File
 	var gmeta []evMeta
@@ -1336,64 +1338,51 @@ func withGone(out Set[File]) Files {
 	if len(gone) == 0 {
 		return Files{out}
 	}
-	type pair struct {
-		f    File
-		m    evMeta
-		drop bool
+	items, meta := append([]File(nil), out.items...), append([]evMeta(nil), out.meta...)
+	hidden, hmeta := append([]File(nil), out.hidden...), append([]evMeta(nil), out.hmeta...)
+	inItems, hiddenAt, drop := map[string]bool{}, map[string]int{}, map[int]bool{}
+	for _, m := range meta {
+		inItems[refKey(m.ref)] = true
 	}
-	var items, hidden []pair
-	inItems, hiddenAt := map[string]bool{}, map[string]int{}
-	for i := range out.items {
-		items = append(items, pair{f: out.items[i], m: out.meta[i]})
-		inItems[refKey(out.meta[i].ref)] = true
+	for i, m := range hmeta {
+		hiddenAt[refKey(m.ref)] = i
 	}
-	for i := range out.hidden {
-		hiddenAt[refKey(out.hmeta[i].ref)] = len(hidden)
-		hidden = append(hidden, pair{f: out.hidden[i], m: out.hmeta[i]})
-	}
-	for i := range gone {
-		m := gmeta[i]
-		k := refKey(m.ref)
-		ignored := m.ignored
+	for i, m := range gmeta {
+		k, ignored := refKey(m.ref), m.ignored
 		m.ignored = false
-		switch j, held := hiddenAt[k]; {
-		case inItems[k]:
-			continue // already brought in by an earlier Deleted or Changed (an Or of the two)
-		case held && ignored:
+		j, held := hiddenAt[k]
+		switch {
+		case inItems[k] || held && ignored:
+			continue
+		case ignored:
+			hiddenAt[k] = len(hidden)
+			hidden, hmeta = append(hidden, gone[i]), append(hmeta, m)
 			continue
 		case held:
-			// Held back by an earlier Deleted or Changed, not by this side of an Or
-			// (IncludeIgnored): it counts.
-			hidden[j].drop = true
+			drop[j] = true
 		}
-		if ignored {
-			hiddenAt[k] = len(hidden)
-			hidden = append(hidden, pair{f: gone[i], m: m})
-		} else {
-			inItems[k] = true
-			items = append(items, pair{f: gone[i], m: m})
+		inItems[k] = true
+		items, meta = append(items, gone[i]), append(meta, m)
+	}
+	var keptHidden []File
+	var keptHmeta []evMeta
+	for i := range hidden {
+		if !drop[i] {
+			keptHidden, keptHmeta = append(keptHidden, hidden[i]), append(keptHmeta, hmeta[i])
 		}
 	}
-	byPath := func(ps []pair) ([]File, []evMeta) {
-		sort.SliceStable(ps, func(i, j int) bool { return ps[i].m.ref.Path < ps[j].m.ref.Path })
-		var fs []File
-		var ms []evMeta
-		for _, p := range ps {
-			if !p.drop {
-				fs, ms = append(fs, p.f), append(ms, p.m)
-			}
-		}
-		return fs, ms
-	}
-	out.items, out.meta = byPath(items)
-	out.hidden, out.hmeta = byPath(hidden)
+	out.items, out.meta = byPath(items, meta)
+	out.hidden, out.hmeta = byPath(keptHidden, keptHmeta)
 	return Files{out}
 }
 
-// notGone is eval that never keeps a deleted file.
-func notGone(eval evalFn[File]) evalFn[File] {
-	return func(r *Record) func(e *File, m *evMeta) bool {
+// present is x with f, which never keeps a deleted file: f's eval skips them, and the deleted
+// files the set keeps are dropped (dropGone).
+func (x Files) present(f filt[File]) Files {
+	eval := f.eval
+	f.eval = func(r *Record) func(e *File, m *evMeta) bool {
 		keep := eval(r)
 		return func(e *File, m *evMeta) bool { return !e.gone && keep(e, m) }
 	}
+	return Files{dropGone(x.with(f))}
 }
