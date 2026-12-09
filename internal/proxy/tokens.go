@@ -31,78 +31,75 @@ var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 // never a real token; so does a body that starts as JSON it can't read whole and names a token
 // (unreadableNamingToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, tokenLimit+1))
-	resp.Body.Close()
+	raw, over, err := readTokenBody(resp)
 	if err != nil {
-		return fmt.Errorf("%w: reading: %w: %v", errTokenSub, errUpstreamBody, err)
+		return readErr(err)
 	}
-	if len(raw) > tokenLimit {
+	if over {
+		resp.Body.Close()
 		return fmt.Errorf("%w: response over %d bytes", errTokenSub, tokenLimit)
 	}
 	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
 	if !ok {
 		return fmt.Errorf("%w: an encoding the gateway can't read", errTokenSub)
 	}
+	return p.substituteRead(resp, c, raw, inspectTokenBody(body))
+}
+
+// substituteRead is substituteTokens once the response is read (raw, as it came) and inspected.
+func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tokenBody) error {
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return fmt.Errorf("%w: several Content-Types: a client may read the body as either", errTokenSub)
 	}
-	body = tokenText(body)
-	if unreadableNamingToken(body) {
+	if unreadableNamingToken(tb.text) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
-	tokens, form, conflict := responseTokens(resp.Header.Get("Content-Type"), body)
+	ct := resp.Header.Get("Content-Type")
+	tokens, form, conflict := tb.tokens(ct)
 	if conflict {
 		return fmt.Errorf("%w: the response reads as JSON and as a form with tokens in each", errTokenSub)
 	}
-	if ambiguousTokens(resp.Header.Get("Content-Type"), body) {
+	if tb.ambiguous(ct) {
 		return fmt.Errorf("%w: %s", errTokenSub, ambiguousWhy)
 	}
-	if nonStringToken(body) {
+	if tb.nonString() {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
 	}
-	return p.substituteBody(resp, c, raw, body, tokens, form)
+	return p.substituteBody(resp, c, raw, tb, tokens, form)
 }
 
 // substituteErrorTokens is substituteTokens for a token URL's unsuccessful response: one that
 // names a token (a token field with a non-empty value, or one that isn't a string), or that a
-// client could read two ways (ambiguousTokens, several Content-Types), is substituted as a
-// success is, or fails closed; any other (an OAuth error, error and error_description) passes
-// byte for byte. One too large to be a token response, or in an encoding the proxy can't decode,
-// passes as it came, as before.
+// client could read two ways (ambiguous, several Content-Types), is substituted as a success is,
+// or fails closed; any other (an OAuth error, error and error_description) passes byte for byte.
+// One too large to be a token response, or in an encoding the proxy can't decode, passes as it
+// came, as before.
 func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, tokenLimit+1))
+	raw, over, err := readTokenBody(resp)
 	if err != nil {
-		resp.Body.Close()
-		return fmt.Errorf("%w: reading: %w: %v", errTokenSub, errUpstreamBody, err)
+		return readErr(err)
 	}
-	if len(raw) > tokenLimit {
-		resp.Body = struct {
-			io.Reader
-			io.Closer
-		}{io.MultiReader(bytes.NewReader(raw), resp.Body), resp.Body}
+	if over {
 		return nil
 	}
-	resp.Body.Close()
-	resp.Body = io.NopCloser(bytes.NewReader(raw))
 	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
 	if !ok {
 		return nil
 	}
-	body = tokenText(body)
-	ct := resp.Header.Get("Content-Type")
-	if unreadableNamingToken(body) {
+	tb := inspectTokenBody(body)
+	if unreadableNamingToken(tb.text) {
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
-	tokens, _, conflict := responseTokens(ct, body)
+	ct := resp.Header.Get("Content-Type")
+	tokens, _, conflict := tb.tokens(ct)
 	delete(tokens, "token_type")
 	// Before deciding it names no token, as substituteTokens does: a body a client could read two
 	// ways (a repeated key keeping the real token from the decoded map, text after the document) or
 	// typed twice is substituted, which fails closed on it.
-	if !conflict && len(tokens) == 0 && !nonStringToken(body) &&
-		len(resp.Header.Values("Content-Type")) <= 1 && !ambiguousTokens(ct, body) {
+	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) {
 		return nil
 	}
-	return p.substituteTokens(resp, c)
+	return p.substituteRead(resp, c, raw, tb)
 }
 
 // unreadableWhy is why a response unreadableNamingToken finds is refused: the readings would find
@@ -301,7 +298,8 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		}
 		return nil
 	}
-	body = tokenText(body)
+	tb := inspectTokenBody(body)
+	body = tb.text
 	if (strict || m.unread) && unreadableNamingToken(body) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
@@ -358,7 +356,7 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		}
 		return nil
 	}
-	return p.substituteBody(resp, c, raw, body, tokens, form)
+	return p.substituteBody(resp, c, raw, tb, tokens, form)
 }
 
 // responseTokens reads a token response's token fields (tokenFields, matched under case folding as
@@ -741,9 +739,9 @@ func (p *Proxy) tokenEndpoint(host, path string) bool {
 	return p.tokenEndpoints[host+pattern.Clean(path)]
 }
 
-// substituteBody is substituteTokens once the response is read: raw as it came, body decoded,
-// tokens and form as responseTokens read them.
-func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw, body []byte, tokens map[string]string, form bool) error {
+// substituteBody is substituteTokens once the response is read: raw as it came, tb inspected,
+// tokens and form as tb.tokens read them.
+func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw []byte, tb *tokenBody, tokens map[string]string, form bool) error {
 	delete(tokens, "token_type")
 	if len(tokens) == 0 {
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -754,7 +752,7 @@ func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw, body []byte, t
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return nil
 	}
-	if repeatedTokenField(body, form) {
+	if tb.repeated(form) {
 		// A client may read either value, and pass_tokens lists only one.
 		return fmt.Errorf("%w: a token field given twice", errTokenSub)
 	}
@@ -794,7 +792,7 @@ func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw, body []byte, t
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return nil
 	}
-	nb, ok := rewriteTokens(body, form, pairs)
+	nb, ok := rewriteTokens(tb.text, form, pairs)
 	if !ok {
 		return fmt.Errorf("%w: a real token is still readable in the rewritten response", errTokenSub)
 	}
