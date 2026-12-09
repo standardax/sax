@@ -132,3 +132,40 @@ func TestShapeUppercaseHex(t *testing.T) {
 		t.Errorf("%q", ph)
 	}
 }
+
+// An example that starts with an HTTP auth scheme's word and a space ("JWT eyJ…") keeps the word:
+// it's the value's readable part, which an agent sends as is, not part of the secret. Prefix
+// segments after it are kept too. A word that could be the secret's (hex, a digit first), two
+// spaces, or too little left to randomize keep nothing. A real value's prefix never keeps a word.
+func TestExamplePrefixKeepsASchemeWord(t *testing.T) {
+	for ex, want := range map[string]string{
+		"JWT eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJrZXkiOiIxMjM0In0.abcdefghijklmnop": "JWT ",
+		"Api-Key abcdef123456":                 "Api-Key ",
+		"OAuth2 abcdef123456":                  "OAuth2 ",
+		"Bearer sk_test_12345678abc":           "Bearer sk_test_",
+		"JWT 1234567":                          "",
+		"A 12345678":                           "",
+		"123 12345678":                         "",
+		"JWT  12345678":                        "",
+		"deadbeef 12345678":                    "",
+		"Averyveryverylongschemeword 12345678": "",
+	} {
+		if got := ExamplePrefix(ex); got != want {
+			t.Errorf("ExamplePrefix(%q) = %q, want %q", ex, got, want)
+			continue
+		}
+		if want == "" {
+			continue
+		}
+		for i := 0; i < 20; i++ {
+			if ph := For(ex, ""); !strings.HasPrefix(ph, want) || ph == ex || len(ph) != len(ex) {
+				t.Fatalf("For(%q) = %q: want %q kept and the rest random", ex, ph, want)
+			}
+		}
+	}
+	for _, real := range []string{"JWT eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.abcdefgh", "Bearer abcdefghijklmnop"} {
+		if KeyPrefix(real) != "" || TokenPrefix(real) != "" || strings.HasPrefix(For("", real), real[:4]) {
+			t.Errorf("a real value's prefix kept its word: %q", real)
+		}
+	}
+}
