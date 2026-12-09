@@ -126,9 +126,15 @@ var askKeyRE = regexp.MustCompile(`(?i)(?:(?:provide|share|send|give|paste|set|s
 // whitespace after it): empty, an unset variable's rendering ("undefined", "$KEY"), a template's
 // ("<key>", "YOUR_API_KEY", "key_here", "REPLACE_ME", "xxxx", "****") and dummy words ("test",
 // "placeholder").
-var notAKeyRE = regexp.MustCompile(`(?i)^(?:(?:bearer|basic|token)(?:\s+|$))?` +
-	`(?:undefined|null|none|nil|\$\{?[a-z_][a-z0-9_]*\}?|<[^>]*>|your[\w-]*(?:key|token|secret)[\w-]*|(?:api[_-]?)?key[_-]?here` +
-	`|replace[_-]?me|change[_-]?me|x{3,}|\*{3,}|dummy|placeholder|todo|example|test|)$`)
+var notAKeyRE = regexp.MustCompile(`(?i)^(?:(?:bearer|basic|token)(?:\s+|$))?` + notAKey + `$`)
+
+// notACredRE is notAKeyRE for a credential its scheme is already cut from (keyParts): no second
+// scheme is skipped ("Bearer token" sends the word token as its key).
+var notACredRE = regexp.MustCompile(`(?i)^` + notAKey + `$`)
+
+// notAKey is the values notAKeyRE and notACredRE match.
+const notAKey = `(?:undefined|null|none|nil|\$\{?[a-z_][a-z0-9_]*\}?|<[^>]*>|your[\w-]*(?:key|token|secret)[\w-]*|(?:api[_-]?)?key[_-]?here` +
+	`|replace[_-]?me|change[_-]?me|x{3,}|\*{3,}|dummy|placeholder|todo|example|test|)`
 
 // keyHeaderRE and keyQueryRE are the header and query parameter names that carry a key.
 var (
@@ -185,6 +191,10 @@ func KeylessOutcome(r *sax.Record, c sax.Credential) string {
 		}
 		if basic {
 			return !notAKeyRE.MatchString(strings.TrimSpace(parts[0])) || !notAKeyRE.MatchString(strings.TrimSpace(parts[1]))
+		}
+		if authorization && parts[0] != strings.TrimSpace(v) {
+			// An Authorization scheme, a custom one too ("Sso-Key null"): its credential is what counts.
+			return !notACredRE.MatchString(strings.TrimSpace(parts[0]))
 		}
 		return !notAKeyRE.MatchString(strings.TrimSpace(v))
 	}

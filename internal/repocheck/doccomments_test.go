@@ -13,8 +13,14 @@ import (
 	"testing"
 )
 
-// TestExportedIdentifiersDocumented checks that every exported identifier in the module's
-// non-test packages has a doc comment, so go doc shows what each one does: every exported
+// documentedInternal are the internal packages whose doc comments are a published contract: the
+// extension points docs/extend points at (go doc ./internal/<package>).
+var documentedInternal = map[string]bool{"internal/sandbox": true, "internal/inbox": true, "internal/llm": true,
+	"internal/lock": true, "internal/secrets": true, "internal/store": true, "internal/harness": true}
+
+// TestExportedIdentifiersDocumented checks that every exported identifier in the module's public
+// packages (those outside internal/, and documentedInternal) has a doc comment, so go doc shows
+// what each one does: every exported
 // top-level func, type, var and const, and every exported method of an exported type. A const,
 // var or type in a grouped declaration counts as documented when the group has a doc comment or
 // the spec has its own doc or trailing line comment. A func or method needs a doc comment
@@ -39,6 +45,9 @@ func TestExportedIdentifiersDocumented(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
 				return filepath.SkipDir
 			}
+		}
+		if rel := filepath.ToSlash(dir); strings.HasPrefix(rel, "internal/") && !documentedInternal[rel] || rel == "internal" {
+			return nil // walked for documentedInternal; not checked
 		}
 		pkg, err := build.ImportDir(dir, 0)
 		if err != nil {
@@ -133,11 +142,11 @@ func undocumented(f *ast.File) []undocumentedName {
 			}
 			name := d.Name.Name
 			if d.Recv != nil {
-				recv := receiverType(d.Recv.List[0].Type)
-				if recv == nil || !recv.IsExported() {
+				recv := recvName(d.Recv.List[0].Type)
+				if !token.IsExported(recv) {
 					continue
 				}
-				name = recv.Name + "." + name
+				name = recv + "." + name
 			}
 			out = append(out, undocumentedName{name, d.Pos()})
 		case *ast.GenDecl:
@@ -165,19 +174,4 @@ func undocumented(f *ast.File) []undocumentedName {
 		}
 	}
 	return out
-}
-
-// receiverType is a method receiver's type name: T, *T, T[E] or *T[K, V].
-func receiverType(e ast.Expr) *ast.Ident {
-	if s, ok := e.(*ast.StarExpr); ok {
-		e = s.X
-	}
-	switch x := e.(type) {
-	case *ast.IndexExpr:
-		e = x.X
-	case *ast.IndexListExpr:
-		e = x.X
-	}
-	id, _ := e.(*ast.Ident)
-	return id
 }

@@ -337,6 +337,11 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestBuiltinNearMisses`, `TestSecretsByKnownShape`). A registered format holds only letters, digits and `_-+=~`
   behind a fixed prefix of 3 or more characters, so a match never takes whitespace, a quote, a shell metacharacter,
   a host or a later path segment (`TestValidateRefuses`, `TestBadKeyPatternRefused`, `TestVendorSecretFormats`). A
+  prefixed format (all but the PEM and URI-password rules) matches where no letter, digit, `_` or `-` comes just
+  before it, or where an escape of another byte does: a key
+  at the start of a line inside a JSON string (after `\n`, `\u000a`) or a URL-encoded value (after `%0A`) is
+  redacted (`TestFormatsAfterAnEscape`). A secret slot's value spelled with JSON escapes is judged on its decoded
+  value (`TestEscapedSlotValueJudgedDecoded`). A
   body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
   (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
   path segments readable to checks (`TestRecordedURLWithMarkers`).
@@ -444,7 +449,7 @@ stays (a tool call's is redacted as a string); a remote server's tool call in `r
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
 variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a PEM key re-wrapped to other line lengths, base64-encoded or
-double-escaped; a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
+double-escaped; a prefixed format's match after a double-escaped newline (`\\n`, JSON held in a JSON string); a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
 formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
 known shape, so a check reading one sees a marker unless the suite lists it in `NotSecrets`; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
 base64, `\x` escapes), from a server's echo or from a value the agent holds (a `Signing` credential's); a run killed with
@@ -1251,13 +1256,13 @@ envelope ([sax-check](check/README.md)):
   no field for one), and a URL with credentials in it is refused (`TestEnvelopeRefuses`; every probe test fails on a
   credential header reaching the fake site, `TestProbeFindsEachDefect`). That holds under `-keyed` too, with the key's
   secret set: the probe takes nothing from the mode (`TestProbeKeyedSendsNoCredential`). When the probe was asked to
-  sign in before listing an MCP server's tools, the tool checks read the keyed run's `tools/list` answer from its
-  redacted `record.json` instead, never by sending the key: only an answer to a POST to the configured `mcp` URL
-  exactly (scheme, host, port, path and query), answered 2xx with the request's own id, by a request no guard
-  blocked or sax refused, the harness's own and a fix run's candidate answers aside; each row says it came from a
-  keyed run and names the requests; and `mcp-resulttype` reads its pages only when the probe's own
-  `server/discover` confirmed 2026-07-28, and only for pages asked as a 2026-07-28 client asks (one version header, the same version in `_meta`, no session), never on a version header alone (`TestKeyedToolList`,
-  `TestKeyedToolListIgnores`, `TestKeyedToolListPages`, `TestRPCResult`).
+  sign in before listing an MCP server's tools, the tool checks read the pages sax listed itself in a keyed run
+  instead, kept in its redacted `record.json` (`tools_list`), never by sending the key: only a list of the configured
+  `mcp` URL, never the record's requests, so a `tools/list` the agent's own client made is never read as sax's; each
+  row says it came from a keyed run and names the record; and `mcp-resulttype` stays the probe's
+  (`TestKeyedToolList`, `TestKeyedToolListAbsent`, `TestKeyedToolListPick`, `TestKeyedToolListIgnoresTheAgentsListing`).
+  The probe, sax's own listing and that reading share one page reader and one cursor rule (`mcptool.ReadPage`,
+  `mcptool.Cursors`; `TestReadPage`, `TestCursors`).
 - sax's own `tools/list` in a keyed run never holds the real key. When `vendor.json` names `mcp`, each keyed task run
   lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
   the run's proxy; the bridge is given only the credential's placeholder, and the proxy swaps the real key in under the
@@ -1266,10 +1271,17 @@ envelope ([sax-check](check/README.md)):
   the key's API hosts, or a placement with no header, gets no credential at all, and `-keyed` and `-estimate-only`
   warn that the list will be unauthenticated (`TestKeyedToolsListSpec`, `TestKeyedMCPWarnings`, `TestMCPAuthHeader`).
   Its requests are recorded, guarded and charged as the agent's are, in the turn `prepare`, which no check counts as
-  the agent's (`TestListToolsThroughTheProxy`); it runs only in keyed task runs, never in keyless, accountless, replay,
-  reference or pick runs, nor when the key wasn't given (`TestListToolsOnlyWhenAsked`); it is bounded as the probe's
-  list is, waits on no answer the server holds open, and its failures are notes that never carry what the server said
-  (`TestListToolsFailureIsANote`, `TestBridgeStopsReadingAtTheAnswer`, `TestAnswersMatchByID`).
+  the agent's: the mark is the sandbox's clock read once the bridge ended, and each request's arrival time on that
+  clock decides, so one the proxy records late is still prepare's (a CONNECT's line too is stamped when it arrived)
+  (`TestListToolsThroughTheProxy`, `TestListToolsLateLineIsPrepares`, `TestConnectLineStampedAtArrival`). The pages it
+  read are kept in the record, redacted as a recorded answer is, at the server's host with its slots, so a value the
+  server echoes is never in it (`TestListToolsKeepsThePages`); a planted `date` can't move the mark past the host's
+  clock or before a line already recorded (`TestListToolsMarkWithoutTheClock`). It runs only in
+  keyed task runs, never in keyless, accountless, replay, reference or pick runs, nor when the key wasn't given
+  (`TestListToolsOnlyWhenAsked`); it is bounded as the probe's list is, waits on no answer the server holds open, can't
+  hang on a bridge that never reads its stdin, and its failures are notes that never carry what the server said
+  (`TestListToolsFailureIsANote`, `TestListToolsWriteCanHangNoMore`, `TestBridgeStopsReadingAtTheAnswer`,
+  `TestAnswersMatchByID`).
 - It reaches only public addresses over HTTPS on port 443: loopback, private, link-local, CGNAT and other
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,
