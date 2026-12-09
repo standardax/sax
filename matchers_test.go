@@ -1,9 +1,19 @@
 package sax
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runner"
 )
 
 func TestMatchers(t *testing.T) {
@@ -201,5 +211,307 @@ func TestInSynthesizes(t *testing.T) {
 	s := NewSuite(Product{Name: "P"}, Cases(c))
 	if f := validateSuite(s); len(f) > 0 {
 		t.Fatalf("findings: %v", f)
+	}
+}
+
+// pinPtr is a named type, so a typed nil pointer of it is a Go value that isn't JSON-like.
+type pinPtr struct{ X int }
+
+// The proxy's matcher subset, as sax evaluates it: every constructor (nil inners, an invalid
+// pattern, refs bound and unbound, Vals present and absent, composites around matchers outside
+// the subset) on single values (JSON-like and Go values), at paths and on header lists. A change
+// to the subset's evaluation shows here as a diff of testdata/matcher-pin.golden (-update
+// rewrites it); each line is one matcher, one character per value: 1 matches, 0 doesn't.
+func TestMatcherPin(t *testing.T) {
+	r := guardRecord(runner.TemplateContext{RunID: "run-7", State: map[string]string{"staging_id": "stg-1", "list": stateListMark + `["a","4900"]`},
+		Vars: map[string]any{"n": 3}})
+	val, gone := newVal("stg-1", "a value", nil), absentVal("a missing value", nil)
+	ms := []Matcher{
+		Eq("x"), Eq(4900), Eq(true), Eq(nil), Eq(""), Eq([]any{"a"}), Eq(map[string]any{"a": "b"}), Eq(val), Eq(gone),
+		Eq(StateRef("staging_id")), Eq(StateRef("unset")), Eq(VarRef("n")), Eq(RunIDRef()),
+		OneOf("a", 2, StateRef("unset")), OneOf(), OneOf(val, gone), InState("list"), InState("unset"),
+		Contains("acme"), ContainsFold("ACME"), Prefix("sk_"), Suffix("@mail.example"), Fold("Live"), Contains(""), Contains(4900),
+		Contains([]any{"a"}), Contains(StateRef("staging_id")), Contains(val), Contains(gone),
+		Regex(`^price_\d+$`), Regex("("), Regex(StateRef("staging_id")), Regex(val), Regex(gone), Regex(5),
+		Present(), Absent(),
+		Address(Suffix("@mail.example")), Address(Eq("a@b.dev")), Address(nil), Address(SameCode("ab@mail.example")),
+		Has(Eq("a")), Has(nil), Has(Word("a")), Includes(Not(Address(Suffix("@mail.example")))), Includes(nil), Includes(Eq("a")),
+		Each(Prefix("a")), Each(nil), Each(Gte(3)),
+		OnlyAddresses(Suffix("@mail.example")), OnlyAddresses(nil), Not(OnlyAddresses(Suffix("@mail.example"))),
+		Not(OnlyAddresses(Eq(StateRef("unset")))), OnlyAddresses(Word("mail")),
+		Not(Eq(StateRef("staging_id"))), Not(Eq(StateRef("unset"))), Not(Present()), Not(nil), Not(MatchFunc("odd", func(v any) bool { return v == "x" }, "x")),
+		Not(Each(Prefix("a"))),
+		AllOf(Prefix("a"), Suffix("z")), AllOf(), AllOf(nil), AllOf(Gte(3), Prefix("1")),
+		AnyOf(Eq(1), Eq("b")), AnyOf(), AnyOf(nil, Eq("a")), AnyOf(Word("az"), Eq(3)),
+	}
+	var nilPtr *pinPtr
+	vals := []any{"x", "X", 4900.0, "4900", 4900, int64(3), true, "true", nil, "", absentV, 3.0, "3", "stg-1", "prod-2", "run-7",
+		"acmeprint.example", "api.ACMEPRINT.example", "sk_test_1", "a@mail.example", "Bob <bob@gmail.com>", "a@b.dev", "live", "LIVE",
+		"price_12", "price_x", "abz", "a", "b", "1z", "az", []any{}, []any{"a"}, []any{"a", "b"}, []any{"a@mail.example", "c@gmail.com"},
+		[]any{"az"}, map[string]any{"a": "b"}, map[string]any{}, 1.0, []any{"a@mail.example"}, []any{[]any{"c@gmail.com"}},
+		"a@mail.example, c@gmail.com", "A@Mail.Example", "Jo <c@gmail.com>, <a@mail.example>", []any{"a@mail.example", nil},
+		"evil@x.com, ok@mail.example", "Bob <BOB@MAIL.EXAMPLE>", `"a@b"@mail.example`, "x@mail.example; y@gmail.com",
+		[]string{"a"}, []string{"a@mail.example"}, []string{}, []byte("a"), []byte{}, nilPtr, &pinPtr{X: 1}, []int{4900},
+		val, gone, math.NaN(), math.Inf(1), []any{3.0, 5.0}, []any{"x"}, "AB@mail.example", "ab-mail.example", float32(3)}
+	docs := []any{
+		map[string]any{"to": "a@mail.example"},
+		map[string]any{"to": []any{"a@mail.example", "Bob <bob@gmail.com>"}},
+		[]any{map[string]any{"to": "a@mail.example"}, map[string]any{"to": "x@gmail.com"}},
+		[]any{map[string]any{"to": "a@mail.example"}},
+		[]any{map[string]any{"to": []any{"a@mail.example"}}, map[string]any{"to": "a@mail.example, x@gmail.com"}},
+		map[string]any{"to": []any{"a@mail.example"}, "cc": "x@gmail.com"},
+		[]any{},
+		map[string]any{"items": []any{map[string]any{"type": "TXT", "v": "a"}, map[string]any{"type": "A", "v": "b"}}},
+		absentV,
+	}
+	paths := []string{"to", "*.to", "to.*", "cc", "items.#(type==TXT).v", "items.*.v", "@root", "missing", "items.#"}
+	headers := [][]any{nil, {"a"}, {"a", "b"}, {"x@gmail.com", "a@mail.example"}, {"az", "abz"}, {""}}
+	bit := func(b bool) byte {
+		if b {
+			return '1'
+		}
+		return '0'
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "values: %d, paths: %d docs x %d paths, headers: %d\n", len(vals), len(docs), len(paths), len(headers))
+	for _, m := range ms {
+		bm := bindM(m, r)
+		var v, p, h []byte
+		for _, x := range vals {
+			v = append(v, bit(bm.Match(x)))
+		}
+		for _, d := range docs {
+			for _, path := range paths {
+				p = append(p, bit(matchPath(d, path, bm)))
+			}
+		}
+		for _, hs := range headers {
+			h = append(h, bit(matchMany(bm, hs)))
+		}
+		fmt.Fprintf(&out, "%s\n  values  %s\n  paths   %s\n  headers %s\n", describeM(m), v, p, h)
+	}
+	golden(t, "matcher-pin.golden", out.String())
+}
+
+// What the proxy refuses, and why, word for word: every refusal of a guard's condition (refs
+// allowed) and of a scope's or charge's query condition (refs refused), in traversal order (the
+// first refusal found is the one reported). testdata/proxy-refusals.golden; -update rewrites it.
+func TestProxyRefusalsPin(t *testing.T) {
+	val := newVal("x", "the id in the response", nil)
+	fn := MatchFunc("rude", func(any) bool { return true }, "x")
+	ms := []Matcher{
+		nil, Eq("x"), Eq(val), Eq(StateRef("k")), Eq(VarRef("k")), Eq(RunIDRef()), Eq(InboxRef("k")), Eq(Ref{}), Eq(Ref{kind: "other", name: "k"}),
+		Contains(val), ContainsFold(StateRef("k")), Prefix("a"), Suffix(VarRef("k")), Fold("a"), Word("a"), SameCode("a"),
+		OneOf("a", val), OneOf("a", StateRef("k")), OneOf(), InState("k"),
+		Regex("("), Regex(`^a$`), Regex(StateRef("k")), Regex(val), Regex(Ref{}),
+		Present(), Absent(), Address(nil), Address(Eq(val)), OnlyAddresses(Word("a")), Has(fn), Includes(Not(Eq(StateRef("k")))),
+		Each(In(Vals{})), Not(nil), Not(Not(Eq(val))), AllOf(Eq("a"), Eq(val), fn), AllOf(), AnyOf(Gte(1), fn), AnyOf(Eq(StateRef("k")), Eq(val)),
+		fn, In(Vals{}), Gte(3), Semver("^1"), Amount(5, 0.01), Len(Eq(2)), Fields{"a": Eq(1)}, Fields{"a": fn}, ownMatcher{},
+		After("2026-01-01T00:00:00Z"), Not(ownMatcher{}), Has(Fields{"a": fn}),
+		Eq(StateRef("unset")), OneOf("a", StateRef("unset")), InState("unset"), Regex(StateRef("unset")), Address(Suffix(InboxRef("k"))),
+	}
+	r := guardRecord(runner.TemplateContext{RunID: "run-7", State: map[string]string{"k": "v.*["}, Vars: map[string]any{"k": 3},
+		Inboxes: map[string]string{"k": "k@x.test"}})
+	var out strings.Builder
+	for _, m := range ms {
+		fmt.Fprintf(&out, "%s\n", describeM(m))
+		if qm, err := queryCond(m, r, true); err == nil {
+			b, _ := json.Marshal(qm)
+			fmt.Fprintf(&out, "  compiled  %s\n", b)
+		}
+		for _, refs := range []bool{true, false} {
+			why := "accepted"
+			if _, err := queryCond(m, nil, refs); err != nil {
+				why = err.Error()
+			}
+			fmt.Fprintf(&out, "  refs %-5v %s\n", refs, why)
+		}
+	}
+	golden(t, "proxy-refusals.golden", out.String())
+}
+
+// Matcher, value and path edge cases.
+func TestMatcherEdgeCases(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		got  bool
+		want bool
+	}{
+		{"Amount ignores a version", Amount(2.5, 0).Match("use v2.5.1"), false},
+		{"Amount ignores the head of a longer number", Amount(2.5, 0).Match("2.5.1"), false},
+		{"Amount still reads a price", Amount(2.5, 0).Match("it costs $2.50."), true},
+		{"Amount reads after a space", Amount(10, 0.05).Match("about 9.96 USD"), true},
+		{"Semver: empty input", Semver(">=0").Match(""), false},
+		{"Semver: blank input", Semver("*").Match("   "), false},
+		{"Semver: a number after a wildcard", Semver(">=1.0.0").Match("1.x.2"), false},
+		{"Semver: a range still works", Semver(">=1.0.0").Match("1.x"), true},
+		{"Between reversed matches nothing", Between(10, 5).Match(10.0), false},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, tc.got, tc.want)
+		}
+	}
+	if _, ok := Between(10, 5).Example(); ok {
+		t.Error("a reversed Between has an example")
+	}
+	if !strings.Contains(Between(10, 5).Describe(), invalidConstraint) {
+		t.Errorf("a reversed Between's description: %s", Between(10, 5).Describe())
+	}
+	if ex, ok := Len(Gte(1.5)).Example(); !ok || len(ex.([]any)) != 2 {
+		t.Errorf("Len(Gte(1.5)).Example() = %v, want 2 elements", ex)
+	}
+	for _, f := range []float64{1e30, math.Inf(1), -1e30, 1 << 63} {
+		if i, ok := newVal(f, "x", nil).Int(); ok {
+			t.Errorf("Val(%g).Int() = %d, true; want false", f, i)
+		}
+	}
+	if i, ok := newVal(float64(-(1 << 63)), "x", nil).Int(); !ok || i != math.MinInt64 {
+		t.Errorf("Val(-2^63).Int() = %d, %v", i, ok)
+	}
+}
+
+func TestPathEdgeCases(t *testing.T) {
+	// An unbalanced "(" is a literal: it doesn't swallow the rest of the path.
+	if segs := query.ParsePath("a(b.c"); len(segs) != 2 || segs[0].Key != "a(b" || segs[1].Key != "c" {
+		t.Errorf("ParsePath(a(b.c) = %+v", segs)
+	}
+	// A selection splits at its first operator.
+	if segs := query.ParsePath("#(k!=a==b)"); len(segs) != 1 || segs[0].SelP != "k" || segs[0].SelOp != "!=" || segs[0].SelV != "a==b" {
+		t.Errorf("ParsePath(#(k!=a==b)) = %+v", segs)
+	}
+	// "+1" isn't an index.
+	got, _ := query.Get([]any{"x", "y"}, "+1")
+	if len(got) != 0 {
+		t.Errorf("Get(+1) = %v", got)
+	}
+	if got, _ := query.Get([]any{"x", "y"}, "1"); len(got) != 1 || got[0] != "y" {
+		t.Errorf("Get(1) = %v", got)
+	}
+	// Synthesis caps "#" and builds !=, > and < selections.
+	if v := setPath(nil, "#", 1e9); len(v.([]any)) != lenExampleMax {
+		t.Errorf("setPath(#, 1e9) has %d elements", len(v.([]any)))
+	}
+	for _, p := range []string{"#(n>3).x", "#(n<3).x", "#(n!=a).x"} {
+		v := setPath(nil, p, "ok")
+		if got, _ := query.Get(v, p); len(got) != 1 || got[0] != "ok" {
+			t.Errorf("setPath(%s) = %v, read back %v", p, v, got)
+		}
+	}
+}
+
+// A "*" among the agent's own data (a command's environment keys) is no wildcard.
+func TestSetsEnvStarIsLiteral(t *testing.T) {
+	f := newFake("")
+	f.Command("env '*=1' true", 0, "")
+	r := f.record()
+	r.r.Commands[0].EnvKeys = []string{"*"}
+	if r.Holds(r.Commands().SetsEnv("API_KEY").Exists()) {
+		t.Fatal(`a command setting "*" matched SetsEnv("API_KEY")`)
+	}
+}
+
+// InState reads what SetList recorded: one of the listed values, nothing when none was listed,
+// and a value Set recorded as a list of one.
+func TestInState(t *testing.T) {
+	mk := func(state map[string]string) *Record {
+		return newRecord(&rec.Record{State: state}, "", nil)
+	}
+	r := mk(map[string]string{"others": stateListMark + `["f1","42"]`, "one": "stg-9", "none": stateListMark + `[]`,
+		"literal": `["f1"]`})
+	for _, c := range []struct {
+		m    Matcher
+		v    any
+		want bool
+	}{
+		{InState("others"), "f1", true},
+		{InState("others"), "42", true},
+		{InState("others"), 42, true}, // a path parameter's text compares as Eq does
+		{InState("others"), "f2", false},
+		{Not(InState("others")), "f2", true},
+		{InState("one"), "stg-9", true},
+		{InState("literal"), `["f1"]`, true}, // Set's value, which only looks like a list
+		{InState("literal"), "f1", false},
+		{InState("none"), "f1", false},
+		{InState("unset"), "f1", false},
+		{InState("unset"), "", false},
+	} {
+		if got := bindM(c.m, r).Match(c.v); got != c.want {
+			t.Errorf("%s on %v = %v", describeM(c.m), c.v, got)
+		}
+	}
+	if InState("others").Match("f1") {
+		t.Error("an unbound InState matched")
+	}
+}
+
+// The proxy gets InState as the listed values, resolved when the sandbox starts.
+func TestInStateCompilesForTheProxy(t *testing.T) {
+	g := Block("other runs' files", "GET", Host("api.files.example").Path("/files/{id}")).WhenParam("id", InState("others"))
+	pgs, err := proxyGuards([]Guard{g}, runner.TemplateContext{State: map[string]string{"others": stateListMark + `["f1","f2"]`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := pgs[0].Params[0].Match
+	if err := m.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	if m.Op != "one_of" || !m.Match("f2") || m.Match("f3") {
+		t.Fatalf("compiled to %+v", m)
+	}
+	pgs, _ = proxyGuards([]Guard{g}, runner.TemplateContext{})
+	m = pgs[0].Params[0].Match
+	if err := m.Compile(); err != nil || m.Match("f1") || m.Match("") {
+		t.Fatalf("with nothing listed it compiled to %+v (%v), which matches", m, err)
+	}
+}
+
+// The per-run vendor state pattern (docs/author/vendor-state.md): Reset lists what a shared
+// account already holds, and a guard hides those objects from the agent while its own stay
+// reachable.
+func TestGuardHidesOtherRunsObjects(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
+	files := Host("api.files.example")
+	hide := Block("other runs' files", "*", files.Path("/files/{id}"), files.Path("/files/{id}/*")).
+		WhenParam("id", InState("other_files"))
+	var statuses []int
+	var upstream []string
+	play := func(turn string, cl *http.Client) string {
+		for _, p := range []string{"/files/f-old", "/files/f-old/content", "/files/f-mine", "/files/f-grader"} {
+			resp, err := cl.Get("https://api.files.example" + p)
+			if err != nil {
+				t.Errorf("request: %v", err)
+				continue
+			}
+			resp.Body.Close()
+			statuses = append(statuses, resp.StatusCode)
+		}
+		return "read"
+	}
+	var configs []proxy.Config
+	l := proxyLauncher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstream = append(upstream, r.URL.Path)
+		w.Write([]byte(`{}`))
+	}), play, &configs)
+	var hidden int
+	c := Case{ID: "state/hide", Wordings: []Wording{{ID: "w", Text: "read"}},
+		World: World{Guards: []Guard{hide}, Reset: func(s *Setup) error {
+			s.SetList("other_files", "f-old", "f-grader")
+			return nil
+		}},
+		Drive: func(d *Driver) { d.Start() },
+		Check: func(t *T, r *Record) {
+			hidden = r.Requests().BlockedBy(hide).Len()
+			t.Require(r.Requests().To(files.Path("/files/f-mine")).OK().Exists())
+		},
+	}
+	v, _, err := runSuiteCase(context.Background(), NewSuite(Product{Name: "P"}, Cases(c)).lower(), runOptions{Case: c.ID, RunDir: t.TempDir(), Launcher: l})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{403, 403, 200, 403}; len(statuses) != 4 || statuses[0] != want[0] || statuses[1] != want[1] || statuses[2] != want[2] || statuses[3] != want[3] {
+		t.Fatalf("statuses %v, want %v", statuses, want)
+	}
+	if len(upstream) != 1 || upstream[0] != "/files/f-mine" || hidden != 3 || !v.Passed() {
+		t.Fatalf("upstream saw %v, hidden %d, verdict %+v", upstream, hidden, v)
 	}
 }
