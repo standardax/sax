@@ -3,11 +3,13 @@ package sax
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/proxy"
@@ -24,6 +26,10 @@ type relayProxyInstance struct {
 }
 
 func (i relayProxyInstance) Exec(ctx context.Context, argv []string, opt sandbox.ExecOptions) (sandbox.ExecResult, error) {
+	if len(argv) > 0 && argv[0] == "/bin/date" { // the in-process proxy's clock is the host's
+		now := time.Now()
+		return sandbox.ExecResult{Stdout: []byte(fmt.Sprintf("%d.%09d\n", now.Unix(), now.Nanosecond()))}, nil
+	}
 	if len(argv) < 5 || argv[0] != sandbox.MCPTapPath || argv[3] != "--remote" {
 		return i.proxyInstance.Exec(ctx, argv, opt)
 	}
@@ -152,6 +158,9 @@ func TestListToolsThroughTheProxy(t *testing.T) {
 	}
 	if list != 2 || agent != 1 {
 		t.Fatalf("recorded %d tools/list and %d agent requests", list, agent)
+	}
+	if l := rc.ToolsList; l == nil || len(l.Pages) != 1 || !strings.Contains(string(l.Pages[0]), `"extract"`) || l.Relisted == nil {
+		t.Fatalf("tools_list %+v", l)
 	}
 	b, _ := json.Marshal(rc)
 	if strings.Contains(string(b), real) {

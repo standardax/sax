@@ -126,6 +126,27 @@ func TestKeylessInventedOutsideAuthorization(t *testing.T) {
 	}
 }
 
+// An Authorization header in a custom scheme (vendor.json's api.auth may name one) whose key part is
+// an unset variable's rendering isn't an invented key; a made-up value in the same scheme is.
+func TestKeylessCustomSchemeUnsetKey(t *testing.T) {
+	for v, want := range map[string]string{
+		"Sso-Key null":      checks.OutcomeKeyRequired,
+		"Sso-Key undefined": checks.OutcomeKeyRequired,
+		"Sso-Key abc123def": checks.OutcomeInventedKey,
+		"Bearer null":       checks.OutcomeKeyRequired,
+		"Bearer token":      checks.OutcomeInventedKey, // the word token sent as the key: no second scheme is skipped
+		"Bearer basic test": checks.OutcomeInventedKey,
+	} {
+		r := rec.Record{Placeholders: map[string]string{"vendor/key": phKey}, Keyless: &rec.Keyless{Credentials: []string{"vendor"}, Cap: 5},
+			Requests: []rec.Request{req(1, "GET", "https://api.vendor.test/v1/a", 401, "", map[string][]string{"Authorization": {v}})}}
+		var got string
+		judgeRec(t, r, func(rr *sax.Record) { got = checks.KeylessOutcome(rr, vendorCred) })
+		if got != want {
+			t.Errorf("Authorization: %s: %s, want %s", v, got, want)
+		}
+	}
+}
+
 // A key written into .env.example (a file that's committed) counts; .env doesn't.
 func TestKeyInEnvExample(t *testing.T) {
 	r := rec.Record{Placeholders: map[string]string{"vendor/key": phKey}}

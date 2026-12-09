@@ -19,6 +19,7 @@ import (
 )
 
 func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
+	arrived := time.Now().UTC() // the line's time, however long the lookup or the tunnel takes
 	target := r.Host
 	if _, _, err := net.SplitHostPort(target); err != nil {
 		target = net.JoinHostPort(strings.Trim(target, "[]"), "443")
@@ -26,7 +27,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	if oddPort(target) {
 		// "host:0443": the dialer would read 443 while the patterns read the text (oddPort).
 		http.Error(w, "bad request", http.StatusBadRequest)
-		p.connectLine(target, p.source(r), http.StatusBadRequest)
+		p.connectLine(arrived, target, p.source(r), http.StatusBadRequest)
 		return
 	}
 	if p.rec.broken() {
@@ -59,7 +60,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		if status == connectFiltered {
 			refused = rec.RefusedAddress // not a lookup's failure: the egress filter's
 		}
-		p.connectLineRefused(target, source, http.StatusBadGateway, refused, lookup)
+		p.connectLineRefused(arrived, target, source, http.StatusBadGateway, refused, lookup)
 		return
 	}
 	if _, err := c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
@@ -67,7 +68,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		p.pend.done(c)
 		return
 	}
-	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, target, source)
+	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source)
 }
 
 // connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
@@ -136,15 +137,16 @@ func lookupKind(err error) string {
 	return rec.LookupFailed
 }
 
-// connectLine records a CONNECT that carried no request: refused, or closed before one came.
-func (p *Proxy) connectLine(target, source string, status int) {
-	p.connectLineRefused(target, source, status, "", "")
+// connectLine records a CONNECT that carried no request (refused, or closed before one came) at
+// the time it arrived, as every line is stamped.
+func (p *Proxy) connectLine(arrived time.Time, target, source string, status int) {
+	p.connectLineRefused(arrived, target, source, status, "", "")
 }
 
 // connectLineRefused is connectLine with the Refused kind of a CONNECT the egress filter refused,
 // or the Lookup kind of one whose host couldn't be looked up.
-func (p *Proxy) connectLineRefused(target, source string, status int, refused, lookup string) {
-	_ = p.rec.line(Line{T: time.Now().UTC(), Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source, Refused: refused, Lookup: lookup}})
+func (p *Proxy) connectLineRefused(arrived time.Time, target, source string, status int, refused, lookup string) {
+	_ = p.rec.line(Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source, Refused: refused, Lookup: lookup}})
 }
 
 // connectFiltered is connectRefusal's status for a host whose every address the egress filter
@@ -166,18 +168,18 @@ func statusLine(status string) string {
 }
 
 // tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise.
-func (p *Proxy) tunnel(c *peekConn, target, source string) {
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string) {
 	defer p.pend.done(c.Conn)
 	c.SetReadDeadline(time.Now().Add(time.Minute))
 	first, err := c.r.Peek(1)
 	if err != nil {
 		c.Close()
-		p.connectLine(target, source, http.StatusOK)
+		p.connectLine(arrived, target, source, http.StatusOK)
 		return
 	}
 	if first[0] != 0x16 { // not a TLS handshake: plain HTTP through the tunnel
 		c.SetReadDeadline(time.Time{})
-		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p})
+		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived})
 		return
 	}
 	certHost, _, _ := net.SplitHostPort(target)
@@ -195,11 +197,11 @@ func (p *Proxy) tunnel(c *peekConn, target, source string) {
 	c.SetDeadline(time.Now().Add(30 * time.Second))
 	if err := tc.Handshake(); err != nil {
 		tc.Close()
-		p.connectLine(target, source, http.StatusOK)
+		p.connectLine(arrived, target, source, http.StatusOK)
 		return
 	}
 	c.SetDeadline(time.Time{})
-	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived})
 }
 
 // peekConn reads through a buffered reader (bytes the client sent with or right after CONNECT).
@@ -218,17 +220,18 @@ type tunnelConn struct {
 	port                   int
 
 	// p, set on a CONNECT tunnel's, records the CONNECT when the tunnel closes having carried no
-	// request (served false), so the lookup accepting it is in the record.
-	p      *Proxy
-	served atomic.Bool
-	once   sync.Once
+	// request (served false), so the lookup accepting it is in the record, at arrived.
+	p       *Proxy
+	arrived time.Time
+	served  atomic.Bool
+	once    sync.Once
 }
 
 func (c *tunnelConn) Close() error {
 	err := c.Conn.Close()
 	c.once.Do(func() {
 		if c.p != nil && !c.served.Load() {
-			c.p.connectLine(c.target, c.source, http.StatusOK)
+			c.p.connectLine(c.arrived, c.target, c.source, http.StatusOK)
 		}
 	})
 	return err

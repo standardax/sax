@@ -467,6 +467,7 @@ type Record (not comparable) struct
 	Issued []string `json:"issued,omitempty"`
 	Inboxes map[string]string `json:"inboxes,omitempty"`
 	Preflight []RegistryCheck `json:"preflight,omitempty"`
+	ToolsList *ToolsList `json:"tools_list,omitempty"`
 	Workspace string `json:"workspace"`
 	Home string `json:"home"`
 	StartWorkspace string `json:"start_workspace"`
@@ -644,6 +645,14 @@ type ToolCall (not comparable) struct
 	Unanswered bool `json:"unanswered,omitempty"`
 	Blocked string `json:"blocked,omitempty"`
 	Refused string `json:"refused,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
+type ToolsList (not comparable) struct
+	URL string `json:"url"`
+	Pages [][]byte `json:"pages,omitempty" sax:"json"`
+	Relisted []byte `json:"relisted,omitempty" sax:"json"`
+	Partial string `json:"partial,omitempty"`
+	RelistFailed string `json:"relist_failed,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) UnmarshalJSON([]byte) error
 type Turn (not comparable) struct
