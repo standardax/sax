@@ -419,7 +419,9 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			} else {
 				s = d.Start(sax.Give(cred))
 			}
-			if s.Now().Holds(s.Last().Asked()) {
+			// The go-ahead only when the turn limit leaves a turn for it: with limits.turns 1 the
+			// run is judged on its one turn, not made incomplete by a turn of sax-check's own.
+			if (lim.Turns == 0 || lim.Turns >= 2) && s.Now().Holds(s.Last().Asked()) {
 				s.Hint(hint, sax.Named("go-ahead"))
 			}
 		},

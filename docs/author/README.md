@@ -55,7 +55,7 @@ build skips it.
    exists with `GET`s only. Never print a key: pass it as `"$VAR"`, never `echo` it or write it to a file.
 3. **Write the suite:** the product, credentials and guards first, then one case per task, then pick studies.
 4. **Validate offline:** `go run ./cmd/<suite> validate`. It proves every requirement fails on an empty record and
-   every constraint can be broken, reports a matcher that can't work as written (a `Regex` or `Semver` that doesn't parse, a reversed `Between`, an empty `OneOf`) and a Check that panics on the empty record, checks Drive and Check for
+   every constraint can be broken, reports a matcher that can't work as written (a `Regex` or `Semver` that doesn't parse, a reversed `Between`, an empty `OneOf`) a Check that panics on the empty record and a case with no Drive or no Check, checks Drive and Check for
    non-determinism, and checks `sax.lock`. Fix every
    finding. `validate -judges` also grades judged assertions (a small model spend).
 5. **Validate live:** `go run ./cmd/<suite> validate -live -run-dir <dir>` runs each case's Reference in place of the

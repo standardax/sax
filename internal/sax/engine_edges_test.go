@@ -2,6 +2,7 @@ package sax
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 
 // findingsOf validates one case's Check.
 func findingsOf(check func(t *T, r *Record)) string {
-	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Drive: startDrive, Check: check}
 	return strings.Join(validateWith(NewSuite(Product{}, Cases(c)), nil).findings, "\n")
 }
 
@@ -202,7 +203,7 @@ func TestJSONRPCIDsExact(t *testing.T) {
 
 // validateCaseOf validates one case in a suite with the given options.
 func validateCaseOf(check func(t *T, r *Record), opts ...Option) validation {
-	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Check: check}
+	c := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}}, Drive: startDrive, Check: check}
 	return validateWith(NewSuite(Product{}, append([]Option{Cases(c)}, opts...)...), nil)
 }
 
@@ -445,5 +446,24 @@ func TestUnknownCaseDecidesNothing(t *testing.T) {
 	v := s.lower().Engine.Judge(context.Background(), suite.CaseRef{ID: "no/such"}, &rec.Record{}, suite.JudgeEnv{})
 	if v.Passed() || v.Incomplete == "" {
 		t.Errorf("an unknown case's verdict: passed %v, incomplete %q", v.Passed(), v.Incomplete)
+	}
+}
+
+// startDrive is a Drive that starts the agent: validate refuses a case with none.
+func startDrive(d *Driver) { d.Start() }
+
+// A case with no Drive is a finding (every run of it would be incomplete, never starting the
+// agent), beside its Check's own findings, not instead of them.
+func TestNoDriveIsAFinding(t *testing.T) {
+	vacuous := Case{ID: "edge/case", Wordings: []Wording{{ID: "w", Text: "x"}},
+		Check: func(t *T, r *Record) { t.Require(r.Commands().Exists().Not()) }}
+	f := strings.Join(validateWith(NewSuite(Product{}, Cases(vacuous)), nil).findings, "\n")
+	if !strings.Contains(f, "edge/case: no Drive") || !strings.Contains(f, "holds on an empty record") {
+		t.Fatalf("findings %q: want no Drive and the Check's own", f)
+	}
+	c := Case{ID: "edge/driven", Wordings: []Wording{{ID: "w", Text: "x"}}, Drive: startDrive,
+		Check: func(t *T, r *Record) { t.Require(r.Commands().Exists()) }}
+	if f := validateWith(NewSuite(Product{}, Cases(c)), nil).findings; slices.ContainsFunc(f, func(s string) bool { return strings.Contains(s, "no Drive") }) {
+		t.Fatalf("a case with a Drive: %q", f)
 	}
 }
