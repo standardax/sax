@@ -260,6 +260,7 @@ func mxFixtures() []mxFixture {
 		{"cut short, a form-looking string", js, "", `{"access_token":"` + mxAT + `","url":"https://x.test/?a=1&state_token=abcdef123456"`},
 
 		// Past the decoder's depth.
+		{"nested to 10000", js, "", `{"access_token":"` + mxOP + `","d":` + strings.Repeat("[", 9999) + strings.Repeat("]", 9999) + `}`},
 		{"nested past 10000", js, "", `{"access_token":"` + mxOP + `","d":` + strings.Repeat("[", 10001) + strings.Repeat("]", 10001) + `}`},
 
 		// A body that can't be read or decoded.

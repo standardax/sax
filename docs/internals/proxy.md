@@ -530,7 +530,7 @@ gets its substitute, a real token in any other string (keys included) is replace
 (invalid UTF-8 and a lone surrogate read as U+FFFD, as Go's decoder reads them), so a `charset` parameter naming
 anything else becomes `utf-8` (`utf8Charset`). A token field (any name `tokenField` reads, `token_type` aside) whose
 value is an array, an object, a number or a bool fails closed, at a token URL and in a likely grant's response
-(`nonStringToken`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
+(`tokenBody.nonString`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
 response is read too (`substituteErrorTokens`): one naming a token (a token field with a non-empty value, or a
 non-string one) is substituted as a success is, or fails closed, and one that starts as a JSON object or array the
 proxy can't read whole (cut short, or JSON lines) but whose text names a token, values included, or holds a `\u` escape
@@ -547,18 +547,19 @@ closed, and so does a response giving a token field twice, or a JSON one repeati
 read either value, and a parent given twice hides a token; with `pass_tokens` too, which would list only one), or
 two keys of one object a case-insensitive client takes for one token field or `token_type`, or a response with
 several Content-Types (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`). Every JSON reading
-of a token response (`jsonDoc`, `query.ObjectKeys`, `tokensReadable`) decodes numbers as `json.Number`, so a number too
-large for a float64 (`1e400`) is read past, not taken for an unreadable document. A token URL's response is read
+of a token response (`tokenBody`, `query.ObjectKeys`, `tokensReadable`) decodes numbers as `json.Number`, so a number too
+large for a float64 (`1e400`) is read past, not taken for an unreadable document. Every response read for tokens is read
 once (`tokenBody`, `tokenbody.go`): as one JSON document and as every document in it, members in order with a repeated
 key kept, its walks reading each object as a decoded map keeps it (a key given twice at its last); by one
-`query.ObjectKeys` pass over its keys; and as a lenient form, on first use. Each policy decides on those facts, and the
-error path hands its reading to the success path rather than reading the body again. `TestTokenMatrix` pins every
+`query.ObjectKeys` pass over its keys; and as a lenient form, on first use. Each policy (`substituteTokens`,
+`substituteErrorTokens`, `sniffTokens`, `severalTypes`) decides on those facts, the canonical rewrite encodes its
+document, and the error path hands its reading to the success path rather than reading the body again. `TestTokenMatrix` pins every
 policy's answer for every fixture body (`testdata/token-matrix.txt`). `severalTypes` fails closed on a
-token field holding what could be a token (`heldToken`) under OAuth's names in any spelling, or any token name beside
+token field holding what could be a token (`tokenBody.held`) under OAuth's names in any spelling, or any token name beside
 a `token_type`, as `sniffTokens` does for one type. Every response read
 for tokens (a token URL's, `sniffTokens`' in every mode, `severalTypes`') is checked for ambiguity right after it's
 read, before any decision to pass it as it came (unshaped, a lone short `access_token`, no token found), since the
-decoded readings keep one of two values: `ambiguousTokens` fails closed when a JSON document (one that starts as an
+decoded readings keep one of two values: `tokenBody.ambiguous` fails closed when a JSON document (one that starts as an
 object or array, or is JSON-typed) names a token field or `token_type` at any depth (`query.ObjectKeys` visits both
 copies of a repeated parent) and some object repeats a key under `query.FoldKey`'s folding (exact repeats, case
 variants, a parent's case-folded twin) or its keys can't all be read (text after the document, which a streaming

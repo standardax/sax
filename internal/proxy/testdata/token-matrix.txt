@@ -4134,6 +4134,28 @@ cut short, a form-looking string+2ct | sniff-grant-secret | err=token response n
 cut short, a form-looking string+2ct | sniff-unread-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
 cut short, a form-looking string+2ct | sniff | err=token response not substituted: several Content-Types on a response with a token field upstream=false
 cut short, a form-looking string+2ct | sniff-pass | err=token response not substituted: several Content-Types on a response with a token field upstream=false
+nested to 10000 | url | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | url-pass | ok 200 ct=["application/json"] ce="" md5="bWQ1" cl=body rcl=20052 body=same issued=[access_token:true] passed=[access_token=OP]
+nested to 10000 | url-error | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | url-error-pass | ok 400 ct=["application/json"] ce="" md5="bWQ1" cl=body rcl=20052 body=same issued=[access_token:true] passed=[access_token=OP]
+nested to 10000 | sniff-grant | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | sniff-unread | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | sniff-secret | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | sniff-grant-secret | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | sniff-unread-secret | err=token response not substituted: a real token is still readable in the rewritten response upstream=false issued=[access_token:false]
+nested to 10000 | sniff | ok 200 ct=["application/json"] ce="" md5="bWQ1" cl=body rcl=20052 body=same
+nested to 10000 | sniff-pass | ok 200 ct=["application/json"] ce="" md5="bWQ1" cl=body rcl=20052 body=same
+nested to 10000+2ct | url | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+nested to 10000+2ct | url-pass | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+nested to 10000+2ct | url-error | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+nested to 10000+2ct | url-error-pass | err=token response not substituted: several Content-Types: a client may read the body as either upstream=false
+nested to 10000+2ct | sniff-grant | err=token response not substituted: a grant's response with several Content-Types upstream=false
+nested to 10000+2ct | sniff-unread | err=token response not substituted: a grant's response with several Content-Types upstream=false
+nested to 10000+2ct | sniff-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+nested to 10000+2ct | sniff-grant-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+nested to 10000+2ct | sniff-unread-secret | err=token response not substituted: a grant's response with several Content-Types upstream=false
+nested to 10000+2ct | sniff | err=token response not substituted: several Content-Types on a response with a token field upstream=false
+nested to 10000+2ct | sniff-pass | err=token response not substituted: several Content-Types on a response with a token field upstream=false
 nested past 10000 | url | err=token response not substituted: a response the gateway can't read whole that names a token upstream=false
 nested past 10000 | url-pass | err=token response not substituted: a response the gateway can't read whole that names a token upstream=false
 nested past 10000 | url-error | err=token response not substituted: an error response the gateway can't read that names a token upstream=false
