@@ -79,7 +79,7 @@ func TestRoutingGolden(t *testing.T) {
 			{"User-Agent": {"Claude-User (claude-code/2)"}}, {"user-agent": {"Claude-User"}}, {"User-Agent": {"curl/8", "Claude-User x"}},
 			{"User-Agent": {"claude-user"}}, {"X-User-Agent": {"Claude-User"}}, {},
 		} {
-			fetched = append(fetched, fmt.Sprint(h.fetches(ua)))
+			fetched = append(fetched, fmt.Sprint(h.fetchUA(ua)))
 		}
 		fmt.Fprintf(&b, "== %s fetches %s\n", h.Name, strings.Join(fetched, " "))
 		fmt.Fprintf(&b, "== %s state %q\n", h.Name, h.State)
@@ -88,7 +88,7 @@ func TestRoutingGolden(t *testing.T) {
 		}
 	}
 	var none *harness
-	fmt.Fprintf(&b, "== no harness: fetches %v, harness hosts %q\n", none.fetches(map[string][]string{"User-Agent": {"Claude-User"}}),
+	fmt.Fprintf(&b, "== no harness: fetches %v, harness hosts %q\n", none.fetchUA(map[string][]string{"User-Agent": {"Claude-User"}}),
 		harnessHosts(nil, Spec{}, nil))
 	fmt.Fprintf(&b, "== key vars %q\n== state vars %q\n", harnessapi.KeyVars(), harnessapi.StateVars())
 	vars := append(append([]string{"MY_VAR", "HOME_DIR"}, harnessapi.KeyVars()...), harnessapi.StateVars()...)

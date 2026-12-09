@@ -3,7 +3,9 @@ package runner
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,12 +35,11 @@ type Events = rec.Events
 // harness is how a run drives one agent: its Def, as its driver registered it (internal/harness).
 type harness struct{ harnessapi.Def }
 
-// fetches reports whether a request with header is one of the harness's own web fetches, made
-// outside the shell (its Traits' FetchUA): Claude Code's WebFetch runs on the client and so reaches the
-// proxy like a process's GET, with "Claude-User" as its user agent. It's labelled the harness's
-// (FromHarness), so it isn't counted as a shell read beside the transcript's fetch. The label is
-// the record's only: the proxy scoped the request's credentials by its own source.
-func (h *harness) fetches(header map[string][]string) bool {
+// fetchUA reports whether a request with header carries the user agent of the harness's own web
+// fetches, made outside the shell (its Traits' FetchUA: Claude Code's WebFetch runs on the client
+// and so reaches the proxy like a process's GET, with "Claude-User" as its user agent). Any process
+// can send it: alone it decides nothing (fetchPages).
+func (h *harness) fetchUA(header map[string][]string) bool {
 	ua := ""
 	if h != nil {
 		ua = h.Traits.FetchUA
@@ -56,6 +57,111 @@ func (h *harness) fetches(header map[string][]string) bool {
 		}
 	}
 	return false
+}
+
+// How far a request may be from the transcript's fetch of its page and still be that fetch's: the
+// fetch's time is its tool call's, which the request follows (after the tools called before it in
+// the same message, a command among them); it may seem a little earlier, by the sandbox clock's
+// skew the runner leaves uncorrected (under 2s) and the transcript's buffering.
+const (
+	fetchBefore = 5 * time.Second
+	fetchAfter  = 2 * time.Minute
+	// fetchHops caps the redirects followed from one fetch.
+	fetchHops = 10
+)
+
+// fetchPages are the pages the harness's fetch tool asked for (the transcript's fetches, Source
+// "harness"), each with when it asked: a request is the fetch tool's (FromHarness) only when it
+// carries the tool's user agent and asks for one of them (claims). Nil when the harness's fetches
+// aren't seen.
+type fetchPages []askedPage
+
+type askedPage struct {
+	key  string // fetchKey
+	at   time.Duration
+	hops int
+	used bool // a request claimed it: each ask is one request's
+}
+
+// fetchPages is the pages h's fetch tool asked for in fetches.
+func (h *harness) fetchPages(fetches []rec.Fetch) *fetchPages {
+	if h == nil || h.Traits.FetchUA == "" {
+		return nil
+	}
+	ps := fetchPages{}
+	for _, f := range fetches {
+		if k := fetchKey(f.URL); f.Source == "harness" && k != "" {
+			ps = append(ps, askedPage{key: k, at: f.At})
+		}
+	}
+	return &ps
+}
+
+// claims reports whether q is the harness's fetch tool's own request (D-3): a GET or HEAD with its
+// user agent (fetchUA) and no credential (the tool sends none: no placeholder, Authorization or
+// Cookie) for a page it asked for (fetchKey: scheme and a trailing "/" aside, as the tool upgrades
+// http) at most fetchBefore before and fetchAfter after it asked, each ask claimed by one request
+// only. A redirect it got on the way to the same host, "www." aside (a 3xx's Location; the tool
+// doesn't follow one to another host) is a page it asked for from then, so the hops it follows are its too.
+// Anything else, a spoofed user agent included, stays the agent's, its calls counted.
+func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
+	if ps == nil || q.Method != "GET" && q.Method != "HEAD" || !h.fetchUA(q.Header) || len(q.Using) > 0 ||
+		http.Header(q.Header).Get("Authorization") != "" || http.Header(q.Header).Get("Cookie") != "" {
+		return false
+	}
+	k := fetchKey(q.URL)
+	for i := range *ps {
+		p := &(*ps)[i]
+		if k == "" || p.used || p.key != k || q.At < p.at-fetchBefore || q.At > p.at+fetchAfter {
+			continue
+		}
+		p.used = true
+		hops := p.hops
+		if loc := http.Header(q.RespHeader).Get("Location"); q.Status >= 300 && q.Status < 400 && loc != "" && hops < fetchHops {
+			if base, err := url.Parse(q.URL); err == nil {
+				if next, err := base.Parse(loc); err == nil && sameSite(next, base) {
+					if nk := fetchKey(next.String()); nk != "" {
+						*ps = append(*ps, askedPage{key: nk, at: q.At, hops: hops + 1})
+					}
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// fetchKey is a page's host (hostKey), path (dot segments resolved, a trailing "/" dropped) and
+// query (its pairs sorted), "" when raw isn't an absolute URL.
+func fetchKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	p := u.EscapedPath()
+	if p != "" {
+		p = path.Clean(p)
+	}
+	q := u.RawQuery
+	if vs, err := url.ParseQuery(q); err == nil {
+		q = vs.Encode() // its pairs sorted; one Go can't read whole is compared as written
+	}
+	return hostKey(u) + strings.TrimSuffix(p, "/") + "?" + q
+}
+
+// sameSite reports whether a and b are one host, but for a leading "www." (a redirect Claude Code's
+// fetch tool follows, as it follows one on the same host).
+func sameSite(a, b *url.URL) bool {
+	return strings.TrimPrefix(hostKey(a), "www.") == strings.TrimPrefix(hostKey(b), "www.")
+}
+
+// hostKey is u's host, lower case, a default port dropped.
+func hostKey(u *url.URL) string {
+	host := strings.ToLower(u.Hostname())
+	if p := u.Port(); p != "" && p != "80" && p != "443" {
+		host += ":" + p
+	}
+	return host
 }
 
 // fetchTunnelWindow is how long after the harness's fetch of a host its CONNECT may arrive.

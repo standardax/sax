@@ -69,8 +69,12 @@ folders or runs the agent's code offline.
   port finds no listener. From 54 to 65535 (the proxy runs unprivileged), not 80, 443 or 3128, each once (`validate` says otherwise). Through `HTTPS_PROXY`
   every port works, as before ([guarantees](../guarantees.md#the-sandbox)).
 - **Claude Code's WebFetch** runs on the client, so its GET reaches the proxy like a process's: under Claude Code, a
-  request whose user agent starts `Claude-User` has the source `FromHarness` in the record, not `FromShell`
-  (its traits' `FetchUA`, in its `Def`). The label is the record's alone: the proxy scoped the request's credentials as any other.
+  GET or HEAD with no credential whose user agent starts `Claude-User` (its traits' `FetchUA`, in its `Def`) has the
+  source `FromHarness` in the record, not `FromShell`, when a WebFetch in the transcript asked for that page (host,
+  path and query) at most 2 minutes before it (or 5s after, for clock skew), one request per WebFetch, or it follows a
+  same-host redirect (`www.` aside) such a request got. Any other request, one from a process sending that user agent included,
+  stays the agent's, so checks count it. The label is the record's alone: the proxy
+  scoped the request's credentials as any other.
 - **World.Repo** is copied into the run's `work` (git-ignored files included) and made a git repository on the host
   (`initRepo`: `git init`, `add --all`, one commit "Initial commit" by "Developer <developer@example.com>", with no
   host git configuration, hooks or templates). A Repo that already holds `.git` is left as it is.
