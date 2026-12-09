@@ -119,6 +119,8 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # Claude Code, and the pick study's classifier
       CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }} # Codex
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }} # agy (edit -harness below for a subset with fewer keys)
+      # -harness below names the agents, so a secret that's missing fails the job loudly (exit 1)
+      # rather than skipping its agent, as sax-check does without -harness.
       MAX_USD: "10" # CHANGE: the most this job may spend on models; over the estimate, nothing runs (exit 3)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

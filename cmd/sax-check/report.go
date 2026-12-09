@@ -156,13 +156,16 @@ func (s Stage) MarshalJSON() ([]byte, error) {
 
 // Report is sax-check's output.
 type Report struct {
-	Product  string     `json:"product"`
-	Mode     string     `json:"mode"` // keyless, keyed or static
-	Date     string     `json:"date"`
-	RunDir   string     `json:"run_dir"`
-	Warnings []string   `json:"warnings,omitempty"`
-	Gate     []Gate     `json:"env_precheck,omitempty"`
-	Runs     []RunCount `json:"runs,omitempty"`
+	Product  string   `json:"product"`
+	Mode     string   `json:"mode"` // keyless, keyed or static
+	Date     string   `json:"date"`
+	RunDir   string   `json:"run_dir"`
+	Warnings []string `json:"warnings,omitempty"`
+	Gate     []Gate   `json:"env_precheck,omitempty"`
+	// Selection is the harnesses an agent run chose, and the default harnesses it skipped and
+	// why; nil for -static-only and reports from before it.
+	Selection *Selection `json:"harness_selection,omitempty"`
+	Runs      []RunCount `json:"runs,omitempty"`
 	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`

@@ -7,8 +7,11 @@ Read this when you set `-max-usd`, read sax-check's estimate, or script around i
 
 sax-check prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
 pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the cap](#the-cap)). Pass `-estimate-only`
-to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network, calling Docker or
-checking keys (exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals).
+to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network or calling Docker
+(exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses` and
+`skipped`). The estimate counts only the harnesses that will run: without `-harness`, each default whose key variable
+is set (only whether it's set is read; [choosing harnesses](harnesses.md)), so it exits 1 when none
+is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
 
 - **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run by
@@ -22,13 +25,13 @@ checking keys (exits 0 whether the estimate fits `-max-usd` or not; `-json` prin
   Neon's (input, cached input and output $3.00, $0.15 and $15.00 per million tokens) about $0.15 and $0.04 (or $0.08
   and $0.02 on Gemini 4 Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can
   cost more until history exists; at Opus 5.5's, a search run is about $0.20. `sax-check` runs three harnesses by default
-  (`claude-code,codex,agy`); pass `-harness` for a subset to spend less or when you hold fewer keys. An agent that
+  (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to spend less. An agent that
   writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run
   folder's history.
   A model the price table lacks counts at a flat $0.07 an agent run, and the line says so. The cap holds either way.
 
-The line says which parts are which: `estimate about $1.00 (10 pick runs $1.00 (agents $0.70, classifier $0.30); cap
-$10.00)`.
+The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
+$1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.
 
 ## The cap
 
@@ -61,6 +64,7 @@ The same contract as `sax.Main`'s ([exit codes](../run/README.md#exit-codes)). W
 reason for a non-zero exit is in its warnings, at the top of the text report and in report.json's `warnings`.
 
 - **0:** the report is written (findings are results, not failures), `-estimate-only` printed the estimate, or `-h` printed the flags.
+- **1 before the probe, no report:** without `-harness`, no default harness has its key variable set (each is named).
 - **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-judge-provider` that isn't a
   text provider or has no default model without `-judge-model`, a `-judge-model` of another provider than the
   classifier's (`-judge-provider`, else `sax.lock`'s judge provider, else Anthropic), a classifier model with no price
