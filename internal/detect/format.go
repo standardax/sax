@@ -17,7 +17,8 @@ type Format struct {
 	// In scopes the format to slots ("header:X-Session", "field:session", "query:key"), matched
 	// against the slot's whole value, or, with Host, to that host's URL path segments ("path"). Empty: everywhere.
 	In []string `json:"in,omitempty"`
-	// Host scopes the format to one host's exchanges: its headers', fields' and query parameters' values.
+	// Host scopes the format to one host's exchanges (its headers, URLs, bodies, fields and query values) and to text
+	// with no host (free text).
 	Host string `json:"host,omitempty"`
 }
 
@@ -290,8 +291,9 @@ func validHost(h string) error {
 
 // Compile validates formats and returns their detector: each match is a Known span of kind "format/<name>". An
 // unscoped format applies everywhere, where no letter, digit, "_" or "-" comes just before it; a host-scoped one
-// only to that host's headers, fields and query values (or path segments, with In ["path"]); a slot-scoped one only
-// to the value of a slot it names, matched whole.
+// only to that host's text (its headers, URLs, bodies, fields and query values) and to text with no host (free
+// text), or with In ["path"] to that host's path segments only; a slot-scoped one only to the value of a slot it
+// names, matched whole.
 func Compile(formats []Format) (Detector, error) {
 	var d registered
 	for _, f := range formats {
@@ -327,11 +329,16 @@ type registered []compiledFormat
 
 func (d registered) Detect(text string, at Position) []Span {
 	var out []Span
+	host := at.Host
+	if at.Where == URL && host == "" {
+		host = urlHost(text) // a URL names its own host
+	}
 	for _, f := range d {
 		kind := "format/" + f.Name
-		// Free text has no host: a host-only format (it has a fixed prefix) applies there wherever it matches.
+		// Text with no host (free text, a hostless JSON's members): a host-only format (it has a fixed prefix)
+		// applies there wherever it matches.
 		hostOnly := f.host != "" && f.slots == nil && !f.path
-		if f.host != "" && !strings.EqualFold(at.Host, f.host) && !(hostOnly && at.Where == Text) {
+		if f.host != "" && !strings.EqualFold(host, f.host) && !(hostOnly && host == "") {
 			continue
 		}
 		switch {
@@ -340,18 +347,32 @@ func (d registered) Detect(text string, at Position) []Span {
 				out = append(out, Span{Start: 0, End: len(text), Kind: kind, Known: true})
 			}
 			continue
-		case f.path:
-			if at.Where != Path {
-				continue
-			}
-		case f.host != "":
-			if at.Where != Header && at.Where != Field && at.Where != Query && at.Where != Text {
-				continue
-			}
+		case f.path && at.Where != Path:
+			continue
 		}
 		for _, m := range bounded(f.re, text) {
 			out = append(out, Span{Start: m[0], End: m[1], Kind: kind, Known: true})
 		}
+	}
+	return out
+}
+
+// Unscoped is the registered formats' detector d (Compile) without its scoped formats (in or host), nil when none is
+// left: for text already redacted at its position and host, where only an unscoped format may apply again. Any
+// other detector is returned as it is.
+func Unscoped(d Detector) Detector {
+	r, ok := d.(registered)
+	if !ok {
+		return d
+	}
+	var out registered
+	for _, f := range r {
+		if len(f.In) == 0 && f.Host == "" {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }

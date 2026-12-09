@@ -143,7 +143,7 @@ sees the marker there; `Workspace.Secrets` doesn't count it.
 
 `SecretFormat.In` scopes a format to slots (`"header:X-Session"`, `"field:session"`, `"query:key"`),
 matched against the slot's whole value, where its pattern may use any printable ASCII but quotes, `\`, `[`, `]` and
-whitespace; each name becomes a slot. `SecretFormat.Host` scopes it to one host's headers, fields and query values (and free text, which has no host),
+whitespace; each name becomes a slot. `SecretFormat.Host` scopes it to one host's traffic: its headers, URLs, bodies, fields and query values (and free text, which has no host),
 and with `In: []string{"path"}` to that host's URL path segments (a webhook URL's secret segment). `NotSecret.In`
 (with an optional `Host`) names slots whose values aren't secrets (a trace token); `validate` refuses one naming
 `Authorization` or a credential's placement.
