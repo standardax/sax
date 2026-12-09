@@ -73,7 +73,7 @@ func redactedLabel(c, part string) string { return "sax-redacted." + c + "." + p
 
 // rebuild recomputes the redactor; callers hold mu for writing (or own s exclusively). Each
 // credential's parts are one set (base64 of "a:b" for two of them is redacted too); each token is
-// its own.
+// its own. A JWT substitute whose claims hold a value now known gets an opaque one (remintTainted).
 func (s *secrets) rebuild() {
 	var sets, agent []redact.Set
 	for _, c := range s.creds {
@@ -125,6 +125,9 @@ func (s *secrets) rebuild() {
 	s.red = redact.New(sets, redact.Options{Encoded: true, Formats: true, Registered: s.reg,
 		NotSecrets: s.formats.NotSecretPatterns(), Slots: s.formats.Slots(s.placementsLocked()), Keep: s.fakesLocked()})
 	s.agent = redact.New(agent, redact.Options{Encoded: true, OwnBase64: true})
+	if s.remintTainted() {
+		s.rebuild() // once: an opaque substitute (SubMarker, letters, "-n") is never JWT-shaped
+	}
 }
 
 // placementsLocked are every credential's placements ("header:X-Key", "query:key", "body:key", "basic:user"),
@@ -355,32 +358,19 @@ func (hay *reqHay) carries(v string) bool {
 }
 
 // issue returns the substitute for a token c's token URL issued, minting one the first time; an
-// error when it can't make one that doesn't hold the token.
-func (s *secrets) issue(c *cred, real string) (sub string, fresh bool, err error) {
+// error when it can't make one that doesn't hold the token. siblings are the other tokens of the
+// same response: a substitute must hold none of them either, though they aren't learned yet. A
+// cached substitute that would hand one over is minted again (an opaque one).
+func (s *secrets) issue(c *cred, real string, siblings ...string) (sub string, fresh bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if sub, ok := c.real2sub[real]; ok {
+	pending := redact.Strings(siblings, "", redact.Options{OwnBase64: true})
+	held := func(v string) bool { return s.agent.String(v) != v || pending.String(v) != v }
+	if sub, ok := c.real2sub[real]; ok && !s.jwtHoldsValue(sub, held) {
 		return sub, false, nil
 	}
-	for try := 0; ; try++ {
-		var ok bool
-		// The shield must deliver it as issued, or the agent holds a value the proxy can't swap
-		// back; and a JWT substitute keeps the real header and claims, which mustn't hand the
-		// agent a value it never holds (Keycloak's claims carry the client id). Either way: the
-		// opaque fallback.
-		if sub, ok = standin.Token(real); ok && !s.knownSub(sub) && s.agent.String(sub) == sub && !s.jwtHoldsValue(sub) {
-			break
-		}
-		if !ok || try >= 16 {
-			// A token standin.Token can't change (only separators, say): an opaque marker of the
-			// same length, its padding random, so the real value still never reaches the agent.
-			s.fallbacks++
-			var ok bool
-			if sub, ok = fallbackSub(real, s.fallbacks, func(sub string) bool { return s.agent.String(sub) == sub }); !ok {
-				return "", false, errors.New("no substitute could be made that doesn't hold the token")
-			}
-			break
-		}
+	if sub, err = s.mint(real, held); err != nil {
+		return "", false, err
 	}
 	c.real2sub[real] = sub
 	c.sub2real[sub] = real
@@ -388,11 +378,61 @@ func (s *secrets) issue(c *cred, real string) (sub string, fresh bool, err error
 	return sub, true, nil
 }
 
-// jwtHoldsValue reports whether a JWT-shaped sub's header or claims, decoded, hold a value the
-// agent never gets (a credential's part, another token: anything the agent redactor replaces);
-// callers hold mu.
-func (s *secrets) jwtHoldsValue(sub string) bool {
-	parts := strings.Split(sub, ".")
+// mint makes real's substitute, one held (holding a value the agent never gets) leaves alone; callers
+// hold mu. The shield must deliver it as issued, or the agent holds a value the proxy can't swap
+// back; and a JWT substitute keeps the real header and claims, which mustn't hand the agent a value
+// it never holds (Keycloak's claims carry the client id, another token's can carry a sibling).
+// Either way: the opaque fallback.
+func (s *secrets) mint(real string, held func(string) bool) (string, error) {
+	if !s.jwtHoldsValue(real, held) {
+		for range 16 {
+			sub, ok := standin.Token(real)
+			if !ok {
+				break
+			}
+			if !s.knownSub(sub) && !held(sub) && !s.jwtHoldsValue(sub, held) {
+				return sub, nil
+			}
+		}
+	}
+	// A token standin.Token can't change (only separators, say), or none of its tries would do: an
+	// opaque marker of the same length, its padding random, so the real value still never reaches
+	// the agent.
+	s.fallbacks++
+	sub, ok := fallbackSub(real, s.fallbacks, func(sub string) bool { return !held(sub) })
+	if !ok {
+		return "", errors.New("no substitute could be made that doesn't hold the token")
+	}
+	return sub, nil
+}
+
+// remintTainted gives an opaque substitute to every token whose JWT substitute's header or claims
+// hold a value learned since it was issued (a refresh token issued later, a rotated one), so an
+// echo of the real token never hands that value over; the old substitute still swaps back, since
+// the agent may hold it. It reports whether it changed any; callers hold mu.
+func (s *secrets) remintTainted() bool {
+	held := func(v string) bool { return s.agent.String(v) != v }
+	changed := false
+	for _, c := range s.creds {
+		for _, real := range slices.Sorted(maps.Keys(c.real2sub)) {
+			if !s.jwtHoldsValue(c.real2sub[real], held) {
+				continue
+			}
+			s.fallbacks++
+			if sub, ok := fallbackSub(real, s.fallbacks, func(sub string) bool { return !held(sub) }); ok {
+				c.real2sub[real] = sub
+				c.sub2real[sub] = real
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+// jwtHoldsValue reports whether a JWT-shaped token's header or claims, decoded (escapes too), hold a
+// value held reports; callers hold mu.
+func (s *secrets) jwtHoldsValue(tok string, held func(string) bool) bool {
+	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {
 		return false
 	}
@@ -401,7 +441,7 @@ func (s *secrets) jwtHoldsValue(sub string) bool {
 		if err != nil {
 			continue
 		}
-		if d := string(b); s.agent.String(d) != d {
+		if d := string(b); held(d) || redact.EachUnescaped(d, func(u string) bool { return !held(u) }) {
 			return true
 		}
 	}

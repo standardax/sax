@@ -70,7 +70,7 @@ index, a line a section.
    WebSocket frames and in a key read from the path; a real value spelled with escapes outside every scope, or in a
    response too large or streamed; a real value inside a longer base64 text off its own alignment; a value read a
    slice at a time with `Range` off the credential's hosts; tokens minted outside a recognized grant or in shapes the
-   substitution doesn't read; a vendor's own substring oracles; the model provider's compressed traffic.
+   substitution doesn't read; a value learned after a JWT substitute holding it was issued; a vendor's own substring oracles; the model provider's compressed traffic.
 2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
    over 64 MiB in the snapshots aren't redacted; the browser's screenshot; a secret of an unknown shape outside every secret slot (free text has none), and a slot's value anywhere but
    its slot (nothing the agent sends or gets is learned); real values in forms `redact` doesn't know; a run killed
@@ -217,8 +217,12 @@ index, a line a section.
   inside a longer base64 text at other offsets, which the record still redacts (below): rewriting legitimate response
   data mid-run distorts what a run measures, and a vendor echoing a secret base64-encoded at an odd offset is rare.
   A substitute is one the shield leaves as it is, so the agent gets exactly the value the proxy swaps back; and a JWT
-  whose header or claims hold a value the agent never gets (Keycloak's carry the client id) gets an opaque substitute,
-  since a JWT substitute keeps the real header and claims (`TestJWTSubstituteHoldingClientKey`,
+  whose header or claims hold a value the agent never gets (Keycloak's carry the client id), escaped or not, gets an
+  opaque substitute, since a JWT substitute keeps the real header and claims. Every token of the same response counts
+  before any substitute is chosen, and each JWT substitute already issued is checked again whenever the proxy learns a
+  value: one whose header or claims now hold it is replaced by an opaque one, which a reissue or an echo of the real
+  token gets, and the old one still swaps back (`TestJWTSubstituteHoldingASiblingToken`,
+  `TestCachedJWTSubstituteRechecked`, `TestJWTSubstituteHoldingAnEscapedSibling`, `TestJWTSubstituteHoldingClientKey`,
   `TestEchoInsideBase64Blob`, `TestOwnBase64`). In a
   credential's scope, a body the proxy can't decode is a 502, and so is one read whole (up to 16 MiB; one of unknown
   length is held whole when it's a document, JSON, text, JavaScript, XML or a form, or its type is ambiguous: none,
@@ -317,7 +321,9 @@ given as a JSON value that isn't a string (an array, a number, or an object whos
 secret-bearing request's or one giving a `token_type`, or under a name other than OAuth's own in a reply to a POST the
 proxy couldn't read; a token in a non-2xx response to a likely grant or a secret-bearing request that isn't to a
 token URL; a token under a form key with brackets (`access_token[]`) outside the careful paths above, or
-in a token response in UTF-16 or UTF-32. An ordinary success in an `auth_code` or `device_code` credential's scope
+in a token response in UTF-16 or UTF-32. A value the proxy learns only after issuing a JWT substitute whose claims
+hold it (a refresh token in a later response): the agent already holds that substitute, and its `issued.json` entry
+keeps the value inside the claims (`TestCachedJWTSubstituteRechecked`). An ordinary success in an `auth_code` or `device_code` credential's scope
 (not a likely grant, a secret-bearing request's or an unread POST's) that the proxy can't read whole passes as it
 came, even shaped as a token response (`token_type` beside `access_token`, cut short), since refusing every such
 response that mentions a token-like name (a `next_page_token` cursor in JSON lines) would refuse ordinary API

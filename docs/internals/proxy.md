@@ -650,8 +650,10 @@ redaction knows (below) but one: not inside a longer base64 text at offsets its 
 response data mid-run distorts what a run measures, and a vendor echoing
 a secret base64-encoded at an odd offset is rare; the record still redacts every alignment. A substitute is minted
 only if the shield leaves it as it is, and a JWT substitute only if its header and claims, decoded, hold nothing the
-agent redactor replaces (`secrets.issue`, `jwtHoldsValue`; else the opaque fallback), so the agent gets exactly what
-the proxy swaps back and never a part inside a JWT's claims; the record writes each substitute in its record
+agent redactor replaces, nor any token of the same response, read with escapes decoded too (`secrets.issue`,
+`jwtHoldsValue`; else the opaque fallback). Each `rebuild` checks the JWT substitutes already issued against what is
+now known and gives a tainted one an opaque replacement, keeping the old one's mapping back (`remintTainted`). So
+the agent gets exactly what the proxy swaps back and never a part or another token inside a JWT's claims; the record writes each substitute in its record
 spelling (`secrets.recordSpelling`: the parts' values in it redacted at every alignment), in `requests.jsonl`,
 `issued.json` and the record redactor's Keep (`TestJWTSubstituteHoldingClientKey`, `TestRecordSpellingOfASubstitute`). A signing credential's
 value and a `pass_tokens` credential's real tokens are the agent's, and stay. A body of known length up to 16 MiB is

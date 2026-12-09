@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,5 +129,133 @@ func TestRecordSpellingOfASubstitute(t *testing.T) {
 	}
 	if s.agentRedactor().String(sub) != sub {
 		t.Error("the shield would change the substitute")
+	}
+}
+
+// siblingEnv is a token URL on api.acmeprint.test answering each token request with the next of
+// bodies (JSON), and an API there that records the Authorization it got and answers with its
+// query's echo parameter.
+func siblingEnv(t *testing.T, bodies ...string) (e *testEnv, token func() map[string]string, gotAuth *string) {
+	cr := ccCred(false)
+	cr.TokenURL = &pattern.Spec{Host: "api.acmeprint.test", Path: "/oauth/token"}
+	gotAuth = new(string)
+	n := 0
+	e = newEnv(t, Config{Credentials: []Credential{cr}},
+		map[string]http.HandlerFunc{
+			"api.acmeprint.test": func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/oauth/token" {
+					w.Header().Set("Content-Type", "application/json")
+					fmt.Fprint(w, bodies[min(n, len(bodies)-1)])
+					n++
+					return
+				}
+				*gotAuth = r.Header.Get("Authorization")
+				fmt.Fprint(w, r.URL.Query().Get("echo"))
+			},
+		})
+	basic := base64.StdEncoding.EncodeToString([]byte(phClient + ":" + phCSec))
+	token = func() map[string]string {
+		_, b := e.post("https://api.acmeprint.test/oauth/token", "application/x-www-form-urlencoded", []byte("grant_type=client_credentials"), "Authorization", "Basic "+basic)
+		var tok map[string]string
+		if err := json.Unmarshal(b, &tok); err != nil {
+			t.Fatalf("token response not JSON (refused?): %.120s", b)
+		}
+		return tok
+	}
+	return e, token, gotAuth
+}
+
+// A JWT whose claims hold another token issued beside it (a refresh_token, an id_token) gets a
+// substitute that holds no form of it, in either field order: every token in a response is known
+// before any substitute is chosen. Each substitute still swaps back to its own token.
+func TestJWTSubstituteHoldingASiblingToken(t *testing.T) {
+	other := "rt-" + strings.Repeat("Zq7Lm2Xv9P", 4)
+	header := `{"alg":"RS256","typ":"JWT"}`
+	holder := jwtOf(header, `{"sub":"user-1","sid":"`+other+`","exp":1999999999}`)
+	b64 := jwtOf(header, `{"sub":"user-1","sid":"`+base64.RawURLEncoding.EncodeToString([]byte(other))+`"}`)
+	for name, c := range map[string]struct{ access, body string }{
+		"access holds refresh":      {holder, fmt.Sprintf(`{"access_token":%q,"refresh_token":%q,"token_type":"Bearer"}`, holder, other)},
+		"refresh first":             {holder, fmt.Sprintf(`{"refresh_token":%q,"access_token":%q,"token_type":"Bearer"}`, other, holder)},
+		"access holds the id_token": {holder, fmt.Sprintf(`{"access_token":%q,"id_token":%q,"token_type":"Bearer"}`, holder, other)},
+		"access holds it in base64": {b64, fmt.Sprintf(`{"access_token":%q,"refresh_token":%q,"token_type":"Bearer"}`, b64, other)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, token, gotAuth := siblingEnv(t, c.body)
+			tok := token()
+			for f, v := range tok {
+				for _, real := range []string{c.access, other} {
+					if holdsAnyForm(v, real) {
+						t.Errorf("the agent's %s holds a real token in some form", f)
+					}
+				}
+			}
+			e.post("https://api.acmeprint.test/v1/jobs", "application/json", []byte(`{}`), "Authorization", "Bearer "+tok["access_token"])
+			if *gotAuth != "Bearer "+c.access {
+				t.Errorf("the API should get exactly the access token issued")
+			}
+			assertNoSecrets(t, e.dir, c.access, other)
+		})
+	}
+}
+
+// A JWT substitute issued before a value in its claims was known is checked again once it's
+// known: when the token comes back with it, and when it comes alone (a later refresh) and an API
+// then echoes the real JWT. The agent gets a new, opaque substitute, and the one it already holds
+// still swaps back.
+func TestCachedJWTSubstituteRechecked(t *testing.T) {
+	other := "rt-" + strings.Repeat("Hw4Nc8Yb2K", 4)
+	holder := jwtOf(`{"alg":"RS256","typ":"JWT"}`, `{"sub":"user-1","sid":"`+other+`","exp":1999999999}`)
+	for name, second := range map[string]string{
+		"reissued with it": fmt.Sprintf(`{"access_token":%q,"refresh_token":%q,"token_type":"Bearer"}`, holder, other),
+		"learned alone":    fmt.Sprintf(`{"refresh_token":%q,"token_type":"Bearer"}`, other),
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, token, gotAuth := siblingEnv(t, fmt.Sprintf(`{"access_token":%q,"token_type":"Bearer"}`, holder), second)
+			first := token()["access_token"]
+			for f, v := range token() {
+				if holdsAnyForm(v, other) || holdsAnyForm(v, holder) {
+					t.Errorf("the agent's %s holds a real token in some form", f)
+				}
+				if f == "access_token" && v == first {
+					t.Errorf("the cached JWT substitute was handed out again though its claims hold a token now known")
+				}
+			}
+			_, echoed := e.get("https://api.acmeprint.test/v1/echo?echo=" + url.QueryEscape(holder))
+			if holdsAnyForm(string(echoed), other) || holdsAnyForm(string(echoed), holder) || string(echoed) == first {
+				t.Errorf("an echo of the access token hands the agent a real token: %.60q", echoed)
+			}
+			for _, sub := range []string{first, string(echoed)} {
+				*gotAuth = ""
+				e.post("https://api.acmeprint.test/v1/jobs", "application/json", []byte(`{}`), "Authorization", "Bearer "+sub)
+				if *gotAuth != "Bearer "+holder {
+					t.Errorf("the old substitute and the new one should both swap back")
+				}
+			}
+			assertNoSecrets(t, e.dir, holder, other)
+			// The record knew the token by the time the agent sent the old substitute: no form of it.
+			raw, _ := os.ReadFile(filepath.Join(e.dir, "requests.jsonl"))
+			if holdsAnyForm(string(raw), other) {
+				t.Errorf("requests.jsonl holds the token learned later in some form")
+			}
+			// Not covered, pinned: the first substitute's issued.json entry was written before the
+			// token was known, and keeps it inside the claims, as the agent does.
+			if ib, _ := os.ReadFile(filepath.Join(e.dir, "issued.json")); !holdsAnyForm(string(ib), other) {
+				t.Errorf("issued.json no longer keeps the token learned later: update guarantees.md's Not covered")
+			}
+		})
+	}
+}
+
+// A JWT whose claims hold a sibling token written with JSON escapes gets an opaque substitute too.
+func TestJWTSubstituteHoldingAnEscapedSibling(t *testing.T) {
+	other := "rt-" + strings.Repeat("Pd5Gx1Qa7M", 4)
+	esc := ""
+	for _, r := range other {
+		esc += fmt.Sprintf(`\u%04x`, r)
+	}
+	holder := jwtOf(`{"alg":"RS256","typ":"JWT"}`, `{"sub":"user-1","sid":"`+esc+`","exp":1999999999}`)
+	_, token, _ := siblingEnv(t, fmt.Sprintf(`{"access_token":%q,"refresh_token":%q,"token_type":"Bearer"}`, holder, other))
+	if sub := token()["access_token"]; len(strings.Split(sub, ".")) == 3 {
+		t.Errorf("the agent's access_token is a JWT keeping claims that hold the refresh token, escaped")
 	}
 }
