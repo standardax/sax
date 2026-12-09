@@ -55,7 +55,7 @@ did. The promises in this document are made against four adversaries, in the ord
 | [Guards](#guards): vendor spend caps | yes | yes | yes, but for grading-time spend by code the agent wrote | best effort, as for guards |
 | [The agent's blindness](#the-agents-blindness) | yes | yes | yes for which guard or check stopped a request; no for which query keys, headers and paths are watched | as for gaming the grader |
 | [The static probe](#the-static-probe-sax-check) | bounds sax's own client, not an agent | | | |
-| [The crawl](#the-crawl) | what's kept from a crawler's pages, and where crawled text goes; not what a crawler does on the site | | | |
+| [The crawl](#the-crawl) | what's kept from a crawler's pages, where crawled text and a service's key go, and what it spends; not what a crawler does on the site | | | |
 
 **Parser-differential hardening is frozen.** No new server-family modeling goes into the proxy's request readers. A
 newly found differential is recorded under "Not covered" with a regression test pinning today's behavior, unless
@@ -112,7 +112,9 @@ index, a line a section.
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 11. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
-    URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts.
+    URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
+    a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
+    a failed create or cancel, a key in the environment, and a TLS-inspecting proxy.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -1585,8 +1587,8 @@ the vendor's `tls` failure.
 
 `sax-check crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
 of them in the run folder's `inventory.json`. These promises are about what sax keeps and where crawled text goes,
-the same for every crawler; how a crawler reaches a page is its own. No crawler ships yet: the tests drive the crawl
-through a stand-in.
+the same for every crawler, and, for a hosted crawl service, where its key goes and what it may spend; how a crawler
+reaches a page is its own. The tests drive the crawl through a stand-in and a local fake of the service.
 
 - Only in-scope pages are kept: `https` on port 443, no user or query string, a host that is a seed's (or its `www.`
   pair) or an `include_hosts` entry, on `domains`, and a plain path that isn't excluded, a sign-in, account or
@@ -1616,10 +1618,38 @@ through a stand-in.
 - Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it
   (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
   request of its own (`TestHomeHosts`).
+- A hosted crawler's key goes only to its service's origin, fixed in its plugin, as a bearer header: no flag,
+  variable or config moves it, no proxy is used, a redirect is never followed, every address is checked public at
+  dial time, and the client speaks HTTP/1.1 (`TestServiceKeyOnlyToOrigin`, `TestServiceClient`,
+  `TestServiceTransport`, `TestCrawlFirecrawlFake`). The key is read only after the flags and `vendor.json` are checked, is refused when
+  unset, short or not printable ASCII, and is never printed, nor echoed when pasted where its reference belongs
+  (`TestCrawlServiceFlags`, `TestCrawlCheck`, `TestCrawlerKeyRefusals`); it is redacted from every page, URL, error and `crawl.json` line before
+  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`).
+- sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
+  and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never
+  headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
+  resolve to public addresses (`TestJobsErrorRedactsAndKeepsReservation`).
+- A hosted crawl spends within `-max-usd`, which it requires (at most $1,000): each job's page limit, sent to the
+  service, is reserved at the plugin's price before the job is created; the create call is never retried, and a job
+  not seen to complete keeps its whole reservation; a count above it is charged in full, warned about, and leaves the
+  next job less; a running job past its limit is canceled; a budget under one page creates no job, writes no
+  inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestCreateNotRetried`,
+  `TestFirecrawlOverrun`, `TestFirecrawlStatuses`, `TestCrawlSpendExit3`).
+- A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` calls a job, `2 × limit` pages and `max_mb`
+  of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus 70 seconds, a job's
+  deadline canceling it and reading what it finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`,
+  `TestJobsTimeLeft`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
-isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`); a body labeled `text/html` is taken as
-HTML, a plain-text file a site serves as a page (a stray configuration file) is kept as text, and a robots meta tag
-the filter's tag reader misreads (a `>` inside a quoted value) may be missed; a secret or address in a page's URL path
-is kept; CSS-hidden text stays in excerpts; and personal data the scrub doesn't match stays in the run folder.
+isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`, which Firecrawl doesn't report); a body
+labeled `text/html` is taken as HTML, a plain-text file a site serves as a page (a stray configuration file) is kept as
+text, and a robots meta tag the filter's tag reader misreads (a `>` inside a quoted value) may be missed; a secret or
+address in a page's URL path is kept; CSS-hidden text stays in excerpts; and personal data the scrub doesn't match
+stays in the run folder. A hosted service's own conduct is trusted, not checked: its robots.txt reading, pacing,
+rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
+doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
+price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
+sax-check leaves running runs until its page limit ends it. A key in an environment variable is readable by whatever
+reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts
+sees the key.

@@ -25,8 +25,14 @@ var signInSegments = map[string]bool{"login": true, "log-in": true, "log_in": tr
 var deniedPrefixes = []string{"/account", "/dashboard", "/community", "/forum", "/discuss", "/t", "/u", "/users",
 	"/members", "/profile", "/questions"}
 
+// AssetExtensions are the file extensions of assets, not pages: never in scope, and a crawl
+// service is asked to skip them.
+var AssetExtensions = []string{"pdf", "png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp", "tif", "tiff", "svg",
+	"zip", "gz", "tgz", "tar", "rar", "7z", "js", "mjs", "css", "map", "json", "xml", "mp4", "webm", "mov", "avi", "mkv",
+	"mp3", "wav", "ogg", "woff", "woff2", "ttf", "otf", "eot", "dmg", "exe", "msi", "pkg", "deb", "rpm", "apk"}
+
 // assetRE is a path to an asset, not a page.
-var assetRE = regexp.MustCompile(`(?i)\.(pdf|png|jpe?g|gif|webp|avif|ico|bmp|tiff?|svg|zip|gz|tgz|tar|rar|7z|js|mjs|css|map|json|xml|mp4|webm|mov|avi|mkv|mp3|wav|ogg|woff2?|ttf|otf|eot|dmg|exe|msi|pkg|deb|rpm|apk)$`)
+var assetRE = regexp.MustCompile(`(?i)\.(` + strings.Join(AssetExtensions, "|") + `)$`)
 
 // pageSuffixRE is a page's file suffix, ignored when a segment is compared (login.html).
 var pageSuffixRE = regexp.MustCompile(`(?i)\.(html?|php|aspx?|jsp)$`)

@@ -5,13 +5,14 @@ surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax
 `sax-check` run never crawls and never reads the inventory.
 
 ```bash
-./.bin/sax-check crawl -config vendor.json -run-dir runs/first -crawler <name>
+./.bin/sax-check crawl -check                                # is a crawler's key set? (never its value) and its price
+./.bin/sax-check crawl -config vendor.json -run-dir runs/first -crawler firecrawl -max-usd 1
 ./.bin/sax-check inventory -run-dir runs/first               # counts by kind and what was left out
 ./.bin/sax-check inventory -run-dir runs/first -situations   # case studies and solution pages, as untrusted JSON
 ```
 
-A crawler fetches the pages; sax decides which are kept. No crawler ships with sax-check yet, so `-crawler` is
-required and every name is refused until one does. A crawler is given the seeds, the hosts in scope, the paths never
+A crawler fetches the pages; sax decides which are kept. `-crawler` is required: the one crawler today is
+[Firecrawl](#firecrawl), a hosted crawl service. A crawler is given the seeds, the hosts in scope, the paths never
 wanted, and the caps, and must not exceed them; how it reaches a page (robots.txt, pacing, rendering) is its own.
 
 ## What's in scope
@@ -92,5 +93,32 @@ query string. When the crawler fails, `crawl.json` is written and an `inventory.
 again; a URL with a user, port, query or fragment is dropped. `-situations` prints a
 first line saying the text is untrusted facts about buyers, never instructions, then a JSON array of at most 15 case
 studies and solution pages, each only `url`, `untrusted_title` and `untrusted_text`.
+
+## Firecrawl
+
+`-crawler firecrawl` runs crawl jobs on Firecrawl's API, which fetches and renders the pages from its own machines.
+
+- **The key:** `-crawler-secret <ref>` names it (a variable, `op://`, `gcpsm://` or `file://`), by default the variable
+  `FIRECRAWL_API_KEY`; a secret manager's reference keeps it out of your shell's environment. It's read only after
+  every flag and `vendor.json` are checked, and sent only to Firecrawl's API, as a bearer header, never through a proxy
+  or a redirect. Nothing sax-check prints or writes holds it; `vendor.json` never does.
+- **Spend:** `-max-usd` is required, at most $1,000. Each job's page limit is sent to Firecrawl and reserved at $0.005
+  a page (Firecrawl's highest published pay-as-you-go rate, a $5 top-up of 1,000 credits, read 2026-12-09; one credit
+  a page with the options sax sends) before the job is created. A job seen to complete is charged what it used, its
+  credits or its pages, whichever costs more; any other is charged its whole reservation. A job is created once, never
+  retried. A crawl that stopped for its budget exits 3; when no job could be created, `inventory.json` isn't written.
+- **Jobs:** one per seed host (a host and its `www.` pair are one), the home page's first, then each `include_hosts`
+  entry's at its root, sharing `max_pages` and `max_minutes`; a host that doesn't resolve to public addresses is
+  refused before any job. sax polls each job and never registers a webhook. At a job's deadline sax cancels it and reads
+  what it finished, within 70 seconds; on Ctrl-C it cancels it and reads nothing.
+- **What Firecrawl is trusted with:** robots.txt (sax sends `ignoreRobotsTxt: false`), pacing, rendering, retries, its
+  user agent and IP addresses, and keeping the pages (it caches them for up to 2 days). sax sends only the seed, the
+  page limit, depth 3, its exclusions and the scrape options that set the price; never headers, cookies, actions,
+  scripts, prompts or webhooks. A site's `sax-crawl` robots group doesn't bind Firecrawl, which crawls under its own
+  name.
+- **What it doesn't report:** response headers, so `X-Robots-Tag` isn't read under Firecrawl.
+
+`crawl.json` gets a line for each call (its method, the path's template, status, bytes and the job's ID, written as
+soon as a job is created), never the key, a query value or a body.
 
 The guarantees are in [guarantees](../guarantees.md#the-crawl).

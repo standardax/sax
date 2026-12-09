@@ -70,6 +70,9 @@ type Result struct {
 	Bytes    int64
 	Credits  float64 // what a crawl service reported it used
 	Evidence []Line  // crawl.json's lines about the crawler's own calls
+	// SpendUSD is what a paid crawl was charged (Service.charge); Jobs how many hosted jobs ran.
+	SpendUSD float64
+	Jobs     int
 }
 
 // Crawler crawls a site within a Job.
@@ -95,7 +98,9 @@ type Line struct {
 type Evidence struct {
 	SchemaVersion int    `json:"schema_version"`
 	Crawler       string `json:"crawler"`
-	Lines         []Line `json:"lines"`
+	// Stopped is the crawler's own stop (Result.Stopped).
+	Stopped string `json:"stopped,omitempty"`
+	Lines   []Line `json:"lines"`
 	// OffScopeHosts are the hosts on domains whose pages were out of scope (Filtered.OffScopeHosts):
 	// names read from pages, not recommendations.
 	OffScopeHosts []string `json:"off_scope_hosts,omitempty"`
@@ -126,10 +131,13 @@ var stops = []string{"done", "pages", "requests", "bytes", "time", "blocked", "s
 
 // Options are a crawl's inputs besides the crawler.
 type Options struct {
-	Crawler     string // the crawler's name, recorded in the inventory
-	Scope       *Scope
-	Seeds       []string // in scope, the home page first
-	Limits      Limits
+	Crawler string // the crawler's name, recorded in the inventory
+	Scope   *Scope
+	Seeds   []string // in scope, the home page first
+	Limits  Limits
+	// Deadline is when the crawl must end (zero: the context's deadline). A hosted crawl's context
+	// runs on past it, for its cancel and final read.
+	Deadline    time.Time
 	Facts       Facts
 	Now         time.Time
 	ContentHash string
@@ -143,11 +151,12 @@ func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, erro
 	}
 	j := Job{Seeds: o.Seeds, Hosts: o.Scope.Hosts(), Exclude: o.Scope.Exclude(), MaxPages: o.Limits.MaxPages,
 		MaxDepth: MaxDepth, MaxBytes: o.Limits.MaxBytes}
-	if dl, ok := ctx.Deadline(); ok {
+	j.Deadline = o.Deadline
+	if dl, ok := ctx.Deadline(); ok && j.Deadline.IsZero() {
 		j.Deadline = dl
 	}
 	res, err := c.Crawl(ctx, j)
-	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Lines: callLines(res.Evidence)}
+	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Stopped: res.Stopped, Lines: callLines(res.Evidence)}
 	if err != nil && len(res.Pages) == 0 {
 		return nil, ev, err
 	}
@@ -155,7 +164,7 @@ func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, erro
 	ev.Lines, ev.OffScopeHosts, ev.LinesDropped = append(ev.Lines, f.Lines...), f.OffScopeHosts, f.LinesDropped
 	inv := &Inventory{SchemaVersion: 1, CrawledAt: o.Now.UTC().Format(time.RFC3339), Crawler: o.Crawler,
 		ContentHash: o.ContentHash, Stopped: stopped(res.Stopped, f), Requests: res.Requests, Credits: res.Credits,
-		Bytes: res.Bytes, Skipped: f.Skipped, Pages: Entries(f.Kept, o.Facts)}
+		Bytes: res.Bytes, SpendUSD: res.SpendUSD, Skipped: f.Skipped, Pages: Entries(f.Kept, o.Facts)}
 	return inv, ev, err
 }
 

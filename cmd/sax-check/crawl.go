@@ -19,51 +19,103 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/crawl"
+	"github.com/standardax/sax/internal/crawl/firecrawl"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/secrets"
 )
 
-// newCrawler is the crawler -crawler names; an unknown name is refused, never echoed unless it
-// reads as a name. No crawler ships yet: tests give one.
+// crawlFlags are sax-check crawl's flags.
+type crawlFlags struct {
+	config, runDir, name, secret string
+	maxUSD                       float64
+	check                        bool
+}
+
+// crawlService is a hosted crawl service sax-check has: where its key goes and is read from by
+// default, its price, and how it's made.
+type crawlService struct {
+	origin, keyVar, priceRead string
+	usdPerPage                float64
+	make                      func(firecrawl.Options) crawl.Crawler
+}
+
+// crawlServices are the hosted crawl services, by -crawler's name.
+var crawlServices = map[string]crawlService{
+	"firecrawl": {origin: firecrawl.Origin(), keyVar: firecrawl.DefaultKeyVar, priceRead: firecrawl.PriceRead,
+		usdPerPage: firecrawl.USDPerCredit * firecrawl.CreditsPerPage,
+		make:       func(o firecrawl.Options) crawl.Crawler { return firecrawl.New(withTestOptions(o)) }},
+}
+
+// testServiceOptions, when set (by tests only), adjusts a service's options: a local fake's
+// transport, a test clock.
+var testServiceOptions func(*firecrawl.Options)
+
+func withTestOptions(o firecrawl.Options) firecrawl.Options {
+	if testServiceOptions != nil {
+		testServiceOptions(&o)
+	}
+	return o
+}
+
+// newCrawler is the crawler -crawler names that isn't a hosted service; an unknown name is
+// refused, never echoed unless it reads as a name. Tests give one.
 var newCrawler = func(name string) (crawl.Crawler, error) {
 	if name == "" {
-		return nil, errors.New("-crawler is required: it names the crawler (none ships with this sax-check yet; docs/check/crawl.md)")
+		return nil, errors.New("-crawler is required: it names the crawler (" + strings.Join(serviceNames(), ", ") + "; docs/check/crawl.md)")
 	}
-	return nil, fmt.Errorf("-crawler: %s isn't a crawler this sax-check has (docs/check/crawl.md)", shownName(name))
+	return nil, fmt.Errorf("-crawler: %s isn't a crawler this sax-check has (%s; docs/check/crawl.md)", shownName(name), strings.Join(serviceNames(), ", "))
+}
+
+func serviceNames() []string {
+	var out []string
+	for n := range crawlServices {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // runCrawlCmd crawls the vendor's site within vendor.json's scope, through the named crawler, and
 // writes the run folder's inventory.json and crawl.json:
 //
-//	sax-check crawl -config vendor.json -run-dir dir -crawler name
+//	sax-check crawl -config vendor.json -run-dir dir -crawler name [-crawler-secret ref] [-max-usd N]
+//	sax-check crawl -check
 //
-// Exit codes: 0 written; 2 a bad flag or config; 1 the crawler failed (crawl.json is written, an
-// inventory.json already in the folder kept).
+// Exit codes: 0 written; 2 a bad flag, config or key; 3 a hosted crawl stopped for its budget (an
+// inventory.json already in the folder kept when no job ran); 1 the crawler failed (crawl.json is
+// written, an inventory.json already in the folder kept).
 func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	var configPath, runDir, name string
+	var f crawlFlags
 	fs := flag.NewFlagSet("sax-check crawl", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
-	fs.StringVar(&runDir, "run-dir", "", "the run folder inventory.json and crawl.json are written to")
-	fs.StringVar(&name, "crawler", "", "the crawler (docs/check/crawl.md)")
+	fs.StringVar(&f.config, "config", "", "vendor.json (docs/check/config.md)")
+	fs.StringVar(&f.runDir, "run-dir", "", "the run folder inventory.json and crawl.json are written to")
+	fs.StringVar(&f.name, "crawler", "", "the crawler: "+strings.Join(serviceNames(), ", ")+" (docs/check/crawl.md); a hosted service fetches and keeps the site's public pages on its side")
+	fs.StringVar(&f.secret, "crawler-secret", "", "a hosted crawler's key: a variable name, op://, gcpsm:// or file:// (default the service's own variable, FIRECRAWL_API_KEY for firecrawl)")
+	fs.Float64Var(&f.maxUSD, "max-usd", 0, "what a hosted crawl may spend, in US dollars (required with one; at most 1000)")
+	fs.BoolVar(&f.check, "check", false, "print each hosted crawler's key variable, whether it's set (never its value) and its price; reads no config")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
-	if configPath == "" || runDir == "" || fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: sax-check crawl -config vendor.json -run-dir dir -crawler name")
+	if f.check {
+		return crawlCheck(f, stdout, stderr)
+	}
+	if f.config == "" || f.runDir == "" || fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "usage: sax-check crawl -config vendor.json -run-dir dir -crawler name [-crawler-secret ref] [-max-usd N]")
 		return 2
 	}
-	cr, err := newCrawler(name)
+	svc, hosted := crawlServices[f.name]
+	if code := checkCrawlFlags(f, hosted, stderr); code != 0 {
+		return code
+	}
+	c, err := LoadConfig(f.config)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
-	c, err := LoadConfig(configPath)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 2
-	}
-	o, warns, err := c.crawlOptions(name, time.Now())
+	now := time.Now()
+	o, warns, err := c.crawlOptions(f.name, now)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -71,26 +123,99 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	for _, w := range warns {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
-	cctx, cancel := context.WithTimeout(ctx, time.Duration(c.crawlCap().MaxMinutes)*time.Minute)
-	defer cancel()
-	fmt.Fprintf(stderr, "sax-check: crawling %d hosts from %d seeds with %s, at most %d pages and %d minutes…\n",
-		len(o.Scope.Hosts()), len(o.Seeds), name, o.Limits.MaxPages, c.crawlCap().MaxMinutes)
-	inv, ev, err := crawl.Run(cctx, cr, o)
-	if mkErr := os.MkdirAll(runDir, 0o700); mkErr != nil {
-		fmt.Fprintln(stderr, mkErr)
+	minutes := time.Duration(c.crawlCap().MaxMinutes) * time.Minute
+	o.Deadline = now.Add(minutes)
+	if err := os.MkdirAll(f.runDir, 0o700); err != nil {
+		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	var cr crawl.Crawler
+	outer := minutes
+	if hosted {
+		if cr, err = svc.crawler(ctx, f, stderr); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+		outer += crawl.HostedOverrun
+	} else if cr, err = newCrawler(f.name); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	cctx, cancel := context.WithTimeout(ctx, outer)
+	defer cancel()
+	fmt.Fprintf(stderr, "sax-check: crawling %d hosts from %d seeds with %s, at most %d pages and %d minutes…\n",
+		len(o.Scope.Hosts()), len(o.Seeds), f.name, o.Limits.MaxPages, c.crawlCap().MaxMinutes)
+	inv, ev, err := crawl.Run(cctx, cr, o)
+	return finishCrawl(f.runDir, inv, ev, err, crawl.Scrub(c.formats()), stdout, stderr)
+}
+
+// checkCrawlFlags refuses flags that don't go together (exit 2): a key or a budget without a hosted
+// crawler, a hosted crawler without a finite, positive -max-usd of at most crawl.MaxUSD, and a key
+// reference that can't be one. Nothing is resolved.
+func checkCrawlFlags(f crawlFlags, hosted bool, stderr io.Writer) int {
+	switch {
+	case !hosted && f.secret != "":
+		fmt.Fprintln(stderr, "-crawler-secret goes with a hosted crawler (-crawler "+strings.Join(serviceNames(), ", ")+")")
+	case !hosted && f.maxUSD != 0:
+		fmt.Fprintln(stderr, "-max-usd goes with a hosted crawler (-crawler "+strings.Join(serviceNames(), ", ")+")")
+	case hosted && !(f.maxUSD > 0 && f.maxUSD <= crawl.MaxUSD):
+		fmt.Fprintf(stderr, "-crawler %s spends: give -max-usd, more than 0 and at most %d US dollars\n", f.name, crawl.MaxUSD)
+	case hosted && f.secret != "" && secrets.Check(f.secret) != nil:
+		fmt.Fprintf(stderr, "-crawler-secret: %v\n", secrets.Check(f.secret))
+	default:
+		return 0
+	}
+	return 2
+}
+
+// crawler resolves the service's key (after every other check) and makes its crawler, printing
+// where the key goes and the price first, never the key.
+func (svc crawlService) crawler(ctx context.Context, f crawlFlags, stderr io.Writer) (crawl.Crawler, error) {
+	ref := cmp.Or(f.secret, svc.keyVar)
+	fmt.Fprintf(stderr, "sax-check: %s's key, %s, goes only to %s; $%.4f a page (its price read %s), at most $%.2f\n",
+		f.name, secrets.Describe(ref), svc.origin, svc.usdPerPage, svc.priceRead, f.maxUSD)
+	key, err := crawl.ResolveKey(ctx, ref, svc.keyVar)
+	if err != nil {
+		return nil, err
+	}
+	crawlJSON := filepath.Join(f.runDir, "crawl.json")
+	return svc.make(firecrawl.Options{Key: key, MaxUSD: f.maxUSD,
+		Warn: func(w string) { fmt.Fprintln(stderr, "warning:", w) },
+		Evidence: func(ls []crawl.Line) {
+			// The job's ID on disk as soon as it's created, so an orphan can be found after a crash.
+			if err := writeJSONAtomic(crawlJSON, &crawl.Evidence{SchemaVersion: 1, Crawler: f.name, Lines: ls}); err != nil {
+				fmt.Fprintln(stderr, "warning: writing crawl.json:", err)
+			}
+			for _, l := range ls {
+				if l.Job != "" {
+					fmt.Fprintf(stderr, "sax-check: %s job %s created\n", f.name, l.Job)
+					break
+				}
+			}
+		}}), nil
+}
+
+// finishCrawl writes what a crawl gave and says how it went: crawl.json always; inventory.json only
+// when the crawl succeeded; exit 3 when a hosted crawl stopped for its budget.
+func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err error, scrub func(string) string, stdout, stderr io.Writer) int {
 	if ev != nil {
-		if werr := writeJSON(filepath.Join(runDir, "crawl.json"), ev); werr != nil {
+		if werr := writeJSONAtomic(filepath.Join(runDir, "crawl.json"), ev); werr != nil {
 			fmt.Fprintln(stderr, werr)
 			return 1
 		}
 	}
-	if err != nil {
-		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(crawl.Scrub(c.formats())(err.Error()), 500))
+	switch {
+	case errors.Is(err, crawl.ErrNoJob):
+		fmt.Fprintf(stderr, "sax-check crawl: %v: the %s left too little; inventory.json wasn't written\n", err, stopWhat(ev))
+		if ev != nil && stopWhat(ev) == "budget" {
+			return 3
+		}
+		return 1
+	case err != nil:
+		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(scrub(err.Error()), 500))
 		return 1
 	}
-	if err := writeJSON(filepath.Join(runDir, "inventory.json"), inv); err != nil {
+	if err := writeJSONAtomic(filepath.Join(runDir, "inventory.json"), inv); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -98,7 +223,46 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if len(ev.OffScopeHosts) > 0 {
 		fmt.Fprintf(stdout, "pages on these hosts of domains were out of scope (names read from the pages; crawl.include_hosts adds a host): %s\n", strings.Join(ev.OffScopeHosts, ", "))
 	}
+	if inv.Stopped == "spend" {
+		fmt.Fprintf(stderr, "sax-check crawl: stopped at -max-usd ($%.4f spent): the inventory holds what was read\n", inv.SpendUSD)
+		return 3
+	}
 	return 0
+}
+
+// stopWhat names what a crawl that made no job ran out of, from its evidence's stop.
+func stopWhat(ev *crawl.Evidence) string {
+	if ev == nil {
+		return "crawl"
+	}
+	return map[string]string{"spend": "budget", "time": "time", "pages": "page cap", "bytes": "byte cap"}[ev.Stopped]
+}
+
+// crawlCheck is -check: for each hosted crawler, its key variable, whether it's set and its price.
+// It reads no config, resolves nothing and always exits 0, but refuses -crawler-secret.
+func crawlCheck(f crawlFlags, stdout, stderr io.Writer) int {
+	if f.secret != "" {
+		fmt.Fprintln(stderr, "-check reads only each crawler's default variable: -crawler-secret doesn't go with it")
+		return 2
+	}
+	for _, n := range serviceNames() {
+		svc := crawlServices[n]
+		set := "not set"
+		if os.Getenv(svc.keyVar) != "" {
+			set = "set"
+		}
+		fmt.Fprintf(stdout, "%s: %s %s; $%.2f per 100 pages (price read %s)\n", n, svc.keyVar, set, 100*svc.usdPerPage, svc.priceRead)
+	}
+	return 0
+}
+
+// writeJSONAtomic writes v as writeJSON does, through a temporary file renamed into place.
+func writeJSONAtomic(path string, v any) error {
+	tmp := path + ".tmp"
+	if err := writeJSON(tmp, v); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // crawlCap is the crawl block's caps, defaults filled in.
