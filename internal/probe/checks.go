@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -84,6 +86,9 @@ type Report struct {
 	// SpecConfigured is whether Spec is the one the vendor named (only that one is used to
 	// validate agents' requests).
 	SpecConfigured bool `json:"spec_configured,omitempty"`
+	// HomeHosts are the hosts on Target.Domains the home page links to (homeHosts): where a
+	// crawl's setup looks for the vendor's other sites. Never a peer's.
+	HomeHosts []string `json:"home_hosts,omitempty"`
 }
 
 // MarshalJSON writes no results or exchanges as [], never null (decoding takes either).
@@ -164,6 +169,9 @@ func Run(ctx context.Context, c *Client, t Target) *Report {
 	first := len(c.Exchanges()) // a client shared with earlier runs (the peers') keeps one cap
 	r := &run{ctx: ctx, c: c, t: t, rep: &Report{}, walled: map[*Response]string{}}
 	r.discover()
+	if !t.FindChooseOnly && r.home != nil {
+		r.rep.HomeHosts = homeHosts(r.home, t.Domains)
+	}
 	r.robotsPurpose()
 	r.docsSignIn()
 	r.noJSText()
@@ -273,6 +281,47 @@ func (r *run) discover() {
 		r.pages = append(r.pages, r.get("discover", p))
 	}
 }
+
+// MaxHomeHosts is the most hosts home_hosts lists.
+const MaxHomeHosts = 10
+
+// homeHosts are the hosts the home page's anchors link to that are on one of domains (onDomain: no
+// public-suffix list), other than the home page's own host and its www. pair: lowercased, without a
+// port or a trailing dot, in first-seen order, at most MaxHomeHosts. None unless the home page is an
+// HTML page that answered 200 and isn't a sign-in page. It reads the page already read.
+func homeHosts(home *Response, domains []string) []string {
+	if !home.OK() || home.Status != 200 || !looksHTML(home.Body, home.Header["content-type"]) ||
+		signInRedirect(home) != "" || signInForm(home) != "" {
+		return nil
+	}
+	base, err := url.Parse(cmp.Or(home.FinalURL, home.URL))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, l := range anchors(string(home.Body), base) {
+		u, err := url.Parse(l)
+		if err != nil {
+			continue
+		}
+		h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+		if len(h) > 253 || !hostNameRE.MatchString(h) || sameSite(h, base.Hostname()) || slices.Contains(out, h) ||
+			!slices.ContainsFunc(domains, func(d string) bool {
+				d = strings.TrimSpace(d)
+				return d != "" && onDomain(h, d)
+			}) {
+			continue
+		}
+		if out = append(out, h); len(out) == MaxHomeHosts {
+			break
+		}
+	}
+	return out
+}
+
+// hostNameRE is a DNS host name: dot-separated labels of letters, digits and hyphens, each at most
+// 63 characters.
+var hostNameRE = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
 // LinksPerLLMS is the most links the probe reads from one llms.txt, and MaxOffVendorLinks the
 // most of them on hosts that aren't the vendor's in one run (docs-redirects reads where they

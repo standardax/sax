@@ -26,6 +26,9 @@ var (
 	mdLinkRE    = regexp.MustCompile(`\]\((https?://[^)\s]+|/[^)\s]*)\)|(https?://[^\s<>()"'\]]+)`)
 )
 
+// VisibleText is visibleText, for the crawl's excerpts.
+func VisibleText(page string) string { return visibleText(page) }
+
 // visibleText is a page's text as a reader without JavaScript sees it: scripts, styles, SVG and
 // templates removed, tags stripped, entities decoded, whitespace collapsed.
 func visibleText(page string) string {
@@ -59,6 +62,18 @@ var (
 
 // dropHidden replaces each hidden element (hiddenTags) with a space.
 func dropHidden(page string) string { return dropElements(page, hiddenTags) }
+
+// DropHidden is a page without its comments and the elements a reader without JavaScript doesn't
+// see as text (scripts, styles, noscript, SVG, templates), in time linear in the page; DropCode
+// without its comments, scripts, styles and templates only. For the crawl's reading of pages.
+func DropHidden(page string) string {
+	return dropElements(commentRE.ReplaceAllString(page, " "), hiddenTags)
+}
+
+// DropCode is DropHidden for scripts, styles and templates only.
+func DropCode(page string) string {
+	return dropElements(commentRE.ReplaceAllString(page, " "), codeTags)
+}
 
 // dropElements replaces each of tags' elements with a space: from its opening tag to the next
 // closing tag of the same name. A self-closing tag (<svg .../>) has no content to drop, and an

@@ -230,3 +230,20 @@ pick rows read Not configured.
   `-with-peers` skips it unless `-allow-barred-peers`. Pick studies name it either way.
 - A peer whose name is a common word ("Tidy") sets `"ambiguous": true`: the pick study counts it only beside
   one of its `aliases` ("Tidy Docs") or a link to its `domains`, so it needs one of them.
+
+## The site crawl
+
+`crawl` is the scope and caps of [`sax-check crawl`](crawl.md), all optional; it holds no crawler, key or price.
+
+```json
+"crawl": {"seeds": ["https://www.acme.example/customers"], "include_hosts": ["blog.acme.example"],
+          "exclude": ["/careers"], "max_pages": 100, "max_mb": 32, "max_minutes": 5}
+```
+
+- `seeds` are more pages to start from, besides `home`, `docs`, `pages` and `pricing`; each must be in the crawl's
+  scope.
+- `include_hosts` are more hosts on `domains` to crawl; the seeds' hosts and their `www.` pairs are in already. A
+  sign-in, app or user-content host, or an IP address, is refused.
+- `exclude` are path prefixes never crawled, plain segments with no wildcard (`/careers` leaves out `/careers/eng`).
+- `max_pages` (default 100, at most 1,000), `max_mb` of kept pages (32, at most 128) and `max_minutes` (5, at most
+  15) cap the crawl; 0 is the default.

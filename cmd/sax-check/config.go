@@ -61,6 +61,22 @@ type Config struct {
 	// Standards are the outside standards whose published-standards checks run ("agentready",
 	// "ietf"): absent for all of them, [] for none; -standards overrides it.
 	Standards *[]string `json:"standards,omitempty"`
+
+	// Crawl is the site crawl's scope and caps (sax-check crawl, docs/check/crawl.md).
+	Crawl *CrawlConf `json:"crawl,omitempty"`
+}
+
+// CrawlConf is vendor.json's crawl block: scope and caps only, never a crawler, key or price. A cap
+// of 0 is its default.
+type CrawlConf struct {
+	// Seeds are more pages to start from; IncludeHosts more hosts on domains to crawl; Exclude path
+	// prefixes never crawled ("/careers").
+	Seeds        []string `json:"seeds,omitempty"`
+	Exclude      []string `json:"exclude,omitempty"`
+	IncludeHosts []string `json:"include_hosts,omitempty"`
+	MaxPages     int      `json:"max_pages,omitempty"`   // default 100, at most 1,000
+	MaxMB        int      `json:"max_mb,omitempty"`      // default 32, at most 128
+	MaxMinutes   int      `json:"max_minutes,omitempty"` // default 5, at most 15
 }
 
 // API is the vendor's HTTP API.
@@ -621,6 +637,7 @@ func (c *Config) Validate() error {
 	}
 	c.validateEndpoints(bad)
 	c.validatePick(bad)
+	c.validateCrawl(bad)
 	for i, p := range c.Peers {
 		p.validate(i, bad)
 		checkURL(fmt.Sprintf("peers[%d].home", i), p.Home, false)

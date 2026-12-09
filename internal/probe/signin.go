@@ -41,21 +41,28 @@ func signInRedirect(p *Response) string {
 // link doesn't match, and neither does "… to continue with this site" mid-sentence.
 var signInPromptRE = regexp.MustCompile(`(?i)^(?:(?:sign|log)[ -]?in\s+(?:to|with)\b|continue\s+with\s+\w)`)
 
-// signInForm is why a page that answered 200 is a sign-in page, read outside scripts, styles,
-// templates and comments: "a password field" on a page with under 500 characters of text (a docs
-// page with a sign-in box in its header has its text too), or "a sign-in prompt" on one read in
-// full with under 300, one of whose text runs (the text between two tags) asks to sign in (a
-// single sign-on button, no form); "" when it isn't one.
+// signInForm is why a page that answered 200 is a sign-in page (SignInFormHTML); "" when it isn't
+// one.
 func signInForm(p *Response) string {
 	if !p.OK() || p.Status != 200 || !looksHTML(p.Body, p.Header["content-type"]) {
 		return ""
 	}
-	page := dropElements(commentRE.ReplaceAllString(string(p.Body), " "), hiddenTags)
+	return SignInFormHTML(p.Body, p.Truncated)
+}
+
+// SignInFormHTML is why an HTML body is a sign-in page, read outside scripts, styles, templates
+// and comments: "a password field" on a page with under 500 characters of text (a docs page with
+// a sign-in box in its header has its text too), or "a sign-in prompt" on one read in full
+// (truncated false) with under 300, one of whose text runs (the text between two tags) asks to
+// sign in (a single sign-on button, no form); "" when it isn't one. It needs no status, so the
+// crawl's filter reads it too.
+func SignInFormHTML(body []byte, truncated bool) string {
+	page := DropHidden(string(body))
 	text := visibleText(page)
 	switch {
 	case passwordInputRE.MatchString(page) && len(text) < 500:
 		return "a password field"
-	case len(text) < 300 && !p.Truncated:
+	case len(text) < 300 && !truncated:
 		for _, run := range tagRE.Split(page, -1) {
 			if signInPromptRE.MatchString(strings.TrimSpace(spaceRE.ReplaceAllString(html.UnescapeString(run), " "))) {
 				return "a sign-in prompt"

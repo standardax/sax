@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The checks' IDs, as the catalog names them.
@@ -193,7 +194,15 @@ const maxQuote = 80
 // Clean is server text made safe to print on one line: control and format runes (escapes,
 // bidirectional overrides, zero-width characters) dropped, whitespace runs one space, and at
 // most maxQuote runes.
-func Clean(s string) string {
+func Clean(s string) string { return clean(s, maxQuote, -1) }
+
+// CleanMax is Clean's rune filter with a cap of n bytes instead of maxQuote runes, cut on a rune
+// boundary, with no ellipsis: for crawled titles and excerpts kept in a file.
+func CleanMax(s string, n int) string { return clean(s, -1, n) }
+
+// clean filters s's runes as Clean says, keeping at most maxRunes runes (then "…") or maxBytes
+// bytes; -1 for no cap.
+func clean(s string, maxRunes, maxBytes int) string {
 	var b strings.Builder
 	n, space := 0, false
 	for _, r := range s {
@@ -204,8 +213,15 @@ func Clean(s string) string {
 		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == unicode.ReplacementChar:
 			continue
 		}
-		if n >= maxQuote {
+		if maxRunes >= 0 && n >= maxRunes {
 			b.WriteString("…")
+			break
+		}
+		add := utf8.RuneLen(r)
+		if space {
+			add++
+		}
+		if maxBytes >= 0 && b.Len()+add > maxBytes {
 			break
 		}
 		if space {
