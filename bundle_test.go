@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -87,27 +88,6 @@ func TestBundleCommandHeadAndTail(t *testing.T) {
 	b := buildBundle(f.record())
 	if !strings.Contains(b, "HEAD-LINE") || !strings.Contains(b, "TAIL: build succeeded") || !strings.Contains(b, "bytes cut from the middle") {
 		t.Fatalf("the command's head or tail is missing:\n%s", b)
-	}
-	got := clipMiddle(out, bundleItemMax)
-	if len(got) > bundleItemMax+60 || !strings.HasPrefix(got, "HEAD-LINE\n") || !strings.HasSuffix(got, "TAIL: build succeeded\n") {
-		t.Fatalf("clipMiddle: %d bytes:\n%s", len(got), got)
-	}
-	if !strings.Contains(got, "[… ") || strings.ContainsRune(got, '\uFFFD') {
-		t.Fatalf("clipMiddle cut a character or left no marker:\n%s", got)
-	}
-	if clipMiddle("short", 10) != "short" {
-		t.Fatal("clipMiddle changed a short text")
-	}
-}
-
-func TestRubricPaths(t *testing.T) {
-	rubric := "{folder}/src/main.tsx wraps the app; `src/pages/login.js` calls identify. It POSTs to /capture/ or /i/v0/e/ " +
-		"(see https://beaconly.example/docs/api/capture.md), and package.json lists beaconly-js (or .js). Calls beaconly.reset(). " +
-		"See [hello.txt](file:///work/hello.txt), e.g. the .env file."
-	got := strings.Join(rubricPaths(rubric), " ")
-	want := "src/main.tsx src/pages/login.js i/v0/e package.json .js beaconly.reset hello.txt e.g .env"
-	if got != want {
-		t.Fatalf("paths:\n got %s\nwant %s", got, want)
 	}
 }
 
@@ -384,7 +364,7 @@ func TestBundleSmallTraceWhole(t *testing.T) {
 	f.Command("make", 0, out)
 	f.Reply("start", "Done.")
 	b := buildBundle(f.record())
-	if !strings.Contains(b, indent(out)) || strings.Contains(b, "not shown") || strings.Contains(b, "cut") {
+	if !strings.Contains(b, bundle.Indent(out)) || strings.Contains(b, "not shown") || strings.Contains(b, "cut") {
 		t.Errorf("a trace that fits was cut:\n%s", b)
 	}
 }
@@ -571,7 +551,7 @@ func TestBundleBackstopIsANoOpWhenFieldsAreRedacted(t *testing.T) {
 	r := f.record()
 	r.secrets = []string{bundleFakeSecret}
 	b := buildBundle(r)
-	if b != r.backstop(b) || strings.Contains(b, bundleFakeSecret) || !strings.Contains(b, "KEY=[redacted]") {
+	if b != r.bundler().Backstop(b) || strings.Contains(b, bundleFakeSecret) || !strings.Contains(b, "KEY=[redacted]") {
 		t.Errorf("the backstop changed a redacted bundle, or a value is left:\n%s", b)
 	}
 }
@@ -685,8 +665,8 @@ func TestTurnsAndFilesCuts(t *testing.T) {
 	f.Reply("start", strings.Repeat("x", bundleTextMax+10))
 	r := f.record()
 	r.evidence()
-	if len(r.bundleCuts) == 0 || r.bundleCuts[0].key != "turns" {
-		t.Errorf("a reply over the turns' cap: cuts %v", r.bundleCuts)
+	if len(r.bundler().Cuts()) == 0 || r.bundler().Cuts()[0].Key != "turns" {
+		t.Errorf("a reply over the turns' cap: cuts %v", r.bundler().Cuts())
 	}
 
 	g := newFake("")
@@ -782,8 +762,8 @@ func TestNeverOnAnOmittedBundle(t *testing.T) {
 	} {
 		tc.r.judge = seesMarker
 		v := judgeCase(tc.r, tc.c, nil)
-		if cut := len(tc.r.bundleCuts) > 0; cut != tc.omitted {
-			t.Errorf("%s: cut %v (%v), want %v", tc.name, cut, tc.r.bundleCuts, tc.omitted)
+		if cut := len(tc.r.bundler().Cuts()) > 0; cut != tc.omitted {
+			t.Errorf("%s: cut %v (%v), want %v", tc.name, cut, tc.r.bundler().Cuts(), tc.omitted)
 		}
 		a := v.Assertions[0]
 		if v.Passed() != tc.pass || a.Undecided != tc.undecided {
@@ -795,9 +775,12 @@ func TestNeverOnAnOmittedBundle(t *testing.T) {
 	}
 }
 
-// unifiedDiff renders one file's diff with three lines of context.
-func unifiedDiff(path, before, after string, inStart, inEnd bool) string {
-	return unifiedDiffOps(path, diffLines(splitLines(before), splitLines(after)), inStart, inEnd)
+// buildBundle is r's shared bundle built afresh (r.evidence() builds it once).
+func buildBundle(r *Record) string { return bundle.New(r.bundleInput()).Shared() }
+
+// rubricFilesCut is r's files section for rubric and what it cut.
+func rubricFilesCut(r *Record, rubric string) (string, string) {
+	return r.bundler().RubricFiles(rubric)
 }
 
 // rubricFiles is rubricFilesCut's section alone.
@@ -805,6 +788,23 @@ func rubricFiles(r *Record, rubric string) string {
 	s, _ := rubricFilesCut(r, rubric)
 	return s
 }
+
+// workspaceDiff is r's workspace changes section, within limit bytes.
+func workspaceDiff(r *Record, limit int) string {
+	return bundle.New(r.bundleInput()).WorkspaceDiff(limit)
+}
+
+// The bundle's caps, as its tests name them.
+const (
+	bundleMax      = bundle.Max
+	bundleTurnsMax = bundle.TurnsMax
+	bundleItemMax  = bundle.ItemMax
+	bundleTextMax  = bundle.TextMax
+	bundleDiffMax  = bundle.DiffMax
+	filesMax       = bundle.FilesMax
+	fileMax        = bundle.FileMax
+	fileReadMax    = bundle.FileReadMax
+)
 
 // The bundle is the judge's cache key: a fixed run with every kind of event, cut sections, a
 // starting workspace with git-ignored files, a binary file and redacted values gives the same
@@ -882,8 +882,8 @@ func TestBundleGolden(t *testing.T) {
 // bundleCutsText is r's shared bundle's cuts, one per line.
 func bundleCutsText(r *Record) string {
 	var lines []string
-	for _, c := range r.bundleCuts {
-		lines = append(lines, c.key+": "+c.what)
+	for _, c := range r.bundler().Cuts() {
+		lines = append(lines, c.Key+": "+c.What)
 	}
 	return strings.Join(lines, "\n")
 }

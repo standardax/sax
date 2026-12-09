@@ -1,4 +1,4 @@
-package sax
+package bundle
 
 // The evidence bundle's workspace parts: the workspace changes shared by every rubric, and each
 // rubric's files (bundle.go has the rest).
@@ -13,24 +13,23 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/llm"
-	"github.com/standardax/sax/internal/sandbox"
 )
 
 // workspaceDiff is the workspace's changes against its start, within limit bytes: first every
 // changed file (its state and line counts), then a unified diff of the text files, each up to
 // diffFileMax, in path order, as many as fit in limit, naming the ones left out. Git-ignored files are
 // listed, and diffed only when small. Contents are redacted before they're compared or measured.
-func workspaceDiff(r *Record, limit int) string {
-	ws := r.Workspace()
-	var start wsFS = newMemFS(nil)
+func workspaceDiff(r *Bundle, limit int) string {
+	ws := r.ws
+	var start FS = emptyFS{}
 	if ws.start != nil {
 		start = ws.start
 	}
 	paths := map[string]bool{}
-	for _, p := range start.list() {
+	for _, p := range start.List() {
 		paths[p] = true
 	}
-	for _, p := range ws.fs.list() {
+	for _, p := range ws.fs.List() {
 		paths[p] = true
 	}
 	sorted := make([]string, 0, len(paths))
@@ -45,8 +44,8 @@ func workspaceDiff(r *Record, limit int) string {
 	shownIgnored := 0
 	changed := 0
 	for _, p := range sorted {
-		before, inStart := start.read(p)
-		after, inEnd := ws.fs.read(p)
+		before, inStart := start.Read(p)
+		after, inEnd := ws.fs.Read(p)
 		if inStart && inEnd && bytes.Equal(before, after) {
 			continue
 		}
@@ -318,13 +317,10 @@ func rubricPaths(rubric string) []string {
 // to fit ("" for nothing): files left out over the section's limit, a file too large to show, cut
 // by lines, unreadable or binary (named only), a name's further matches. It's the rubric's own,
 // never the record's: rubrics sharing a record don't share it.
-func rubricFilesCut(r *Record, rubric string) (string, string) {
-	ws := r.Workspace()
-	if ws == nil || ws.fs == nil {
-		return "", ""
-	}
+func rubricFilesCut(r *Bundle, rubric string) (string, string) {
+	ws := r.ws
 	var cuts []string
-	files := ws.fs.list()
+	files := ws.fs.List()
 	ign := ws.ignore()
 	type shown struct{ path, why string }
 	var show []shown
@@ -375,9 +371,9 @@ func rubricFilesCut(r *Record, rubric string) (string, string) {
 	for _, f := range show {
 		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.redactText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
 		var entry string
-		content, err := ws.fs.readMax(f.path, fileReadMax)
+		content, err := ws.fs.ReadMax(f.path, fileReadMax)
 		switch {
-		case err != nil && errors.Is(err, sandbox.ErrTooLarge):
+		case err != nil && errors.Is(err, ErrTooLarge):
 			entry = fmt.Sprintf("<file %s>(over %d bytes, too large to show)</file>\n", attrs, fileReadMax)
 			cuts = append(cuts, r.lbl(f.path)+" too large to show")
 		case err != nil:
@@ -428,23 +424,23 @@ type smallChange struct{ path, state string }
 
 // smallChanges are the record's small changed files, not git-ignored, in path order, found once.
 // They're measured and compared redacted, as the saved run's snapshots are.
-func (r *Record) smallChanges() []smallChange {
+func (r *Bundle) smallChanges() []smallChange {
 	r.changesOnce.Do(func() {
-		ws := r.Workspace()
-		var start wsFS = newMemFS(nil)
+		ws := r.ws
+		var start FS = emptyFS{}
 		if ws.start != nil {
 			start = ws.start
 		}
 		ign := ws.ignore()
-		for _, p := range ws.fs.list() {
+		for _, p := range ws.fs.List() {
 			if ign != nil && ign.ignored(p) {
 				continue
 			}
-			after, _ := ws.fs.read(p)
+			after, _ := ws.fs.Read(p)
 			if len(after) > 4*smallChangedMax {
 				continue // no redaction shrinks a file this much
 			}
-			before, inStart := start.read(p)
+			before, inStart := start.Read(p)
 			if inStart && bytes.Equal(before, after) {
 				continue
 			}

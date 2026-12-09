@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/manifest"
@@ -459,4 +460,16 @@ func manifestWordings(ws []Wording) []manifest.Wording {
 		out[i] = manifest.Wording(w)
 	}
 	return out
+}
+
+// clip cuts s to max bytes on a rune boundary, saying how much was left out.
+func clip(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + fmt.Sprintf("\n[… %d more bytes cut]\n", len(s)-cut)
 }

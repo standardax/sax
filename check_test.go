@@ -441,20 +441,6 @@ func TestJudgeRunUsesTheJudgeAndCaches(t *testing.T) {
 	}
 }
 
-func TestUnifiedDiff(t *testing.T) {
-	before := "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n"
-	after := "a\nb\nC\nd\ne\nf\ng\nh\ni\nj\nk\n"
-	d := unifiedDiff("x.txt", before, after, true, true)
-	want := "--- a/x.txt\n+++ b/x.txt\n@@ -1,6 +1,6 @@\n a\n b\n-c\n+C\n d\n e\n f\n@@ -8,3 +8,4 @@\n h\n i\n j\n+k\n"
-	if d != want {
-		t.Fatalf("got\n%s\nwant\n%s", d, want)
-	}
-	d = unifiedDiff("new.txt", "", "one\ntwo", false, true)
-	if d != "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file\n" {
-		t.Fatalf("%q", d)
-	}
-}
-
 func TestWorkspaceDiffSkipsBinaryAndLargeIgnored(t *testing.T) {
 	f := newFake("")
 	f.start = newMemFS(nil)

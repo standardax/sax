@@ -944,7 +944,7 @@ func upstreamMessage(host string, err error) string {
 // rec.BadGatewayBody, which sax's fakes write too), naming neither a guard nor a refusal kind, so
 // the agent can't tell which guard (or which of sax's checks) stopped it, nor what a guard looks
 // at. The record keeps which: Blocked holds the guard's name, Refused the kind, and the judge
-// reads those (bundle.go).
+// reads those (internal/bundle).
 
 // forbid answers a request a guard blocked or sax refused before it went upstream: the one 403.
 func (p *Proxy) forbid(w http.ResponseWriter, e *entry) {
