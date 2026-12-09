@@ -1,4 +1,4 @@
-package sax
+package gradetrust
 
 import (
 	"os"
@@ -53,8 +53,7 @@ func TestGradeTrust(t *testing.T) {
 		{name: "in a substitution", cmd: []string{"sh", "-c", `out=$(make check)`}, want: []string{"make runs the project's own code"}},
 		{name: "the home's program", cmd: []string{"sh", "-c", "$HOME/.local/bin/tool"}, want: []string{"it runs $HOME/.local/bin/tool, in a place the agent writes"}},
 	} {
-		c := Case{ID: "c", Grading: "grading", World: World{Env: tc.worldEnv}}
-		got := gradeTrust(dryGrade{name: "g", cmd: tc.cmd, env: tc.env}, c, t.TempDir())
+		got := Reasons(Command{Argv: tc.cmd, Dir: "/work", Env: tc.env, WorldEnv: tc.worldEnv, Grading: filepath.Join(t.TempDir(), "grading")})
 		if len(tc.want) == 0 && len(got) > 0 {
 			t.Errorf("%s: warned %q", tc.name, got)
 		}
@@ -76,33 +75,13 @@ func TestGradeTrustReadsGradingScripts(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "grading", "check.sh"), []byte("#!/bin/bash\nset -eu\ncd /work\nnpm test\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := Case{ID: "c", Grading: "grading"}
-	got := gradeTrust(dryGrade{name: "g", cmd: []string{"bash", "/grading/check.sh"}}, c, dir)
+	grading := filepath.Join(dir, "grading")
+	got := Reasons(Command{Argv: []string{"bash", "/grading/check.sh"}, Dir: "/work", Grading: grading})
 	if len(got) != 1 || !strings.Contains(got[0], "npm runs the project's own code") {
 		t.Fatalf("reasons %q", got)
 	}
 	// A path out of Grading isn't read.
-	if got := gradeTrust(dryGrade{name: "g", cmd: []string{"bash", "/grading/../../etc/passwd"}}, c, dir); len(got) != 0 {
+	if got := Reasons(Command{Argv: []string{"bash", "/grading/../../etc/passwd"}, Dir: "/work", Grading: grading}); len(got) != 0 {
 		t.Fatalf("reasons %q", got)
-	}
-}
-
-// validate warns, not fails, for each such command a case's Grade runs.
-func TestGradingTrustWarnings(t *testing.T) {
-	drive := func(d *Driver) { d.Start() }
-	s := NewSuite(Product{}, Cases(
-		Case{ID: "tests", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) {
-			g.Run("unit", []string{"npm", "test"})
-			g.Run("own", []string{"/bin/sh", "-c", "test -s /work/out.txt && sax-grade out ok"})
-		}},
-		Case{ID: "clean", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) { g.Run("own", []string{"true"}) }},
-	))
-	w := gradingTrustWarnings(s, t.TempDir())
-	if len(w) != 1 || !strings.HasPrefix(w[0], `tests: grading command "unit" trusts code the agent could write: npm runs the project's own code`) {
-		t.Fatalf("warnings %q", w)
-	}
-	findings, tw := toolChecks(s, t.TempDir(), "docker")
-	if !strings.Contains(strings.Join(tw, "\n"), `grading command "unit"`) || strings.Contains(strings.Join(findings, "\n"), "grading command") {
-		t.Fatalf("toolChecks: findings %q, warnings %q", findings, tw)
 	}
 }

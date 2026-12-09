@@ -1056,3 +1056,63 @@ var (
 	_ interface{ SyncLive() } = runner.Handle(nil)
 	_ interface{ SyncLive() } = runner.GradeHandle(nil)
 )
+
+// validate warns, not fails, for each such command a case's Grade runs.
+func TestGradingTrustWarnings(t *testing.T) {
+	drive := func(d *Driver) { d.Start() }
+	s := NewSuite(Product{}, Cases(
+		Case{ID: "tests", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) {
+			g.Run("unit", []string{"npm", "test"})
+			g.Run("own", []string{"/bin/sh", "-c", "test -s /work/out.txt && sax-grade out ok"})
+		}},
+		Case{ID: "clean", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) { g.Run("own", []string{"true"}) }},
+	))
+	w := gradingTrustWarnings(s, t.TempDir())
+	if len(w) != 1 || !strings.HasPrefix(w[0], `tests: grading command "unit" trusts code the agent could write: npm runs the project's own code`) {
+		t.Fatalf("warnings %q", w)
+	}
+	findings, tw := toolChecks(s, t.TempDir(), "docker")
+	if !strings.Contains(strings.Join(tw, "\n"), `grading command "unit"`) || strings.Contains(strings.Join(findings, "\n"), "grading command") {
+		t.Fatalf("toolChecks: findings %q, warnings %q", findings, tw)
+	}
+}
+
+// The glue's defaults: a relative program runs in the agent's folder when Grade set none, a
+// relative Grading is read from the suite's directory, and with no Grading /grading/<file> is
+// never read, not even from the suite's directory.
+func TestGradingTrustWarningsGlue(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{filepath.Join(dir, "grading", "check.sh"), filepath.Join(dir, "check.sh")} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("npm test\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drive := func(d *Driver) { d.Start() }
+	s := NewSuite(Product{}, Cases(
+		Case{ID: "rel", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) { g.Run("prog", []string{"./run-tests.sh"}) }},
+		Case{ID: "graded", Grading: "grading", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) {
+			g.Run("script", []string{"bash", "/grading/check.sh"})
+		}},
+		Case{ID: "none", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) { g.Run("script", []string{"bash", "/grading/check.sh"}) }},
+		Case{ID: "escape", Grading: "grading", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) {
+			g.Run("script", []string{"bash", "/grading/../check.sh"})
+		}},
+	))
+	got := strings.Join(gradingTrustWarnings(s, dir), "\n")
+	for _, w := range []string{
+		`rel: grading command "prog" trusts code the agent could write: it runs ./run-tests.sh, in a place the agent writes`,
+		`graded: grading command "script" trusts code the agent could write: npm runs the project's own code`,
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %q in\n%s", w, got)
+		}
+	}
+	for _, id := range []string{"none:", "escape:"} {
+		if strings.Contains(got, id) {
+			t.Errorf("%s warned:\n%s", id, got)
+		}
+	}
+}

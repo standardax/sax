@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/gradetrust"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
@@ -763,6 +764,42 @@ func toolChecks(s *Suite, suiteDir, backend string) (findings, warnings []string
 	}
 	findings = append(findings, pickRepoFindings(s, suiteDir)...)
 	return append(findings, lf...), append(warnings, pickLeakWarnings(s, suiteDir)...)
+}
+
+// gradingTrustWarnings are validate's warnings for grading commands that trust code the agent
+// could write: each case's Grade is dry-run (every reply empty) and each command it runs read
+// (gradetrust.Reasons).
+func gradingTrustWarnings(s *Suite, suiteDir string) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	for _, c := range s.cases {
+		if c.Grade == nil || c.Drive == nil {
+			continue
+		}
+		for _, g := range dryRun(s, c, suiteDir).grades {
+			reasons := gradetrust.Reasons(gradeCommand(g, c, suiteDir))
+			if len(reasons) == 0 {
+				continue
+			}
+			out = append(out, fmt.Sprintf("%s: grading command %q trusts code the agent could write: %s. It runs on the grading snapshot, "+
+				"but the checks it writes are only as trustworthy as that code: run the agent's code in a command of its own and "+
+				"compute the checks you trust in another, by absolute path with root's folders on PATH",
+				c.ID, g.name, strings.Join(reasons, "; ")))
+		}
+	}
+	return out
+}
+
+// gradeCommand is grading command g of case c for gradetrust: its working folder defaults to the
+// agent's, and the case's Grading (none: "") is resolved against suiteDir.
+func gradeCommand(g dryGrade, c Case, suiteDir string) gradetrust.Command {
+	grading := c.Grading
+	if grading != "" && !filepath.IsAbs(grading) {
+		grading = filepath.Join(suiteDir, grading)
+	}
+	return gradetrust.Command{Argv: g.cmd, Dir: cmp.Or(g.dir, agentDir(c.World)), Env: g.env, WorldEnv: c.World.Env, Grading: grading}
 }
 
 // srcIDs are src's case literal IDs (srcscan.Pkg.LiteralIDs); none for no source.
