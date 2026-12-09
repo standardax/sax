@@ -16,7 +16,6 @@ import (
 	"unicode"
 
 	"github.com/standardax/sax/internal/rec"
-	"github.com/standardax/sax/internal/redact"
 )
 
 // ToolCallsFile is the proxy's record of remote servers' tool calls, beside requests.jsonl, and the
@@ -92,12 +91,8 @@ func Source(server string) string { return "mcp:" + server }
 type Tracker struct {
 	Server string
 	Emit   func(Line)
-	// Redact, if set, is applied to arguments and results before they're emitted, string by
-	// string where they're JSON (redact.JSONStrings), so a rule that can match past a quote never
-	// breaks them: a plain bytes redactor, never one that is JSON-aware itself.
-	Redact func([]byte) []byte
-	// JSON, if set, redacts arguments and results that are JSON in place of Redact: string by
-	// string with each one's member name (redact.Redactor.JSONAt), which a secret slot needs.
+	// JSON, if set, redacts arguments and results before they're emitted: string by string with
+	// each one's member name (redact.Redactor.JSONAt), which a secret slot needs.
 	JSON func([]byte) []byte
 	Now  func() time.Time // default time.Now
 
@@ -148,14 +143,6 @@ func (t *Tracker) emit(at time.Time, c rec.ToolCall) {
 		}
 		if c.Result != nil {
 			c.Result = t.JSON(c.Result)
-		}
-	} else if t.Redact != nil {
-		f := func(s string) string { return string(t.Redact([]byte(s))) }
-		if c.Args != nil {
-			c.Args = redact.JSONStrings(c.Args, f)
-		}
-		if c.Result != nil {
-			c.Result = redact.JSONStrings(c.Result, f)
 		}
 	}
 	if t.Emit != nil {
@@ -379,15 +366,10 @@ func (t *Tracker) Close() {
 	}
 }
 
-// ResponseReader passes a response body through while feeding the JSON-RPC messages it carries to
-// on: an event stream's events as they arrive, a JSON body once it ends (up to limit bytes).
-// Any other content type passes through unread.
-func ResponseReader(rc io.ReadCloser, contentType string, limit int, on func([]Message)) io.ReadCloser {
-	return ResponseReaderEvents(rc, contentType, limit, on, nil)
-}
-
-// ResponseReaderEvents is ResponseReader that also gives onEndpoint (when set) the data of each of
-// an event stream's endpoint events (the older SSE transport's: the URI the client posts to),
+// ResponseReaderEvents passes a response body through while feeding the JSON-RPC messages it
+// carries to on: an event stream's events as they arrive, a JSON body once it ends (up to limit
+// bytes). Any other content type passes through unread. It gives onEndpoint (when set) the data
+// of each of an event stream's endpoint events (the older SSE transport's: the URI the client posts to),
 // never to on. An event stream's message events (unnamed or "message") go to on; events of any
 // other name to neither.
 func ResponseReaderEvents(rc io.ReadCloser, contentType string, limit int, on func([]Message), onEndpoint func(string)) io.ReadCloser {

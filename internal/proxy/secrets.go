@@ -210,8 +210,6 @@ func (s *secrets) redactor() *redact.Redactor {
 // redact replaces every real value in v, decoding "Basic <base64>" credentials wherever they are.
 func (s *secrets) redact(v string) string { return s.redactor().String(v) }
 
-func (s *secrets) redactBytes(b []byte) []byte { return s.redactor().Bytes(b) }
-
 // redactURL is redact for a URL the record keeps, read as a URL (detect.URL): its query's secret slots too.
 func (s *secrets) redactURL(v string) string {
 	return s.redactor().At(v, detect.Position{Where: detect.URL})

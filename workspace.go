@@ -371,7 +371,7 @@ func (w *Workspace) Secrets() Files {
 const secretsScanMax = 8 << 20
 
 // knownMarker reports whether b holds the marker of a secret Workspace.Secrets would find live: a
-// configured value's, a format's or a learned one's, never a slot's ("slot/", "unrecognized/"),
+// configured value's or a format's, never a slot's ("slot/", "unrecognized/"),
 // which the live scan, reading the snapshot before redaction, has no detector for.
 func knownMarker(b []byte) bool {
 	for _, m := range redact.MarkerRE.FindAllSubmatch(b, -1) {

@@ -151,8 +151,10 @@ index, a line a section.
   `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
   and an error response that starts as JSON the proxy can't read whole (cut short) and names a token anywhere in its
   text or holds a `\u` escape fails closed, a cut-short OAuth error mentioning a token included, and so does such a
-  body with several `Content-Type`s:
-  `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`; a response with several
+  body with several `Content-Type`s, and such a success at a token URL, in reply to a likely grant, to a request
+  carrying a secret part or to a POST the proxy couldn't read:
+  `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
+  `TestSniffedCutShortTokenResponsesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
   `TestSeveralTypesHeldTokenFailsClosed`), at any
   depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
@@ -304,7 +306,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
 - A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
   `tool-calls.jsonl` (and what a copy cut short left of them) and `judgments.json` are redacted again once judging is
-  done, with every value the run knows by then (a token the agent printed in one turn and sent in a later one), and
+  done, with every value the run knows by then (a token the proxy obtained later in the run), and
   an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
   in, so a format never corrupts one, a field's name or a time (`TestFormatNeverCorruptsRecordBodies`), nor
