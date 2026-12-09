@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -946,4 +947,9 @@ func TestClockDriftCorrected(t *testing.T) {
 			t.Errorf("%s: drift %v, notes %q", c.name, r.skewDrift, notes)
 		}
 	}
+}
+
+// redactValue is redactReflect over a whole value of type T.
+func redactValue[T any](red *redact.Redactor, v T) T {
+	return redactReflect(red, reflect.ValueOf(&v).Elem(), nil, "").Interface().(T)
 }
