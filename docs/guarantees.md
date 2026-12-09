@@ -333,7 +333,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `private_key` or `smtp_password` (any case, snake case only; a PEM private key whole and each of its lines,
   `TestPEMPrivateKeyLearned`), bearer tokens it sent (of the characters tokens use: letters, digits, `-._~+/=:|`),
   URIs' passwords, matches of
-  `Product.KeyPatterns`, in bodies and WebSocket messages alike (`TestObtainedSecretsRedactedFromTheRecord`,
+  `Product.SecretFormats`, in bodies and WebSocket messages alike (`TestObtainedSecretsRedactedFromTheRecord`,
   `TestWebSocketObtainedSecretsLearned`,
   `TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`,
   `TestPatternsAndURIPasswords`, `TestOutOfScopeFieldsNotLearned`). A value no one keeps secret isn't learned: a
@@ -341,6 +341,17 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   a short one that says it's an example (`example`, `placeholder`, `your_`), or one holding JSON's punctuation (a
   quote, a backslash, a brace, a bracket, a comma, an angle bracket), which could otherwise stand for a piece of a
   body's structure (`TestTrivialValuesNotLearned`).
+- A secret of a known shape, wherever it appears: the built-in formats (`internal/detect/formats.json`: prefixed
+  keys, access key IDs, JWTs, PEM private keys, URIs' passwords) and the formats the suite registers
+  (`Product.SecretFormats`, vendor.json's `secret_formats`), each as `[redacted format/<name>]`, placeholders and
+  substitutes kept; never in what the agent gets, nor in a `fix` cassette, which the agent is served again
+  (`TestFormatsRedactTheRecordOnly`, `TestBuiltinFormatsRedactTheRunFolder`, `TestCassetteKeepsFormats`,
+  `TestBuiltinNearMisses`, `TestSecretsByKnownShape`). A registered format holds only letters, digits and `_-+=~`
+  behind a fixed prefix of 3 or more characters, so a match never takes whitespace, a quote, a shell metacharacter,
+  a host or a later path segment (`TestValidateRefuses`, `TestBadKeyPatternRefused`, `TestVendorSecretFormats`). A
+  body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
+  (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
+  path segments readable to checks (`TestRecordedURLWithMarkers`).
 - The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
   can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
   files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, a
@@ -384,10 +395,11 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   limit may be past its deadline label. The
   owners' lock files are kept in `$XDG_STATE_HOME/sax/owners` or the user's config folder, never a cache a cleaner
   may purge (`TestSweepContainers`, `TestSweepSparesLiveRunsDocker`, `TestOwnerDirNotACache`, `TestCorruptHostIDReplaced`).
-- A cassette entry with a real value: `fix`'s recorded pages are redacted like the record (`TestCassetteIsRedacted`).
+- A cassette entry with a real value: `fix`'s recorded pages are redacted of real values like the record
+  (`TestCassetteIsRedacted`); a format's match stays, as the page has it (`TestCassetteKeepsFormats`).
 
 - A binary file the run can't redact isn't uploaded when it could hold a real value: when the agent was handed a real
-  value, a binary file it changed is never uploaded, nor one holding a match of `KeyPatterns` or a URI's password, nor,
+  value, a binary file it changed is never uploaded, nor one holding a match of a built-in or registered secret format, nor,
   with a `Signing` credential, any binary file at all (Prepare may have written its value into the starting workspace)
   (`TestBinaryFilesTheAgentChangedAreUnsafe`, `TestBinaryFileWithAKeyPatternIsUnsafe`).
 
@@ -395,8 +407,11 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
 redacted, only counted (uploaded only as above); the browser's screenshot isn't redacted and is never uploaded; a secret
 the agent obtained in any other shape stays, seen by the proxy or not: a cookie (`Set-Cookie`), a header other than
 `Authorization: Bearer` (`X-API-Key`), a form field, a JSON field under another name (`accessToken`, `api_token`,
-`secret_key`), matching no `KeyPatterns` and in no URI; a secret the agent obtained in a URL's scheme, host or
-path, or as a name (above); a trivial value (above); a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
+`secret_key`), matching no built-in or registered secret format; a secret the agent obtained in a URL's scheme, host or
+path, or as a name (above); a trivial value (above); a PEM key re-wrapped to other line lengths, base64-encoded or
+double-escaped; a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
+formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
+known shape, so a check reading one sees a marker unless the suite lists it in `NotSecrets`; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
 base64, `\x` escapes), from a server's echo or from a value the agent holds (a `Signing` credential's); a run killed with
 SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy container until the next `run`, `pick`,
 `fix` or `validate -live` sweeps it (another machine's run with no time limit: once it's 12 hours old).
@@ -543,7 +558,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   sandbox's own files (its CA, its resolver, the MCP relay, `/opt/sax`) among them, and so is a file given a root
   itself (`/work`) as its destination, a symlink, FIFO, socket
   or device, anything of git's (a `.git` folder or file, or a destination inside one) or a file over 32 MiB in what's given, read through an `os.Root` at it. A file holding a
-  value shaped like a key, matching the product's `KeyPatterns`, or one of the run's real values in any form
+  value shaped like a key, of one of the product's `SecretFormats`, or one of the run's real values in any form
   the run's redactor searches for (each value's encodings, and a credential's parts as an HTTP Basic pair) is refused before the sandbox starts, and the refusal names the file, never the value; what's
   scanned is the staged copy that's placed. They're copied into the agent's container alone (never the proxy's) as it
   starts, before Prepare, so they're in the starting workspace and never among the agent's edits; they can't replace
@@ -570,7 +585,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestFailuresTextDropsWholeRuns`).
 - A pick cell's evidence (`pick.json`, `report`, sax-check's `pick-share`) comes only from saved files, with no
   model call. Its rejection quotes are redacted of key-shaped strings, Basic credentials, URI passwords and the
-  suite's `KeyPatterns` before Markdown is dropped and before they're cut, and are one line without control or
+  suite's `SecretFormats` before Markdown is dropped and before they're cut, and are one line without control or
   format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
   path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
   `TestEvidenceTopDomains`, `TestSentences`).

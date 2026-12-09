@@ -28,7 +28,8 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "image": "sax/claude-code:2.1.336-r7",
   "judge_usd": 0,
   "placeholders": {
-    "acme-notes/key": "MASKED"
+    "acme-notes/key": "MASKED",
+    "harness/api_key": "MASKED"
   },
   "prompt": "Using the Acme Notes API (the key is in ACME_NOTES_KEY), create a note titled \"Launch checklist\" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID.",
   "run_id": "MASKED",

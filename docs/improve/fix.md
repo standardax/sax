@@ -77,7 +77,7 @@ in place of the CLI of the same name. The PATH entry is there only when a candid
 runs: any other destination, `..`, a symlink, FIFO, socket or device, a `.git` folder or file (or a destination
 inside one), a file over 32 MiB, two files
 for one path, and a file holding a value shaped like a key; at the run, before the sandbox starts, a file holding one
-of the run's real values (any encoding the redactor knows) or matching the product's `KeyPatterns`, one replacing a
+of the run's real values (any encoding the redactor knows) or of one of the product's `SecretFormats`, one replacing a
 file the harness's setup put in the home, and one landing on the run's own mounts. Files never reach the proxy's
 container. fix.json's manifest lists each file with its hash, and the frozen-cases rule counts the folder (a lone file's
 folder) as a candidate folder. A walkthrough with a CLI wrapper is in [a CLI wrapper as a candidate](cli-wrapper.md).

@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/netguard"
 )
 
@@ -49,8 +50,9 @@ func CheckSkill(s Skill) error {
 
 // installSkills puts each skill in home/.claude/skills/<Name>/: a Dir skill copied from the
 // suite (suiteDir), a Page skill fetched on the host and wrapped in a SKILL.md, refused when the
-// page holds a value shaped like a key or matching one of keyPatterns (as -files' candidates are).
-func installSkills(ctx context.Context, skills []Skill, suiteDir, home string, client *http.Client, keyPatterns []string) error {
+// page holds a value shaped like a key or of one of the suite's registered secret formats (as -files'
+// candidates are).
+func installSkills(ctx context.Context, skills []Skill, suiteDir, home string, client *http.Client, formats detect.Config) error {
 	for _, s := range skills {
 		if err := CheckSkill(s); err != nil {
 			return err
@@ -77,7 +79,7 @@ func installSkills(ctx context.Context, skills []Skill, suiteDir, home string, c
 		if err != nil {
 			return fmt.Errorf("skill %q: %w", s.Name, err)
 		}
-		if newScanner(keyPatterns, nil).scan(placedFile{dest: "SKILL.md", data: []byte(md)}) != nil {
+		if newScanner(formats, nil).scan(placedFile{dest: "SKILL.md", data: []byte(md)}) != nil {
 			return fmt.Errorf("skill %q: its page (%s) holds a value shaped like a key: a skill can't carry secrets", s.Name, s.Page)
 		}
 		if err := os.MkdirAll(dst, 0o700); err != nil {
@@ -387,7 +389,7 @@ func (r *run) rescanPageSkills() error {
 			continue
 		}
 		if sc == nil {
-			v := newRunScanner(r.spec.KeyPatterns, r.secrets(), r.redactor())
+			v := newRunScanner(r.spec.Formats, r.secrets(), r.redactor())
 			sc = &v
 		}
 		b, err := os.ReadFile(filepath.Join(r.runDir, "home", ".claude", "skills", s.Name, "SKILL.md"))

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/redact"
 )
 
@@ -71,9 +72,11 @@ func (p *Proxy) learnObtained(rawURL string, reqHeader, respHeader http.Header, 
 		for _, pw := range redact.URIPasswordsIn(t) {
 			p.obtain("uri", pw)
 		}
-		for _, re := range p.sec.keys {
-			for _, m := range re.FindAllString(t, -1) {
-				p.obtain("key", m)
+		if p.sec.reg != nil {
+			// The registered formats' matches are learned (until learning goes); the built-in
+			// formats' aren't: the record redacts them wherever they are.
+			for _, sp := range p.sec.reg.Detect(t, detect.Position{}) {
+				p.obtain("key", t[sp.Start:sp.End])
 			}
 		}
 	}

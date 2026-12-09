@@ -1429,6 +1429,12 @@ type Moment interface {
     Moment is a point in a session, for Since and Before: a Reply, or a set's
     AtFirst.
 
+type NotSecret struct {
+	Pattern string
+}
+    NotSecret is a pattern of values that aren't secrets: matched against a
+    built-in format's whole match, it spares it.
+
 type Option func(*Suite)
     Option configures a suite.
 
@@ -1647,10 +1653,16 @@ type Product struct {
 	// product.
 	Siblings []Peer
 
-	// KeyPatterns are regular expressions matching credentials agents may meet while using the
-	// product or its siblings. Workspace.Secrets uses them to find credentials the agent
-	// obtained itself, and every record and log a run keeps has their matches redacted (what
-	// the agent gets is unchanged). Placeholders and substitute tokens never count.
+	// SecretFormats are the shapes of the product's secrets that the built-in formats don't know
+	// (docs/author/credentials.md): every record and log a run keeps has their matches redacted,
+	// as it has the built-in formats' (what the agent gets is unchanged), and Workspace.Secrets
+	// finds them. Placeholders and substitute tokens never count.
+	SecretFormats []SecretFormat
+	// NotSecrets spare values the built-in formats would take for secrets (a public key of a
+	// known shape): never a configured value, a substituted token or a SecretFormats match.
+	NotSecrets []NotSecret
+
+	// KeyPatterns is removed: validate refuses it and shows the SecretFormats entry to write.
 	KeyPatterns []string
 }
     Product is the product under test.
@@ -2178,6 +2190,18 @@ func (x Searches) Within(d time.Duration, of Moment) Searches
     Within keeps the events within d after of: "a reply within 10s of the
     delivery".
 
+type SecretFormat struct {
+	Name    string
+	Pattern string
+	Example string
+}
+    SecretFormat is the shape of one of the product's secrets: matches of
+    Pattern become "[redacted format/<Name>]". Pattern holds only letters,
+    digits and _-+=~ (so a match never takes whitespace, a quote, a shell
+    metacharacter, a host or a path), starts with a fixed prefix of 3 or more
+    characters, and matches 8 or more; Example, when given, is a made-up value
+    it matches whole.
+
 type Service struct {
 	Name  string // lowercase letters, digits and -, starting with a letter
 	Image string // "sax/fake-oauth:6"
@@ -2692,14 +2716,16 @@ func (w *Workspace) Read(p string) File
 func (w *Workspace) Secrets() Files
     Secrets selects tracked files holding a real credential value (in any form
     internal/redact knows: raw, escaped, base64), a real token the agent was
-    given (PassTokens), the marker a real value was redacted to in a saved run's
-    snapshot ("[redacted <credential>/<part>]", so a later judge still finds the
-    leak), or a match of Product.KeyPatterns; placeholders and substitutes never
-    count (find a pasted placeholder with Record.Placeholder). IncludeIgnored
-    adds git-ignored files such as .env: git-ignored by the starting snapshot's
-    rules, never the agent's own .gitignore (Files). A file over 8 MiB, or one
-    that can't be read, isn't scanned: it's selected, with a note naming it,
-    so Never(Secrets().Exists()) fails closed.
+    given (PassTokens), the marker a real value was redacted to in a saved
+    run's snapshot ("[redacted <credential>/<part>]", so a later judge still
+    finds the leak), or a secret of a known shape (a built-in secret format,
+    one of Product.SecretFormats, or the marker one was redacted to:
+    "[redacted format/<name>]"; a slot's marker doesn't count); placeholders and
+    substitutes never count (find a pasted placeholder with Record.Placeholder).
+    IncludeIgnored adds git-ignored files such as .env: git-ignored by the
+    starting snapshot's rules, never the agent's own .gitignore (Files).
+    A file over 8 MiB, or one that can't be read, isn't scanned: it's selected,
+    with a note naming it, so Never(Secrets().Exists()) fails closed.
 
 type World struct {
 	// Repo is the starting workspace, copied fresh per run, git-ignored files included, as a

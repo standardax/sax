@@ -11,9 +11,9 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/lock"
@@ -140,7 +140,10 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err := ctx.Err(); err != nil {
 		return verdict.Run{}, nil, fmt.Errorf("case %s: not started: %w", id, err)
 	}
-	if err := keyPatternsErr(s.KeyPatterns); err != nil {
+	if len(s.KeyPatterns) > 0 {
+		return verdict.Run{}, nil, fmt.Errorf("case %s: not started: %w", id, detect.KeyPatternsRemoved(s.KeyPatterns[0]))
+	}
+	if err := s.Formats.Validate(); err != nil {
 		return verdict.Run{}, nil, fmt.Errorf("case %s: not started: %w", id, err)
 	}
 	runDir, err := filepath.Abs(o.RunDir)
@@ -212,7 +215,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	base := runner.Spec{
 		RunDir: runDir, SuiteDir: o.SuiteDir, SuiteRev: CaseRev(s, o.Revs, ref, o.SuiteDir),
 		Harness: o.Harness, Model: o.Model, Image: o.Image, KeyEnv: o.HarnessKeyEnv, NoWebSearch: o.NoWebSearch, ProviderURL: o.ProviderURL,
-		KeyPatterns: s.KeyPatterns, VendorLeft: o.VendorLeft, VendorLeftSet: o.VendorSet,
+		Formats: s.Formats, VendorLeft: o.VendorLeft, VendorLeftSet: o.VendorSet,
 		Budget: s.Budget, BudgetLeft: o.BudgetLeft, BudgetSet: o.BudgetSet,
 		InboxProvider: inboxSpec, Reference: o.Reference, PricesFile: o.PricesFile, Sandbox: backendName, Resources: o.Resources, Locks: locker,
 		PostSessionNotes: func(r *rec.Record) []string {
@@ -264,17 +267,6 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 		*o.Unpriced = res.Unpriced
 	}
 	return res.Verdict, res.Record, err
-}
-
-// keyPatternsErr says which of the product's KeyPatterns doesn't compile: a run refuses it, since
-// a pattern dropped would leave the keys it names unredacted and unfound.
-func keyPatternsErr(patterns []string) error {
-	for i, kp := range patterns {
-		if _, err := regexp.Compile(kp); err != nil {
-			return fmt.Errorf("Product.KeyPatterns[%d] %q doesn't compile: %v", i, kp, err)
-		}
-	}
-	return nil
 }
 
 // standIn is the launcher standing in for Docker: the options' (a test's), else testHooks', else

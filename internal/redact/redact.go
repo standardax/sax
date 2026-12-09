@@ -22,6 +22,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/standardax/sax/internal/detect"
 )
 
 // MinLen is the shortest value redacted, and the shortest credential value sax accepts.
@@ -38,8 +40,8 @@ const Redacted = "[redacted]"
 // redacted file still shows which secret was there.
 func Marker(credential, part string) string { return "[redacted " + credential + "/" + part + "]" }
 
-// MarkerRE matches what Marker makes.
-var MarkerRE = regexp.MustCompile(`\[redacted [^\]\s/]+/[^\]\s]+\]`)
+// MarkerRE matches what Marker makes, its credential (or kind) as the first group.
+var MarkerRE = regexp.MustCompile(`\[redacted ([^\]\s/]+)/[^\]\s]+\]`)
 
 // KeyShapedRE matches anything shaped like an API key: APIs echo a key, or part of it, in errors,
 // and sax.lock must never hold one. The shapes: sk-, pk- or rk- and a key-like run; sk_, pk_ or rk_
@@ -82,8 +84,18 @@ type Options struct {
 	// slashes JSON-escaped or not) with Redacted, keeping the scheme, user and host, unless it's one
 	// of Keep, a marker, or a template's stand-in ("$PASSWORD", "{password}", "<password>", "****").
 	URIPasswords bool
-	// Keep are values Patterns, URIPasswords and KeyShaped leave alone: placeholders and
-	// substitutes.
+	// Formats also replace, after the values, every match of the built-in secret formats
+	// (detect.Builtin: prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords) with
+	// "[redacted format/<id>]", and Registered (detect.Compile: a suite's SecretFormats) every
+	// match of its formats with "[redacted format/<name>]", unless the match lies within one of Keep
+	// or overlaps a marker; NotSecrets (detect.CompileNotSecrets) spare built-in matches they match
+	// whole, never a registered one. They run at detect.Position{}: free text.
+	Formats    bool
+	Registered detect.Detector
+	NotSecrets []*regexp.Regexp
+
+	// Keep are values Formats, Registered, Patterns, URIPasswords and KeyShaped leave alone:
+	// placeholders and substitutes.
 	Keep []string
 	// MinLen is the shortest value (and form of one, and Keep) redacted; 0 is the package's MinLen.
 	MinLen int
@@ -107,6 +119,8 @@ type Redactor struct {
 	patTo string
 	uris  bool
 	keep  []string
+	// set is the formats' pass (Options.Formats, Registered), nil without one.
+	set *detect.Set
 	// learned are the forms only learned values have (Secret.Learned), and fixed the same
 	// Redactor without the learned values (Structural); both nil when there are none.
 	learned map[string]bool
@@ -292,6 +306,15 @@ func New(sets []Set, o Options) *Redactor {
 			r.keep = append(r.keep, k)
 		}
 	}
+	if o.Formats || o.Registered != nil {
+		r.set = &detect.Set{Keep: r.keep, NotSecrets: o.NotSecrets, Kinds: markerKinds(sets)}
+		if o.Formats {
+			r.set.Builtin = []detect.Detector{detect.Builtin()}
+		}
+		if o.Registered != nil {
+			r.set.Registered = []detect.Detector{o.Registered}
+		}
+	}
 	sort.SliceStable(pairs, func(i, j int) bool { return len(pairs[i][0]) > len(pairs[j][0]) })
 	seen := map[string]bool{}
 	var args []string
@@ -344,20 +367,18 @@ func Strings(values []string, to string, o Options) *Redactor {
 var basicRE = regexp.MustCompile(`(?i)basic[ \t]+[A-Za-z0-9+/]+=*`)
 
 // String redacts s: every form of every value, the inside of every "Basic <base64>", and, with
-// Options.KeyShaped, anything shaped like a key.
+// Options.Formats' and Registered's matches, and with Options.KeyShaped anything shaped like a key.
 func (r *Redactor) String(s string) string {
 	if r == nil {
 		return s
 	}
 	s = basicRE.ReplaceAllStringFunc(s, func(m string) string { return MapBasic(m, r.rep.Replace) })
 	s = r.replace(s)
+	if r.set != nil {
+		s, _ = r.set.Redact(s, detect.Position{})
+	}
 	if r.keys {
-		s = KeyShapedRE.ReplaceAllStringFunc(s, func(m string) string {
-			if r.keptKey(m) {
-				return m // a placeholder or substitute shaped like a key
-			}
-			return Redacted
-		})
+		s = keyShaped(s, r.keptKey)
 	}
 	for _, re := range r.pats {
 		s = re.ReplaceAllStringFunc(s, func(m string) string {
@@ -373,16 +394,58 @@ func (r *Redactor) String(s string) string {
 	return s
 }
 
-// HasRules reports whether r also redacts by rule (Options.Patterns, URIPasswords, KeyShaped),
-// so it may change text holding none of its values' forms.
-func (r *Redactor) HasRules() bool { return r != nil && (len(r.pats) > 0 || r.uris || r.keys) }
+// keyShaped replaces every KeyShapedRE match in s that isn't kept with Redacted. A marker sax emits
+// never holds one (a registered format's name can't start like a key: detect.Format.Validate), so
+// a key inside text shaped like a marker is redacted too.
+func keyShaped(s string, kept func(string) bool) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range KeyShapedRE.FindAllStringIndex(s, -1) {
+		if kept(s[m[0]:m[1]]) {
+			continue // a placeholder or substitute shaped like a key
+		}
+		b.WriteString(s[last:m[0]])
+		b.WriteString(Redacted)
+		last = m[1]
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
 
-// RuleMatch reports whether s holds a match String's rules would replace (KeyShaped, Patterns, a
-// URI's password), Keep and stand-ins left out: for text that can't be rewritten (a binary file),
-// whose holding one is all that's asked.
+// markerKinds are the credential names of the markers sets' values become, for the formats' pass
+// to leave those markers alone.
+func markerKinds(sets []Set) []string {
+	var out []string
+	for _, set := range sets {
+		for _, sec := range set {
+			if m := MarkerRE.FindStringSubmatch(sec.To); m != nil && m[0] == sec.To {
+				out = append(out, m[1])
+			}
+		}
+	}
+	return out
+}
+
+// HasRules reports whether r also redacts by rule (Options.Formats, Registered, Patterns,
+// URIPasswords, KeyShaped), so it may change text holding none of its values' forms.
+func (r *Redactor) HasRules() bool {
+	return r != nil && (len(r.pats) > 0 || r.uris || r.keys || r.set != nil)
+}
+
+// RuleMatch reports whether s holds a match String's rules would replace (Formats, Registered,
+// KeyShaped, Patterns, a URI's password), Keep and stand-ins left out: for text that can't be
+// rewritten (a binary file), whose holding one is all that's asked.
 func (r *Redactor) RuleMatch(s string) bool {
 	if !r.HasRules() {
 		return false
+	}
+	if r.set != nil {
+		if spans, _ := r.set.Spans(s, detect.Position{}); len(spans) > 0 {
+			return true
+		}
 	}
 	var res []*regexp.Regexp
 	if r.keys {
@@ -612,7 +675,7 @@ func (r *Redactor) ValuesOnly() *Redactor {
 		return nil
 	}
 	c := *r
-	c.pats, c.uris, c.keys = nil, false, false
+	c.pats, c.uris, c.keys, c.set = nil, false, false, nil
 	c.fixed = r.fixed.ValuesOnly()
 	return &c
 }

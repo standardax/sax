@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/store"
@@ -153,7 +154,7 @@ var failurePaths = map[string]string{
 }
 
 // RunFailures is report -failures over a store's run folders: text (o.ASCII for plain marks,
-// o.Verbose for each row's description), or JSON with o.JSON. The suite's KeyPatterns are
+// o.Verbose for each row's description), or JSON with o.JSON. The suite's registered secret formats are
 // redacted too (a key the agent obtained that the run didn't learn).
 func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs []string, o ReportOptions) error {
 	if len(dirs) == 0 {
@@ -167,7 +168,7 @@ func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs
 	if !o.JSON {
 		samples = 0 // the text shows every failing run, whole runs left out past the cap
 	}
-	rep, err := buildFailures(ctx, st, runs, s.KeyPatterns, samples)
+	rep, err := buildFailures(ctx, st, runs, s.Formats, samples)
 	if err != nil {
 		return err
 	}
@@ -252,13 +253,8 @@ func dropSample(r *failuresReport) bool {
 
 // buildFailures collects the failing assertions of runs, with up to samples sample runs each (every
 // failing run for 0).
-func buildFailures(ctx context.Context, st store.Store, runs []reportRun, keyPatterns []string, samples int) (failuresReport, error) {
-	var pats []*regexp.Regexp
-	for _, p := range keyPatterns {
-		if re, err := regexp.Compile(p); err == nil {
-			pats = append(pats, re)
-		}
-	}
+func buildFailures(ctx context.Context, st store.Store, runs []reportRun, formats detect.Config, samples int) (failuresReport, error) {
+	pats := formats
 	rep := failuresReport{SchemaVersion: OutputVersion, Runs: len(runs), Failures: []failure{}, Paths: maps.Clone(failurePaths),
 		contexts: map[string]*runContext{}}
 	byKey := map[string]*failure{}
@@ -637,13 +633,14 @@ func (cl cleaner) requestText(q rec.Request) string {
 
 // cleaner cleans the text a failure report takes from one run's record (clean).
 type cleaner struct {
-	red *redact.Redactor // the suite's KeyPatterns, the record's placeholders and substitutes kept
+	red *redact.Redactor // the suite's registered secret formats, the record's placeholders and substitutes kept
 }
 
 // newCleaner is the cleaner for a run's record (nil when it couldn't be read): the suite's
-// KeyPatterns, its placeholders and issued substitutes left alone.
-func newCleaner(pats []*regexp.Regexp, rc *rec.Record) cleaner {
-	if len(pats) == 0 {
+// registered secret formats, its placeholders and issued substitutes left alone.
+func newCleaner(formats detect.Config, rc *rec.Record) cleaner {
+	reg := formats.Detector()
+	if reg == nil {
 		return cleaner{}
 	}
 	var keep []string
@@ -653,11 +650,11 @@ func newCleaner(pats []*regexp.Regexp, rc *rec.Record) cleaner {
 		}
 		keep = append(keep, rc.Issued...)
 	}
-	return cleaner{red: redact.New(nil, redact.Options{Patterns: pats, PatternTo: "[redacted key]", Keep: keep})}
+	return cleaner{red: redact.New(nil, redact.Options{Registered: reg, Keep: keep})}
 }
 
 // clean redacts what looks like a key, a Basic credential, a URI's password and a match of the
-// suite's KeyPatterns. The record is
+// suite's registered secret formats. The record is
 // already redacted of the run's own values; this catches what another source left. Clean before
 // cutting: a key cut in two no longer looks like one.
 func (cl cleaner) clean(s string) string {

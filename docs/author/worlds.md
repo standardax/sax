@@ -18,7 +18,7 @@ still runs in `/work`. `World.Skills` are installed before Reset into the run's 
 preferring a markdown variant (a `<link rel="alternate" type="text/markdown">` on the page's own origin, else the
 URL with `.md` when it serves non-HTML), else the HTML reduced to text, and written as a `SKILL.md` with `name` and
 `description` (the page's title and URL) frontmatter; a page holding a value shaped like a key, or matching
-`Product.KeyPatterns`, is refused, as `-files`' candidates are, and so, once the run's credentials are loaded and
+`Product.SecretFormats`, is refused, as `-files`' candidates are, and so, once the run's credentials are loaded and
 before the agent starts, is one holding any of the run's real values (a docs page showing your own key). `validate` checks both (names are `[a-z0-9-]`, exactly one of
 `Dir` and `Page`).
 

@@ -31,7 +31,7 @@ exec /usr/local/bin/acme "$@"
 ```
 
 `chmod +x wrappers/acme`, and commit it beside the change it stands for. Keep secrets out of it: sax refuses a file
-holding a value shaped like a key, matching the product's `KeyPatterns`, or one of the run's real values (the
+holding a value shaped like a key, of one of the product's `SecretFormats`, or one of the run's real values (the
 credentials stay in the proxy; the wrapper reads the agent's variables like the CLI does). Don't name sax, the suite
 or the measurement in it: the agent can read it.
 

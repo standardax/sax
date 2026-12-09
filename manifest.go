@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
@@ -444,7 +445,7 @@ func buildPickManifest(st PickStudy, budget float64) manifest.Pick {
 // since a manifest is made to be shared: a saved run is already redacted of every value its
 // runner knew, the tokens a PassTokens credential was handed included.
 func envRedactor(c Case) func(string) string {
-	red, _, _ := runner.SavedRedactor(context.Background(), credSpecs(worldCredentials(c.World)), personSpec(c.World), "", nil, nil)
+	red, _, _ := runner.SavedRedactor(context.Background(), credSpecs(worldCredentials(c.World)), personSpec(c.World), "", nil, detect.Config{})
 	return red.String
 }
 

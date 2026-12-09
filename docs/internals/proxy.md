@@ -655,18 +655,23 @@ response in a credential's scope or token URL, the string values of JSON fields 
 `access_token`, `refresh_token`, `id_token`, `private_key` or `smtp_password` (any case; read as text, so a body cut at
 `max_body` counts); anywhere, a bearer token in a request's `Authorization` that isn't a placeholder or substitute, the
 password of a URI's userinfo (`scheme://user:password@host`, slashes JSON-escaped or not), and every match of
-`key_patterns` (the suite's `Product.KeyPatterns`). Each value of at least 8 characters that isn't already known, holds
+the suite's registered secret formats (`formats`: `Product.SecretFormats`; the built-in formats' matches aren't
+learned). Each value of at least 8 characters that isn't already known, holds
 no whitespace and isn't a stand-in (`YOUR_API_KEY`, `<token>`, `${…}`, `****`) is learned (one that only lies within a
 known value isn't; one that holds a known value and more besides is): redacted, in every form, from
 that exchange's line and every later one as `[redacted obtained/<field>]` (`password`, `bearer`, `uri`, `key`, the
 field's name), and listed in `passed-tokens.json` under the credential `obtained` before the line is written, so the
 runner redacts it from everything the run keeps; a listing that fails to write is tried again each time the value is
-seen (`TestObtainedPassRetried`). Matches of `key_patterns` (`[redacted obtained/key]`) and URIs'
-passwords (`[redacted]`, scheme, user and host kept) are also redacted by rule, learned or not; placeholders and
-substitutes stay. Outside every scope a field named like a secret isn't learned (a docs page's example), and an SMTP
+seen (`TestObtainedPassRetried`). The record is also redacted by shape (`internal/detect`): the built-in formats
+(prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords, scheme, user and host kept) and the
+registered ones, each as `[redacted format/<name>]`, learned or not; placeholders, substitutes and `redactedLabel`
+values stay. Formats never touch what the agent gets, nor a `fix` cassette, which is redacted of real values only
+(`TestFormatsRedactTheRecordOnly`, `TestCassetteKeepsFormats`). A body cut at `max_body` first loses what the cut
+left of a known shape (`detect.TrimCut`: the trailing run of token characters, 256 bytes at most, and an unterminated
+PEM key), so a broken-off start isn't left because it no longer matches (`TestCutInsideAFormatKeepsNothing`). Outside every scope a field named like a secret isn't learned (a docs page's example), and an SMTP
 `username` isn't a secret. The harness's own traffic (its bodies unrecorded) learns from its request's headers
 only: a bearer token it sends that isn't a placeholder (the session token Cursor's CLI exchanges its key for), URI
-passwords and `key_patterns` matches, its header recorded when it came redacted again (`TestHarnessBearerTokensLearned`).
+passwords and registered formats' matches, its header recorded when it came redacted again (`TestHarnessBearerTokensLearned`).
 (`TestObtainedSecretsRedactedFromTheRecord`, `TestOutOfScopeFieldsNotLearned`,
 `TestWebSocketObtainedSecretsLearned`.)
 

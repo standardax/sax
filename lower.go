@@ -26,7 +26,7 @@ import (
 
 // lower is s as the command reads it.
 func (s *Suite) lower() *suite.Suite {
-	ls := &suite.Suite{Product: pickProduct(s.product), KeyPatterns: s.product.KeyPatterns, Picks: pickStudies(s.picks),
+	ls := &suite.Suite{Product: pickProduct(s.product), Formats: s.product.formats(), KeyPatterns: s.product.KeyPatterns, Picks: pickStudies(s.picks),
 		Budget: s.budget, VendorBudget: s.vendorBudget, Docs: s.product.Docs, PageSources: s.pageSources,
 		Options: suite.Options{Judge: s.judge, Sandbox: s.sandbox, Inbox: s.inbox},
 		Engine:  &engine{s: s, at: map[string]*Suite{}}, Offline: func(dir string) ([]string, []string) { return offlineFindings(s, dir) }}

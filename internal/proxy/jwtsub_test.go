@@ -52,7 +52,7 @@ func keycloakToken(off int) string {
 // exact token issued: before, the shield rewrote the client id's base64 inside the
 // substitute's claims (at every alignment), the agent held a value the proxy didn't know and sent
 // it unswapped, and the vendor answered 401 "Error decoding signature". The record (requests.jsonl and
-// issued.json) still holds no form of the client id, and a KeyPattern matching JWTs leaves the
+// issued.json) still holds no form of the client id, and the built-in JWT format leaves the
 // substitute's record spelling alone.
 func TestJWTSubstituteHoldingClientKey(t *testing.T) {
 	for off := 0; off < 3; off++ {
@@ -61,7 +61,7 @@ func TestJWTSubstituteHoldingClientKey(t *testing.T) {
 			cr := ccCred(false)
 			cr.TokenURL = &pattern.Spec{Host: "api.acmeprint.test", Path: "/auth/realms/glasstree/protocol/openid-connect/token"}
 			var gotAuth string
-			e := newEnv(t, Config{Credentials: []Credential{cr}, KeyPatterns: []string{`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`}},
+			e := newEnv(t, Config{Credentials: []Credential{cr}},
 				map[string]http.HandlerFunc{
 					"api.acmeprint.test": func(w http.ResponseWriter, r *http.Request) {
 						if strings.HasSuffix(r.URL.Path, "/token") {

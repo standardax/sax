@@ -3,6 +3,7 @@ package sax
 import (
 	"context"
 	"encoding/json"
+	"github.com/standardax/sax/internal/detect"
 	"net"
 	"os"
 	"path/filepath"
@@ -253,10 +254,10 @@ func TestCandidateFilesUseKeyPatterns(t *testing.T) {
 	if err := os.WriteFile(p, []byte("token acme_live_ABCDEFGHIJKLMNOP\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := candidateFiles([]string{p + "=/work/notes.txt"}, nil); err != nil {
+	if _, err := candidateFiles([]string{p + "=/work/notes.txt"}, detect.Config{}); err != nil {
 		t.Fatalf("without patterns: %v", err)
 	}
-	if _, err := candidateFiles([]string{p + "=/work/notes.txt"}, []string{`acme_live_[A-Z]{16}`}); err == nil {
+	if _, err := candidateFiles([]string{p + "=/work/notes.txt"}, detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `acme_live_[A-Z]{16}`}}}); err == nil {
 		t.Error("a file holding a KeyPatterns match was accepted")
 	}
 }

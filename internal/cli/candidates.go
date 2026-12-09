@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
@@ -66,9 +67,9 @@ type candidates struct {
 	record []rec.Candidate
 }
 
-// ResolveCandidates checks the candidate flags against c and every harness the run uses; keys
-// are the product's KeyPatterns, which -files must not hold a match of.
-func (a CandidateArgs) ResolveCandidates(ctx context.Context, c *suite.CaseInfo, harnesses, keys []string) (candidates, error) {
+// ResolveCandidates checks the candidate flags against c and every harness the run uses; formats
+// are the product's registered secret formats, which -files must not hold a match of.
+func (a CandidateArgs) ResolveCandidates(ctx context.Context, c *suite.CaseInfo, harnesses []string, formats detect.Config) (candidates, error) {
 	var out candidates
 	var err error
 	if out.pages, err = fixPages(a.Pages); err != nil {
@@ -83,7 +84,7 @@ func (a CandidateArgs) ResolveCandidates(ctx context.Context, c *suite.CaseInfo,
 	if out.pkgs, err = fixPackages(a.Packages); err != nil {
 		return out, err
 	}
-	if out.files, err = CandidateFiles(a.Files, keys); err != nil {
+	if out.files, err = CandidateFiles(a.Files, formats); err != nil {
 		return out, err
 	}
 	for _, h := range harnesses {
@@ -157,9 +158,9 @@ func (c candidates) recordList(shimFiles []string) ([]rec.Candidate, error) {
 }
 
 // CandidateFiles reads -files: <host-path>=<dest>, checked as a run places them
-// (runner.CheckFiles, with the product's KeyPatterns), but for the run's real values, which the
+// (runner.CheckFiles, with the product's registered secret formats), but for the run's real values, which the
 // run checks.
-func CandidateFiles(specs, keys []string) ([]runner.File, error) {
+func CandidateFiles(specs []string, formats detect.Config) ([]runner.File, error) {
 	var out []runner.File
 	for _, sp := range specs {
 		i := strings.LastIndex(sp, "=")
@@ -172,7 +173,7 @@ func CandidateFiles(specs, keys []string) ([]runner.File, error) {
 		}
 		out = append(out, runner.File{Host: abs, Dest: sp[i+1:]})
 	}
-	if err := runner.CheckFiles(out, keys); err != nil {
+	if err := runner.CheckFiles(out, formats); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -311,7 +312,7 @@ func WithCandidates(ctx context.Context, s *suite.Suite, o RunOptions, a Candida
 	if len(harnesses) == 0 {
 		harnesses = []string{o.WithHarnessDefaults().Harness}
 	}
-	cands, err := a.ResolveCandidates(ctx, c, harnesses, s.KeyPatterns)
+	cands, err := a.ResolveCandidates(ctx, c, harnesses, s.Formats)
 	if err != nil {
 		return o, err
 	}

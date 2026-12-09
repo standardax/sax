@@ -93,7 +93,7 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 	kept := all[:0]
 	for _, t := range all {
 		if t.tier != tierValues {
-			if overlapsAny(t.Start, t.End, markers) || withinAny(t.Start, t.End, keeps) {
+			if overMarker(t.Start, t.End, markers) || withinAny(t.Start, t.End, keeps) {
 				continue
 			}
 			if (t.tier == tierBuiltin || t.tier == tierSlots) && s.notSecret(text[t.Start:t.End]) {
@@ -184,30 +184,44 @@ func before(a, b tagged) bool {
 
 // protected are the markers in text whose kind is the run's: Redacted, and "[redacted <kind>/<name>]" with a kind
 // from Kinds or format, slot, unrecognized, obtained.
-func (s *Set) protected(text string) [][2]int {
+// Each is [start, end, name start, name end): a marker with no name has an empty name.
+func (s *Set) protected(text string) [][4]int {
 	if !strings.Contains(text, "[redacted") {
 		return nil
 	}
-	var out [][2]int
+	var out [][4]int
 	for _, m := range markerRE.FindAllStringSubmatchIndex(text, -1) {
 		if m[2] < 0 {
-			out = append(out, [2]int{m[0], m[1]})
+			out = append(out, [4]int{m[0], m[1], m[1], m[1]})
 			continue
 		}
+		mark := [4]int{m[0], m[1], m[4], m[5]}
 		kind := text[m[2]:m[3]]
 		switch kind {
 		case "format", "slot", "unrecognized", "obtained":
-			out = append(out, [2]int{m[0], m[1]})
+			out = append(out, mark)
 			continue
 		}
 		for _, k := range s.Kinds {
 			if k == kind {
-				out = append(out, [2]int{m[0], m[1]})
+				out = append(out, mark)
 				break
 			}
 		}
 	}
 	return out
+}
+
+// overMarker reports whether [a, b) overlaps a protected marker without lying wholly within its
+// name: a marker sax emits never names a secret of a known shape, so text shaped like one that
+// only looks like a marker's name ("[redacted slot/<a real key>]") is still redacted.
+func overMarker(a, b int, marks [][4]int) bool {
+	for _, m := range marks {
+		if a < m[1] && m[0] < b && !(m[2] <= a && b <= m[3]) {
+			return true
+		}
+	}
+	return false
 }
 
 // keeps are the occurrences of Keep values in text, overlapping ones included.

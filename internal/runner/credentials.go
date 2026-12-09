@@ -8,9 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sync"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcpauth"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
@@ -90,11 +90,11 @@ type secretStore struct {
 	// accounts are the person's test accounts' real values, by account and part.
 	accounts map[string]map[string]string
 
-	// keys are the suite's Product.KeyPatterns: credentials the agent obtained itself. uris
-	// redacts the passwords of URIs' userinfo: a run's and a saved run's redaction, not a
+	// formats are the suite's registered secret formats and not_secrets. builtins redacts the
+	// built-in formats too (URIs' passwords among them): a run's and a saved run's redaction, not a
 	// manifest's.
-	keys []*regexp.Regexp
-	uris bool
+	formats  detect.Config
+	builtins bool
 
 	mu        sync.Mutex
 	passed    []proxy.Passed
@@ -109,8 +109,8 @@ type secretStore struct {
 // naming the credential and part ("[redacted obtained/password]" for an obtained one). The agent
 // may legitimately hold a Signing credential's real value, a passed token or what it obtained, so
 // they can appear in transcripts, command output, replies and the workspace; the run folder must
-// not keep them. It also replaces matches of the suite's KeyPatterns ("[redacted obtained/key]")
-// and the passwords of URIs' userinfo ("[redacted]"), placeholders and substitutes left alone.
+// not keep them. It also replaces matches of the built-in secret formats (with builtins) and the
+// suite's registered ones ("[redacted format/<name>]"), placeholders and substitutes left alone.
 func (s *secretStore) redactor() *redact.Redactor {
 	var sets []redact.Set
 	add := func(name string, cr *credRun) {
@@ -154,8 +154,8 @@ func (s *secretStore) redactor() *redact.Redactor {
 			keep = append(keep, ph)
 		}
 	}
-	return redact.New(sets, redact.Options{Patterns: s.keys, PatternTo: redact.Marker(proxy.ObtainedCredential, "key"),
-		URIPasswords: s.uris, Keep: keep})
+	return redact.New(sets, redact.Options{Formats: s.builtins, Registered: s.formats.Detector(),
+		NotSecrets: s.formats.NotSecretPatterns(), Keep: keep})
 }
 
 // obtained reports whether the proxy listed secrets the agent obtained itself.
@@ -175,18 +175,6 @@ func (s *secretStore) setIssued(issued []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.issued = append([]string(nil), issued...)
-}
-
-// CompileKeyPatterns compiles a suite's Product.KeyPatterns, skipping any that doesn't compile
-// (validate reports it).
-func CompileKeyPatterns(patterns []string) []*regexp.Regexp {
-	var out []*regexp.Regexp
-	for _, p := range patterns {
-		if re, err := regexp.Compile(p); err == nil {
-			out = append(out, re)
-		}
-	}
-	return out
 }
 
 // values are the real values, for Workspace.Secrets and the judge's bundle; never printed.
@@ -268,14 +256,14 @@ func (s *secretStore) addPassed(b []byte, err error) {
 }
 
 // SavedRedactor is what a saved run's later steps (sax judge) redact (with the suite's
-// keyPatterns, URIs' passwords when it has a run folder, and the placeholders and substitutes its
+// registered secret formats, the built-in ones when it has a run folder, and the placeholders and substitutes its
 // record.json names left alone), and the values
 // Workspace.Secrets looks for: the credentials' values (their Secrets, resolved through res; nil
 // reads the environment only and asks no secret manager), the person's test accounts' (World.Person's
 // and the credentials' flow accounts; person may be nil), the values of keyRefs (the judge's keys),
 // and the real tokens in the proxy's passed-tokens list if it survived in runDir ("" for none). A
 // source that couldn't be asked is an error, with the redactor of what could be resolved.
-func SavedRedactor(ctx context.Context, creds []CredentialSpec, person *PersonSpec, runDir string, res *secrets.Resolver, keyPatterns []string, keyRefs ...string) (*redact.Redactor, []string, error) {
+func SavedRedactor(ctx context.Context, creds []CredentialSpec, person *PersonSpec, runDir string, res *secrets.Resolver, formats detect.Config, keyRefs ...string) (*redact.Redactor, []string, error) {
 	if res == nil {
 		res = secrets.EnvOnly()
 	}
@@ -298,7 +286,7 @@ func SavedRedactor(ctx context.Context, creds []CredentialSpec, person *PersonSp
 		vals, _ = secrets.EnvOnly().Resolve(ctx, refs)
 		err = fmt.Errorf("reading the case's secrets to redact them: %w", err)
 	}
-	s := &secretStore{creds: map[string]*credRun{}, keys: CompileKeyPatterns(keyPatterns), uris: runDir != ""}
+	s := &secretStore{creds: map[string]*credRun{}, formats: formats, builtins: runDir != ""}
 	if runDir != "" {
 		// The placeholders and substitutes the saved record names stay, as in the run.
 		var saved struct {

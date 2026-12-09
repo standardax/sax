@@ -377,7 +377,7 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		GradeVendorUSD: r.gradeCap(),
 		Charges:        r.spec.Charges,
 		Replay:         r.proxyReplay(),
-		KeyPatterns:    validPatterns(r.spec.KeyPatterns),
+		Formats:        r.spec.Formats,
 	}
 	var err error
 	if cfg.MCP, err = r.mcpProxy(); err != nil {

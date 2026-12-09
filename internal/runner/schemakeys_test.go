@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,17 +50,17 @@ func TestLearnedValueNeverRenamesAFileKey(t *testing.T) {
 	}
 }
 
-// Two names a key pattern redacts alike are both kept, the later numbered: no header is lost.
+// Two names a registered format redacts alike are both kept, the later numbered: no header is lost.
 func TestMapKeysThatCollideAreKept(t *testing.T) {
 	r := secretRun(t)
-	r.store.keys = CompileKeyPatterns([]string{`sk-\S+`})
+	r.store.formats = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `sk-[A-Za-z0-9_-]{8,}`}}}
 	recd := &rec.Record{Requests: []rec.Request{{Method: "GET", URL: "https://api.vendor.test/",
-		Header: map[string][]string{"x-sk-a": {"1"}, "x-sk-b": {"2"}}}}}
+		Header: map[string][]string{"sk-aaaaaaaa1": {"1"}, "sk-bbbbbbbb2": {"2"}}}}}
 	var back *rec.Record
 	if err := WriteRedactedJSON(r.redactor(), filepath.Join(r.runDir, "record.json"), recd, &back); err != nil {
 		t.Fatal(err)
 	}
-	if h := back.Requests[0].Header; len(h) != 2 || h["x-[redacted obtained/key]"][0] != "1" || h["x-[redacted obtained/key]#2"][0] != "2" {
+	if h := back.Requests[0].Header; len(h) != 2 || h["[redacted format/key-1]"][0] != "1" || h["[redacted format/key-1]#2"][0] != "2" {
 		t.Errorf("headers: %v", h)
 	}
 }
@@ -85,9 +86,11 @@ func TestUnreadToolCallsAreIncomplete(t *testing.T) {
 		b, _ := json.Marshal(mcp.Line{T: time.Now(), Call: rec.ToolCall{Event: rec.Event{Source: source}, Server: server, Tool: "t", Args: args}})
 		return append(b, '\n')
 	}
+	// A registered format can't make arguments unreadable (none matches a quote): a call kept as
+	// UnreadJSON already (an older record) still makes the run incomplete.
 	r := secretRun(t)
-	r.store.keys = CompileKeyPatterns([]string{`sk-\S+`})
-	r.rec.ToolCalls = []rec.ToolCall{{Server: "notes", Tool: "t", Args: []byte(`{"sk-":"a","id":"cus_1"}`)}}
+	r.store.formats = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `sk-[A-Za-z0-9_-]{8,}`}}}
+	r.rec.ToolCalls = []rec.ToolCall{{Server: "notes", Tool: "t", Args: redact.UnreadJSON}}
 	r.checkUnreadToolCalls()
 	if r.rec.Incomplete == "" {
 		t.Error("a call whose arguments can't be kept: not incomplete")

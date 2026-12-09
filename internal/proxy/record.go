@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
 )
@@ -374,11 +375,16 @@ func (e *entry) truncate(field string, n int64) {
 	e.line.Truncated[field] = n
 }
 
-// recordBody caps and redacts a body for the record.
+// recordBody caps and redacts a body for the record. A body cut (here or by its capture) loses
+// what the cut left of a secret of a known shape (detect.TrimCut) before it's redacted, since a
+// broken-off start no longer matches its format.
 func (p *Proxy) recordBody(b []byte, cut bool) ([]byte, bool) {
 	max := int(p.cfg.MaxBody)
 	if len(b) > max {
 		b, cut = b[:max], true
+	}
+	if cut {
+		b = detect.TrimCut(b)
 	}
 	b = p.sec.redactBytes(b)
 	if len(b) > max {

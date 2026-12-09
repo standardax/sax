@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"github.com/standardax/sax/internal/detect"
 	"net/http"
 	"strings"
 	"testing"
@@ -154,7 +155,7 @@ func equalInts(a, b []int) bool {
 // A keyless placeholder the suite's key patterns match is still a placeholder: the record keeps
 // it, never redacting it as a secret the agent obtained.
 func TestKeylessPlaceholderKeptFromKeyPatterns(t *testing.T) {
-	cfg := viaJSON(t, Config{KeyPatterns: []string{`ph_key_[0-9]{10,}`},
+	cfg := viaJSON(t, Config{Formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `ph_key_[0-9]{10,}`}}},
 		Keyless: []Keyless{{Name: "vendor", Scope: []pattern.Spec{spec("api.vendor.test", "/*")}, Placeholders: []string{phKey}}}})
 	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.vendor.test": keylessVendor})
 	e.get("https://api.vendor.test/v1/jobs", "Authorization", "Bearer "+phKey)

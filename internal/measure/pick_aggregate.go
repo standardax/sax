@@ -25,7 +25,7 @@ func aggregatePicks(runs []pickRun, product string) []pickCell {
 }
 
 // aggregatePicksWith is aggregatePicks with the product's names and domains, the studies, the
-// runs' records and the suite's KeyPatterns for each cell's evidence (ev.product.Name plays
+// runs' records and the suite's registered secret formats for each cell's evidence (ev.product.Name plays
 // aggregatePicks' product, unless ev.fromSuite).
 func aggregatePicksWith(runs []pickRun, ev pickEvidenceIn) []pickCell {
 	product := ev.product.Name

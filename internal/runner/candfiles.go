@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -170,28 +171,24 @@ func readOne(root *os.Root, name, shown string) (placedFile, error) {
 }
 
 // scanner refuses a file holding a secret: a value shaped like a key (redact.KeyShapedRE), a match
-// of one of patterns (the product's key patterns), or any form of one of values (the run's real
+// of one of the suite's registered secret formats, or any form of one of values (the run's real
 // values). Its errors name the file and the kind of match, never the value.
 type scanner struct {
 	pats  []*regexp.Regexp
+	reg   detect.Detector
 	forms [][]byte
 }
 
-func newScanner(patterns, values []string) scanner {
-	return newRunScanner(patterns, values, nil)
+func newScanner(formats detect.Config, values []string) scanner {
+	return newRunScanner(formats, values, nil)
 }
 
 // newRunScanner is newScanner that also searches for every form the run's redactor knows: a
 // credential's parts as HTTP Basic pairs as well as each value's own forms.
-func newRunScanner(patterns, values []string, rd *redact.Redactor) scanner {
-	s := scanner{pats: []*regexp.Regexp{redact.KeyShapedRE}}
+func newRunScanner(formats detect.Config, values []string, rd *redact.Redactor) scanner {
+	s := scanner{pats: []*regexp.Regexp{redact.KeyShapedRE}, reg: formats.Detector()}
 	for _, f := range rd.Forms() {
 		s.forms = append(s.forms, []byte(f))
-	}
-	for _, p := range patterns {
-		if re, err := regexp.Compile(p); err == nil {
-			s.pats = append(s.pats, re)
-		}
 	}
 	for _, v := range values {
 		if len(v) < 4 {
@@ -214,6 +211,9 @@ func (s scanner) scan(p placedFile) error {
 		if re.Match(p.data) {
 			return fmt.Errorf("-files: %s holds a value shaped like a key: candidate files can't carry secrets", p.dest)
 		}
+	}
+	if s.reg != nil && len(s.reg.Detect(string(p.data), detect.Position{})) > 0 {
+		return fmt.Errorf("-files: %s holds a value of a registered secret format: candidate files can't carry secrets", p.dest)
 	}
 	return nil
 }
@@ -245,10 +245,10 @@ func collectFiles(files []File, s scanner) ([]placedFile, error) {
 }
 
 // CheckFiles checks files as a run places them, without the run's real values (which only the
-// run has): the destinations, what's in each folder, the sizes, and values shaped like a key or
-// matching patterns.
-func CheckFiles(files []File, patterns []string) error {
-	_, err := collectFiles(files, newScanner(patterns, nil))
+// run has): the destinations, what's in each folder, the sizes, and values shaped like a key or of
+// one of the registered secret formats.
+func CheckFiles(files []File, formats detect.Config) error {
+	_, err := collectFiles(files, newScanner(formats, nil))
 	return err
 }
 
@@ -290,7 +290,7 @@ func (r *run) candidateMounts(taken []sandbox.Mount, tmp string) ([]sandbox.Moun
 	if r.spec.Replay == nil || len(r.spec.Replay.Files) == 0 {
 		return nil, none, nil
 	}
-	files, err := collectFiles(r.spec.Replay.Files, newRunScanner(r.spec.KeyPatterns, r.secrets(), r.redactor()))
+	files, err := collectFiles(r.spec.Replay.Files, newRunScanner(r.spec.Formats, r.secrets(), r.redactor()))
 	if err != nil {
 		return nil, none, err
 	}

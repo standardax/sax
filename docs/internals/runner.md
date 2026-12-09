@@ -39,10 +39,11 @@ user owns its writable mounts), never from the host's.
   refusal or pending refresh; a store it can't write, or a refresh left pending, is noted and returned as the run's
   error, redacted, once it's saved. `Stop` then gets a context of its own. The file goes with the sandbox, and the
   runner removes any left in the run folder.
-- **Obtained secrets by rule:** every redaction the run does (transcripts, `record.json`, `verdict.json`, notes, the
-  judge's bundle, the MCP sidecars' records, the snapshots, `judgeRun`'s verdict) also replaces matches of the suite's
-  `Product.KeyPatterns` (`[redacted obtained/key]`, which `Workspace.Secrets` finds again in a saved run, as it found
-  the match) and the passwords of URIs' userinfo (`[redacted]`), the run's placeholders and substitutes left alone
+- **Secrets by shape:** every redaction the run does (transcripts, `record.json`, `verdict.json`, notes, the
+  judge's bundle, the MCP sidecars' records, the snapshots, `judgeRun`'s verdict) also replaces matches of the
+  built-in secret formats and the suite's `Product.SecretFormats` (`[redacted format/<name>]`, which
+  `Workspace.Secrets` finds again in a saved run, as it found the match; a slot's marker it doesn't count), the run's
+  placeholders and substitutes left alone
   (`TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`). So a run's
   `Check` sees obtained secrets in requests and responses already redacted (the proxy writes them so), and real ones
   in commands, replies and files; a saved run, only markers. The manifest's redaction doesn't apply the URI rule.

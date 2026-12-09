@@ -107,15 +107,24 @@ func TestDriveRecordNotesReachTheRun(t *testing.T) {
 	}
 }
 
-// A Product.KeyPatterns entry that doesn't compile is a validate finding, and a run refuses it.
+// Product.KeyPatterns, removed, and a secret format the validator refuses (it could take a command)
+// are validate findings, and a run refuses them.
 func TestBadKeyPatternRefused(t *testing.T) {
 	c := Case{ID: "k/p", Summary: "s", Wordings: []Wording{{ID: "w", Text: "go"}}, Check: func(t *T, r *Record) { t.Require(r.Replies().Exists()) }}
-	s := NewSuite(Product{Name: "P", KeyPatterns: []string{`sk_[a-z]+`, `(`}}, Cases(c))
-	if f := strings.Join(validateSuite(s), "\n"); !strings.Contains(f, "KeyPatterns[1]") {
-		t.Errorf("findings %q", f)
-	}
-	if _, _, err := runSuiteCase(context.Background(), s.lower(), runOptions{Case: c.ID, RunDir: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "KeyPatterns[1]") {
-		t.Errorf("run: %v", err)
+	for _, tc := range []struct {
+		p    Product
+		want string
+	}{
+		{Product{Name: "P", KeyPatterns: []string{`sk_[a-z]+`}}, "Product.KeyPatterns is removed"},
+		{Product{Name: "P", SecretFormats: []SecretFormat{{Name: "greedy", Pattern: `sk-\S+`}}}, `secret format "greedy"`},
+	} {
+		s := NewSuite(tc.p, Cases(c))
+		if f := strings.Join(validateSuite(s), "\n"); !strings.Contains(f, tc.want) {
+			t.Errorf("findings %q", f)
+		}
+		if _, _, err := runSuiteCase(context.Background(), s.lower(), runOptions{Case: c.ID, RunDir: t.TempDir()}); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("run: %v", err)
+		}
 	}
 }
 
