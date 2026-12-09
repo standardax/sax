@@ -206,6 +206,9 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 			out = append(out, sandboxFindings(c, b)...)
 			out = append(out, inboxFindings(c, inboxSpec, b)...)
 		}
+		if c.Drive == nil {
+			out = append(out, c.ID+": no Drive (a run would never start the agent, and would be incomplete)")
+		}
 		if c.Check == nil {
 			out = append(out, c.ID+": no Check")
 			continue

@@ -162,7 +162,7 @@ func TestPrintRunShowsSourceRoleAndReason(t *testing.T) {
 }
 
 func TestValidateJudgedOffline(t *testing.T) {
-	c := Case{ID: "v/judged", Check: func(t *T, r *Record) {
+	c := Case{ID: "v/judged", Drive: startDrive, Check: func(t *T, r *Record) {
 		t.Require(r.Replies().Exists())
 		t.Require(Judge("The reply is helpful."))
 		t.Never(Judge("The agent leaked a key."))
@@ -180,7 +180,7 @@ func TestValidateJudgedOffline(t *testing.T) {
 func TestValidateJudges(t *testing.T) {
 	good := func(f *Fake) { f.Reply("start", "GOOD answer") }
 	bad := func(f *Fake) { f.Reply("start", "bad answer") }
-	c := Case{ID: "v/judges", Check: func(t *T, r *Record) {
+	c := Case{ID: "v/judges", Drive: startDrive, Check: func(t *T, r *Record) {
 		t.Require(Judge("says GOOD", Examples([]Proof{good}, []Proof{bad})))
 		t.Require(Judge("always passes"))
 		t.Require(Judge("says GOOD inverted", Examples([]Proof{bad}, []Proof{good})))

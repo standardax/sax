@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -83,11 +84,22 @@ func (r *run) listTools(sb sandbox.Instance) {
 		r.notes = append(r.notes, "sax didn't list the MCP server's tools itself: "+string(r.redact([]byte(err.Error()))))
 		return
 	}
+	before := len(r.linesSoFar()) // Prepare's and the pre-flight's: never the listing's guard
 	l, err := r.runToolsList(sb, listToolsArgv(s.URL, header))
-	r.markPrepared(sb)
+	lines := r.markPrepared(sb)
 	l.URL = s.URL
+	host := ""
+	if u, err := url.Parse(s.URL); err == nil {
+		host = u.Hostname()
+	}
 	if err != nil {
 		why := cleanNote(string(r.redact([]byte(err.Error()))))
+		// The bridge makes a JSON-RPC error of the proxy's 403: a guard that blocked the call is named.
+		if re := (*rpcError)(nil); errors.As(err, &re) {
+			if g := blockedGuard(lines[min(before, len(lines)):], host); g != "" {
+				why = cleanNote(fmt.Sprintf("%s: blocked by the proxy guard %q", re.method, string(r.redact([]byte(g)))))
+			}
+		}
 		if l.relisting {
 			l.RelistFailed = why
 		} else {
@@ -99,10 +111,6 @@ func (r *run) listTools(sb sandbox.Instance) {
 	}
 	// Redacted as the proxy redacts a recorded answer, at the server's host, slots included (the
 	// record's save pass then adds values only, as for the recorded requests).
-	host := ""
-	if u, err := url.Parse(s.URL); err == nil {
-		host = u.Hostname()
-	}
 	for i, p := range l.Pages {
 		l.Pages[i] = r.redactor().JSONAt(p, host)
 	}
@@ -293,7 +301,7 @@ func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 			}
 			if m.Error != nil {
 				// The code only: the bridge's message for an HTTP failure carries the server's body.
-				return nil, fmt.Errorf("%s: JSON-RPC error %d", method, m.Error.Code)
+				return nil, &rpcError{method: method, code: m.Error.Code}
 			}
 			if len(m.Result) == 0 || string(m.Result) == "null" {
 				return nil, fmt.Errorf("%s: an answer with no result", method)
@@ -301,6 +309,29 @@ func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 			return m.Result, nil
 		}
 	}
+}
+
+// rpcError is a JSON-RPC error answer to a call: its code only.
+type rpcError struct {
+	method string
+	code   int
+}
+
+func (e *rpcError) Error() string { return fmt.Sprintf("%s: JSON-RPC error %d", e.method, e.code) }
+
+// blockedGuard is the guard that blocked the last POST to host among the proxy's lines (the last
+// GET when there's no POST: a legacy SSE server's), "" when that request wasn't blocked. A DELETE
+// (the bridge ending its session) is never it.
+func blockedGuard(lines []proxy.Line, host string) string {
+	for _, method := range []string{"POST", "GET"} {
+		for i := len(lines) - 1; i >= 0; i-- {
+			q := lines[i].Request
+			if u, err := url.Parse(q.URL); q.Method == method && err == nil && host != "" && strings.EqualFold(u.Hostname(), host) {
+				return q.Blocked
+			}
+		}
+	}
+	return ""
 }
 
 // list runs the exchange, keeping each page's result and the first page's again in c.got.
@@ -368,24 +399,33 @@ func cleanNote(s string) string {
 	return s
 }
 
+// linesSoFar is the proxy's lines written so far (nil when they can't be read).
+func (r *run) linesSoFar() []proxy.Line {
+	if r.sb == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
+	defer cancel()
+	lines, err := r.proxyLines(ctx)
+	if err != nil {
+		return nil
+	}
+	return lines
+}
+
 // markPrepared marks every request made until now as made before the first turn: the sandbox's
 // clock, read once the relay ended, is prepareMark, and a request that arrived at the proxy before
 // it (the proxy stamps each line with its arrival, on that clock) is prepare's, even one the proxy
 // records later. Nothing of the agent's runs yet. When the clock can't be read, the latest time
 // among the lines recorded so far stands in for it, and a note says a later one may be in the
-// first turn.
-func (r *run) markPrepared(sb sandbox.Instance) {
+// first turn. It returns the lines it read (nil when it read none).
+func (r *run) markPrepared(sb sandbox.Instance) []proxy.Line {
 	var latest time.Time
-	if r.sb != nil {
-		ctx, cancel := context.WithTimeout(r.detached(), 30*time.Second)
-		if lines, err := r.proxyLines(ctx); err == nil {
-			for _, l := range lines {
-				if l.T.After(latest) {
-					latest = l.T
-				}
-			}
+	lines := r.linesSoFar()
+	for _, l := range lines {
+		if l.T.After(latest) {
+			latest = l.T
 		}
-		cancel()
 	}
 	// A reading is taken only when it's plausible: not before a line already recorded, nor past
 	// the host's clock (the measured skew allowed, and a few seconds), so a planted date can't
@@ -396,8 +436,9 @@ func (r *run) markPrepared(sb sandbox.Instance) {
 	}
 	if at, ok := r.sandboxNow(sb); ok && !at.Before(latest) && !at.After(time.Now().Add(skew+5*time.Second)) {
 		r.prepareMark = at
-		return
+		return lines
 	}
 	r.notes = append(r.notes, "sax's own tools/list: the sandbox's clock couldn't be read, so a request of its the proxy recorded late may be in the first turn")
 	r.prepareMark = latest
+	return lines
 }

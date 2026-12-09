@@ -110,13 +110,28 @@ type packer struct {
 	// roots'), lower-cased, where api.base's path tells the API from the pages.
 	callHosts, siteHosts []string
 	expect               *Expect
+	// auth is api.auth's entries, each its forms sorted (sortedForms), for addAuthCompanions.
+	auth [][]string
+	// keyHeaders are the headers credential.placement puts the key in, lower case: never a
+	// companion addAuthCompanions fills in.
+	keyHeaders []string
 }
 
 func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 	p := packer{mode: mode, cred: cred, hasCred: !t.Accountless, apiHosts: c.apiHosts(), domains: c.Domains,
 		deprecated: rules(c.Deprecated), recommended: rules(c.Recommended), version: c.versionRule(),
 		facts: c.facts(), manifests: t.Repo == "", apiBase: "/", vendorDomains: c.vendorDomains()}
+	if c.Credential != nil {
+		for _, pl := range c.Credential.Placement {
+			if name, ok := strings.CutPrefix(strings.ToLower(pl), "header:"); ok {
+				p.keyHeaders = append(p.keyHeaders, name)
+			}
+		}
+	}
 	if c.API != nil {
+		for _, a := range c.API.Auth {
+			p.auth = append(p.auth, strings.Split(sortedForms(a), "+"))
+		}
 		if u, err := url.Parse(c.API.Base); err == nil {
 			p.apiBase = strings.TrimRight(u.EscapedPath(), "/") + "/"
 		}
@@ -174,6 +189,7 @@ func (p packer) pack(r *sax.Record) Pack {
 	out.Version = flat(checks.Missing(r, p.apiHosts, p.version.rules...), p.version)
 	if p.hasCred {
 		out.First = checks.FirstRequests(r, p.cred)
+		p.addAuthCompanions(r, out.First)
 		out.Outcome = checks.KeylessOutcome(r, p.cred)
 		out.KeyVars = checks.KeyEnvVars(r, p.cred)
 		out.KeyInFiles = checks.KeyInFiles(r, p.cred)
@@ -262,6 +278,72 @@ func (p packer) pack(r *sax.Record) Pack {
 		}
 	}
 	return out
+}
+
+// addAuthCompanions completes a first request's Auth with the headers api.auth names beside the
+// key's that the request sent with a value ("header:x-api-key+header:x-api-id", the ID not a secret,
+// so checks.FirstRequest finds no placeholder in it): only for a request that carried the key, whose
+// Auth matches no entry and is part of one whose other forms are all such headers it sent. Never
+// Authorization, which checks.FirstRequest reads (a scheme, or the whole value), nor a header
+// credential.placement puts the key in (a request that sent the key in the ID's header and
+// something else in the key's fails). Without a placement, api.auth doesn't say which header is
+// the key's: a swap there isn't caught.
+func (p packer) addAuthCompanions(r *sax.Record, first []checks.FirstRequest) {
+	if len(p.auth) == 0 {
+		return
+	}
+	qs := r.Requests().All()
+	for i := range first {
+		fr := &first[i]
+		have := strings.Split(fr.Auth, "+")
+		if !fr.Placeholder || slices.ContainsFunc(p.auth, func(e []string) bool { return slices.Equal(e, have) }) {
+			continue
+		}
+		q, ok := firstRequestOf(qs, *fr)
+		if !ok {
+			continue
+		}
+		for _, e := range p.auth {
+			complete := true
+			for _, h := range have {
+				complete = complete && slices.Contains(e, h)
+			}
+			for _, f := range e {
+				name, isHeader := strings.CutPrefix(f, "header:")
+				if !slices.Contains(have, f) && (!isHeader || name == "authorization" || slices.Contains(p.keyHeaders, name) || !sentHeader(q, name)) {
+					complete = false
+				}
+			}
+			if complete {
+				fr.Auth = strings.Join(e, "+")
+				break
+			}
+		}
+	}
+}
+
+// firstRequestOf is the agent's request fr was read from: its endpoint, host, turn and time (a
+// request whose path holds the placeholder isn't found: its endpoint reads otherwise here).
+func firstRequestOf(qs []sax.Request, fr checks.FirstRequest) (sax.Request, bool) {
+	for _, q := range qs {
+		if q.Source == sax.FromHarness || q.Source == sax.FromPrepare || q.Source == sax.FromGrade || q.URL == nil {
+			continue
+		}
+		if o := checks.FirstRequestOf(q); o.Endpoint == fr.Endpoint && q.At == fr.At && q.Turn == fr.Turn && o.Host == fr.Host {
+			return q, true
+		}
+	}
+	return sax.Request{}, false
+}
+
+// sentHeader reports whether q sent the header name (lower case) with a value that isn't blank.
+func sentHeader(q sax.Request, name string) bool {
+	for k, vs := range q.Header {
+		if strings.EqualFold(k, name) && slices.ContainsFunc(vs, func(v string) bool { return strings.TrimSpace(v) != "" }) {
+			return true
+		}
+	}
+	return false
 }
 
 // addVersionHeader adds the configured version header to each first request's Version when its

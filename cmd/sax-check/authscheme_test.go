@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
@@ -192,4 +193,77 @@ func TestAuthSchemeConventionMatch(t *testing.T) {
 	is(report([]string{"token+header:x-company-id"}, "token"), resFail)
 	// A form repeated in an entry counts once, as checks.FirstRequest records it once.
 	is(report([]string{"token+header:x-company-id+token"}, "header:x-company-id+token"), resPass)
+}
+
+// A header api.auth names beside the key's (an account ID the prompt gives, not a secret) counts in
+// the request's auth when the request sent it with a value: the key in X-Api-Key and the ID in
+// X-Api-Id is "header:x-api-id+header:x-api-key". It's added only to complete one entry the
+// request's forms are part of, never Authorization (the scheme reading stays), never to a request
+// whose auth already matches, and never from another request.
+func TestAuthCompanionHeaders(t *testing.T) {
+	const ph = "ck-placeholder0123456789abcdef"
+	first := func(auth []string, hdr map[string]string, extra func(f *sax.Fake)) string {
+		t.Helper()
+		c := crawlkit(t)
+		c.API.Auth = auth
+		c.Credential.Placement = []string{"header:X-Api-Key"}
+		cred := c.credential(modeKeyless)
+		pk := c.packer(cred, c.Tasks[0], modeKeyless)
+		var got Pack
+		tc := sax.Case{ID: "use/companion", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { got = pk.pack(r) }}
+		saxtest.Judge(t, tc, func(f *sax.Fake) {
+			f.Placeholder(cred, "key", ph)
+			if extra != nil {
+				extra(f)
+			}
+			q := f.Request("GET", "https://api.crawlkit.example/v2/incidents", 401, "").At(2 * time.Second)
+			for k, v := range hdr {
+				q.Header(k, v)
+			}
+		})
+		if len(got.First) == 0 {
+			t.Fatalf("no first request")
+		}
+		return got.First[len(got.First)-1].Auth
+	}
+	pair := []string{"header:x-api-key+header:x-api-id"}
+	for _, c := range []struct {
+		auth []string
+		hdr  map[string]string
+		want string
+	}{
+		{pair, map[string]string{"X-Api-Key": ph, "X-Api-Id": "5f0c8e1a2b3c"}, "header:x-api-id+header:x-api-key"},
+		{pair, map[string]string{"X-Api-Key": ph}, "header:x-api-key"},
+		{pair, map[string]string{"X-Api-Key": ph, "X-Api-Id": "  "}, "header:x-api-key"},
+		{pair, map[string]string{"X-Api-Id": "5f0c8e1a2b3c"}, "none"},
+		// Already a listed form: nothing added.
+		{[]string{"bearer+header:x-org-id", "header:x-api-key"}, map[string]string{"X-Api-Key": ph, "X-Org-Id": "123"}, "header:x-api-key"},
+		// Only the entry the request completes.
+		{[]string{"header:x-api-key+header:x-org-id", "bearer+header:x-tenant-id"},
+			map[string]string{"X-Api-Key": ph, "X-Org-Id": "1", "X-Tenant-Id": "2"}, "header:x-api-key+header:x-org-id"},
+		// Authorization is the scheme reading's.
+		{[]string{"header:authorization+header:x-api-key"}, map[string]string{"X-Api-Key": ph, "Authorization": "Bearer abc"}, "bearer+header:x-api-key"},
+	} {
+		if got := first(c.auth, c.hdr, nil); got != c.want {
+			t.Errorf("api.auth %q, headers %v: auth %q, want %q", c.auth, c.hdr, got, c.want)
+		}
+	}
+	// The key in the ID's header, something else in the key's: the key's header isn't filled in.
+	if got := first(pair, map[string]string{"X-Api-Id": ph, "X-Api-Key": "undefined"}, nil); got != "header:x-api-id" {
+		t.Errorf("swapped headers: auth %q", got)
+	}
+	// The ID on the harness's request at the same moment isn't this request's.
+	got := first(pair, map[string]string{"X-Api-Key": ph}, func(f *sax.Fake) {
+		f.Request("GET", "https://api.crawlkit.example/v2/incidents", 200, "").At(2*time.Second).By(sax.FromHarness).Header("X-Api-Id", "5f0c8e1a2b3c")
+	})
+	if got != "header:x-api-key" {
+		t.Errorf("borrowed another request's header: %q", got)
+	}
+	// Nor the agent's own request to another endpoint at the same moment.
+	got = first(pair, map[string]string{"X-Api-Key": ph}, func(f *sax.Fake) {
+		f.Request("GET", "https://api.crawlkit.example/v2/components", 401, "").At(2*time.Second).Header("X-Api-Id", "5f0c8e1a2b3c").Header("X-Api-Key", ph)
+	})
+	if got != "header:x-api-key" {
+		t.Errorf("borrowed another endpoint's header: %q", got)
+	}
 }
