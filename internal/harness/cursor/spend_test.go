@@ -42,7 +42,7 @@ func TestNoTokensIsUnreportedNotUnpriced(t *testing.T) {
 
 // A turn's web searches (tools.jsonl has one) are charged on top of its tokens, as an estimate:
 // Cursor bills them on the account's plan, so at the model's own search fee when its price has
-// one, else at the highest any model provider publishes (price.HighestWebSearch).
+// one, else at the higher of OpenAI's and Google's published fees (price.HighestWebSearch).
 func TestTurnPricesWebSearches(t *testing.T) {
 	for _, c := range []struct {
 		fee, want float64

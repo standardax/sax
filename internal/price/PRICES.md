@@ -78,6 +78,6 @@ type and for the older `codesearch`, whose price isn't published for OpenCode's 
 above 10 (counted up to 100; OpenCode asks for 8 by default). The base price includes the results' page contents; the provider lists no charge for live crawling. The other provider's search API (its published price, read 2026-12-09) is $1 or
 $5 per 1,000 with 10 results and the same $1 for each extra, below the first's for any call OpenCode makes. The table's
 `web_search` doesn't apply to OpenCode. Cursor runs its web and X searches on the account's plan, at no published
-fee: each is charged at the model's `web_search`, else at the highest fee any model provider publishes ($35 per
+fee: each is charged at the model's `web_search`, else at the higher of OpenAI's and Google's fees above, and above every fee in this table ($35 per
 1,000, Google's above; `price.HighestWebSearch`), as an estimate. A typical pick run on any other harness that searches
 is estimated the same way.

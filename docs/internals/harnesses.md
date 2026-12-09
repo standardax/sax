@@ -482,7 +482,7 @@ the turn has no tokens and its session leaves the run's spend unknown (`Unpriced
 table holds; so does a turn with no result, whose model calls' sum leaves out a call in flight. Input is read as
 excluding the cache's reads and writes (Usage.Input = input + cache reads + cache writes), as the Anthropic API counts
 them. Cost is priced from the table by Model, with each `rec.Search` (web and X, failed ones too) at the entry's
-`WebSearch`, else `price.HighestWebSearch` (the highest fee any model provider publishes; `Price.SearchFeeOr`); Cursor reports no dollars, and its billing
+`WebSearch`, else `price.HighestWebSearch` (the higher of OpenAI's and Google's published fees, above every built-in one; `Price.SearchFeeOr`); Cursor reports no dollars, and its billing
 is the account's plan.
 
 **Checked against live runs** (2026-12-06, `sax/cursor:2026.12.04-3564be9-r7`, `-model claude-sonnet-5-5-medium`;
