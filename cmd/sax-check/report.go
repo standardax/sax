@@ -394,7 +394,33 @@ func (b *builder) addProbe(rep *probe.Report, file string) {
 	b.probeWarnings(rep)
 }
 
-// deadlineCut counts a probe report's checks the deadline left Not tested.
+// deadlineWarning warns when the probe's deadline left checks the report keeps Not tested (those
+// vendor.json doesn't configure aside, as addProbe leaves them out): first, and exit 1, when one is
+// hard. A report written again (-report) replaces the earlier report's wording of it.
+func (b *builder) deadlineWarning(rep *probe.Report) {
+	n, hard := 0, 0
+	for _, r := range rep.Results {
+		if r.Status == probe.NotChecked && r.Summary == probe.DeadlinePassed && b.probeInput(r.ID) == "" {
+			n++
+			if r.Hard {
+				hard++
+			}
+		}
+	}
+	b.rep.Warnings = slices.DeleteFunc(b.rep.Warnings, func(w string) bool { return strings.HasPrefix(w, deadlineWarningStart) })
+	switch {
+	case hard > 0:
+		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested, %d of them hard (exit 1): raise -probe-timeout", deadlineWarningStart, plural(n, "check"), hard), true)
+		b.failed = true
+	case n > 0:
+		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested; raise -probe-timeout", deadlineWarningStart, plural(n, "check")), false)
+	}
+}
+
+// deadlineWarningStart starts the vendor probe's deadline warning (a peer's starts with its name).
+const deadlineWarningStart = "the probe's deadline passed before it finished"
+
+// deadlineCut counts a probe report's checks the deadline left Not tested (a peer's: -with-peers).
 func deadlineCut(rep *probe.Report) int {
 	n := 0
 	for _, r := range rep.Results {
@@ -443,10 +469,12 @@ func (b *builder) warnOnce(msg string, first bool) {
 	b.rep.Warnings = append(b.rep.Warnings, msg)
 }
 
-// probeWarnings warns, at the top of the report, when the probe's results aren't findings: every
-// request it sent got no answer (exit 1: the probe couldn't reach the network), or robots.txt
-// kept it off the API's paths (the checks it left untested, named).
+// probeWarnings warns, at the top of the report, when the probe's results aren't findings: its
+// deadline left a hard check Not tested (exit 1) or others, every request it sent got no answer
+// (exit 1: the probe couldn't reach the network, said first), or robots.txt kept it off the API's
+// paths (the checks it left untested, named).
 func (b *builder) probeWarnings(rep *probe.Report) {
+	b.deadlineWarning(rep)
 	sent, unanswered, noNetwork := 0, 0, 0
 	firstErr := ""
 	for _, e := range rep.Exchanges {
@@ -478,9 +506,6 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 		// The network answered (a TLS alert, a refused connection: the tls row says whose), or
 		// nothing settles whose failure it was: a warning, not exit 1.
 		b.warnOnce(fmt.Sprintf("no host answered the probe over HTTP (first: %s): its other results are Not tested", oneLine(firstErr)), true)
-	}
-	if n := deadlineCut(rep); n > 0 {
-		b.warnOnce(fmt.Sprintf("the probe's deadline passed before it finished, leaving %s Not tested; raise -probe-timeout", plural(n, "check")), false)
 	}
 	if b.c.API == nil {
 		return

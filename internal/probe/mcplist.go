@@ -9,6 +9,7 @@ import (
 
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/query"
 )
 
 // The tool list's bounds (docs/guarantees.md, "The static probe").
@@ -43,12 +44,13 @@ func rpcResponse(b []byte, id int) *rpcMsg {
 }
 
 // rpcAnswer is one message (a JSON body, or one SSE event's data) read as the JSON-RPC response
-// to the request whose numeric id is want (its digits), or nil: a message with no method, a
-// result or an error, and that id; an error may carry a null id. Client.Do's SSE reader stops at
+// to the request whose numeric id is want (its digits), or nil: a JSON-RPC 2.0 message as the
+// bridge reads one (query.JSONRPC20) with no method, a result or an error, and that id; an error
+// may carry a null id. Client.Do's SSE reader stops at
 // the first event it accepts, and rpcResponse reads the answer with it.
 func rpcAnswer(data []byte, want string) *rpcMsg {
 	var m map[string]json.RawMessage
-	if json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
+	if !query.JSONRPC20(data) || json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
 		return nil
 	}
 	rawID := strings.TrimSpace(string(m["id"]))

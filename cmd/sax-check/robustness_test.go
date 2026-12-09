@@ -246,6 +246,31 @@ func TestProbeDeadlineHardUntestedFails(t *testing.T) {
 	}
 }
 
+// A report written again (-report) keeps one wording of the deadline warning, first, though another
+// warning came before it; the network's warning stays first when both apply.
+func TestProbeDeadlineWarningOnce(t *testing.T) {
+	c := crawlkit(t)
+	cut := probe.Result{ID: "tls", Stage: "Find", Status: probe.NotChecked, Hard: true, Summary: probe.DeadlinePassed}
+	b := newBuilder(c, "static")
+	b.rep.Warnings = []string{"a config warning", "the probe's deadline passed before it finished, leaving 2 checks Not tested; raise -probe-timeout"}
+	b.addProbe(&probe.Report{Exchanges: []probe.Exchange{{N: 1, URL: "https://x.example/", Status: 200}}, Results: []probe.Result{cut}}, "probe.json")
+	n := 0
+	for _, w := range b.rep.Warnings {
+		if strings.HasPrefix(w, "the probe's deadline passed") {
+			n++
+		}
+	}
+	if n != 1 || !strings.Contains(b.rep.Warnings[0], "1 of them hard") || !b.failed {
+		t.Errorf("warnings %q", b.rep.Warnings)
+	}
+	b = newBuilder(c, "static")
+	dns := probe.Exchange{N: 1, URL: "https://docs.crawlkit.example/", Error: "dial tcp: lookup docs.crawlkit.example: no such host"}
+	b.addProbe(&probe.Report{Exchanges: []probe.Exchange{dns}, Results: []probe.Result{cut}}, "probe.json")
+	if !strings.HasPrefix(b.rep.Warnings[0], "the probe couldn't reach the network") || !b.failed {
+		t.Errorf("no network and the deadline: %q", b.rep.Warnings)
+	}
+}
+
 // staticProbe stops at -probe-timeout: a site whose every page hangs still gives a report soon
 // after the deadline, its pending checks Not tested.
 func TestStaticProbeDeadline(t *testing.T) {

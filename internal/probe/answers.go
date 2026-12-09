@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/query"
 )
 
 // The summaries the probe writes when the tool list asks for sign-in: listing_keyless's, and
@@ -43,7 +44,7 @@ func RPCResult(body []byte, id json.RawMessage) (json.RawMessage, bool) {
 	}
 	m := rpcFind(body, func(data []byte) *rpcMsg {
 		var m map[string]json.RawMessage
-		if json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
+		if !query.JSONRPC20(data) || json.Unmarshal(data, &m) != nil || m == nil || m["method"] != nil {
 			return nil
 		}
 		if got, ok := rpcID(m["id"]); !ok || got != want {

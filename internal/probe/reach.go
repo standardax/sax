@@ -114,15 +114,17 @@ func (r *run) isVendors(host string) bool {
 
 // tlsCheck: every vendor host the probe sent to answered over HTTPS. A host that never answered
 // and failed with a vendor failure (NetFailure) fails it: the network worked, the vendor's host
-// didn't. A third party's host (an llms.txt link, a sign-in host) is never judged.
+// didn't. A third party's host (an llms.txt link, a sign-in host) is never judged, and the deadline
+// leaves it Not tested only when it cut a vendor host that never answered.
 func (r *run) tlsCheck(exchanges []Exchange) {
 	res := Result{ID: checkcatalog.TLS, Stage: "Find", Hard: true}
 	answered := map[string]bool{}
 	failed := map[string][]Exchange{}
 	cutHosts := map[string]bool{}
 	for _, e := range exchanges {
-		if e.Refused == DeadlinePassed {
-			cutHosts[terminalHost(e)] = true
+		host := terminalHost(e)
+		if e.Refused == DeadlinePassed && r.isVendors(host) {
+			cutHosts[host] = true
 		}
 		if e.Refused != "" {
 			continue
@@ -132,7 +134,6 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 				answered[strings.ToLower(u.Hostname())] = true
 			}
 		}
-		host := terminalHost(e)
 		if !r.isVendors(host) {
 			continue
 		}
@@ -160,9 +161,12 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 	}
 	sort.Strings(down)
 	sort.Strings(flaky)
-	vendorAnswered := false
+	vendorAnswered, cutUnanswered := false, false
 	for h := range answered {
 		vendorAnswered = vendorAnswered || r.isVendors(h)
+	}
+	for h := range cutHosts {
+		cutUnanswered = cutUnanswered || !answered[h] // a host that answered over HTTPS is settled
 	}
 	describeHost := func(h string) string {
 		e := failed[h][0]
@@ -184,7 +188,7 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 			res.Details = append(res.Details, describeHost(h))
 		}
 		res.Evidence = evidence(down)
-	case len(cutHosts) > 0:
+	case cutUnanswered:
 		res.Status, res.Summary = NotChecked, DeadlinePassed
 	case len(flaky) > 0:
 		res.Status, res.Summary = NotSettled, "a vendor host answered some requests and failed others below HTTP, or reset one connection only: "+describeHost(flaky[0])
