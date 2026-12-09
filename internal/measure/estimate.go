@@ -168,7 +168,11 @@ func PrintRunEstimate(w io.Writer, s Suite, cfg RunEstimateConfig) (float64, boo
 	cells := len(cfg.Cases) * len(cfg.Harnesses)
 	line := fmt.Sprintf("estimate: at most %d runs (%s × %s × %d)", cells*n, count(len(cfg.Cases), "case", "cases"),
 		count(len(cfg.Harnesses), "harness", "harnesses"), n)
-	if known > 0 {
+	switch {
+	case fromHistory == 0 && fromLimit > 0:
+		// Each run at its cap: the most the runs can spend, not an expected figure.
+		line += fmt.Sprintf(", up to $%.2f%s at each run's Limits.USD", total, pricedCells(known, cells))
+	case known > 0:
 		line += fmt.Sprintf(", about $%.2f%s, priced from %s", total, pricedCells(known, cells), pricedFrom(fromHistory, fromLimit))
 	}
 	if len(unknown) > 0 {
@@ -181,13 +185,10 @@ func PrintRunEstimate(w io.Writer, s Suite, cfg RunEstimateConfig) (float64, boo
 	return total, len(unknown) > 0
 }
 
-// pricedFrom names where the estimate's prices came from: the history, Limits.USD, or both with
-// how many cells each priced.
+// pricedFrom names where the estimate's prices came from when the history priced some: the
+// history alone, or it and Limits.USD with how many cells each priced.
 func pricedFrom(history, limit int) string {
-	switch {
-	case history == 0:
-		return "Limits.USD"
-	case limit == 0:
+	if limit == 0 {
 		return "the history"
 	}
 	return fmt.Sprintf("the history (%d) and Limits.USD (%d)", history, limit)
@@ -215,10 +216,12 @@ func historyRuns(dirs []string) ([]reportRun, string) {
 
 // printPickEstimate prints pick's estimate per study: the runs its cells make (MinRuns each when
 // their picks agree, MaxRuns at most), each priced from the history (the median CostUSD of the
-// study's runs on that harness and mode, classifying included), else unknown, and the caps that
-// stop it (the study's MaxUSD, the suite's Budget). It returns the most the priced cells cost,
-// and whether any cell's cost is unknown.
-func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budget float64) (usd float64, unknown bool) {
+// study's runs on that harness and mode, classifying included), else at a typical run (typical:
+// its agent and its classifying, 0 when unknown; nil prices none), else unknown, and the caps that
+// stop it (the study's MaxUSD, the suite's Budget). It returns the most the cells the history
+// prices cost, and whether any other cell's cost is unknown: a typical run is an expected figure
+// for the line, not one the cap check counts on.
+func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budget float64, typical func(*pickCellRun) float64) (usd float64, unknown bool) {
 	var picks []pickRun
 	if len(history) > 0 {
 		var err error
@@ -227,10 +230,10 @@ func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budg
 		}
 	}
 	type sum struct {
-		minRuns, maxRuns int
-		lo, hi           float64
-		priced, unpriced int
-		maxUSD           float64
+		minRuns, maxRuns        int
+		lo, hi, typLo, typHi    float64
+		priced, typed, unpriced int
+		maxUSD                  float64
 	}
 	var order []string
 	by := map[string]*sum{}
@@ -254,20 +257,36 @@ func printPickEstimate(w io.Writer, cells []*pickCellRun, history []string, budg
 			e.lo += *rc.per * float64(lo)
 			e.hi += *rc.per * float64(hi)
 			e.priced++
-		} else {
-			e.unpriced++
+			continue
 		}
+		if typical != nil {
+			if t := typical(c); t > 0 {
+				e.typLo += t * float64(lo)
+				e.typHi += t * float64(hi)
+				e.typed++
+				continue
+			}
+		}
+		e.unpriced++
 	}
 	for _, id := range order {
 		e := by[id]
 		usd += e.hi
-		unknown = unknown || e.unpriced > 0
+		unknown = unknown || e.typed+e.unpriced > 0
+		cells := e.priced + e.typed + e.unpriced
 		line := fmt.Sprintf("estimate, pick %s: %d to %d runs", id, e.minRuns, e.maxRuns)
 		switch {
-		case e.priced > 0 && e.unpriced == 0:
+		case e.priced == cells:
 			line += fmt.Sprintf(", about $%.2f to $%.2f (the history's median per cell)", e.lo, e.hi)
 		case e.priced > 0:
-			line += fmt.Sprintf(", about $%.2f to $%.2f for the %d of %d cells the history prices", e.lo, e.hi, e.priced, e.priced+e.unpriced)
+			line += fmt.Sprintf(", about $%.2f to $%.2f for the %d of %d cells the history prices", e.lo, e.hi, e.priced, cells)
+			if e.typed > 0 {
+				line += fmt.Sprintf(", and $%.2f to $%.2f at a typical run for %d", e.typLo, e.typHi, e.typed)
+			}
+		case e.typed == cells:
+			line += fmt.Sprintf(", about $%.2f to $%.2f at a typical run of each mode (no runs of the study in the history)", e.typLo, e.typHi)
+		case e.typed > 0:
+			line += fmt.Sprintf(", about $%.2f to $%.2f at a typical run for %d of %d cells (no runs of the study in the history)", e.typLo, e.typHi, e.typed, cells)
 		default:
 			line += ", cost unknown (no runs of the study in the history)"
 		}

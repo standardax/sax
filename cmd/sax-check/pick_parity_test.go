@@ -166,7 +166,7 @@ func TestPickFollowupConfig(t *testing.T) {
 	}
 	var more float64
 	for _, m := range c.Pick.pickModes() {
-		more += measure.PickRunTypicalUSD(p, m, true) - measure.PickRunTypicalUSD(p, m, false) + classifyWith - classifyWithout
+		more += measure.PickRunTypicalUSD(p, m, true, false) - measure.PickRunTypicalUSD(p, m, false, false) + classifyWith - classifyWithout
 	}
 	if k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5)); math.Abs(with.total()-without.total()-k*more) > 1e-9 {
 		t.Errorf("estimate $%.4f with the follow-up, $%.4f without", with.total(), without.total())
@@ -201,10 +201,10 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	p := price.Default()["claude-sonnet-5-5"]
 	e := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, nil)
-	if want := k * measure.PickRunTypicalUSD(p, "search", false); math.Abs(e.pickAgents-want) > 1e-9 {
+	if want := k * measure.PickRunTypicalUSD(p, "search", false, false); math.Abs(e.pickAgents-want) > 1e-9 {
 		t.Errorf("default estimate $%.4f, want search's $%.4f", e.pickAgents, want)
 	}
-	if e := c.estimate([]string{"chat"}, 1, nil, true, history{}, 0, map[string]string{"chat": "claude-sonnet-5-5"}); math.Abs(e.pickAgents-k*measure.PickRunTypicalUSD(p, "plain", false)) > 1e-9 {
+	if e := c.estimate([]string{"chat"}, 1, nil, true, history{}, 0, map[string]string{"chat": "claude-sonnet-5-5"}); math.Abs(e.pickAgents-k*measure.PickRunTypicalUSD(p, "plain", false, false)) > 1e-9 {
 		t.Errorf("chat's default estimate $%.4f, want plain's", e.pickAgents)
 	}
 	h := history{pick: map[string][]float64{"chat|plain": {0.01}, "chat|search": {9}}}
@@ -221,8 +221,8 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 		t.Errorf("explicit search on chat: exit %d: %s", code, errb.String())
 	}
 	// A model without a price is estimated at a flat figure for its mode: search's above plain's.
-	if pickAgentUSD("search") <= 3*pickAgentUSD("plain") || pickAgentUSD("plain") != 0.07 {
-		t.Errorf("flat: plain $%.3f, search $%.3f", pickAgentUSD("plain"), pickAgentUSD("search"))
+	if pickAgentUSD("search", false) <= 3*pickAgentUSD("plain", false) || pickAgentUSD("plain", false) != 0.07 {
+		t.Errorf("flat: plain $%.3f, search $%.3f", pickAgentUSD("plain", false), pickAgentUSD("search", false))
 	}
 }
 
@@ -234,12 +234,13 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.Pick.Repo = "starter" // the measured runs below had a starter repository
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	agents := func(model string) estimate {
 		return c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, map[string]string{"claude-code": model})
 	}
 	sonnet, opus := agents(""), agents("claude-opus-5-5") // "": the harness's default, Sonnet 5.5
-	if want := k * measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-5"], "search", false); math.Abs(sonnet.pickAgents-want) > 1e-9 {
+	if want := k * measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-5"], "search", false, true); math.Abs(sonnet.pickAgents-want) > 1e-9 {
 		t.Errorf("Sonnet search: $%.4f, want $%.4f", sonnet.pickAgents, want)
 	}
 	if opus.pickAgents < 1.5*sonnet.pickAgents {
@@ -249,11 +250,11 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	if per := opus.pickAgents / k; per < 0.15 || per > 0.25 {
 		t.Errorf("Opus search $%.4f a run", per)
 	}
-	if plain := measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-5"], "plain", false); plain*3 > sonnet.pickAgents/k {
+	if plain := measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-5"], "plain", false, true); plain*3 > sonnet.pickAgents/k {
 		t.Errorf("plain $%.4f against search $%.4f", plain, sonnet.pickAgents/k)
 	}
 	flat := agents("made-up-model")
-	if math.Abs(flat.pickAgents-k*pickAgentUSD("search")) > 1e-9 || !strings.Contains(flat.parts(), "flat") {
+	if math.Abs(flat.pickAgents-k*pickAgentUSD("search", true)) > 1e-9 || !strings.Contains(flat.parts(), "flat") {
 		t.Errorf("unpriced: %+v %q", flat, flat.parts())
 	}
 	h := history{pick: map[string][]float64{"claude-code|search": {0.5}}}
@@ -378,8 +379,8 @@ func TestPickShareOutsideGroups(t *testing.T) {
 	}
 }
 
-// A typical search run's estimate counts its web searches at the model's search fee: three, at
-// $10 per 1,000 on Codex's default model and $14 on agy's.
+// A typical search run's estimate (a study with a starter repository) counts its web searches at
+// the model's search fee: three, at $10 per 1,000 on Codex's default model and $14 on agy's.
 func TestPickEstimateCountsSearchFees(t *testing.T) {
 	for _, c := range []struct {
 		harness string
@@ -389,16 +390,16 @@ func TestPickEstimateCountsSearchFees(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: no price", c.harness)
 		}
-		if got := measure.PickRunTypicalUSD(p, "search", false); math.Abs(got-c.want) > 1e-9 {
+		if got := measure.PickRunTypicalUSD(p, "search", false, true); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("%s: a typical search run $%.4f, want $%.4f", c.harness, got, c.want)
 		}
 	}
 	// gpt-6-luna has no search fee: Codex's 3 searches are estimated at OpenAI's $25 per 1,000.
 	p, _ := agentPrice("codex", "gpt-6-luna")
-	if got := measure.PickRunTypicalUSD(measure.PickPrice("codex", p), "search", false) - measure.PickRunTypicalUSD(p, "search", false); math.Abs(got-0.075) > 1e-9 {
+	if got := measure.PickRunTypicalUSD(measure.PickPrice("codex", p), "search", false, true) - measure.PickRunTypicalUSD(p, "search", false, true); math.Abs(got-0.075) > 1e-9 {
 		t.Errorf("codex on a model with no search fee: searches add $%.4f, want $0.075", got)
 	}
-	if got := pickAgentUSD("search"); math.Abs(got-0.07*0.131/0.024) > 1e-9 {
+	if got := pickAgentUSD("search", true); math.Abs(got-0.07*0.131/0.024) > 1e-9 {
 		t.Errorf("unpriced search run $%.4f", got)
 	}
 }
