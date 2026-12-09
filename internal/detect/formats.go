@@ -125,16 +125,17 @@ func tokenByte(c byte) bool {
 // escaped reports whether text[:a] ends in an escape of a byte that isn't a token byte: JSON's \n, \r, \t, \b or \f
 // (after an odd run of backslashes), its \uXXXX of one, or a URL's %XX of one.
 func escaped(text string, a int) bool {
-	switch {
-	case a >= 2 && strings.IndexByte("nrtbf", text[a-1]) >= 0 && oddBackslashes(text, a-1):
+	if a >= 2 && strings.IndexByte("nrtbf", text[a-1]) >= 0 && oddBackslashes(text, a-1) {
 		return true
-	case a >= 6 && text[a-5] == 'u' && oddBackslashes(text, a-5):
-		if n, err := strconv.ParseUint(text[a-4:a], 16, 16); err == nil {
-			return n >= 0x80 || !tokenByte(byte(n))
+	}
+	if a >= 6 && text[a-5] == 'u' && oddBackslashes(text, a-5) {
+		if n, err := strconv.ParseUint(text[a-4:a], 16, 16); err == nil && (n >= 0x80 || !tokenByte(byte(n))) {
+			return true
 		}
-	case a >= 3 && text[a-3] == '%':
-		if n, err := strconv.ParseUint(text[a-2:a], 16, 8); err == nil {
-			return !tokenByte(byte(n))
+	}
+	if a >= 3 && text[a-3] == '%' {
+		if n, err := strconv.ParseUint(text[a-2:a], 16, 8); err == nil && !tokenByte(byte(n)) {
+			return true
 		}
 	}
 	return false
