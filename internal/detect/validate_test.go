@@ -128,3 +128,22 @@ func TestRegisteredScope(t *testing.T) {
 		t.Error("Compile accepted an invalid format")
 	}
 }
+
+// An unterminated \Q can't swallow the anchors the format is matched with.
+func TestValidateUnterminatedQuote(t *testing.T) {
+	f := Format{Name: "x", Pattern: `abc\Qdefghijk`, Example: "abcdefghijk"}
+	if err := f.Validate(nil); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	f.In = []string{"field:x"}
+	d, err := Compile([]Format{f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Detect("abcdefghijk", Position{Where: Field, Name: "x"}); len(got) != 1 {
+		t.Errorf("anchored \\Q format: %v", got)
+	}
+	if res := CompileNotSecrets([]NotSecret{{Pattern: `abc\Qdef`}}); len(res) != 1 || !res[0].MatchString("abcdef") || res[0].MatchString("abcdefx") {
+		t.Errorf("CompileNotSecrets with \\Q: %v", res)
+	}
+}

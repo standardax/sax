@@ -71,6 +71,7 @@ func TestBuiltinNearMisses(t *testing.T) {
 		{"sk-;rm${IFS}-rf${IFS}/data", "sk-;rm${IFS}-rf${IFS}/data"},
 		{"tok " + jwt + " end", "tok [redacted format/jwt] end"},
 		{"eyJa.eyJb.c", "eyJa.eyJb.c"},
+		{"https://eyJabcd.eyJabcd.attacker-site.test/x", "https://eyJabcd.eyJabcd.attacker-site.test/x"},
 	} {
 		if got := builtinRedact(t, tc.in); got != tc.want {
 			t.Errorf("Redact(%q) = %q, want %q", tc.in, got, tc.want)

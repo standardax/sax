@@ -87,7 +87,7 @@ func (builtin) Detect(text string, _ Position) []Span {
 }
 
 // bounded finds re's matches in text that no token byte ([A-Za-z0-9_-]) comes just before, resuming one byte after a
-// match that one does, so a real token later in the same run of text is still found.
+// match that one does to the end of that run of token bytes: a token after a delimiter later on is still found.
 func bounded(re *regexp.Regexp, text string) [][2]int {
 	var out [][2]int
 	for pos := 0; pos <= len(text); {
@@ -97,7 +97,10 @@ func bounded(re *regexp.Regexp, text string) [][2]int {
 		}
 		a, b := pos+loc[0], pos+loc[1]
 		if a > 0 && tokenByte(text[a-1]) {
-			pos = a + 1
+			// Every later start in this run of token bytes has one before it too: skip the run, so the
+			// search stays linear.
+			for pos = a + 1; pos < len(text) && tokenByte(text[pos-1]); pos++ {
+			}
 			continue
 		}
 		if b > a {

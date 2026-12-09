@@ -86,7 +86,7 @@
     },
     {
       "id": "jwt",
-      "pattern": "eyJ[A-Za-z0-9_-]{4,}\\.eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]*",
+      "pattern": "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]*",
       "example": [
         "eyJ",
         "hbGciOiJub25lIn0",
@@ -95,7 +95,7 @@
         "."
       ],
       "counter": "eyJa.eyJb.c",
-      "note": "eyJ and base64url, a dot, eyJ and base64url, a dot, then base64url or nothing (the dots are single literals)"
+      "note": "eyJ and 10 or more base64url, a dot, eyJ and 10 or more base64url, a dot, then base64url or nothing (the dots are single literals)"
     },
     {
       "id": "pem-private-key",

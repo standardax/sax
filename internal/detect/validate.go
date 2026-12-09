@@ -50,6 +50,9 @@ func validatePattern(p string, sc scope) error {
 	if err != nil {
 		return fmt.Errorf("pattern %q doesn't compile: %v", p, err)
 	}
+	if _, err := regexp.Compile(anchored(p)); err != nil {
+		return fmt.Errorf("pattern %q doesn't compile anchored: %v", p, err)
+	}
 	allowed := tokenAlphabet
 	if sc == scopeSlot {
 		allowed = slotAlphabet
@@ -223,4 +226,14 @@ func minLen(re *syntax.Regexp) int {
 		return max(n, 0)
 	}
 	return 0
+}
+
+// anchored is p matching a value whole. It's built from p's parsed form, so a "\Q" with no "\E" can't take the
+// anchors as literal text; p that doesn't parse comes back as it was, for the caller's compile to refuse.
+func anchored(p string) string {
+	re, err := syntax.Parse(p, syntax.Perl)
+	if err != nil {
+		return p
+	}
+	return `^(?:` + re.String() + `)$`
 }

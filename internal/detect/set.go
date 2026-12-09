@@ -125,12 +125,9 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 				check = t.Check
 			}
 			if at.Loud && Random(check) {
-				fs = append(fs, Finding{Where: at.Where, Name: at.Name, Host: at.Host, Length: len(check), Classes: Classes(check)})
-				if n, ok := strings.CutPrefix(t.Kind, "slot/"); ok {
-					t.Kind = "unrecognized/" + n
-				} else if t.Kind == "" {
-					t.Kind = "unrecognized/" + Normalize(at.Name)
-				}
+				name := SlotName(at.Name)
+				fs = append(fs, Finding{Where: at.Where, Name: name, Host: at.Host, Length: len(check), Classes: Classes(check)})
+				t.Kind = "unrecognized/" + name
 				t.tier = tierLoud
 			}
 		}
@@ -160,6 +157,18 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 		i = j
 	}
 	return out, fs
+}
+
+var slotNameRE = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+
+// SlotName is a slot's name as a marker and a Finding hold it: normalized, and "value" unless it's 1 to 64 lower-case
+// letters, digits, "_" or "-" and doesn't look random (Random), so a name that is itself a token, or holds a space
+// or a bracket, never reaches the record and every marker stays protected.
+func SlotName(name string) string {
+	if n := Normalize(name); slotNameRE.MatchString(n) && !Random(name) {
+		return n
+	}
+	return "value"
 }
 
 // before reports whether a ranks before b: by tier, then detector, then the span's order.

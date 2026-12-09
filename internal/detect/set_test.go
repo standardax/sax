@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 )
 
 type fixed []Span
@@ -195,4 +196,32 @@ func FuzzBuiltin(f *testing.F) {
 			t.Errorf("not idempotent: %q then %q", once, twice)
 		}
 	})
+}
+
+// A slot's name reaches a marker and a Finding only as a marker name.
+func TestSlotNameSanitized(t *testing.T) {
+	random := key("", 32)
+	s := &Set{Slots: []Detector{fixed{{Start: 0, End: 32}}}}
+	for name, want := range map[string]string{"apiKey": "api_key", "a b]": "value", key("", 70): "value", key("sk-", 20): "value"} {
+		got, fs := s.Redact(random, Position{Where: Field, Name: name, Loud: true})
+		if got != "[redacted unrecognized/"+want+"]" || len(fs) != 1 || fs[0].Name != want {
+			t.Errorf("name %q: %q %v", name, got, fs)
+		}
+	}
+}
+
+// A refused match skips its run of token bytes, so the search stays linear.
+func TestBoundedLinear(t *testing.T) {
+	text := "x" + strings.Repeat("sk-A", 250000)
+	s := &Set{Builtin: []Detector{Builtin()}}
+	done := make(chan struct{})
+	go func() { s.Redact(text, Position{}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a 1 MB run of refused matches took over 10s")
+	}
+	if got, _ := s.Redact("x"+key("sk-", 30)+" "+key("sk-", 30), Position{}); !strings.HasSuffix(got, " [redacted format/dash-sk-key]") || !strings.HasPrefix(got, "x"+key("sk-", 30)) {
+		t.Errorf("a token after a refused run: %q", got)
+	}
 }

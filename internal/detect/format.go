@@ -74,7 +74,7 @@ func (f Format) Validate(notSecrets []NotSecret) error {
 		return fmt.Errorf("secret format %q: %w", f.Name, err)
 	}
 	if f.Example != "" {
-		if !regexp.MustCompile(`^(?:` + f.Pattern + `)$`).MatchString(f.Example) {
+		if !regexp.MustCompile(anchored(f.Pattern)).MatchString(f.Example) {
 			return fmt.Errorf("secret format %q: its example doesn't match its pattern whole", f.Name)
 		}
 		for _, re := range CompileNotSecrets(notSecrets) {
@@ -124,7 +124,7 @@ func CompileNotSecrets(notSecrets []NotSecret) []*regexp.Regexp {
 		if n.Pattern == "" {
 			continue
 		}
-		if re, err := regexp.Compile(`^(?:` + n.Pattern + `)$`); err == nil {
+		if re, err := regexp.Compile(anchored(n.Pattern)); err == nil {
 			out = append(out, re)
 		}
 	}
@@ -175,7 +175,7 @@ func Compile(formats []Format) (Detector, error) {
 		}
 		c := compiledFormat{Format: f, host: strings.ToLower(f.Host)}
 		if f.scopeOf() == scopeSlot {
-			c.re = regexp.MustCompile(`^(?:` + f.Pattern + `)$`)
+			c.re = regexp.MustCompile(anchored(f.Pattern))
 			c.slots = map[string]bool{}
 			for _, in := range f.In {
 				w, name, _ := parseIn(in)
