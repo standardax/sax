@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/pattern"
 )
 
 // A token URL's unsuccessful response that names a token is never passed as it came because the
@@ -106,4 +108,82 @@ func TestTokensReadablePastOverflowingNumbers(t *testing.T) {
 	if !tokensReadable(body, false, [][2]string{{realAT, "sub"}}) {
 		t.Error("a token after an overflowing number read as gone")
 	}
+}
+
+// A success read for tokens (at a token URL, in reply to a likely grant, to a request carrying a
+// credential's secret part, or to a POST whose body the proxy couldn't read) that starts as JSON the
+// proxy can't read whole (cut short) and names a token fails closed, as a token URL's error
+// response does: the readings find no token in it, or only one a form reader sees in a string, and
+// would pass it, real token and all. One cut short that names no token passes as it came in reply
+// to a secret-bearing request or an unread POST, and an ordinary response in the scope cut short
+// passes whatever it names.
+func TestSniffedCutShortTokenResponsesFailClosed(t *testing.T) {
+	const realAT = "at_FAKEREALCUTSHORT_0a1b2c3d4e5f6a7b8c9d"
+	var body, ctype string
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", ctype)
+		io.WriteString(w, body)
+	}
+	type cutCase struct{ ct, body string }
+	cut := []cutCase{
+		{"application/json", `{"access_token":"` + realAT + `","token_type":"bearer"`},
+		{"application/json", `{"accessToken":"` + realAT + `"`},
+		{"application/json", `{"data":{"access_` + "\\u0074" + `oken":"` + realAT + `"`},
+		{"text/plain", `{"access_token":"` + realAT + `"`},
+		// A form reader finds a token field in a string, and nothing else.
+		{"application/json", `{"access_token":"` + realAT + `","url":"https://x.test/?a=1&state_token=abcdef123456"`},
+	}
+	const plain = `{"items":[1,2],"next":"p2"`
+	check := func(label string, do func() (*http.Response, []byte)) {
+		t.Helper()
+		for _, c := range cut {
+			body, ctype = c.body, c.ct
+			if r, b := do(); r.StatusCode != 502 || bytes.Contains(b, []byte(realAT)) {
+				t.Errorf("%s, %s %s: %d %s", label, c.ct, c.body, r.StatusCode, b)
+			}
+		}
+	}
+
+	// At the token URL, and in reply to a request carrying the client secret.
+	cc := ccCred(false)
+	cc.Scope = []pattern.Spec{spec("auth.acmeprint.test", "/*")}
+	e := newEnv(t, Config{Credentials: []Credential{cc}}, map[string]http.HandlerFunc{"auth.acmeprint.test": handler})
+	post := func(path string) func() (*http.Response, []byte) {
+		return func() (*http.Response, []byte) {
+			req, _ := http.NewRequest("POST", "https://auth.acmeprint.test"+path, strings.NewReader("grant_type=client_credentials"))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.SetBasicAuth(phClient, phCSec)
+			return e.do(req)
+		}
+	}
+	check("token URL", post("/realms/x/token"))
+	check("secret-bearing", post("/v9/exchange"))
+	body, ctype = plain, "application/json"
+	if r, b := post("/v9/exchange")(); r.StatusCode != 200 || string(b) != body {
+		t.Errorf("secret-bearing, no token named, %s: %d %s", body, r.StatusCode, b)
+	}
+	assertNoSecrets(t, e.dir, realAT)
+
+	// In a grant credential's scope: a likely grant, and a POST too big to read (it could have
+	// been one).
+	g := newEnv(t, Config{Credentials: []Credential{authCodeCred(FlowAuthCode, false)}}, map[string]http.HandlerFunc{"oauth.test": handler})
+	check("likely grant", func() (*http.Response, []byte) {
+		return g.post("https://oauth.test/api/other", "application/x-www-form-urlencoded", []byte("grant_type=urn:x:other"))
+	})
+	big := bytes.Repeat([]byte("x"), swapLimit+1)
+	unread := func() (*http.Response, []byte) {
+		return g.post("https://oauth.test/upload", "application/octet-stream", big)
+	}
+	check("unread POST", unread)
+	body, ctype = plain, "application/json"
+	if r, b := unread(); r.StatusCode != 200 || string(b) != body {
+		t.Errorf("unread POST, no token named, %s: %d %s", body, r.StatusCode, b)
+	}
+	// An ordinary response in the scope, cut short, passes as it came.
+	body = `{"items":[1,2],"next_page_token":"cursor-abcdefghijkl"`
+	if r, b := g.get("https://oauth.test/api/items"); r.StatusCode != 200 || string(b) != body {
+		t.Errorf("an ordinary response, %s: %d %s", body, r.StatusCode, b)
+	}
+	assertNoSecrets(t, g.dir, realAT)
 }

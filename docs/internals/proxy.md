@@ -125,7 +125,8 @@ traffic passes as it came: a response with an `access_token` but no `token_type`
 than 8 characters (a masked `****`: logged, not refused; beside a `refresh_token` or `id_token`, or in reply to an
 unread or secret-bearing request, it fails closed), one
 in an encoding the proxy can't read, and large uploads. An upload's own JSON, form or text/plain 2xx response, since its unread body could have been a
-grant, is substituted whenever it holds an `access_token`, `refresh_token` or `id_token`, `token_type` or not.
+grant, is substituted whenever it holds an `access_token`, `refresh_token` or `id_token`, `token_type` or not, and
+fails closed when it starts as JSON the proxy can't read whole and names a token (`unreadableNamingToken`).
 `harness_hosts` are host patterns: the running harness's own hosts and its key's scope, less any of its other hosts
 a world credential's scope or token URL (or a keyless credential's), a guard's `to`, a charge's `to` or a remote MCP
 server's endpoint names (`harnessHosts` in `internal/runner`). A world reaching the key's scope or the harness's
@@ -531,8 +532,12 @@ value is an array, an object, a number or a bool fails closed, at a token URL an
 (`nonStringToken`): only strings are substituted, and a real token inside would pass. A token URL's unsuccessful
 response is read too (`substituteErrorTokens`): one naming a token (a token field with a non-empty value, or a
 non-string one) is substituted as a success is, or fails closed, and one that starts as a JSON object or array the
-proxy can't read whole (cut short) but whose text names a token, values included, or holds a `\u` escape
-(`unreadableNamingToken`; `severalTypes` too) fails closed; an OAuth error
+proxy can't read whole (cut short, or JSON lines) but whose text names a token, values included, or holds a `\u` escape
+(`unreadableNamingToken`) fails closed. So does such a success at a token URL, in reply to a likely grant, to a
+secret-bearing request or to an unread POST (`sniffTokens`), and on a response with several `Content-Type`s
+(`severalTypes`): the readings would find no token in it, or only one a form reader sees inside a string
+(`…&state_token=…`), and pass the rest as it came (`TestSniffedCutShortTokenResponsesFailClosed`). An ordinary
+response in a grant scope cut short still passes as it came. An OAuth error
 (`error`, `error_description`) passes byte for byte, and so does one over 16 MiB or in an encoding the proxy can't decode (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is
@@ -566,7 +571,8 @@ or `device_code` credential (`secrets.secretBearing`: any part but an identifier
 in any text form, in the URL, a header or the body; not a token the proxy issued, so an API call's bearer isn't one)
 gets token handling on any success, whatever its path or grant type (`sniffTokens`, mode `secret`): read whatever its
 type, every token substituted with no shape needed, its tokens issued for that credential. It fails closed when it
-can't be read whole (an encoding it can't decode, over 16 MiB) or names a `token_type` with no token it reads; a
+can't be read whole (an encoding it can't decode, over 16 MiB, or JSON it can't read that names a token) or names a
+`token_type` with no token it reads; a
 response with only `expires_in` (device authorization, PAR) passes (`TestSecretBearingResponses`). Token names, in
 every token reading: `access_token`, `refresh_token` and `id_token` under case folding, and any name ending in
 `token`, `jwt` or `token_secret` once case, `_` and `-` are dropped; a value under 8 characters under another name is
