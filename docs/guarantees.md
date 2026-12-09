@@ -414,7 +414,7 @@ isn't a slot (a URL in `Location`), JSON held in a JSON string, or a URL inside 
 (`TestSlotsRedactTheRunFolder` pins it); configured values, built-in formats and registered formats with no `in` are still redacted there (a host-only
 format applies in free text wherever it matches, as free text has no host), while a slot-scoped (`in`) or
 path-scoped (`in: ["path"]`) format applies only in structured places, so a webhook URL's secret path segment typed
-in a command stays (`TestScopedFormatsInURLsAndFreeText`); a body that isn't one JSON document (JSON Lines, JSON with
+in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
 text after it, or one cut at `max_body` before it was read) has no slots; a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
