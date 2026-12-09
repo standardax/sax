@@ -1172,7 +1172,7 @@ func TestTextPlainAndPrecheck(t *testing.T) {
 }
 
 // sax-check's config and flags: -harness names are trimmed and checked,
-// a product is named as a word, a mode's tasks need a wording, a bad guard pattern is refused at
+// a product is named as a word, a bad guard pattern is refused at
 // load, and the shared report's key prefix stops at the first separator.
 func TestCheckConfigEdges(t *testing.T) {
 	if checkHarnesses("claude-code, codex") != nil || checkHarnesses("claude-code,,codex") == nil || checkHarnesses("nope") == nil {
@@ -1185,10 +1185,6 @@ func TestCheckConfigEdges(t *testing.T) {
 		if got := namesProduct(c.text, c.product); got != c.want {
 			t.Errorf("namesProduct(%q, %q) = %v", c.text, c.product, got)
 		}
-	}
-	c := &Config{Tasks: []Task{{ID: "t", KeylessPrompt: `use {{env "K"}}`}}}
-	if len(c.promptProblems(modeKeyed)) != 1 || len(c.promptProblems(modeKeyless)) != 0 {
-		t.Error("a keyed run of a keyless-only task wasn't refused")
 	}
 	if checkHostPath("api.example.com:0/v1/*") == nil || checkHostPath("api.example.com/v1/*/x") == nil || checkHostPath("api.example.com/v1/*") != nil {
 		t.Error("guard patterns")

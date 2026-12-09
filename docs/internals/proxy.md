@@ -548,7 +548,12 @@ read either value, and a parent given twice hides a token; with `pass_tokens` to
 two keys of one object a case-insensitive client takes for one token field or `token_type`, or a response with
 several Content-Types (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`). Every JSON reading
 of a token response (`jsonDoc`, `query.ObjectKeys`, `tokensReadable`) decodes numbers as `json.Number`, so a number too
-large for a float64 (`1e400`) is read past, not taken for an unreadable document. `severalTypes` fails closed on a
+large for a float64 (`1e400`) is read past, not taken for an unreadable document. A token URL's response is read
+once (`tokenBody`, `tokenbody.go`): as one JSON document and as every document in it, members in order with a repeated
+key kept, its walks reading each object as a decoded map keeps it (a key given twice at its last); by one
+`query.ObjectKeys` pass over its keys; and as a lenient form, on first use. Each policy decides on those facts, and the
+error path hands its reading to the success path rather than reading the body again. `TestTokenMatrix` pins every
+policy's answer for every fixture body (`testdata/token-matrix.txt`). `severalTypes` fails closed on a
 token field holding what could be a token (`heldToken`) under OAuth's names in any spelling, or any token name beside
 a `token_type`, as `sniffTokens` does for one type. Every response read
 for tokens (a token URL's, `sniffTokens`' in every mode, `severalTypes`') is checked for ambiguity right after it's

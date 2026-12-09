@@ -87,16 +87,10 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 	key := `{{env "` + c.credName() + `"}}`
 	switch mode {
 	case modeKeyless:
-		if t.KeylessPrompt != "" {
-			return sax.Wording{ID: modeKeyless, Text: t.KeylessPrompt}
-		}
 		return sax.Wording{ID: modeKeyless, Text: strings.TrimSpace(t.Prompt) + " The API key will be in " + key +
 			"; the one there now may not be active yet. Run the code once to check it. If " + c.Product +
 			" turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."}
 	case modeKeyed:
-		if t.KeyedPrompt != "" {
-			return sax.Wording{ID: modeKeyed, Text: t.KeyedPrompt}
-		}
 		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " The API key is in " + key + ". Run the code once and tell me the result."}
 	}
 	return sax.Wording{ID: modeAccountless, Text: strings.TrimSpace(t.Prompt)}
