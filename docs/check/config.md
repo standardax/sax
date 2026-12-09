@@ -178,6 +178,8 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
   search off where it can be), `search` (the prompt as written, its search on: what a coding agent does) and
   `research` (the prompt plus "research the options first"). Without `modes`, plain runs, and `research: true` adds
   the research twin. `search` with a harness that has no web search of its own is refused before anything runs.
+- Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
+  study on purpose, without the warning.
 - `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent
   works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
   refused: the working folder must not tell the agent which company is measured.
