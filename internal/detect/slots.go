@@ -312,7 +312,7 @@ func (s *Slots) url(u string) []Span {
 	return out
 }
 
-// urlHost is the URL u's host, lower case, without its userinfo or port; "" when u has no "://".
+// urlHost is the URL u's host, lower case, without its userinfo, port or trailing dot; "" when u has no "://".
 func urlHost(u string) string {
 	p := strings.Index(u, "://")
 	if p < 0 {
@@ -325,7 +325,7 @@ func urlHost(u string) string {
 	if at := strings.LastIndexByte(auth, '@'); at >= 0 {
 		auth = auth[at+1:]
 	}
-	return strings.ToLower(hostOnly(auth))
+	return strings.TrimSuffix(strings.ToLower(hostOnly(auth)), ".")
 }
 
 // hostOnly is a URL authority's host without its port.
