@@ -1632,8 +1632,9 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 - A hosted crawl spends within `-max-usd`, which it requires (at most $1,000): each job's page limit, sent to the
   service, is reserved at the plugin's price before the job is created; the create call is never retried, and a job
   not seen to complete keeps its whole reservation; a count above it is charged in full, warned about, and leaves the
-  next job less; a running job past its limit is canceled; a budget under one page creates no job, writes no
-  inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestCreateNotRetried`,
+  next job less, and a crawl billed past `-max-usd` exits 3; a running job past its limit is canceled; a budget
+  under one page creates no job, writes no inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`,
+  `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`, `TestCreateNotRetried`,
   `TestFirecrawlOverrun`, `TestFirecrawlStatuses`, `TestCrawlSpendExit3`).
 - A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` calls a job, `2 × limit` pages and `max_mb`
   of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus 70 seconds, a job's

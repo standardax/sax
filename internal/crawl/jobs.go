@@ -167,6 +167,9 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		}
 	}
 	out.SpendUSD = float64(spent) / 1e6
+	if spent > s.Budget {
+		stop = "spend" // a service billed past -max-usd: the crawl says so (exit 3)
+	}
 	out.Stopped = worstStop(out.Stopped, stop)
 	if out.Jobs == 0 {
 		return out, ErrNoJob

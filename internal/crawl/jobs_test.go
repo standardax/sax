@@ -175,3 +175,14 @@ func TestJobsTimeLeft(t *testing.T) {
 		t.Errorf("err %v stopped %q jobs %d", err, res.Stopped, len(*jobs))
 	}
 }
+
+// A completed last job billed past -max-usd makes the crawl's stop "spend".
+func TestJobsBilledPastTheBudget(t *testing.T) {
+	s, _ := jobsService(Micros(0.05), func(ServiceJob) (JobResult, error) {
+		return JobResult{Completed: true, Returned: 10, Credits: credits(40), Result: Result{Stopped: "done"}}, nil
+	})
+	res, err := s.Crawl(context.Background(), Job{Seeds: []string{"https://acme.example/"}, Hosts: []string{"acme.example"}, MaxPages: 10, MaxBytes: 1 << 20})
+	if err != nil || res.Stopped != "spend" || res.SpendUSD != 0.2 {
+		t.Errorf("err %v stopped %q spend %v", err, res.Stopped, res.SpendUSD)
+	}
+}
