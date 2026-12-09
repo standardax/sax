@@ -99,12 +99,13 @@ type parser struct {
 	sessionID    string
 	reply        string
 	finished     bool // a step finished with a reason other than tool calls
-	// finishedTokens says the step that finished the turn reported its tokens.
-	finishedTokens bool
-	errs           []string
-	tasks          []task
-	lastReason     string
-	written        map[string]bool
+	// tokenless says a step of the turn didn't report its tokens (a subagent's export with one
+	// isn't read: subagent).
+	tokenless  bool
+	errs       []string
+	tasks      []task
+	lastReason string
+	written    map[string]bool
 }
 
 // newParser parses one turn. nextCmd and written are the session's (nil for a fresh one): its
@@ -167,13 +168,14 @@ func (p *parser) part(at time.Duration, pt part, main bool) {
 	case "step-finish":
 		if pt.Tokens != nil {
 			p.usage = p.usage.Add(pt.Tokens.usage())
+		} else {
+			p.tokenless = true
 		}
 		if main {
 			p.lastReason = pt.Reason
-			// The turn's last step decides: one that finished it, with its tokens, until a later
-			// step calls tools again.
-			p.finished = pt.Reason != "tool-calls" && pt.Reason != ""
-			p.finishedTokens = p.finished && pt.Tokens != nil
+			// The turn's last step decides: one that finished it, until a later step calls tools
+			// again.
+			p.finished = finishing(pt.Reason)
 		}
 	case "text":
 		if !main {
@@ -189,6 +191,9 @@ func (p *parser) part(at time.Duration, pt part, main bool) {
 		p.tool(start(at, pt.State.Time.dur()), pt)
 	}
 }
+
+// finishing says a step that ended for reason ended its turn: not for tool calls, not cut.
+func finishing(reason string) bool { return reason != "tool-calls" && reason != "" }
 
 func start(end, dur time.Duration) time.Duration {
 	if dur > end {
@@ -374,7 +379,9 @@ func patchFiles(meta json.RawMessage, patch string) []patchFile {
 
 // subagent adds a task's session, `opencode export`'s JSON ({"info", "messages": [{"info",
 // "parts"}]}): its tool parts' events (at the task's start plus each part's offset from it) and
-// its steps' tokens, never its text. Its own task calls are read in turn.
+// its steps' tokens, never its text. Its own task calls are read in turn. An export whose steps
+// don't all report their tokens, or whose last step didn't finish it (none, or cut), is an error,
+// and nothing of it is added: its spend isn't all known.
 func (p *parser) subagent(t task, export []byte) error {
 	if i := bytes.IndexByte(export, '{'); i > 0 {
 		export = export[i:]
@@ -386,6 +393,20 @@ func (p *parser) subagent(t task, export []byte) error {
 	}
 	if err := json.Unmarshal(export, &s); err != nil {
 		return err
+	}
+	last := ""
+	for _, m := range s.Messages {
+		for _, pt := range m.Parts {
+			if pt.Type == "step-finish" {
+				if pt.Tokens == nil {
+					return errors.New("opencode: a subagent's step didn't report its tokens")
+				}
+				last = pt.Reason
+			}
+		}
+	}
+	if !finishing(last) {
+		return errors.New("opencode: no step finished the subagent's session")
 	}
 	for _, m := range s.Messages {
 		for _, pt := range m.Parts {
@@ -429,10 +450,11 @@ func (p *parser) finish() (turn, error) {
 	return res, nil
 }
 
-// accounted says the turn's tokens are all reported: a step finished it, with its tokens, and no
-// error came. A turn cut mid-step, or ended by an error, may have spent more than its steps say.
+// accounted says the turn's tokens are all reported: a step finished it, every step reported its
+// tokens, and no error came. A turn cut mid-step, or ended by an error, may have spent more than
+// its steps say.
 func (p *parser) accounted() bool {
-	return p.finished && p.finishedTokens && len(p.errs) == 0
+	return p.finished && !p.tokenless && len(p.errs) == 0
 }
 
 func (p *parser) empty() bool {

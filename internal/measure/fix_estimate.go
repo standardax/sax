@@ -56,7 +56,7 @@ func estimate(cfg FixConfig) fixEstimate {
 			if abs, _ := filepath.Abs(r.Dir); fixAbs != "" && (abs == fixAbs || strings.HasPrefix(abs, fixAbs+string(filepath.Separator))) {
 				continue
 			}
-			if r.Case != cfg.Case.ID || r.Harness != cfg.Harness || (cfg.Model != "" && r.Model != cfg.Model) || r.Error != "" {
+			if r.Case != cfg.Case.ID || r.Harness != cfg.Harness || !SameModel(cfg.Harness, cfg.Model, r.Model) || r.Error != "" {
 				continue
 			}
 			if !r.Unpriced && r.CostUSD > 0 {

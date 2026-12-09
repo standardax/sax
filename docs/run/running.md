@@ -17,7 +17,7 @@ case's `Limits.USD`, else unknown (listed), and the suite's `Budget`, which stop
 includes judging; `Limits.USD` caps only the agent's turns, so a case priced at it leaves out its judging
 (`JudgeUSD`: judged assertions and `Session.PersonaReply`). `pick`'s, per study:
 the runs its cells may make (MinRuns each when their picks agree, MaxRuns at most), priced at the median `cost_usd`
-of the study's runs on that harness and mode under `-history`, else unknown, and its caps (`MaxUSD`, the suite's
+of the study's runs on that harness, mode and model under `-history`, else unknown, and its caps (`MaxUSD`, the suite's
 `Budget`).
 
 ## Refused for cost

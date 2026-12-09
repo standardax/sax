@@ -62,17 +62,34 @@ func (e estimate) parts() string {
 	return strings.Join(ps, "; ")
 }
 
-// history is what the runs already in -run-dir spent a run: task runs by mode and harness, pick
-// runs (agent and classifier) by harness and mode (plain, research).
+// history is what the runs already in -run-dir spent a run, with the model each ran: task runs by
+// mode and harness, pick runs (agent and classifier) by harness and mode (plain, research).
 type history struct {
-	task map[string][]float64 // mode + "|" + harness
-	pick map[string][]float64 // harness + "|" + mode
+	task map[string][]spent // mode + "|" + harness
+	pick map[string][]spent // harness + "|" + mode
+}
+
+// spent is one earlier run's spend and the model it ran.
+type spent struct {
+	model string
+	usd   float64
+}
+
+// of is the spends in xs of runs of the model harness h's runs of model use (measure.SameModel).
+func of(xs []spent, h, model string) []float64 {
+	var out []float64
+	for _, x := range xs {
+		if measure.SameModel(h, model, x.model) {
+			out = append(out, x.usd)
+		}
+	}
+	return out
 }
 
 // historyOf reads runs' spend a run. Runs with unknown spend, or that spent nothing (refused
 // before they ran), aren't history.
 func historyOf(runs []results.Run) history {
-	h := history{task: map[string][]float64{}, pick: map[string][]float64{}}
+	h := history{task: map[string][]spent{}, pick: map[string][]spent{}}
 	for _, r := range runs {
 		switch {
 		case r.Classification != nil:
@@ -80,14 +97,14 @@ func historyOf(runs []results.Run) history {
 			if c.Mode == "memory" || c.Unpriced || c.JudgeUnpriced != "" || c.CostUSD <= 0 {
 				continue
 			}
-			h.pick[c.Harness+"|"+c.Mode] = append(h.pick[c.Harness+"|"+c.Mode], c.CostUSD)
+			h.pick[c.Harness+"|"+c.Mode] = append(h.pick[c.Harness+"|"+c.Mode], spent{c.Model, c.CostUSD})
 		case r.Record != nil:
 			rc := r.Record
 			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 {
 				continue
 			}
 			m := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(r.Dir)))) // <run-dir>/<mode>/<case>/<harness>/<i>
-			h.task[m+"|"+rc.Harness.Name] = append(h.task[m+"|"+rc.Harness.Name], rc.AgentUSD+rc.JudgeUSD)
+			h.task[m+"|"+rc.Harness.Name] = append(h.task[m+"|"+rc.Harness.Name], spent{rc.Harness.Model, rc.AgentUSD + rc.JudgeUSD})
 		}
 	}
 	return h
@@ -102,10 +119,10 @@ func mean(xs []float64) float64 {
 }
 
 // estimate is what the agent runs are expected to spend. A task run is priced at the mean of
-// what earlier runs of its mode and harness in -run-dir spent, else at a typical run at its
+// what earlier runs of its mode, harness and model (measure.SameModel) in -run-dir spent, else at a typical run at its
 // harness's model's price (measure.TaskRunTypicalUSD, its searches at measure.PickPrice's fee),
 // never more than its cap (limits.usd), and at its cap when the model has no price. A pick run is priced at the mean of what its harness's earlier
-// pick runs of its mode spent (agent and classifier), else at a typical run of its mode at its
+// pick runs of its mode and model spent (agent and classifier), else at a typical run of its mode at its
 // harness's model's price (measure.PickRunTypicalUSD; models[h], else the harness's default)
 // plus classifyUSD (a typical classification at the classifier's price, the follow-up's call
 // included: classifierRunUSD), or pickAgentUSD for the agent when the model has no price.
@@ -122,7 +139,7 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 		for _, hn := range harnesses {
 			runs := tasks * n
 			per := limit
-			if xs := h.task[m+"|"+hn]; len(xs) > 0 && runs > 0 {
+			if xs := of(h.task[m+"|"+hn], hn, models[hn]); len(xs) > 0 && runs > 0 {
 				per = min(mean(xs), limit)
 				e.fromHistory += runs
 			} else if p, ok := agentPrice(hn, models[hn]); ok {
@@ -140,7 +157,7 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 			p, priced := agentPrice(hn, models[hn])
 			for _, pm := range c.Pick.modesOn(hn) {
 				e.pickRuns += k
-				if xs := h.pick[hn+"|"+pm]; len(xs) > 0 {
+				if xs := of(h.pick[hn+"|"+pm], hn, models[hn]); len(xs) > 0 {
 					e.pickHistory += float64(k) * mean(xs)
 					e.fromHistory += k
 					continue
@@ -173,16 +190,10 @@ func runModels(o options, suiteDir string) map[string]string {
 	return out
 }
 
-// agentPrice is the price of the model harness h's runs use: model, else the harness's default,
-// else the one it's known to choose (Codex's), as the price table names it.
+// agentPrice is the price of the model harness h's runs use (measure.RunModel), as the price table
+// names it.
 func agentPrice(h, model string) (price.Price, bool) {
-	if model == "" {
-		model = harness.DefaultsOf(h).Model
-	}
-	if model == "" {
-		model = harness.PriceModel(h, "")
-	}
-	return measure.ModelPrice(price.Default(), model)
+	return measure.ModelPrice(price.Default(), measure.RunModel(h, model))
 }
 
 // pickAgentUSD is a pick agent run's estimate in mode when its model has no price: the default harness's
