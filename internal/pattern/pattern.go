@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/query"
+	"regexp"
 )
 
 // Spec is one pattern, in the serializable form the proxy's config uses.
@@ -420,13 +421,33 @@ func CanonHost(scheme, host string) string {
 	return h
 }
 
+// segments are p's path segments. A redaction marker ("[redacted format/jwt]") is one segment's
+// text, never split at its "/": a request to /items/<a key> still has the path /items/{id}.
 func segments(p string) []string {
 	p = strings.Trim(p, "/")
 	if p == "" {
 		return nil
 	}
-	return strings.Split(p, "/")
+	if !strings.Contains(p, "[redacted ") {
+		return strings.Split(p, "/")
+	}
+	marks := markerRE.FindAllStringIndex(p, -1)
+	var out []string
+	start := 0
+	for i := 0; i < len(p); i++ {
+		for len(marks) > 0 && marks[0][1] <= i {
+			marks = marks[1:]
+		}
+		if p[i] == '/' && (len(marks) == 0 || i < marks[0][0]) {
+			out = append(out, p[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, p[start:])
 }
+
+// markerRE is a redaction marker's shape (internal/redact's MarkerRE).
+var markerRE = regexp.MustCompile(`\[redacted [^\]\s/]+/[^\]\s]+\]`)
 
 // Specificity orders patterns so that literal segments beat {name} segments, exact paths beat
 // wildcards, and each query key narrows further: higher is more specific.

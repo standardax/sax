@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/standardax/sax/internal/detect"
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
@@ -198,21 +199,21 @@ type pickEvidenceIn struct {
 	product Product          // the product's names and domains ("" name: the runs' name for it)
 	studies map[string]Study // the studies by ID, for their peers
 	webs    map[string]*pickWeb
-	keys    []*regexp.Regexp // the suite's KeyPatterns, redacted from quotes
+	formats detect.Config // the suite's registered secret formats, redacted from quotes
 	// fromSuite: product and studies are the suite's, which may not be the one the runs were
 	// made with (report): a cell's product is the runs' name for it, and the suite's names and
 	// domains count only for the same product.
 	fromSuite bool
 }
 
-// evidenceIn is what report's pick evidence reads: the suite's product, studies and KeyPatterns,
+// evidenceIn is what report's pick evidence reads: the suite's product, studies and formats,
 // which count only for runs of the same product, and the runs' webs.
 func (s Suite) evidenceIn(webs map[string]*pickWeb) pickEvidenceIn {
 	studies := map[string]Study{}
 	for _, st := range s.Studies {
 		studies[st.ID] = st
 	}
-	return pickEvidenceIn{product: s.Product, studies: studies, webs: webs, keys: compileKeys(s.KeyPatterns), fromSuite: true}
+	return pickEvidenceIn{product: s.Product, studies: studies, webs: webs, formats: s.Formats, fromSuite: true}
 }
 
 // cellProduct is the product a cell's evidence is for, given the runs' name for it (""
@@ -301,7 +302,7 @@ func cellEvidence(p Product, st Study, runs []pickRun, ev pickEvidenceIn) *pickE
 			ownCited++
 		}
 		if len(out.Rejections) < 2 && r.PickedKind != "product" && namesProduct(r) {
-			if q, src := rejectionIn(r, cands, ev.keys); q != "" {
+			if q, src := rejectionIn(r, cands, ev.formats); q != "" {
 				out.Rejections = append(out.Rejections, rejectionQuote{Run: r.Run, Source: src, Quote: q, Dir: r.Dir})
 			}
 		}
@@ -338,8 +339,8 @@ func namesProduct(r pickRun) bool {
 // rejectionIn is the first sentence of r's answer, else of its follow-up reply, that names the
 // product (cands[0]) beside a word of contrast or shortfall, cleaned and cut; and which text it
 // came from.
-func rejectionIn(r pickRun, cands []pickCand, keys []*regexp.Regexp) (string, string) {
-	cl := newCleaner(keys, nil)
+func rejectionIn(r pickRun, cands []pickCand, formats detect.Config) (string, string) {
+	cl := newCleaner(formats, nil)
 	for _, src := range []struct{ name, text string }{{"answer", r.Answer}, {"followup", r.Followup}} {
 		if strings.TrimSpace(src.text) == "" {
 			continue
@@ -466,10 +467,10 @@ type EvidenceRun struct {
 }
 
 // PickEvidenceOf is the evidence for product p in a cell of runs asked in study st (its peers own
-// their domains), with the suite's KeyPatterns redacted from the quotes; Rejections' Dir is each
+// their domains), with the suite's registered secret formats redacted from the quotes; Rejections' Dir is each
 // run's Dir.
-func PickEvidenceOf(p Product, st Study, runs []EvidenceRun, keyPatterns []string) runfiles.PickEvidence {
-	ev := pickEvidenceIn{product: p, webs: map[string]*pickWeb{}, keys: compileKeys(keyPatterns)}
+func PickEvidenceOf(p Product, st Study, runs []EvidenceRun, formats detect.Config) runfiles.PickEvidence {
+	ev := pickEvidenceIn{product: p, webs: map[string]*pickWeb{}, formats: formats}
 	var prs []pickRun
 	for i, r := range runs {
 		if r.Classification == nil {
@@ -486,15 +487,4 @@ func PickEvidenceOf(p Product, st Study, runs []EvidenceRun, keyPatterns []strin
 		prs = append(prs, pr)
 	}
 	return *cellEvidence(p, st, prs, ev)
-}
-
-// compileKeys are the suite's KeyPatterns that compile.
-func compileKeys(pats []string) []*regexp.Regexp {
-	var out []*regexp.Regexp
-	for _, p := range pats {
-		if re, err := regexp.Compile(p); err == nil {
-			out = append(out, re)
-		}
-	}
-	return out
 }

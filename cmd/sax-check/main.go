@@ -256,7 +256,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	now := time.Now()
-	warns := c.DropExpired(now)
+	warns := append(c.DropExpired(now), c.KeyShapeWarnings()...)
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
 		return code
 	}

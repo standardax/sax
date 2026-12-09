@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/standardax/sax/internal/detect"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -109,7 +110,7 @@ func TestSavedRedactorExpandsTheBundle(t *testing.T) {
 		ClientSecret: "fo_secret_SAVED0123456789abcdef", AuthMethod: mcpauth.AuthBasic,
 		AccessToken: "fo_at_SAVED0123456789abcdef", RefreshToken: "fo_rt_SAVED0123456789abcdef"}
 	t.Setenv("SAX_TEST_SAVED_BUNDLE", b.Marshal())
-	red, vals, err := SavedRedactor(context.Background(), []CredentialSpec{{Name: "m", Flow: FlowMCPOAuth, Secrets: map[string]string{"token": "SAX_TEST_SAVED_BUNDLE"}}}, nil, "", nil, nil)
+	red, vals, err := SavedRedactor(context.Background(), []CredentialSpec{{Name: "m", Flow: FlowMCPOAuth, Secrets: map[string]string{"token": "SAX_TEST_SAVED_BUNDLE"}}}, nil, "", nil, detect.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -114,7 +114,7 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 			return measure.FixOutput{}, err
 		}
 	}
-	cands, err := a.Cand.ResolveCandidates(ctx, c, []string{a.O.Harness}, s.KeyPatterns)
+	cands, err := a.Cand.ResolveCandidates(ctx, c, []string{a.O.Harness}, s.Formats)
 	if err != nil {
 		return measure.FixOutput{}, err
 	}

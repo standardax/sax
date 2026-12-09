@@ -265,8 +265,10 @@ func TestBundleKeepsPlaceholdersBesidePunctuation(t *testing.T) {
 	r := f.record()
 	r.r.Placeholders = map[string]string{"anthropic/key": ph}
 	b := buildBundle(r)
-	if n := strings.Count(b, ph); n != 5 || strings.Contains(b, "[redacted]") {
-		t.Errorf("%d placeholders kept, want 5 (3 in the output, the reply in the turn and the final reply):\n%s", n, b)
+	// A placeholder joined to more of a key's alphabet ("-backup") is one token of a known shape, holding more than
+	// the placeholder: it's redacted whole.
+	if n := strings.Count(b, ph); n != 4 || strings.Contains(b, "[redacted]") || !strings.Contains(b, "also [redacted format/dash-sk-key]") {
+		t.Errorf("%d placeholders kept, want 4 (2 in the output, the reply in the turn and the final reply):\n%s", n, b)
 	}
 }
 

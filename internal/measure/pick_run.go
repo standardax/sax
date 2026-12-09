@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/price"
@@ -157,8 +158,8 @@ type PickConfig struct {
 	Product Product
 	Studies []Study // every study of the suite: all are checked, Study chooses which run
 	Budget  float64 // the suite's Budget
-	// KeyPatterns are the suite's Product.KeyPatterns: redacted from the cells' rejection quotes.
-	KeyPatterns []string
+	// Formats are the suite's registered secret formats: redacted from the cells' rejection quotes.
+	Formats detect.Config
 
 	Agent    AgentRunFunc
 	Classify Classifier   // nil: JudgeProvider's text model, with JudgeModel and JudgeKeyEnv
@@ -177,14 +178,14 @@ type PickConfig struct {
 	LockDir func(dir string, create bool) (release func(), err error)
 }
 
-// evidenceIn is what the cells' evidence reads: the suite's product, studies and KeyPatterns, and
+// evidenceIn is what the cells' evidence reads: the suite's product, studies and formats, and
 // the runs' webs.
 func (o PickConfig) evidenceIn(webs map[string]*pickWeb) pickEvidenceIn {
 	studies := map[string]Study{}
 	for _, st := range o.Studies {
 		studies[st.ID] = st
 	}
-	return pickEvidenceIn{product: o.Product, studies: studies, webs: webs, keys: compileKeys(o.KeyPatterns)}
+	return pickEvidenceIn{product: o.Product, studies: studies, webs: webs, formats: o.Formats}
 }
 
 // classification.json's and pick.json's types (runfiles').

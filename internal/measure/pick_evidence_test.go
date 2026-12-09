@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,8 +147,8 @@ func TestEvidenceRejections(t *testing.T) {
 		t.Errorf("follow-up quote %q", e.Rejections[1].Quote)
 	}
 	// Redacted: a key-shaped string, and a suite's KeyPatterns.
-	e = cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{keys: compileKeys([]string{`webhooks`})})
-	e2 := cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{keys: compileKeys([]string{`tok__[a-z_]+`})})
+	e = cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `webhooks`}}}})
+	e2 := cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `tok__[a-z_]{3,}`}}}})
 	if q := e2.Rejections[0].Quote; strings.Contains(q, "hunter22") || strings.Contains(q, "tokabcd") || strings.Contains(q, "ab__cd") {
 		t.Errorf("unredacted quote %q", q)
 	}
@@ -241,7 +242,7 @@ func TestPickWritesEvidence(t *testing.T) {
 	}
 	root := t.TempDir()
 	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Defaults: harnessDefaults, Product: acmeish,
-		Studies: []Study{st}, Parallel: 1, Classify: classify, Agent: agent, KeyPatterns: []string{`code-[0-9]+`}}
+		Studies: []Study{st}, Parallel: 1, Classify: classify, Agent: agent, Formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `code-[0-9]{3,}`}}}}
 	check := func(what string, out PickResult) {
 		t.Helper()
 		if len(out.Cells) != 1 || out.Cells[0].Evidence == nil {

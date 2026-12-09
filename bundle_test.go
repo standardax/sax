@@ -293,10 +293,10 @@ func TestBundleRedactsObtainedSecrets(t *testing.T) {
 	repo := writeTree(t, map[string]string{"README.md": "app\n"})
 	f := newFake(repo)
 	f.Edit("db.ts", "const url = 'postgresql://neondb_owner:npg_Q7rT2mXk9LpZ@ep-x.neon.tech/neondb'\nconst key = 'npg_placeholder0000000'\n")
-	r := f.record().withProduct(&Product{Name: "Neon", KeyPatterns: []string{`\bnpg_[A-Za-z0-9]{12,}`}})
+	r := f.record().withProduct(&Product{Name: "Neon", SecretFormats: []SecretFormat{{Name: "key-1", Pattern: `npg_[A-Za-z0-9]{12,}`}}})
 	r.r.Placeholders = map[string]string{"neon/key": "npg_placeholder0000000"}
 	s := rubricFiles(r, "db.ts connects.")
-	if strings.Contains(s, "npg_Q7rT2mXk9LpZ") || !strings.Contains(s, "neondb_owner:[redacted]@ep-x.neon.tech") || !strings.Contains(s, "npg_placeholder0000000") {
+	if strings.Contains(s, "npg_Q7rT2mXk9LpZ") || !strings.Contains(s, "neondb_owner:[redacted format/uri-password]@ep-x.neon.tech") || !strings.Contains(s, "npg_placeholder0000000") {
 		t.Errorf("bundle:\n%s", s)
 	}
 }

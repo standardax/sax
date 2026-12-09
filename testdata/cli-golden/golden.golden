@@ -428,7 +428,8 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "image": "sax/claude-code:2.1.336-r7",
   "judge_usd": 0,
   "placeholders": {
-    "golden-api/key": "MASKED"
+    "golden-api/key": "MASKED",
+    "harness/api_key": "MASKED"
   },
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
   "run_id": "MASKED",
@@ -551,7 +552,8 @@ FAILED  (0 requests, 0 commands, 0 edits)
   "image": "sax/claude-code:2.1.336-r7",
   "judge_usd": 0,
   "placeholders": {
-    "golden-api/key": "MASKED"
+    "golden-api/key": "MASKED",
+    "harness/api_key": "MASKED"
   },
   "prompt": "Create a widget.",
   "run_id": "MASKED",
@@ -1895,7 +1897,8 @@ PASSED  (0 requests, 0 commands, 0 edits)
   "image": "sax/claude-code:2.1.336-r7",
   "judge_usd": 0,
   "placeholders": {
-    "golden-api/key": "MASKED"
+    "golden-api/key": "MASKED",
+    "harness/api_key": "MASKED"
   },
   "prompt": "Use the key in GOLDEN_API_KEY to list the widgets.",
   "run_id": "MASKED",

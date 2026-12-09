@@ -149,10 +149,38 @@ func cloneHeader(h map[string][]string) http.Header {
 	return out
 }
 
+// parseURL parses a recorded URL. A redaction marker in it ("[redacted format/jwt]", in a host
+// label, a path segment or the userinfo) is one opaque token: its brackets and space don't make
+// the URL unreadable (which would lose its scheme and host), and its "/" splits no path.
 func parseURL(s string) *url.URL {
-	u, err := url.Parse(s)
+	marks := redact.MarkerRE.FindAllString(s, -1)
+	if len(marks) == 0 {
+		u, err := url.Parse(s)
+		if err != nil {
+			return &url.URL{Path: s}
+		}
+		return u
+	}
+	tok := func(i int) string { return fmt.Sprintf("zzsaxmarker%dzz", i) }
+	i := 0
+	masked := redact.MarkerRE.ReplaceAllStringFunc(s, func(string) string { i++; return tok(i - 1) })
+	u, err := url.Parse(masked)
 	if err != nil {
 		return &url.URL{Path: s}
+	}
+	restore := func(v string) string {
+		for j, m := range marks {
+			v = strings.ReplaceAll(v, tok(j), m)
+		}
+		return v
+	}
+	u.Host, u.Path, u.RawPath, u.RawQuery, u.Fragment, u.Opaque = restore(u.Host), restore(u.Path), restore(u.RawPath), restore(u.RawQuery), restore(u.Fragment), restore(u.Opaque)
+	if u.User != nil {
+		if pw, ok := u.User.Password(); ok {
+			u.User = url.UserPassword(restore(u.User.Username()), restore(pw))
+		} else {
+			u.User = url.User(restore(u.User.Username()))
+		}
 	}
 	return u
 }

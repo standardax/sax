@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"github.com/standardax/sax/internal/detect"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -108,7 +109,7 @@ func TestInstallSkills(t *testing.T) {
 		{Name: "md", Page: srv.URL + "/docs/md"},
 		{Name: "html", Page: srv.URL + "/old"},
 	}
-	if err := installSkills(context.Background(), skills, suite, home, srv.Client(), nil); err != nil {
+	if err := installSkills(context.Background(), skills, suite, home, srv.Client(), detect.Config{}); err != nil {
 		t.Fatal(err)
 	}
 	read := func(p string) string {
@@ -135,17 +136,17 @@ func TestInstallSkills(t *testing.T) {
 
 	// A Dir without SKILL.md, and a page that fails, are errors.
 	writeFile(t, filepath.Join(suite, "skills/empty/README.md"), "x")
-	if err := installSkills(context.Background(), []Skill{{Name: "empty", Dir: "skills/empty"}}, suite, t.TempDir(), nil, nil); err == nil {
+	if err := installSkills(context.Background(), []Skill{{Name: "empty", Dir: "skills/empty"}}, suite, t.TempDir(), nil, detect.Config{}); err == nil {
 		t.Error("a Dir without SKILL.md was installed")
 	}
-	if err := installSkills(context.Background(), []Skill{{Name: "gone", Page: srv.URL + "/nope"}}, suite, t.TempDir(), srv.Client(), nil); err == nil {
+	if err := installSkills(context.Background(), []Skill{{Name: "gone", Page: srv.URL + "/nope"}}, suite, t.TempDir(), srv.Client(), detect.Config{}); err == nil {
 		t.Error("a 404 page was installed")
 	}
 	// A page holding a key-shaped value, or one matching the product's key patterns, is refused.
 	for _, c := range []struct{ path, pat string }{{"/docs/key", ""}, {"/docs/acme", `acme_[a-z0-9]{12}`}} {
-		var pats []string
+		var pats detect.Config
 		if c.pat != "" {
-			pats = []string{c.pat}
+			pats = detect.Config{Formats: []detect.Format{{Name: "acme", Pattern: c.pat}}}
 		}
 		home := t.TempDir()
 		err := installSkills(context.Background(), []Skill{{Name: "k", Page: srv.URL + c.path}}, suite, home, srv.Client(), pats)

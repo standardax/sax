@@ -103,8 +103,8 @@ func buildBundle(r *Record) string {
 
 // redactors are the bundle's two passes: the values (the run's redactor, which writes the run
 // folder's markers, or, without one, every value the record knows as "[redacted]", with the
-// product's key patterns and URIs' passwords), then anything key-shaped, what each keeps left
-// alone (placeholders and substitutes).
+// built-in and the product's registered secret formats), then anything key-shaped, what each
+// keeps left alone (placeholders and substitutes).
 func (r *Record) redactors() (vals, keys *redact.Redactor) {
 	r.redOnce.Do(func() {
 		vals = r.red
@@ -116,7 +116,8 @@ func (r *Record) redactors() (vals, keys *redact.Redactor) {
 				}
 				keep = append(keep, r.r.Issued...)
 			}
-			vals = redact.Strings(r.secrets, redact.Redacted, redact.Options{Patterns: r.keyPatterns(), URIPasswords: true, Keep: keep})
+			f := r.formats()
+			vals = redact.Strings(r.secrets, redact.Redacted, redact.Options{Formats: true, Registered: f.Detector(), NotSecrets: f.NotSecretPatterns(), Keep: keep})
 		}
 		r.redVals = vals
 		r.redKeys = redact.New(nil, redact.Options{KeyShaped: true, Keep: vals.Kept()})

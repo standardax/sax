@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/manifest"
 	"github.com/standardax/sax/internal/measure"
@@ -26,7 +27,9 @@ import (
 // Suite is a suite as the command reads it.
 type Suite struct {
 	Product measure.Product // for pick studies
-	// KeyPatterns are Product.KeyPatterns: what else a key looks like.
+	// Formats are Product.SecretFormats and NotSecrets: what else a secret looks like.
+	Formats detect.Config
+	// KeyPatterns are Product.KeyPatterns, which Formats replace: a run refuses a suite that sets them.
 	KeyPatterns  []string
 	Cases        []CaseInfo
 	Picks        []measure.Study

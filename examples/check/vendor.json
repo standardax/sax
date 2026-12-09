@@ -19,6 +19,9 @@
     "example": "acme_sk_0123456789abcdef0123456789abcdef",
     "secret": "ACME_TEST_KEY"
   },
+  "secret_formats": [
+    {"name": "secret-key", "pattern": "acme_sk_[a-f0-9]{32}", "example": "acme_sk_0123456789abcdef0123456789abcdef"}
+  ],
   "current_version": {"header": "Acme-Version", "value": "2026-09-01"},
   "recommended": [
     {"endpoint": "POST /v2/extract", "field": "settings.model", "value": "x-2", "why": "x-1 is slower and less accurate", "expires": "2027-06-30"}

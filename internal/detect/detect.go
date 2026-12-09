@@ -95,4 +95,4 @@ func (s Span) marker() string {
 }
 
 // markerRE matches the shape of every marker sax emits: "[redacted]" and "[redacted <kind>/<name>]".
-var markerRE = regexp.MustCompile(`\[redacted(?: ([^\]\s/]+)/([a-z0-9_-]{1,64}))?\]`)
+var markerRE = regexp.MustCompile(`\[redacted(?: ([^\]\s/]+)/([A-Za-z0-9_.-]{1,64}))?\]`)

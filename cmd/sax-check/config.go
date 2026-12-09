@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/detect"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/srcscan"
@@ -49,6 +50,12 @@ type Config struct {
 
 	Pick  *Pick      `json:"pick,omitempty"`
 	Peers []PeerConf `json:"peers,omitempty"`
+
+	// SecretFormats are the shapes of the vendor's secrets that sax's built-in formats don't know:
+	// their matches are redacted from everything a run keeps. NotSecrets spare values a built-in
+	// format would take for a secret (docs/check/config.md).
+	SecretFormats []detect.Format    `json:"secret_formats,omitempty"`
+	NotSecrets    []detect.NotSecret `json:"not_secrets,omitempty"`
 
 	// Standards are the outside standards whose published-standards checks run ("agentready",
 	// "ietf"): absent for all of them, [] for none; -standards overrides it.
@@ -494,6 +501,11 @@ func (c *Config) Validate() error {
 		if cr.Example != "" && len(cr.Example) < 16 {
 			bad("credential.example: at least 16 characters, shaped like a real key")
 		}
+	}
+	if err := c.formats().Validate(); err != nil {
+		bad("%v", err)
+	}
+	if cr := c.Credential; cr != nil {
 		pl := c.keyPlacement()
 		if len(pl) == 0 {
 			bad(`credential.placement: say where the key goes ("header:Authorization", "basic:user", "query:api_key", "body:api_key"), or name it in api.auth: the proxy swaps the key only there`)
@@ -646,6 +658,25 @@ func (c *Config) expiries() []expiry {
 		}
 	}
 	return out
+}
+
+// formats is secret_formats and not_secrets as internal/detect reads them.
+func (c *Config) formats() detect.Config {
+	return detect.Config{Formats: c.SecretFormats, NotSecrets: c.NotSecrets}
+}
+
+// KeyShapeWarnings warn when the credential's shape (its example, or key_prefix and a run of hex)
+// matches no built-in or registered secret format: keys the agent creates or reads of that shape
+// aren't redacted where they turn up.
+func (c *Config) KeyShapeWarnings() []string {
+	cr := c.Credential
+	if cr == nil || cr.Example == "" && cr.KeyPrefix == "" {
+		return nil
+	}
+	if c.formats().Matches(c.standIn()) {
+		return nil
+	}
+	return []string{"your key's shape is unknown: keys of its shape that the agent creates or reads through the API are redacted only where they sit in a known place; add a secret_formats entry (docs/check/config.md)"}
 }
 
 // DropExpired removes every entry whose expires date is before today, and returns a warning for

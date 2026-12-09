@@ -3,6 +3,7 @@ package measure
 import (
 	"bytes"
 	"context"
+	"github.com/standardax/sax/internal/detect"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +13,7 @@ import (
 	"github.com/standardax/sax/internal/verdict"
 )
 
-// report -failures also redacts matches of the suite's KeyPatterns (a vendor key with no generic
+// report -failures also redacts matches of the suite's registered secret formats (a vendor key with no generic
 // shape that the run never learned), the record's own placeholders left as they are; an
 // incomplete run's reason too.
 func TestFailuresRedactKeyPatterns(t *testing.T) {
@@ -25,11 +26,11 @@ func TestFailuresRedactKeyPatterns(t *testing.T) {
 		Matched: []verdict.Event{{Kind: "command", Index: 0}}}}})
 	for _, asJSON := range []bool{false, true} {
 		var b bytes.Buffer
-		if err := RunFailures(context.Background(), &b, Suite{KeyPatterns: []string{`vk_[a-z0-9]{16}`}}, store.Local{}, []string{dir}, ReportOptions{JSON: asJSON}); err != nil {
+		if err := RunFailures(context.Background(), &b, Suite{Formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `vk_[a-z0-9]{16}`}}}}, store.Local{}, []string{dir}, ReportOptions{JSON: asJSON}); err != nil {
 			t.Fatal(err)
 		}
 		out := b.String()
-		if strings.Contains(out, key) || !strings.Contains(out, ph) || !strings.Contains(out, "[redacted key]") {
+		if strings.Contains(out, key) || !strings.Contains(out, ph) || !strings.Contains(out, "[redacted format/key-1]") {
 			t.Errorf("json %v:\n%s", asJSON, out)
 		}
 	}

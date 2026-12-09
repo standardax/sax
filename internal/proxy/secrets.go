@@ -7,13 +7,13 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/standin"
 )
@@ -26,10 +26,12 @@ type secrets struct {
 	red   *redact.Redactor // real → placeholder or substitute, in every encoding
 	agent *redact.Redactor // what the agent must never get: real → placeholder or substitute (agentRedactor)
 	extra []Redaction      // further values to redact (Config.Redact)
-	// keys are Config.KeyPatterns, and obtained the secrets the agent obtained itself that the
-	// proxy learned (obtained.go): both kept out of the record and logs, never out of what the
-	// agent gets.
-	keys     []*regexp.Regexp
+	// formats are Config.Formats (the registered secret formats, whose matches the record redacts
+	// with the built-in formats', and which learning learns), and obtained the secrets the agent
+	// obtained itself that the proxy learned (obtained.go): both kept out of the record and logs,
+	// never out of what the agent gets.
+	formats  detect.Config
+	reg      detect.Detector
 	obtained []redact.Secret
 	// placeholders are keyless credentials' (Config.Keyless): the record keeps them, as it keeps
 	// the others', and they're never taken for a secret the agent obtained.
@@ -133,18 +135,21 @@ func (s *secrets) rebuild() {
 	for _, o := range s.obtained {
 		sets = append(sets, redact.Set{o})
 	}
-	s.red = redact.New(sets, redact.Options{Encoded: true, Patterns: s.keys, PatternTo: redact.Marker(ObtainedCredential, "key"),
-		URIPasswords: true, Keep: s.fakesLocked()})
+	s.red = redact.New(sets, redact.Options{Encoded: true, Formats: true, Registered: s.reg,
+		NotSecrets: s.formats.NotSecretPatterns(), Keep: s.fakesLocked()})
 	s.agent = redact.New(agent, redact.Options{Encoded: true, OwnBase64: true})
 }
 
-// fakesLocked are the placeholders and substitutes, which the record keeps; callers hold mu.
+// fakesLocked are the placeholders, substitutes and redactedLabel values, which the record keeps;
+// callers hold mu.
 func (s *secrets) fakesLocked() []string {
 	out := append([]string(nil), s.placeholders...)
 	for _, c := range s.creds {
 		for _, name := range slices.Sorted(maps.Keys(c.Parts)) {
 			if ph := c.Parts[name].Placeholder; ph != "" {
 				out = append(out, ph)
+			} else {
+				out = append(out, redactedLabel(c.Name, name))
 			}
 		}
 		for _, sub := range slices.Sorted(maps.Keys(c.sub2real)) {
@@ -250,15 +255,11 @@ func (s *secrets) withPlaceholders(ks []Keyless) *secrets {
 	return s
 }
 
-// withKeys compiles Config.KeyPatterns (validated already) into the record's redaction.
-func (s *secrets) withKeys(patterns []string) *secrets {
+// withFormats adds Config.Formats (validated already) to the record's redaction.
+func (s *secrets) withFormats(f detect.Config) *secrets {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, kp := range patterns {
-		if re, err := regexp.Compile(kp); err == nil {
-			s.keys = append(s.keys, re)
-		}
-	}
+	s.formats, s.reg = f, f.Detector()
 	s.rebuild()
 	return s
 }
@@ -288,11 +289,17 @@ func (s *secrets) redactBytes(b []byte) []byte { return s.redactor().Bytes(b) }
 func (s *secrets) redactURL(v string) string { return s.redactor().URL(v) }
 
 // redactHeader returns a copy of h with real values replaced, Basic credentials decoded first.
-func (s *secrets) redactHeader(h http.Header) http.Header {
+func (s *secrets) redactHeader(h http.Header) http.Header { return redactHeaderWith(s.redactor(), h) }
+
+// valuesOnly is the record's redactor without its rules (formats, URIs' passwords): for what the
+// agent is served again (a sax fix cassette), which formats must never touch.
+func (s *secrets) valuesOnly() *redact.Redactor { return s.redactor().ValuesOnly() }
+
+// redactHeaderWith is redactHeader with red.
+func redactHeaderWith(red *redact.Redactor, h http.Header) http.Header {
 	if h == nil {
 		return nil
 	}
-	red := s.redactor()
 	out := make(http.Header, len(h))
 	for k, vs := range h {
 		nv := make([]string, len(vs))

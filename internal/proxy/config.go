@@ -12,11 +12,11 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcpauth"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
@@ -71,10 +71,10 @@ type Config struct {
 	// Redact are further real values the proxy never swaps but keeps out of its record and logs:
 	// the person's test accounts' secrets, which pages and APIs may show (an account's email).
 	Redact []Redaction `json:"redact,omitempty"`
-	// KeyPatterns are regular expressions matching credentials the agent may obtain itself (the
-	// suite's Product.KeyPatterns): matches are kept out of the record and logs, as the passwords
-	// of URIs' userinfo and the secrets learnObtained finds are, never out of what the agent gets.
-	KeyPatterns []string `json:"key_patterns,omitempty"`
+	// Formats are the suite's registered secret formats and not_secrets (Product.SecretFormats,
+	// NotSecrets): their matches and the built-in formats' are kept out of the record and logs, as
+	// the secrets learnObtained finds are, never out of what the agent gets.
+	Formats detect.Config `json:"formats,omitempty"`
 	// LocalHosts are the run's own services on its private network (host patterns): real values
 	// go to them over plain HTTP, as to loopback; to any other host only over TLS.
 	LocalHosts []string `json:"local_hosts,omitempty"`
@@ -258,10 +258,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: redaction %d: a value of at least %d characters and what it's recorded as", i, redact.MinLen)
 		}
 	}
-	for i, kp := range c.KeyPatterns {
-		if _, err := regexp.Compile(kp); err != nil {
-			return fmt.Errorf("config: key pattern %d doesn't compile: %v", i, err)
-		}
+	if err := c.Formats.Validate(); err != nil {
+		return fmt.Errorf("config: %w", err)
 	}
 	if b := c.Person; b != nil && (b.ProxyUser == "" || b.ProxyPassword == "") {
 		return errors.New("config: the person needs a proxy user and password")

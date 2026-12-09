@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
@@ -175,7 +176,7 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 	for _, cl := range measure.FolderClashes(ids) {
 		out = append(out, "cases "+cl)
 	}
-	if err := keyPatternsErr(s.product.KeyPatterns); err != nil {
+	if err := s.product.formatsErr(); err != nil {
 		out = append(out, err.Error())
 	}
 	for _, c := range s.cases {
@@ -817,15 +818,29 @@ func pickRepoFindings(s *Suite, suiteDir string) []string {
 	return out
 }
 
-// keyPatternsErr says which of the product's KeyPatterns doesn't compile: a run refuses it, since
-// a pattern dropped would leave the keys it names unredacted and unfound.
-func keyPatternsErr(patterns []string) error {
-	for i, kp := range patterns {
-		if _, err := regexp.Compile(kp); err != nil {
-			return fmt.Errorf("Product.KeyPatterns[%d] %q doesn't compile: %v", i, kp, err)
-		}
+// formatsErr says what's wrong with the product's SecretFormats and NotSecrets (detect.Config's
+// Validate), and refuses KeyPatterns, which they replace: a run refuses either, since a format
+// dropped would leave the secrets it names unredacted and unfound.
+func (p Product) formatsErr() error {
+	if len(p.KeyPatterns) > 0 {
+		return detect.KeyPatternsRemoved(p.KeyPatterns[0])
+	}
+	if err := p.formats().Validate(); err != nil {
+		return fmt.Errorf("Product: %w", err)
 	}
 	return nil
+}
+
+// formats is the product's SecretFormats and NotSecrets as internal/detect reads them.
+func (p Product) formats() detect.Config {
+	var c detect.Config
+	for _, f := range p.SecretFormats {
+		c.Formats = append(c.Formats, detect.Format{Name: f.Name, Pattern: f.Pattern, Example: f.Example})
+	}
+	for _, n := range p.NotSecrets {
+		c.NotSecrets = append(c.NotSecrets, detect.NotSecret{Pattern: n.Pattern})
+	}
+	return c
 }
 
 // budgetFindings are the suite's Budget, VendorBudget and each case's Limits.USD that aren't zero

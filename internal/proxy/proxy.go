@@ -127,7 +127,7 @@ func New(cfg Config) (*Proxy, error) {
 	p := &Proxy{
 		cfg:   cfg,
 		ca:    ca,
-		sec:   newSecrets(cfg.Credentials, cfg.Redact...).withPlaceholders(cfg.Keyless).withKeys(cfg.KeyPatterns),
+		sec:   newSecrets(cfg.Credentials, cfg.Redact...).withPlaceholders(cfg.Keyless).withFormats(cfg.Formats),
 		rec:   r,
 		spend: newSpending(cfg),
 		fix:   newFixer(cfg.Replay),

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,7 +57,7 @@ func TestKeyPatternNeverCorruptsRecordBodies(t *testing.T) {
 func TestLateSecretsRedactedFromTurnsAndProxyRecord(t *testing.T) {
 	const late = "late_obtained_SECRET_0123456789"
 	r := secretRun(t)
-	r.store.keys = CompileKeyPatterns([]string{`[A-Za-z0-9]{32}`})
+	r.store.formats = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `late_[A-Za-z0-9_]{20,}`}}}
 	plain := `{"t":"2026-12-06T00:00:00Z","request":{"method":"GET","url":"https://x.test/plain","status":200}}`
 	bodyLine, _ := json.Marshal(proxy.Line{Request: rec.Request{Method: "POST", URL: "https://x.test/?t=" + late,
 		Body: []byte(strings.Repeat("an ordinary body without secrets ", 4) + late)}})
@@ -100,11 +101,11 @@ func TestLateSecretsRedactedFromTurnsAndProxyRecord(t *testing.T) {
 }
 
 // An interrupted run never read its record, so its issued substitutes weren't known: they're read
-// from proxy/out/issued.json, and a KeyPattern doesn't clobber them in a transcript.
+// from proxy/out/issued.json, and a registered format doesn't clobber them in a transcript.
 func TestIssuedSubstitutesKeptAfterAnInterrupt(t *testing.T) {
 	const sub = "AbCdEfGhIjKlMnOpQrStUvWxYz012345"
 	r := secretRun(t)
-	r.store.keys = CompileKeyPatterns([]string{`[A-Za-z0-9]{32}`})
+	r.store.formats = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `AbCd[A-Za-z0-9]{28}`}}}
 	os.MkdirAll(filepath.Join(r.runDir, "proxy", "out"), 0o700)
 	os.MkdirAll(filepath.Join(r.runDir, "turns"), 0o700)
 	is, _ := json.Marshal([]proxy.Issued{{Credential: "c", Field: "access_token", Substitute: sub}})
@@ -116,12 +117,12 @@ func TestIssuedSubstitutesKeptAfterAnInterrupt(t *testing.T) {
 	}
 }
 
-// A binary file holding a match of a KeyPattern (a key the agent obtained that the proxy never
+// A binary file holding a match of a registered format (a key the agent obtained that the proxy never
 // learned) is held and never uploaded, though the agent was handed no real value.
 func TestBinaryFileWithAKeyPatternIsUnsafe(t *testing.T) {
 	r := secretRun(t)
 	r.store.creds["hook"].c.Flow = FlowStatic
-	r.store.keys = CompileKeyPatterns([]string{`vk_[a-z0-9]{12}`})
+	r.store.formats = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `vk_[a-z0-9]{12}`}}}
 	full := filepath.Join(r.runDir, "snap", "work", "keys.db")
 	os.MkdirAll(filepath.Dir(full), 0o755)
 	os.WriteFile(full, []byte("SQLite\x00vk_abcdef123456\x00"), 0o644)

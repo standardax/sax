@@ -39,6 +39,30 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
   what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
   `query:<name>`); a key placed nowhere is refused.
 
+## Secret formats
+
+```json
+"secret_formats": [{"name": "secret-key", "pattern": "acme_sk_[a-f0-9]{32}", "example": "acme_sk_0123456789abcdef0123456789abcdef"}],
+"not_secrets": [{"pattern": "pub_[a-z0-9]{24}"}]
+```
+
+Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
+keys such as `sk-…` and `sk_live_…`, access key IDs, JWTs, PEM private keys, URIs' passwords) and the ones you
+register here, each as `[redacted format/<name>]`. Agents always get the values as they are.
+
+- `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and
+  `-`. `pattern` holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters, and
+  matches 8 characters or more (`acme_sk_[a-f0-9]{32}`, not `acme_\S+`), so a match can never take a command, a host
+  or a path. `example`, when given, is a made-up value the pattern matches whole.
+- `not_secrets`: patterns of values a built-in format would take for a secret but aren't (a public key of a known
+  shape). They never spare a real value or one of your `secret_formats`.
+- Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
+  rules pack of such formats could come later, outside this repository.
+
+sax-check warns when `credential.example` (or `key_prefix`) matches no built-in or registered format: keys of that
+shape the agent creates or reads aren't recognized wherever they turn up. Scopes (`in`, `host`) aren't supported
+yet: an entry with one is refused.
+
 ## What agents should and shouldn't send
 
 ```json

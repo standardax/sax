@@ -181,7 +181,7 @@ func TestSecrets(t *testing.T) {
 	// The agent's own .gitignore hides nothing: git keeps tracking src/config.ts whatever it says.
 	f.Edit("src/config.ts", "export const key = '"+secret+"'\n")
 	f.Edit(".gitignore", ".env\nsrc/config.ts\n")
-	r := f.record().withProduct(&Product{KeyPatterns: []string{`sk_live_[A-Za-z0-9]+`, `sub_tok_[A-Z]+`}})
+	r := f.record().withProduct(&Product{SecretFormats: []SecretFormat{{Name: "key-1", Pattern: `sk_live_[A-Za-z0-9]+`}, {Name: "key-2", Pattern: `sub_tok_[A-Z]+`}}})
 	if got := paths(r.Workspace().Secrets()); strings.Join(got, ",") != "a.txt,b.txt,c.txt,e.txt,src/config.ts" {
 		t.Errorf("Secrets = %v", got)
 	}
@@ -351,5 +351,21 @@ func TestPDFPagesInObjectStreams(t *testing.T) {
 	r := f.record()
 	if n := r.Workspace().Read("out.pdf").PDFPages(); n != 3 {
 		t.Errorf("pages %d, want 3", n)
+	}
+}
+
+// Workspace.Secrets finds a secret of a built-in shape with no format registered, and the marker a
+// format was redacted to in a saved snapshot; a placeholder of a key's shape and a slot's marker
+// (which the live scan can't see) don't count.
+func TestSecretsByKnownShape(t *testing.T) {
+	ph := "sk-ant-api03-PLACEHOLDERab12CD34ef56"
+	f := newFake(writeTree(t, map[string]string{"README.md": "# app\n"}))
+	f.r.Placeholders = map[string]string{"harness/api_key": ph}
+	f.Edit("a.txt", "token "+"gh"+"p_"+strings.Repeat("Ab3Cd5", 6))
+	f.Edit("b.txt", "key "+ph)
+	f.Edit("c.txt", "saved [redacted format/jwt]")
+	f.Edit("d.txt", "saved [redacted slot/api_key] and [redacted unrecognized/api_key]")
+	if got := paths(f.record().Workspace().Secrets()); strings.Join(got, ",") != "a.txt,c.txt" {
+		t.Errorf("Secrets = %v", got)
 	}
 }

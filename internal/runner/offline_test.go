@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"github.com/standardax/sax/internal/detect"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -275,7 +276,7 @@ func TestSavedRedactor(t *testing.T) {
 	}
 	t.Setenv("HOOK_SECRET_REAL", "whsec_realvalue_123456")
 	t.Setenv("SAX_TEST_JUDGE_KEY", "sk-ant-test-0123456789abcdef")
-	red, secrets, err := SavedRedactor(context.Background(), []CredentialSpec{offAPI, offHook}, nil, dir, nil, nil, "SAX_TEST_JUDGE_KEY")
+	red, secrets, err := SavedRedactor(context.Background(), []CredentialSpec{offAPI, offHook}, nil, dir, nil, detect.Config{}, "SAX_TEST_JUDGE_KEY")
 	if err != nil {
 		t.Fatal(err)
 	}

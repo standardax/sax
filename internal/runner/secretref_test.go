@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"github.com/standardax/sax/internal/detect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -75,7 +76,7 @@ func TestRunResolvesSecretReferences(t *testing.T) {
 // env-only resolver (the manifest's) never asks a secret manager.
 func TestSavedRunResolvesSecretReferences(t *testing.T) {
 	res, src := opResolver(t)
-	red, vals, err := SavedRedactor(context.Background(), []CredentialSpec{refAPI, refHook}, nil, "", res, nil, "op://Vault/Judge/apikey")
+	red, vals, err := SavedRedactor(context.Background(), []CredentialSpec{refAPI, refHook}, nil, "", res, detect.Config{}, "op://Vault/Judge/apikey")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +86,7 @@ func TestSavedRunResolvesSecretReferences(t *testing.T) {
 	}
 
 	before := src.batches.Load()
-	red, _, err = SavedRedactor(context.Background(), []CredentialSpec{refAPI}, nil, "", nil, nil)
+	red, _, err = SavedRedactor(context.Background(), []CredentialSpec{refAPI}, nil, "", nil, detect.Config{})
 	if err != nil || src.batches.Load() != before {
 		t.Fatalf("the env-only redactor asked a source: %v", err)
 	}

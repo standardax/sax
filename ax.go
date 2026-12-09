@@ -323,11 +323,33 @@ type Product struct {
 	// product.
 	Siblings []Peer
 
-	// KeyPatterns are regular expressions matching credentials agents may meet while using the
-	// product or its siblings. Workspace.Secrets uses them to find credentials the agent
-	// obtained itself, and every record and log a run keeps has their matches redacted (what
-	// the agent gets is unchanged). Placeholders and substitute tokens never count.
+	// SecretFormats are the shapes of the product's secrets that the built-in formats don't know
+	// (docs/author/credentials.md): every record and log a run keeps has their matches redacted,
+	// as it has the built-in formats' (what the agent gets is unchanged), and Workspace.Secrets
+	// finds them. Placeholders and substitute tokens never count.
+	SecretFormats []SecretFormat
+	// NotSecrets spare values the built-in formats would take for secrets (a public key of a
+	// known shape): never a configured value, a substituted token or a SecretFormats match.
+	NotSecrets []NotSecret
+
+	// KeyPatterns is removed: validate refuses it and shows the SecretFormats entry to write.
 	KeyPatterns []string
+}
+
+// SecretFormat is the shape of one of the product's secrets: matches of Pattern become
+// "[redacted format/<Name>]". Pattern holds only letters, digits and _-+=~ (so a match never takes
+// whitespace, a quote, a shell metacharacter, a host or a path), starts with a fixed prefix of 3 or
+// more characters, and matches 8 or more; Example, when given, is a made-up value it matches whole.
+type SecretFormat struct {
+	Name    string
+	Pattern string
+	Example string
+}
+
+// NotSecret is a pattern of values that aren't secrets: matched against a built-in format's whole
+// match, it spares it.
+type NotSecret struct {
+	Pattern string
 }
 
 // Case is one task an agent attempts.

@@ -158,7 +158,7 @@ its `grading`, a judged one's `reason` and `evidence`; the top-level `run_contex
 the samples name; `not_counted` lists the runs apart.
 
 Every text taken from the record is redacted of key-shaped strings, Basic credentials, URI passwords and matches of
-the suite's `KeyPatterns` (the record is already redacted of the run's own values). A value sax was never given nor
+the suite's `SecretFormats` (the record is already redacted of the run's own values). A value sax was never given nor
 learned (a password a vendor issued, a session value) isn't recognized: review the output before you paste it
 anywhere. Each body, output and reply is cut to its head and tail past 400 bytes. The output is at most 32 KiB: past
 it, the text leaves out whole run blocks from the end (the tables stay exact), then the runs not counted, then whole

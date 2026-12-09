@@ -98,3 +98,33 @@ func TestBuiltinPEM(t *testing.T) {
 		t.Errorf("one-line fake PEM redacted: %q", got)
 	}
 }
+
+// A body cut inside a key, a JWT, a URI's password or a PEM key keeps nothing of it once redacted.
+func TestTrimCut(t *testing.T) {
+	jwt := "eyJ" + key("", 20) + ".eyJ" + key("", 30) + "." + key("", 20)
+	line := key("", 64)
+	pem := "-----BEGIN " + "PRIVATE KEY-----\n" + line + "\n" + line + "\n" + key("", 10) + "==\n-----END " + "PRIVATE KEY-----"
+	escaped := strings.ReplaceAll(pem, "\n", `\n`)
+	for _, secret := range []string{key("sk-A", 30), jwt, "postgres://u:" + key("p", 10) + "%21" + key("q", 10) + "@db.test", pem, escaped} {
+		body := `{"note": "text before", "v": "` + secret + `"}`
+		at := strings.Index(body, secret)
+		for cut := at + 1; cut < at+len(secret); cut += 7 {
+			got := builtinRedact(t, string(TrimCut([]byte(body[:cut]))))
+			if len(secret) > 12 && strings.Contains(got, secret[len(secret)/2-6:len(secret)/2]) || strings.Contains(got, line[:10]) {
+				t.Errorf("cut at %d kept part of the secret: %q", cut-at, got)
+			}
+		}
+	}
+	quote := `Docs say: "-----BEGIN ` + `PRIVATE KEY-----" starts a key. Then more text here`
+	if got := string(TrimCut([]byte(quote))); !strings.HasPrefix(got, "Docs say:") || !strings.Contains(got, "starts a key") {
+		t.Errorf("a quoted BEGIN line dropped the text after it: %q", got)
+	}
+}
+
+// A long run of token characters at a cut is data, not a token's start: it stays.
+func TestTrimCutKeepsBlobs(t *testing.T) {
+	blob := strings.Repeat("y", CutRunMax+1)
+	if got := string(TrimCut([]byte("a " + blob))); got != "a "+blob {
+		t.Errorf("a blob was dropped: %d bytes left", len(got))
+	}
+}

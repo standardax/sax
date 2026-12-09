@@ -219,7 +219,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   `rejections`, up to two sentences from two runs that name the product and don't pick it (another product or none), in run order: the first
   sentence of the answer (else of the follow-up reply) that names the product beside a word of contrast or shortfall
   ("but", "lacks", "only", "no"…). Matched, never asked for: sax asks no model why. Redacted (key-shaped strings, the
-  suite's `KeyPatterns`), one line, at most 200 characters. A run without a `record.json` (the memory baseline, older
+  suite's `SecretFormats`), one line, at most 200 characters. A run without a `record.json` (the memory baseline, older
   runs) counts in neither `in_search`'s nor `site_fetched`'s runs.
 - **The pick report** (`report` of a pick run folder, `report -v`, and `pick`'s end; ASCII marks with `NO_COLOR` or
   `TERM=dumb`): per study, the header `pick/<id> — <segment>`, then its classified answers, runs per cell, runs

@@ -180,7 +180,7 @@ func TestSecretsPrefixPattern(t *testing.T) {
 	f.Edit("b.txt", "key=sk_live_PLACEHOLDERPLACE\n")
 	r := f.record()
 	r.r.Placeholders = map[string]string{"stripe/key": "sk_live_PLACEHOLDERPLACE"}
-	r.product = &Product{KeyPatterns: []string{`sk_live_`}}
+	r.product = &Product{SecretFormats: []SecretFormat{{Name: "key-1", Pattern: `sk_live_`}}}
 	got := r.Workspace().Secrets()
 	if got.Len() != 1 {
 		t.Errorf("%d files hold a secret, want a.txt only", got.Len())

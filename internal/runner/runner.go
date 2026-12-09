@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/lock"
 	"github.com/standardax/sax/internal/mcp"
@@ -62,10 +63,10 @@ type Spec struct {
 	ProviderURL string
 
 	Credentials []CredentialSpec // in declaration order
-	// KeyPatterns are the suite's Product.KeyPatterns: credentials the agent may obtain itself,
-	// kept out of everything the run keeps (the proxy's record included), never out of what the
-	// agent gets.
-	KeyPatterns []string
+	// Formats are the suite's registered secret formats and not_secrets (Product.SecretFormats,
+	// NotSecrets): with the built-in formats, kept out of everything the run keeps (the proxy's
+	// record included), never out of what the agent gets.
+	Formats detect.Config
 	// Inboxes are World.Inboxes' names, made by the provider InboxProvider names (internal/inbox;
 	// "" for mailpit) before Reset.
 	Inboxes       []string
@@ -400,7 +401,7 @@ func Run(ctx context.Context, spec Spec, hooks Hooks) (Result, error) {
 func newRun(ctx context.Context, spec Spec, hooks Hooks, h *harness) (*run, error) {
 	r := &run{ctx: ctx, spec: spec, hooks: hooks, h: h, runDir: spec.RunDir, given: map[string]bool{}, noted: map[string]bool{}}
 	r.store.creds = map[string]*credRun{}
-	r.store.keys, r.store.uris = CompileKeyPatterns(spec.KeyPatterns), true
+	r.store.formats, r.store.builtins = spec.Formats, true
 	var err error
 	if r.prices, err = price.Table(spec.PricesFile); err != nil {
 		return nil, err
@@ -578,6 +579,13 @@ func (r *run) loadCredentials() error {
 	for name, cr := range r.store.creds {
 		for part, ph := range cr.ph {
 			r.rec.Placeholders[name+"/"+part] = ph
+		}
+	}
+	if h := r.store.harness; h != nil {
+		// The harness key's placeholder is shaped like a key too: Workspace.Secrets keeps it, as
+		// the run's redactor does.
+		for part, ph := range h.ph {
+			r.rec.Placeholders[proxy.HarnessCredential+"/"+part] = ph
 		}
 	}
 	return nil

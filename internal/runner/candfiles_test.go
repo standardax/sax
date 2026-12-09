@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/base64"
+	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,7 +71,7 @@ func TestCandidateFilesRead(t *testing.T) {
 	if err != nil || len(one) != 1 || one[0].dest != "/work/tools/vendor" {
 		t.Fatalf("%+v %v", one, err)
 	}
-	if err := CheckFiles([]File{{Host: filepath.Join(dir, "bin"), Dest: OverridesBin}}, nil); err != nil {
+	if err := CheckFiles([]File{{Host: filepath.Join(dir, "bin"), Dest: OverridesBin}}, detect.Config{}); err != nil {
 		t.Errorf("CheckFiles: %v", err)
 	}
 }
@@ -140,12 +141,12 @@ func TestCandidateFilesRefused(t *testing.T) {
 		"missing":          {[]File{{Host: filepath.Join(dir, "nope"), Dest: "/work"}}, "no such file"},
 		"outside the list": {[]File{{Host: exact, Dest: "/etc/ssl/proxy"}}, "outside where"},
 	} {
-		err := CheckFiles(c.files, nil)
+		err := CheckFiles(c.files, detect.Config{})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v (want %q)", name, err, c.want)
 		}
 	}
-	if err := CheckFiles([]File{{Host: exact, Dest: "/work"}}, nil); err != nil {
+	if err := CheckFiles([]File{{Host: exact, Dest: "/work"}}, detect.Config{}); err != nil {
 		t.Errorf("a file of exactly 32 MiB: %v", err)
 	}
 }
@@ -160,13 +161,13 @@ func TestCandidateFilesScannedForSecrets(t *testing.T) {
 		want string
 	}{
 		"key shape":      {"export TOKEN=sk_live_" + strings.Repeat("a", 24) + "\n", "shaped like a key"},
-		"product key":    {"key: acme_" + strings.Repeat("Z", 20) + "\n", "shaped like a key"},
+		"product key":    {"key: acme_" + strings.Repeat("Z", 20) + "\n", "registered secret format"},
 		"real raw":       {"curl -H 'X: " + real + "'\n", "real values"},
 		"real in base64": {"echo " + base64.StdEncoding.EncodeToString([]byte(real)) + "\n", "real values"},
 	} {
 		p := filepath.Join(dir, strings.ReplaceAll(name, " ", "-"))
 		writeMode(t, filepath.Join(p, "wrapper"), c.body, 0o755)
-		_, err := collectFiles([]File{{Host: p, Dest: OverridesBin}}, newScanner([]string{`acme_[A-Z]{20}`}, []string{real}))
+		_, err := collectFiles([]File{{Host: p, Dest: OverridesBin}}, newScanner(detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `acme_[A-Z]{20}`}}}, []string{real}))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -177,7 +178,7 @@ func TestCandidateFilesScannedForSecrets(t *testing.T) {
 	}
 	clean := filepath.Join(dir, "clean")
 	writeMode(t, filepath.Join(clean, "wrapper"), "#!/bin/sh\nexec /usr/bin/vendor \"$@\"\n", 0o755)
-	if _, err := collectFiles([]File{{Host: clean, Dest: OverridesBin}}, newScanner(nil, []string{real})); err != nil {
+	if _, err := collectFiles([]File{{Host: clean, Dest: OverridesBin}}, newScanner(detect.Config{}, []string{real})); err != nil {
 		t.Errorf("a clean wrapper: %v", err)
 	}
 }
@@ -326,7 +327,7 @@ func TestCandidateFilesScannedForBasicPairs(t *testing.T) {
 	rd := redact.New([]redact.Set{{{Value: user, To: "[u]"}, {Value: pass, To: "[p]"}}}, redact.Options{})
 	dir := filepath.Join(t.TempDir(), "w")
 	writeMode(t, filepath.Join(dir, "wrapper"), "curl -H 'Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte(user+":"+pass))+"'\n", 0o755)
-	if _, err := collectFiles([]File{{Host: dir, Dest: OverridesBin}}, newRunScanner(nil, nil, rd)); err == nil || !strings.Contains(err.Error(), "real values") {
+	if _, err := collectFiles([]File{{Host: dir, Dest: OverridesBin}}, newRunScanner(detect.Config{}, nil, rd)); err == nil || !strings.Contains(err.Error(), "real values") {
 		t.Errorf("a Basic pair: %v", err)
 	}
 }

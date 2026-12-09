@@ -42,12 +42,12 @@ func (r *run) seedWorkspace(ctx context.Context) error {
 		}
 	}
 	home := filepath.Join(runDir, "home")
-	if err := installSkills(ctx, spec.Skills, spec.SuiteDir, home, nil, spec.KeyPatterns); err != nil {
+	if err := installSkills(ctx, spec.Skills, spec.SuiteDir, home, nil, spec.Formats); err != nil {
 		return fmt.Errorf("installing skills: %w", err)
 	}
 	if spec.Replay != nil {
 		// The candidate's skills: absolute folders, beside World.Skills.
-		if err := installSkills(ctx, spec.Replay.Skills, "", home, nil, spec.KeyPatterns); err != nil {
+		if err := installSkills(ctx, spec.Replay.Skills, "", home, nil, spec.Formats); err != nil {
 			return fmt.Errorf("installing the candidate's skills: %w", err)
 		}
 	}

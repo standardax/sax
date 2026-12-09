@@ -3,6 +3,7 @@ package proxy
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/standardax/sax/internal/detect"
 	"io"
 	"net/http"
 	"os"
@@ -26,7 +27,7 @@ const (
 )
 
 func obtainedEnv(t *testing.T) *testEnv {
-	cfg := Config{KeyPatterns: []string{`\bnpg_[A-Za-z0-9]{12,}`}, Credentials: []Credential{
+	cfg := Config{Formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `npg_[A-Za-z0-9]{12,}`}}}, Credentials: []Credential{
 		{Name: "neon", Flow: FlowStatic, Parts: map[string]Part{"key": {Placeholder: "napi_placeholder000000000", Real: "napi_madeUpRealNeonKey000", Placement: testPlaces}},
 			Scope: []pattern.Spec{spec("console.neon.test", "/api/v2/*")}},
 		{Name: "mailtrap", Flow: FlowStatic, Parts: map[string]Part{"token": {Placeholder: "ph_mailtrap_token_000000", Real: "madeUpRealMailtrapToken0", Placement: testPlaces}},

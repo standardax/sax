@@ -10,23 +10,91 @@ import (
 // Format is a secret format a suite registers (vendor.json's secret_formats, Product.SecretFormats).
 type Format struct {
 	// Name is the marker's name: "[redacted format/<name>]"; lower case letters, digits, "_" and "-".
-	Name    string
-	Pattern string
+	Name    string `json:"name"`
+	Pattern string `json:"pattern"`
 	// Example, when given, is a made-up value Pattern matches whole.
-	Example string
+	Example string `json:"example,omitempty"`
 	// In scopes the format to slots ("header:X-Session", "field:session", "query:key", "env:APP_TOKEN"), matched
 	// against the slot's whole value, or, with Host, to that host's URL path segments ("path"). Empty: everywhere.
-	In []string
+	In []string `json:"in,omitempty"`
 	// Host scopes the format to one host's exchanges: its headers', fields' and query parameters' values.
-	Host string
+	Host string `json:"host,omitempty"`
 }
 
 // NotSecret spares values from the built-in formats and the slots: by slot (In, with an optional Host), or by
 // Pattern, never both. It never spares a configured value, a substituted token or a registered format.
 type NotSecret struct {
-	In      []string
-	Host    string
-	Pattern string
+	In      []string `json:"in,omitempty"`
+	Host    string   `json:"host,omitempty"`
+	Pattern string   `json:"pattern,omitempty"`
+}
+
+// KeyPatternsRemoved is the refusal of a suite that still sets Product.KeyPatterns, which registered formats
+// replace, naming the entry to write for its first pattern.
+func KeyPatternsRemoved(first string) error {
+	return fmt.Errorf("Product.KeyPatterns is removed: register each as a secret format, such as SecretFormats: []sax.SecretFormat{{Name: \"key-1\", Pattern: %q}} (a fixed prefix of 3 or more characters, then a bounded run of letters, digits and _-+=~, such as sk-[A-Za-z0-9_-]{20,})", first)
+}
+
+// Config is a suite's registered formats and not_secrets entries, as vendor.json and the proxy's configuration
+// carry them.
+type Config struct {
+	Formats    []Format    `json:"secret_formats,omitempty"`
+	NotSecrets []NotSecret `json:"not_secrets,omitempty"`
+}
+
+// Validate checks every format (Format.Validate, against the not_secrets patterns) and every not_secrets entry
+// (NotSecret.Validate), and that no two formats share a name. Scopes (in, host) aren't supported yet: an entry
+// with one is refused.
+func (c Config) Validate() error {
+	names := map[string]bool{}
+	for i, f := range c.Formats {
+		if len(f.In) > 0 || f.Host != "" {
+			return fmt.Errorf("secret_formats[%d] %q: in and host scopes aren't supported yet: register the format unscoped", i, f.Name)
+		}
+		if err := f.Validate(c.NotSecrets); err != nil {
+			return fmt.Errorf("secret_formats[%d]: %w", i, err)
+		}
+		if names[f.Name] {
+			return fmt.Errorf("secret_formats[%d]: a second format named %q", i, f.Name)
+		}
+		names[f.Name] = true
+	}
+	for i, n := range c.NotSecrets {
+		if len(n.In) > 0 || n.Host != "" {
+			return fmt.Errorf("not_secrets[%d]: in and host scopes aren't supported yet: give a pattern", i)
+		}
+		if err := n.Validate(); err != nil {
+			return fmt.Errorf("not_secrets[%d]: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// Detector is the registered formats' detector (Compile), nil when there are none or one isn't valid (Validate
+// reports it).
+func (c Config) Detector() Detector {
+	if len(c.Formats) == 0 {
+		return nil
+	}
+	d, err := Compile(c.Formats)
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// NotSecretPatterns are the not_secrets patterns, anchored (CompileNotSecrets), for Set.NotSecrets.
+func (c Config) NotSecretPatterns() []*regexp.Regexp { return CompileNotSecrets(c.NotSecrets) }
+
+// Matches reports whether v holds a match of a built-in or registered format that the not_secrets patterns don't
+// spare, at no position: what a file scanner asks.
+func (c Config) Matches(v string) bool {
+	s := &Set{Builtin: []Detector{Builtin()}, NotSecrets: c.NotSecretPatterns()}
+	if d := c.Detector(); d != nil {
+		s.Registered = []Detector{d}
+	}
+	spans, _ := s.Spans(v, Position{})
+	return len(spans) > 0
 }
 
 var formatNameRE = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)

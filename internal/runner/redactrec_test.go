@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"strings"
@@ -108,7 +109,7 @@ func TestSavedRedactorHasPersonAccounts(t *testing.T) {
 	t.Setenv("SAX_TEST_FLOW_PASSWORD", "the-flow-password-4567")
 	red, vals, err := SavedRedactor(context.Background(), []CredentialSpec{{Name: "app", Flow: FlowAuthCode,
 		Account: &AccountSpec{Name: "flow", Secrets: map[string]string{"password": "SAX_TEST_FLOW_PASSWORD"}}, Placement: map[string][]string{"password": {"header:Authorization"}}}},
-		&PersonSpec{Account: AccountSpec{Name: "main", Secrets: map[string]string{"email": "SAX_TEST_PERSON_EMAIL", "password": "SAX_TEST_PERSON_PASSWORD"}}}, "", nil, nil)
+		&PersonSpec{Account: AccountSpec{Name: "main", Secrets: map[string]string{"email": "SAX_TEST_PERSON_EMAIL", "password": "SAX_TEST_PERSON_PASSWORD"}}}, "", nil, detect.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,14 +174,14 @@ func TestBinaryFilesTheAgentChangedAreUnsafe(t *testing.T) {
 }
 
 // Secrets the agent obtained itself never reach what the run keeps: what the proxy learned and
-// listed (a Neon password, Mailtrap's SMTP password), matches of the suite's KeyPatterns and the
-// passwords of URIs, in record.json (a command line, its output) and in a file snapshot;
+// listed (a Neon password, Mailtrap's SMTP password), matches of the built-in and registered
+// secret formats (URIs' passwords among them), in record.json (a command line, its output) and in a file snapshot;
 // placeholders stay.
 func TestObtainedSecretsRedactedFromRecordAndSnapshots(t *testing.T) {
 	const neonPW, smtpPW = "npg_Q7rT2mXk9LpZ", "9z8y7x6w5v4u3t"
 	uri := "postgresql://neondb_owner:" + neonPW + "@ep-cool-meadow-a1b2c3d4.us-east-2.aws.neon.tech/neondb?sslmode=require"
 	r := secretRun(t)
-	r.store.keys, r.store.uris = CompileKeyPatterns([]string{`\bnpg_[A-Za-z0-9]{12,}`}), true
+	r.store.formats, r.store.builtins = detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `npg_[A-Za-z0-9]{12,}`}}}, true
 	r.store.creds["neon"] = &credRun{c: CredentialSpec{Name: "neon"}, real: map[string]string{"key": "napi_madeUpRealNeonKey000"}, ph: map[string]string{"key": "npg_placeholder00000000"}}
 	r.store.addPassed([]byte(`[{"credential":"obtained","field":"password","real":"`+smtpPW+`"}]`), nil)
 	r.rec.Commands = []rec.Command{{Line: "psql '" + uri + "' -c 'select 1'", Output: "connected"},
@@ -201,7 +202,7 @@ func TestObtainedSecretsRedactedFromRecordAndSnapshots(t *testing.T) {
 		if strings.Contains(s, neonPW) || strings.Contains(s, smtpPW) || strings.Contains(s, "postgres:postgres@") {
 			t.Errorf("%s holds an obtained secret:\n%s", f, s)
 		}
-		if !strings.Contains(s, "neondb_owner:[redacted obtained/key]@ep-cool-meadow") {
+		if !strings.Contains(s, "neondb_owner:[redacted format/uri-password]@ep-cool-meadow") {
 			t.Errorf("%s: the URI lost more than its password:\n%s", f, s)
 		}
 	}
@@ -371,5 +372,29 @@ func TestWriteRedactedJSONReplacesAtomically(t *testing.T) {
 		if strings.HasSuffix(e.Name(), ".tmp") {
 			t.Errorf("left %s", e.Name())
 		}
+	}
+}
+
+// The built-in formats redact the run folder (a snapshot, a transcript), a placeholder of a key's
+// shape left as it is.
+func TestBuiltinFormatsRedactTheRunFolder(t *testing.T) {
+	tok := "gh" + "p_" + strings.Repeat("Ab3Cd5", 6)
+	r := secretRun(t)
+	r.store.builtins = true
+	r.store.creds["vendor"] = &credRun{c: CredentialSpec{Name: "vendor"}, real: map[string]string{"key": "vendor_madeUpRealKey00001"}, ph: map[string]string{"key": "sk-placeholder-" + strings.Repeat("0", 20)}}
+	for p, c := range map[string]string{"work/notes.txt": "token " + tok + " ph sk-placeholder-" + strings.Repeat("0", 20) + "\n", "turns/1-start.jsonl": `{"text":"` + tok + `"}` + "\n"} {
+		full := filepath.Join(r.runDir, filepath.FromSlash(p))
+		os.MkdirAll(filepath.Dir(full), 0o755)
+		os.WriteFile(full, []byte(c), 0o644)
+	}
+	r.redactSnapshots()
+	for _, p := range []string{"work/notes.txt", "turns/1-start.jsonl"} {
+		b, _ := os.ReadFile(filepath.Join(r.runDir, filepath.FromSlash(p)))
+		if strings.Contains(string(b), tok) || !strings.Contains(string(b), "[redacted format/gh-underscore-token-36]") {
+			t.Errorf("%s: %s", p, b)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(r.runDir, "work", "notes.txt")); !strings.Contains(string(b), "sk-placeholder-"+strings.Repeat("0", 20)) {
+		t.Errorf("the placeholder was redacted: %s", b)
 	}
 }

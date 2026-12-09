@@ -113,6 +113,27 @@ and `vault://` are refused. `-harness-key-env` and `-judge-key-env` take referen
 in [secret sources](../extend/secrets.md). Credential values shorter than 8 characters are refused: they can't be
 redacted reliably.
 
+## Secret formats
+
+Everything a run keeps is redacted of the credentials' real values and of secrets of a known shape: the built-in
+formats (prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords) and the shapes the suite registers
+in `Product.SecretFormats`, each as `[redacted format/<name>]`; `Workspace.Secrets` finds them too. Register a
+shape when the agent can create or read keys of it through your API, or meet them elsewhere:
+
+```go
+sax.Product{Name: "Acme", SecretFormats: []sax.SecretFormat{
+	{Name: "secret-key", Pattern: `acme_sk_[a-f0-9]{32}`, Example: "acme_sk_0123456789abcdef0123456789abcdef"},
+}}
+```
+
+A pattern holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters and matches 8
+or more, so a match can never take whitespace, a quote, a shell metacharacter, a host or a path; `validate` refuses
+another, and `Product.KeyPatterns`, which `SecretFormats` replace, showing the entry to write. `Product.NotSecrets`
+spares values a built-in format would take for a secret (a public key of a known shape, a local database URI such as
+`postgres://postgres:postgres@localhost`); it never spares a real value or a registered format. A check reading the
+record sees a marker where a built-in format matched (a docs example token, a JWT that isn't a credential), unless
+`NotSecrets` spares it.
+
 ## Templates
 
 For a value the agent gets whole, `AgentTemplate` builds a variable in which only the parts are placeholders:
