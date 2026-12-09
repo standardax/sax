@@ -212,8 +212,10 @@ func (s *secrets) redact(v string) string { return s.redactor().String(v) }
 
 func (s *secrets) redactBytes(b []byte) []byte { return s.redactor().Bytes(b) }
 
-// redactURL is redact for a URL the record keeps.
-func (s *secrets) redactURL(v string) string { return s.redactor().String(v) }
+// redactURL is redact for a URL the record keeps, read as a URL (detect.URL): its query's secret slots too.
+func (s *secrets) redactURL(v string) string {
+	return s.redactor().At(v, detect.Position{Where: detect.URL})
+}
 
 // redactHeader returns a copy of h with real values replaced, Basic credentials decoded first, each header's value
 // read at its name and the exchange's host (a secret slot's, a scoped format's).

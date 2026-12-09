@@ -12,8 +12,8 @@ import (
 func (r *Redactor) JSON(b []byte) []byte { return r.JSONAt(b, "") }
 
 // JSONAt is JSON for an exchange with host: with slots (Options.Slots), each string value is redacted at
-// detect.Position{Field, its member's name, host} (an array's elements take their member's), and the keys and the
-// whole-document check run without slots, which a member read apart from its name can't see.
+// detect.Position{Field, its member's name, host} (an array's elements take their member's); keys and the
+// whole-document check are free text, which has no slots.
 func (r *Redactor) JSONAt(b []byte, host string) []byte {
 	if r == nil {
 		return b
@@ -27,7 +27,7 @@ func (r *Redactor) JSONAt(b []byte, host string) []byte {
 		}
 		return r.At(v, detect.Position{Where: detect.Field, Name: member, Host: host})
 	}
-	return jsonStrings(b, f, r.NoSlots().String)
+	return jsonStrings(b, f)
 }
 
 // JSONStrings redacts the JSON b (a tool call's arguments or result) with f, string by string: every
@@ -41,12 +41,11 @@ func (r *Redactor) JSONAt(b []byte, host string) []byte {
 // structure: no format or slot value holds a quote), the whole is UnreadJSON, never a JSON with a
 // member gone. UnreadJSON comes back as it is.
 func JSONStrings(b []byte, f func(string) string) []byte {
-	return jsonStrings(b, func(v, _ string) string { return f(v) }, nil)
+	return jsonStrings(b, func(v, _ string) string { return f(v) })
 }
 
-// jsonStrings is JSONStrings with f given each string's member name ("" for a key, or outside an object), and key,
-// when set, redacting the keys and checking the whole in its place (JSONAt: f without slots).
-func jsonStrings(b []byte, fm func(v, member string) string, key func(string) string) []byte {
+// jsonStrings is JSONStrings with f given each string's member name ("" for a key, or outside an object).
+func jsonStrings(b []byte, fm func(v, member string) string) []byte {
 	f := func(v string) string { return fm(v, "") }
 	if len(b) == 0 || bytes.Equal(b, UnreadJSON) {
 		return b
@@ -122,9 +121,6 @@ func jsonStrings(b []byte, fm func(v, member string) string, key func(string) st
 			case isKey:
 				stack[len(stack)-1].name = v
 				kf = f
-				if key != nil {
-					kf = key
-				}
 			case len(stack) > 0 && stack[len(stack)-1].object:
 			default:
 				if len(stack) == 0 || stack[len(stack)-1].name == "" {
@@ -150,11 +146,7 @@ func jsonStrings(b []byte, fm func(v, member string) string, key func(string) st
 	if changed {
 		res = out.Bytes()
 	}
-	chk := f
-	if key != nil {
-		chk = key
-	}
-	if chk(string(res)) != string(res) {
+	if f(string(res)) != string(res) {
 		return UnreadJSON
 	}
 	return res

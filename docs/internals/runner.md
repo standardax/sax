@@ -45,11 +45,9 @@ user owns its writable mounts), never from the host's.
   `Workspace.Secrets` finds again in a saved run, as it found the match; a slot's marker it doesn't count), the run's
   placeholders and substitutes left alone
   (`TestFormatsRedactRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`). It also redacts secret
-  slots' values (`detect.Slots`, with the credentials' and the harness's placements as slots): in free text by the
-  six syntaxes (a header line such as curl's `-H`, an upper-case assignment such as an `export` or an `.env` line, a
-  JSON member, a URL's query and userinfo, a flag given with `=`, curl's `-u`), each value cut at whitespace, a quote
-  or a shell metacharacter, and in local servers' tool calls' arguments and results string by string with each
-  member's name. What the proxy recorded (`rec.Request`, in `requests.jsonl` and `record.json`, and its
+  slots' values (`detect.Slots`, with the credentials' and the harness's placements as slots) in local servers' tool
+  calls' arguments and results, string by string with each member's name; free text (transcripts, commands,
+  snapshots) has no slots. What the proxy recorded (`rec.Request`, in `requests.jsonl` and `record.json`, and its
   `tool-calls.jsonl`) isn't read for slots again: the proxy did, with each exchange's host, so a later pass adds values only
   (`TestSlotsRedactTheRunFolder`). A manifest's redaction runs no slots. So a run's
   `Check` sees slots' values and known shapes in requests and responses already redacted (the proxy writes them so),
