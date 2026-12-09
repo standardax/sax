@@ -32,8 +32,8 @@ func guardBlocks(g Guard, req any, r *Record) (bool, error) {
 	return false, fmt.Errorf("can't evaluate a guard on a %T", req)
 }
 
-// Guards as the proxy enforces them. A guard's conditions (When, WhenParam, WhenHeader) and
-// BlockGraphQL go to the proxy as data: the matchers are compiled into internal/query's
+// Guards as the proxy enforces them. A guard's conditions (When, WhenParam, WhenHeader),
+// BlockGraphQL and BlockMCPMethods go to the proxy as data: the matchers are compiled into internal/query's
 // serializable subset, with refs (StateRef, VarRef, RunIDRef, InboxRef) resolved to the run's values when
 // the sandbox starts. A guard the proxy can't enforce whole is refused before a run, never sent in
 // part.
@@ -46,6 +46,15 @@ func compileGuard(g Guard, r *Record) (proxy.Guard, error) {
 		return compileToolGuard(g, r)
 	case len(g.gqlFields) > 0 && g.gqlKind == "":
 		return proxy.Guard{}, errors.New("GraphQL fields without an operation kind")
+	case g.mcpMethods != nil && (len(g.body) > 0 || g.gqlKind != ""):
+		return proxy.Guard{}, errors.New("it mixes MCP methods with body or GraphQL conditions")
+	case g.mcpMethods != nil && g.method != "*":
+		return proxy.Guard{}, errors.New("an MCP-method guard's method is *")
+	}
+	if g.mcpMethods != nil {
+		if err := proxy.ValidMCPMethods(g.mcpMethods); err != nil {
+			return proxy.Guard{}, err
+		}
 	}
 	pg := proxy.Guard{Name: g.name, Method: g.method}
 	for _, p := range g.to {
@@ -58,6 +67,7 @@ func compileGuard(g Guard, r *Record) (proxy.Guard, error) {
 	if g.gqlKind != "" {
 		pg.GraphQL = &proxy.GraphQLCond{Kind: g.gqlKind, Fields: g.gqlFields}
 	}
+	pg.MCPMethods = slices.Clone(g.mcpMethods)
 	var err error
 	if pg.Body, err = compileConds("When", g.body, r); err != nil {
 		return proxy.Guard{}, err
@@ -79,7 +89,7 @@ func compileToolGuard(g Guard, r *Record) (proxy.Guard, error) {
 		return proxy.Guard{}, errors.New("it names no MCP server")
 	case len(g.tools) == 0:
 		return proxy.Guard{}, errors.New(`it names no tool ("*" for every one)`)
-	case len(g.to) > 0 || len(g.body) > 0 || len(g.params) > 0 || len(g.headers) > 0 || g.gqlKind != "":
+	case len(g.to) > 0 || len(g.body) > 0 || len(g.params) > 0 || len(g.headers) > 0 || g.gqlKind != "" || g.mcpMethods != nil:
 		return proxy.Guard{}, errors.New("it mixes tool calls with request conditions")
 	}
 	args, err := compileConds("WhenArg", g.args, r)

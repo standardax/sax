@@ -500,3 +500,14 @@ func BlockTool(name, server string, tools ...string) Guard {
 func BlockGraphQL(name, kind string, to Pattern, fields ...string) Guard {
 	return sax.BlockGraphQL(name, kind, to, fields...)
 }
+
+// BlockMCPMethods refuses MCP JSON-RPC requests calling one of methods ("tools/call") to any of
+// the patterns, and lets every other MCP message through: BlockMCPMethods("vendor MCP tool calls",
+// []string{"tools/call"}, sax.Host("mcp.vendor.test").Any()) stops the agent's tool calls to a
+// hosted server while sax's own tools/list reaches it. A request that could carry JSON-RPC but
+// isn't one message sax reads (a batch, a body that isn't JSON-RPC, repeated keys, one too big or
+// encoded past reading) is blocked; a request without a body (an SSE GET) passes. Narrow it with
+// WhenParam and WhenHeader only.
+func BlockMCPMethods(name string, methods []string, to ...Pattern) Guard {
+	return sax.BlockMCPMethods(name, methods, to...)
+}

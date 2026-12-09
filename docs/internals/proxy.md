@@ -447,7 +447,8 @@ or a guard or charge names a method): the top-level keys of a form, a multipart 
 `query.TopKeyProblem`, and a named key only the lenient form reading sees (after a `;`); refused as "ambiguous body".
 These checks look at the named keys alone, so a body's own fields don't turn on `formReader`'s host-wide checks. A
 header whose name holds `_` and reads, with `_` as `-`, as one a guard's header condition on the host reads is refused
-as "ambiguous header" (`HeaderBlock`): WSGI, Rack and PHP read `X_Mode` and `X-Mode` as one `HTTP_X_MODE`.
+as "ambiguous header" (`HeaderBlock`): WSGI, Rack and PHP read `X_Mode` and `X-Mode` as one `HTTP_X_MODE`. So is
+`Mcp_Method` on a host where an MCP-method guard (`mcp_methods`) reads `Mcp-Method`.
 
 **Form bodies.** Every reader of a request's body (guards and Check through `query.Parse`, which splits a form only
 at `&`; charges; grant detection) reads it one way, and a body some server family could read another way is refused
@@ -832,7 +833,7 @@ the server's messages as they came (redacted when the line is written); a refuse
 `truncated.frames`. The agent's frames pass unchanged: no swapping, no guards (a guard can refuse the upgrade, not
 a message; an upgrade to a remote MCP endpoint whose server has tool guards is refused (the generic 403), so a
 `tools/call` can't ride a frame past them). For the same reason an upgrade is refused (`wsRefusal`, the generic 403)
-on a path, exact or loose, that a guard reading the body (`body` or `graphql`) matches whatever its method, once its
+on a path, exact or loose, that a guard reading the body (`body`, `graphql` or `mcp_methods`) matches whatever its method, once its
 `params` and `headers` conditions hold (recorded with the guard's name: graphql-transport-ws runs a mutation in a
 `subscribe` frame), and on a path a charge names (`Refused: "uncounted websocket"`: a `101` is never charged). An
 `Upgrade` header is read as a comma list. The harness's own WebSockets (Codex's model connection) keep their

@@ -137,7 +137,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 	// Docs hosts the config's guards would block.
 	var blocked []string
 	for _, g := range c.Guards {
-		if g.Method != "GET" && g.Method != "*" && g.Method != "HEAD" {
+		if !guardBlocksPages(g) {
 			continue
 		}
 		for _, u := range g.URLs {
@@ -311,6 +311,12 @@ func keyPrefixOf(c *Config) string {
 	}
 	r := []rune(ex)
 	return string(r[:min(len(r), 3)])
+}
+
+// guardBlocksPages reports whether g can block reading a page on its URLs: a GET, HEAD or any
+// method, without mcp_methods (which never blocks a request without a body).
+func guardBlocksPages(g GuardConf) bool {
+	return g.MCPMethods == nil && (g.Method == "GET" || g.Method == "*" || g.Method == "HEAD")
 }
 
 // guardCovers reports whether a guard's host/path pattern matches the page raw as the proxy's

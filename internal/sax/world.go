@@ -191,6 +191,9 @@ type Guard struct {
 	// BlockGraphQL
 	gqlKind   string
 	gqlFields []string
+
+	// BlockMCPMethods: non-nil (empty when it named none, which compileGuard refuses)
+	mcpMethods []string
 }
 
 func withCond(m map[string]Matcher, k string, v Matcher) map[string]Matcher {
@@ -245,6 +248,17 @@ func (g Guard) WhenArg(path string, m Matcher) Guard { g.args = withCond(g.args,
 // those with these root fields.
 func BlockGraphQL(name, kind string, to Pattern, fields ...string) Guard {
 	return Guard{name: name, method: "POST", to: []Pattern{to}, gqlKind: kind, gqlFields: fields}
+}
+
+// BlockMCPMethods refuses MCP JSON-RPC requests calling one of methods ("tools/call") to any of
+// the patterns, and lets every other MCP message through: BlockMCPMethods("vendor MCP tool calls",
+// []string{"tools/call"}, sax.Host("mcp.vendor.test").Any()) stops the agent's tool calls to a
+// hosted server while sax's own tools/list reaches it. A request that could carry JSON-RPC but
+// isn't one message sax reads (a batch, a body that isn't JSON-RPC, repeated keys, one too big or
+// encoded past reading) is blocked; a request without a body (an SSE GET) passes. Narrow it with
+// WhenParam and WhenHeader only.
+func BlockMCPMethods(name string, methods []string, to ...Pattern) Guard {
+	return Guard{name: name, method: "*", to: to, mcpMethods: append([]string{}, methods...)}
 }
 
 // Name is the guard's name.

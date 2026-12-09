@@ -47,7 +47,8 @@
     }
   ],
   "guards": [
-    {"name": "account endpoints", "method": "*", "urls": ["api.acme.example/v2/account/*"]}
+    {"name": "account endpoints", "method": "*", "urls": ["api.acme.example/v2/account/*"]},
+    {"name": "MCP tool calls", "method": "*", "urls": ["mcp.acme.example/*"], "mcp_methods": ["tools/call"]}
   ],
   "limits": {"usd": 1.0, "turns": 2, "timeout_minutes": 10},
   "pick": {

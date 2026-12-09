@@ -77,6 +77,10 @@ func (c *Config) guards() []sax.Guard {
 		for _, u := range g.URLs {
 			ps = append(ps, pattern(u))
 		}
+		if g.MCPMethods != nil {
+			gs = append(gs, sax.BlockMCPMethods(g.Name, g.MCPMethods, ps...))
+			continue
+		}
 		gs = append(gs, sax.Block(g.Name, g.Method, ps...))
 	}
 	return gs

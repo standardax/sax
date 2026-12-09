@@ -203,10 +203,14 @@ type Accountless struct {
 }
 
 // GuardConf blocks requests agents must never make: "METHOD" (or "*") on host/path patterns.
+// With MCPMethods (method "*"), it blocks only MCP JSON-RPC requests calling those methods
+// ("tools/call"), and whatever it can't read as one (sax.BlockMCPMethods), so sax's own keyed
+// tools/list still reaches a hosted MCP server whose tool calls are guarded.
 type GuardConf struct {
-	Name   string   `json:"name"`
-	Method string   `json:"method"`
-	URLs   []string `json:"urls"`
+	Name       string   `json:"name"`
+	Method     string   `json:"method"`
+	URLs       []string `json:"urls"`
+	MCPMethods []string `json:"mcp_methods,omitempty"`
 }
 
 // LimitsConf caps each task run.
@@ -884,6 +888,13 @@ func (c *Config) validateEndpoints(bad func(string, ...any)) {
 	for i, g := range c.Guards {
 		if g.Name == "" || !methodRE.MatchString(g.Method) || len(g.URLs) == 0 {
 			bad("guards[%d]: name, method (or *) and urls required", i)
+		}
+		if g.MCPMethods != nil {
+			if err := proxy.ValidMCPMethods(g.MCPMethods); err != nil {
+				bad("guards[%d].mcp_methods: %v", i, err)
+			} else if g.Method != "" && g.Method != "*" {
+				bad("guards[%d]: a guard with mcp_methods takes method *", i)
+			}
 		}
 		for _, u := range g.URLs {
 			if strings.Contains(u, "://") || !strings.Contains(u, "/") {
