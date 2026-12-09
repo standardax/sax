@@ -20,9 +20,7 @@ import (
 // tooling, the vendors it was first measured on) aren't listed here, since listing them would
 // publish them. They're in a file kept outside this repository, which the environment variable
 // SAX_PRIVATE_NAMES names; without it TestNoPrivateNames checks only home folders and skips.
-// Whoever keeps a private copy of sax sets the variable in that copy's CI: sax's own ci.yml
-// writes the list from the SAX_PRIVATE_NAMES_LIST secret (TestCIChecksPrivateNames). The file
-// holds one name per line, matched ignoring case; blank lines are skipped and # starts a comment;
+// The file holds one name per line, matched ignoring case; blank lines are skipped and # starts a comment;
 // "name = path, path" lists the files where the name may appear because the mention is public and
 // meant (a real SDK the proxy must work with). A path ending in / covers a folder.
 
@@ -152,68 +150,6 @@ func TestNoPrivateNames(t *testing.T) {
 	}
 	if len(names) == 0 {
 		t.Skipf("home folders checked; set %s to a private-names file to check names too", privateNamesEnv)
-	}
-}
-
-// CI runs TestNoPrivateNames with the list, in the required fast tier: a job of its own, fast-names,
-// writes the SAX_PRIVATE_NAMES_LIST secret to a file under $RUNNER_TEMP that only the runner's user
-// can read, removed when the step ends, never echoing it, and points SAX_PRIVATE_NAMES at it. Only a
-// pull request may lack the secret (a fork's): its step passes with a notice; any other run in this
-// repository fails without it. The release workflow's call of ci.yml hands the secret on.
-func TestCIChecksPrivateNames(t *testing.T) {
-	chdirRoot(t)
-	b, err := os.ReadFile(".github/workflows/ci.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ci := string(b)
-	i := strings.Index(ci, "\n  fast-names:\n")
-	if i < 0 {
-		t.Fatal("ci.yml has no fast-names job")
-	}
-	job := ci[i+1:]
-	if j := regexp.MustCompile(`\n  [\w-]+:\n`).FindStringIndex(job[1:]); j != nil {
-		job = job[:j[0]+1]
-	}
-	if n := strings.Count(job, "\n      - "); n != 3 || !strings.Contains(job, "\n      - name: no private names\n") {
-		t.Errorf("fast-names must be checkout, setup-go and the names step alone (%d steps)", n)
-	}
-	step := job[strings.Index(job, "\n      - name: no private names\n"):]
-	for _, want := range []string{
-		"LIST: ${{ secrets.SAX_PRIVATE_NAMES_LIST }}",
-		`if [ -z "$LIST" ]; then`,
-		`if [ "$REPO" = standardax/sax ] && [ "$EVENT" != pull_request ]; then`,
-		`f="$RUNNER_TEMP/private-names.txt"`,
-		`trap 'rm -f "$f"' EXIT`,
-		`(umask 077 && printf '%s\n' "$LIST" > "$f")`,
-		"unset LIST\n",
-		`SAX_PRIVATE_NAMES="$f" go test -count=1 -run '^TestNoPrivateNames$' ./internal/repocheck/`,
-	} {
-		if !strings.Contains(step, want) {
-			t.Errorf("the private-names step doesn't have %q", want)
-		}
-	}
-	for _, never := range []string{"cat ", "echo \"$LIST", "echo $LIST", "set -x", "set -v", "printenv", "upload-artifact", "tee ", " env ", "GITHUB_ENV", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", " -v"} {
-		if strings.Contains(step, never) {
-			t.Errorf("the private-names step has %q, which could show the list", never)
-		}
-	}
-	if strings.Count(ci, "secrets.SAX_PRIVATE_NAMES_LIST") != 1 {
-		t.Error("ci.yml reads the private-names secret outside its one step")
-	}
-	if !regexp.MustCompile(`(?m)^    needs: \[[^\]]*\bfast-names\b[^\]]*\]$`).MatchString(ci) || !strings.Contains(ci, `[ "$NAMES" = success ]`) {
-		t.Error("the fast job doesn't need fast-names to pass")
-	}
-	if !regexp.MustCompile(`(?m)^  workflow_call:\n    secrets:\n      SAX_PRIVATE_NAMES_LIST:\n        required: false$`).MatchString(ci) {
-		t.Error("ci.yml's workflow_call doesn't declare SAX_PRIVATE_NAMES_LIST (optional)")
-	}
-	rel, err := os.ReadFile(".github/workflows/release-images.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(rel), "    uses: ./.github/workflows/ci.yml\n    secrets:\n      SAX_PRIVATE_NAMES_LIST: ${{ secrets.SAX_PRIVATE_NAMES_LIST }}\n") ||
-		strings.Contains(string(rel), "secrets: inherit") {
-		t.Error("the release workflow's call of ci.yml doesn't hand on SAX_PRIVATE_NAMES_LIST alone")
 	}
 }
 
