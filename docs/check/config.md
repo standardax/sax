@@ -208,7 +208,7 @@ pick rows read Not configured.
   something to count, the runs whose web search results showed the product (of those that searched), that opened a
   page on its `domains` (of those with a record) and the top 3 sites they read or linked to; `report.json` carries
   the cell's counts in the row's `pick` (with up to two `rejections`: sentences from answers that name the product
-  and don't pick it, cleaned of key shapes and your `secret_formats`, which `-v` prints under the row). Unlisted products whose names start with another's words count
+  and don't pick it, cleaned of key shapes and your `secret_formats` (those without `in`), which `-v` prints under the row). Unlisted products whose names start with another's words count
   as one.
 - `current` are the versions and setups of your product a recommendation should name ("Acme Extract v2", "the v2
   SDK"), and `outdated` the old names and setups it shouldn't; an entry can't be in both. With either set, the
