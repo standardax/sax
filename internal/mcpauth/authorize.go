@@ -49,7 +49,7 @@ type Options struct {
 	// HTTP makes every request (discovery, registration, the token exchange); nil for a client
 	// with a 30-second timeout.
 	HTTP *http.Client
-	// Local accepts plain-HTTP hosts. Only tests set it (LoopbackHost); sax mcp-auth never does,
+	// Local accepts plain-HTTP hosts. Only tests set it; sax mcp-auth never does,
 	// so every endpoint is HTTPS.
 	Local func(host string) bool
 	// Logf reports progress, never a secret.

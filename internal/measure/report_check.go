@@ -648,13 +648,10 @@ func metricRows(t *table, g textfmt.Glyphs, cols []column, verbose bool) {
 	}
 }
 
-// lineWidth is where the checklist's prose lines (headings, notes) wrap.
-const lineWidth = textfmt.LineWidth
-
 // nbsp joins two words say keeps on one line.
 const nbsp = textfmt.NoBreak
 
-// say prints s wrapped at lineWidth, continuation lines indented two spaces.
+// say prints s wrapped at textfmt.LineWidth, continuation lines indented two spaces.
 func say(w io.Writer, s string) { textfmt.Say(w, s) }
 
 // unknownSpendSuffix is a cost line's note on spend that isn't known and counts as $0, one wording

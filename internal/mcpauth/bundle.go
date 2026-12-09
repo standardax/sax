@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -125,7 +124,7 @@ func (b Bundle) Secrets() []string {
 
 // CheckURL accepts an absolute https URL with a host, no userinfo and no fragment; plain http only
 // to a host (host:port as in the URL, lowercased) local accepts (nil: none): a run's own service,
-// or loopback in tests (LoopbackHost). Its errors never quote a URL's userinfo.
+// or a test's own server. Its errors never quote a URL's userinfo.
 func CheckURL(raw string, local func(host string) bool) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.Opaque != "" {
@@ -163,17 +162,4 @@ func shownURL(raw string) string {
 		}
 	}
 	return raw
-}
-
-// LoopbackHost reports whether a host (host:port or a bare host) is this machine: localhost or a
-// loopback address. Only tests pass it as CheckURL's local.
-func LoopbackHost(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(strings.Trim(host, "[]"))
-	return ip != nil && ip.IsLoopback()
 }
