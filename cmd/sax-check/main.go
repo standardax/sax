@@ -260,6 +260,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
 		return code
 	}
+	if w := pickWarning(c, o); w != "" {
+		warns = append(warns, w)
+		if !o.estimateOnly { // -estimate-only prints every warning itself
+			fmt.Fprintln(stderr, "warning:", w)
+		}
+	}
 	// The harnesses, chosen once every refusal a flag or the config decides is said (exit 2):
 	// without -harness, each default whose key is set.
 	sel, err := selectHarnesses(o, filepath.Dir(o.config), os.Getenv)
@@ -352,7 +358,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		b.addKeyedTools()
 		b.addRuns(prep.Spec, prep.SpecConfigured)
 		if o.noPick {
-			b.pickSkipped = "-no-pick"
+			b.pickSkipped = noPickReason
 		}
 		if !o.noPick && c.Pick != nil {
 			if err := b.addPick(filepath.Join(o.runDir, modePick)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -367,6 +373,22 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return b.exitCode()
+}
+
+// noPickWarning is the warning of a run that spends money without a pick study (pickWarning).
+const noPickWarning = "no pick in vendor.json: the Choose stage isn't measured (agents' competitor picks and stale beliefs). Add pick with peers, or pass -no-pick to skip it on purpose"
+
+// noPickReason is the pick checks' reason under -no-pick, whether or not pick is configured.
+const noPickReason = "skipped on purpose with -no-pick"
+
+// pickWarning is noPickWarning for a run that spends money (not -static-only) with no pick block
+// and no -no-pick, else "". -report doesn't warn: the run's own report.json carries it, and
+// readPrevious keeps it. A warning never changes the exit code.
+func pickWarning(c *Config, o options) string {
+	if o.staticOnly || o.reportOnly || o.noPick || c.Pick != nil {
+		return ""
+	}
+	return noPickWarning
 }
 
 // exitCode is sax-check's exit once the report is written: 1 for a failure, 2 for a step that

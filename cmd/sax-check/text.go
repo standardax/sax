@@ -80,7 +80,11 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 	if plain {
 		dash = "-"
 	}
-	textfmt.Header(w, g, fmt.Sprintf("sax check %s %s (%s) %s %s", dash, oneLine(r.Product), r.Mode, g.Sep, r.Date),
+	ran := r.Mode // a report from before Ran
+	if len(r.Ran) > 0 {
+		ran = strings.Join(r.Ran, " + ")
+	}
+	textfmt.Header(w, g, fmt.Sprintf("sax check %s %s (%s) %s %s", dash, oneLine(r.Product), oneLine(ran), g.Sep, r.Date),
 		sampleLine(r), probeLine(r), selectionLine(r), saxrev.Label(r.SaxRev))
 	for _, wn := range r.Warnings {
 		textfmt.Say(w, "warning: "+oneLine(wn))
