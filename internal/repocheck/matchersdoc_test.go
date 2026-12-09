@@ -61,7 +61,7 @@ func TestChecksDocListsEverySetAndValueMethod(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := string(page)
-	pkgs, err := parser.ParseDir(token.NewFileSet(), ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	pkgs, err := parser.ParseDir(token.NewFileSet(), "internal/sax", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

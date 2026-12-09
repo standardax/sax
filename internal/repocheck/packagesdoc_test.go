@@ -29,10 +29,13 @@ type modulePackage struct {
 }
 
 // depName is how packages.md names a package of this module by its path from the root:
-// internal/ dropped in "Depends on", "sax" for the root.
+// internal/ dropped in "Depends on", "sax" for the root (and "internal/sax" kept whole).
 func depName(rel string) string {
 	if rel == "." || rel == "" {
 		return "sax"
+	}
+	if rel == "internal/sax" {
+		return rel
 	}
 	return strings.TrimPrefix(rel, "internal/")
 }

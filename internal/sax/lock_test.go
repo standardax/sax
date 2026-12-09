@@ -242,7 +242,7 @@ func TestAcceptAndStale(t *testing.T) {
 
 // The case's own source counts: a case found in the suite's source is hashed over its code too.
 func TestCaseHashCoversSource(t *testing.T) {
-	src, err := srcscan.Load(filepath.Join("testdata", "analyze", "clean"))
+	src, err := srcscan.Load(filepath.Join("..", "..", "testdata", "analyze", "clean"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +263,7 @@ func TestCaseHashCoversSource(t *testing.T) {
 // nothing reaches doesn't.
 func TestCaseHashFallsBackToSuiteSource(t *testing.T) {
 	dir := t.TempDir()
-	srcFile := filepath.Join("testdata", "analyze", "config", "suite.go")
+	srcFile := filepath.Join("..", "..", "testdata", "analyze", "config", "suite.go")
 	orig, err := os.ReadFile(srcFile)
 	if err != nil {
 		t.Fatal(err)
