@@ -569,7 +569,8 @@ unknown tool and a timeout (5 minutes per request) go back as errors: Anthropic'
 command run through `Instance.Exec` (`ExecOptions.StdinStream`): a local server is `/usr/local/libexec/mcp-relay --server
 <name> -- <Cmd...>`, as for every harness; a remote one is `mcp-relay --server <name> --remote <url> [--header
 'Name: value']...` (the headers with the credential's placeholders), the tap's relay (`mcp.Bridge`) to streamable
-HTTP (each message POSTed; JSON or event-stream answers; `Mcp-Session-Id` and `MCP-Protocol-Version` from
+HTTP (each message POSTed; JSON or event-stream answers, the events read as the HTML standard reads them,
+`internal/sse`: one the stream ends inside is never relayed, and one over 64 MiB, its data lines together, fails the request; `Mcp-Session-Id` and `MCP-Protocol-Version` from
 `initialize`; requests after `initialize` in parallel; a `DELETE` at the end) or, for a URL ending in `/sse`, the SSE
 transport (its endpoint must be on the server's own origin; the URL must be absolute http(s)). Over streamable HTTP
 the bridge never opens the standalone `GET` stream, so a server's own messages (`notifications/tools/list_changed`,

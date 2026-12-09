@@ -273,15 +273,15 @@ func TestRPCResponseMatchesID(t *testing.T) {
 		"other id":       `{"jsonrpc":"2.0","id":3,"result":{}}`,
 		"no result":      `{"jsonrpc":"2.0","id":2}`,
 	} {
-		if m := rpcResponse([]byte(body), 2); m != nil {
+		if m := rpcResponse([]byte(body), "2"); m != nil {
 			t.Errorf("%s: matched %+v", name, m)
 		}
 	}
 	sse := "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"roots/list\"}\n\ndata: {\"jsonrpc\":\"2.0\",\r\ndata: \"id\":2,\"result\":{\"tools\":[]}}\r\n\r\n"
-	if m := rpcResponse([]byte(sse), 2); m == nil || m.Result == nil {
+	if m := rpcResponse([]byte(sse), "2"); m == nil || m.Result == nil {
 		t.Errorf("SSE: %+v", m)
 	}
-	if m := rpcResponse([]byte(strings.ReplaceAll(sse, "\r\n", "\r")), 2); m == nil || m.Result == nil {
+	if m := rpcResponse([]byte(strings.ReplaceAll(sse, "\r\n", "\r")), "2"); m == nil || m.Result == nil {
 		t.Errorf("SSE with CR line ends: %+v", m)
 	}
 }

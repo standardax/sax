@@ -34,6 +34,7 @@ import (
 	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/sse"
 )
 
 // UserAgent is the probe's own user agent, and RobotsToken the robots.txt token it obeys.
@@ -724,56 +725,26 @@ func postID(q Request) string {
 	return m.ID.String()
 }
 
-// readSSE reads an MCP POST's SSE answer up to the event that answers request id (rpcAnswer) and
-// stops there: a server may hold the stream open after its answer. Events are dispatched only at
-// their blank line while the stream lasts. Past n bytes the read stops, truncated. A read that
-// fails after the answer arrived (the timeout cutting a held-open stream before the event's blank
-// line) still counts as answered, when what arrived holds it.
+// readSSE reads an MCP POST's SSE answer up to the message event that answers request id
+// (rpcAnswer, internal/sse) and stops there: a server may hold the stream open after its answer.
+// Past n bytes the read stops, truncated. An answer the server ends the stream inside is an error
+// (the standard drops the event); one the probe's own cap or timeout cuts still counts, by choice.
 func readSSE(rd io.Reader, n int64, id string) ([]byte, bool, error) {
-	answers := func(b []byte) bool { return rpcFind(b, func(d []byte) *rpcMsg { return rpcAnswer(d, id) }) != nil }
-	var buf []byte
-	chunk := make([]byte, 32<<10)
-	ev, line, pos := 0, 0, 0 // the event's start, the line's start, the next byte to look at
-	for {
-		k, err := rd.Read(chunk[:min(int64(len(chunk)), n+1-int64(len(buf)))])
-		buf = append(buf, chunk[:k]...)
-		// A blank line ends an event. A CR as the last byte read may be half a CRLF: it waits for
-		// the next read.
-		for pos < len(buf) {
-			c := buf[pos]
-			if c != '\n' && c != '\r' {
-				pos++
-				continue
-			}
-			if c == '\r' && pos+1 == len(buf) && err == nil {
-				break
-			}
-			end := pos + 1
-			if c == '\r' && end < len(buf) && buf[end] == '\n' {
-				end++
-			}
-			if pos == line { // a blank line
-				if ev < line && answers(buf[ev:line]) {
-					return buf, false, nil
-				}
-				ev = end
-			}
-			line, pos = end, end
-		}
-		if int64(len(buf)) > n {
-			// At the cap: an answer whole within it (its blank line yet to come) still counts.
-			return buf[:n], !answers(buf[:n]), nil
-		}
-		if err == io.EOF {
-			return buf, false, nil
-		}
-		if err != nil {
-			if answers(buf) {
-				return buf, false, nil
-			}
-			return buf, false, err
-		}
+	answers := func(e sse.Event) bool { return e.Type == "message" && rpcAnswer([]byte(e.Data), id) != nil }
+	p := &sse.Parser{}
+	p.On = func(e sse.Event) { p.Stop = p.Stop || answers(e) }
+	var buf bytes.Buffer
+	err := p.Consume(io.TeeReader(io.LimitReader(rd, n+1), &buf))
+	e, ok := p.Pending()
+	switch {
+	case int64(buf.Len()) > n:
+		return buf.Bytes()[:n], rpcResponse(buf.Bytes()[:n], id) == nil, nil
+	case p.Stop || err != nil && ok && answers(e):
+		return buf.Bytes(), false, nil
+	case ok && answers(e):
+		return buf.Bytes(), false, errors.New("the event stream ended inside the answer's event, before its blank line: the event-stream standard drops it")
 	}
+	return buf.Bytes(), false, err
 }
 
 // excerpt is the start of a body as text, for evidence.
