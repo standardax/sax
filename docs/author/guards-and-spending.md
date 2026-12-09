@@ -188,7 +188,10 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   cost; Codex's, agy's and chat's from the price table). Past it, no more turns, `Stopped` "usd limit". It's a soft
   cap: nothing stops a turn in the middle, so the turn that passes it runs to its end, and a one-turn run is checked
   only once it's spent everything. A run can spend more than `Limits.USD` by up to its costliest turn, and judge spend
-  comes on top: set it below the most a run may spend.
+  comes on top: set it below the most a run may spend. It counts only what the harness's CLI reports: a process in the
+  sandbox that calls the model provider with the harness's key (the agent's shell, a script it writes) spends
+  uncounted ([guarantees](../guarantees.md#recording-what-a-run-keeps), "Not covered"). Set a spend limit for the key
+  with the model provider (a dedicated key or project).
 - **Unpriced runs under a cap are refused.** A run with a spend cap (`Limits.USD` or the suite's `Budget`, pick
   studies' included; `Limits.VendorUSD` counts the product's charges, which need no price) whose harness reports tokens (Codex, agy, OpenCode, Pi, Cursor, chat) is refused before anything starts
   when the price table lacks its model (`refuseUnpriced`): the model asked for, else the harness's default, else

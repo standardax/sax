@@ -7,7 +7,7 @@ import (
 	"github.com/standardax/sax/internal/manifest"
 )
 
-// The command moved to internal/cli (docs/internals/history.md, "The root package split"); these
+// The command is internal/cli; these
 // tests still drive it with sax's authoring types, by the names they used.
 type (
 	runOptions    = cli.RunOptions
