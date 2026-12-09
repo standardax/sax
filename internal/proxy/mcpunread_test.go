@@ -44,6 +44,8 @@ func TestRemoteMCPUnreadableUnguardedIsIncomplete(t *testing.T) {
 		{"a repeated key", "application/json", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","name":"wipe"}}`},
 		{"a key in another case", "application/json", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"Name":"wipe"}}`},
 		{"utf-7", "application/json; charset=utf-7", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wipe"}}`},
+		{"utf-7, encoded", "application/json; charset=utf-7", `+AHs-"jsonrpc":"2.0","id":1,"method":"tools/call","params":+AHs-"name":"wipe"+AH0AfQ-`},
+		{"utf-16 without a charset", "application/json", "\x00{\x00\"\x00m\x00\"\x00}"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ep := spec("mcp.vendor.test", "/mcp")
@@ -107,10 +109,24 @@ func TestRemoteMCPUnreadableGuardedStaysRefused(t *testing.T) {
 // it's missing something (record-error.json), as a call written after the end does.
 func TestRemoteMCPUnreadAfterCloseFailsTheRecord(t *testing.T) {
 	ep := spec("mcp.vendor.test", "/mcp")
-	e := newEnv(t, Config{MCP: []MCPServer{{Name: "vendor", Endpoint: &ep}}}, nil)
+	e := newEnv(t, Config{MCP: []MCPServer{{Name: "vendor", Endpoint: &ep}}}, map[string]http.HandlerFunc{"mcp.vendor.test": echo})
 	e.p.closeMCP()
-	e.p.mcpUnread()
+	e.post("https://mcp.vendor.test/mcp", "application/json", []byte(`{"id":1,"method":"tools/call","params":{"name":"wipe"}}`))
 	if b, err := os.ReadFile(filepath.Join(e.dir, RecordErrorFile)); err != nil || len(b) == 0 {
 		t.Errorf("no %s: %v", RecordErrorFile, err)
+	}
+}
+
+// A body too big to read whole can't be read for calls: forwarded to a server with no tool
+// guards, it's counted unread.
+func TestRemoteMCPBodyTooBigIsUnread(t *testing.T) {
+	ep := spec("mcp.vendor.test", "/mcp")
+	e := newEnv(t, Config{MCP: []MCPServer{{Name: "vendor", Endpoint: &ep}}}, map[string]http.HandlerFunc{"mcp.vendor.test": echo})
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wipe","arguments":{"pad":"` + strings.Repeat("x", swapLimit) + `"}}}`)
+	if resp, _ := e.post("https://mcp.vendor.test/mcp", "application/json", body); resp.StatusCode != 200 {
+		t.Fatalf("%d, want it forwarded", resp.StatusCode)
+	}
+	if end, err := unreadEnd(t, e); end == nil || end.Unread != 1 || err == nil {
+		t.Errorf("end %+v, err %v", end, err)
 	}
 }

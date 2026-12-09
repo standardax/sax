@@ -72,6 +72,10 @@ func TestMaybeJSONRPC(t *testing.T) {
 		`{"jsonrpc":"2.0","id":1`: true,
 		`{"client_name":"x","grant_types":["code"]}`: false,
 		`grant_type=client_credentials`:              false,
+		`{"id":"x","name":"y","params":{}}`:          false,
+		"\x00{\x00\"":                                true,
+		"\xff\xfe{\x00":                              true,
+		"/**/{\"method\":\"tools/call\"}":            true,
 		`hello`:                                      false,
 		`  `:                                         false,
 	} {

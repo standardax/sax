@@ -603,11 +603,12 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 	}
 	var msgs []mcp.Message
 	batch, ok := false, false
-	if gr.bodyOK && gr.alt == nil && !query.CharsetDiffers(gr.header.Values("Content-Type"), gr.body) {
+	readable := gr.bodyOK && gr.alt == nil && !query.CharsetDiffers(gr.header.Values("Content-Type"), gr.body)
+	if readable {
 		msgs, batch, ok = mcp.Parse(gr.body)
 	}
 	if !ok {
-		if blank || len(guards) == 0 && gr.bodyOK && gr.alt == nil && !mcp.MaybeJSONRPC(gr.body) {
+		if blank || len(guards) == 0 && readable && !mcp.MaybeJSONRPC(gr.body) {
 			return x, false // nothing a server could run as a call (a form, text, a plain JSON object)
 		}
 		// A body that isn't JSON-RPC, or a batch with an element that isn't, could still carry a

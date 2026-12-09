@@ -59,27 +59,30 @@ func Parse(b []byte) (msgs []Message, batch, ok bool) {
 	return msgs, batch, true
 }
 
-// MaybeJSONRPC reports whether a payload Parse refused could still be read as JSON-RPC by some
-// server: anything shaped as JSON (after whitespace and a byte order mark, an object or an array,
-// whole or not), but a whole object none of whose own keys is, in any case, a JSON-RPC member. A
-// form, plain text or such an object (an OAuth client registration on an SSE server's host, every
-// path of which the proxy reads) is no server's call.
+// MaybeJSONRPC reports whether a UTF-8 payload Parse refused could still be read as JSON-RPC by
+// some server: anything shaped as JSON (after whitespace and a UTF-8 byte order mark, an object or
+// an array, whole or not, or a comment a lenient parser skips), anything that may be UTF-16 or
+// UTF-32 (a NUL in its first four bytes, or their byte order mark: Python's json.loads detects
+// those), but a whole object with neither "jsonrpc" nor "method" among its own keys, in any case,
+// which can't name a call. A form, plain text or such an object (an OAuth client registration on
+// an SSE server's host, every path of which the proxy reads) is no server's call.
 func MaybeJSONRPC(b []byte) bool {
+	if head := b[:min(len(b), 4)]; bytes.IndexByte(head, 0) >= 0 || bytes.HasPrefix(head, []byte("\xfe\xff")) || bytes.HasPrefix(head, []byte("\xff\xfe")) {
+		return true
+	}
 	b = bytes.TrimPrefix(bytes.TrimSpace(b), []byte("\xef\xbb\xbf"))
 	b = bytes.TrimSpace(b)
-	if len(b) == 0 || b[0] != '{' && b[0] != '[' {
+	if len(b) == 0 || b[0] != '{' && b[0] != '[' && b[0] != '/' {
 		return false
 	}
-	if b[0] == '[' || !json.Valid(b) {
+	if b[0] != '{' || !json.Valid(b) {
 		return true
 	}
 	member := false
 	query.ObjectKeys(b, func(depth int, keys []string) bool {
 		if depth == 0 {
 			for _, k := range keys {
-				for _, m := range []string{"jsonrpc", "method", "id", "params", "result", "error"} {
-					member = member || strings.EqualFold(k, m)
-				}
+				member = member || strings.EqualFold(k, "jsonrpc") || strings.EqualFold(k, "method")
 			}
 		}
 		return true

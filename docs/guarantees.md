@@ -596,14 +596,15 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
   cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
   (`TestTapEndsItsRecord`, `TestParseLines`, `TestParseSessionStarted`, `TestLostToolCallsAreIncomplete`).
-- Every tool call a server may run is in the record, or the run is incomplete: a message to an MCP server with no tool
+- Every tool call sent to an MCP server's endpoint is in the record, or the run is incomplete: a message to an MCP server with no tool
   guards that sax can't read for tool calls (JSON-RPC it can't parse, a batch with an element that isn't, keys
   repeated or in another case, a body the proxy can't read whole or read two ways, a charset a server may decode
   otherwise, a stdio line holding a carriage return before its end) reaches the server, and the record's end line
-  counts it (`unread`), which makes the run incomplete; on a server with tool guards it's refused, as below. A form,
-  text or a whole JSON object with no JSON-RPC member isn't counted: no server runs it as a call. The proxy counts it
+  counts it (`unread`), which makes the run incomplete; on a server with tool guards it's refused, as below. A UTF-8
+  form, text, or whole JSON object with neither `jsonrpc` nor `method` among its keys isn't counted: no server runs it
+  as a call (under a charset a server may decode otherwise, or what may be UTF-16 or UTF-32, it is). The proxy counts it
   only once nothing refused it (`TestRemoteMCPUnreadableUnguardedIsIncomplete`, `TestRemoteMCPReadableIsNotUnread`,
-  `TestRemoteMCPUnreadAfterCloseFailsTheRecord`, `TestTapUnreadableLineIsCounted`, `TestMaybeJSONRPC`,
+  `TestRemoteMCPUnreadAfterCloseFailsTheRecord`, `TestRemoteMCPBodyTooBigIsUnread`, `TestTapUnreadableLineIsCounted`, `TestMaybeJSONRPC`,
   `TestTapGuardRefusesACarriageReturnInside`).
 - `mcp-host` can end what it started: its sidecar alone gets `KILL` back (only a sidecar run as root may; a service,
   the browser or the person never does), so a server that ignores SIGTERM, and what it left outside its process
