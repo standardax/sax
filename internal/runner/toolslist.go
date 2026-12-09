@@ -135,7 +135,9 @@ func (r *run) runToolsList(sb sandbox.Instance, argv []string) (sent, pages int,
 	}()
 	msgs := make(chan []byte)
 	readErr := make(chan error, 1)
-	go func() { readErr <- readListLines(outR, msgs) }()
+	stop := make(chan struct{})
+	defer close(stop) // a reader waiting to hand over a line no call takes ends
+	go func() { readErr <- readListLines(outR, msgs, stop) }()
 	c := &listClient{ctx: ctx, in: inW, msgs: msgs, readErr: readErr, done: done, exitErr: &exitErr}
 	pages, err = c.list()
 	sent = c.sent
@@ -157,7 +159,7 @@ func (r *run) runToolsList(sb sandbox.Instance, argv []string) (sent, pages int,
 }
 
 // readListLines sends each line of r to msgs, a line over listMaxLine dropped whole, until r ends.
-func readListLines(r io.Reader, msgs chan<- []byte) error {
+func readListLines(r io.Reader, msgs chan<- []byte, stop <-chan struct{}) error {
 	defer close(msgs)
 	br := bufio.NewReaderSize(r, 64<<10)
 	for {
@@ -180,7 +182,11 @@ func readListLines(r io.Reader, msgs chan<- []byte) error {
 			}
 		}
 		if !over && len(bytes.TrimSpace(line)) > 0 {
-			msgs <- line
+			select {
+			case msgs <- line:
+			case <-stop:
+				return errors.New("listing done")
+			}
 		}
 	}
 }
@@ -372,7 +378,11 @@ func (r *run) markPrepared(sent int) {
 				n++
 			}
 		}
-		if (n >= sent && len(lines) == last) || time.Now().After(deadline) {
+		late := time.Now().After(deadline)
+		if (n >= sent && len(lines) == last) || late {
+			if n < sent {
+				r.notes = append(r.notes, fmt.Sprintf("sax's own tools/list: %d of its %d requests were in the proxy's record when the first turn began; any later one is in the first turn", n, sent))
+			}
 			if !mark.IsZero() {
 				r.prepareMark = mark
 			}

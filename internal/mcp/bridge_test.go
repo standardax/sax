@@ -374,3 +374,24 @@ func TestBridgeStopsReadingAtTheAnswer(t *testing.T) {
 		}
 	}
 }
+
+// An answer matches its request's id by type and value; an object or array id matches nothing,
+// and comparing one never panics.
+func TestAnswersMatchByID(t *testing.T) {
+	for _, c := range []struct {
+		msg, id string
+		want    bool
+	}{
+		{`{"jsonrpc":"2.0","id":1,"result":{}}`, `1`, true},
+		{`{"jsonrpc":"2.0","id":"1","result":{}}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":"a","error":{"code":1}}`, `"a"`, true},
+		{`{"jsonrpc":"2.0","id":2,"result":{}}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":1,"method":"ping"}`, `1`, false},
+		{`{"jsonrpc":"2.0","id":{"a":1},"result":{}}`, `{"a":1}`, false},
+		{`{"jsonrpc":"2.0","id":[1],"result":{}}`, `[1]`, false},
+	} {
+		if got := answers([]byte(c.msg), json.RawMessage(c.id)); got != c.want {
+			t.Errorf("answers(%s, %s) = %v", c.msg, c.id, got)
+		}
+	}
+}

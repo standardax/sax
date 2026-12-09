@@ -72,7 +72,12 @@ func (i *relayInstance) Exec(ctx context.Context, argv []string, opt sandbox.Exe
 				fmt.Sscanf(m.Params.Cursor, "c%d", &n)
 			}
 			next := ""
-			if n < i.pages {
+			switch {
+			case i.reply == "repeat":
+				next = `,"nextCursor":"c2"`
+			case i.reply == "long":
+				next = `,"nextCursor":"c` + strings.Repeat("9", 3000) + `"`
+			case n < i.pages:
 				next = fmt.Sprintf(`,"nextCursor":"c%d"`, n+1)
 			}
 			fmt.Fprintf(opt.Stdout, `{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"t%d"}]%s}}`+"\n", m.ID, n, next)
@@ -169,6 +174,7 @@ func TestListToolsOnlyWhenAsked(t *testing.T) {
 		{"no ListTools", func(s *Spec) { s.ListTools = nil }, true},
 		{"not given", func(*Spec) {}, false},
 		{"keyless", func(s *Spec) { s.Keyless = true }, true},
+		{"reference", func(s *Spec) { s.Reference = true }, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sb := &relayInstance{pages: 1}
@@ -195,12 +201,19 @@ func TestListToolsOnlyWhenAsked(t *testing.T) {
 func TestListToolsFailureIsANote(t *testing.T) {
 	defer func(a, b, c time.Duration) { listCallTimeout, listTimeout, listEndWait = a, b, c }(listCallTimeout, listTimeout, listEndWait)
 	listCallTimeout, listTimeout, listEndWait = 200*time.Millisecond, time.Second, 200*time.Millisecond
-	for _, c := range []struct{ reply, want string }{
-		{"error", "initialize: JSON-RPC error -32603"},
-		{"hang", "initialize: no answer within"},
+	for _, c := range []struct {
+		reply string
+		pages int
+		want  string
+	}{
+		{"error", 1, "initialize: JSON-RPC error -32603"},
+		{"hang", 1, "initialize: no answer within"},
+		{"", 12, "tools/list: still more after 10 pages"},
+		{"repeat", 1, "tools/list: the server sent a cursor again"},
+		{"long", 1, "tools/list: a cursor over 2 KiB or with control characters"},
 	} {
-		t.Run(c.reply, func(t *testing.T) {
-			sb := &relayInstance{pages: 1, reply: c.reply}
+		t.Run(c.want, func(t *testing.T) {
+			sb := &relayInstance{pages: c.pages, reply: c.reply}
 			spec, hooks, _ := listToolsSpec(t, sb, true)
 			res, err := Run(context.Background(), spec, hooks)
 			if err != nil {

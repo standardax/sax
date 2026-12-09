@@ -1242,7 +1242,7 @@ envelope ([sax-check](check/README.md)):
   the agent's (`TestListToolsThroughTheProxy`); it runs only in keyed task runs, never in keyless, accountless, replay,
   reference or pick runs, nor when the key wasn't given (`TestListToolsOnlyWhenAsked`); it is bounded as the probe's
   list is, waits on no answer the server holds open, and its failures are notes that never carry what the server said
-  (`TestListToolsFailureIsANote`, `TestBridgeStopsReadingAtTheAnswer`).
+  (`TestListToolsFailureIsANote`, `TestBridgeStopsReadingAtTheAnswer`, `TestAnswersMatchByID`).
 - It reaches only public addresses over HTTPS on port 443: loopback, private, link-local, CGNAT and other
   non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
   addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,

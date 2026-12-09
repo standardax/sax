@@ -408,8 +408,20 @@ func answers(msg []byte, id json.RawMessage) bool {
 	if json.Unmarshal(msg, &m) != nil || m.Method != "" || m.Result == nil && m.Error == nil {
 		return false
 	}
-	var a, b any
-	return json.Unmarshal(m.ID, &a) == nil && json.Unmarshal(id, &b) == nil && a == b
+	return sameID(m.ID, id)
+}
+
+// sameID compares two JSON-RPC ids by type and value: each compacted, a string or a number
+// alone (an object or array id is no id, and never matches).
+func sameID(a, b json.RawMessage) bool {
+	var ca, cb bytes.Buffer
+	if json.Compact(&ca, a) != nil || json.Compact(&cb, b) != nil {
+		return false
+	}
+	if k := ca.Bytes(); len(k) == 0 || k[0] == '{' || k[0] == '[' {
+		return false
+	}
+	return bytes.Equal(ca.Bytes(), cb.Bytes())
 }
 
 // readEvents reads a text/event-stream, calling f with each event's name and data, until f says

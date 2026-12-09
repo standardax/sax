@@ -143,7 +143,8 @@ the key's placeholder; the proxy swaps the real key in where the key's placement
 agent. When `mcp`'s host isn't one of the key's API hosts, or the placement puts the key in no header, the list is
 asked without the key, and `-keyed` and `-estimate-only` warn ("the MCP host isn't in the credential's scope, so the
 keyed tools/list will be unauthenticated"); add the host to `api.hosts` to send it. Those requests are the run's, in
-the turn `prepare`, never counted as the agent's. With keyed runs in the run folder's `keyed/` (this run's under
+the turn `prepare`, never counted as the agent's (not in its API calls, nor its blocked or refused requests), but
+they go through the same guards and count against the same vendor caps, about a dozen requests a run. With keyed runs in the run folder's `keyed/` (this run's under
 `-keyed`, or an earlier one's), the tool checks are run on the keyed run's `tools/list` answer, read from its
 `record.json`: a POST to `mcp` exactly (scheme, host,
 port, path and query), answered 2xx with the request's id and a `tools` array, its params only a cursor and `_meta` (never a filter). Pages follow `nextCursor` through
