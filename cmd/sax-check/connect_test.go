@@ -96,7 +96,7 @@ func TestReportRegradesConnectChecks(t *testing.T) {
 			}
 			r.Case = "use/extract-invoice"
 			writeJSON(filepath.Join(run, "record.json"), r)
-			writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 3, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(pk)}}})
+			writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 4, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(pk)}}})
 		}
 	}
 	cfg := examplePath

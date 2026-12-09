@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/lock"
@@ -140,9 +139,6 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	}
 	if err := ctx.Err(); err != nil {
 		return verdict.Run{}, nil, fmt.Errorf("case %s: not started: %w", id, err)
-	}
-	if len(s.KeyPatterns) > 0 {
-		return verdict.Run{}, nil, fmt.Errorf("case %s: not started: %w", id, detect.KeyPatternsRemoved(s.KeyPatterns[0]))
 	}
 	if err := s.Formats.Validate(); err != nil {
 		return verdict.Run{}, nil, fmt.Errorf("case %s: not started: %w", id, err)

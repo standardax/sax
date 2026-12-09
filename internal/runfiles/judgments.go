@@ -19,7 +19,7 @@ type JudgmentsFile struct {
 }
 
 // ParseJudgments decodes a judgments.json's content. Content that isn't a JSON object is an
-// error, and so is a usage with the names a sax before schema version 2 wrote (Usage's
+// error, and so is a usage with the names a build from before sax's first release wrote (Usage's
 // UnmarshalJSON), so that spend is never read as zero.
 func ParseJudgments(b []byte) (JudgmentsFile, error) {
 	if t := bytes.TrimSpace(b); len(t) == 0 || t[0] != '{' {
@@ -44,8 +44,7 @@ type CachedJudgment struct {
 
 // Usage counts the judge's calls and tokens, over every judge of the run folder. ByModel splits
 // them by provider and model ("anthropic/claude-opus-5-5", "openai-decisions/gpt-6-luna"), which
-// is what prices them; judgments.json written before it was kept for Anthropic lacks Anthropic's
-// share.
+// is what prices them.
 type Usage struct {
 	Calls       int `json:"calls"` // model calls made
 	InputTokens int `json:"input"` // input tokens, CachedTokens and CacheWriteTokens included
@@ -53,18 +52,16 @@ type Usage struct {
 	// priced at the cached rate.
 	CachedTokens int `json:"cached,omitempty"`
 	// CacheWriteTokens are the input tokens written to the provider's cache, a part of
-	// InputTokens priced at the cache-write rate. A sax before schema version 4 refuses a
-	// pick.json or classification.json that may carry it, and reads judgments.json's (which has
-	// no schema_version) as plain input.
+	// InputTokens priced at the cache-write rate.
 	CacheWriteTokens int              `json:"cache_write,omitempty"`
 	OutputTokens     int              `json:"output"`             // output tokens
 	ByModel          map[string]Usage `json:"by_model,omitempty"` // the same, per model
 }
 
-// errOldUsage is a usage in the names a sax before schema version 2 wrote.
-var errOldUsage = errors.New("its usage was written by a sax before schema version 2 (input_tokens, cached_tokens, output_tokens)")
+// errOldUsage is a usage in the names a build from before sax's first release wrote.
+var errOldUsage = errors.New("its usage was written by a build from before sax's first release (input_tokens, cached_tokens, output_tokens), which this sax doesn't read")
 
-// UnmarshalJSON reads Usage, refusing the names a sax before schema version 2 wrote
+// UnmarshalJSON reads Usage, refusing the names a build from before sax's first release wrote
 // (input_tokens, cached_tokens, output_tokens), here or in by_model: judgments.json has no
 // schema_version to refuse it by, and those names would read as zero spend.
 func (u *Usage) UnmarshalJSON(b []byte) error {

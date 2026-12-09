@@ -161,7 +161,7 @@ func TestRunSelectionSummary(t *testing.T) {
 	fake := func(_ context.Context, q RunReq) (Result, error) {
 		got = append(got, q)
 		v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: q.Case != "docs/install"}}}
-		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 1.25}}, nil
+		return Result{Verdict: v, Record: &rec.Record{Case: q.Case, CostUSD: 1.25, AgentUSD: 1.25}}, nil
 	}
 	var b strings.Builder
 	ok := RunSelection(context.Background(), &b, s, Selection{labels: multiFlag{"tier=smoke"}}, dir, "claude-code", "owner", fake)
@@ -201,7 +201,7 @@ func TestSelectionBudget(t *testing.T) {
 			t.Fatal("a selection run should carry what's left of the budget")
 		}
 		lefts = append(lefts, q.BudgetLeft)
-		return Result{Record: &rec.Record{Case: q.Case, CostUSD: 3}}, nil
+		return Result{Record: &rec.Record{Case: q.Case, CostUSD: 3, AgentUSD: 3}}, nil
 	}
 	var b bytes.Buffer
 	ok := RunSelection(context.Background(), &b, s, Selection{tags: multiFlag{"b"}}, t.TempDir(), "claude-code", "", run)

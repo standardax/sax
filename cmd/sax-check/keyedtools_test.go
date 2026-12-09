@@ -70,7 +70,7 @@ func writeKeyedRun(t *testing.T, dir, n string, reqs []rec.Request, l *rec.Tools
 	if err := writeJSON(filepath.Join(run, "record.json"), rec.Record{Case: "use/extract-invoice", Harness: rec.Harness{Name: "claude-code"}, Requests: reqs, ToolsList: l}); err != nil {
 		t.Fatal(err)
 	}
-	writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 3, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(pk)}}})
+	writeJSON(filepath.Join(run, "verdict.json"), map[string]any{"schema_version": 4, "assertions": []any{}, "metrics": []any{map[string]any{"name": packMetric, "value": string(pk)}}})
 }
 
 func keyedToolsReport(t *testing.T, dir string, args ...string) *Report {

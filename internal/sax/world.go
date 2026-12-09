@@ -293,7 +293,7 @@ type MCPServer struct {
 // proxy still swaps the value where the other credential's scope expects a placeholder.
 type Credential struct {
 	// Name: templates refer to it as {{env "name"}}; letters, digits, '.', '_' and '-' (as are Secrets' parts),
-	// never format, slot, unrecognized or obtained, its markers' kind ("[redacted <name>/<part>]").
+	// never format, slot or unrecognized, its markers' kind ("[redacted <name>/<part>]").
 	Name string
 
 	// Secrets maps each part to a reference to its real value, read on the machine running

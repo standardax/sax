@@ -812,8 +812,7 @@ recorded with `Refused` and their kind (`rec.Refused*`), and so is a response th
 failed`, `refused upgrade`), and a dial or CONNECT the egress filter refuses (`address not allowed`). An unreachable
 upstream gets a 502 `upstream_error` with no `Refused`: the network's failure, not a refusal; neither do a lookup's
 failure, an upstream body that broke while the proxy read it (`errUpstreamBody`), a bad port's 400 or a busy
-proxy's 503. A guard named as a refusal kind is a config error: a record before schema version 3 reads those names
-back as refusals. Harness traffic is
+proxy's 503. A guard named as a refusal kind is a config error, so its blocks never read as sax's refusals. Harness traffic is
 passed through (with its credential swapped, `Accept-Encoding` untouched) and recorded with `Harness: true` and no
 bodies. For everything else, `Accept-Encoding` (every header, joined into one) loses `br`, `zstd` and `*` (the
 standard library can't decode them), so the record can be decoded; with nothing left it's `identity` (no header would

@@ -1,7 +1,5 @@
 package rec
 
-import "encoding/json"
-
 // The kinds of Request.Refused and ToolCall.Refused: why sax itself refused a request, as opposed
 // to a guard (Blocked, which only ever holds a guard's name). Each is what the proxy writes.
 const (
@@ -42,45 +40,6 @@ const (
 var RefusedKinds = []string{RefusedPath, RefusedQuery, RefusedBody, RefusedHeader, RefusedWebSocket,
 	RefusedKeylessCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
 	RefusedAddress}
-
-// legacyRefusals are the kinds a record before schema version 3 wrote in Blocked: the proxy's
-// own refusals, which version 3 moved to Refused. The 502 kinds were never written then.
-var legacyRefusals = map[string]bool{RefusedPath: true, RefusedQuery: true, RefusedBody: true, RefusedHeader: true,
-	RefusedWebSocket: true, RefusedKeylessCap: true, RefusedSpendCap: true, RefusedUnreadableGrant: true}
-
-// UnmarshalJSON reads r; a record written before schema version 3 has its proxy refusals, which
-// it wrote in Blocked, moved to Refused (its requests', its tool calls' and its Grade commands'
-// requests'), so Blocked holds guards' names alone in every version read.
-func (r *Record) UnmarshalJSON(b []byte) error {
-	type plain Record
-	if err := json.Unmarshal(b, (*plain)(r)); err != nil {
-		return err
-	}
-	if r.SchemaVersion < 3 {
-		r.moveLegacyRefusals()
-	}
-	return nil
-}
-
-// moveLegacyRefusals moves Blocked to Refused wherever it holds one of legacyRefusals.
-func (r *Record) moveLegacyRefusals() {
-	moveRequests := func(qs []Request) {
-		for i := range qs {
-			if legacyRefusals[qs[i].Blocked] && qs[i].Refused == "" {
-				qs[i].Refused, qs[i].Blocked = qs[i].Blocked, ""
-			}
-		}
-	}
-	moveRequests(r.Requests)
-	for i := range r.ToolCalls {
-		if t := &r.ToolCalls[i]; legacyRefusals[t.Blocked] && t.Refused == "" {
-			t.Refused, t.Blocked = t.Blocked, ""
-		}
-	}
-	for _, g := range r.Graded {
-		moveRequests(g.Requests) // the slice is shared with the map's value: changed in place
-	}
-}
 
 // RefusedResponseKind reports whether kind is a response's refusal (a 502): the request reached
 // the upstream, and the proxy refused its answer.

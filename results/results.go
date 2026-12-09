@@ -105,12 +105,11 @@ const (
 	RoleAdvises  = verdict.RoleAdvises  // "advises": reported only
 )
 
-// AssertionID is a short ID for a, the same in every run of the case (Assertion.ID in files from
-// version 2).
+// AssertionID is a short ID for a, the same in every run of the case (Assertion.ID).
 func AssertionID(a Assertion) string { return verdict.AssertionID(a) }
 
 // AssertionOutcome is a's outcome: OutcomeNotApplied, OutcomeUndecided, OutcomeFail or
-// OutcomePass (Assertion.Outcome in files from version 2).
+// OutcomePass (Assertion.Outcome).
 func AssertionOutcome(a Assertion) string { return verdict.AssertionOutcome(a) }
 
 // selection.json: what run (once, a selection, repeats) or fix chose, and what didn't run or
@@ -150,9 +149,9 @@ type (
 // judgments.json, pick.json, fix.json and vendor-spend.json: the run folder's other files.
 type (
 	// Judgments is judgments.json: the judge's cached samples, by rubric and bundle, and its usage.
-	// It has no schema_version: one whose usage has the names a sax before version 2 wrote
-	// (input_tokens, cached_tokens, output_tokens) is a decoding error, never zero spend. Its
-	// usage's cache_write (from version 4) is read by an older sax as plain input.
+	// It has no schema_version: one whose usage has the names a build from before sax's first
+	// release wrote (input_tokens, cached_tokens, output_tokens) is a decoding error, never zero
+	// spend.
 	Judgments = runfiles.JudgmentsFile
 	// CachedJudgment is one rubric's decided samples over one bundle (Judgments.Entries).
 	CachedJudgment = runfiles.CachedJudgment
@@ -237,9 +236,9 @@ type (
 	RunAssertion = runfiles.RunAssertion
 )
 
-// SchemaVersion is the newest schema_version of record.json and verdict.json this package reads.
-// A newer one is an error, and so is a file without one or with one below 2: a sax before
-// schema version 2 wrote it.
+// SchemaVersion is the schema_version of the run folder's files this package reads, the only one.
+// A newer one is an error, and so is a file without one or with an older one: a build from before
+// sax's first release wrote it.
 const SchemaVersion = verdict.SchemaVersion
 
 // The files a run folder may hold.
@@ -335,7 +334,7 @@ func Walk(root string) ([]Run, error) {
 // readers do: a regular file only, never through a symlink at its name nor blocking on a FIFO
 // (either is an error). A file that is JSON null is an error (decoding it would leave an empty
 // value, which reads as a passed run), and so is a record.json or verdict.json whose
-// schema_version is newer than SchemaVersion, below 2 or absent (verdict.CheckFile).
+// schema_version is absent or isn't SchemaVersion (verdict.CheckFile).
 func read[T any](dir, name string) (*T, error) {
 	path := filepath.Join(dir, name)
 	b, err := runfiles.ReadRegular(dir, name)
@@ -345,7 +344,7 @@ func read[T any](dir, name string) (*T, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	// Every file of a run folder is versioned (from version 2): a newer one is refused.
+	// Every file of a run folder is versioned: another version is refused.
 	if err := verdict.CheckFile(path, b); err != nil {
 		return nil, err
 	}

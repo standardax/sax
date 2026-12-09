@@ -220,7 +220,7 @@ func TestPickWebSearch(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	old := pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "codex", Mode: modePlain, Run: 7, Answer: "Inkhaus.", Classified: true, Picked: "Inkhaus", PickedKind: "peer"}
+	old := pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "codex", Mode: modePlain, Run: 7, Answer: "Inkhaus.", Classified: true, Picked: "Inkhaus", PickedKind: "peer"}
 	if err := writeJSON(filepath.Join(dir, "classification.json"), old); err != nil {
 		t.Fatal(err)
 	}

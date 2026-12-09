@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -44,12 +43,9 @@ type searchResult struct {
 	url, title string
 }
 
-// pickRecord is the part of record.json pick runs read: backfillFromRecord's fields and pickWeb's.
+// pickRecord is the part of record.json pickWeb reads.
 type pickRecord struct {
 	Harness  rec.Harness  `json:"harness"`
-	Skills   []rec.Skill  `json:"skills"`
-	Started  time.Time    `json:"started"`
-	SaxRev   string       `json:"sax_rev"`
 	Searches []rec.Search `json:"searches"`
 	Fetches  []rec.Fetch  `json:"fetches"`
 }

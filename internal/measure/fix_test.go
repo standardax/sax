@@ -70,7 +70,7 @@ func (f *fixFake) run(ctx context.Context, q RunReq) (Result, error) {
 	ok := f.pass(q)
 	v := verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Description: "quoted", Applied: true, Holds: ok, Pass: ok}},
 		Metrics: []verdict.Metric{{Name: "client errors", Value: float64(q.Index % 2)}}}
-	r := &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness, Model: q.Model}, Wording: "task", CostUSD: f.cost}
+	r := &rec.Record{Case: q.Case, Harness: rec.Harness{Name: q.Harness, Model: q.Model}, Wording: "task", CostUSD: f.cost, AgentUSD: f.cost}
 	if f.incomplete != nil {
 		r.Incomplete = f.incomplete(q)
 	}
@@ -362,7 +362,7 @@ func TestFixEstimate(t *testing.T) {
 	}{{"m", 0.02, true}, {"m", 0.04, false}, {"m", 0.10, true}, {"other", 9, true}, {"m", 0, true}} {
 		d := filepath.Join(hist, strconv.Itoa(i))
 		os.MkdirAll(d, 0o755)
-		writeJSON(filepath.Join(d, "record.json"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: c.model}, CostUSD: c.cost, Wording: "task"})
+		writeJSON(filepath.Join(d, "record.json"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: c.model}, CostUSD: c.cost, AgentUSD: c.cost, Wording: "task"})
 		writeJSON(filepath.Join(d, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: c.pass, Holds: c.pass}}})
 	}
 	cfg := fixCfg(t, 10)
@@ -498,7 +498,7 @@ func TestFixEstimateSkipsCandidateRuns(t *testing.T) {
 	for i, cand := range []bool{false, true, true, true} {
 		d := filepath.Join(hist, strconv.Itoa(i))
 		os.MkdirAll(d, 0o755)
-		r := rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "m"}, CostUSD: 0.1, Wording: "task"}
+		r := rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "m"}, CostUSD: 0.1, AgentUSD: 0.1, Wording: "task"}
 		if cand {
 			r.Candidates = []rec.Candidate{{Flag: "pages", Value: "x"}}
 		}

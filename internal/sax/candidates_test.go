@@ -247,7 +247,7 @@ func TestFixCandidateArmRecordsCandidates(t *testing.T) {
 	}
 }
 
-// -files are checked against the product's KeyPatterns before anything runs.
+// -files are checked against the product's secret formats before anything runs.
 func TestCandidateFilesUseKeyPatterns(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "notes.txt")
@@ -258,6 +258,6 @@ func TestCandidateFilesUseKeyPatterns(t *testing.T) {
 		t.Fatalf("without patterns: %v", err)
 	}
 	if _, err := candidateFiles([]string{p + "=/work/notes.txt"}, detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `acme_live_[A-Z]{16}`}}}); err == nil {
-		t.Error("a file holding a KeyPatterns match was accepted")
+		t.Error("a file holding a secret format's match was accepted")
 	}
 }

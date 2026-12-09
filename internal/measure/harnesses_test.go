@@ -13,8 +13,6 @@ import (
 	// the sax binary fills by linking the built-in harnesses; the tests link them too.
 	_ "github.com/standardax/sax/internal/harness/builtin"
 	"github.com/standardax/sax/internal/llm"
-	"github.com/standardax/sax/internal/rec"
-	"github.com/standardax/sax/internal/verdict"
 )
 
 func TestKnownHarnesses(t *testing.T) {
@@ -35,15 +33,6 @@ func TestKnownHarnesses(t *testing.T) {
 		if got := OneOf(strings.Fields(in)); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
-	}
-}
-
-// agy's turns note their tokens in Codex's form, and the report reads them.
-func TestReportReadsAgyTokens(t *testing.T) {
-	v := &verdict.Run{Notes: []string{"agy turn start: 30622 input (15571 cached), 1572 output (820 reasoning) tokens"}}
-	r := newReportRun("", nil, v, &rec.Record{Harness: rec.Harness{Name: "agy"}}, nil)
-	if !r.HasTokens || r.Tokens != (llm.Tokens{Input: 30622, Cached: 15571, Output: 1572, Reasoning: 820}) {
-		t.Fatalf("tokens %+v", r.Tokens)
 	}
 }
 

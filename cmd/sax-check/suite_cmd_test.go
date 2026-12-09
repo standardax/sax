@@ -56,7 +56,7 @@ func TestKeyedAssertionsAndAssertFlag(t *testing.T) {
 
 	// Judge a record that hits a deprecated v1 endpoint with 200 OK carrying the credential.
 	depRec := rec.Record{
-		SchemaVersion: 3,
+		SchemaVersion: 4,
 		Case:          "use/" + c.Tasks[0].ID,
 		Turns:         []rec.Turn{{Name: "start", N: 1, Kind: "start", Reply: "Done."}},
 		Placeholders:  map[string]string{"key/key": ph},

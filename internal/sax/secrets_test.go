@@ -175,7 +175,7 @@ func TestJudgeRunRedactsVerdict(t *testing.T) {
 	t.Setenv("SAX_TEST_HOOK_SECRET", fakeHookSecret)
 	runDir := t.TempDir()
 	fakeProxyFiles(t, runDir)
-	rec := `{"schema_version":3,"case":"secrets/judge","run_id":"r1","turns":[{"name":"start","n":1,"kind":"start","reply":"` + fakeHookSecret + ` ` + fakePassedToken + `"}]}`
+	rec := `{"schema_version":4,"case":"secrets/judge","run_id":"r1","turns":[{"name":"start","n":1,"kind":"start","reply":"` + fakeHookSecret + ` ` + fakePassedToken + `"}]}`
 	if err := os.WriteFile(filepath.Join(runDir, "record.json"), []byte(rec), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestJudgeRunRefusesUnlinkedSecrets(t *testing.T) {
 	}
 	runDir := t.TempDir()
 	fakeProxyFiles(t, runDir)
-	rec := `{"schema_version":3,"case":"secrets/unlinked","run_id":"r1","turns":[{"name":"start","n":1,"kind":"start","reply":"done"}]}`
+	rec := `{"schema_version":4,"case":"secrets/unlinked","run_id":"r1","turns":[{"name":"start","n":1,"kind":"start","reply":"done"}]}`
 	if err := os.WriteFile(filepath.Join(runDir, "record.json"), []byte(rec), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestJudgeRunRefusesUnreadableSecrets(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			runDir := t.TempDir()
 			fakeProxyFiles(t, runDir)
-			rec := `{"schema_version":3,"case":"secrets/unreadable","run_id":"r1","turns":[{"name":"start","n":1,"kind":"start","reply":"` + linked + `"}]}`
+			rec := `{"schema_version":4,"case":"secrets/unreadable","run_id":"r1","turns":[{"name":"start","n":1,"kind":"start","reply":"` + linked + `"}]}`
 			if err := os.WriteFile(filepath.Join(runDir, "record.json"), []byte(rec), 0o600); err != nil {
 				t.Fatal(err)
 			}

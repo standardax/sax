@@ -28,7 +28,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 ```
 
 - `name`: the credential's name in the suite (default `key`): letters, digits, `.`, `_` and `-`; never `format`,
-  `slot`, `unrecognized` or `obtained`, the kinds of sax's own markers.
+  `slot` or `unrecognized`, the kinds of sax's own markers.
 - `env`: the variable the agent reads the key from.
 - `example`: a made-up key of the real shape. The placeholder keeps its type prefix (and a leading scheme word and
   space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,

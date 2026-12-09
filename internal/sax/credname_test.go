@@ -7,10 +7,10 @@ import (
 )
 
 // A credential's name is the kind of its markers ("[redacted <name>/<part>]"), so it can't be a kind the detectors
-// use (format, slot, unrecognized, obtained): Workspace.Secrets, judged again from the saved snapshot, would take
+// use (format, slot, unrecognized): Workspace.Secrets, judged again from the saved snapshot, would take
 // its marker for a slot's and miss a leaked value.
 func TestCredentialNamedLikeAMarkerKind(t *testing.T) {
-	for _, name := range []string{"format", "slot", "unrecognized", "obtained"} {
+	for _, name := range []string{"format", "slot", "unrecognized"} {
 		c := refCase(map[string]string{"key": "ACME_KEY"})
 		c.World.Credentials[0].Name = name
 		if f := strings.Join(worldFindings(c), "\n"); !strings.Contains(f, "credential "+name+": ") || !strings.Contains(f, "marker") {

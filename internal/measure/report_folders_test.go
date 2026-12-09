@@ -12,11 +12,12 @@ import (
 	"github.com/standardax/sax/internal/verdict"
 )
 
-// oldFixJSON is an older fix.json: version 2, with no changes, agent_usd or judge_usd.
-const oldFixJSON = `{"schema_version":2,"case":"use/x","harness":"codex","max_runs_per_arm":8,"strict_replay":false,
+// fixJSON is a small fix.json.
+const fixJSON = `{"schema_version":4,"case":"use/x","harness":"codex","max_runs_per_arm":8,"strict_replay":false,
 "manifest":{},"estimate":{},"pairs":[],"stopped":"-n 8 reached","stopped_early":false,
 "baseline":{"runs":8,"pass":{"k":8,"n":8}},"candidate":{"runs":8,"pass":{"k":7,"n":8}},
-"difference":{"estimate":-0.125,"lo":-0.47,"hi":0.2},"wins":0,"losses":1,"e_value":1,"p":1,"cost_usd":1.5}`
+"changes":[{"kind":"passed","description":"the run passed","base":{"k":8,"n":8},"candidate":{"k":7,"n":8},"delta":{"estimate":-0.125,"lo":-0.47,"hi":0.2},"direction":"down"}],
+"difference":{"estimate":-0.125,"lo":-0.47,"hi":0.2},"wins":0,"losses":1,"e_value":1,"p":1,"cost_usd":1.5,"agent_usd":1.5,"judge_usd":0}`
 
 func writeFixFolder(t *testing.T, dir string, withJSON bool) {
 	t.Helper()
@@ -24,13 +25,13 @@ func writeFixFolder(t *testing.T, dir string, withJSON bool) {
 		writeFailRun(t, filepath.Join(dir, arm, "0"), rec.Record{Case: "use/x", Harness: rec.Harness{Name: "codex"}}, &verdict.Run{})
 	}
 	if withJSON {
-		if err := os.WriteFile(filepath.Join(dir, fixFile), []byte(oldFixJSON), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fixFile), []byte(fixJSON), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-// report on a fix folder prints fix's report (an older fix.json too), -json prints fix.json; a fix
+// report on a fix folder prints fix's report, -json prints fix.json; a fix
 // folder with others, inside a folder given, or without fix.json is refused with what to run; -v
 // and another -group on it are refused; -runs still reads its runs.
 func TestReportFixFolder(t *testing.T) {
@@ -46,20 +47,20 @@ func TestReportFixFolder(t *testing.T) {
 	if err != nil || !strings.HasPrefix(out, "fix use/x on Codex") || strings.Contains(out, "runs per harness") {
 		t.Errorf("the fix report: %v\n%s", err, out)
 	}
-	if out, err := report(ReportOptions{JSON: true}, fix); err != nil || !strings.HasPrefix(out, `{"schema_version":2,"case":"use/x"`) || !strings.HasSuffix(out, "}\n") {
+	if out, err := report(ReportOptions{JSON: true}, fix); err != nil || !strings.HasPrefix(out, `{"schema_version":4,"case":"use/x"`) || !strings.HasSuffix(out, "}\n") {
 		t.Errorf("-json: %v\n%s", err, out)
 	}
 	if out, err := report(ReportOptions{Runs: "-"}, fix); err != nil || strings.Count(out, "\n") != 3 {
 		t.Errorf("-runs - reads the three runs: %v\n%s", err, out)
 	}
-	// A fix.json from before schema version 2 (no schema_version) is refused, not misread.
+	// A fix.json without a schema_version is refused, not misread.
 	pre := filepath.Join(t.TempDir(), "fix-pre")
 	writeFixFolder(t, pre, false)
-	if err := os.WriteFile(filepath.Join(pre, fixFile), []byte(strings.Replace(oldFixJSON, `"schema_version":2,`, "", 1)), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(pre, fixFile), []byte(strings.Replace(fixJSON, `"schema_version":4,`, "", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := report(ReportOptions{GroupBy: "case"}, pre); err == nil || !strings.Contains(err.Error(), "written by a sax before schema version 2") {
-		t.Errorf("a pre-version-2 fix.json: %v", err)
+	if _, err := report(ReportOptions{GroupBy: "case"}, pre); err == nil || !strings.Contains(err.Error(), "written by a build from before sax's first release") {
+		t.Errorf("a fix.json without a schema_version: %v", err)
 	}
 	other := filepath.Join(root, "other")
 	writeFailRun(t, filepath.Join(other, "r"), rec.Record{Case: "use/y"}, &verdict.Run{})

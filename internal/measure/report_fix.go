@@ -33,12 +33,8 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	}
 	say(w, line+" "+g.Sep+" stopped: "+out.Stopped)
 	fmt.Fprintln(w)
-	changes := out.Changes
-	if changes == nil {
-		changes = fixChanges(out) // a fix.json from before changes were kept
-	}
 	say(w, "What changed (baseline "+g.Arrow+" candidate):")
-	printChanges(w, changes, g, false)
+	printChanges(w, out.Changes, g, false)
 	fmt.Fprintln(w)
 	t := table{head: [][]string{{"Baseline", "Candidate"}}, maxCell: cellCap(2)}
 	cols := []column{
@@ -64,7 +60,7 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 		}
 	}
 	fmt.Fprintln(w)
-	agent := agentSpend(out.AgentUSD, out.JudgeUSD, out.CostUSD) // a fix.json from before the split: the agents' alone
+	agent := out.AgentUSD
 	cost := strings.Join([]string{textfmt.Money(out.CostUSD) + " total", textfmt.Money(agent) + " (agent)",
 		textfmt.Money(out.JudgeUSD) + " (judge)"}, " "+g.Sep+" ")
 	cost += unknownSpendSuffix(out.Unpriced, out.JudgeUnpriced, "judging")

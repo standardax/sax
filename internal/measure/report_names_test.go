@@ -225,7 +225,7 @@ func TestReportRunsLines(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		agent, judge, _ := splitCost(&r)
+		agent, judge := r.AgentUSD, r.JudgeUSD
 		if l.Dir != dir || l.Case != r.Case || l.Harness != r.Harness.Name || l.Model != r.Harness.Model || l.Wording != r.Wording ||
 			l.Passed != (v.Passed() && r.Incomplete == "") || l.Incomplete != r.Incomplete || l.AgentUSD != rec.USD(agent) || l.JudgeUSD != rec.USD(judge) {
 			t.Errorf("line %d doesn't match %s: %+v", n+1, dir, l)

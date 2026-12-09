@@ -46,8 +46,7 @@ func withSaxBin(path string) string {
 	return saxBin + ":" + path
 }
 
-// saxCheckScript is the grading helper, at /opt/sax/bin/sax-grade for Grade and offline Exec (and
-// at /opt/sax/bin/sax-check, its old name, which suites' Grade scripts call): it appends one JSON
+// saxCheckScript is the grading helper, at /opt/sax/bin/sax-grade for Grade and offline Exec: it appends one JSON
 // line to $SAX_CHECKS, after a marker line (checkMarker) written first of all, so a call that
 // writes no check (bad arguments, a failed jq, a full disk) leaves the marker unanswered and the
 // checks unread (parseChecks). It takes nothing of the agent's: its tools by absolute path, PATH
@@ -79,18 +78,9 @@ esac
 // is a call that failed.
 const checkMarker = "#sax-grade"
 
-// gradeHelperNames are the grading helper's names in /opt/sax/bin: sax-grade, and sax-check, the
-// name it had before (sax-check is also sax's vendor-check command), kept for Grade scripts.
-var gradeHelperNames = []string{"sax-grade", "sax-check"}
-
-// writeGradeHelper writes the grading helper into bin under each of its names.
+// writeGradeHelper writes the grading helper, sax-grade, into bin.
 func writeGradeHelper(bin string) error {
-	for _, n := range gradeHelperNames {
-		if err := os.WriteFile(filepath.Join(bin, n), []byte(saxCheckScript), 0o700); err != nil {
-			return err
-		}
-	}
-	return nil
+	return os.WriteFile(filepath.Join(bin, "sax-grade"), []byte(saxCheckScript), 0o700)
 }
 
 // maxChecksFile is the largest SAX_CHECKS file offline Exec reads.
@@ -149,7 +139,7 @@ type ExecSpec struct {
 	FreshPlaceholders bool
 }
 
-// ExecResult is an offline Exec's outcome: the command's, its sax-check checks, and, for the
+// ExecResult is an offline Exec's outcome: the command's, its sax-grade checks, and, for the
 // run's notes, Note: why it couldn't run (exit -1), or the files its copy of the snapshots left
 // out (copyDir).
 type ExecResult struct {

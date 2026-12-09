@@ -69,11 +69,6 @@ type Issued struct {
 // what it keeps. The runner removes it with proxy.json.
 const PassedFile = "passed-tokens.json"
 
-// ObtainedCredential is the credential name an older proxy listed the secrets it learned under (a secret the agent
-// obtained itself). Nothing is learned now: the runner reads such entries in an older run's PassedFile and ignores
-// them, and Workspace.Secrets still counts their "[redacted obtained/<field>]" markers.
-const ObtainedCredential = "obtained"
-
 // Passed is one entry of PassedFile: a real token the agent was given.
 type Passed struct {
 	Credential string `json:"credential"`

@@ -491,7 +491,6 @@ type Record (not comparable) struct
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
 	Image string `json:"image,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
-	method (*T) UnmarshalJSON([]byte) error
 type RegistryCheck (comparable) struct
 	Registry string `json:"registry"`
 	URL string `json:"url"`

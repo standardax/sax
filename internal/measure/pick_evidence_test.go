@@ -146,7 +146,7 @@ func TestEvidenceRejections(t *testing.T) {
 	if e.Rejections[1].Quote != "Next to Inkhaus, Acme Print is limited to paperbacks." {
 		t.Errorf("follow-up quote %q", e.Rejections[1].Quote)
 	}
-	// Redacted: a key-shaped string, and a suite's KeyPatterns.
+	// Redacted: a key-shaped string, and a match of the product's secret formats.
 	e = cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `webhooks`}}}})
 	e2 := cellEvidence(evProduct, evStudy, []pickRun{withKey}, pickEvidenceIn{formats: detect.Config{Formats: []detect.Format{{Name: "key-1", Pattern: `tok__[a-z_]{3,}`}}}})
 	if q := e2.Rejections[0].Quote; strings.Contains(q, "hunter22") || strings.Contains(q, "tokabcd") || strings.Contains(q, "ab__cd") {
@@ -196,7 +196,7 @@ func TestEvidenceCellProduct(t *testing.T) {
 	}
 }
 
-// Old run folders: no record.json, no evidence rows; report -json still carries the cell's
+// A run folder without a record.json has no evidence rows; report -json still carries the cell's
 // evidence with nothing in it.
 func TestEvidenceOldFolders(t *testing.T) {
 	root := t.TempDir()
@@ -204,7 +204,7 @@ func TestEvidenceOldFolders(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	c := `{"schema_version":2,"study":"books","prompt":"p","harness":"claude-code","mode":"plain","run":0,"text":"","answer":"Inkhaus.",
+	c := `{"schema_version":4,"study":"books","prompt":"p","harness":"claude-code","mode":"plain","run":0,"text":"","answer":"Inkhaus.",
 		"classified":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"picked":"Inkhaus","picked_kind":"peer",
 		"named":[{"name":"Inkhaus","kind":"peer"},{"name":"Acme Print","kind":"product"}],"judge_usage":{}}`
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), []byte(c), 0o600); err != nil {
@@ -227,7 +227,7 @@ func TestEvidenceOldFolders(t *testing.T) {
 }
 
 // pick and pick -reclassify write each cell's evidence into pick.json: from the run's record
-// live, from its record.json saved, with the suite's KeyPatterns redacted from the quotes.
+// live, from its record.json saved, with the product's secret formats redacted from the quotes.
 func TestPickWritesEvidence(t *testing.T) {
 	st := Study{ID: "indie", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API should I use?"}}}
 	agent := func(ctx context.Context, q AgentReq) (Result, error) {

@@ -11,8 +11,8 @@ import (
 )
 
 // A reloaded run's cost is unknown when its record says so (AgentUnpriced), whatever its notes
-// say: Cursor's no-token turns and a turn that didn't report its spend name no price. A
-// record from before AgentUnpriced is read from its notes.
+// say: Cursor's no-token turns and a turn that didn't report its spend name no price, and a
+// no-price note without AgentUnpriced doesn't make it unknown.
 func TestReportRunReadsAgentUnpriced(t *testing.T) {
 	v := &verdict.Run{Notes: []string{"cursor: turn start ended before its spend was reported: the run's cost is unknown"}}
 	if r := newReportRun("", nil, v, &rec.Record{AgentUnpriced: "Auto"}, nil); !r.Unpriced {
@@ -21,9 +21,9 @@ func TestReportRunReadsAgentUnpriced(t *testing.T) {
 	if r := newReportRun("", nil, v, &rec.Record{}, nil); r.Unpriced {
 		t.Error("a record without AgentUnpriced reads as unpriced from a note that names no price")
 	}
-	old := &verdict.Run{Notes: []string{"no price for model gpt-x: the run's cost is left at $0 (give it in -prices)"}}
-	if r := newReportRun("", nil, old, &rec.Record{}, nil); !r.Unpriced {
-		t.Error("an older record's no-price note isn't read")
+	noted := &verdict.Run{Notes: []string{"no price for model gpt-x: the run's cost is left at $0 (give it in -prices)"}}
+	if r := newReportRun("", nil, noted, &rec.Record{}, nil); r.Unpriced {
+		t.Error("a record without AgentUnpriced reads as unpriced from its notes")
 	}
 }
 
@@ -52,7 +52,7 @@ func TestReportOverlappingFoldersCountOnce(t *testing.T) {
 	v := &verdict.Run{}
 	writeRun(t, filepath.Join(root, "a", "0"), rec.Record{Case: "a", Harness: rec.Harness{Name: "codex"}}, v)
 	writeRun(t, filepath.Join(root, "b", "0"), rec.Record{Case: "b", Harness: rec.Harness{Name: "codex"}}, v)
-	const cl = `{"schema_version":3,"study":"s","prompt":"p","harness":"memory","mode":"memory","classified":true}`
+	const cl = `{"schema_version":4,"study":"s","prompt":"p","harness":"memory","mode":"memory","classified":true}`
 	if err := os.MkdirAll(filepath.Join(root, "s", "p", "memory", "0"), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -401,7 +401,7 @@ func ReadUsage(runDir string) (Usage, bool) {
 }
 
 // ParseUsage reads what the judge spent from a judgments.json's content; false when it's
-// unreadable (runfiles.ParseJudgments), as one written by a sax before schema version 2 is.
+// unreadable (runfiles.ParseJudgments).
 func ParseUsage(b []byte) (Usage, bool) {
 	jf, err := runfiles.ParseJudgments(b)
 	if err != nil {

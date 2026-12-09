@@ -1,5 +1,5 @@
 {
- "schema_version": 2,
+ "schema_version": 4,
  "agent_usd": 0.5,
  "case": "use/quote",
  "cost_usd": 0.5,

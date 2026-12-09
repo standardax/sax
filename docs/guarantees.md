@@ -98,8 +98,7 @@ index, a line a section.
    informed attacker could use against a particular server family, each pinned by a test.
 8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-9. [Judging](#judging): a version-3 verdict from before `incomplete` read as written; a GraphQL request judged by
-   its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
@@ -385,7 +384,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   (`TestFormatsRedactTheRecordOnly`, `TestBuiltinFormatsRedactTheRunFolder`, `TestCassetteKeepsFormats`,
   `TestBuiltinNearMisses`, `TestSecretsByKnownShape`). A registered format holds only letters, digits and `_-+=~`
   behind a fixed prefix of 3 or more characters, so a match never takes whitespace, a quote, a shell metacharacter,
-  a host or a later path segment (`TestValidateRefuses`, `TestBadKeyPatternRefused`, `TestVendorSecretFormats`). A
+  a host or a later path segment (`TestValidateRefuses`, `TestBadSecretFormatRefused`, `TestVendorSecretFormats`). A
   prefixed format (all but the PEM and URI-password rules) matches where no letter, digit, `_` or `-` comes just
   before it, or where an escape of another byte does: a key
   at the start of a line inside a JSON string (after `\n`, `\u000a`) or a URL-encoded value (after `%0A`) is
@@ -420,7 +419,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   slots or scoped formats again by a later pass, which has no exchange's host, so `record.json`'s requests and
   `requests.jsonl` keep another host's match as the proxy did, and the checks see a match on its own host redacted
   while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker,
-  and a credential can't be named like one (`format`, `slot`, `unrecognized`, `obtained`) nor hold, in its name or a
+  and a credential can't be named like one (`format`, `slot`, `unrecognized`) nor hold, in its name or a
   part's, a character a marker can't, so a configured value's marker is never taken for a slot's
   (`TestCredentialNamedLikeAMarkerKind`); a run saved before this check, judged again, isn't checked.
 - A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
@@ -442,9 +441,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,
   method, name or argument is never redacted unless it is one of those. A bearer token the agent chose is redacted
   in its header and nowhere else, so a later request or command naming the same text keeps it, and nothing is listed
-  for the runner (`TestNothingLearnedFromABearer`); an older run's list of learned values is read and ignored, so
-  one that was a field's name (`assertions`) or a command word never rewrites a later file
-  (`TestOldObtainedEntriesIgnored`). A save whose redaction would still change `record.json`'s or `verdict.json`'s
+  for the runner (`TestNothingLearnedFromABearer`). A save whose redaction would still change `record.json`'s or `verdict.json`'s
   keys writes nothing, and two names redacted alike are both kept, the later numbered (`#2`)
   (`TestMapKeysThatCollideAreKept`, `TestBackstopKeepsKeys`). A URL with a mixed escape (`x:\//`) never stops a
   request's line from being written, and a line the proxy fails to record counts as lost
@@ -1006,9 +1003,8 @@ not that it's measured.
   their kind, never in `blocked`: an ambiguous path, query, body or header, a WebSocket on a charged path, the keyless
   and spend caps, an unreadable grant, an address the egress filter refuses (at the dial or the CONNECT), and a 502 for
   a response the proxy wouldn't deliver (unreadable in a credential's scope, or partial from a credential's host, a token response it couldn't
-  substitute, an upgrade to another protocol). A record from before schema version 3 is read with its refusals moved
-  there, by name, so a guard named as a refusal kind is refused (`TestRefusalsNeverRecordedAsBlocked`,
-  `TestGuardsRecordedAsBlocked`, `TestNoRefusalWritesBlocked`, `TestLegacyRefusalsMoved`,
+  substitute, an upgrade to another protocol). A guard named as a refusal kind is refused, so its blocks never read
+  as sax's refusals (`TestRefusalsNeverRecordedAsBlocked`, `TestGuardsRecordedAsBlocked`, `TestNoRefusalWritesBlocked`,
   `TestGuardNamedLikeRefusalRefused`, `TestExplicitProxyRefusesLocalAddresses`). Not refusals, and not recorded as
   any: an unreachable host's or a lookup's failure, an upstream body that broke while the proxy read it (each a 502),
   a bad port's 400 and a busy proxy's 503.
@@ -1293,14 +1289,12 @@ guards did, and parser-differential hardening is frozen.
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
   (`TestGraphQLOldRecordAndRefusedResponse`).
-- A verdict this sax writes that decided nothing (verdict.json's `incomplete`) never reads as a pass: its files are
-  schema version 4, so a sax that reads only up to version 3 refuses them rather than count it as passed, and every
-  reader refuses a version newer than its own (`TestCheckFileVersions`, `TestSchemaVersion`). A version-3 verdict
-  that carries `incomplete` is honored (`TestVersion3VerdictsReadAsWritten`); one without it is the gap below.
+- A verdict that decided nothing (verdict.json's `incomplete`) never reads as a pass, whatever its assertions say
+  (`TestIncompleteVerdictsDontPass`). Every reader reads schema version 4 alone: a file without a version or with an
+  older one (a build from before sax's first release wrote it) is refused, and so is a newer one
+  (`TestCheckFileVersions`, `TestSchemaVersion`).
 
-**Not covered:** a version-3 verdict.json written before `incomplete` existed is read as written, never upgraded
-(which assertions came from baselines isn't recorded, so whether it decided can't be worked out): its run passes as
-its assertions say until `sax judge` judges it again (`TestVersion3VerdictsReadAsWritten` pins it). A GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
+**Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
 record's cap, an `errors` that isn't an array, a batch operation the response array has no element for, and an auth
 error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
@@ -1524,9 +1518,7 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** judgments.json has no `schema_version`, so a sax before version 4 reads its usage's cache writes as
-plain input (underpricing the write premium alone) and drops `cache_write` if it saves the file again, after which
-this sax prices those tokens as plain input too. A run that spends more than expected can pass its share of the cap by its last turn (a pick run's
+**Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` also misses
 calls made with a harness's model key outside its CLI ([Recording: what a run keeps](#recording-what-a-run-keeps)). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,

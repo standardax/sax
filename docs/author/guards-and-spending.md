@@ -208,9 +208,8 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   `provider/model`) is priced from the price table by the judge's model (`judgeSpend`, `measure.UsageUSD`) into
   `JudgeUSD`, and `CostUSD` becomes `AgentUSD + JudgeUSD`
   (record.json's `cost_usd`, `agent_usd`, `judge_usd`). A judge model the table lacks is named in `JudgeUnpriced`
-  (`judge_unpriced`) and its spend isn't counted; the notes say "judge spend: $X" or which model had no price. A record
-  from before the split has no `agent_usd`: readers take its `cost_usd` as the agent's, and every reader (report,
-  fix, repeats, selections, budgets) totals `agent_usd + judge_usd` rather than trusting `cost_usd`. `report` shows each group's
+  (`judge_unpriced`) and its spend isn't counted; the notes say "judge spend: $X" or which model had no price. Every
+  reader (report, fix, repeats, selections, budgets) totals `agent_usd + judge_usd` rather than trusting `cost_usd`. `report` shows each group's
   total with the agent's and the judge's apart (`cost.agent_usd`, `cost.judge_usd`, `cost.judge_unpriced` in `-json`),
   `run -case` prints the run's split, and `fix` prints and keeps (`fix.json`'s `agent_usd`, `judge_usd`) both arms'.
   `sax judge` over a saved run adds its usage to `judgments.json`, not to record.json.
@@ -236,7 +235,7 @@ be read, either time, makes the spend unknown (one more uncounted response, whic
 incomplete, never $0. `Limits.VendorUSD` caps one run.
 - **Vendor budgets across runs:** `Limits.CaseVendorUSD` caps the vendor spend of all of a case's runs in one run
   folder, and the suite's `VendorBudget(usd)` all its cases' runs there, across invocations. The folder's ledger,
-  `vendor-spend.json` (0600: `{"schema_version", "vendor_usd", "cases": {"<case>": usd}, "uncounted": {"<case>": n}}`; one from before version 2 is refused), counts every run's
+  `vendor-spend.json` (0600: `{"schema_version", "vendor_usd", "cases": {"<case>": usd}, "uncounted": {"<case>": n}}`; one of another version is refused), counts every run's
   `vendor_usd` and `vendor_uncounted` (a ledger with a negative spend or count, or cases adding up to more than the
   total, is refused); once a case has uncounted responses its spend is unknown, so no run counting toward a vendor
   budget of its case (or the suite's) starts in that folder again ("can't be checked"); `run` with

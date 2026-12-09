@@ -24,8 +24,7 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
 - **Cost:** `agent_usd` is the agent's model spend, `judge_usd` the judging's (priced by the judge's model;
   `judge_unpriced` names a judge model the price table lacks), `cost_usd` their sum, `vendor_usd` what it spent on
   the product through declared charges, and `grade_vendor_usd` grading's part of it when the case gives grading its own
-  allowance (`Limits.GradeVendorUSD`). A record from before the split has no `agent_usd`: read its `cost_usd` as the
-  agent's. `sax judge` over a saved run adds its usage to `judgments.json`, not to `record.json`; the new `verdict.json` keeps the earlier one's notes about the run (its turns' tokens, vendor spend, redaction), with the new judging's usage in place of the earlier judging's.
+  allowance (`Limits.GradeVendorUSD`). `sax judge` over a saved run adds its usage to `judgments.json`, not to `record.json`; the new `verdict.json` keeps the earlier one's notes about the run (its turns' tokens, vendor spend, redaction), with the new judging's usage in place of the earlier judging's.
 
 ## selection.json
 
@@ -78,8 +77,7 @@ block's header, and says when the runs it pools were made at different revisions
 - **`stopped`:** every run a limit ended, `dir` its folder, `limit` its `Stopped` (`timeout`, `turn limit`, `usd
   limit`, `suite budget` or `vendor budget`) and `reason` its `Incomplete`; or a case and harness whose repeats (or
   fix's runs) a cap or a vendor budget left unmade (`not_run`, when known; no `limit`). In `fix`'s file it lists the
-  case-limit stops it counts as failures too. A file from before `limit` lists only `usd limit`, `suite budget` and
-  `vendor budget` stops.
+  case-limit stops it counts as failures too.
 - **`warnings`:** the selection's (a `-label`, `-tag` or `-page` no case matches).
 
 Empty lists are `[]`, so a reader can rely on each field.
@@ -95,38 +93,27 @@ neither record.json nor classification.json), `Walk(root)` every committed run f
 inside a run folder counts, and a run that crashed before its record.json, or was killed while its workspace was seeded, is skipped: [storage](../extend/storage.md)), and `LoadSelection(dir)` a folder's selection.json (nil when there's none).
 A file that is JSON `null` is an error, not an empty run. Every file of a run folder (record.json, verdict.json,
 selection.json, classification.json, pick.json, fix.json, vendor-spend.json) carries `schema_version`
-(`results.SchemaVersion`, now 4), and is always written in this sax's: one with 2 or 3 was written before version 4
-and reads as it was written; a file without one, or with one below 2, was written by a sax before schema version 2 and
-is refused ("written by a sax before schema version 2"), and so is a newer one: an error rather than a misread, and
-sax never writes over one. Version 2: verdict.json's `passed` (the run passed: complete,
-and every deciding assertion passed; left out where a verdict is written without its record) and each assertion's
-`id` (the same in every run of the case) and `outcome` (`pass`, `fail`, `undecided`, `not_applied`); one spelling for
-tokens (record.json's `input`, `cached`, `cache_write`, `output`, `reasoning`, in judgments.json, pick.json and
-classification.json too; a judgments.json, which has no `schema_version`, with the older `input_tokens`,
-`cached_tokens`, `output_tokens` is unreadable: the judge sets it aside as `judgments.json.unreadable`, a report
-doesn't count its spend, and decoding it into `results.Judgments` is an error; an older sax reads a newer judgments.json's tokens as 0) and dollars
-(`cost_usd`, `agent_usd`, `judge_usd`, `vendor_usd`: pick.json's `spent_usd` and vendor-spend.json's `total_usd` are
-now `cost_usd` and `vendor_usd`), rounded to the micro-dollar; and record.json's tool calls'
-`args` and `result` (and rejected calls' `args`) written as the JSON itself where it reads back byte for byte
-and repeats no key (`rec.JSONValue`), else as base64 as before. Version 3: record.json's requests and tool calls
-keep sax's own refusals in `refused` (`ambiguous path`, `vendor spend cap`, `unreadable response`…: `rec.RefusedKinds`)
-and `blocked` a guard's name alone; a record before version 3 wrote those refusals in `blocked`, and reads with them
-moved to `refused` (its requests', tool calls' and Grade commands' requests'), so a reader sees one meaning in every
-version. A reader of version 2 would take a refusal for a request no one stopped. Version 4: record.json's
-`failures` (`results.Failure`: `what` should have held, `why` it didn't in this run), what sax saw fail the run
-whatever its Check found: a local MCP server that never started. Judging makes each a failed, deciding assertion in
-the group `the run` (its description `what`, its reason `why`, shown by `report -failures`); a record before version
-4 has none. A reader of version 3 would judge such a run on its Check alone. Version 4 also marks verdict.json's
-`incomplete` (the verdict decided nothing: the run doesn't pass and is left out of pass rates), which a reader of
-version 3 would count as a pass; and the classifier's usage (pick.json's and classification.json's `judge_usage`)
-gains `cache_write`, the input tokens written to the provider's cache, a part of `input` priced at the table's
-cache-write rate. A version-3 verdict.json is read as written, never upgraded: one from before `incomplete` has none,
-and its run reads as its assertions say until `sax judge` judges it again (which assertions came from baselines isn't
-recorded, so whether it decided can't be worked out from the file); one an unreleased sax wrote with `incomplete` is
-honored. judgments.json's usage gains `cache_write` too, but judgments.json has no `schema_version`: an older sax reads
-a newer one's cache writes as plain input (they're in `input`), underpricing only the write premium, and drops the
-field if it saves the file again. A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
+(`results.SchemaVersion`, 4), and sax writes and reads that version alone: a file without one, or with an older one,
+was written by a build from before sax's first release and is refused ("written by a build from before sax's first
+release, which this sax doesn't read"), and so is a newer one: an error rather than a misread, and sax never writes
+over one. Tokens have one spelling (record.json's `input`, `cached`, `cache_write`, `output`, `reasoning`, in
+judgments.json, pick.json and classification.json too), `cache_write` being the input tokens written to the
+provider's cache, a part of `input` priced at the table's cache-write rate; and so do dollars (`cost_usd`,
+`agent_usd`, `judge_usd`, `vendor_usd`), rounded to the micro-dollar. judgments.json has no `schema_version`: one whose
+usage has the names `input_tokens`, `cached_tokens`, `output_tokens` is unreadable: the judge sets it aside as
+`judgments.json.unreadable`, a report doesn't count its spend, and decoding it into `results.Judgments` is an error.
+verdict.json's `passed` is whether the run passed (complete, and every deciding assertion passed; left out where a
+verdict is written without its record), each assertion carries its `id` (the same in every run of the case) and
+`outcome` (`pass`, `fail`, `undecided`, `not_applied`), and `incomplete` says the verdict decided nothing (the run
+doesn't pass and is left out of pass rates). record.json's tool calls' `args` and `result` (and rejected calls'
+`args`) are written as the JSON itself where it reads back byte for byte and repeats no key (`rec.JSONValue`), else as
+base64; its requests and tool calls keep sax's own refusals in `refused` (`ambiguous path`, `vendor spend cap`,
+`unreadable response`…: `rec.RefusedKinds`) and `blocked` a guard's name alone; and its `failures` (`results.Failure`:
+`what` should have held, `why` it didn't in this run) are what sax saw fail the run whatever its Check found: a local
+MCP server that never started. Judging makes each a failed, deciding assertion in the group `the run` (its
+description `what`, its reason `why`, shown by `report -failures`). A price table (`-prices`) keeps `cached_input`: it's an input. `Walk` that hits an error returns the runs it read before it, with the error. sax's own
 readers (`report`, `-failures`, `judge`, `pick -reclassify`) check the files the same way. `Run.Passed` is a judged, complete run whose deciding assertions passed. The command's exit code says whether runs
 could be made (1 for an error, 2 for a refusal before anything ran, 3 for a spend cap's stop or refusal: [exit codes](README.md#exit-codes)); a
 failed run is a result, read from its folder. `TestRealFilesRoundTrip` reads saved runs' files (redacted) with every field known and writes them back
-unchanged; `TestVersion1FilesRefused` checks the same files as version 1 wrote them are refused, not misread.
+unchanged; `TestVersion1FilesRefused` checks the same files as a build from before sax's first release wrote them
+(version 1) are refused, not misread.

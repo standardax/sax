@@ -47,7 +47,7 @@ func (n *NamedJudgment) UnmarshalJSON(b []byte) error {
 // package's Classification).
 type Classification struct {
 	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
-	// 0 in a file written before version 2, which isn't read.
+	// a file without one isn't read.
 	SchemaVersion int    `json:"schema_version,omitempty"`
 	Dir           string `json:"-"`
 	Study         string `json:"study"`             // the study's name
@@ -127,10 +127,10 @@ type NamedProduct struct {
 // PickOutput is pick.json.
 type PickOutput struct {
 	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
-	// 0 in a file written before version 2, which isn't read.
+	// a file without one isn't read.
 	SchemaVersion int        `json:"schema_version,omitempty"`
 	Cells         []PickCell `json:"cells"`           // each study, prompt, harness and mode's runs, aggregated
-	SpentUSD      float64    `json:"cost_usd"`        // spent_usd before schema version 2
+	SpentUSD      float64    `json:"cost_usd"`        // what the pick runs and their classifying spent
 	Notes         []string   `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
 }
 
@@ -176,8 +176,8 @@ type PickCell struct {
 	// Product is the study's product by its listed name: the suite's in pick's output; in
 	// report's, the name the runs' classifications give it ("" when no answer named it).
 	Product string `json:"product,omitempty"`
-	// FirstStarted is when the cell's first run started (classification.json's started, or
-	// record.json's in runs from before it recorded it); zero when no run recorded it.
+	// FirstStarted is when the cell's first run started (classification.json's started); zero
+	// when no run recorded it.
 	FirstStarted time.Time `json:"first_started,omitzero"`
 	// LastStarted is when the cell's last run started; zero when no run recorded it.
 	LastStarted time.Time `json:"last_started,omitzero"`

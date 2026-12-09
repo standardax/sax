@@ -235,8 +235,8 @@ func TestUnpricedSpendStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, record := range []string{
-		`{"schema_version":3,"case":"use/x","agent_usd":0,"agent_unpriced":"gpt-x"}`,
-		`{"schema_version":3,"case":"use/x","agent_usd":0.5,"judge_unpriced":"judge-x"}`,
+		`{"schema_version":4,"case":"use/x","agent_usd":0,"agent_unpriced":"gpt-x"}`,
+		`{"schema_version":4,"case":"use/x","agent_usd":0.5,"judge_unpriced":"judge-x"}`,
 	} {
 		scratch, runDir := t.TempDir(), t.TempDir()
 		fakeChildDoing(t, scratch, writeRun(runDir, "r1", record), 0)
@@ -270,7 +270,7 @@ func TestAbnormalStepStops(t *testing.T) {
 		{"", 3, 3, false, false, true},
 		{"kill -9 $$", 0, 1, true, false, false},
 		{"", 1, 1, true, false, false},
-		{writeRun("RUNDIR", "r1", `{"schema_version":3,"case":"use/x","agent_usd":0.1}`), 2, 1, true, false, false},
+		{writeRun("RUNDIR", "r1", `{"schema_version":4,"case":"use/x","agent_usd":0.1}`), 2, 1, true, false, false},
 		// A crash (exit 2) before the first run's record.json: its proxy's CA says it started.
 		{startRun("RUNDIR", "r1"), 2, 1, true, false, false},
 		// A run killed while seeding (the run folder file alone) started no agent: a refusal.
@@ -322,7 +322,7 @@ func TestMaxUSDReachedWarns(t *testing.T) {
 		t.Fatal(err)
 	}
 	scratch, runDir := t.TempDir(), t.TempDir()
-	fakeChildDoing(t, scratch, writeRun(runDir, "r1", `{"schema_version":3,"case":"use/x","agent_usd":999.999}`), 0)
+	fakeChildDoing(t, scratch, writeRun(runDir, "r1", `{"schema_version":4,"case":"use/x","agent_usd":999.999}`), 0)
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true}
 	b := newBuilder(c, modeKeyless)
 	agentRuns(context.Background(), c, o, modeKeyless, b, io.Discard)
@@ -345,7 +345,7 @@ func TestReusedRunDirSpendNotCounted(t *testing.T) {
 	if err := os.MkdirAll(old, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(old, "record.json"), []byte(`{"schema_version":3,"case":"use/x","agent_usd":900}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(old, "record.json"), []byte(`{"schema_version":4,"case":"use/x","agent_usd":900}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	fakeChild(t, scratch, 0)
@@ -483,20 +483,20 @@ func TestEveryRunIncompleteFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	const why = "building sax-proxy for linux/arm64: exit status 1: No version is set for shim: go"
-	incomplete := `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"incomplete":"` + why + `"}`
-	complete := `{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.1}`
+	incomplete := `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"incomplete":"` + why + `"}`
+	complete := `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.1}`
 	pickRun := func(runDir, name, body string) string {
 		d := filepath.Join(runDir, modePick, "s", "p", "claude-code", "plain", name)
 		return `case "$*" in *" pick "*) mkdir -p '` + d + `' && printf '%s' '` + body + `' > '` + d + `/classification.json';; esac`
 	}
-	pickIncomplete := `{"schema_version":3,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","incomplete":"` + why + `"}`
+	pickIncomplete := `{"schema_version":4,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","incomplete":"` + why + `"}`
 	for _, tc := range []struct {
 		name, do, want string
 	}{
 		{"task runs", writeRun("RUN", "r1", incomplete) + "\n" + writeRun("RUN", "r2", incomplete), "every keyless claude-code run (2 of 2) ended incomplete"},
 		{"one complete", writeRun("RUN", "r1", incomplete) + "\n" + writeRun("RUN", "r2", complete), ""},
 		{"pick runs", pickRun("RUN", "0", pickIncomplete), "every pick claude-code run (1 of 1) ended incomplete"},
-		{"pick runs unclassified", pickRun("RUN", "0", `{"schema_version":3,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","answer":"x","disagreements":["not classified: `+why+`"]}`),
+		{"pick runs unclassified", pickRun("RUN", "0", `{"schema_version":4,"study":"s","prompt":"p","harness":"claude-code","mode":"plain","answer":"x","disagreements":["not classified: `+why+`"]}`),
 			"every pick claude-code run (1 of 1) ended incomplete"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -532,9 +532,9 @@ func TestCapStoppedStepExits3(t *testing.T) {
 		code            int
 		refused, failed bool
 	}{
-		{`{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.2,"stopped":"suite budget","incomplete":"suite budget: the run spent $0.20, past the $0.15 left"}`, 3, true, false},
-		{`{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.2,"stopped":"suite budget","incomplete":"suite budget: unknown","agent_unpriced":"m"}`, 1, false, true},
-		{`{"schema_version":3,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.01,"incomplete":"the proxy did not start"}`, 0, false, true},
+		{`{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.2,"stopped":"suite budget","incomplete":"suite budget: the run spent $0.20, past the $0.15 left"}`, 3, true, false},
+		{`{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.2,"stopped":"suite budget","incomplete":"suite budget: unknown","agent_unpriced":"m"}`, 1, false, true},
+		{`{"schema_version":4,"case":"use/x","harness":{"name":"claude-code"},"agent_usd":0.01,"incomplete":"the proxy did not start"}`, 0, false, true},
 	} {
 		scratch, runDir := t.TempDir(), t.TempDir()
 		fakeChildDoing(t, scratch, writeRun(runDir, "r1", tc.record), tc.code)

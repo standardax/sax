@@ -38,7 +38,7 @@ type FixFile struct {
 // FixOutput is fix.json.
 type FixOutput struct {
 	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
-	// 0 in a file written before version 2, which isn't read.
+	// a file without one isn't read.
 	SchemaVersion int          `json:"schema_version,omitempty"`
 	Case          string       `json:"case"`                 // the case's ID
 	Harness       string       `json:"harness"`              // the harness the runs used

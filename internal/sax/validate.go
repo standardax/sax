@@ -847,12 +847,9 @@ func pickRepoFindings(s *Suite, suiteDir string) []string {
 }
 
 // formatsErr says what's wrong with the product's SecretFormats and NotSecrets (detect.Config's
-// Validate), and refuses KeyPatterns, which they replace: a run refuses either, since a format
-// dropped would leave the secrets it names unredacted and unfound.
+// Validate): a run refuses a bad one, since a format dropped would leave the secrets it names
+// unredacted and unfound.
 func (p Product) formatsErr() error {
-	if len(p.KeyPatterns) > 0 {
-		return detect.KeyPatternsRemoved(p.KeyPatterns[0])
-	}
 	if err := p.formats().Validate(); err != nil {
 		return fmt.Errorf("Product: %w", err)
 	}

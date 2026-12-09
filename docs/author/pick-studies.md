@@ -186,14 +186,11 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   still work). With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
   classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
-  sum, which counts toward the caps (`followup_usd` is the follow-up turn's part of `agent_usd`); a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs' (a run from
-  before the split counts its `cost_usd` as the agent's). An agent run's `record.json` carries the same `judge_usd`,
+  sum, which counts toward the caps (`followup_usd` is the follow-up turn's part of `agent_usd`); a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs'. An agent run's `record.json` carries the same `judge_usd`,
   `judge_unpriced` and `cost_usd`, as a judged case run's does.
 - **Skills:** the agent skills a run loaded (Claude Code's Skill tool; its bundled `claude-api` skill steers picks
   toward calling an LLM) are its `classification.json`'s `skills`, and a cell's `skills` count the runs that loaded
-  each, of all its runs: the checklist's `skill loaded:` rows under `Checks (advisory)`. A `classification.json` from
-  before runs listed their skills (or recorded when they started and the sax they were made with: `started`,
-  `sax_rev`) has them read from the run's `record.json`, by `report` and by `pick -reclassify` (which writes them in).
+  each, of all its runs: the checklist's `skill loaded:` rows under `Checks (advisory)`.
 - **Output:** a line per run, then the checklist (the pick report, below). `pick.json` (`pickOutput`) holds each
   study, prompt, harness, mode and web search's cell: its runs, classified answers and answers without one, the share
   of each pick, each product named, each product recommended (`recommended`: the picks and a stack's other parts;

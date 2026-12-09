@@ -157,7 +157,7 @@ func printSelection(w io.Writer, sr selectionReport) {
 
 // costText is a run's spend: the total, and the agent's and the judge's when it judged.
 func costText(r *rec.Record) string {
-	agent, judge, unpriced := splitCost(r)
+	agent, judge, unpriced := r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced
 	if judge == 0 && unpriced == "" {
 		return fmt.Sprintf("cost $%.2f", agent)
 	}

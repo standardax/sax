@@ -170,7 +170,7 @@ func (r *run) gradeReadFailed(err error) {
 // FreshPlaceholders), its Env, then PATH (gradeRun adds SAX_CHECKS). Env can't set the runner's variables (envOwned:
 // SAX_*, HOME, the proxy's, the harness key's): such a name fails the command rather than being
 // silently replaced. World.Env is already the container's. PATH is the command's Env's, else the
-// agent's (World.Env's), else the images' own, with sax-check's
+// agent's (World.Env's), else the images' own, with sax-grade's
 // directory put first: what Prepare installed on the agent's PATH is found.
 func (r *run) gradeEnv(name string, s ExecSpec) (map[string]string, error) {
 	env := r.runnerEnv()

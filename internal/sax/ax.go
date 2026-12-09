@@ -191,9 +191,6 @@ type Product struct {
 	// NotSecrets spare values the built-in formats would take for secrets (a public key of a
 	// known shape): never a configured value, a substituted token or a SecretFormats match.
 	NotSecrets []NotSecret
-
-	// KeyPatterns is removed: validate refuses it and shows the SecretFormats entry to write.
-	KeyPatterns []string
 }
 
 // SecretFormat is the shape of one of the product's secrets: matches of Pattern become

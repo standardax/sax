@@ -181,7 +181,7 @@ func (f *fakePickAgent) run(ctx context.Context, q AgentReq) (Result, error) {
 	f.seen = append(f.seen, q)
 	f.mu.Unlock()
 	text := q.Prompt.Text
-	return Result{Record: &rec.Record{Case: q.ID, Harness: rec.Harness{Name: q.Harness, Model: "m-" + q.Harness}, CostUSD: f.cost,
+	return Result{Record: &rec.Record{Case: q.ID, Harness: rec.Harness{Name: q.Harness, Model: "m-" + q.Harness}, CostUSD: f.cost, AgentUSD: f.cost,
 		Turns: []rec.Turn{{Name: "start", Message: text, Reply: f.answer(q.ID, text, i)}}}}, nil
 }
 
@@ -577,7 +577,7 @@ func TestPickRefusedForCost(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modeSearch, CostUSD: 1})
+	b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modeSearch, CostUSD: 1})
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -658,25 +658,8 @@ func TestPickSkillsAndJudgeCost(t *testing.T) {
 		t.Errorf("the detailed report has no skill line:\n%s", b.String())
 	}
 
-	// A classification.json from before runs listed their skills: report and -reclassify read
-	// them from the run's record.json, and -reclassify writes them in.
+	// -reclassify keeps the skills.
 	cls := filepath.Join(root, "s", "p", "claude-code", "search", "0", "classification.json")
-	var old map[string]any
-	bs, _ = os.ReadFile(cls)
-	if err := json.Unmarshal(bs, &old); err != nil {
-		t.Fatal(err)
-	}
-	delete(old, "skills")
-	if err := writeJSON(cls, old); err != nil {
-		t.Fatal(err)
-	}
-	b.Reset()
-	if err := RunReport(&b, Suite{}, []string{root}, ReportOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(`(?m)^ +skill loaded: claude-api +1/2\b`).MatchString(b.String()) {
-		t.Errorf("the report doesn't read an older run's skills from its record:\n%s", b.String())
-	}
 	out, err = Reclassify(context.Background(), io.Discard, PickConfig{RunDir: root, Product: acmeish, Studies: []Study{st},
 		Classify: stubPickClassifier})
 	if err != nil {

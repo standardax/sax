@@ -1340,7 +1340,7 @@ func (x Commands) Within(d time.Duration, of Moment) Commands
 
 type Credential struct {
 	// Name: templates refer to it as {{env "name"}}; letters, digits, '.', '_' and '-' (as are Secrets' parts),
-	// never format, slot, unrecognized or obtained, its markers' kind ("[redacted <name>/<part>]").
+	// never format, slot or unrecognized, its markers' kind ("[redacted <name>/<part>]").
 	Name string
 
 	// Secrets maps each part to a reference to its real value, read on the machine running
@@ -2531,9 +2531,6 @@ type Product struct {
 	// NotSecrets spare values the built-in formats would take for secrets (a public key of a
 	// known shape): never a configured value, a substituted token or a SecretFormats match.
 	NotSecrets []NotSecret
-
-	// KeyPatterns is removed: validate refuses it and shows the SecretFormats entry to write.
-	KeyPatterns []string
 }
     Product is the product under test.
 

@@ -8,7 +8,7 @@ import (
 
 // JSONValue is JSON a record holds (a tool call's arguments and result), written into record.json
 // as the JSON itself, readable by jq and an agent, where it can be read back byte for byte; any
-// other bytes are written as a base64 string, as every []byte was before schema version 2.
+// other bytes are written as a base64 string.
 //
 // It's embedded when it is valid UTF-8 and valid JSON, already compact (MarshalIndent re-indents
 // it and reading compacts it again), neither a JSON string nor null (a string is how base64 reads),
@@ -29,7 +29,7 @@ func (v JSONValue) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]byte(v)) // base64
 }
 
-// UnmarshalJSON reads a base64 string (schema version 1, and anything that couldn't be embedded)
+// UnmarshalJSON reads a base64 string (anything that couldn't be embedded)
 // or embedded JSON, compacted: the bytes as they were before writing. null is nil.
 func (v *JSONValue) UnmarshalJSON(b []byte) error {
 	b = bytes.TrimSpace(b)

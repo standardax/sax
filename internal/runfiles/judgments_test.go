@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// A judgments.json in the usage names a sax before schema version 2 wrote is an error wherever
+// A judgments.json in the usage names a build from before sax's first release wrote is an error wherever
 // it's decoded: ParseJudgments, and a plain json.Unmarshal of results.Judgments too, never zero
 // spend. This version's names read.
 func TestOldUsageNamesRefused(t *testing.T) {
@@ -14,7 +14,7 @@ func TestOldUsageNamesRefused(t *testing.T) {
 		`{"entries":{},"usage":{"calls":7,"input_tokens":120000,"output_tokens":9000}}`,
 		`{"entries":{},"usage":{"calls":7,"input":120000,"output":9000,"by_model":{"m":{"calls":7,"cached_tokens":5}}}}`,
 	} {
-		if _, err := ParseJudgments([]byte(b)); err == nil || !strings.Contains(err.Error(), "before schema version 2") {
+		if _, err := ParseJudgments([]byte(b)); err == nil || !strings.Contains(err.Error(), "before sax's first release") {
 			t.Errorf("ParseJudgments(%s): %v", b, err)
 		}
 		var jf JudgmentsFile
