@@ -91,7 +91,8 @@ substitutes alike). From a real value it keeps the type prefix (`standin.KeyPref
 characters of any letters (`sk_test_`, `sk-proj-`, `fc-`, `npg_`, `re_`), up to 16 when every segment is lowercase
 and the first is at most 8 (`sb_secret_`, `sb_publishable_`, `sk-ant-api03-`); never a hex run longer than 4, or one
 leaving fewer than 8 letters and digits (16 past 8 characters), or less than half the value, to randomize. From an
-example it keeps the example's whole type prefix (`standin.ExamplePrefix`): every leading segment of lowercase letters (at
+example it keeps the example's whole type prefix (`standin.ExamplePrefix`): a leading auth scheme word and its space
+(`JWT `), then every leading segment of lowercase letters (at
 most 16, then at most two digits) ending in `_` or `-`, short of a hex run longer than 4 and of leaving fewer than 8
 letters and digits, or `KeyPrefix`'s if longer. The rest is random with its length, separators and character
 classes (a value of digits alone stays digits; one of hex digits with a hex letter stays hex, in its case), differing

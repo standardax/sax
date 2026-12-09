@@ -95,7 +95,8 @@ When an SDK checks a key's format, give `PlaceholderLike` an example (made up, n
 `PlaceholderLike: map[string]string{"key": "sb_secret_MadeUpExample-NotAReal_SampleK1"}`. It's authoritative: the
 placeholder has the example's length and shape, and keeps the example's whole type prefix, its leading segments of
 lowercase letters (each at most 16, with at most two digits after them) ending in `_` or `-`, however many and however
-long (`sb_secret_`, `sk_test_`, `re_`, `fc-`). The limits that still hold: a hex run longer than 4 ends the prefix,
+long (`sb_secret_`, `sk_test_`, `re_`, `fc-`), after a leading HTTP auth scheme word and its space when the example starts
+with one (`JWT `, `Api-Key `: a letter, then 1 to 19 letters, digits or `-`, not a hex run). The limits that still hold: a hex run longer than 4 ends the prefix,
 and at least 8 letters and digits must be left to randomize, or the prefix keeps fewer segments. A mixed-case prefix
 (`Bearer_`) follows the rule above. The placeholder never equals the real value, and where it shares the real
 value's prefix and length it differs from it in at least half the rest's letters and digits.
