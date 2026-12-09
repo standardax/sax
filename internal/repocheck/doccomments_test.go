@@ -14,9 +14,8 @@ import (
 )
 
 // documentedInternal are the internal packages whose doc comments are a published contract: the
-// extension points docs/extend points at (go doc ./internal/<package>), and internal/sax, where
-// the root's aliases are declared with their fields and methods.
-var documentedInternal = map[string]bool{"internal/sax": true, "internal/sandbox": true, "internal/inbox": true, "internal/llm": true,
+// extension points docs/extend points at (go doc ./internal/<package>).
+var documentedInternal = map[string]bool{"internal/sandbox": true, "internal/inbox": true, "internal/llm": true,
 	"internal/lock": true, "internal/secrets": true, "internal/store": true, "internal/harness": true}
 
 // TestExportedIdentifiersDocumented checks that every exported identifier in the module's public

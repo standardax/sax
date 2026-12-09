@@ -36,10 +36,11 @@ import (
 // paths, times and IDs masked, to testdata/cli-golden/<scenario>.golden. go test -run
 // TestCLIGolden -update rewrites them.
 
-var update = flag.Bool("update", false, "rewrite testdata/cli-golden")
-
-// updating reports whether -update was given.
-func updating() bool { return *update }
+// updating reports whether -update was given (the flag is the package's other goldens').
+func updating() bool {
+	f := flag.Lookup("update")
+	return f != nil && f.Value.String() == "true"
+}
 
 const (
 	goldenChildEnv = "SAX_GOLDEN_CHILD" // the child's suite

@@ -1,6 +1,6 @@
 //go:build docker
 
-// go test -tags docker -run TestSaxRuntimeHelperDocker ./internal/sax (needs the Claude Code image, make -C images)
+// go test -tags docker -run TestSaxRuntimeHelperDocker . (needs the Claude Code image, make -C images)
 
 package sax
 
@@ -52,7 +52,7 @@ func TestSaxRuntimeHelperDocker(t *testing.T) {
 	b := buf.Bytes()
 	h := sha256.Sum256(b)
 	sum := hex.EncodeToString(h[:])
-	helper, _ := filepath.Abs(filepath.Join("..", "..", "skills", "sax-author", "sax-runtime.sh"))
+	helper, _ := filepath.Abs(filepath.Join("skills", "sax-author", "sax-runtime.sh"))
 	hb, err := os.ReadFile(helper)
 	if err != nil {
 		t.Fatal(err)

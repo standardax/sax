@@ -162,10 +162,7 @@ func stdPackages(t *testing.T) []string {
 // word budgets.
 func TestDocs(t *testing.T) {
 	chdirRoot(t)
-	// The root names the public API (aliases and forwarders); the fields and methods are declared
-	// in internal/sax, which it re-exports.
-	saxTop, _ := exportedNames(t, ".")
-	_, saxMembers := exportedNames(t, "internal/sax")
+	saxTop, saxMembers := exportedNames(t, ".")
 	pkgTop := map[string]map[string]bool{"sax": saxTop}
 	for _, p := range []string{"saxtest", "checks", "results"} {
 		var members map[string]bool
