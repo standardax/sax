@@ -393,6 +393,11 @@ func TestPickEstimateCountsSearchFees(t *testing.T) {
 			t.Errorf("%s: a typical search run $%.4f, want $%.4f", c.harness, got, c.want)
 		}
 	}
+	// gpt-6-luna has no search fee: Codex's 3 searches are estimated at OpenAI's $25 per 1,000.
+	p, _ := agentPrice("codex", "gpt-6-luna")
+	if got := measure.PickRunTypicalUSD(measure.PickPrice("codex", p), "search", false) - measure.PickRunTypicalUSD(p, "search", false); math.Abs(got-0.075) > 1e-9 {
+		t.Errorf("codex on a model with no search fee: searches add $%.4f, want $0.075", got)
+	}
 	if got := pickAgentUSD("search"); math.Abs(got-0.07*0.131/0.024) > 1e-9 {
 		t.Errorf("unpriced search run $%.4f", got)
 	}

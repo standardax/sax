@@ -218,22 +218,31 @@ func TestWebSearchInTables(t *testing.T) {
 	}
 }
 
-// HighestWebSearch is the highest search fee in the built-in table, and SearchFeeOrHighest puts it
-// in only where a price has none.
+// HighestWebSearch is the highest search fee in the built-in table, OpenAIWebSearch is at least
+// every built-in OpenAI model's, and SearchFeeOr puts the fee given in only where a price has none.
 func TestHighestWebSearch(t *testing.T) {
-	var m float64
-	for _, p := range Default() {
+	var m, openai float64
+	n := 0
+	for name, p := range Default() {
 		m = max(m, p.WebSearch)
+		if strings.HasPrefix(name, "gpt-") {
+			openai, n = max(openai, p.WebSearch), n+1
+		}
 	}
 	if m != HighestWebSearch {
 		t.Fatalf("HighestWebSearch %v, the built-in table's highest %v", HighestWebSearch, m)
 	}
-	if got := (Price{Input: 1, CachedInput: 0.1, Output: 2}).SearchFeeOrHighest(); got != (Price{Input: 1, CachedInput: 0.1, Output: 2, WebSearch: HighestWebSearch}) {
-		t.Errorf("no fee: %+v", got)
+	if n == 0 || openai > OpenAIWebSearch {
+		t.Fatalf("OpenAIWebSearch %v, the built-in OpenAI models' highest %v (%d models)", OpenAIWebSearch, openai, n)
 	}
-	for _, fee := range []float64{10, 20} {
-		if p := (Price{Input: 1, WebSearch: fee}); p.SearchFeeOrHighest() != p {
-			t.Errorf("a set fee %v: %+v", fee, p.SearchFeeOrHighest())
+	for _, fee := range []float64{HighestWebSearch, OpenAIWebSearch} {
+		if got := (Price{Input: 1, CachedInput: 0.1, Output: 2}).SearchFeeOr(fee); got != (Price{Input: 1, CachedInput: 0.1, Output: 2, WebSearch: fee}) {
+			t.Errorf("no fee, %v: %+v", fee, got)
+		}
+		for _, set := range []float64{10, 20} {
+			if p := (Price{Input: 1, WebSearch: set}); p.SearchFeeOr(fee) != p {
+				t.Errorf("a set fee %v: %+v", set, p.SearchFeeOr(fee))
+			}
 		}
 	}
 }

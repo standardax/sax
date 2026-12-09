@@ -44,20 +44,26 @@ func TestTurnNotes(t *testing.T) {
 }
 
 // A turn's web searches are priced at the model's per-search fee on top of its tokens: the
-// fixture's one search action, not its page open (OpenAI bills search actions).
+// fixture's one search action, not its page open (OpenAI bills search actions). Codex always
+// searches with OpenAI's web search tool, so a price with no fee (0 included) charges OpenAI's
+// highest published one (price.OpenAIWebSearch).
 func TestTurnPricesWebSearches(t *testing.T) {
-	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
-	p := price.Price{Input: 2, CachedInput: 0.5, Output: 10, WebSearch: 10}
-	s := New(nil, "gpt-5.5", Prices(map[string]price.Price{"gpt-5.5": p}))
-	s.sb = f
-	r, err := s.Turn(context.Background(), "1", "Print a book with Acme.")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(r.Events.Searches) != 1 || len(r.Events.Fetches) != 1 {
-		t.Fatalf("searches %d, fetches %d", len(r.Events.Searches), len(r.Events.Fetches))
-	}
-	if want := (315*2.0+24448*0.5+122*10)/1e6 + 0.01; abs(r.CostUSD-want) > 1e-12 {
-		t.Fatalf("cost %v want %v (tokens and one search)", r.CostUSD, want)
+	for _, c := range []struct {
+		fee, want float64
+	}{{10, 0.010}, {0, 0.025}} {
+		f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
+		p := price.Price{Input: 2, CachedInput: 0.5, Output: 10, WebSearch: c.fee}
+		s := New(nil, "gpt-5.5", Prices(map[string]price.Price{"gpt-5.5": p}))
+		s.sb = f
+		r, err := s.Turn(context.Background(), "1", "Print a book with Acme.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Events.Searches) != 1 || len(r.Events.Fetches) != 1 {
+			t.Fatalf("searches %d, fetches %d", len(r.Events.Searches), len(r.Events.Fetches))
+		}
+		if want := (315*2.0+24448*0.5+122*10)/1e6 + c.want; abs(r.CostUSD-want) > 1e-12 {
+			t.Fatalf("fee %v: cost %v want %v (tokens and one search)", c.fee, r.CostUSD, want)
+		}
 	}
 }

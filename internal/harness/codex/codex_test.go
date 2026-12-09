@@ -237,8 +237,8 @@ func TestSessionTurns(t *testing.T) {
 		s.lastTotal.InputTokens != 50000 {
 		t.Fatalf("usage %+v %+v", *r1.Usage, *r2.Usage)
 	}
-	// Cost: (24763-24448)*2 + 24448*0.5 + 122*10 per million.
-	if want := (315*2.0 + 24448*0.5 + 122*10) / 1e6; abs(r1.CostUSD-want) > 1e-12 {
+	// Cost: (24763-24448)*2 + 24448*0.5 + 122*10 per million, and its one search at OpenAI's fee (the price has none).
+	if want := (315*2.0+24448*0.5+122*10)/1e6 + price.OpenAIWebSearch/1e3; abs(r1.CostUSD-want) > 1e-12 {
 		t.Fatalf("cost %v want %v", r1.CostUSD, want)
 	}
 	if r1.Version != "0.173.0" || r2.Version != "0.173.0" || f.versions != 1 {
