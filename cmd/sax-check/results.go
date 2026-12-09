@@ -727,6 +727,10 @@ func (b *builder) pickResult(r *CheckResult, c checkcatalog.Check, fs []Finding)
 		r.Result, r.Reason = resNotRun, "no classified pick runs"
 		return
 	}
+	if c.ID == checkcatalog.ReadButLost && len(b.pickRead) == 0 {
+		r.Result, r.Reason = resNotTested, "no pick run opened "+b.c.Product+"'s pages"
+		return
+	}
 	cands := fromRows(fs, checkcatalog.SourcePick)
 	switch {
 	case c.ID == checkcatalog.PickShare:
@@ -749,6 +753,11 @@ func (b *builder) pickResult(r *CheckResult, c checkcatalog.Check, fs []Finding)
 	sort.Strings(hs)
 	for _, h := range hs {
 		n := b.pickN[h]
+		if c.ID == checkcatalog.ReadButLost {
+			if n = b.pickRead[h]; n == 0 {
+				continue // none of its runs read the pages
+			}
+		}
 		switch r.Result {
 		case resInfo:
 			if c.ID == checkcatalog.PickShare {

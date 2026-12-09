@@ -535,3 +535,65 @@ func TestReportWidth(t *testing.T) {
 		}
 	}
 }
+
+// read-but-lost counts only the runs that opened the vendor's pages: with none it's not tested,
+// and a harness whose runs opened none has no count.
+func TestReadButLostCountsReaders(t *testing.T) {
+	c := crawlkit(t)
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	unread := func(i int, h, kind string) results.Run {
+		r := pickRunOf(i, kind)
+		r.Record.Fetches = nil
+		r.Record.Harness.Name, r.Classification.Harness = h, h
+		return r
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{unread(0, "claude-code", "peer"), unread(1, "claude-code", "product")})
+	if ch := checkOf(t, b.finish(), checkcatalog.ReadButLost); ch.Result != resNotTested || !strings.Contains(ch.Reason, "no pick run opened") || len(ch.Counts) != 0 {
+		t.Errorf("no readers: %+v", ch)
+	}
+	b = newBuilder(c, modeKeyless)
+	none := pickRunOf(2, "none")
+	b.addPickRuns("pick", []results.Run{pickRunOf(0, "product"), none, unread(1, "claude-code", "peer"), unread(3, "codex", "peer")})
+	if ch := checkOf(t, b.finish(), checkcatalog.ReadButLost); ch.Result != resPass || !slices.Equal(counts(ch), []string{"claude-code passed 2/2"}) {
+		t.Errorf("readers: %+v %v", ch, counts(ch))
+	}
+}
+
+// A pick cell with web search says how many of its runs searched, 0 too; a plain cell with
+// search off and no searches, or one without records, says nothing.
+func TestPickCellSaysWhoSearched(t *testing.T) {
+	c := crawlkit(t)
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}}
+	run := func(i int, mode, web string, searched, record bool) results.Run {
+		r := pickRunOf(i, "peer")
+		r.Classification.Mode, r.Classification.WebSearch = mode, web
+		if searched {
+			r.Record.Searches = []results.Search{{Event: results.Event{Turn: "start"}, Results: []string{"https://fetchly.example/"}}}
+		}
+		if !record {
+			r.Record = nil
+		}
+		return r
+	}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{run(0, "search", "on", false, true), run(1, "search", "on", false, true),
+		run(2, "plain", "off", false, true), run(3, "research", "on", true, true), run(4, "research", "on", false, false)})
+	rows := findings(b.finish(), "pick-share")
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.Pick.Mode] = r.Text
+		if r.Pick.Mode == "search" && (r.Pick.Searched == nil || *r.Pick.Searched != (PickRatio{0, 2})) {
+			t.Errorf("search facts %+v", r.Pick.Searched)
+		}
+	}
+	if !strings.Contains(got["search"], "(search, searched 0/2)") {
+		t.Errorf("search row %q", got["search"])
+	}
+	if !strings.Contains(got["research"], "(research, searched 1/1)") {
+		t.Errorf("research row %q", got["research"])
+	}
+	if strings.Contains(got["plain"], "searched") {
+		t.Errorf("plain row %q", got["plain"])
+	}
+}

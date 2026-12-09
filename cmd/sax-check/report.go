@@ -69,6 +69,9 @@ type PickFacts struct {
 	Picked      []PickCount `json:"picked"`
 	Recommended []PickCount `json:"recommended,omitempty"`
 	Compared    []PickCount `json:"compared,omitempty"`
+	// Searched is the runs that made a web search, of the runs with a record (the memory
+	// baseline's aside); nil unless the cell had web search or some run searched.
+	Searched *PickRatio `json:"searched,omitempty"`
 	// InSearch is the runs whose web search results showed the product (a result URL on its
 	// domains, or a result title naming it), of the runs that searched; nil when none did.
 	InSearch *PickRatio `json:"in_search,omitempty"`
@@ -315,7 +318,10 @@ type builder struct {
 	// pickN and pickProduct are, per harness, the classified pick runs and those that picked
 	// the product; pickHarness each pick run's harness.
 	pickN, pickProduct map[string]int
-	pickHarness        map[string]string
+	// pickRead is, per harness, the classified pick runs that opened the vendor's pages:
+	// read-but-lost's runs.
+	pickRead    map[string]int
+	pickHarness map[string]string
 	// robotsOn and robotsIDs are the API's hosts whose robots.txt kept the probe off the API's
 	// paths, and the probe's checks it left Not tested or unsettled for it (probeWarnings).
 	robotsOn, robotsIDs []string
@@ -330,7 +336,7 @@ type builder struct {
 func newBuilder(c *Config, mode string) *builder {
 	return &builder{c: c, rep: &Report{Product: c.Product, Mode: mode, SaxRev: saxrev.Rev()}, keyless: mode == modeKeyless, source: checkcatalog.SourceAgents,
 		byStage: map[string][]Finding{}, nByH: map[string]int{}, tested: map[string]bool{}, hits: map[string]map[string]bool{},
-		pickN: map[string]int{}, pickProduct: map[string]int{}, pickHarness: map[string]string{}}
+		pickN: map[string]int{}, pickProduct: map[string]int{}, pickRead: map[string]int{}, pickHarness: map[string]string{}}
 }
 
 // noAgents notes that no agent ran, and why: the gate's row for check (its text) and the reason
@@ -1191,8 +1197,9 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			a.product++
 		}
 		tr := taskRun{dir: r.dir, harness: c.Harness, task: "pick/" + c.Prompt}
-		if c.PickedKind == "peer" || c.PickedKind == "outside" {
-			if pages := vendorPagesOpened(r.rec, b.c.Domains); len(pages) > 0 {
+		if pages := vendorPagesOpened(r.rec, b.c.Domains); len(pages) > 0 {
+			b.pickRead[c.Harness]++
+			if c.PickedKind == "peer" || c.PickedKind == "outside" {
 				lost.see("lost", "Choose", checkcatalog.ReadButLost, fmt.Sprintf("opened the vendor's pages (%s) and still picked another product", strings.Join(firstN(pages, 2), ", ")), tr)
 			}
 		}
@@ -1237,6 +1244,12 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		if k.mode == "plain" && k.web == "on" {
 			mode = "plain, search on" // the harness can't turn its own search off: not the search mode
 		}
+		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, Mode: k.mode, WebSearch: k.web, Classified: a.n,
+			Picked: picked, Recommended: recommended, Compared: compared}
+		evidence := b.pickEvidence(facts, a.runs)
+		if s := facts.Searched; s != nil {
+			mode += fmt.Sprintf(", searched %d/%d", s.K, s.N) // whether the agent searched, 0 too
+		}
 		text := fmt.Sprintf("%s · %s (%s): picked %s in %d/%d; top pick %s (%d/%d)", k.prompt, harnessName(k.harness), mode, b.c.Product, a.product, a.n, top.Name, top.K, a.n)
 		// The product's own counts, always: the lists below show only the top three.
 		text += fmt.Sprintf("; %s recommended %d/%d, compared %d/%d", b.c.Product, a.recommended[b.c.Product], a.n, a.compared[b.c.Product], a.n)
@@ -1253,9 +1266,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 			text += "; " + part.label + " " + strings.Join(list, ", ")
 		}
-		facts := &PickFacts{Prompt: k.prompt, Harness: k.harness, Mode: k.mode, WebSearch: k.web, Classified: a.n,
-			Picked: picked, Recommended: recommended, Compared: compared}
-		text += b.pickEvidence(facts, a.runs)
+		text += evidence
 		b.add(Finding{Stage: "Choose", Check: checkcatalog.PickShare, Status: stFact, Source: checkcatalog.SourcePick, Text: text,
 			Pick: facts})
 	}
@@ -1316,6 +1327,16 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 	}
 	ev := measure.PickEvidenceOf(p, st, runs, b.c.formats())
 	text := ""
+	// The runs that searched are InSearch's runs; of those with a record, the memory baseline's aside.
+	withRec := 0
+	for _, r := range runs {
+		if r.Record != nil && r.Classification != nil && r.Classification.Mode != "memory" {
+			withRec++
+		}
+	}
+	if withRec > 0 && (f.Mode == "search" || f.Mode == "research" || f.WebSearch == "on" || ev.InSearch.N > 0) {
+		f.Searched = &PickRatio{ev.InSearch.N, withRec}
+	}
 	if ev.InSearch.N > 0 {
 		f.InSearch = &PickRatio{ev.InSearch.K, ev.InSearch.N}
 		text += fmt.Sprintf("; in search results %d/%d", ev.InSearch.K, ev.InSearch.N)

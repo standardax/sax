@@ -452,6 +452,60 @@ func TestClaudeUserFetchIsTheHarnesss(t *testing.T) {
 	}
 }
 
+// A CONNECT that never tunneled (no such host) carries no User-Agent. It's the fetch tool's when
+// the harness fetched its host at most 10s before and the agent started no command in those 10s:
+// else it stays the shell's (a tie too), and so it does under a harness
+// whose fetches sax doesn't see, for a request with headers, and once the session is collected.
+func TestFailedFetchTunnelIsTheHarnesss(t *testing.T) {
+	start := time.Now()
+	fetch := func(at time.Duration, u, src string) rec.Fetch {
+		return rec.Fetch{Event: rec.Event{At: at, Source: src}, URL: u}
+	}
+	cmd := func(at time.Duration) rec.Command { return rec.Command{Event: rec.Event{At: at, Source: "shell"}} }
+	connect := func(at time.Duration, u string) proxy.Line {
+		return proxy.Line{T: start.Add(at), Request: rec.Request{Method: "CONNECT", URL: u, Status: 502, Lookup: "no such host"}}
+	}
+	docs := "https://docs.vendor.test/"
+	for _, c := range []struct {
+		name      string
+		harness   string
+		fetches   []rec.Fetch
+		cmds      []rec.Command
+		line      proxy.Line
+		collected bool
+		want      string
+	}{
+		{"the fetch's", "claude-code", []rec.Fetch{fetch(39020*time.Millisecond, docs, "harness")}, []rec.Command{cmd(40360 * time.Millisecond)},
+			connect(39180*time.Millisecond, "https://Docs.Vendor.Test:443"), false, "harness"},
+		{"after the command", "claude-code", []rec.Fetch{fetch(39020*time.Millisecond, docs, "harness")}, []rec.Command{cmd(40360 * time.Millisecond)},
+			connect(40430*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"a tie", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, []rec.Command{cmd(39 * time.Second)},
+			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"another host", "claude-code", []rec.Fetch{fetch(39*time.Second, "https://other.test/", "harness")}, nil,
+			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"too late", "claude-code", []rec.Fetch{fetch(20*time.Second, docs, "harness")}, nil,
+			connect(39*time.Second, "https://docs.vendor.test:443"), false, "shell"},
+		{"a command before the fetch", "claude-code", []rec.Fetch{fetch(13*time.Second, docs, "harness")},
+			[]rec.Command{cmd(12 * time.Second)}, connect(13500*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"a command long before", "claude-code", []rec.Fetch{fetch(13*time.Second, docs, "harness")},
+			[]rec.Command{cmd(2 * time.Second)}, connect(13500*time.Millisecond, "https://docs.vendor.test:443"), false, "harness"},
+		{"not the harness's fetch", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "shell")}, nil,
+			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"a harness sax doesn't see fetch", "codex", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
+			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"collected", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
+			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), true, "shell"},
+		{"a GET", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
+			proxy.Line{T: start.Add(39100 * time.Millisecond), Request: rec.Request{Method: "GET", URL: docs}}, false, "shell"},
+	} {
+		r := &run{spec: Spec{Harness: c.harness}, collected: c.collected,
+			rec: &rec.Record{Started: start, Turns: []rec.Turn{{Name: "start"}}, Fetches: c.fetches, Commands: c.cmds}}
+		if q := r.attribute([]proxy.Line{c.line}); q[0].Source != c.want {
+			t.Errorf("%s: source %q, want %q", c.name, q[0].Source, c.want)
+		}
+	}
+}
+
 // Spec.Repo is copied as a git repository whose first commit is the starting state, git-ignored
 // files present but untracked.
 func TestRepoIsAGitRepository(t *testing.T) {
