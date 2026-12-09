@@ -1312,11 +1312,13 @@ guards did, and parser-differential hardening is frozen.
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
   `TestNothingDecidedIsIncomplete`).
-- A panic never passes. An assertion that panics while it's evaluated (a file the agent wrote can make a check
+- A panic never passes as a requirement. An assertion that panics while it's evaluated (a file the agent wrote can make a check
   panic) fails, under `Never` as under `Require`; a `Branch` or `When` condition that panics isn't taken and adds a
   failed requirement; a Check that panics outside an assertion records a failed requirement. Each decides whatever
   the suite's `Verdicts` (`TestPanickingAssertionFailsUnderNever`, `TestPanickingConditionFailsTheRun`,
-  `TestPanicDecidesUnderAdvisoryCode`, `TestCheckPanics`).
+  `TestPanicDecidesUnderAdvisoryCode`, `TestCheckPanics`). `Record.Holds` is the exception: an assertion that panics
+  there reads as false, with a note, so a Check that makes a requirement only when `Holds` is true skips it
+  (`TestHoldsNotesWhatItCantDecide`).
 
 - A GraphQL error sax reads in full never reads as success, and a REST request whose body isn't a GraphQL document is
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
