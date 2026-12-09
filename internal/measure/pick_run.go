@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -273,9 +272,7 @@ type MemoryCaller func(ctx context.Context, harness, model, keyEnv, prompt strin
 // the Responses API for Codex's, the Gemini API for agy's, with the harness's key variable. The
 // keys are never printed.
 type memoryAPI struct {
-	client                             *http.Client
 	anthropicURL, openaiURL, geminiURL string // tests: stand-ins
-	anthropicKeyEnv, openaiKeyEnv      string
 }
 
 func (m memoryAPI) call(ctx context.Context, harness, model, keyEnv, prompt string) (string, llm.Tokens, error) {

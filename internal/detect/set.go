@@ -61,7 +61,7 @@ func (s *Set) Redact(text string, at Position) (string, []Finding) {
 // Spans are the secrets in text, left to right, none overlapping, and the loud findings. The merge: spans out of
 // bounds are dropped; a Builtin, Registered or Slots span overlapping a protected marker, or within a Keep value, is
 // dropped, as is a Builtin or Slots span NotSecrets match whole; a candidate known spans cover is dropped, and one
-// whose uncovered bytes (or Check) pass Random at a Loud position is a Finding, its kind "slot/<n>" becoming
+// whose uncovered bytes (or Check, when none is covered) pass Random at a Loud position is a Finding, its kind "slot/<n>" becoming
 // "unrecognized/<n>"; overlapping spans join, named by the highest-ranked among them.
 func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 	if s == nil {
@@ -121,7 +121,8 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 				continue
 			}
 			check := rest
-			if t.Check != "" {
+			if t.Check != "" && len(rest) == t.End-t.Start {
+				// Check stands for the whole candidate: one known spans cover in part reads its other bytes.
 				check = t.Check
 			}
 			if at.Loud && Random(check) {

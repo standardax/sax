@@ -342,7 +342,7 @@ type Product struct {
 // prefix of 3 or more characters; it matches 8 or more. Example, when given, is a made-up value it matches whole.
 //
 // In scopes it to secret slots, matched against a slot's whole value ("header:X-Session", "field:session",
-// "query:key", "env:APP_TOKEN"; each becomes a slot), where Pattern may use any printable ASCII but quotes, "\",
+// "query:key"; each becomes a slot), where Pattern may use any printable ASCII but quotes, "\",
 // "[", "]" and whitespace; or, with Host, to that host's URL path segments ("path"). Host scopes it to one host's
 // exchanges: its headers', fields' and query values.
 type SecretFormat struct {

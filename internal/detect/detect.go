@@ -61,7 +61,7 @@ type Position struct {
 // Span is a piece of text a detector says is a secret, [Start, End) in bytes. Replace is what it becomes ("" for
 // "[redacted " + Kind + "]"); the proxy's placeholders and substitutes set it. Known is false for a candidate: a
 // value that only sits where a secret goes. Check, on a candidate, is the value the randomness test reads instead of
-// the span's own bytes (a Basic credential's decoded password).
+// the span's own bytes (a Basic credential's decoded password, a JSON string's decoded value).
 type Span struct {
 	Start, End int
 	Kind       string

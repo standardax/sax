@@ -66,7 +66,6 @@ type Session struct {
 	maxIter  int
 	timeout  time.Duration
 	now      func() time.Time
-	maxTok   int
 	started  bool
 	conns    []*conn
 	tools    []llm.ToolDef
@@ -102,9 +101,6 @@ func CallTimeout(d time.Duration) Option { return func(s *Session) { s.timeout =
 
 // Now is the clock the system prompt's date comes from (default time.Now).
 func Now(f func() time.Time) Option { return func(s *Session) { s.now = f } }
-
-// MaxTokens is a response's output limit (0: llm.DefaultChatMaxTokens).
-func MaxTokens(n int) Option { return func(s *Session) { s.maxTok = n } }
 
 // New makes a session: model, called from the host, with servers reached through ex.
 func New(ex sandbox.Execer, model llm.ToolModel, servers []Server, opts ...Option) *Session {
@@ -302,7 +298,7 @@ func (s *Session) turn(ctx context.Context, message string) (out turn, err error
 	}()
 	for i := 1; ; i++ {
 		var resp llm.ChatResponse
-		resp, err = s.model.Chat(ctx, llm.ChatRequest{System: s.system, Messages: s.history, Tools: s.tools, MaxTokens: s.maxTok})
+		resp, err = s.model.Chat(ctx, llm.ChatRequest{System: s.system, Messages: s.history, Tools: s.tools})
 		if err != nil {
 			out.unreported = out.unreported || !unbilled(err) // the turn ends here; sticky all the same
 			tr.add("error", map[string]any{"iteration": i, "error": err.Error()})
