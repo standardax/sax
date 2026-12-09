@@ -546,7 +546,7 @@ func TestExchangeClampsExpiresIn(t *testing.T) {
 func TestPublicClientRefusesNonPublic(t *testing.T) {
 	for _, h := range []string{"127.0.0.1", "10.0.0.1", "100.64.0.1", "198.18.0.1", "240.0.0.1", "192.0.0.1",
 		"[64:ff9b::a00:1]", "[2002:a00:1::1]", "[2001:0:a00:1::1]", "[fec0::1]", "[64:ff9b::a9fe:a9fe%25eth0]"} {
-		_, err := publicClient().Get("https://" + h + "/.well-known/oauth-authorization-server")
+		_, err := PublicClient(30 * time.Second).Get("https://" + h + "/.well-known/oauth-authorization-server")
 		if err == nil || !strings.Contains(err.Error(), "not a public address") {
 			t.Errorf("dialed %s: %v", h, err)
 		}

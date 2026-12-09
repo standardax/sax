@@ -211,7 +211,7 @@ func sampleLine(b []groupReport, sel selCounts, g textfmt.Glyphs, verbose bool) 
 	var runs string
 	switch {
 	case len(b) == 1:
-		runs = plural(most, "run")
+		runs = textfmt.Plural(most, "run")
 	case fewest != most:
 		runs = fmt.Sprintf("%d to %d runs per harness", fewest, most)
 	case most == 1:
@@ -223,7 +223,7 @@ func sampleLine(b []groupReport, sel selCounts, g textfmt.Glyphs, verbose bool) 
 	if incomplete > 0 {
 		counts = append(counts, fmt.Sprintf("%d incomplete", incomplete))
 	}
-	counts = append(counts, plural(errs, "error"))
+	counts = append(counts, textfmt.Plural(errs, "error"))
 	// report -v says what the selection skipped and stopped whenever there was a selection; the
 	// checklist only when it did.
 	if sel.ok && (verbose || sel.skipped > 0) {
@@ -256,7 +256,7 @@ func candidatesLine(b []groupReport) string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Candidates: %d of %s made with candidate inputs, not the live surface: %s", n, plural(runs, "run"), listSome(inputs, 3))
+	return fmt.Sprintf("Candidates: %d of %s made with candidate inputs, not the live surface: %s", n, textfmt.Plural(runs, "run"), listSome(inputs, 3))
 }
 
 // blockLine is a block's second line: its runs per harness, those not counted (incomplete, or
@@ -269,9 +269,9 @@ func blockLine(b []groupReport, g textfmt.Glyphs) string {
 	var parts []string
 	switch {
 	case same && len(b) == 1:
-		parts = append(parts, plural(b[0].Runs, "run"))
+		parts = append(parts, textfmt.Plural(b[0].Runs, "run"))
 	case same:
-		parts = append(parts, plural(b[0].Runs, "run")+" per harness")
+		parts = append(parts, textfmt.Plural(b[0].Runs, "run")+" per harness")
 	default:
 		var rs []string
 		for _, gr := range b {
@@ -404,7 +404,7 @@ func totalsLine(rep report, blocks int, g textfmt.Glyphs) string {
 	if len(rep.Picks) > 0 {
 		total = "Total of the case runs (pick runs aside)"
 	}
-	parts := []string{fmt.Sprintf("%s: %d %s", total, blocks, what), plural(runs, "run"), fmt.Sprintf("%d/%d passed", passed, complete)}
+	parts := []string{fmt.Sprintf("%s: %d %s", total, blocks, what), textfmt.Plural(runs, "run"), fmt.Sprintf("%d/%d passed", passed, complete)}
 	if apart > 0 {
 		parts = append(parts, fmt.Sprintf("%d not counted", apart))
 	}

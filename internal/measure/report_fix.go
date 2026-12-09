@@ -26,7 +26,7 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	for _, p := range out.Pairs {
 		outcomes[p.Outcome]++
 	}
-	line := fmt.Sprintf("%s: %d tied, %d candidate only, %d baseline only", plural(len(out.Pairs), "pair"),
+	line := fmt.Sprintf("%s: %d tied, %d candidate only, %d baseline only", textfmt.Plural(len(out.Pairs), "pair"),
 		outcomes["tie"], outcomes["win"], outcomes["loss"])
 	if n := outcomes["dropped"] + outcomes["unpaired"]; n > 0 {
 		line += fmt.Sprintf(" %s not counted: %d dropped, %d unpaired", g.Sep, outcomes["dropped"], outcomes["unpaired"])
@@ -55,7 +55,7 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	fmt.Fprintf(w, "Difference: Passed %s %s %s\n", rateShort(b), g.Arrow, rateShort(c))
 	fmt.Fprintf(w, "E-value %.2f, p = %.3g (anytime-valid; fix stops early once it reaches %d)\n", out.EValue, out.P, FixStop)
 	if out.Record != nil {
-		fmt.Fprintf(w, "Recording run: %s fetched live into the cassette, %d served from it\n", plural(out.Record.Replay["miss"], "page"), out.Record.Replay["hit"])
+		fmt.Fprintf(w, "Recording run: %s fetched live into the cassette, %d served from it\n", textfmt.Plural(out.Record.Replay["miss"], "page"), out.Record.Replay["hit"])
 	}
 	if len(out.Misses) > 0 {
 		fmt.Fprintf(w, "Cassette misses after the recording run (%d):\n", len(out.Misses))

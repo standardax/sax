@@ -22,6 +22,7 @@ import (
 	"github.com/standardax/sax/internal/probe"
 	saxrec "github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxrev"
+	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/results"
 )
 
@@ -420,10 +421,10 @@ func (b *builder) deadlineWarning(rep *probe.Report) {
 	b.rep.Warnings = slices.DeleteFunc(b.rep.Warnings, func(w string) bool { return strings.HasPrefix(w, deadlineWarningStart) })
 	switch {
 	case hard > 0:
-		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested, %d of them hard (exit 1): raise -probe-timeout", deadlineWarningStart, plural(n, "check"), hard), true)
+		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested, %d of them hard (exit 1): raise -probe-timeout", deadlineWarningStart, textfmt.Plural(n, "check"), hard), true)
 		b.failed = true
 	case n > 0:
-		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested; raise -probe-timeout", deadlineWarningStart, plural(n, "check")), false)
+		b.warnOnce(fmt.Sprintf("%s, leaving %s Not tested; raise -probe-timeout", deadlineWarningStart, textfmt.Plural(n, "check")), false)
 	}
 }
 
@@ -510,7 +511,7 @@ func (b *builder) probeWarnings(rep *probe.Report) {
 		// Only errors that mean no network (DNS failing, dials timing out, an unreachable
 		// network) on every request: nothing shows the network works.
 		b.warnOnce(fmt.Sprintf("the probe couldn't reach the network: all %s it sent got no answer (first: %s); its results are Not tested, not findings about %s",
-			plural(sent, "request"), oneLine(firstErr), b.c.Product), true)
+			textfmt.Plural(sent, "request"), oneLine(firstErr), b.c.Product), true)
 		b.failed = true
 	case sent > 0 && unanswered == sent:
 		// The network answered (a TLS alert, a refused connection: the tls row says whose), or
