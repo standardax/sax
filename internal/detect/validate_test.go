@@ -102,7 +102,7 @@ func TestRegisteredScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Set{Registered: []Detector{d}}
+	s := &Set{Registered: d}
 	live, sess, hook, seg := key("ak_live_", 12), key("", 16), key("whk", 12), key("", 20)
 	for _, tc := range []struct {
 		text string

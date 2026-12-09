@@ -44,7 +44,7 @@ func TestScopedFormatsInURLsAndFreeText(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	set := &Set{Registered: []Detector{c.Detector()}, Slots: []Detector{c.Slots(nil)}}
+	set := &Set{Registered: c.Detector(), Slots: c.Slots(nil)}
 	for _, cs := range []struct {
 		at       Position
 		in, want string

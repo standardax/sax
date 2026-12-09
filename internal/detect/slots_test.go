@@ -10,7 +10,7 @@ import (
 
 func slotRedact(t *testing.T, s *Slots, text string, at Position) string {
 	t.Helper()
-	set := &Set{Builtin: []Detector{Builtin()}, Slots: []Detector{s}, Keep: s.Keep}
+	set := &Set{Builtin: Builtin(), Slots: s, Keep: s.Keep}
 	out, fs := set.Redact(text, at)
 	if len(fs) > 0 {
 		t.Errorf("quiet slots reported findings: %v", fs)
@@ -157,7 +157,7 @@ func TestSlotNotSecrets(t *testing.T) {
 	// A not_secrets pattern spares a slot's value, never a registered format's match in it.
 	reg := Config{Formats: []Format{{Name: "session", Pattern: `[A-Za-z0-9]{20}`, In: []string{"field:session"}}},
 		NotSecrets: []NotSecret{{Pattern: `[A-Za-z0-9]{20}`}}}
-	set := &Set{Slots: []Detector{reg.Slots(nil)}, NotSecrets: reg.NotSecretPatterns()}
+	set := &Set{Slots: reg.Slots(nil), NotSecrets: reg.NotSecretPatterns()}
 	if got, _ := set.Redact(`{"session":"`+tok+`"}`, Position{Where: Body}); got != `{"session":"[redacted format/session]"}` {
 		t.Errorf("a registered format was spared: %q", got)
 	}
@@ -178,7 +178,7 @@ func TestScopedFormatsInSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := c.Slots(nil)
-	set := &Set{Registered: []Detector{c.Detector()}, Slots: []Detector{s}}
+	set := &Set{Registered: c.Detector(), Slots: s}
 	red := func(text string, at Position) string { out, _ := set.Redact(text, at); return out }
 	for _, cs := range []struct {
 		at       Position
@@ -241,7 +241,7 @@ func FuzzSlots(f *testing.F) {
 		f.Add(seed)
 	}
 	s := &Slots{}
-	set := &Set{Builtin: []Detector{Builtin()}, Slots: []Detector{s}}
+	set := &Set{Builtin: Builtin(), Slots: s}
 	f.Fuzz(func(t *testing.T, text string) {
 		if sp := s.Detect(text, Position{}); len(sp) > 0 {
 			t.Fatalf("free text has a slot: %+v", sp)

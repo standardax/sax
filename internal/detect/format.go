@@ -144,10 +144,7 @@ func (c Config) NotSecretPatterns() []*regexp.Regexp { return CompileNotSecrets(
 // Matches reports whether v holds a match of a built-in or registered format that the not_secrets patterns don't
 // spare, at no position: what a file scanner asks.
 func (c Config) Matches(v string) bool {
-	s := &Set{Builtin: []Detector{Builtin()}, NotSecrets: c.NotSecretPatterns()}
-	if d := c.Detector(); d != nil {
-		s.Registered = []Detector{d}
-	}
+	s := &Set{Builtin: Builtin(), Registered: c.Detector(), NotSecrets: c.NotSecretPatterns()}
 	spans, _ := s.Spans(v, Position{})
 	return len(spans) > 0
 }
