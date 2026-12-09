@@ -125,5 +125,78 @@
       "note": "the password of scheme://user:password@host (group 1 only), of letters, digits and _-+=~.% only, ending at @",
       "exempt": "its scheme, user and @ are literal delimiters; only the password, of the token alphabet with . and %, is redacted"
     }
-  ]
+  ],
+  "slots": {
+    "comment": "Secret slots: names (normalized: lower case, - as _, camelCase as snake_case) whose value is a secret's position. exact: the name is one; suffix: the name ends in one, or is one without its leading _; exclude: a name ending in one is never a slot from this list (a credential's placement or a format's in still makes it one).",
+    "header": {
+      "exact": [
+        "authorization",
+        "proxy_authorization"
+      ],
+      "suffix": [
+        "_key",
+        "_token",
+        "_secret",
+        "_password"
+      ]
+    },
+    "env": {
+      "exact": [
+        "token",
+        "secret",
+        "password"
+      ],
+      "suffix": [
+        "_token",
+        "_secret",
+        "_password",
+        "_passwd",
+        "_api_key",
+        "_apikey",
+        "_access_key",
+        "_secret_key",
+        "_private_key"
+      ]
+    },
+    "field": {
+      "exact": [],
+      "suffix": [
+        "_token",
+        "_secret",
+        "_password",
+        "_passwd",
+        "_passphrase",
+        "_api_key",
+        "_apikey",
+        "_access_key",
+        "_secret_key",
+        "_private_key",
+        "_signing_key",
+        "_authorization"
+      ]
+    },
+    "exclude": [
+      "public_key",
+      "publishable_key",
+      "page_token",
+      "next_token",
+      "continuation_token",
+      "pagination_token",
+      "sync_token",
+      "cursor_token",
+      "delta_token",
+      "skip_token",
+      "resume_token",
+      "csrf_token",
+      "xsrf_token",
+      "captcha_token",
+      "recaptcha_token",
+      "turnstile_token",
+      "device_token",
+      "push_token",
+      "idempotency_key",
+      "websocket_key",
+      "web_socket_key"
+    ]
+  }
 }

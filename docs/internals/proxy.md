@@ -666,9 +666,17 @@ seen (`TestObtainedPassRetried`). The record is also redacted by shape (`interna
 (prefixed keys, access key IDs, JWTs, PEM private keys, URIs' passwords, scheme, user and host kept) and the
 registered ones, each as `[redacted format/<name>]`, learned or not; placeholders, substitutes and `redactedLabel`
 values stay. Formats never touch what the agent gets, nor a `fix` cassette, which is redacted of real values only
-(`TestFormatsRedactTheRecordOnly`, `TestCassetteKeepsFormats`). A body cut at `max_body` first loses what the cut
+(`TestFormatsRedactTheRecordOnly`, `TestCassetteKeepsFormats`). The record's redactor also runs the slot
+detector (`detect.Slots`, quiet: nothing is reported): each header's value is read at its name and the exchange's
+host (`redactHeader`), each body and WebSocket message whole (`recordBody`, `detect.Body`: a JSON document's members,
+SSE `data:` lines' JSON and a form's pairs give whole values; text the six free-text syntaxes), the URL by its own
+host, and a remote server's tool calls string by string with each member's name (`mcp.Tracker.JSON`). The
+credentials' placements are slots whatever their names (`placementsLocked`); placeholders, substitutes and
+`redactedLabel` values stay, a Basic credential of them too (`TestSlotsRedactTheRecordOnly`,
+`TestSlotScopesInTheRecord`). Learning still reads the raw exchange before any of this. A body cut at `max_body` first loses what the cut
 left of a known shape (`detect.TrimCut`: the trailing run of token characters, 256 bytes at most, and an unterminated
-PEM key), so a broken-off start isn't left because it no longer matches (`TestCutInsideAFormatKeepsNothing`). Outside every scope a field named like a secret isn't learned (a docs page's example), and an SMTP
+PEM key), so a broken-off start isn't left because it no longer matches (`TestCutInsideAFormatKeepsNothing`). Outside every scope a field named like a secret isn't learned (a docs page's example): it's redacted only where it
+stands, as a slot's value; an SMTP
 `username` isn't a secret. The harness's own traffic (its bodies unrecorded) learns from its request's headers
 only: a bearer token it sends that isn't a placeholder (the session token Cursor's CLI exchanges its key for), URI
 passwords and registered formats' matches, its header recorded when it came redacted again (`TestHarnessBearerTokensLearned`).

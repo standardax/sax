@@ -46,22 +46,44 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 "not_secrets": [{"pattern": "pub_[a-z0-9]{24}"}]
 ```
 
+Scoped entries:
+
+```json
+"secret_formats": [
+  {"name": "session", "pattern": "[A-Za-z0-9_-]{48}", "in": ["header:X-Session", "field:session"]},
+  {"name": "hook-secret", "pattern": "whsec_[A-Za-z0-9]{24}", "host": "hooks.example.test"},
+  {"name": "hook-path", "pattern": "[A-Za-z0-9]{24}", "in": ["path"], "host": "hooks.example.test"}
+],
+"not_secrets": [{"in": ["header:X-Trace-Token"]}, {"in": ["field:upload_token"], "host": "uploads.example.test"}]
+```
+
 Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
 keys such as `sk-…` and `sk_live_…`, access key IDs, JWTs, PEM private keys, URIs' passwords) and the ones you
-register here, each as `[redacted format/<name>]`. Agents always get the values as they are.
+register here, each as `[redacted format/<name>]`. A secret slot's value is redacted where it stands, as
+`[redacted slot/<name>]`: a header, a JSON or form field, a query parameter or a variable whose name says it holds
+a secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`, `GH_TOKEN`; not `max_tokens`,
+`page_token` or `public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. In
+commands and transcripts a value ends at whitespace, a quote or a shell metacharacter, so a slot never hides a
+command. Agents always get the values as they are.
 
 - `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and
   `-`. `pattern` holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters, and
   matches 8 characters or more (`acme_sk_[a-f0-9]{32}`, not `acme_\S+`), so a match can never take a command, a host
   or a path. `example`, when given, is a made-up value the pattern matches whole.
-- `not_secrets`: patterns of values a built-in format would take for a secret but aren't (a public key of a known
-  shape). They never spare a real value or one of your `secret_formats`.
+  - `in` scopes a format to slots (`header:`, `field:`, `query:` or `env:` and a name): it's matched against the
+    slot's whole value, each name becomes a slot, and its pattern may use any printable ASCII but quotes, `\`, `[`,
+    `]` and whitespace (a generated password).
+  - `host` scopes it to one host's headers, fields and query values (with no `in`, it still needs its fixed prefix);
+    with `in: ["path"]`, to that host's URL path segments, one at a time (a webhook URL's secret segment), keeping
+    the scheme, host and the rest of the path.
+- `not_secrets`: a `pattern` of values a built-in format or a slot would take for a secret but aren't (a public key
+  of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token). They
+  never spare a real value or one of your `secret_formats`, and can't name `Authorization` or where your key goes.
 - Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
   rules pack of such formats could come later, outside this repository.
 
 sax-check warns when `credential.example` (or `key_prefix`) matches no built-in or registered format: keys of that
-shape the agent creates or reads aren't recognized wherever they turn up. Scopes (`in`, `host`) aren't supported
-yet: an entry with one is refused.
+shape the agent creates or reads aren't recognized wherever they turn up.
 
 ## What agents should and shouldn't send
 

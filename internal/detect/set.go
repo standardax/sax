@@ -96,7 +96,7 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 			if overMarker(t.Start, t.End, markers) || withinAny(t.Start, t.End, keeps) {
 				continue
 			}
-			if (t.tier == tierBuiltin || t.tier == tierSlots) && s.notSecret(text[t.Start:t.End]) {
+			if (t.tier == tierBuiltin || t.tier == tierSlots && !t.Known) && s.notSecret(text[t.Start:t.End]) {
 				continue
 			}
 		}

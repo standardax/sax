@@ -44,7 +44,13 @@ user owns its writable mounts), never from the host's.
   built-in secret formats and the suite's `Product.SecretFormats` (`[redacted format/<name>]`, which
   `Workspace.Secrets` finds again in a saved run, as it found the match; a slot's marker it doesn't count), the run's
   placeholders and substitutes left alone
-  (`TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`). So a run's
+  (`TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`). It also redacts secret
+  slots' values (`detect.Slots`, with the credentials' and the harness's placements as slots): in free text by the
+  six syntaxes (a curl header, an `export`, an `.env` line, a JSON member, a URL's query, a flag, curl's `-u`), each
+  value cut at whitespace, a quote or a shell metacharacter, and in tool calls' arguments and results string by string
+  with each member's name. What the proxy recorded (`rec.Request`, in `requests.jsonl` and `record.json`) isn't read
+  for slots again: the proxy did, with each exchange's host, so a later pass adds values only
+  (`TestSlotsRedactTheRunFolder`). A manifest's redaction runs no slots. So a run's
   `Check` sees obtained secrets in requests and responses already redacted (the proxy writes them so), and real ones
   in commands, replies and files; a saved run, only markers. The manifest's redaction doesn't apply the URI rule.
 - **Snapshots:** `work/`, `home/`, `start/` and `snap/` hold real values while the run judges, so `Workspace.Secrets`

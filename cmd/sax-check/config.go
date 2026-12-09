@@ -515,6 +515,9 @@ func (c *Config) Validate() error {
 				bad("credential.placement: %v", err)
 			}
 		}
+		if err := c.formats().CheckPlacements(pl); err != nil {
+			bad("%v", err)
+		}
 	}
 	if v := c.CurrentVersion; v != nil && (v.Header == "" || v.Value == "") {
 		bad("current_version: header and value are both required")

@@ -211,7 +211,11 @@ func (t *wsTap) record() ([]rec.Frame, int64, bool) {
 		if size == 0 {
 			size = int64(len(m.Data))
 		}
-		data, cut := t.p.recordBody(m.Data, m.Size > 0)
+		host := ""
+		if t.e != nil {
+			host = t.e.hostname()
+		}
+		data, cut := t.p.recordBody(m.Data, m.Size > 0, host)
 		if len(data) > left {
 			data, cut = t.p.sec.trimPartial(data[:max(left, 0)]), true
 		}

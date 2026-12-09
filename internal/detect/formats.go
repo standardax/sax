@@ -33,12 +33,13 @@ var (
 
 func loadRules() {
 	var f struct {
-		Rules []Rule `json:"rules"`
+		Rules []Rule   `json:"rules"`
+		Slots slotList `json:"slots"`
 	}
 	if err := json.Unmarshal(formatsJSON, &f); err != nil {
 		panic(fmt.Sprintf("detect: formats.json: %v", err))
 	}
-	rules = f.Rules
+	rules, slotNames = f.Rules, f.Slots
 	for _, r := range rules {
 		compiled = append(compiled, regexp.MustCompile(r.Pattern))
 	}

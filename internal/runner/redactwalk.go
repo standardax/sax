@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 )
 
@@ -29,7 +30,12 @@ func redactValue[T any](red *redact.Redactor, v T) T {
 	return out.Interface().(T)
 }
 
-var timeType = reflect.TypeOf(time.Time{})
+var (
+	timeType = reflect.TypeOf(time.Time{})
+	// requestType is a request the proxy recorded: its slots were redacted there, with the exchange's host, which a
+	// later pass can't know, so a later pass adds only values (redact.Redactor.NoSlots).
+	requestType = reflect.TypeOf(rec.Request{})
+)
 
 // walkedBytes is what a walk wrote that redactedJSON's backstop must treat apart, each string by
 // the SHA-256 of how JSON writes it (between its quotes): the redacted []byte values (their
@@ -181,6 +187,9 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 		out.Set(v)
 		if t == timeType {
 			return out
+		}
+		if t == requestType {
+			red = red.NoSlots()
 		}
 		for i := range t.NumField() {
 			if f := t.Field(i); f.IsExported() {

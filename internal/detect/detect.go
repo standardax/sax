@@ -35,9 +35,10 @@ const (
 	Userinfo              // a URL's userinfo
 	Env                   // an environment variable's value
 	Path                  // one segment of a URL's path
+	Body                  // a whole HTTP body or WebSocket message: a JSON document, SSE data lines or a form are read structured
 )
 
-var whereNames = [...]string{"text", "header", "field", "query", "userinfo", "env", "path"}
+var whereNames = [...]string{"text", "header", "field", "query", "userinfo", "env", "path", "body"}
 
 // String is the position's kind in lower case, as Format.In names it.
 func (w Where) String() string {

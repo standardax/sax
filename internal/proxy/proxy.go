@@ -428,7 +428,7 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	e.line.Request = rec.Request{
 		Method:  r.Method,
 		URL:     p.sec.redactURL(e.rawURL),
-		Header:  p.sec.redactHeader(e.orig),
+		Header:  p.sec.redactHeader(e.orig, bareHost(host)),
 		Harness: harness,
 		Using:   p.sec.using(e.requestHay()),
 	}
@@ -1013,18 +1013,18 @@ func (p *Proxy) finish(e *entry) {
 			}
 			// Learned now: what was recorded when the request came is redacted again.
 			rq.URL = p.sec.redactURL(e.rawURL)
-			rq.Header = p.sec.redactHeader(rq.Header)
+			rq.Header = p.sec.redactHeader(rq.Header, e.hostname())
 			if e.liveHeader != nil {
-				rq.LiveRespHeader = p.sec.redactHeader(e.liveHeader)
-				rq.LiveRespBody, _ = p.recordBody(e.liveBody, false)
+				rq.LiveRespHeader = p.sec.redactHeader(e.liveHeader, e.hostname())
+				rq.LiveRespBody, _ = p.recordBody(e.liveBody, false, e.hostname())
 			}
 			if e.noCookies {
 				http.Header(rq.Header).Del("Cookie")
 			}
 		} else {
-			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.Header)
+			rq.URL, rq.Header = p.learnHarness(e.rawURL, e.reqHeader, rq.Header, e.hostname())
 		}
-		rq.RespHeader = p.sec.redactHeader(e.respHeader)
+		rq.RespHeader = p.sec.redactHeader(e.respHeader, e.hostname())
 		if e.noCookies {
 			http.Header(rq.RespHeader).Del("Set-Cookie")
 		}
@@ -1035,7 +1035,7 @@ func (p *Proxy) finish(e *entry) {
 				rq.Body = nil
 				e.truncate("body", total)
 			} else {
-				rq.Body, cut = p.recordBody(reqDec, total > int64(len(e.reqBody)))
+				rq.Body, cut = p.recordBody(reqDec, total > int64(len(e.reqBody)), e.hostname())
 				if cut {
 					e.truncate("body", total)
 				}
@@ -1056,12 +1056,12 @@ func (p *Proxy) finish(e *entry) {
 					}
 					break
 				}
-				rq.RespBody, cut = p.recordBody(respDec, c.n > int64(len(c.buf)))
+				rq.RespBody, cut = p.recordBody(respDec, c.n > int64(len(c.buf)), e.hostname())
 				if cut {
 					e.truncate("resp_body", c.n)
 				}
 			case e.respBody != nil:
-				rq.RespBody, _ = p.recordBody(e.respBody, false)
+				rq.RespBody, _ = p.recordBody(e.respBody, false, e.hostname())
 			}
 			if e.ws != nil {
 				var seen int64

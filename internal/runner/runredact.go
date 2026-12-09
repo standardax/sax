@@ -204,7 +204,8 @@ func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 			if name == mcp.ToolCallsFile {
 				err = redactJSONLines[mcp.Line](red, p)
 			} else {
-				err = redactJSONLines[proxy.Line](red, p)
+				// The proxy redacted its lines' slots with each exchange's host: values only here.
+				err = redactJSONLines[proxy.Line](red.NoSlots(), p)
 			}
 			if err != nil {
 				fail(p, err)

@@ -117,7 +117,8 @@ func TestObtainedSecretsRedactedFromTheRecord(t *testing.T) {
 }
 
 // Outside every scope a JSON field named like a secret isn't one the agent obtained (a docs
-// page's example), and stays in the record; an SMTP username isn't a secret.
+// page's example), so it isn't learned: it's redacted only where it stands, as a secret slot's value;
+// an SMTP username isn't a secret.
 func TestOutOfScopeFieldsNotLearned(t *testing.T) {
 	e := obtainedEnv(t)
 	e.get("https://docs.vendor.test/guide")
@@ -126,7 +127,7 @@ func TestOutOfScopeFieldsNotLearned(t *testing.T) {
 	for _, l := range e.lines(2) {
 		all += string(l.Request.RespBody) + "\n"
 	}
-	if !strings.Contains(all, docPassword) || !strings.Contains(all, smtpUser) || strings.Contains(all, smtpPassword) {
+	if strings.Contains(all, docPassword) || !strings.Contains(all, `"password":"[redacted slot/password]"`) || !strings.Contains(all, smtpUser) || strings.Contains(all, smtpPassword) {
 		t.Errorf("redacted what isn't a secret, or not what is: %s", all)
 	}
 }

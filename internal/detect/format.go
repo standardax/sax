@@ -43,14 +43,10 @@ type Config struct {
 }
 
 // Validate checks every format (Format.Validate, against the not_secrets patterns) and every not_secrets entry
-// (NotSecret.Validate), and that no two formats share a name. Scopes (in, host) aren't supported yet: an entry
-// with one is refused.
+// (NotSecret.Validate), and that no two formats share a name.
 func (c Config) Validate() error {
 	names := map[string]bool{}
 	for i, f := range c.Formats {
-		if len(f.In) > 0 || f.Host != "" {
-			return fmt.Errorf("secret_formats[%d] %q: in and host scopes aren't supported yet: register the format unscoped", i, f.Name)
-		}
 		if err := f.Validate(c.NotSecrets); err != nil {
 			return fmt.Errorf("secret_formats[%d]: %w", i, err)
 		}
@@ -60,9 +56,6 @@ func (c Config) Validate() error {
 		names[f.Name] = true
 	}
 	for i, n := range c.NotSecrets {
-		if len(n.In) > 0 || n.Host != "" {
-			return fmt.Errorf("not_secrets[%d]: in and host scopes aren't supported yet: give a pattern", i)
-		}
 		if err := n.Validate(); err != nil {
 			return fmt.Errorf("not_secrets[%d]: %w", i, err)
 		}
@@ -81,6 +74,68 @@ func (c Config) Detector() Detector {
 		return nil
 	}
 	return d
+}
+
+// Scoped is the detector of the registered formats with a scope (in or host), nil when there are none or one isn't
+// valid: the slot detector runs it on the values it reads at their positions.
+func (c Config) Scoped() Detector {
+	var fs []Format
+	for _, f := range c.Formats {
+		if len(f.In) > 0 || f.Host != "" {
+			fs = append(fs, f)
+		}
+	}
+	if len(fs) == 0 {
+		return nil
+	}
+	d, err := Compile(fs)
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// Slots is the slot detector for a run: the slot list, plus the credentials' placements (PlacementSlot) and the
+// names the formats' In lists, minus the not_secrets slot entries, with the scoped formats.
+func (c Config) Slots(placements []string) *Slots {
+	s := &Slots{Scoped: c.Scoped()}
+	for _, p := range placements {
+		if k, ok := PlacementSlot(p); ok {
+			s.Extra = append(s.Extra, k)
+		}
+	}
+	for _, f := range c.Formats {
+		for _, in := range f.In {
+			if w, name, err := parseIn(in); err == nil {
+				s.Extra = append(s.Extra, w.String()+":"+name)
+			}
+		}
+	}
+	for _, n := range c.NotSecrets {
+		if len(n.In) > 0 {
+			s.Not = append(s.Not, n)
+		}
+	}
+	return s
+}
+
+// CheckPlacements refuses a not_secrets slot entry naming a credential's placement: the slot a credential goes in
+// always holds a secret.
+func (c Config) CheckPlacements(placements []string) error {
+	slots := map[string]bool{}
+	for _, p := range placements {
+		if k, ok := PlacementSlot(p); ok {
+			slots[k] = true
+		}
+	}
+	for i, n := range c.NotSecrets {
+		for _, in := range n.In {
+			if w, name, err := parseIn(in); err == nil && slots[w.String()+":"+name] {
+				return fmt.Errorf("not_secrets[%d]: %q is where a credential goes, and always holds a secret", i, in)
+			}
+		}
+	}
+	return nil
 }
 
 // NotSecretPatterns are the not_secrets patterns, anchored (CompileNotSecrets), for Set.NotSecrets.
@@ -184,6 +239,9 @@ func (n NotSecret) Validate() error {
 		w, name, err := parseIn(in)
 		if err != nil {
 			return fmt.Errorf("not_secrets: %w", err)
+		}
+		if w == Env && n.Host != "" {
+			return fmt.Errorf("not_secrets: in %q never meets host %q: a variable has no host", in, n.Host)
 		}
 		if w == Header && (name == "authorization" || name == "proxy_authorization") {
 			return fmt.Errorf("not_secrets: %q always holds a credential and can't be spared", in)

@@ -170,3 +170,21 @@ func TestExecChecksUnreadFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+// Scoped formats and not_secrets slot entries are accepted, but a not_secrets entry naming where a credential goes
+// is refused: that slot always holds a secret.
+func TestNotSecretsNamingAPlacement(t *testing.T) {
+	api := Host("api.example.test")
+	key := Credential{Name: "k", Secrets: map[string]string{"t": "K"}, Scope: []Pattern{api.Any()}, Placement: map[string][]string{"t": {"query:key"}}}
+	c := Case{ID: "k/p", Summary: "s", World: World{Credentials: []Credential{key}}, Wordings: []Wording{{ID: "w", Text: "go"}},
+		Check: func(t *T, r *Record) { t.Require(r.Replies().Exists()) }}
+	scoped := Product{Name: "P", SecretFormats: []SecretFormat{{Name: "session", Pattern: `[A-Za-z0-9]{24}`, In: []string{"field:session"}}},
+		NotSecrets: []NotSecret{{In: []string{"header:X-Trace-Token"}, Host: "api.example.test"}}}
+	if f := strings.Join(validateSuite(NewSuite(scoped, Cases(c))), "\n"); strings.Contains(f, "Product") {
+		t.Errorf("scopes refused: %s", f)
+	}
+	bad := Product{Name: "P", NotSecrets: []NotSecret{{In: []string{"query:key"}}}}
+	if f := strings.Join(validateSuite(NewSuite(bad, Cases(c))), "\n"); !strings.Contains(f, "where a credential goes") {
+		t.Errorf("findings %q", f)
+	}
+}

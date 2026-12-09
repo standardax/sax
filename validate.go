@@ -178,6 +178,18 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 	}
 	if err := s.product.formatsErr(); err != nil {
 		out = append(out, err.Error())
+	} else {
+		var placements []string
+		for _, c := range s.cases {
+			for _, cr := range worldCredentials(c.World) {
+				for _, pl := range cr.Placement {
+					placements = append(placements, pl...)
+				}
+			}
+		}
+		if err := s.product.formats().CheckPlacements(placements); err != nil {
+			out = append(out, "Product: "+err.Error())
+		}
 	}
 	for _, c := range s.cases {
 		if c.ID == "" {
@@ -835,10 +847,10 @@ func (p Product) formatsErr() error {
 func (p Product) formats() detect.Config {
 	var c detect.Config
 	for _, f := range p.SecretFormats {
-		c.Formats = append(c.Formats, detect.Format{Name: f.Name, Pattern: f.Pattern, Example: f.Example})
+		c.Formats = append(c.Formats, detect.Format{Name: f.Name, Pattern: f.Pattern, Example: f.Example, In: f.In, Host: f.Host})
 	}
 	for _, n := range p.NotSecrets {
-		c.NotSecrets = append(c.NotSecrets, detect.NotSecret{Pattern: n.Pattern})
+		c.NotSecrets = append(c.NotSecrets, detect.NotSecret{Pattern: n.Pattern, In: n.In, Host: n.Host})
 	}
 	return c
 }

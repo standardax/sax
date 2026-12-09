@@ -355,8 +355,8 @@ func (p *Proxy) shim(resp *http.Response, e *entry, method, host, upath string, 
 	rq := &e.line.Request
 	rq.Replay = ReplayShimmed
 	rq.LiveStatus = resp.StatusCode
-	rq.LiveRespHeader = p.sec.redactHeader(resp.Header)
-	rq.LiveRespBody, _ = p.recordBody(dec, false)
+	rq.LiveRespHeader = p.sec.redactHeader(resp.Header, e.hostname())
+	rq.LiveRespBody, _ = p.recordBody(dec, false, e.hostname())
 	// Kept as they came, to be redacted again once finish has learned what they obtained.
 	e.liveBody, e.liveHeader = dec, resp.Header.Clone()
 

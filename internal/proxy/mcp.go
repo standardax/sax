@@ -234,7 +234,7 @@ type mcpState struct {
 	lostErr string
 }
 
-func (p *Proxy) tracker(server string) *mcp.Tracker {
+func (p *Proxy) tracker(server, host string) *mcp.Tracker {
 	s := &p.mcp
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,8 +244,10 @@ func (p *Proxy) tracker(server string) *mcp.Tracker {
 	if s.trackers == nil {
 		s.trackers = map[string]*mcp.Tracker{}
 	}
+	host = bareHost(host)
 	t := &mcp.Tracker{Server: server, Redact: p.sec.redactBytes, Emit: p.writeToolCall,
-		RedactKey: func(b []byte) []byte { return p.sec.redactor().Structural().Bytes(b) }}
+		RedactKey: func(b []byte) []byte { return p.sec.redactor().Structural().Bytes(b) },
+		JSON:      func(b []byte) []byte { return p.sec.redactor().JSONAt(b, host) }}
 	if s.closing {
 		// Made after closeMCP took its trackers: closed already, so a call is recorded at once
 		// (and, after the end line, counted lost), never held unwritten.
@@ -487,7 +489,7 @@ func (p *Proxy) mcpGuarded(gr guardReq, guard string) {
 	for i := range msgs {
 		blocked[i] = guard
 	}
-	p.tracker(srv.Name).Blocked(msgs, blocked)
+	p.tracker(srv.Name, gr.host).Blocked(msgs, blocked)
 }
 
 // mcpExchange is one request to a remote server's endpoint, whose response completes its calls.
@@ -544,7 +546,7 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 	if srv == nil {
 		return nil, false
 	}
-	t := p.tracker(srv.Name)
+	t := p.tracker(srv.Name, gr.host)
 	sc, ok := p.scope(srv.Name, gr)
 	x := &mcpExchange{t: t, scope: sc, issued: func(id string) bool { return p.issued(srv.Name, id) },
 		learn: func(b []byte) { p.learnObtained("", nil, nil, nil, b, nil, e.inScope) }}

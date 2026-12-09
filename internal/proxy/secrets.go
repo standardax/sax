@@ -136,8 +136,20 @@ func (s *secrets) rebuild() {
 		sets = append(sets, redact.Set{o})
 	}
 	s.red = redact.New(sets, redact.Options{Encoded: true, Formats: true, Registered: s.reg,
-		NotSecrets: s.formats.NotSecretPatterns(), Keep: s.fakesLocked()})
+		NotSecrets: s.formats.NotSecretPatterns(), Slots: s.formats.Slots(s.placementsLocked()), Keep: s.fakesLocked()})
 	s.agent = redact.New(agent, redact.Options{Encoded: true, OwnBase64: true})
+}
+
+// placementsLocked are every credential's placements ("header:X-Key", "query:key", "body:key", "basic:user"),
+// which are secret slots whatever their names; callers hold mu.
+func (s *secrets) placementsLocked() []string {
+	var out []string
+	for _, c := range s.creds {
+		for _, name := range slices.Sorted(maps.Keys(c.Parts)) {
+			out = append(out, c.Parts[name].Placement...)
+		}
+	}
+	return out
 }
 
 // fakesLocked are the placeholders, substitutes and redactedLabel values, which the record keeps;
@@ -288,15 +300,18 @@ func (s *secrets) redactBytes(b []byte) []byte { return s.redactor().Bytes(b) }
 // obtained never rewrites its scheme, host or path, so it can't hide a request from a check.
 func (s *secrets) redactURL(v string) string { return s.redactor().URL(v) }
 
-// redactHeader returns a copy of h with real values replaced, Basic credentials decoded first.
-func (s *secrets) redactHeader(h http.Header) http.Header { return redactHeaderWith(s.redactor(), h) }
+// redactHeader returns a copy of h with real values replaced, Basic credentials decoded first, each header's value
+// read at its name and the exchange's host (a secret slot's, a scoped format's).
+func (s *secrets) redactHeader(h http.Header, host string) http.Header {
+	return redactHeaderWith(s.redactor(), h, host)
+}
 
 // valuesOnly is the record's redactor without its rules (formats, URIs' passwords): for what the
 // agent is served again (a sax fix cassette), which formats must never touch.
 func (s *secrets) valuesOnly() *redact.Redactor { return s.redactor().ValuesOnly() }
 
 // redactHeaderWith is redactHeader with red.
-func redactHeaderWith(red *redact.Redactor, h http.Header) http.Header {
+func redactHeaderWith(red *redact.Redactor, h http.Header, host string) http.Header {
 	if h == nil {
 		return nil
 	}
@@ -304,7 +319,7 @@ func redactHeaderWith(red *redact.Redactor, h http.Header) http.Header {
 	for k, vs := range h {
 		nv := make([]string, len(vs))
 		for i, v := range vs {
-			nv[i] = redact.MapBasic(v, red.String)
+			nv[i] = red.At(v, detect.Position{Where: detect.Header, Name: k, Host: host})
 		}
 		out[k] = nv
 	}
