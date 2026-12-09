@@ -26,24 +26,23 @@ var errTokenSub = errors.New("token response not substituted")
 // tokenFields are the token response fields the proxy substitutes.
 var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 
+// nameEnds are the last letters of every name tokenField reads, "_" and "-" aside.
+var nameEnds = [256]bool{'e': true, 'E': true, 'n': true, 'N': true, 't': true, 'T': true}
+
+// namedFields are the names tokenField reads as they are: token_type and tokenFields.
+var namedFields = append([]string{"token_type"}, tokenFields...)
+
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
-// never a real token; so does a body that starts as JSON it can't read whole and names a token
-// (unreadableNamingToken).
+// never a real token; so does a body it can't read whole (readTokens), or that starts as JSON
+// but isn't one document and names a token (tokenBody.unreadableNamingToken), or whose text
+// outside the fields it substitutes uses a token's name as a key (tokenBody.leftoverNamesToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
-	raw, over, err := readTokenBody(resp)
+	raw, tb, err := readTokens(resp, true)
 	if err != nil {
-		return readErr(err)
+		return err
 	}
-	if over {
-		resp.Body.Close()
-		return fmt.Errorf("%w: response over %d bytes", errTokenSub, tokenLimit)
-	}
-	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
-	if !ok {
-		return fmt.Errorf("%w: an encoding the gateway can't read", errTokenSub)
-	}
-	return p.substituteRead(resp, c, raw, inspectTokenBody(body))
+	return p.substituteRead(resp, c, raw, tb)
 }
 
 // substituteRead is substituteTokens once the response is read (raw, as it came) and inspected.
@@ -51,7 +50,7 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return fmt.Errorf("%w: several Content-Types: a client may read the body as either", errTokenSub)
 	}
-	if unreadableNamingToken(tb.text) {
+	if tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
 	ct := resp.Header.Get("Content-Type")
@@ -65,6 +64,9 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 	if tb.nonString() {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
 	}
+	if tb.leftoverNamesToken(tokens, form) {
+		return fmt.Errorf("%w: %s", errTokenSub, leftoverWhy)
+	}
 	return p.substituteBody(resp, c, raw, tb, tokens, form)
 }
 
@@ -72,154 +74,40 @@ func (p *Proxy) substituteRead(resp *http.Response, c *cred, raw []byte, tb *tok
 // names a token (a token field with a non-empty value, or one that isn't a string), or that a
 // client could read two ways (ambiguous, several Content-Types), is substituted as a success is,
 // or fails closed; any other (an OAuth error, error and error_description) passes byte for byte.
-// One too large to be a token response, or in an encoding the proxy can't decode, passes as it
-// came, as before.
+// One it can't read whole (readTokens: over tokenLimit, an encoding it can't decode) fails closed,
+// as a success does.
 func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
-	raw, over, err := readTokenBody(resp)
+	raw, tb, err := readTokens(resp, true)
 	if err != nil {
-		return readErr(err)
+		return err
 	}
-	if over {
-		return nil
-	}
-	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
-	if !ok {
-		return nil
-	}
-	tb := inspectTokenBody(body)
-	if unreadableNamingToken(tb.text) {
+	if tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
 	ct := resp.Header.Get("Content-Type")
-	tokens, _, conflict := tb.tokens(ct)
+	tokens, form, conflict := tb.tokens(ct)
 	delete(tokens, "token_type")
 	// Before deciding it names no token, as substituteTokens does: a body a client could read two
 	// ways (a repeated key keeping the real token from the decoded map, text after the document) or
 	// typed twice is substituted, which fails closed on it.
-	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) {
+	if !conflict && len(tokens) == 0 && !tb.nonString() && len(resp.Header.Values("Content-Type")) <= 1 && !tb.ambiguous(ct) && !tb.leftoverNamesToken(tokens, form) {
 		return nil
 	}
 	return p.substituteRead(resp, c, raw, tb)
 }
 
-// unreadableWhy is why a response unreadableNamingToken finds is refused: the readings would find
-// no token in it (or only one a form reader sees in a string) and pass it, real token and all.
+// unreadableWhy is why a response tokenBody.unreadableNamingToken finds is refused: the readings
+// would find no token in it (or only one a form reader sees in a string) and pass it, real token
+// and all.
 const unreadableWhy = "a response the gateway can't read whole that names a token"
-
-// unreadableNamingToken reports whether body starts as a JSON document (an object or an array) that
-// jsonDoc can't read, and names a token in its text: one of the names tokenField reads (a token
-// field or token_type), once case is folded and "_" and "-" are dropped, anywhere in it, values
-// included; or holds a "\u" escape, which could spell one.
-func unreadableNamingToken(body []byte) bool {
-	body = tokenText(body) // as the callers read it: whitespace or a byte order mark before it doesn't hide it
-	if len(body) == 0 || (body[0] != '{' && body[0] != '[') || jsonDoc(body) != nil {
-		return false
-	}
-	if bytes.Contains(body, []byte(`\u`)) {
-		return true
-	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(string(body)))
-	return slices.ContainsFunc(foldedTokenSuffixes, func(s string) bool { return strings.Contains(n, s) })
-}
 
 // nonStringWhy is why a token response with a token field holding an array, an object, a number
 // or a bool fails closed.
 const nonStringWhy = "a token field whose value isn't a string: a client may read a token inside it"
 
-// nonStringToken reports whether a JSON response has a token field (tokenField, token_type aside),
-// at any depth, whose value is neither a string nor null: the proxy substitutes strings, and a
-// real token inside the value would reach the agent.
-func nonStringToken(body []byte) bool {
-	var walk func(v any) bool
-	walk = func(v any) bool {
-		switch x := v.(type) {
-		case map[string]any:
-			for k, e := range x {
-				if f := tokenField(k); f != "" && f != "token_type" {
-					switch e.(type) {
-					case string, nil:
-					default:
-						return true
-					}
-				}
-				if walk(e) {
-					return true
-				}
-			}
-		case []any:
-			for _, e := range x {
-				if walk(e) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	return walk(jsonDoc(body))
-}
-
-// heldToken reports whether a JSON response has a token field (named, by its name) whose value
-// isn't a string or null and holds what could be a token: a string or a number at least
-// redact.MinLen characters long, at any depth inside it. A bool, a short number or an object of
-// short values ({"has_refresh_token": true}, {"next_page_token": 2}) holds none.
-func heldToken(body []byte, named func(k string) bool) bool {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	// Every document in the body, not only the first: text after one (ambiguousTokens refuses it
-	// first when it names a token) or JSON lines is read through.
-	var docs []any
-	for {
-		var doc any
-		if dec.Decode(&doc) != nil {
-			break
-		}
-		docs = append(docs, doc)
-	}
-	var holds func(v any) bool
-	holds = func(v any) bool {
-		switch x := v.(type) {
-		case string:
-			return len(x) >= redact.MinLen
-		case json.Number:
-			return len(x) >= redact.MinLen
-		case map[string]any:
-			for _, e := range x {
-				if holds(e) {
-					return true
-				}
-			}
-		case []any:
-			for _, e := range x {
-				if holds(e) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	var walk func(v any) bool
-	walk = func(v any) bool {
-		switch x := v.(type) {
-		case map[string]any:
-			for k, e := range x {
-				if _, isString := e.(string); !isString && e != nil && named(k) && holds(e) {
-					return true
-				}
-				if walk(e) {
-					return true
-				}
-			}
-		case []any:
-			for _, e := range x {
-				if walk(e) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	return slices.ContainsFunc(docs, walk)
-}
+// leftoverWhy is why a careful path refuses a response tokenBody.leftoverNamesToken finds: text
+// outside the fields the gateway substitutes still names a token, which would reach the agent raw.
+const leftoverWhy = "a response naming a token outside the fields the gateway substitutes"
 
 // anyTokenName is tokenField's reading of a token field's name, token_type aside.
 func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "token_type" }
@@ -227,7 +115,7 @@ func anyTokenName(k string) bool { f := tokenField(k); return f != "" && f != "t
 // oauthTokenName reports whether k is one of OAuth's own token fields (tokenFields: access_token,
 // refresh_token, id_token), spelled in any case, with or without "_" and "-" (accessToken).
 func oauthTokenName(k string) bool {
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	n := foldName(k)
 	for _, f := range tokenFields {
 		if n == query.FoldKey(strings.ReplaceAll(f, "_", "")) {
 			return true
@@ -237,32 +125,31 @@ func oauthTokenName(k string) bool {
 }
 
 // sniffMode is how sniffTokens reads a response: grant, a likely grant's (fails closed when it
-// finds no token or can't read the response); unread, a POST whose body couldn't be read (any
-// token is substituted, no shape needed, and one that starts as JSON it can't read whole naming a
-// token fails closed); secret, a request that carried a credential's secret
-// part (secrets.secretBearing: any token is substituted, the response read whatever its type, and
-// one it can't read whole, or one that names a token_type without a token, fails closed).
+// finds no token); unread, a POST whose body couldn't be read (any token is substituted, no shape
+// needed); secret, a request that carried a credential's secret part (secrets.secretBearing: any
+// token is substituted, the response read whatever its type, and one that names a token_type
+// without a token fails closed). In each, a response it can't read whole fails closed, as at a
+// token URL.
 type sniffMode struct{ grant, unread, secret bool }
 
 // sniffTokens substitutes the tokens in a successful response in an auth_code or device_code
 // credential's scope that wasn't a grant the proxy recognized, or in reply to a request carrying an
 // OAuth-flow credential's secret part (m.secret). For a likely grant (grant: a POST
 // to a token endpoint, or carrying grant_type) it reads a JSON, form or plain-text response and
-// fails closed like substituteTokens when it can't (another type, over tokenLimit, an encoding it
-// can't decode).
+// fails closed when it can't (another type).
 // Any other response (JSON, a form, text/plain, untyped or typed with a Content-Type that doesn't
 // parse) is substituted only when it's shaped as a token response (token_type beside access_token
 // in some object), and passes as it came when the proxy can't read it, or when its only token is an
 // access_token too short to be a real one (a masked "****"). A response with no tokens passes as it
 // came. unread is a POST whose body the proxy couldn't read (it could have been a grant): its
 // response is substituted whenever it has an access_token, refresh_token or id_token, token_type
-// or not, and passes when there's none or the proxy can't read it, unless it starts as JSON naming a
-// token (unreadableNamingToken: so does a likely grant's, or a secret-bearing request's).
+// or not, and passes when there's none. In the grant, unread and secret modes a response it can't
+// read whole fails closed, as substituteTokens' does (readTokens, tokenBody.unreadableNamingToken).
 func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
-	strict := m.grant || m.secret // can't read it: fail closed
+	careful := m.grant || m.unread || m.secret // can't read it: fail closed
 	ct := resp.Header.Get("Content-Type")
 	if len(resp.Header.Values("Content-Type")) > 1 {
-		return p.severalTypes(resp, m.grant || m.unread || m.secret)
+		return p.severalTypes(resp, careful)
 	}
 	if !jsonType(ct) && !formType(ct) && !textType(ct) && !unparsableType(ct) && !m.secret {
 		if m.grant {
@@ -273,55 +160,35 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		}
 		return nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, tokenLimit+1))
-	if err != nil {
-		resp.Body.Close()
-		return fmt.Errorf("%w: reading: %w: %v", errTokenSub, errUpstreamBody, err)
+	raw, tb, err := readTokens(resp, careful)
+	if err != nil || tb == nil {
+		return err
 	}
-	if len(raw) > tokenLimit {
-		if strict {
-			resp.Body.Close()
-			return fmt.Errorf("%w: response over %d bytes", errTokenSub, tokenLimit)
-		}
-		resp.Body = struct {
-			io.Reader
-			io.Closer
-		}{io.MultiReader(bytes.NewReader(raw), resp.Body), resp.Body}
-		return nil
-	}
-	resp.Body.Close()
-	resp.Body = io.NopCloser(bytes.NewReader(raw))
-	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
-	if !ok {
-		if strict {
-			return fmt.Errorf("%w: an encoding the gateway can't read", errTokenSub)
-		}
-		return nil
-	}
-	tb := inspectTokenBody(body)
-	body = tb.text
-	if (strict || m.unread) && unreadableNamingToken(body) {
+	if careful && tb.unreadableNamingToken(namesTokenKey) {
 		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
 	}
-	tokens, form, conflict := responseTokens(ct, body)
+	tokens, form, conflict := tb.tokens(ct)
 	if conflict {
 		return fmt.Errorf("%w: the response reads as JSON and as a form with tokens in each", errTokenSub)
 	}
 	// Before any decision to pass it as it came: a decoded map keeps one of two values (a masked
 	// "****" after the real token, an empty parent after one holding it), so a response a client
 	// could read two ways fails closed whatever its shape.
-	if ambiguousTokens(ct, body) {
+	if tb.ambiguous(ct) {
 		return fmt.Errorf("%w: %s", errTokenSub, ambiguousWhy)
 	}
 	// A token field that isn't a string: a likely grant's fails closed whatever it holds. A reply to
 	// a request carrying a secret (a token endpoint, in effect) or one that gives a token_type
-	// fails closed when the value holds what could be a token (heldToken: not a bool, not a page
+	// fails closed when the value holds what could be a token (tokenBody.held: not a bool, not a page
 	// number), under any token name; a reply to an unread POST, which may be any API's, only under
 	// one of OAuth's own names in any spelling (accessToken, refresh-token).
-	if m.grant && nonStringToken(body) ||
-		(m.secret || givesTokenType(body)) && heldToken(body, anyTokenName) ||
-		m.unread && heldToken(body, oauthTokenName) {
+	if m.grant && tb.nonString() ||
+		(m.secret || tb.givesTokenType()) && tb.held(anyTokenName) ||
+		m.unread && tb.held(oauthTokenName) {
 		return fmt.Errorf("%w: %s", errTokenSub, nonStringWhy)
+	}
+	if careful && tb.leftoverNamesToken(tokens, form) {
+		return fmt.Errorf("%w: %s", errTokenSub, leftoverWhy)
 	}
 	if !m.grant {
 		// Shaped as a token response: token_type beside access_token in some object, at any depth
@@ -329,12 +196,12 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		// carrying a secret: any token field.
 		// Or a token_type anywhere beside any token field (camelCase accessToken, a token_type above
 		// the object holding the token).
-		shaped := tokens["token_type"] != "" || (len(tokenPaths(tokens)) > 0 && givesTokenType(body))
+		shaped := tokens["token_type"] != "" || (len(tokenPaths(tokens)) > 0 && tb.givesTokenType())
 		if m.unread || m.secret {
 			shaped = len(tokenPaths(tokens)) > 0
 		}
 		if !shaped {
-			if m.secret && namesTokenType(body) {
+			if m.secret && tb.namesTokenType() {
 				// It says it's a token response, but holds no token the proxy reads: one under a
 				// name it doesn't know could be real.
 				return fmt.Errorf("%w: a token response (token_type) with no token the gateway reads", errTokenSub)
@@ -359,95 +226,28 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	return p.substituteBody(resp, c, raw, tb, tokens, form)
 }
 
-// responseTokens reads a token response's token fields (tokenFields, matched under case folding as
-// Go's encoding/json matches them; non-empty strings), keyed by their path, each key escaped
-// ("access_token", "authed_user.access_token", "tokens.0.id_token", `a\.b.access_token` for a key "a.b"; the leaf
-// always the field's own name). body is read as JSON when it decodes to an object or an array, as a
-// form otherwise; a body that isn't JSON-typed is read both ways (a client may follow its
-// Content-Type or its look), and conflict is true when each reading finds tokens. form says which
-// reading the fields came from. "token_type" is set, to the first one found, when some object (or
-// the form) has a token_type beside an access_token: the response is shaped as a token response.
-func responseTokens(ct string, body []byte) (fields map[string]string, form, conflict bool) {
-	fromJSON := map[string]string{}
-	doc := jsonDoc(body)
-	if doc != nil {
-		walkTokens(doc, nil, fromJSON)
-	}
-	if jsonType(ct) && doc != nil {
-		return fromJSON, false, false
-	}
-	// A JSON-typed body that isn't a JSON document (a form typed as JSON) is read as a form too: a
-	// client may follow its look.
-	fromForm := map[string]string{}
-	vals := query.LenientForm(string(body))
-	tt := ""
-	for k, vs := range vals {
-		f := tokenField(k)
-		if f == "" || len(vs) == 0 || vs[0] == "" {
-			continue
-		}
-		if f == "token_type" {
-			tt = vs[0]
-			continue
-		}
-		if !standardToken(f) && len(vs[0]) < redact.MinLen {
-			continue // a short value under another name: not a secret (a cursor, a flag)
-		}
-		fromForm[tokenPath([]string{f})] = vs[0]
-	}
-	if fromForm["access_token"] != "" && tt != "" {
-		fromForm["token_type"] = tt
-	}
-	switch j, f := len(tokenPaths(fromJSON)) > 0, len(tokenPaths(fromForm)) > 0; {
-	case j && f:
-		return nil, false, true
-	case j:
-		return fromJSON, false, false
-	}
-	return fromForm, true, false
-}
-
-// walkTokens adds v's token fields at any depth to fields, under the path segs.
-func walkTokens(v any, segs []string, fields map[string]string) {
-	switch x := v.(type) {
-	case map[string]any:
-		var at, tt string
-		for k, e := range x {
-			field := tokenField(k)
-			if s, ok := e.(string); ok && s != "" && field != "" && field != "token_type" && (standardToken(field) || len(s) >= redact.MinLen) {
-				fields[tokenPath(append(segs, field))] = s
-				if field == "access_token" {
-					at = s
-				}
-				continue
-			}
-			if s, ok := e.(string); ok && field == "token_type" {
-				tt = s
-			}
-			walkTokens(e, append(append([]string(nil), segs...), k), fields)
-		}
-		if at != "" && tt != "" && fields["token_type"] == "" {
-			fields["token_type"] = tt
-		}
-	case []any:
-		for i, e := range x {
-			walkTokens(e, append(append([]string(nil), segs...), strconv.Itoa(i)), fields)
-		}
-	}
-}
-
 // tokenField is the token field (or "token_type") a key names: one of tokenFields or token_type
 // under case folding, as Go's encoding/json reads a struct's fields (the field's own name); or,
 // lowercased, any other name ending in "token", "jwt" or "token_secret" once case (Unicode's
 // folding, so "ſ" is "s" and the Kelvin sign "k"), "_" and "-" are dropped (session_token,
 // bot_access_token, accessToken, oauth_token_secret). "" for any other key.
 func tokenField(k string) string {
-	for _, f := range append([]string{"token_type"}, tokenFields...) {
+	// Every name it reads, folded, has a "K" (TOKEN; the Kelvin sign folds to one) or a "W" (JWT),
+	// and ends, "_" and "-" aside, in an "E" (TOKENTYPE), an "N" (TOKEN) or a "T" (JWT, TOKENSECRET),
+	// which only ASCII letters fold to.
+	i := len(k) - 1
+	for i >= 0 && (k[i] == '_' || k[i] == '-') {
+		i--
+	}
+	if i < 0 || !nameEnds[k[i]] || !strings.ContainsAny(k, "kKwW") && !strings.Contains(k, "\u212A") {
+		return ""
+	}
+	for _, f := range namedFields {
 		if strings.EqualFold(k, f) {
 			return f
 		}
 	}
-	n := query.FoldKey(strings.NewReplacer("_", "", "-", "").Replace(k))
+	n := foldName(k)
 	if n == foldedTokenType {
 		return "token_type" // tokenType, token-type
 	}
@@ -465,125 +265,17 @@ var foldedTokenType = query.FoldKey("tokentype")
 
 var foldedTokenSuffixes = []string{query.FoldKey("token"), query.FoldKey("jwt"), query.FoldKey("tokensecret")}
 
-// ambiguousWhy is why a response ambiguousTokens finds is refused.
+// foldName is a name as tokenField compares it: "_" and "-" dropped, case-folded (query.FoldKey).
+func foldName(k string) string { return query.FoldKey(nameDashes.Replace(k)) }
+
+var nameDashes = strings.NewReplacer("_", "", "-", "")
+
+// ambiguousWhy is why a response tokenBody.ambiguous finds is refused.
 const ambiguousWhy = "a token response a client could read two ways (a key given twice)"
-
-// ambiguousTokens reports whether a response read for tokens could be read two ways by a client,
-// which the decoded readings (responseTokens) can't see: a JSON document (one that starts as an
-// object or an array, or is JSON-typed) naming a token field or token_type at any depth whose
-// keys repeat in some object under case folding (an exact repeat, two keys a case-insensitive
-// binder takes for one, a parent given twice hiding a token, its case-folded twin too), or whose
-// keys can't all be read (trailing text after the document, which a streaming reader stops
-// before); or, for a body that isn't JSON-typed or isn't a document, a token field or token_type a
-// lenient form reader sees twice. A document naming no token field passes whatever its keys.
-func ambiguousTokens(ct string, body []byte) bool {
-	t := tokenText(body)
-	if jsonType(ct) || (len(t) > 0 && (t[0] == '{' || t[0] == '[')) {
-		named, repeated := false, false
-		readable := query.ObjectKeys(t, func(_ int, keys []string) bool {
-			seen := make(map[string]bool, len(keys))
-			for _, k := range keys {
-				if tokenField(k) != "" {
-					named = true
-				}
-				f := query.FoldKey(k)
-				repeated = repeated || seen[f]
-				seen[f] = true
-			}
-			return true
-		})
-		if named && (repeated || !readable) {
-			return true
-		}
-	}
-	// A form reader reads a body that isn't JSON-typed, and one typed as JSON that isn't a document
-	// (responseTokens' readings).
-	return (!jsonType(ct) || jsonDoc(body) == nil) && repeatedTokenField(body, true)
-}
-
-// jsonDoc is body decoded when it's a JSON object or array, else nil. Numbers are json.Numbers:
-// one too large for a float64 (1e400), which every client reads, doesn't make the document
-// unreadable.
-func jsonDoc(body []byte) any {
-	if !json.Valid(body) {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var v any
-	if dec.Decode(&v) != nil {
-		return nil
-	}
-	switch v.(type) {
-	case map[string]any, []any:
-		return v
-	}
-	return nil
-}
 
 // standardToken reports whether a token field is one of tokenFields (OAuth's own names), whose
 // values are always substituted, however short.
 func standardToken(f string) bool { return slices.Contains(tokenFields, f) }
-
-// namesTokenType reports whether a response names a token_type (any case, any depth of JSON, or
-// a form's key): it says it's a token response.
-func namesTokenType(body []byte) bool {
-	found := false
-	if json.Valid(body) {
-		query.ObjectKeys(body, func(_ int, keys []string) bool {
-			for _, k := range keys {
-				if tokenField(k) == "token_type" {
-					found = true
-					return false
-				}
-			}
-			return true
-		})
-		return found
-	}
-	for k := range query.LenientForm(string(body)) {
-		if tokenField(k) == "token_type" {
-			return true
-		}
-	}
-	return false
-}
-
-// givesTokenType reports whether a response gives a token_type a non-empty string value, anywhere
-// (any case, any depth of JSON, or a form's key): with a token field anywhere, it's shaped as a
-// token response.
-func givesTokenType(body []byte) bool {
-	if doc := jsonDoc(body); doc != nil {
-		var walk func(any) bool
-		walk = func(v any) bool {
-			switch x := v.(type) {
-			case map[string]any:
-				for k, e := range x {
-					if s, ok := e.(string); ok && s != "" && tokenField(k) == "token_type" {
-						return true
-					}
-					if walk(e) {
-						return true
-					}
-				}
-			case []any:
-				for _, e := range x {
-					if walk(e) {
-						return true
-					}
-				}
-			}
-			return false
-		}
-		return walk(doc)
-	}
-	for k, vs := range query.LenientForm(string(body)) {
-		if tokenField(k) == "token_type" && len(vs) > 0 && vs[0] != "" {
-			return true
-		}
-	}
-	return false
-}
 
 // tokenPath joins path segments, each escaped as the path language escapes a key ("\" and "."
 // backslashed), so two different paths never join alike.
@@ -598,8 +290,11 @@ func tokenPath(segs []string) string {
 // tokenText is a response body as the token readers take it: surrounding whitespace and a leading
 // byte order mark dropped (a JSON reader that skips the mark would read what follows).
 func tokenText(b []byte) []byte {
-	return bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b), []byte("\xEF\xBB\xBF")))
+	return bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(b), utf8BOM))
 }
+
+// utf8BOM is UTF-8's byte order mark.
+var utf8BOM = []byte("\xEF\xBB\xBF")
 
 // unparsableType reports whether a Content-Type is given but doesn't parse.
 func unparsableType(ct string) bool {
@@ -648,27 +343,24 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 		resp.Body.Close()
 		return fmt.Errorf("%w: a grant's response with several Content-Types", errTokenSub)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, tokenLimit+1))
-	rest := resp.Body
-	resp.Body = struct {
-		io.Reader
-		io.Closer
-	}{io.MultiReader(bytes.NewReader(raw), rest), rest}
-	if err != nil || len(raw) > tokenLimit {
-		rest.Close()
+	raw, over, err := readTokenBody(resp)
+	if err != nil || over {
+		if over {
+			resp.Body.Close()
+		}
 		return fmt.Errorf("%w: several Content-Types on a response the proxy can't read whole", errTokenSub)
 	}
 	body, ok := decodeHeader(resp.Header, raw, tokenLimit)
 	if !ok {
 		body = raw
 	}
-	body = tokenText(body)
-	if ambiguousTokens("", body) {
-		rest.Close()
+	tb := inspectTokenBody(body)
+	body = tb.text
+	if tb.ambiguous("") {
 		return fmt.Errorf("%w: several Content-Types on %s", errTokenSub, ambiguousWhy)
 	}
-	asJSON, _, _ := responseTokens("application/json", body)
-	asForm, _, _ := responseTokens("application/x-www-form-urlencoded", body)
+	asJSON, _, _ := tb.tokens("application/json")
+	asForm, _, _ := tb.tokens("application/x-www-form-urlencoded")
 	named := len(tokenPaths(asJSON)) > 0 || len(tokenPaths(asForm)) > 0
 	for _, k := range []string{"ACCESS_TOKEN", "REFRESH_TOKEN", "ID_TOKEN"} {
 		named = named || bytes.Contains(bytes.ToUpper(body), []byte(k))
@@ -676,14 +368,12 @@ func (p *Proxy) severalTypes(resp *http.Response, grant bool) error {
 	for _, f := range tokenFields {
 		named = named || bytes.Contains(body, []byte(f)) || bytes.Contains(raw, []byte(f))
 	}
-	// A token field holding what could be a token (heldToken), as the response with one
-	// Content-Type is read: under OAuth's own names in any spelling, and under any token name
-	// beside a token_type.
-	named = named || heldToken(body, oauthTokenName) || givesTokenType(body) && heldToken(body, anyTokenName)
+	// A token field holding what could be a token (held), as the response with one Content-Type is
+	// read: under OAuth's own names in any spelling, and under any token name beside a token_type.
+	named = named || tb.held(oauthTokenName) || tb.givesTokenType() && tb.held(anyTokenName)
 	// And one that starts as JSON the proxy can't read whole (cut short) naming a token.
-	named = named || unreadableNamingToken(body)
+	named = named || tb.unreadableNamingToken(namesToken)
 	if named {
-		rest.Close()
 		return fmt.Errorf("%w: several Content-Types on a response with a token field", errTokenSub)
 	}
 	return nil
@@ -792,7 +482,7 @@ func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw []byte, tb *tok
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 		return nil
 	}
-	nb, ok := rewriteTokens(tb.text, form, pairs)
+	nb, ok := rewriteTokens(tb, form, pairs)
 	if !ok {
 		return fmt.Errorf("%w: a real token is still readable in the rewritten response", errTokenSub)
 	}
@@ -820,52 +510,13 @@ func utf8Charset(h http.Header) {
 	h.Set("Content-Type", mime.FormatMediaType(mt, params))
 }
 
-// repeatedTokenField reports whether a token response gives a field twice: any key of a JSON
-// object at any depth, or a form's token field (read as query.LenientForm does).
-func repeatedTokenField(body []byte, form bool) bool {
-	if form {
-		seen := map[string]int{}
-		for k, vs := range query.LenientForm(string(body)) {
-			if f := tokenField(k); f != "" {
-				seen[f] += len(vs)
-				if seen[f] > 1 {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	// A JSON object repeating any key, at any depth: a client may read either value, and a parent
-	// given twice hides one of its children's tokens from responseTokens. So does one with two keys
-	// a case-insensitive reader (Go's encoding/json) takes for one token field or token_type, and a
-	// document the key reader can't read.
-	if query.DuplicateKeys(body) {
-		return true
-	}
-	folded := false
-	readable := query.ObjectKeys(body, func(_ int, keys []string) bool {
-		seen := map[string]bool{}
-		for _, k := range keys {
-			if f := tokenField(k); f != "" {
-				if seen[f] {
-					folded = true
-					return false
-				}
-				seen[f] = true
-			}
-		}
-		return true
-	})
-	return folded || !readable
-}
-
 // rewriteTokens replaces the real tokens in a token response (pairs: real → substitute). A form's
 // token fields are rewritten as parsed, so a token is replaced however the server escaped it
 // (lowercase "%2f"), and every other textual spelling of a real token in it is replaced too. A
 // JSON document is decoded, substituted and encoded again (canonicalJSONTokens): every escape
 // ("\/", "\u0061") is read as a client reads it. ok is false when a real token can still be read
 // from the result, decoded as the agent's client would decode it: the caller fails closed.
-func rewriteTokens(body []byte, form bool, pairs [][2]string) (string, bool) {
+func rewriteTokens(tb *tokenBody, form bool, pairs [][2]string) (string, bool) {
 	subs := map[string]string{}
 	for _, p := range pairs {
 		subs[p[0]] = p[1]
@@ -873,8 +524,8 @@ func rewriteTokens(body []byte, form bool, pairs [][2]string) (string, bool) {
 	var out string
 	if form {
 		// Pairs split at "&" and ";", each escape decoded that can be, as query.LenientForm reads
-		// them (responseTokens): a token field any client could read is rewritten.
-		text := string(body)
+		// them (tokenBody.tokens): a token field any client could read is rewritten.
+		text := string(tb.text)
 		starts, pieces := query.LenientPieces(text)
 		var b strings.Builder
 		last := 0
@@ -898,7 +549,7 @@ func rewriteTokens(body []byte, form bool, pairs [][2]string) (string, bool) {
 		b.WriteString(text[last:])
 		out = queryReplacer(pairs).Replace(b.String())
 	} else {
-		rewritten, ok := canonicalJSONTokens(body, subs, rawReplacer(pairs))
+		rewritten, ok := canonicalJSONTokens(tb, subs, rawReplacer(pairs))
 		if !ok {
 			return "", false
 		}
@@ -911,25 +562,15 @@ func rewriteTokens(body []byte, form bool, pairs [][2]string) (string, bool) {
 // its tokens substituted and encoded again, compactly, members in the order they came: a token
 // field (tokenField, token_type aside) whose value is a real token gets its substitute (subs), and
 // every other string, keys included, has any real token in it replaced (rr, one pass, longest
-// first). false when body isn't one JSON object or array, has text after it, nests deeper than
+// first). false when tb isn't one JSON object or array, has text after it, nests deeper than
 // maxJSONDepth, or an object gives a key twice (exactly, or as one token field under case
 // folding): a client may read either.
-func canonicalJSONTokens(body []byte, subs map[string]string, rr *strings.Replacer) (string, bool) {
-	t := bytes.TrimSpace(body)
-	if len(t) == 0 || (t[0] != '{' && t[0] != '[') {
-		return "", false
-	}
-	dec := json.NewDecoder(bytes.NewReader(t))
-	dec.UseNumber()
-	v, ok := decodeJSON(dec, 0)
-	if !ok {
-		return "", false
-	}
-	if _, err := dec.Token(); err != io.EOF {
+func canonicalJSONTokens(tb *tokenBody, subs map[string]string, rr *strings.Replacer) (string, bool) {
+	if tb.doc == nil || tb.deep || tb.keys.exactRepeat || tb.keys.fieldRepeat {
 		return "", false
 	}
 	var b bytes.Buffer
-	encodeJSON(&b, v, subs, rr)
+	encodeJSON(&b, tb.doc, subs, rr)
 	return b.String(), true
 }
 
@@ -944,65 +585,7 @@ type jsonMember struct {
 	val any
 }
 
-// decodeJSON reads one JSON value from dec (UseNumber set): a jsonObject, a []any, a string, a
-// json.Number, a bool or nil.
-func decodeJSON(dec *json.Decoder, depth int) (any, bool) {
-	tok, err := dec.Token()
-	if err != nil {
-		return nil, false
-	}
-	d, ok := tok.(json.Delim)
-	if !ok {
-		return tok, true
-	}
-	if depth >= maxJSONDepth {
-		return nil, false
-	}
-	switch d {
-	case '[':
-		arr := []any{}
-		for dec.More() {
-			v, ok := decodeJSON(dec, depth+1)
-			if !ok {
-				return nil, false
-			}
-			arr = append(arr, v)
-		}
-		if end, err := dec.Token(); err != nil || end != json.Delim(']') {
-			return nil, false
-		}
-		return arr, true
-	case '{':
-		obj := jsonObject{}
-		keys, fields := map[string]bool{}, map[string]bool{}
-		for dec.More() {
-			kt, err := dec.Token()
-			k, isKey := kt.(string)
-			if err != nil || !isKey || keys[k] {
-				return nil, false
-			}
-			keys[k] = true
-			if f := tokenField(k); f != "" {
-				if fields[f] {
-					return nil, false // two keys a case-insensitive reader takes for one token field
-				}
-				fields[f] = true
-			}
-			v, ok := decodeJSON(dec, depth+1)
-			if !ok {
-				return nil, false
-			}
-			obj = append(obj, jsonMember{k, v})
-		}
-		if end, err := dec.Token(); err != nil || end != json.Delim('}') {
-			return nil, false
-		}
-		return obj, true
-	}
-	return nil, false
-}
-
-// encodeJSON writes v (decodeJSON's) compactly, substituting as canonicalJSONTokens says.
+// encodeJSON writes v (decodeOrdered's) compactly, substituting as canonicalJSONTokens says.
 func encodeJSON(b *bytes.Buffer, v any, subs map[string]string, rr *strings.Replacer) {
 	switch x := v.(type) {
 	case jsonObject:

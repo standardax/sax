@@ -39,7 +39,7 @@ func TestTokenRewriteProbes(t *testing.T) {
 		"ws/nul":             "{\"access_token\":\"" + tokenProbeReal + "\",\"e\":\"\\u0000" + tokenProbeReal + "\"}",
 	}
 	for name, body := range cases {
-		if out, ok := rewriteTokens([]byte(body), false, tokenProbePairs()); ok && tokenProbeLeaks(out) {
+		if out, ok := rewriteTokens(inspectTokenBody([]byte(body)), false, tokenProbePairs()); ok && tokenProbeLeaks(out) {
 			t.Errorf("%s: a real token in the rewritten response", name)
 		}
 	}

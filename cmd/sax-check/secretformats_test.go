@@ -1,10 +1,12 @@
 package main
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/saxhook"
 )
 
 // secret_formats and not_secrets are validated with vendor.json: a format that could take a command is refused, as
@@ -61,5 +63,25 @@ func TestVendorSecretFormats(t *testing.T) {
 	c.Credential.Example, c.Credential.KeyPrefix = "", ""
 	if w := c.KeyShapeWarnings(); len(w) != 0 {
 		t.Errorf("no shape given, yet: %v", w)
+	}
+}
+
+// The suite sax-check builds keeps each format's and not_secrets entry's scope (in, host): dropped, a scoped format
+// would apply everywhere (or fail its validator) and a slot entry would be refused.
+func TestSuiteKeepsFormatScopes(t *testing.T) {
+	c, err := LoadConfig("../../examples/check/vendor.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.SecretFormats = append(c.SecretFormats,
+		detect.Format{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`, Host: "hooks.acme.example"},
+		detect.Format{Name: "session", Pattern: `[A-Za-z0-9]{48}`, In: []string{"header:X-Session"}})
+	c.NotSecrets = []detect.NotSecret{{In: []string{"field:upload_token"}, Host: "uploads.acme.example"}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	got := saxhook.Suite(buildSuite(c, "../../examples/check", ".", modeKeyed)).Formats
+	if want := c.formats(); !reflect.DeepEqual(got, want) {
+		t.Errorf("suite formats\n got %+v\nwant %+v", got, want)
 	}
 }

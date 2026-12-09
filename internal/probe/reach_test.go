@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -208,5 +209,31 @@ func TestRobotsRefusedIsNotAnAnswer(t *testing.T) {
 	}
 	if RobotsBlocked(r.Exchange) {
 		t.Error("RobotsBlocked counts a robots.txt never read")
+	}
+}
+
+// The deadline leaves tls Not tested only when it cut a vendor host that never answered: a third
+// party's host it cut, or a vendor host that answered other requests over HTTPS, settles nothing.
+func TestTLSDeadlineCutsOnlyUnansweredVendorHosts(t *testing.T) {
+	main, _ := url.Parse("https://vendor.test/")
+	tlsOf := func(ex ...Exchange) Result {
+		r := &run{main: main, t: Target{Main: main.String()}, rep: &Report{}}
+		r.tlsCheck(ex)
+		return r.rep.Results[len(r.rep.Results)-1]
+	}
+	ok := Exchange{N: 1, URL: "https://vendor.test/", Status: 200}
+	for name, c := range map[string]struct {
+		ex   []Exchange
+		want string
+	}{
+		"a third party cut":             {[]Exchange{ok, {N: 2, URL: "https://cdn.other.test/x", Refused: DeadlinePassed}}, Pass},
+		"an answered vendor host cut":   {[]Exchange{ok, {N: 2, URL: "https://vendor.test/a", Refused: DeadlinePassed}}, Pass},
+		"an unanswered vendor host cut": {[]Exchange{ok, {N: 2, URL: "https://docs.vendor.test/", Refused: DeadlinePassed}}, NotChecked},
+		"answered, reset, then cut": {[]Exchange{ok, {N: 2, URL: "https://vendor.test/b", Error: `Get "https://vendor.test/b": read tcp 10.0.0.2:5000->1.2.3.4:443: read: connection reset by peer`},
+			{N: 3, URL: "https://vendor.test/c", Refused: DeadlinePassed}}, NotSettled},
+	} {
+		if r := tlsOf(c.ex...); r.Status != c.want {
+			t.Errorf("%s: %s %s", name, r.Status, r.Summary)
+		}
 	}
 }

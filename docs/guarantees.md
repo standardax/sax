@@ -138,7 +138,8 @@ index, a line a section.
   forwards from the agent gets no wider swap (`TestPlacementSwapTransport`).
 - A real OAuth token: token responses are substituted, however the server escaped the token (`\/`, `\u` escapes,
   lowercase or needless percent-escapes, in a form beside a `;` or a bad escape), or refused with a 502 when the proxy
-  can't read them or a real token could still be read from the result (`TestClientCredentials`,
+  can't read them or a real token it substitutes could still be read from the result (a token it doesn't read is
+  refused only as below; see "Not covered") (`TestClientCredentials`,
   `TestAuthCodeTokensSubstituted`, `TestTokenSubstitutionFailsClosed`, `TestShortTokenFailsClosed`,
   `TestTokenEscapingsSubstituted`, `TestTokenStillReadableFailsClosed`, `TestLenientTokenResponseNeverLeaks`; a JSON
   one is decoded, substituted in every string and encoded again, its numbers as written: `TestCanonicalJSONTokenResponses`,
@@ -149,12 +150,22 @@ index, a line a section.
   one a client could read two ways (two `Content-Type`s included), is substituted or fails closed, while an OAuth
   error otherwise passes as it came: `TestTokenRewriteProbes`, `TestTokenResponseProbesThroughTheProxy`,
   `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
-  and an error response that starts as JSON the proxy can't read whole (cut short) and names a token anywhere in its
-  text or holds a `\u` escape fails closed, a cut-short OAuth error mentioning a token included, and so does such a
-  body with several `Content-Type`s, and such a success at a token URL, in reply to a likely grant, to a request
-  carrying a secret part or to a POST the proxy couldn't read:
+  and a token URL's response, error or success, and a success in reply to a likely grant, to a request carrying a
+  secret part or to a POST the proxy couldn't read, fails closed when the proxy can't read it whole: over 16 MiB, in an
+  encoding it can't decode or that decodes cut short (`br`, a gzip body cut short), or text that starts as JSON but
+  isn't exactly one document after one byte order mark (cut short, a second byte order mark, JSON lines whatever their
+  first document) and names a token: anywhere in its text, values included, or with a `\u` escape when its first byte
+  is `{` or `[` (a cut-short OAuth error mentioning a token, a document then more text), and otherwise when it uses a
+  token's name as a key (below), and so does such text with several `Content-Type`s when it names a token anywhere;
+  each of those also fails closed when text outside the fields it substitutes, in a body that isn't one JSON document
+  read as JSON, uses a token's name as a key (a second token on another line or inside a form value, JSON lines whose
+  first line isn't JSON, a prefix such as `)]}'` or a comment): before `=` or a quoted `:`, any ASCII spacing
+  between, in a bracketed key too (`data[refresh_token]`, `refresh_token[]`), the name possibly spelled with an
+  escape, or a token field whose blank value (spaces, `+`, `%20`) comes before a bare value
+  (`x_token= &…`), while an empty field (`refresh_token=&token_type=bearer`) and prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes
+  (`TestLeftoverTokenTextFailsClosed`; its cost on a 16 MiB body: `TestLeftoverTokenTextIsQuick`):
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
-  `TestSniffedCutShortTokenResponsesFailClosed`; a response with several
+  `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
   `TestSeveralTypesHeldTokenFailsClosed`), at any
   depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
@@ -284,8 +295,19 @@ given as a JSON value that isn't a string (an array, a number, or an object whos
 `{"access_token": {"value": …}}`, under any token name) in a response that isn't a likely grant's, a
 secret-bearing request's or one giving a `token_type`, or under a name other than OAuth's own in a reply to a POST the
 proxy couldn't read; a token in a non-2xx response to a likely grant or a secret-bearing request that isn't to a
-token URL; a token under a form key with brackets (`access_token[]`), or
-in a token response in UTF-16 or UTF-32. Tokens a vendor
+token URL; a token under a form key with brackets (`access_token[]`) outside the careful paths above, or
+in a token response in UTF-16 or UTF-32. An ordinary success in an `auth_code` or `device_code` credential's scope
+(not a likely grant, a secret-bearing request's or an unread POST's) that the proxy can't read whole passes as it
+came, even shaped as a token response (`token_type` beside `access_token`, cut short), since refusing every such
+response that mentions a token-like name (a `next_page_token` cursor in JSON lines) would refuse ordinary API
+traffic. On the careful paths, a second token inside a string of a JSON document read whole (`{"x":"{\"refresh_token\":…}"}`),
+or in text whose first byte isn't `{` or `[` that doesn't use its name as a key, before `=` or a quoted `:`
+(`401` then `refresh_token: …`, `cb({refresh_token: …})`, `401` then `["refresh_token", …]`, a record separator or
+`)]}'` before `["refresh_token", …]`, a key with a quote, space or `/` in its brackets after the token's name,
+`data["refresh_token"]=…` or `refresh_token[a b]=…`, one split with a dot, `refresh_token.0=…`, or escaped twice,
+`refresh%255Ftoken=…`), or with Unicode spacing before the `=` (`refresh_token\u00a0=…`); a bracketed key in a JSON
+document read whole (`{"refresh_token[]":…}`); and a JSON lines response typed `application/x-ndjson` or
+`application/jsonl` to a POST the proxy couldn't read (it streams; the proxy reads JSON, forms and text there); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
 credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a
@@ -370,7 +392,10 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
   slots or scoped formats again by a later pass, which has no exchange's host, so `record.json`'s requests and
   `requests.jsonl` keep another host's match as the proxy did, and the checks see a match on its own host redacted
-  while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker.
+  while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker,
+  and a credential can't be named like one (`format`, `slot`, `unrecognized`, `obtained`) nor hold, in its name or a
+  part's, a character a marker can't, so a configured value's marker is never taken for a slot's
+  (`TestCredentialNamedLikeAMarkerKind`); a run saved before this check, judged again, isn't checked.
 - A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
@@ -1253,7 +1278,10 @@ envelope ([sax-check](check/README.md)):
 - It reads an MCP server's tool list within bounds: at most 10 pages, 4 MiB a page and 8 MiB in all, stopping on a
   cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP messages in a run; every message
   is built by `json.Marshal` (a server's cursor is never spliced into text), and an answer is the response with the
-  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request (`TestMCPPaging`, `TestMCPRequestCap`,
+  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request,
+  read as the bridge reads a message (`"jsonrpc":"2.0"`, no keys colliding case-folded). A result counts only on a 2xx:
+  a 5xx carrying one is the HTTP error the MCP clients see, never a handshake or a tool list (`TestMCPPaging`,
+  `TestMCP5xxResultIsntAHandshake`, `TestMCP5xxToolsPage`, `TestRPCAnswerNeedsJSONRPC20`, `TestMCPRequestCap`,
   `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is read up to the
   event that answers the request, within the same read cap, and the stream is closed there; an answer that arrived
   counts even when the timeout then cuts the stream, and a notification's SSE stream isn't read
@@ -1333,8 +1361,10 @@ envelope ([sax-check](check/README.md)):
   (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
 - It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
   in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
-  probe's deadline passed" (`tls` too, unless a host failed with none of its requests cut), and probe.json and the report are still written (`TestProbeDeadline`,
-  `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`). A robots.txt request the envelope never sent (the cap,
+  probe's deadline passed" (`tls` too, when it cut a vendor host that never answered, unless a host failed with none
+  of its requests cut; a third party's host never counts, and a host that answered and also failed stays Not settled), and probe.json and the report are still written
+  (`TestProbeDeadline`, `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`,
+  `TestTLSDeadlineCutsOnlyUnansweredVendorHosts`). A robots.txt request the envelope never sent (the cap,
   the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
   (`TestRobotsRefusedIsNotAnAnswer`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
@@ -1396,7 +1426,10 @@ envelope ([sax-check](check/README.md)):
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
   unreachable network, on every request), exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
-  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). A request refused unsent (robots.txt, the cap, the
+  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). So does a probe whose deadline (`-probe-timeout`) left a
+  hard check the report keeps Not tested: the report and its warnings are still written, that warning first unless
+  the network's is, and a report written again (`-report`) keeps one wording of it (`TestProbeDeadlineHardUntestedFails`,
+  `TestProbeDeadlineWarningOnce`). A request refused unsent (robots.txt, the cap, the
   deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
   host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
   Not settled). Only the error after the request line is read, never the URL in it

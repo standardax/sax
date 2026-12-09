@@ -53,6 +53,8 @@ type site struct {
 	mcpBig         bool   // the tools/list answer is over 4 MiB
 	mcpReorder     bool   // a second listing gives the tools in another order
 	mcpOldAuth     bool   // initialize offering 2025-06-18 asks for sign-in
+	mcp5xx         string // "handshake": server/discover and initialize answer 503 with a result; "list": tools/list answers 500 with one
+	mcpNoVersion   bool   // answers carry no "jsonrpc":"2.0"
 	mcpLists       int
 	mcpPosts       []mcpPost
 	stale          string // a phrase the docs page names
@@ -363,6 +365,13 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if s.mcp5xx == "handshake" && req.Method != "tools/list" || s.mcp5xx == "list" && req.Method == "tools/list" {
+			w.WriteHeader(503 - 3*boolInt(req.Method == "tools/list"))
+		}
+		if s.mcpNoVersion {
+			fmt.Fprintf(w, `{"id":%s,"result":%s}`, req.ID, result)
+			return
+		}
 		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, req.ID, result)
 	}
 	rpcError := func(status, code int, msg string) {
@@ -428,6 +437,13 @@ func (s *site) serveMCP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(202)
 	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // mcpPost is one MCP POST the fake server got.

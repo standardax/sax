@@ -113,7 +113,8 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 		return "not_mcp", msg
 	case msg != nil && msg.Error != nil:
 		return "rpc_error", msg
-	case msg != nil && msg.Result != nil:
+	case msg != nil && msg.Result != nil && resp.Status >= 200 && resp.Status <= 299:
+		// Only a 2xx: the MCP clients refuse any other status before reading its body.
 		return "result", msg
 	}
 	return "http_error", msg

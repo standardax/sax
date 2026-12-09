@@ -245,6 +245,7 @@ func TestEnvelopeMCPMessages(t *testing.T) {
 		"a notification's id":   `{"jsonrpc":"2.0","id":1,"method":"notifications/initialized"}`,
 		"params a list":         `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":[]}`,
 		"a case-folded key":     `{"jsonrpc":"2.0","id":1,"Method":"tools/list"}`,
+		"nested 17 deep":        `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/x":` + strings.Repeat(`{"a":`, 15) + `1` + strings.Repeat(`}`, 18),
 		"a 17 KiB body":         `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"cursor":"` + strings.Repeat("a", 17<<10) + `"}}`,
 	} {
 		if r := c.Do(context.Background(), Request{Method: "POST", URL: "https://example.com/mcp", Body: []byte(body)}); r.Refused == "" {
@@ -306,5 +307,111 @@ func TestMCPStatelessListedDespiteOldSignIn(t *testing.T) {
 	want(t, rs, "mcp-oauth-metadata", Pass)
 	if !strings.Contains(rs["listing_keyless"].Summary, "agents can list the tools") {
 		t.Errorf("listing: %s", rs["listing_keyless"].Summary)
+	}
+}
+
+// An HTTP 5xx is never a working handshake, whatever its body says: the MCP clients refuse a
+// non-2xx before reading it, as sax's own bridge does.
+func TestMCP5xxResultIsntAHandshake(t *testing.T) {
+	rs, _ := probeSite(t, &site{mcp: "ok", mcp5xx: "handshake"}, true)
+	r := rs["mcp-handshake"]
+	if r.Status == Pass || !strings.Contains(r.Summary, "503") {
+		t.Fatalf("a 503 handshake: %+v", r)
+	}
+	for _, id := range []string{"mcp-tool-schema", "mcp-tool-list"} {
+		if _, ok := rs[id]; ok {
+			t.Errorf("%s judged on a 503 handshake", id)
+		}
+	}
+}
+
+// A tools/list page answered 500 is no tool list, whatever its body holds.
+func TestMCP5xxToolsPage(t *testing.T) {
+	rs, _ := probeSite(t, &site{mcp: "ok", mcp5xx: "list"}, true)
+	want(t, rs, "mcp-handshake", Pass)
+	if _, ok := rs["mcp-tool-schema"]; ok {
+		t.Error("a tool list read off a 500")
+	}
+	if !strings.Contains(rs["listing_keyless"].Summary, "answered 500 without a tool list") {
+		t.Errorf("listing: %s", rs["listing_keyless"].Summary)
+	}
+}
+
+// An answer is a JSON-RPC 2.0 message as the recorder and the bridge read it: "jsonrpc":"2.0", and
+// no keys that collide case-folded.
+func TestRPCAnswerNeedsJSONRPC20(t *testing.T) {
+	for name, body := range map[string]string{
+		"no jsonrpc":     `{"id":1,"result":{}}`,
+		"jsonrpc 1.0":    `{"jsonrpc":"1.0","id":1,"result":{}}`,
+		"case-folded id": `{"jsonrpc":"2.0","ID":2,"id":1,"result":{}}`,
+	} {
+		if m := rpcAnswer([]byte(body), "1"); m != nil {
+			t.Errorf("%s: read as an answer: %+v", name, m)
+		}
+	}
+	if m := rpcAnswer([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`), "1"); m == nil {
+		t.Error("a proper answer wasn't read")
+	}
+	rs, _ := probeSite(t, &site{mcp: "ok", mcpNoVersion: true}, true)
+	if r := rs["mcp-handshake"]; r.Status == Pass {
+		t.Errorf("answers without jsonrpc passed the handshake: %+v", r)
+	}
+}
+
+// The envelope's JSON reading: one object, no key twice in any object, nothing after it, and
+// objects nested at most 16 deep (arrays count toward an object's depth).
+func TestOneObjectNoDuplicates(t *testing.T) {
+	nest := func(n int) string { return strings.Repeat(`{"a":`, n) + `1` + strings.Repeat(`}`, n) }
+	for body, want := range map[string]string{
+		`{"a":1}`:                          "",
+		nest(17):                           "",
+		nest(18):                           "nested too deep",
+		`{"a":[[{"b":` + nest(15) + `}]]}`: "nested too deep",
+		`{"a":1,"a":2}`:                    `the key "a" twice`,
+		`{"a":{"b":1,"b":2}}`:              `the key "b" twice`,
+		`{"a":1}{"b":2}`:                   "not one JSON object",
+		`{"a":`:                            "not one JSON object",
+		`[1]`:                              "not a JSON object",
+		` `:                                "not a JSON object",
+		`{"a":[[` + nest(14) + `]]}`:       "",
+		`{"a":[[` + nest(15) + `]]}`:       "nested too deep",
+		`{"a":` + strings.Repeat(`[`, 30) + strings.Repeat(`]`, 30) + `}`: "",
+		"\f{}": "not a JSON object",
+		"{}\f": "not one JSON object",
+	} {
+		err := oneObjectNoDuplicates([]byte(body))
+		if got := ""; err != nil {
+			got = err.Error()
+			if got != want {
+				t.Errorf("%.40s: %q, want %q", body, got, want)
+			}
+		} else if want != "" {
+			t.Errorf("%.40s: accepted, want %q", body, want)
+		}
+	}
+}
+
+// A message nested exactly 16 deep under its object is sent; one deeper is refused by its depth
+// alone (its _meta keys are the protocol's).
+func TestEnvelopeDepthBoundary(t *testing.T) {
+	meta := func(n int) []byte {
+		return []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/x":` +
+			strings.Repeat(`{"a":`, n) + `1` + strings.Repeat(`}`, n+3))
+	}
+	if _, err := mcpMessage(meta(14)); err != nil {
+		t.Errorf("16 deep refused: %v", err)
+	}
+	if _, err := mcpMessage(meta(15)); err == nil || !strings.Contains(err.Error(), "nested too deep") {
+		t.Errorf("17 deep: %v", err)
+	}
+}
+
+// A number past float64's range is valid JSON: inside a _meta value it's sent; as the id it isn't.
+func TestEnvelopeNumberRange(t *testing.T) {
+	if _, err := mcpMessage([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/x":1e400}}}`)); err != nil {
+		t.Errorf("1e400 in _meta: %v", err)
+	}
+	if _, err := mcpMessage([]byte(`{"jsonrpc":"2.0","id":1e400,"method":"tools/list"}`)); err == nil {
+		t.Error("an id of 1e400 was accepted")
 	}
 }

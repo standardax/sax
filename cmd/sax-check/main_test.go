@@ -109,6 +109,8 @@ func TestConfigRefuses(t *testing.T) {
 		}},
 		// A credential's name goes into a template; a rule's host is a host name.
 		{"credential name with a quote", "credential.name", func(m map[string]any) { m["credential"].(map[string]any)["name"] = `k"}}` }},
+		// A credential's name is its markers' kind: never one the detectors use.
+		{"credential named like a marker kind", "credential.name", func(m map[string]any) { m["credential"].(map[string]any)["name"] = "unrecognized" }},
 		{"rule host with a path", "not a host name", func(m map[string]any) {
 			m["deprecated"].([]any)[0].(map[string]any)["host"] = "api.acme.example/v1"
 		}},

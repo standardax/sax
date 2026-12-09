@@ -47,11 +47,11 @@ func Parse(b []byte) (msgs []Message, batch, ok bool) {
 	}
 	for _, r := range raws {
 		var m Message
-		if !exactKeys(r, messageKeys) || json.Unmarshal(r, &m) != nil || m.JSONRPC != "2.0" {
+		if !query.JSONRPC20(r) || json.Unmarshal(r, &m) != nil {
 			return nil, batch, false
 		}
 		if m.Method == "tools/call" && len(bytes.TrimSpace(m.Params)) > 0 && string(bytes.TrimSpace(m.Params)) != "null" &&
-			!exactKeys(m.Params, toolCallKeys) {
+			!query.ExactKeys(m.Params, toolCallKeys) {
 			return nil, batch, false
 		}
 		msgs = append(msgs, m)
@@ -59,39 +59,8 @@ func Parse(b []byte) (msgs []Message, batch, ok bool) {
 	return msgs, batch, true
 }
 
-// messageKeys and toolCallKeys are the fields Message and a tools/call's params are read by.
-var (
-	messageKeys  = []string{"jsonrpc", "id", "method", "params", "result", "error"}
-	toolCallKeys = []string{"name", "arguments"}
-)
-
-// exactKeys reports whether b is one JSON object whose keys are distinct even when case-folded,
-// and none of which differs only in case from one of fields. Go's decoder matches field names
-// case-insensitively and keeps the last of repeated keys, while JavaScript's and Python's parsers
-// match exactly: an object passing exactKeys decodes to the same fields under all of them.
-func exactKeys(b []byte, fields []string) bool {
-	if t := bytes.TrimSpace(b); len(t) == 0 || t[0] != '{' {
-		return false
-	}
-	return query.ObjectKeys(b, func(depth int, keys []string) bool {
-		if depth > 0 {
-			return true
-		}
-		for i, k := range keys {
-			for _, s := range keys[:i] {
-				if strings.EqualFold(s, k) {
-					return false
-				}
-			}
-			for _, f := range fields {
-				if f != k && strings.EqualFold(f, k) {
-					return false
-				}
-			}
-		}
-		return true
-	})
-}
+// toolCallKeys are the fields a tools/call's params are read by.
+var toolCallKeys = []string{"name", "arguments"}
 
 // HasID reports whether m carries an id (null counts as none).
 func (m Message) HasID() bool {
