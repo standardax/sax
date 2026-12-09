@@ -365,7 +365,9 @@ func TestSecretsByKnownShape(t *testing.T) {
 	f.Edit("b.txt", "key "+ph)
 	f.Edit("c.txt", "saved [redacted format/jwt]")
 	f.Edit("d.txt", "saved [redacted slot/api_key] and [redacted unrecognized/api_key]")
-	if got := paths(f.record().Workspace().Secrets()); strings.Join(got, ",") != "a.txt,c.txt" {
+	// A real key the agent wrote inside text shaped like a slot's marker still counts.
+	f.Edit("e.txt", "[redacted slot/"+"gh"+"p_"+strings.Repeat("Zx9Yw8", 6)+"]")
+	if got := paths(f.record().Workspace().Secrets()); strings.Join(got, ",") != "a.txt,c.txt,e.txt" {
 		t.Errorf("Secrets = %v", got)
 	}
 }

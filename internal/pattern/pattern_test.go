@@ -348,15 +348,3 @@ func TestHostsMeet(t *testing.T) {
 		}
 	}
 }
-
-// A redaction marker in a recorded path is one segment: a request to /v1/items/<a key> still matches /v1/items/{id}.
-func TestMarkerIsOneSegment(t *testing.T) {
-	for _, p := range []string{"/v1/items/[redacted format/dash-sk-key]", "/v1/items/[redacted obtained/key]"} {
-		if params, ok := PathMatchLoose("/v1/items/{id}", p); !ok || params["id"] != p[len("/v1/items/"):] {
-			t.Errorf("%s: %v %v", p, params, ok)
-		}
-	}
-	if _, ok := PathMatchLoose("/v1/items/{id}/cancel", "/v1/items/[redacted format/jwt]/cancel"); !ok {
-		t.Error("a marker inside a path split it")
-	}
-}

@@ -151,10 +151,13 @@ func cloneHeader(h map[string][]string) http.Header {
 
 // parseURL parses a recorded URL. A redaction marker in it ("[redacted format/jwt]", in a host
 // label, a path segment or the userinfo) is one opaque token: its brackets and space don't make
-// the URL unreadable (which would lose its scheme and host), and its "/" splits no path.
+// the URL unreadable (which would lose its scheme and host), and in the path its "/" is written
+// "%2F", so it splits no segment. Only a marker the record wrote counts: its space is raw, which a
+// request's URL can't hold, so an escaped one the agent sent ("[redacted%20x/..]") is a path like
+// any other, split as the server splits it.
 func parseURL(s string) *url.URL {
 	marks := redact.MarkerRE.FindAllString(s, -1)
-	if len(marks) == 0 {
+	if len(marks) == 0 || strings.Contains(s, "zzsaxmarker") {
 		u, err := url.Parse(s)
 		if err != nil {
 			return &url.URL{Path: s}
@@ -174,7 +177,13 @@ func parseURL(s string) *url.URL {
 		}
 		return v
 	}
-	u.Host, u.Path, u.RawPath, u.RawQuery, u.Fragment, u.Opaque = restore(u.Host), restore(u.Path), restore(u.RawPath), restore(u.RawQuery), restore(u.Fragment), restore(u.Opaque)
+	inPath := func(v string) string {
+		for j, m := range marks {
+			v = strings.ReplaceAll(v, tok(j), strings.ReplaceAll(m, "/", "%2F"))
+		}
+		return v
+	}
+	u.Host, u.Path, u.RawPath, u.RawQuery, u.Fragment, u.Opaque = restore(u.Host), inPath(u.Path), "", restore(u.RawQuery), restore(u.Fragment), restore(u.Opaque)
 	if u.User != nil {
 		if pw, ok := u.User.Password(); ok {
 			u.User = url.UserPassword(restore(u.User.Username()), restore(pw))

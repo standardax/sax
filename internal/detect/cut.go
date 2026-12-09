@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"bytes"
 	"regexp"
 )
 
@@ -12,10 +13,11 @@ import (
 // so the start of a key, a JWT or a URI's password the cut broke off doesn't survive because it no longer matches.
 func TrimCut(b []byte) []byte {
 	i := len(b)
-	for i > 0 && cutByte(b[i-1]) && len(b)-i <= CutRunMax {
+	for i > 0 && cutByte(b[i-1]) {
 		i--
 	}
-	if len(b)-i <= CutRunMax {
+	if len(b)-i <= CutRunMax || bytes.HasPrefix(b[i:], []byte("eyJ")) {
+		// A JWT can be longer than CutRunMax: one that starts the run goes whole.
 		b = b[:i]
 	}
 	locs := pemBeginRE.FindAllIndex(b, -1)
@@ -40,5 +42,5 @@ var (
 	pemBeginRE = regexp.MustCompile(`-----BEGIN [A-Z ]{0,32}PRIVATE KEY-----`)
 	// pemTailRE is what may follow an unterminated BEGIN line: newlines (raw or escaped), headers, base64 lines and
 	// the start of an END line, to the end of the text (a cut may leave half an escaped newline).
-	pemTailRE = regexp.MustCompile(`^(?:\r?\n|\\n|\\r|Proc-Type: [0-9]+,[A-Z-]+|DEK-Info: [A-Z0-9-]+,[0-9A-F]+|[A-Za-z0-9+/=]+)*(?:-{1,5}(?:E(?:N(?:D(?: [A-Z ]{0,32})?)?)?)?)?\\?$`)
+	pemTailRE = regexp.MustCompile(`^(?:\r?\n|\\n|\\r|[ \t]|\\/|\\u002[bB]|Proc-Type: [0-9]+,[A-Z-]+|DEK-Info: [A-Z0-9-]+,[0-9A-F]+|[A-Za-z0-9+/=]+)*(?:-{1,5}(?:E(?:N(?:D(?: [A-Z ]{0,32})?)?)?)?)?\\?$`)
 )

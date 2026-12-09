@@ -97,7 +97,12 @@ func (c Config) Matches(v string) bool {
 	return len(spans) > 0
 }
 
-var formatNameRE = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+var (
+	formatNameRE = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+	// keyLikeNameRE is a name starting the way keys do, which the key-shape scrubbers would
+	// rewrite inside a marker.
+	keyLikeNameRE = regexp.MustCompile(`^(?:[spr]k[-_]|xox|gh[pousr]_)`)
+)
 
 // scopeOf is the validator's scope for a format.
 func (f Format) scopeOf() scope {
@@ -117,6 +122,9 @@ func (f Format) scopeOf() scope {
 func (f Format) Validate(notSecrets []NotSecret) error {
 	if !formatNameRE.MatchString(f.Name) {
 		return fmt.Errorf("secret format name %q: lower-case letters, digits, _ and - only, 1 to 64 characters", f.Name)
+	}
+	if keyLikeNameRE.MatchString(f.Name) {
+		return fmt.Errorf("secret format name %q starts like a key (sk-, sk_, pk-, xox, gh…): name it by what it is, such as live-key", f.Name)
 	}
 	if err := validHost(f.Host); err != nil {
 		return fmt.Errorf("secret format %q: %w", f.Name, err)

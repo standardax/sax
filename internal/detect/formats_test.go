@@ -128,3 +128,18 @@ func TestTrimCutKeepsBlobs(t *testing.T) {
 		t.Errorf("a blob was dropped: %d bytes left", len(got))
 	}
 }
+
+// A long JWT cut in its header or payload goes whole, and a PEM key's body written with escaped
+// slashes or indented lines is dropped from its BEGIN line.
+func TestTrimCutLongJWTAndEscapedPEM(t *testing.T) {
+	jwt := "eyJ" + key("", 600) + ".eyJ" + key("", 600)
+	if got := string(TrimCut([]byte(`{"t": "` + jwt[:500]))); got != `{"t": "` {
+		t.Errorf("a long JWT's start survived: %d bytes", len(got))
+	}
+	for _, body := range []string{`MIIE\/` + key("", 40) + `\n` + key("", 20), "    " + key("", 40) + "\n    " + key("", 20)} {
+		text := "x: |\n    -----BEGIN " + "PRIVATE KEY-----\n" + body
+		if got := string(TrimCut([]byte(text))); got != "x: |\n    " {
+			t.Errorf("PEM body survived: %q", got)
+		}
+	}
+}

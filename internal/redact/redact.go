@@ -394,22 +394,15 @@ func (r *Redactor) String(s string) string {
 	return s
 }
 
-// keyShaped replaces every KeyShapedRE match in s that isn't kept with Redacted, leaving the
-// markers in s alone (a registered format may be named like a key).
+// keyShaped replaces every KeyShapedRE match in s that isn't kept with Redacted. A marker sax emits
+// never holds one (a registered format's name can't start like a key: detect.Format.Validate), so
+// a key inside text shaped like a marker is redacted too.
 func keyShaped(s string, kept func(string) bool) string {
-	marks := MarkerRE.FindAllStringIndex(s, -1)
 	var b strings.Builder
 	last := 0
 	for _, m := range KeyShapedRE.FindAllStringIndex(s, -1) {
-		inMarker := false
-		for _, k := range marks {
-			if m[0] < k[1] && k[0] < m[1] {
-				inMarker = true
-				break
-			}
-		}
-		if inMarker || kept(s[m[0]:m[1]]) {
-			continue // a marker, or a placeholder or substitute shaped like a key
+		if kept(s[m[0]:m[1]]) {
+			continue // a placeholder or substitute shaped like a key
 		}
 		b.WriteString(s[last:m[0]])
 		b.WriteString(Redacted)
