@@ -600,15 +600,22 @@ func uniq(xs []string) []string {
 	return out
 }
 
-// NoSlots is r without its slot detector (Options.Slots): for text whose slots were redacted already, with what
-// only the writer knew (the exchange's host), which a later pass mustn't read again without it.
+// NoSlots is r without its slot detector (Options.Slots) and its scoped formats (detect.Unscoped): for text whose
+// slots and scoped formats were redacted already, with what only the writer knew (the exchange's host), which a
+// later pass mustn't read again without it.
 func (r *Redactor) NoSlots() *Redactor {
-	if r == nil || r.set == nil || len(r.set.Slots) == 0 {
+	if r == nil || r.set == nil {
 		return r
 	}
 	c := *r
 	ns := *r.set
 	ns.Slots = nil
+	ns.Registered = nil
+	for _, d := range r.set.Registered {
+		if u := detect.Unscoped(d); u != nil {
+			ns.Registered = append(ns.Registered, u)
+		}
+	}
 	c.set = &ns
 	if len(ns.Builtin) == 0 && len(ns.Registered) == 0 {
 		c.set = nil

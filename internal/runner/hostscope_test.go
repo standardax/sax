@@ -49,8 +49,9 @@ func TestHostScopedFormatAtSave(t *testing.T) {
 	}
 	r.redactLater(r.redactor(), func(p string, err error) { t.Errorf("%s: %v", p, err) })
 	got, _ := os.ReadFile(p)
-	if !strings.Contains(string(got), hk) {
-		t.Errorf("requests.jsonl: another host's match redacted: %s", got)
+	var l proxy.Line
+	if err := json.Unmarshal(got, &l); err != nil || string(l.Request.RespBody) != string(body) {
+		t.Errorf("requests.jsonl: another host's body %s (%v)", l.Request.RespBody, err)
 	}
 
 	if got := r.redactor().String("curl -d s=" + hk); got != "curl -d s=[redacted format/hook-secret]" {

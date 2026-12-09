@@ -11,14 +11,14 @@ import (
 // JSON is JSONStrings with r.String: b redacted so that it stays the JSON it was.
 func (r *Redactor) JSON(b []byte) []byte { return r.JSONAt(b, "") }
 
-// JSONAt is JSON for an exchange with host: with slots (Options.Slots), each string value is redacted at
-// detect.Position{Field, its member's name, host} (an array's elements take their member's); keys and the
-// whole-document check are free text, which has no slots.
+// JSONAt is JSON for an exchange with host: with rules that read positions (formats, slots), each string value is
+// redacted at detect.Position{Field, its member's name, host} (an array's elements take their member's); keys and
+// the whole-document check are text at host, which has no slots.
 func (r *Redactor) JSONAt(b []byte, host string) []byte {
 	if r == nil {
 		return b
 	}
-	if r.set == nil || len(r.set.Slots) == 0 {
+	if r.set == nil {
 		return JSONStrings(b, r.String)
 	}
 	f := func(v, member string) string {

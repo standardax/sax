@@ -278,15 +278,13 @@ func (s *Slots) url(u string) []Span {
 		ae = p + k
 	}
 	auth := u[p:ae]
-	hostport := auth
 	if at := strings.LastIndexByte(auth, '@'); at >= 0 {
 		user, _, _ := strings.Cut(auth[:at], ":")
-		hostport = auth[at+1:]
 		if Random(user) && !StandIn(user) && !s.kept(user) {
 			out = append(out, Span{Start: p, End: p + len(user), Kind: "slot/userinfo"})
 		}
 	}
-	host := strings.ToLower(hostOnly(hostport))
+	host := urlHost(u)
 	rest := u[ae:]
 	path, query, frag := rest, "", ""
 	if k := strings.IndexByte(path, '#'); k >= 0 {
@@ -312,6 +310,22 @@ func (s *Slots) url(u string) []Span {
 		out = append(out, s.pairs(u, len(u)-len(frag), len(u), Query, host)...)
 	}
 	return out
+}
+
+// urlHost is the URL u's host, lower case, without its userinfo or port; "" when u has no "://".
+func urlHost(u string) string {
+	p := strings.Index(u, "://")
+	if p < 0 {
+		return ""
+	}
+	auth := u[p+3:]
+	if k := strings.IndexAny(auth, "/?#"); k >= 0 {
+		auth = auth[:k]
+	}
+	if at := strings.LastIndexByte(auth, '@'); at >= 0 {
+		auth = auth[at+1:]
+	}
+	return strings.ToLower(hostOnly(auth))
 }
 
 // hostOnly is a URL authority's host without its port.
