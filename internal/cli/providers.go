@@ -329,9 +329,15 @@ func CheckStore(spec string, dirs ...string) (store.Store, error) {
 }
 
 // putRun uploads a finished run folder to its store (nothing for the local disk): only after the
-// run wrote it redacted, and never the files that may still hold a real value.
-func putRun(ctx context.Context, spec, runDir, localDir string, unsafe []string) error {
+// run wrote it redacted, and never the files that may still hold a real value. A run whose vendor API sent a secret
+// of an unknown format (withheld: rec.UnrecognizedMessage) isn't uploaded at all, as its folder may hold an echo of
+// it no slot covered: stderr says so.
+func putRun(ctx context.Context, spec, runDir, localDir string, unsafe []string, withheld string) error {
 	if spec == "" || spec == "local" {
+		return nil
+	}
+	if withheld != "" {
+		fmt.Fprintf(os.Stderr, "sax: %s: not uploaded to -store: %s\n", runDir, withheld)
 		return nil
 	}
 	st, err := CheckStore(spec, runDir)

@@ -107,6 +107,10 @@ type Record struct {
 
 	HelpLevel  int    `json:"help_level"`           // how many hint turns the agent was given
 	Incomplete string `json:"incomplete,omitempty"` // why sax couldn't observe the run, if it couldn't
+	// UnrecognizedSecrets are the values in a secret slot of a response from the vendor's API that looked random and
+	// matched no known secret format: each redacted where it stood, described here without a byte of it. A run with
+	// any isn't judged by the AI judge, isn't uploaded, and doesn't pass (UnrecognizedMessage).
+	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
 	// Failures are what sax saw fail the run whatever its Check finds (a local MCP server that
 	// never started): each is judged a failed, deciding assertion. Since schema version 4.
 	Failures []Failure `json:"failures,omitempty"`

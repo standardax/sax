@@ -214,6 +214,7 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 		v.Incomplete = "" // a pick run's Check is empty: its classification, not a verdict, is its result
 	}
 	v.Notes = append(v.Notes, rr.takeNotes()...)
+	verdict.Unrecognized(&v, rec.UnrecognizedMessage(r.UnrecognizedSecrets))
 	return v
 }
 

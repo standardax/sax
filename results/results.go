@@ -41,35 +41,38 @@ import (
 
 // record.json: one run of one case.
 type (
-	Record        = rec.Record
-	Harness       = rec.Harness
-	Turn          = rec.Turn
-	Usage         = rec.Usage
-	Event         = rec.Event
-	Request       = rec.Request
-	Frame         = rec.Frame
-	Unswapped     = rec.Unswapped
-	ToolCall      = rec.ToolCall
-	Failure       = rec.Failure
-	Command       = rec.Command
-	Edit          = rec.Edit
-	Fetch         = rec.Fetch
-	Search        = rec.Search
-	SearchHit     = rec.SearchHit
-	Skill         = rec.Skill
-	Read          = rec.Read
-	RejectedCall  = rec.RejectedCall
-	Narration     = rec.Narration
-	Email         = rec.Email
-	Attachment    = rec.Attachment
-	PersonAction  = rec.PersonAction
-	Handover      = rec.Handover
-	GradeResult   = rec.GradeResult
-	Check         = rec.Check
-	SuiteRev      = rec.SuiteRev
-	Candidate     = rec.Candidate
-	Keyless       = rec.Keyless
-	RegistryCheck = rec.RegistryCheck
+	Record = rec.Record
+	// UnrecognizedSecret is a value in a secret slot of a response from the vendor's API that looked random and
+	// matched no known secret format, described without a byte of it.
+	UnrecognizedSecret = rec.UnrecognizedSecret
+	Harness            = rec.Harness
+	Turn               = rec.Turn
+	Usage              = rec.Usage
+	Event              = rec.Event
+	Request            = rec.Request
+	Frame              = rec.Frame
+	Unswapped          = rec.Unswapped
+	ToolCall           = rec.ToolCall
+	Failure            = rec.Failure
+	Command            = rec.Command
+	Edit               = rec.Edit
+	Fetch              = rec.Fetch
+	Search             = rec.Search
+	SearchHit          = rec.SearchHit
+	Skill              = rec.Skill
+	Read               = rec.Read
+	RejectedCall       = rec.RejectedCall
+	Narration          = rec.Narration
+	Email              = rec.Email
+	Attachment         = rec.Attachment
+	PersonAction       = rec.PersonAction
+	Handover           = rec.Handover
+	GradeResult        = rec.GradeResult
+	Check              = rec.Check
+	SuiteRev           = rec.SuiteRev
+	Candidate          = rec.Candidate
+	Keyless            = rec.Keyless
+	RegistryCheck      = rec.RegistryCheck
 )
 
 // verdict.json: how a run was judged.

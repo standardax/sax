@@ -355,8 +355,10 @@ func (p *Proxy) shim(resp *http.Response, e *entry, method, host, upath string, 
 	rq := &e.line.Request
 	rq.Replay = ReplayShimmed
 	rq.LiveStatus = resp.StatusCode
-	rq.LiveRespHeader = p.sec.redactHeader(resp.Header, e.hostname())
-	rq.LiveRespBody, _ = p.recordBody(dec, false, e.hostname(), resp.Header)
+	found := e.line.found(!e.harness && p.apiHost(e.hostname()))
+	rq.LiveRespHeader = redactHeaderWith(p.sec.redactor(), resp.Header, e.hostname(), found)
+	rq.LiveRespBody, _ = p.recordBody(dec, false, e.hostname(), resp.Header, found)
+	e.line.note(found)
 
 	body := dec
 	switch {

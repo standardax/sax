@@ -639,6 +639,15 @@ func (r *run) proxyLines(ctx context.Context) ([]proxy.Line, error) {
 		c.lines = append(c.lines, l)
 	}
 	c.off = from + int64(taken)
+	// The vendor's API's secrets of an unknown format: each once, whichever read finds them first (Drive's record so
+	// far, collect, grading, lines written late).
+	if r.rec != nil {
+		for _, ls := range [][]proxy.Line{c.lines, pending} {
+			for _, l := range ls {
+				r.rec.UnrecognizedSecrets = rec.AddUnrecognized(r.rec.UnrecognizedSecrets, l.Unrecognized...)
+			}
+		}
+	}
 	if c.bad > 0 {
 		r.noteOnce(fmt.Sprintf("proxy/out/requests.jsonl: %d line(s) aren't whole JSON (the file was cut short?): their requests aren't in the record", c.bad))
 		// A record missing requests can't be judged as if it were whole: a Never would pass.

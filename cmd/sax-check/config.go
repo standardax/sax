@@ -670,7 +670,7 @@ func (c *Config) formats() detect.Config {
 
 // KeyShapeWarnings warn when the credential's shape (its example, or key_prefix and a run of hex)
 // matches no built-in or registered secret format: keys the agent creates or reads of that shape
-// aren't redacted where they turn up.
+// make runs incomplete, and aren't redacted outside a secret slot.
 func (c *Config) KeyShapeWarnings() []string {
 	cr := c.Credential
 	if cr == nil || cr.Example == "" && cr.KeyPrefix == "" {
@@ -679,7 +679,7 @@ func (c *Config) KeyShapeWarnings() []string {
 	if c.formats().Matches(c.standIn()) {
 		return nil
 	}
-	return []string{"your key's shape is unknown: keys of its shape that the agent creates or reads through the API are redacted only where they sit in a known place; add a secret_formats entry (docs/check/config.md)"}
+	return []string{"your key's shape is unknown: keys the agent creates or reads through the API will make runs incomplete, and aren't redacted outside a secret slot; add a secret_formats entry (docs/check/config.md)"}
 }
 
 // DropExpired removes every entry whose expires date is before today, and returns a warning for

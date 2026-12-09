@@ -486,6 +486,8 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	if recordErr != nil {
 		errs = append(errs, fmt.Errorf("saving record.json: %w", recordErr))
 	}
+	// A finding read after judging (a socket's line written as the agent was stopped) still withholds the pass.
+	verdict.Unrecognized(&v, rec.UnrecognizedMessage(r.rec.UnrecognizedSecrets))
 	// verdict.json says whether the run passed (results.Run.Passed's rule: complete, and every
 	// deciding assertion passed). A run whose record.json wasn't saved never did.
 	passed := recordErr == nil && r.rec.Incomplete == "" && v.Passed()
@@ -817,6 +819,7 @@ func (r *run) now() *rec.Record {
 	r.readMail()
 	cp := *r.rec
 	cp.Requests, cp.Issued = r.readProxy()
+	cp.UnrecognizedSecrets = r.rec.UnrecognizedSecrets // read with the proxy's lines
 	cp.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(false))
 	cp.Fetches = withBrowserFetches(cp.Fetches, cp.Requests)
 	cp.Workspace = "work"

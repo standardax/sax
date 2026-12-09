@@ -316,13 +316,21 @@ func (r *Redactor) String(s string) string { return r.At(s, detect.Position{}) }
 // At is String for text at a position: a header's value (its name and the exchange's host), a whole body
 // (detect.Body), a JSON member's value. Formats and slots read the position; values are found anywhere.
 func (r *Redactor) At(s string, at detect.Position) string {
+	out, _ := r.AtFindings(s, at)
+	return out
+}
+
+// AtFindings is At, and the loud findings at a position marked Loud (detect.Finding): values in a secret slot of a
+// response from the vendor's API that look random and match no known format. A finding holds no byte of its value.
+func (r *Redactor) AtFindings(s string, at detect.Position) (string, []detect.Finding) {
 	if r == nil {
-		return s
+		return s, nil
 	}
+	var fs []detect.Finding
 	s = basicRE.ReplaceAllStringFunc(s, func(m string) string { return MapBasic(m, r.rep.Replace) })
 	s = r.rep.Replace(s)
 	if r.set != nil {
-		s, _ = r.set.Redact(s, at)
+		s, fs = r.set.Redact(s, at)
 	}
 	if r.keys {
 		s = keyShaped(s, r.keptKey)
@@ -330,7 +338,7 @@ func (r *Redactor) At(s string, at detect.Position) string {
 	if r.uris {
 		s = URIPasswords(s, func(pw string) bool { return !r.keptExactly(pw) })
 	}
-	return s
+	return s, fs
 }
 
 // keyShaped replaces every KeyShapedRE match in s that isn't kept with Redacted. A marker sax emits
