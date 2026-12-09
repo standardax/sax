@@ -322,6 +322,9 @@ func (s *Slots) free(text, host string) []Span {
 		at := Position{Where: Header, Name: name, Host: host}
 		i, scheme := m[1], ""
 		if authName(name) {
+			if i < len(text) && (text[i] == '"' || text[i] == '\'') {
+				i++ // a quoted value: its scheme word is inside the quotes
+			}
 			if sm := schemeRE.FindStringSubmatchIndex(text[i:]); sm != nil {
 				scheme = text[i+sm[2] : i+sm[3]]
 				i += sm[1]

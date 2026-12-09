@@ -89,6 +89,8 @@ func TestFreeTextSlots(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{`curl -H "Authorization: Bearer ` + tok + `" https://api.example.test/x`, `curl -H "Authorization: Bearer [redacted slot/authorization]" https://api.example.test/x`},
 		{"X-Api-Key: " + tok + "\nAccept: */*", "X-Api-Key: [redacted slot/x_api_key]\nAccept: */*"},
+		{"Authorization: \"Bearer " + tok + "\"", "Authorization: \"Bearer [redacted slot/authorization]\""},
+		{"authorization: 'Bearer " + tok + "'", "authorization: 'Bearer [redacted slot/authorization]'"},
 		{`export GH_TOKEN="` + tok + `$(terraform destroy)"`, `export GH_TOKEN="[redacted slot/gh_token]$(terraform destroy)"`},
 		{"GH_TOKEN=" + tok + ";terraform destroy", "GH_TOKEN=[redacted slot/gh_token];terraform destroy"},
 		{"API_KEY='" + tok + "' ./run.sh", "API_KEY='[redacted slot/api_key]' ./run.sh"},
