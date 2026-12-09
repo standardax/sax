@@ -52,8 +52,8 @@ US dollars per million tokens:
 `input` is the price of uncached input tokens, `cached_input` of input read from the model's cache, and `output` of
 output tokens, reasoning included. `web_search` is the provider's fee per 1,000 web searches, charged for Codex's,
 agy's and Cursor's searches ([web search fees](../check/spend.md#web-search-fees)); a model without one pays none on
-Codex and agy, and the highest provider's ($14 per 1,000) on Cursor, where a `web_search` of 0 counts as none. OpenCode's searches are charged at Exa's
-price, whatever the entry says. An entry
+Codex and agy, and the highest provider's ($14 per 1,000) on Cursor, where a `web_search` of 0 counts as none. OpenCode's searches are charged at its search
+provider's price, whatever the entry says. An entry
 replaces the built-in one for its model whole, but for `web_search`, which it keeps unless the entry gives one: when
 you change a built-in model's prices, give its `cached_input` again, or cached tokens pay `input`. A run with a spend cap
 (`Limits.USD`, a budget) whose model the table lacks is refused rather than counted as $0 (`Limits.VendorUSD` counts
@@ -86,7 +86,7 @@ What each records, and what neither has:
   price (the table has no cache-write price; Anthropic charges 1.25 times input), and OpenCode's title for a new
   session (one short request on the provider's small model, `claude-haiku-5-5` for Anthropic) isn't in its output,
   so neither is counted: both undercount slightly. OpenCode's web searches, when its search is on, are charged at
-  Exa's published price for each call ([web search fees](../check/spend.md#web-search-fees)).
+  the search provider's published price for each call ([web search fees](../check/spend.md#web-search-fees)).
 
 ### Open models
 

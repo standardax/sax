@@ -47,7 +47,7 @@ func websearchLine(id, in string) []byte {
 	return []byte(`{"type":"tool_use","timestamp":5,"sessionID":"ses_a","part":{"type":"tool","tool":"websearch","callID":"` + id + `","state":{"status":"completed","input":` + in + `,"output":"Title: Notes\nURL: https://docs.notes.example/api\n","time":{"start":5300,"end":5600}}}}`)
 }
 
-// Each websearch is charged Exa's published price for its own call, whatever the model's price
+// Each websearch is charged the search provider's published price for its own call, whatever the model's price
 // table says: $7 per 1,000 for a default (auto, 8 results) or fast one, $12 for a deep one, and
 // $1 per 1,000 for each result above 10.
 func TestTurnPricesWebSearches(t *testing.T) {
@@ -68,12 +68,12 @@ func TestTurnPricesWebSearches(t *testing.T) {
 	}
 	want := p.Cost(price.Tokens{Input: 4, Output: 6}) + (7+12+(7+5*1))/1e3
 	if math.Abs(r.CostUSD-want) > 1e-12 {
-		t.Fatalf("cost %v want %v (tokens and three searches at Exa's prices)", r.CostUSD, want)
+		t.Fatalf("cost %v want %v (tokens and three searches at the search provider's prices)", r.CostUSD, want)
 	}
 }
 
-// A search's fee, in thousandths of a dollar: by type (an unknown one, and codesearch, at Exa's
-// highest), plus each result above 10, rounded up and counted up to 100 (one that isn't a number as 100).
+// A search's fee, in thousandths of a dollar: by type (an unknown one, and codesearch, at the
+// provider's highest), plus each result above 10, rounded up and counted up to 100 (one that isn't a number as 100).
 func TestSearchMillis(t *testing.T) {
 	for _, c := range []struct {
 		tool, typ, n string

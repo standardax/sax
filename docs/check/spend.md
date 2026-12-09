@@ -50,9 +50,9 @@ without `web_search` keeps the built-in model's fee; a model the built-in table 
 one.
 
 OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
-counts them. OpenCode's (on only when its own provider or its Exa or Parallel search is turned on; off in sax's runs
-by default) are charged at Exa's published price for each call: $7 per 1,000 for a default search, $12 for a deep
-one, $15 for any other type, and $1 per 1,000 for each result above 10. Parallel's price is lower, and without the
+counts them. OpenCode's (on only when its own provider or its hosted search is turned on; off in sax's runs
+by default) are charged at the search provider's published price for each call: $7 per 1,000 for a default search, $12 for a deep
+one, $15 for any other type, and $1 per 1,000 for each result above 10. The other provider OpenCode can call costs less, and without the
 user's own key both are free, so OpenCode's searches record more than they cost. Cursor bills its web and X
 searches on the account's plan; each is charged at the model's `web_search`, else at the highest provider's, $14 per
 1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
