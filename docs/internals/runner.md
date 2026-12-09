@@ -101,14 +101,21 @@ With `Spec.ListTools` set (sax-check's keyed runs when `vendor.json` names `mcp`
 server's tools itself before the first turn (`toolslist.go`): after the pre-flight, it runs `sax-mcp-tap`'s bridge
 (`sandbox.MCPTapPath --remote`, installed for it) in the agent's container, so every request goes through the run's
 proxy (its guards, its vendor caps, its record and its shield) as the agent's would. It sends `initialize` (the
-newest handshake-era version), `notifications/initialized`, `tools/list` page by page within the probe's bounds (10
-pages, 4 MiB a line, 8 MiB in all, a cursor of at most 2 KiB without control characters, never one sent twice), then
-the first page once more for the order check; every message is built by `json.Marshal`, and answers are matched by
-id. The headers it gives the bridge are rendered by `mcpHeader`: the credential's **placeholder**, never its real
-value, which the proxy swaps in under the credential's own placement and scope. It runs only when that credential was
-given at Start (every declared credential is in the proxy's config, so `r.given` is the boundary), and never in a
-fix run's replay, a reference run or a keyless one. Anything that goes wrong is one note with no text of the
-server's; a bridge still running after its stdin closes is killed with the agent's processes, of which none run yet.
-Its requests are attributed to the turn `prepare` (source `prepare`, which no agent-facing check reads) by the
-proxy's own clock: once it ends, the latest time among the lines recorded so far is the mark, and every line at or
-before it is prepare's (`markPrepared`; `TestListToolsThroughTheProxy`).
+newest handshake-era version), `notifications/initialized`, `tools/list` page by page within the probe's bounds
+(`mcptool.Cursors` and the `mcptool` byte caps: 10 pages, 4 MiB a line, 8 MiB in all, a cursor of at most 2 KiB
+without control characters, never one sent twice), then the first page once more for the order check; every message
+is built by `json.Marshal`, and answers are matched by id. The pages it read, and why it stopped short, go in the
+record (`Record.ToolsList`), redacted as the proxy redacts a recorded answer (at the server's host, slots included)
+when kept, then by the record's save pass, and sax-check reads them there. The headers it gives the bridge are rendered by `mcpHeader`: the
+credential's **placeholder**, never its real value, which the proxy swaps in under the credential's own placement and
+scope. It runs only when that credential was given at Start (every declared credential is in the proxy's config, so
+`r.given` is the boundary), and never in a fix run's replay, a reference run or a keyless one. Anything that goes
+wrong is one note with no text of the server's. The exchange's deadline closes the bridge's stdin, so a bridge that
+never reads it can't hang the start; once the exchange ends its stdout is drained until it exits, and a bridge still
+running after its stdin closes is killed with the agent's processes, of which none run yet. Its requests are
+attributed to the turn `prepare` (source `prepare`, which no agent-facing check reads) by the sandbox's own clock:
+once the bridge ended, `/bin/date` is read there (`sandboxNow`; a reading before a line already recorded, or past the
+host's clock with the measured skew and a few seconds, isn't taken), and every line whose request arrived before it is
+prepare's, even one the proxy records later (a line's time is its request's arrival, a CONNECT's included). When the
+clock can't be read, the latest line recorded so far is the mark, and a note says a later one may be in the first
+turn (`markPrepared`; `TestListToolsThroughTheProxy`, `TestListToolsLateLineIsPrepares`).
