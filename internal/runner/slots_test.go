@@ -30,9 +30,9 @@ func TestSlotsRedactTheRunFolder(t *testing.T) {
 	files := map[string]string{
 		"turns/1-start.jsonl": `{"type":"tool_use","input":{"command":"curl -H \"Authorization: Bearer ` + tok + `\" https://api.example.test/v1?key=` + tok + `"}}` + "\n" +
 			`{"type":"tool_use","input":{"command":"export GH_TOKEN=` + tok + `;terraform destroy"}}` + "\n",
-		"work/.env":                  "DB_PASSWORD=" + tok + "\nAPI_KEY=" + ph + "\nDEBUG=1\n",
-		"work/config.json":           `{"service":{"client_secret":"` + tok + `","name":"demo"}}`,
-		"proxy/out/requests.jsonl":   string(line) + "\n",
+		"work/.env":                "DB_PASSWORD=" + tok + "\nAPI_KEY=" + ph + "\nDEBUG=1\n",
+		"work/config.json":         `{"service":{"client_secret":"` + tok + `","name":"demo"}}`,
+		"proxy/out/requests.jsonl": string(line) + "\n",
 	}
 	for p, c := range files {
 		full := filepath.Join(r.runDir, filepath.FromSlash(p))
@@ -45,9 +45,9 @@ func TestSlotsRedactTheRunFolder(t *testing.T) {
 		return string(b)
 	}
 	for p, want := range map[string][]string{
-		"turns/1-start.jsonl":        {`Bearer [redacted slot/authorization]`, `?key=[redacted slot/key]`, `GH_TOKEN=[redacted slot/gh_token];terraform destroy`},
-		"work/.env":                  {"DB_PASSWORD=[redacted slot/db_password]\n", "API_KEY=" + ph + "\n"},
-		"work/config.json":           {`[redacted slot/client_secret]`, `"demo"`},
+		"turns/1-start.jsonl": {`Bearer [redacted slot/authorization]`, `?key=[redacted slot/key]`, `GH_TOKEN=[redacted slot/gh_token];terraform destroy`},
+		"work/.env":           {"DB_PASSWORD=[redacted slot/db_password]\n", "API_KEY=" + ph + "\n"},
+		"work/config.json":    {`[redacted slot/client_secret]`, `"demo"`},
 	} {
 		got := read(p)
 		if strings.Contains(got, tok) {
