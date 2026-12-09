@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// JSONRPCKeys are a JSON-RPC message's members.
-var JSONRPCKeys = []string{"jsonrpc", "id", "method", "params", "result", "error"}
+// jsonrpcKeys are a JSON-RPC message's members.
+var jsonrpcKeys = []string{"jsonrpc", "id", "method", "params", "result", "error"}
 
 // ExactKeys reports whether b is one JSON object whose keys are distinct even when case-folded,
 // and none of which differs only in case from one of fields. Go's decoder matches field names
@@ -38,11 +38,11 @@ func ExactKeys(b []byte, fields []string) bool {
 }
 
 // JSONRPC20 reports whether b is one JSON-RPC 2.0 message as MCP's readers take it (internal/mcp's
-// Parse, and the probe's answers): an object whose keys pass ExactKeys over JSONRPCKeys, and whose
+// Parse, and the probe's answers): an object whose keys pass ExactKeys over a JSON-RPC message's members, and whose
 // jsonrpc is "2.0".
 func JSONRPC20(b []byte) bool {
 	var m struct {
 		JSONRPC string `json:"jsonrpc"`
 	}
-	return ExactKeys(b, JSONRPCKeys) && json.Unmarshal(b, &m) == nil && m.JSONRPC == "2.0"
+	return ExactKeys(b, jsonrpcKeys) && json.Unmarshal(b, &m) == nil && m.JSONRPC == "2.0"
 }

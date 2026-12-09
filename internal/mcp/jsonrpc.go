@@ -47,7 +47,7 @@ func Parse(b []byte) (msgs []Message, batch, ok bool) {
 	}
 	for _, r := range raws {
 		var m Message
-		if !query.ExactKeys(r, query.JSONRPCKeys) || json.Unmarshal(r, &m) != nil || m.JSONRPC != "2.0" {
+		if !query.JSONRPC20(r) || json.Unmarshal(r, &m) != nil {
 			return nil, batch, false
 		}
 		if m.Method == "tools/call" && len(bytes.TrimSpace(m.Params)) > 0 && string(bytes.TrimSpace(m.Params)) != "null" &&
