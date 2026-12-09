@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -103,6 +104,7 @@ func mcpMethodProbes(t *testing.T) []mcpProbe {
 		{"charset utf-7-imap", "POST", "application/json; charset=utf-7-imap", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools&AC8-call"}`), nil, g},
 		{"charset quoted", "POST", `application/json; charset="UTF-7"`, []byte(list), nil, g},
 		{"unparsable Content-Type naming a charset", "POST", "application/json; charset=utf-7; charset=utf-8", []byte(list), nil, g},
+		{"charset as an extended parameter", "POST", "application/json; charset*=utf-7''", []byte(list), nil, g},
 		{"charset utf-8 passes", "POST", "application/json; charset=UTF-8", []byte(list), nil, ""},
 		{"Mcp_Method", "POST", j, []byte(list), []string{"Mcp_Method", "tools/call"}, rec.RefusedHeader},
 	}
@@ -271,7 +273,9 @@ func TestMCPMethodGuardQueryAndCharset(t *testing.T) {
 	for target, want := range map[string]int{
 		"/mcp?jsonrpc=2.0&id=1&method=tools/call": 403,
 		"/mcp?METHOD=tools/list":                  403,
-		"/messages?sessionId=abc":                 200,
+		"/mcp?request=" + url.QueryEscape(`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`): 403,
+		"/mcp?method%5B%5D=tools/call": 403,
+		"/messages?sessionId=abc":      200,
 	} {
 		req := rawReq("GET", "https", mcpHost, target, nil)
 		if resp, b := e.do(req); resp.StatusCode != want {

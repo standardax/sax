@@ -103,8 +103,9 @@ func NonUTF8Charset(contentTypes []string) bool {
 			}
 			continue
 		}
-		if cs := strings.ToLower(strings.TrimSpace(params["charset"])); cs != "" && !utf8Names[cs] {
-			return true
+		cs := strings.ToLower(strings.TrimSpace(params["charset"]))
+		if cs != "" && !utf8Names[cs] || cs == "" && strings.Contains(strings.ToLower(ct), "charset") {
+			return true // another charset, or one spelled so it reads as none here (charset*=utf-7'')
 		}
 	}
 	return false

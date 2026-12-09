@@ -1091,8 +1091,8 @@ not that it's measured.
   `Content-Type` naming a charset other than UTF-8 (`charset=utf-7`, which Node's body-parser decodes), and every
   batch, whatever its methods, are blocked); an `Mcp-Method` header given twice, naming a listed method, or
   differing from the body's method (or on a response, which has none) is blocked; a request that can't carry
-  JSON-RPC (an SSE GET, a session's DELETE, with no body) passes unless it has an `Mcp-Method` header or a query key
-  `method` (any case); `Mcp_Method`
+  JSON-RPC (an SSE GET, a session's DELETE, with no body) passes unless it has an `Mcp-Method` header or a query
+  key or value holding `method` (any case: `?request={"method":…}`); `Mcp_Method`
   is refused as "ambiguous header"; a WebSocket upgrade on its paths is refused with its name. Its method is always
   `*`; an empty list, `*`, a method that isn't printable ASCII without spaces, or one mixed with body, GraphQL or tool
   conditions is refused before the run. The live proxy and `Blocks` give the same answer (one evaluator), recorded in
@@ -1139,7 +1139,7 @@ invocation holds in flight aren't seen, and a run whose process dies abruptly (S
 added to the folder's ledger is never counted (Ctrl-C still counts it). Tool guards act on `tools/call` alone: `resources/read`, `prompts/get`, `completion/complete` and
 every other MCP method reach the server unguarded (a request guard on a remote server's endpoint still applies to
 them). An MCP-method guard stops only the methods it lists: a vendor's method other than `tools/call` that writes
-passes. It reads JSON-RPC only in a request's body (a bodiless request's query is read only for a `method` key), and Go's decoder reads a body as some
+passes. It reads JSON-RPC only in a request's body (a bodiless request's query only for the word `method`), and Go's decoder reads a body as some
 servers may not beyond repeated and case-variant keys (invalid UTF-8 and lone surrogates read as U+FFFD, a `\u0000`
 kept in a string): none of these spells a listed method otherwise. Its patterns must name every URL the server takes
 messages at: an older SSE server's `endpoint` event can point at another path or host. A request through the explicit proxy may name its host by a public IP address (`CONNECT 203.0.113.7:443`): it's

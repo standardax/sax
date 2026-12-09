@@ -91,11 +91,13 @@ func ValidMCPMethods(ms []string) error {
 func mcpMethodBlocks(rd *reads, r guardReq, methods []string) bool {
 	vals := r.header.Values("Mcp-Method")
 	if !mcpPostOn(rd, r) {
-		// A bodiless request carries no message for an MCP server; one naming a method in its
-		// query could for a lenient JSON-RPC-over-GET server.
-		for k := range r.q {
-			if strings.EqualFold(strings.TrimSpace(k), "method") {
-				return true
+		// A bodiless request carries no message for an MCP server; one whose query mentions a
+		// method (?method=, ?request={"method":…}) could for a lenient JSON-RPC-over-GET server.
+		for k, vs := range r.q {
+			for _, s := range append([]string{k}, vs...) {
+				if strings.Contains(strings.ToLower(s), "method") {
+					return true
+				}
 			}
 		}
 		return len(vals) > 0
