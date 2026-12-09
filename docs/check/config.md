@@ -167,10 +167,10 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 
 ## The pick study and peers
 
-The pick study asks agents for a product in your category without naming yours, and counts which they pick,
-recommend and compare against `peers`. It's the only part of a run that shows agents choosing a competitor or
-believing something out of date about you; the probe and the tasks show how agents use the product once chosen. A
-run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
+The pick study asks agents for a product in your category without naming yours, and counts which they pick, recommend
+and compare against `peers`. It's the only part of a run that shows agents choosing a competitor, or recommending an
+out-of-date setup of yours when asked to choose; the probe and the tasks show how agents use the product once chosen.
+A run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
 pick rows read Not configured.
 
 ```json
