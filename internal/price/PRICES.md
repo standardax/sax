@@ -57,14 +57,14 @@ Code's reported dollars already include Anthropic's fee (a turn's `costUSD` is i
 sax adds nothing to them; the Claude rows' fee prices Claude Code's typical run in estimates.
 
 Two harnesses search outside the model's provider, and sax charges their searches at an estimate that never
-undercounts. OpenCode's `websearch` (on only with OpenCode's own provider or `OPENCODE_ENABLE_EXA` /
-`OPENCODE_ENABLE_PARALLEL`) runs at Exa's or Parallel's hosted search, free without the user's key and billed at the
-provider's API price with one. Each call is charged at Exa's published price for its own arguments, failed ones too,
-whichever provider ran it: Exa's Search API (exa.ai/pricing, checked 2026-12-09), per 1,000 requests with up to 10
-results, $7 for `auto` (the default) and `fast`, $12 for `deep`, $15 (`deep-reasoning`, Exa's highest) for any other
+undercounts. OpenCode's `websearch` (on only with OpenCode's own provider or its hosted search switched
+on) runs at one of two hosted search providers, free without the user's key and billed at the
+provider's API price with one. Each call is charged at the dearer provider's published price for its own arguments, failed ones
+too, whichever provider ran it: its search API (the provider's published price, read 2026-12-09), per 1,000 requests with up to 10
+results, $7 for `auto` (the default) and `fast`, $12 for `deep`, $15 (`deep-reasoning`, its highest) for any other
 type and for the older `codesearch`, whose price isn't published for OpenCode's call, and $1 per 1,000 for each result
-above 10 (counted up to 100; OpenCode asks for 8 by default). The base price includes the results' page contents; Exa lists no charge for live crawling. Parallel's Search API (docs.parallel.ai/resources/pricing, checked 2026-12-09) is $1 or
-$5 per 1,000 with 10 results and the same $1 for each extra, below Exa's for any call OpenCode makes. The table's
+above 10 (counted up to 100; OpenCode asks for 8 by default). The base price includes the results' page contents; the provider lists no charge for live crawling. The other provider's search API (its published price, read 2026-12-09) is $1 or
+$5 per 1,000 with 10 results and the same $1 for each extra, below the first's for any call OpenCode makes. The table's
 `web_search` doesn't apply to OpenCode. Cursor runs its web and X searches on the account's plan, at no published
 fee: each is charged at the model's `web_search`, else at the highest in this table ($14 per 1,000, Google's;
 `price.HighestWebSearch`), as an estimate. A typical pick run on a harness that searches is estimated the same way.

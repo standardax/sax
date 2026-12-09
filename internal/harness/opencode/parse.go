@@ -94,7 +94,7 @@ type parser struct {
 	servers []string
 	ev      Events
 	usage   rec.Usage
-	// searchMillis is the turn's searches at Exa's prices (searchMillis), in thousandths of a dollar.
+	// searchMillis is the turn's searches at the search provider's prices (searchMillis), in thousandths of a dollar.
 	searchMillis int64
 	sessionID    string
 	reply        string
@@ -464,14 +464,14 @@ func parse(transcript []byte, servers ...string) (turn, error) {
 	return p.finish()
 }
 
-// searchMillis is what one search costs at Exa's published Search API price (exa.ai/pricing, read
-// 2026-12-09), in thousandths of a dollar, failed or not: OpenCode's websearch runs at Exa or at
-// Parallel, whose price for the same request is lower, and bills the user only with their key
+// searchMillis is what one search costs at its search provider's published API price (read
+// 2026-12-09), in thousandths of a dollar, failed or not: OpenCode's websearch runs at that provider
+// or at another whose price for the same request is lower, and bills the user only with their key
 // (keyless, it's free), so this never undercounts. Per 1,000 requests: $7 for an auto (the default)
-// or fast search, $12 for a deep one, and $15, Exa's highest, for any other type and for codesearch
-// (Exa's code search, whose price for OpenCode's call isn't published); each result above 10 adds
-// $1 per 1,000, numResults rounded up and counted up to Exa's most, 100 (one that isn't a number
-// counts as 100).
+// or fast search, $12 for a deep one, and $15, the provider's highest, for any other type and for
+// codesearch (the provider's code search, whose price for OpenCode's call isn't published); each
+// result above 10 adds $1 per 1,000, numResults rounded up and counted up to the provider's most,
+// 100 (one that isn't a number counts as 100).
 func searchMillis(tool, typ string, numResults json.RawMessage) int64 {
 	fee := int64(15)
 	if tool == "websearch" {

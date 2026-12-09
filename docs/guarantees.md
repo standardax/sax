@@ -1411,7 +1411,7 @@ envelope ([sax-check](check/README.md)):
   searches (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
   `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
   an estimate at the model's `web_search`, else at the highest provider's ($14 per 1,000, `price.HighestWebSearch`),
-  and OpenCode's at Exa's published price for each call ($7, $12 for a deep search, $15 for any other type or a
+  and OpenCode's at its search provider's published price for each call ($7, $12 for a deep search, $15 for any other type or a
   codesearch, plus $1 per 1,000 for each result above 10), failed ones too; a typical pick run on a harness that
   searches is estimated at the highest fee when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,
   `TestFailedAndUnpricedSearches`, `TestHighestWebSearch`, `TestPickPriceChargesSearches`). Known under-counts: an agy
