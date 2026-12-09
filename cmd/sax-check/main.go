@@ -444,13 +444,14 @@ func writeReports(o options, rep *Report, stdout, stderr io.Writer) bool {
 	return true
 }
 
-// rejudge runs sax's judge over every saved task run, so their packs are this version's.
+// rejudge runs sax's judge over every saved task run, so their packs are this version's. Judging
+// builds no proxy: the child reads only sax.lock from its suite folder, so no checkout is needed.
 func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error {
 	exe, err := childExe()
 	if err != nil {
 		return err
 	}
-	buildDir, err := buildModule(ctx, o.runDir, o.saxDir, filepath.Dir(o.config))
+	buildDir, err := lockedDir(o.runDir, filepath.Dir(o.config))
 	if err != nil {
 		return err
 	}

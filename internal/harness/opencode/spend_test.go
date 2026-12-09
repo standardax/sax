@@ -1,6 +1,14 @@
 package opencode
 
-import "testing"
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"math"
+	"testing"
+
+	"github.com/standardax/sax/internal/price"
+)
 
 func stepFinish(reason string, tokens bool) []byte {
 	t := ""
@@ -30,6 +38,75 @@ func TestAccounted(t *testing.T) {
 		}
 		if got := p.accounted(); got != c.want {
 			t.Errorf("%s: accounted %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// websearchLine is a completed websearch call with input in.
+func websearchLine(id, in string) []byte {
+	return []byte(`{"type":"tool_use","timestamp":5,"sessionID":"ses_a","part":{"type":"tool","tool":"websearch","callID":"` + id + `","state":{"status":"completed","input":` + in + `,"output":"Title: Notes\nURL: https://docs.notes.example/api\n","time":{"start":5300,"end":5600}}}}`)
+}
+
+// Each websearch is charged Exa's published price for its own call, whatever the model's price
+// table says: $7 per 1,000 for a default (auto, 8 results) or fast one, $12 for a deep one, and
+// $1 per 1,000 for each result above 10.
+func TestTurnPricesWebSearches(t *testing.T) {
+	turn := bytes.Join([][]byte{
+		websearchLine("c1", `{"query":"notes api"}`),
+		websearchLine("c2", `{"query":"notes api","type":"deep"}`),
+		websearchLine("c3", `{"query":"notes api","type":"fast","numResults":15}`),
+		stepFinish("stop", true),
+	}, []byte("\n"))
+	p := price.Price{Input: 2, CachedInput: 0.2, Output: 10, WebSearch: 10}
+	s := New(&fakeSandbox{t: t, turns: [][]byte{turn}}, "anthropic/claude-sonnet-5-5", WorkDir("/work/app"), Prices(map[string]price.Price{"claude-sonnet-5-5": p}))
+	r, err := s.Turn(context.Background(), "1", "Find a notes API.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Events.Searches) != 3 {
+		t.Fatalf("searches %d", len(r.Events.Searches))
+	}
+	want := p.Cost(price.Tokens{Input: 4, Output: 6}) + (7+12+(7+5*1))/1e3
+	if math.Abs(r.CostUSD-want) > 1e-12 {
+		t.Fatalf("cost %v want %v (tokens and three searches at Exa's prices)", r.CostUSD, want)
+	}
+}
+
+// A search's fee, in thousandths of a dollar: by type (an unknown one, and codesearch, at Exa's
+// highest), plus each result above 10, rounded up and counted up to 100 (one that isn't a number as 100).
+func TestSearchMillis(t *testing.T) {
+	for _, c := range []struct {
+		tool, typ, n string
+		want         int64
+	}{
+		{"websearch", "", "", 7}, {"websearch", "auto", "8", 7}, {"websearch", "fast", "10", 7},
+		{"websearch", "deep", "", 12}, {"websearch", "deep-reasoning", "", 15}, {"websearch", "DEEP", "", 15},
+		{"codesearch", "", "", 15},
+		{"websearch", "", "15", 12}, {"websearch", "", "10.5", 8}, {"websearch", "", "-5", 7},
+		{"websearch", "", "1e308", 97}, {"websearch", "deep", "100", 102}, {"websearch", "", `"20"`, 97}, {"websearch", "", "1e999", 97}, {"websearch", "", "null", 7},
+	} {
+		if got := searchMillis(c.tool, c.typ, json.RawMessage(c.n)); got != c.want {
+			t.Errorf("%s %q numResults %s: %d, want %d", c.tool, c.typ, c.n, got, c.want)
+		}
+	}
+}
+
+// A failed search is charged too, and an unpriced turn's searches add nothing: its spend is
+// unknown, not just its searches'.
+func TestFailedAndUnpricedSearches(t *testing.T) {
+	failed := []byte(`{"type":"tool_use","timestamp":5,"sessionID":"ses_a","part":{"type":"tool","tool":"websearch","callID":"c1","state":{"status":"error","input":{"query":"q"},"error":"rate limited","time":{"start":5300,"end":5600}}}}`)
+	turn := bytes.Join([][]byte{failed, stepFinish("stop", true)}, []byte("\n"))
+	for _, c := range []struct {
+		prices map[string]price.Price
+		want   float64
+	}{{map[string]price.Price{"m": {}}, 0.007}, {nil, 0}} {
+		s := New(&fakeSandbox{t: t, turns: [][]byte{turn}}, "example/m", WorkDir("/work/app"), Prices(c.prices))
+		r, err := s.Turn(context.Background(), "1", "Search.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Events.Searches) != 1 || math.Abs(r.CostUSD-c.want) > 1e-12 || (c.prices == nil) != (r.Unpriced != "") {
+			t.Errorf("prices %v: searches %d, cost %v want %v, unpriced %q", c.prices, len(r.Events.Searches), r.CostUSD, c.want, r.Unpriced)
 		}
 	}
 }

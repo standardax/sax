@@ -1345,7 +1345,10 @@ envelope ([sax-check](check/README.md)):
 - A docs root behind sign-in (`docs-sign-in`) is read once, as any docs root; following its redirect reads the
   sign-in host's robots.txt, as the envelope does for any host. No check judges that robots.txt or the sign-in page,
   and nothing else is read on that host for the root: no `llms.txt`, spec path, unknown path or published-standards
-  document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`).
+  document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`, `TestDocsSignInPromptPage`). A
+  sign-in page served in place of robots.txt, or another HTML page, is never read as a robots file; a plain-text
+  file a redirect led to is (`TestRobotsSignInPageIsNoRobotsFile`, `TestRobotsHTMLPageAllowsEverything`,
+  `TestRobotsRedirectToTextFileIsRead`).
 - It reads links an `llms.txt` lists on any host, with one GET each and the same envelope (robots.txt of each
   origin, pacing, HTTPS and public addresses only), at most 5 from each `llms.txt` and 10 off the vendor's hosts in
   each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,
@@ -1406,9 +1409,14 @@ envelope ([sax-check](check/README.md)):
   (Gemini's free quota counted as none); Claude Code's reported dollars, which include Anthropic's fee, are left as
   they are; a `-prices` entry that omits the fee keeps the built-in one; a typical search or research run counts 3
   searches (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
-  `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Known under-counts: an agy step that runs several queries is charged as one, and
-  Codex's page opens and finds aren't charged (OpenAI's guide names search actions as billed), so if they're billed the
-  run spent more than recorded; OpenCode's and Cursor's searches aren't charged (billed outside the model's provider).
+  `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
+  an estimate at the model's `web_search`, else at the highest provider's ($14 per 1,000, `price.HighestWebSearch`),
+  and OpenCode's at Exa's published price for each call ($7, $12 for a deep search, $15 for any other type or a
+  codesearch, plus $1 per 1,000 for each result above 10), failed ones too; a typical pick run on a harness that
+  searches is estimated at the highest fee when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,
+  `TestFailedAndUnpricedSearches`, `TestHighestWebSearch`, `TestPickPriceChargesSearches`). Known under-counts: an agy
+  step that runs several queries is charged as one, and Codex's page opens and finds aren't charged (OpenAI's guide
+  names search actions as billed), so if they're billed the run spent more than recorded.
 - A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
   run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
   `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).
@@ -1433,7 +1441,9 @@ envelope ([sax-check](check/README.md)):
   hard check the report keeps Not tested: the report and its warnings are still written, that warning first unless
   the network's is, and a report written again (`-report`) keeps one wording of it (`TestProbeDeadlineHardUntestedFails`,
   `TestProbeDeadlineWarningOnce`). A request refused unsent (robots.txt, the cap, the
-  deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
+  deadline) isn't counted as sent, and one sent that got neither a status nor a redirect is counted as unanswered
+  (`TestServerCardNotConfigured`). An edge's answer for a server it couldn't reach (520 to 527, 530) is never the
+  vendor host's HTTPS working (`TestTLSEdgeOnlyAnswersNotSettled`). A TLS alert, a certificate error, or a refused or reset connection from a vendor's
   host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
   Not settled). Only the error after the request line is read, never the URL in it
   (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is

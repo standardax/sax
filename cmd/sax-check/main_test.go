@@ -754,6 +754,27 @@ func TestRejudgeNeedsReportFirst(t *testing.T) {
 	}
 }
 
+// -report -rejudge builds no proxy (judging reads only sax.lock), so a sax-check built from a
+// checkout doesn't need -sax-dir or a checkout above the working directory for it.
+func TestRejudgeNeedsNoSaxDir(t *testing.T) {
+	cfg, err := filepath.Abs(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := writeJSON(filepath.Join(dir, "probe.json"), &probe.Report{}); err != nil {
+		t.Fatal(err)
+	}
+	prev := releasedSax
+	t.Cleanup(func() { releasedSax = prev })
+	releasedSax = func() (string, string) { return "", "" } // a checkout's build
+	t.Chdir(t.TempDir())                                    // no sax module at or above it
+	var errb bytes.Buffer
+	if code := run(context.Background(), []string{"-config", cfg, "-run-dir", dir, "-report", "-rejudge", "-no-pick", "-json"}, io.Discard, &errb); code != 0 {
+		t.Errorf("exit %d: %s", code, errb.String())
+	}
+}
+
 // writeText prints every text on its row: a newline in a finding (an agent's request path)
 // can't forge another row.
 func TestWriteTextOneLine(t *testing.T) {

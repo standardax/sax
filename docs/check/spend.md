@@ -45,10 +45,19 @@ searches (not its page opens) and agy's are charged at their model's fee, and so
 tokens. Claude Code's reported dollars already include Anthropic's fee, so nothing is added to them. Gemini's free
 monthly quota is counted as none: every search is charged, so a run under a cap never relies on a quota another run
 may have used, and a run inside the quota records more than Google bills. Google bills each query a search runs,
-and agy doesn't say how many each ran, so a search that ran several costs more than sax records. OpenCode's searches
-(off in sax's runs) and Cursor's are billed by OpenCode's provider or on Cursor's plan, not the model's provider, and
-aren't charged. A `-prices` entry without `web_search` keeps the built-in model's fee; a model the built-in table
-lacks has none unless its entry gives one. Runs recorded before sax charged the fee don't include it, so an estimate
+and agy doesn't say how many each ran, so a search that ran several costs more than sax records. A `-prices` entry
+without `web_search` keeps the built-in model's fee; a model the built-in table lacks has none unless its entry gives
+one.
+
+OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
+counts them. OpenCode's (on only when its own provider or its Exa or Parallel search is turned on; off in sax's runs
+by default) are charged at Exa's published price for each call: $7 per 1,000 for a default search, $12 for a deep
+one, $15 for any other type, and $1 per 1,000 for each result above 10. Parallel's price is lower, and without the
+user's own key both are free, so OpenCode's searches record more than they cost. Cursor bills its web and X
+searches on the account's plan; each is charged at the model's `web_search`, else at the highest provider's, $14 per
+1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
+$0.04 more when its model's price has no fee (a run's admission under a cap reads `-prices`; `sax-check`'s estimate
+reads the built-in table, where Cursor's models usually aren't, and uses its flat figure). Runs recorded before sax charged the fee don't include it, so an estimate
 from their history expects less; the cap still counts each new run's fees.
 
 ## The cap

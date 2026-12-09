@@ -2,6 +2,7 @@ package cursor
 
 import (
 	"context"
+	"math"
 	"slices"
 	"testing"
 
@@ -36,5 +37,28 @@ func TestNoTokensIsUnreportedNotUnpriced(t *testing.T) {
 	res, _ := s.Turn(context.Background(), "start", "go")
 	if res.Usage == nil || res.Unpriced != "m" || !slices.Equal(res.Notes, []string{harness.PriceNote("m")}) {
 		t.Fatalf("usage %v, Unpriced %q, notes %q", res.Usage, res.Unpriced, res.Notes)
+	}
+}
+
+// A turn's web searches (tools.jsonl has one) are charged on top of its tokens, as an estimate:
+// Cursor bills them on the account's plan, so at the model's own search fee when its price has
+// one, else at the highest model provider's (price.HighestWebSearch).
+func TestTurnPricesWebSearches(t *testing.T) {
+	for _, c := range []struct {
+		fee, want float64
+	}{{0, 0.014}, {10, 0.010}} {
+		p := price.Price{Input: 2, CachedInput: 0.2, Output: 10, WebSearch: c.fee}
+		s := &Session{sb: &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl")}}, model: "m", prices: map[string]price.Price{"m": p}}
+		r, err := s.Turn(context.Background(), "start", "go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Events.Searches) != 1 || r.Usage == nil {
+			t.Fatalf("searches %d, usage %v", len(r.Events.Searches), r.Usage)
+		}
+		tokens := p.Cost(price.Tokens{Input: r.Usage.Input, Cached: r.Usage.Cached, CacheWrite: r.Usage.CacheWrite, Output: r.Usage.Output})
+		if math.Abs(r.CostUSD-tokens-c.want) > 1e-12 {
+			t.Fatalf("fee %v: cost %v, want tokens %v plus %v", c.fee, r.CostUSD, tokens, c.want)
+		}
 	}
 }

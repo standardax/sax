@@ -236,7 +236,8 @@ func TestSessionTurns(t *testing.T) {
 	if r1.Version != "2026.12.04-3564be9" || r2.Version != r1.Version || f.asked != 1 {
 		t.Fatalf("version %q %q asked %d", r1.Version, r2.Version, f.asked)
 	}
-	cost := (float64(9500-7000-500)*2 + 7000*0.2 + 500*2.5 + 200*10) / 1e6
+	// Its tokens, and its one web search at the highest provider's fee (the price has none).
+	cost := (float64(9500-7000-500)*2+7000*0.2+500*2.5+200*10)/1e6 + price.HighestWebSearch/1e3
 	if r1.Unpriced != "" || math.Abs(r1.CostUSD-cost) > 1e-12 || r1.Model != "sonnet-5.5" ||
 		!slices.Equal(r1.Notes, []string{"cursor: Cursor named the model Sonnet 5.5"}) || !slices.Equal(r1.NoteOnce, r1.Notes) {
 		t.Fatalf("cost %v want %v, model %q, notes %q", r1.CostUSD, cost, r1.Model, r1.Notes)
