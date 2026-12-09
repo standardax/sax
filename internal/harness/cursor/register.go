@@ -6,8 +6,8 @@ import (
 )
 
 // The Cursor CLI (cursor-agent). Its key, CURSOR_API_KEY, goes only to the request that exchanges
-// it for a session token; the token it gets back (and every bearer token after it) is learned and
-// redacted by the proxy. Cursor routes and bills its models itself and reports tokens, not
+// it for a session token; the token it gets back (and every bearer token after it) is redacted from the
+// record as a secret slot's value, in its Authorization header. Cursor routes and bills its models itself and reports tokens, not
 // dollars: its turns are priced from the table by the model asked for (else the name Cursor's
 // stream gives the one it chose), and a capped run with no model can't be priced before it
 // starts, so the runner refuses it.

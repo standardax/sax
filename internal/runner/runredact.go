@@ -26,7 +26,7 @@ import (
 var snapshotDirs = []string{"work", "home", "start", "snap"}
 
 // laterDirs are what the run folder keeps that was redacted as it was written, with the values
-// known then, and is redacted again with every value the run learned: the turns' transcripts.
+// known then, and is redacted again with every value the run knows at its end: the turns' transcripts.
 var laterDirs = []string{"turns"}
 
 // proxyLines are the proxy's JSON Lines records in proxy/out, redacted by the proxy as each line
@@ -85,7 +85,7 @@ func (s snapshotRedaction) notes() []string {
 // Judging reads the real values (Workspace.Secrets must find a leaked key); a later judge finds
 // the markers. Binary files (any NUL byte) and files over snapshotMax are left alone, and counted,
 // as are files it couldn't redact. What was redacted as it was written, with the values known
-// then, is redacted again with every value the run learned since: the turns' transcripts, the
+// then, is redacted again with every value the run knows at its end: the turns' transcripts, the
 // proxy's requests.jsonl and tool-calls.jsonl (line by line, bodies as bytes) and judgments.json.
 // It runs once.
 func (r *run) redactSnapshots() snapshotRedaction {
@@ -193,8 +193,8 @@ func (r *run) redactSnapshots() snapshotRedaction {
 }
 
 // redactLater redacts, with red, the proxy's record, line by line (its bodies as bytes), and the
-// judge's cache: both were written before the run knew every value (a token the agent printed in
-// a turn and sent in a later one).
+// judge's cache: both were written before the run knew every value (a token the proxy obtained
+// later in the run, a refreshed MCP OAuth token).
 func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 	out := filepath.Join(r.runDir, "proxy", "out")
 	for _, name := range proxyLines {
