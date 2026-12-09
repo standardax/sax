@@ -457,11 +457,28 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 		r.Refused = err.Error()
 		return c.keep(r)
 	}
+	orig, _ := url.Parse(q.URL)
 	cur := q.URL
+	// cut ends the exchange at the probe's deadline: never sent (refused) before its first
+	// request went out, cut (an error) after.
+	cut := func() *Response {
+		if len(r.Hops) == 0 {
+			r.Refused = DeadlinePassed
+		} else {
+			r.Error = DeadlinePassed
+		}
+		return c.keep(r)
+	}
 	for hop := 0; ; hop++ {
 		u, _ := url.Parse(cur)
+		if deadlinePassed(ctx) {
+			return cut()
+		}
 		if !q.NoRobots && (q.Method == "GET" || q.Method == "HEAD") {
 			if why := c.robotsRefuse(ctx, u, q.RobotsAlso); why != "" {
+				if deadlinePassed(ctx) {
+					return cut()
+				}
 				r.Refused = why
 				return c.keep(r)
 			}
@@ -469,24 +486,34 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 		start := time.Now() // the whole exchange, the wait for the answer's headers included
 		resp, err := c.send(ctx, q, cur)
 		if err != nil {
-			r.Error = err.Error()
-			if errors.Is(err, errCap) {
-				r.Error, r.Refused = "", err.Error()
+			switch {
+			case errors.Is(err, errCap):
+				r.Refused = err.Error()
+			case errors.Is(err, errNotSent) && deadlinePassed(ctx):
+				return cut()
+			case deadlinePassed(ctx):
+				r.Error = DeadlinePassed
+			default:
+				r.Error = err.Error()
 			}
 			return c.keep(r)
 		}
 		loc := resp.Header.Get("Location")
 		var next *url.URL
-		if redirectStatus(resp.StatusCode) && loc != "" && !q.NoFollow && hop < 4 {
+		// A POST (an MCP message) follows only a 307 or 308, which keep it a POST: clients turn
+		// it into a GET on a 301, 302 or 303.
+		followable := q.Method != "POST" || resp.StatusCode == 307 || resp.StatusCode == 308
+		if redirectStatus(resp.StatusCode) && loc != "" && !q.NoFollow && hop < 4 && followable {
 			n, err := u.Parse(loc)
 			if err != nil {
 				resp.Body.Close()
 				r.Error = "a redirect to an unreadable Location: " + loc
 				return c.keep(r)
 			}
-			// A POST (the MCP handshake) isn't sent on to another origin: it answers with the
-			// redirect itself.
-			if q.Method == "GET" || q.Method == "HEAD" || sameOrigin(u, n) {
+			// A POST stays on the origin it was sent to, or that origin's www. pair (a domain and
+			// its www. form, over HTTPS on 443), each hop checked against the URL first asked:
+			// otherwise it answers with the redirect itself.
+			if q.Method != "POST" || sameOrigin(orig, n) || wwwPair(orig, n) {
 				next = n
 			}
 		}
@@ -532,6 +559,9 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 			// A body cut short is no answer (a robots.txt cut mid-file isn't the whole file);
 			// what arrived is kept as evidence.
 			r.Error = rerr.Error()
+			if deadlinePassed(ctx) {
+				r.Error = DeadlinePassed
+			}
 		}
 		r.FinalURL, r.Status, r.Body, r.Size, r.Truncated = cur, resp.StatusCode, body, len(body), trunc
 		r.Header = map[string]string{}
@@ -546,6 +576,47 @@ func (c *Client) Do(ctx context.Context, q Request) *Response {
 }
 
 var errCap = errors.New("the probe's request cap was reached")
+
+// errNotSent wraps a context's end during the pacing wait: the request never went out.
+var errNotSent = errors.New("not sent")
+
+// DeadlinePassed is an exchange's Refused (never sent) or Error (cut), and a check's Summary,
+// when the probe's deadline (its context's) passed first.
+const DeadlinePassed = "the probe's deadline passed"
+
+// deadlinePassed reports whether ctx ended at its deadline (not an interruption).
+func deadlinePassed(ctx context.Context) bool {
+	return errors.Is(ctx.Err(), context.DeadlineExceeded)
+}
+
+// wwwPair says whether a and b are a domain and its www. form, either way round, both over HTTPS
+// on port 443: the one cross-origin redirect an MCP POST follows. The bare domain has a dot, isn't
+// an IP address and doesn't start with www. itself, so no chain of hops walks off the pair.
+func wwwPair(a, b *url.URL) bool {
+	if !strings.EqualFold(a.Scheme, "https") || !strings.EqualFold(b.Scheme, "https") || a.User != nil || b.User != nil {
+		return false
+	}
+	ha, hb := hostKey(a), hostKey(b)
+	if strings.Contains(ha, ":") || strings.Contains(hb, ":") || strings.Contains(ha, "[") || strings.Contains(hb, "[") {
+		return false // another port, or an IPv6 literal
+	}
+	bare := ""
+	switch {
+	case ha == "www."+hb:
+		bare = hb
+	case hb == "www."+ha:
+		bare = ha
+	default:
+		return false
+	}
+	if bare == "" || strings.HasPrefix(bare, "www.") || strings.HasPrefix(bare, ".") || !strings.Contains(bare, ".") {
+		return false
+	}
+	if _, err := netip.ParseAddr(bare); err == nil {
+		return false
+	}
+	return true
+}
 
 // hostKey is the host pacing and robots.txt are kept by: lower case, no trailing dot, and the
 // port only when it isn't the scheme's default ("Docs.Example.com.:443" is "docs.example.com").
@@ -625,8 +696,14 @@ func (c *Client) pace(ctx context.Context, host string) error {
 			c.mu.Lock()
 			c.sent--
 			c.mu.Unlock()
-			return err
+			return fmt.Errorf("%w: %w", errNotSent, err)
 		}
+	}
+	if ctx.Err() != nil {
+		c.mu.Lock()
+		c.sent--
+		c.mu.Unlock()
+		return fmt.Errorf("%w: %w", errNotSent, ctx.Err())
 	}
 	return nil
 }

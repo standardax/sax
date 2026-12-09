@@ -15,6 +15,7 @@ type robotsFile struct {
 	groups []robotsGroup
 	all    bool // allow everything (a 4xx, or something that isn't a robots file)
 	none   bool // disallow everything (a 5xx, a 429 or no answer)
+	unread bool // a robots.txt request the envelope never sent (the cap, the deadline)
 	// sitemaps are its Sitemap: lines' URLs, in order, each once.
 	sitemaps []string
 }
@@ -42,6 +43,9 @@ func (c *Client) robots(ctx context.Context, u *url.URL) *robotsFile {
 	resp := c.Do(ctx, Request{URL: key + "/robots.txt", Check: "robots.txt", NoRobots: true})
 	rf.N, rf.Status = resp.N, resp.Status
 	switch {
+	case resp.Refused != "":
+		// Never sent (the cap, the deadline): nothing answered, so nothing may be read either.
+		rf.unread, rf.Err, rf.none = true, resp.Refused, true
 	case !resp.OK():
 		rf.Err, rf.none = resp.Error+resp.Refused, true
 	case resp.Status == 429 || resp.Status >= 500:
@@ -53,6 +57,9 @@ func (c *Client) robots(ctx context.Context, u *url.URL) *robotsFile {
 	default:
 		rf.groups = parseRobots(string(resp.Body))
 		rf.sitemaps = robotsSitemaps(string(resp.Body))
+	}
+	if ctx.Err() != nil {
+		return rf // cut by the deadline or an interruption: not the site's answer, so not kept
 	}
 	c.mu.Lock()
 	c.rob[key] = rf
@@ -75,6 +82,9 @@ func (c *Client) robotsRefuse(ctx context.Context, u *url.URL, also string) stri
 			continue
 		}
 		if !rf.Allows(tok, p) {
+			if rf.unread {
+				return fmt.Sprintf("robots.txt on %s wasn't read (%s); nothing on the host is read without it", u.Host, rf.Err)
+			}
 			if rf.none {
 				return fmt.Sprintf("robots.txt on %s answered %d%s, which disallows every path", u.Host, rf.Status, errSuffix(rf.Err))
 			}

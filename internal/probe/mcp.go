@@ -46,8 +46,11 @@ var clientInfo = map[string]string{"name": "sax-check", "version": "1"}
 type mcpAnswer struct {
 	method  string // server/discover or initialize
 	offered string // the protocol version offered
-	kind    string // ok, auth, rpc_error, not_mcp, redirect, http_error, no_response
+	kind    string // ok, auth, rpc_error, not_mcp, redirect, post_redirect, http_error, no_response
 	resp    *Response
+	// url is where the answer came from: the configured URL, or its www. pair after a 307 or
+	// 308. The session's later messages go there, so its session ID never crosses a redirect.
+	url     string
 	result  map[string]any
 	session string
 	// proto is the version the answer settles on; stateless is true only for a server/discover
@@ -78,14 +81,14 @@ func rpcBody(id int, method string, params any) []byte {
 	return b
 }
 
-// post sends one MCP message, counted against the run's MCP request cap.
-func (r *run) post(body []byte, proto, session string, maxBody int64) *Response {
+// post sends one MCP message to to, counted against the run's MCP request cap.
+func (r *run) post(to string, body []byte, proto, session string, maxBody int64) *Response {
 	if r.mcpPosts >= MCPMaxRequests {
-		return &Response{Exchange: Exchange{Check: "mcp-connect", Method: "POST", URL: r.t.MCP,
+		return &Response{Exchange: Exchange{Check: "mcp-connect", Method: "POST", URL: to,
 			Refused: fmt.Sprintf("the probe's MCP request cap (%d) was reached", MCPMaxRequests)}}
 	}
 	r.mcpPosts++
-	return r.c.Do(r.ctx, Request{Method: "POST", URL: r.t.MCP, Body: body, MCPProtocol: proto, MCPSession: session,
+	return r.c.Do(r.ctx, Request{Method: "POST", URL: to, Body: body, MCPProtocol: proto, MCPSession: session,
 		Check: "mcp-connect", NoRobots: true, MaxBody: maxBody})
 }
 
@@ -95,9 +98,13 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 	switch {
 	case !resp.OK():
 		return "no_response", msg
+	case (resp.Status == 301 || resp.Status == 302 || resp.Status == 303) && redirectTarget(resp) != "" &&
+		!toSignIn(cmp.Or(resp.FinalURL, resp.URL), redirectTarget(resp)):
+		// Never followed for a POST: fetch- and httpx-based clients turn it into a GET.
+		return "post_redirect", msg
 	case redirectStatus(resp.Status) && redirectTarget(resp) != "":
-		// A redirect the probe didn't follow (to another origin, or past its hops): where the
-		// server is isn't settled, and the answer says nothing of MCP.
+		// A 307 or 308 the probe didn't follow (to another origin than the URL's www. pair, or
+		// past its hops), or any redirect to a sign-in page (an access gateway): where the server is isn't settled, and the answer says nothing of MCP.
 		return "redirect", msg
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):
@@ -127,10 +134,19 @@ func redirectTarget(resp *Response) string {
 	return mcptool.Clean(loc)
 }
 
+// answeredAt is the URL that answered a POST: its final URL after a followed redirect (the
+// configured URL's www. pair), else configured.
+func answeredAt(resp *Response, configured string) string {
+	if len(resp.Hops) > 0 && resp.FinalURL != "" {
+		return resp.FinalURL
+	}
+	return configured
+}
+
 // serverDiscover asks server/discover on MCPNew.
 func (r *run) serverDiscover() mcpAnswer {
-	resp := r.post(rpcBody(1, "server/discover", discoverParams{Meta: newMeta()}), MCPNew, "", 0)
-	a := mcpAnswer{method: "server/discover", offered: MCPNew, resp: resp}
+	resp := r.post(r.t.MCP, rpcBody(1, "server/discover", discoverParams{Meta: newMeta()}), MCPNew, "", 0)
+	a := mcpAnswer{method: "server/discover", offered: MCPNew, resp: resp, url: answeredAt(resp, r.t.MCP)}
 	kind, msg := classify(resp, 1)
 	a.kind = kind
 	if kind == "result" {
@@ -145,9 +161,9 @@ func (r *run) serverDiscover() mcpAnswer {
 
 // initialize sends the handshake-era initialize offering version.
 func (r *run) initialize(version string) mcpAnswer {
-	resp := r.post(rpcBody(1, "initialize", initializeParams{ProtocolVersion: version, Capabilities: map[string]any{},
+	resp := r.post(r.t.MCP, rpcBody(1, "initialize", initializeParams{ProtocolVersion: version, Capabilities: map[string]any{},
 		ClientInfo: clientInfo}), "", "", 0)
-	a := mcpAnswer{method: "initialize", offered: version, resp: resp, session: resp.Header["mcp-session-id"]}
+	a := mcpAnswer{method: "initialize", offered: version, resp: resp, session: resp.Header["mcp-session-id"], url: answeredAt(resp, r.t.MCP)}
 	kind, msg := classify(resp, 1)
 	a.kind = kind
 	if kind == "result" {
@@ -188,9 +204,18 @@ func (r *run) mcpConnect() {
 	switch {
 	case newA.kind == "ok" && oldA.kind == "ok", newA.kind == "auth" && oldA.kind == "auth", newA.kind == "ok" && oldA.kind == "auth":
 		hs.Status, hs.Summary = Pass, desc
+	case newA.kind == "post_redirect" || oldA.kind == "post_redirect":
+		a := newA
+		if a.kind != "post_redirect" {
+			a = oldA
+		}
+		hs.Status, hs.Details = Fail, []string{desc}
+		hs.Summary = fmt.Sprintf("the MCP endpoint %s redirects a POST with %d to %s; clients turn it into a GET. "+
+			"Serve the endpoint directly, or use 307/308", mcptool.Clean(cmp.Or(a.resp.FinalURL, r.t.MCP)), a.resp.Status, redirectTarget(a.resp))
 	case newA.kind == "redirect" || oldA.kind == "redirect":
-		// The configured URL sends MCP clients elsewhere, a redirect the probe doesn't follow
-		// (it never carries a POST to another origin): never a failure, and never "not MCP".
+		// The configured URL sends MCP clients elsewhere, a 307 or 308 the probe doesn't follow
+		// (it carries a POST to no other origin than the URL's www. pair): never a failure,
+		// and never "not MCP".
 		a := newA
 		if a.kind != "redirect" {
 			a = oldA
@@ -254,6 +279,9 @@ func firstAuth(as ...mcpAnswer) mcpAnswer {
 
 func describe(a mcpAnswer) string {
 	what := fmt.Sprintf("%s offering %s → ", a.method, a.offered)
+	if hops := a.resp.Hops; len(hops) > 0 {
+		what += fmt.Sprintf("(after a %d to %s) ", hops[len(hops)-1].Status, mcptool.Clean(a.resp.FinalURL))
+	}
 	switch a.kind {
 	case "ok":
 		if a.stateless {
@@ -268,7 +296,7 @@ func describe(a mcpAnswer) string {
 		return what + fmt.Sprintf("an error (%d): %s", a.resp.Status, mcptool.Clean(excerpt(a.resp.Body, 160)))
 	case "not_mcp":
 		return what + fmt.Sprintf("not MCP (%d %s)", a.resp.Status, mcptool.Clean(a.resp.Header["content-type"]))
-	case "redirect":
+	case "redirect", "post_redirect":
 		return what + fmt.Sprintf("redirects (%d) to %s", a.resp.Status, redirectTarget(a.resp))
 	}
 	return what + fmt.Sprintf("HTTP %d", a.resp.Status)
@@ -287,7 +315,7 @@ func (r *run) oauth(a mcpAnswer) {
 	if m := resourceMetaRE.FindStringSubmatch(www); m != nil {
 		hinted = m[1]
 	}
-	prm, ev := r.protectedResource(hinted)
+	prm, ev := r.protectedResource(cmp.Or(a.url, r.t.MCP), hinted)
 	cm.Evidence = append(cm.Evidence, ev...)
 	if prm == nil && !strings.Contains(lw, "bearer") && (strings.Contains(lw, "api") || www == "") && !strings.Contains(lw, "resource_metadata") {
 		// An API-key server (or one naming nothing) with no metadata isn't an OAuth server.
@@ -351,9 +379,10 @@ func (r *run) oauth(a mcpAnswer) {
 	r.add(off)
 }
 
-// protectedResource reads RFC 9728 metadata: hinted first, then the well-known paths.
-func (r *run) protectedResource(hinted string) (map[string]any, []int) {
-	u, err := url.Parse(r.t.MCP)
+// protectedResource reads RFC 9728 metadata for the MCP server at endpoint (the URL that asked
+// for sign-in): hinted first, then the well-known paths.
+func (r *run) protectedResource(endpoint, hinted string) (map[string]any, []int) {
+	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, nil
 	}
