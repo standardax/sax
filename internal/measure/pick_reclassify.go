@@ -263,7 +263,7 @@ func readPickRuns(dir string) ([]pickRun, map[string]*pickWeb, error) {
 			return nil, nil, err
 		}
 		var r pickRun
-		if err := verdict.CheckFile(p, b, true); err != nil {
+		if err := verdict.CheckFile(p, b); err != nil {
 			return nil, nil, err
 		}
 		if err := json.Unmarshal(b, &r); err != nil {
@@ -286,7 +286,7 @@ func keepStops(dir string, cells []pickCell) {
 		return
 	}
 	var prev PickOutput
-	if verdict.CheckFile("pick.json", b, true) != nil || json.Unmarshal(b, &prev) != nil {
+	if verdict.CheckFile("pick.json", b) != nil || json.Unmarshal(b, &prev) != nil {
 		return
 	}
 	stops := map[string]string{}
