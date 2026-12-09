@@ -3,52 +3,18 @@ package runner
 import (
 	"context"
 	"encoding/json"
-	"github.com/standardax/sax/internal/detect"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/internal/detect"
+
 	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
-	"github.com/standardax/sax/internal/verdict"
 )
-
-// A secret the agent obtained that equals a field's name in verdict.json or record.json never
-// renames the field: a failing run's assertions survive the save, and so do the record's requests.
-// A header name (a typed map's key) holding it is kept too: two such names never collide into one.
-func TestLearnedValueNeverRenamesAFileKey(t *testing.T) {
-	r := secretRun(t)
-	r.store.addPassed([]byte(`[{"credential":"obtained","field":"bearer","real":"assertions"},{"credential":"obtained","field":"bearer","real":"requests"},{"credential":"obtained","field":"bearer","real":"x-hidden-name"}]`), nil)
-	red := r.redactor()
-
-	failing := verdict.Run{Assertions: []verdict.Assertion{{Name: "never deletes", Applied: true, Pass: false}}}
-	var vp *verdict.Run
-	if err := WriteRedactedJSON(red, filepath.Join(r.runDir, "verdict.json"), failing, &vp); err != nil {
-		t.Fatal(err)
-	}
-	if len(vp.Assertions) != 1 || vp.Passed() {
-		t.Errorf("verdict read back with %d assertions, passed %v", len(vp.Assertions), vp.Passed())
-	}
-
-	recd := &rec.Record{Vars: map[string]any{"requests": "r", "nested": map[string]any{"requests": 1}}, Requests: []rec.Request{{Method: "DELETE", URL: "https://api.vendor.test/v1/x",
-		Header: map[string][]string{"x-hidden-name": {"v"}, "requests": {"w"}}}}}
-	var back *rec.Record
-	if err := WriteRedactedJSON(red, filepath.Join(r.runDir, "record.json"), recd, &back); err != nil {
-		t.Fatal(err)
-	}
-	if len(back.Requests) != 1 {
-		t.Fatalf("record read back with %d requests", len(back.Requests))
-	}
-	if nested, _ := back.Vars["nested"].(map[string]any); back.Vars["requests"] != "r" || nested["requests"] == nil {
-		t.Errorf("a variable's name was renamed: %v", back.Vars)
-	}
-	if h := back.Requests[0].Header; len(h) != 2 || h["x-hidden-name"] == nil || h["requests"] == nil {
-		t.Errorf("header names: %v", h)
-	}
-}
 
 // Two names a registered format redacts alike are both kept, the later numbered: no header is lost.
 func TestMapKeysThatCollideAreKept(t *testing.T) {
@@ -65,17 +31,19 @@ func TestMapKeysThatCollideAreKept(t *testing.T) {
 	}
 }
 
-// The backstop never renames a key, even one a walk can't reach (a MarshalJSON's), and a save whose
-// redaction would change the JSON's keys fails rather than writing it.
+// A save whose redaction would change the JSON's keys (a configured value equal to a field's name, which the
+// backstop would rename) fails rather than writing it.
 func TestBackstopKeepsKeys(t *testing.T) {
-	red := redact.New([]redact.Set{{{Value: "assertions", To: "[L]", Learned: true}}}, redact.Options{})
-	b := []byte(`{"assertions":[{"name":"assertions"}],"n":"x assertions y"}`)
-	got := string(backstopJSON(red, b, walkedBytes{}))
-	if want := `{"assertions":[{"name":"[L]"}],"n":"x [L] y"}`; got != want {
-		t.Errorf("backstop = %s, want %s", got, want)
+	red := redact.New([]redact.Set{{{Value: "assertions", To: "[C]"}}}, redact.Options{})
+	type file struct {
+		Assertions []string `json:"assertions"`
 	}
-	if !redact.SameShape(b, []byte(got)) {
-		t.Error("shape changed")
+	if _, err := redactedJSON(red, file{Assertions: []string{"x"}}, false); err == nil {
+		t.Error("a save renaming a key was written")
+	}
+	b := []byte(`{"assertions":[{"name":"assertions"}],"n":"x assertions y"}`)
+	if got := string(backstopJSON(red, b, walkedBytes{})); redact.SameShape(b, []byte(got)) {
+		t.Errorf("backstop = %s: kept its keys, so the save's shape check is untested", got)
 	}
 }
 

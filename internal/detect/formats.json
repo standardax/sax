@@ -141,24 +141,6 @@
         "_password"
       ]
     },
-    "env": {
-      "exact": [
-        "token",
-        "secret",
-        "password"
-      ],
-      "suffix": [
-        "_token",
-        "_secret",
-        "_password",
-        "_passwd",
-        "_api_key",
-        "_apikey",
-        "_access_key",
-        "_secret_key",
-        "_private_key"
-      ]
-    },
     "field": {
       "exact": [],
       "suffix": [

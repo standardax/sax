@@ -29,7 +29,7 @@ did. The promises in this document are made against four adversaries, in the ord
 | Promises | Mistakes | Prompt injection | Gaming the grader | Informed attacker |
 |---|---|---|---|---|
 | [Credential isolation](#credential-isolation-what-the-agent-never-sees) | yes | yes | yes | yes for the environment and files; best effort for swaps (withholding a key on a path a server could read out of its scope is a parser-differential defense), for a value a server echoes in a form the shield doesn't know, and for one served a slice at a time off the credential's hosts |
-| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and secrets the agent obtained in unlisted shapes outside every secret slot, stay |
+| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot, stay |
 | [Recording: what a run keeps](#recording-what-a-run-keeps), grading's snapshot | yes | yes | yes, but for grading commands that run code the agent wrote | as for gaming the grader |
 | [MCP OAuth](#mcp-oauth-mcp-auth) | yes | yes | yes | yes |
 | [The sandbox](#the-sandbox) and [Modal](#on-modal) | yes | yes | yes | yes, with Modal's accepted residual risks |
@@ -55,10 +55,9 @@ index, a line a section.
    slice at a time with `Range` off the credential's hosts; tokens minted outside a recognized grant or in shapes the
    substitution doesn't read; a vendor's own substring oracles; the model provider's compressed traffic.
 2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
-   over 64 MiB in the snapshots aren't redacted; the browser's screenshot; secrets the agent obtained in unlisted
-   shapes outside every secret slot, and a slot's value anywhere but its slot; real values in forms `redact` doesn't know; a run killed with SIGKILL leaves unredacted files; a value
-   the agent sends as a bearer token is redacted from header values, query values, body text, commands and transcripts (never from a URL's
-   host or path, or a name), and one it obtained stays in a URL's host or path.
+   over 64 MiB in the snapshots aren't redacted; the browser's screenshot; a secret of an unknown shape outside every secret slot (free text has none), and a slot's value anywhere but
+   its slot (nothing the agent sends or gets is learned); real values in forms `redact` doesn't know; a run killed
+   with SIGKILL leaves unredacted files.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
@@ -254,7 +253,7 @@ index, a line a section.
 
 **By design the agent does see:** a `Signing` credential's real value (it signs with it) and a `PassTokens`
 credential's real tokens (`TestSigningRedactedOnly`, `TestPassTokens`); secrets it obtains itself from a vendor (a
-database password, a token it fetched), which reach it unchanged (`TestObtainedSecretsRedactedFromTheRecord`); the
+database password, a token it fetched), which reach it unchanged (`TestSlotsAndFormatsRedactWhatTheAgentObtained`); the
 person's test accounts' values a page shows; and what a local MCP server's tools answer (a tool that prints its
 credential's placeholder hands it to the agent).
 
@@ -303,12 +302,12 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `requests.jsonl` and `issued.json` alike
   (`TestRecordSpellingOfASubstitute`, `TestNoRealValueAnywhere`, `TestRunFolderKeepsNoRealValue`, `TestRecordBytesRedactedAtEveryOffset`,
   `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
-- A value the run learned after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
+- A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
   `tool-calls.jsonl` (and what a copy cut short left of them) and `judgments.json` are redacted again once judging is
   done, with every value the run knows by then (a token the agent printed in one turn and sent in a later one), and
   an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
-  in, so a key pattern never corrupts one, a field's name or a time (`TestKeyPatternNeverCorruptsRecordBodies`), nor
+  in, so a format never corrupts one, a field's name or a time (`TestFormatNeverCorruptsRecordBodies`), nor
   does a value's near-copy in it whose base64 matches one of the value's forms (a form inside a longer base64
   doesn't cover the value's edge bits): the bytes under such a match are replaced with `[redacted]`, padded to keep
   the bytes after it in their base64 groups, and encoded again, so the file holds no form, still reads back, and keeps
@@ -328,19 +327,6 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestMCPOAuthRun`, `TestStoreRotatedWritesBack`, `TestStoreRotatedRedactsEarlierTokens`,
   `TestSavedRedactorExpandsTheBundle`, `TestManifestShowsAServersOnlyCredential`, `TestProxyOutCopies`, `TestSkipped`,
   `TestRunSweepsItsFolder`; `TestMCPOAuthDocker`).
-- A secret the agent obtained itself that the proxy saw, only in these shapes: JSON fields in a scope named exactly
-  `password`, `secret`, `client_secret`, `api_key`, `apikey`, `access_token`, `refresh_token`, `id_token`,
-  `private_key` or `smtp_password` (any case, snake case only; a PEM private key whole and each of its lines,
-  `TestPEMPrivateKeyLearned`), bearer tokens it sent (of the characters tokens use: letters, digits, `-._~+/=:|`),
-  URIs' passwords, matches of
-  `Product.SecretFormats`, in bodies and WebSocket messages alike (`TestObtainedSecretsRedactedFromTheRecord`,
-  `TestWebSocketObtainedSecretsLearned`,
-  `TestObtainedSecretsRedactedFromRecordAndSnapshots`, `TestBundleRedactsObtainedSecrets`,
-  `TestPatternsAndURIPasswords`, `TestOutOfScopeFieldsNotLearned`). A value no one keeps secret isn't learned: a
-  field's name, one character repeated, a run (`12345678`), a well-known example password (`password`, `changeme`),
-  a short one that says it's an example (`example`, `placeholder`, `your_`), or one holding JSON's punctuation (a
-  quote, a backslash, a brace, a bracket, a comma, an angle bracket), which could otherwise stand for a piece of a
-  body's structure (`TestTrivialValuesNotLearned`).
 - A secret of a known shape, wherever it appears: the built-in formats (`internal/detect/formats.json`: prefixed
   keys, access key IDs, JWTs, PEM private keys, URIs' passwords) and the formats the suite registers
   (`Product.SecretFormats`, vendor.json's `secret_formats`), each as `[redacted format/<name>]`, placeholders and
@@ -352,26 +338,21 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
   (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
   path segments readable to checks (`TestRecordedURLWithMarkers`).
-- A secret slot's value, where it stands, whatever its shape, as `[redacted slot/<name>]`: a header, a JSON or form
-  field (at any depth), a query parameter or a variable whose name says it holds a secret (`internal/detect`'s
-  `formats.json`, `slots`: `Authorization` after its scheme word, `Basic`'s whole credential never re-encoded,
-  `X-Api-Key`, `client_secret`, `access_token`, `password`, `GH_TOKEN`, and their like; never `max_tokens`,
-  `token_type`, `page_token`, `public_key` and the other exclusions), every place a credential is placed whatever its
-  name, and every name a registered format's `in` lists; in the proxy's record (headers at their names and host,
-  bodies and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON give whole values, and so does a
-  body whose Content-Type says it's a form, pair by pair (one that only looks like a form is free text); the URL;
-  a remote server's tool calls) and in the run's files (transcripts, commands, snapshots' text files, local tool
-  calls, by six syntaxes: a header line, an upper-case assignment, a JSON member, a URL's query and userinfo, a flag
-  given with `=`, curl's `-u`) (`TestSlotNames`, `TestStructuredSlots`, `TestFreeTextSlots`, `TestBodySlots`,
-  `TestSlotsRedactTheRecordOnly`, `TestSlotsRedactTheRunFolder`, `TestRedactorSlots`). Placeholders, substitutes,
-  stand-ins (`$TOKEN`, `<token>`, `YOUR_API_KEY`) and values under 8 bytes or holding whitespace stay. A slot never
-  hides a command: in free text a value ends at whitespace, a quote, a control byte or one of ``; | & $ ` ( ) < > \ #``,
-  and one that starts with `/`, `~` or `.` or holds `://` is none, so `export GH_TOKEN="…$(terraform destroy)"` keeps
-  `$(terraform destroy)`; a JSON member in free text is decoded escape by escape, so its value may span a JSON escape
-  of another character (`\/`, `\u0041`) (`TestFreeTextSpansNeverHoldAStop`, `FuzzSlots`, `TestLongContinuedLines`);
-  a marker's name holds only `[a-z0-9_-]`, so a name the agent chose never breaks a URL or a body's JSON
-  (`TestHostileSlotNames`, `TestFormSlots`); in a structured position (a header's
-  value, a JSON member, a form field) the whole value goes, as it's a credential's position. A not_secrets slot entry
+- A secret slot's value, where it stands, whatever its shape, as `[redacted slot/<name>]`, in structured places only:
+  a header's value, a JSON member's value (at any depth), a form field or a URL's query or fragment parameter whose
+  name says it holds a secret (`internal/detect`'s `formats.json`, `slots`: `Authorization` after its scheme word,
+  `Basic`'s whole credential never re-encoded, `X-Api-Key`, `client_secret`, `access_token`, `password`, and their
+  like; never `max_tokens`, `token_type`, `page_token`, `public_key` and the other exclusions), every place a
+  credential is placed whatever its name, and every name a registered format's `in` lists, and a URL's userinfo
+  user when it looks random. The structured places are the proxy's record (headers at their names and host, bodies
+  and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON give whole values, and so does a body
+  whose Content-Type says it's a form, pair by pair; the request's URL; a remote server's tool calls) and local tool
+  calls' arguments and results (`TestSlotNames`, `TestStructuredSlots`, `TestBodySlots`, `TestSlotsOnlyInStructuredPlaces`,
+  `TestSlotsRedactTheRecordOnly`, `TestSlotsRedactTheRunFolder`, `TestRedactorSlots`, `FuzzSlots`). Placeholders,
+  substitutes, stand-ins (`$TOKEN`, `<token>`, `YOUR_API_KEY`) and values under 8 bytes or holding whitespace stay.
+  The whole value goes, as it's a credential's position; free text (a command, a transcript, a file, a text body)
+  has no slots, so a slot never hides a command. A marker's name holds only `[a-z0-9_-]`, so a name the agent chose
+  never breaks a URL or a body's JSON (`TestHostileSlotNames`, `TestFormSlots`). A not_secrets slot entry
   spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
   placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
   it matches whole, wherever the slot; a
@@ -379,32 +360,22 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestNotSecretsNamingAPlacementRefused`,
   `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
   slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. Nothing is reported for a slot's value yet; `Workspace.Secrets` never counts a slot's marker.
-- The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
-  can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
-  files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, a
-  header's or a variable's name, a JSON key in a tool call's arguments or result, or a key of `record.json` or
-  `verdict.json` themselves, so sending a path as a bearer token doesn't hide a later request to it from a check,
-  and sending a field's name (`assertions`) doesn't empty it; a save whose redaction would still change those files'
-  keys writes nothing, and two names a key pattern redacts alike are both kept, the later numbered (`#2`)
-  (`TestMapKeysThatCollideAreKept`,
-  `TestObtainedValueNeverRewritesAURL`, `TestLearnedValueNeverRewritesAURL`, `TestLearnedValueKeepsURLAndToolName`,
-  `TestBundleKeepsLearnedValueInURLAndName`, `TestLearnedValueNeverRenamesAFileKey`, `TestBackstopKeepsKeys`). A
-  URL with a mixed escape (`x:\//`) never stops a request's line from being written, and a line the proxy fails to
-  record counts as lost (`TestMixedEscapeURLDoesntPanic`, `TestRecordingPanicCountsALostLine`). A key pattern or a
-  configured value written for a whole URL still matches a request's URL, and the userinfo is matched on its own,
-  so a match that starts there never takes the host and path (`TestURLPatternWithLearnedValue`,
-  `TestURLUserinfoMatchKeepsHost`). A tool call's arguments and result are redacted string by string, so a key pattern never breaks their JSON or takes the
-  other arguments with it (`TestToolCallArgsStayJSONUnderAGreedyPattern`, `TestRecordToolArgsStayJSON`,
-  `TestJSONStrings`); a key pattern that matches across quotes (`"token":"…"`, or a greedy `sk-\S+` on `"… sk-"`)
-  takes the rest of the value it starts in, from the match on, the value's start and its key kept. One that matches
-  across members, from a key, or only in the JSON's whitespace makes the arguments or result `{"[redacted]":true}`
-  and the run incomplete, never a JSON with a member missing; an agent that sends that itself only makes its run
-  incomplete (`TestJSONStringsFallbackKeepsMembers`, `TestJSONStringsFallbackKeepsTheStart`,
-  `TestUnreadToolCallsAreIncomplete`). What it can still hide this way: the same value as a header value, a query value, a tool call's argument or result value, text in a body
-  or in a command line or transcript, where a real secret must be redacted, and a file edited only by swapping one
-  such value for another drops out of the judge's diff. In return, a secret the agent obtained that stands in a
-  URL's scheme, host or path (a webhook URL's token) or a header's or a variable's name stays there in what the run
-  keeps.
+- The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
+  learned, so what redaction can hide from a check is a configured value, a substituted token, a string of a known
+  shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,
+  method, name or argument is never redacted unless it is one of those. A bearer token the agent chose is redacted
+  in its header and nowhere else, so a later request or command naming the same text keeps it, and nothing is listed
+  for the runner (`TestNothingLearnedFromABearer`); an older run's list of learned values is read and ignored, so
+  one that was a field's name (`assertions`) or a command word never rewrites a later file
+  (`TestOldObtainedEntriesIgnored`). A save whose redaction would still change `record.json`'s or `verdict.json`'s
+  keys writes nothing, and two names redacted alike are both kept, the later numbered (`#2`)
+  (`TestMapKeysThatCollideAreKept`, `TestBackstopKeepsKeys`). A URL with a mixed escape (`x:\//`) never stops a
+  request's line from being written, and a line the proxy fails to record counts as lost
+  (`TestMixedEscapeURLDoesntPanic`, `TestRecordingPanicCountsALostLine`). A tool call's arguments and result are
+  redacted string by string, so a format never breaks their JSON or takes the other arguments with it
+  (`TestToolCallArgsStayJSONUnderAFormat`, `TestRecordToolArgsStayJSON`, `TestJSONStrings`); a configured value
+  whose form spans the JSON's structure makes the arguments or result `{"[redacted]":true}` and the run incomplete,
+  never a JSON with a member missing (`TestJSONSpanningValueIsUnread`, `TestUnreadToolCallsAreIncomplete`).
 - A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
   (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
   (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`
@@ -431,18 +402,24 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   (`TestBinaryFilesTheAgentChangedAreUnsafe`, `TestBinaryFileWithAKeyPatternIsUnsafe`).
 
 **Not covered, each noted in the run:** binary files (git's objects included) and files over 64 MiB in the snapshots aren't
-redacted, only counted (uploaded only as above); the browser's screenshot isn't redacted and is never uploaded; a secret
-the agent obtained in any other shape stays, seen by the proxy or not, matching no built-in or registered secret
-format: a cookie (`Cookie`, `Set-Cookie`), a header or field whose name isn't a slot's (`credential`, `key`, `value`,
+redacted, only counted (uploaded only as above); the browser's screenshot isn't redacted and is never uploaded; nothing the agent sends or gets is learned, so a secret
+it obtained or sent stays wherever no slot and no built-in or registered format covers it, seen by the proxy or not: a cookie (`Cookie`, `Set-Cookie`), a header or field whose name isn't a slot's (`credential`, `key`, `value`,
 `plaintext`), a multipart field, an XML or HTML body's; a slot's value anywhere but its slot (a token echoed, a URI's
 password or a harness's session token used elsewhere), in an encoded form (base64, URL-escaped) of a value known
-only by its slot, under 8 bytes or holding whitespace, or, in free text, past a shell metacharacter; JSON held in a
-JSON string is read by the free-text syntaxes only (its values cut at a quote or `\`); a number in a body's JSON
+only by its slot, or under 8 bytes or holding whitespace; a format's match in an encoded form (base64,
+URL-escaped), or compressed or encoded inside a binary file; a secret of no known shape typed as plain text, since
+free text has no slots: in a command (`export GH_TOKEN=…`, `curl -H "Authorization: Bearer …"`, `curl -u user:pass`,
+`--api-key=…`), a transcript, a snapshot's file (an `.env` line, a JSON file), a text or HTML body, a header that
+isn't a slot (a URL in `Location`), JSON held in a JSON string, or a URL inside a body, a JSON string or a command
+(`TestSlotsRedactTheRunFolder` pins it); configured values, built-in formats and registered formats with no `in` are still redacted there (a host-only
+format applies in free text wherever it matches, as free text has no host), while a slot-scoped (`in`) or
+path-scoped (`in: ["path"]`) format applies only in structured places, so a webhook URL's secret path segment typed
+in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
+text after it, or one cut at `max_body` before it was read) has no slots; a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
-variables are read as text, not by name; the judge's bundle may redact a field a host-scoped not_secrets entry
-spared; a secret the agent obtained in a URL's scheme, host or
-path, or as a name (above); a trivial value (above); a PEM key re-wrapped to other line lengths, base64-encoded or
+variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
+spared; a PEM key re-wrapped to other line lengths, base64-encoded or
 double-escaped; a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
 formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
 known shape, so a check reading one sees a marker unless the suite lists it in `NotSecrets`; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
@@ -487,8 +464,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   and the browser's pages are closed after the final
   screenshot, before the record is read (`TestBrowserLifecycle`; a close that fails is noted); every backend's
   `Instance` has `KillProcesses`; the harness's own traffic is recorded without bodies, and the bearer tokens it
-  sends (the session token Cursor's CLI exchanges its key for) are learned and redacted like the agent's
-  (`TestHarnessBearerTokensLearned`). Harness traffic is the running
+  sends (the session token Cursor's CLI exchanges its key for) are redacted in their `Authorization` header, as a
+  secret slot's value, and nowhere else (`TestHarnessBearerRedactedInItsHeader`). Harness traffic is the running
   harness's own hosts and its model provider's API only, never another harness's, and never a host a world credential
   (keyless ones included) may be sent to, a guard or a charge names, or a remote MCP server is on: there every
   request is the agent's, recorded, shielded and counted. A world reaching the harness's model API (its key's scope,
@@ -511,7 +488,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
-  agent gets it whole, and the secrets in it are still learned (`TestRegistryBodiesLeftOut`).
+  agent gets it whole (`TestRegistryBodiesLeftOut`).
   A line the proxy can't write is never lost silently: `record-error.json` (`proxy.RecordErrorFile`) says how many
   and why (counting the lines of requests already in flight then, which may still reach their server), as does
   `record-status.json`, overwritten in place so a full disk still records it, and every request arriving after it is

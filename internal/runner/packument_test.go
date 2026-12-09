@@ -33,7 +33,7 @@ func packumentBody(pad int) []byte {
 		"```js\\nnew Cache('cache://:authpassword@127.0.0.1:6380/4')\\nnew Cache('cache://username:authpassword@127.0.0.1:6380/4')\\n```\\n\\n" +
 		`- ` + "`password`" + ` (optional) Password for the server. AuthPassword, authPassword, AUTHPASSWORD and\n` +
 		`  sentinelPassword are the same option under other names.\n` +
-		`- ` + "`sentinelPassword`" + ` (optional) [redacted obtained/uri] is never logged; Authpassword wins.\n\n`
+		`- ` + "`sentinelPassword`" + ` (optional) [redacted vendor/uri] is never logged; Authpassword wins.\n\n`
 	for b.Len() < 1<<20+1<<17 {
 		b.WriteString(section)
 		b.WriteString(strings.Repeat("x", b.Len()%7))
@@ -59,7 +59,7 @@ func TestPackumentWithExampleURIsSaves(t *testing.T) {
 		r := secretRun(t)
 		var passed []proxy.Passed
 		for pw := range pws {
-			passed = append(passed, proxy.Passed{Credential: proxy.ObtainedCredential, Field: "uri", Real: pw})
+			passed = append(passed, proxy.Passed{Credential: "vendor", Field: "uri", Real: pw})
 		}
 		pb, _ := json.Marshal(passed)
 		r.store.addPassed(pb, nil)

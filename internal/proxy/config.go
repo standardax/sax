@@ -72,8 +72,8 @@ type Config struct {
 	// the person's test accounts' secrets, which pages and APIs may show (an account's email).
 	Redact []Redaction `json:"redact,omitempty"`
 	// Formats are the suite's registered secret formats and not_secrets (Product.SecretFormats,
-	// NotSecrets): their matches and the built-in formats' are kept out of the record and logs, as
-	// the secrets learnObtained finds are, never out of what the agent gets.
+	// NotSecrets): their matches and the built-in formats' are kept out of the record and logs,
+	// never out of what the agent gets.
 	Formats detect.Config `json:"formats,omitempty"`
 	// LocalHosts are the run's own services on its private network (host patterns): real values
 	// go to them over plain HTTP, as to loopback; to any other host only over TLS.

@@ -157,8 +157,11 @@ func (s Stage) MarshalJSON() ([]byte, error) {
 
 // Report is sax-check's output.
 type Report struct {
-	Product  string   `json:"product"`
-	Mode     string   `json:"mode"` // keyless, keyed or static
+	Product string `json:"product"`
+	Mode    string `json:"mode"` // keyless, keyed or static
+	// Ran is what ran, in order: "probe", "<mode> tasks" for each task mode with runs (keyless,
+	// keyed, accountless), "pick"; the title lists it. Nil in reports from before it.
+	Ran      []string `json:"ran,omitempty"`
 	Date     string   `json:"date"`
 	RunDir   string   `json:"run_dir"`
 	Warnings []string `json:"warnings,omitempty"`
@@ -1297,6 +1300,7 @@ func (b *builder) finish() *Report {
 	if len(modes) > 0 {
 		b.rep.Mode = strings.Join(modes, " + ")
 	}
+	b.rep.Ran = b.ran()
 	rank := map[string]int{stAgents: 0, stOurs: 1, stUnsettled: 2, stPass: 3, stFact: 4, stUntested: 5}
 	// A stage the probe or a check names that isn't one of the five still gets its findings
 	// reported, after them, rather than dropped.
@@ -1351,6 +1355,25 @@ func (b *builder) finish() *Report {
 	b.rep.Checks = b.checkResults()
 	b.robotsResults(b.rep.Checks)
 	return b.rep
+}
+
+// ran is Report.Ran: the probe when it was added, each task mode with a run (complete or not),
+// and the pick study when it has runs.
+func (b *builder) ran() []string {
+	var out []string
+	if b.probe != nil {
+		out = append(out, "probe")
+	}
+	for _, m := range []string{modeKeyless, modeKeyed, modeAccountless} {
+		has := func(r taskRun) bool { return r.pack.Mode == m }
+		if slices.ContainsFunc(b.runs, has) || slices.ContainsFunc(b.incomplete, has) {
+			out = append(out, m+" tasks")
+		}
+	}
+	if b.rep.PickRuns > 0 {
+		out = append(out, "pick")
+	}
+	return out
 }
 
 // byMode is whether runs are counted per harness and mode (a report holding several modes).

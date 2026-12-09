@@ -714,6 +714,9 @@ func (b *builder) authErrorResult(r *CheckResult, c checkcatalog.Check, fs []Fin
 // pickResult: the pick study's checks, from its rows when it ran.
 func (b *builder) pickResult(r *CheckResult, c checkcatalog.Check, fs []Finding) {
 	switch {
+	case b.pickSkipped == noPickReason: // on purpose, configured or not
+		r.Result, r.Reason = resNotRun, noPickReason
+		return
 	case b.c.Pick == nil:
 		r.Result, r.Reason = resNotConfigured, "no pick in vendor.json"
 		return

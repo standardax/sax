@@ -1,6 +1,10 @@
 {
   "product": "Crawlkit",
   "mode": "keyless",
+  "ran": [
+    "probe",
+    "keyless tasks"
+  ],
   "date": "2026-12-07",
   "run_dir": "/runs/crawlkit/sax-check",
   "env_precheck": [

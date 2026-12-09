@@ -47,7 +47,7 @@ any Go suite.
 ## The report
 
 ```
-sax check — Crawlkit (keyless) · 2026-12-07
+sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
 task: scrape (2 runs/harness) · probe: 45 requests · sax 1a2b3c4d
 
 49 checks: 11 passed, 3 failed, 2 inconclusive, 8 info, 6 not tested, 19 not configured, 0 not run
