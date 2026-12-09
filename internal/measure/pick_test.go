@@ -202,7 +202,7 @@ func stubPickClassifier(system, user string) (string, llm.Usage, error) {
 
 func TestPickEarlyStoppingAndModes(t *testing.T) {
 	st := Study{ID: "indie", Segment: "indie authors", Peers: acmePeers, MinRuns: 3, MaxRuns: 6,
-		ResearchTwin: true, MemoryBaseline: true,
+		PlainTwin: true, ResearchTwin: true, MemoryBaseline: true,
 		Prompts: []Prompt{{ID: "steady", Text: "Which print API should I use?"}, {ID: "split", Text: "Which API prints books?"}}}
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(id, text string, i int) string {
 		if strings.Contains(id, "/split/") && i%2 == 1 {
@@ -224,7 +224,7 @@ func TestPickEarlyStoppingAndModes(t *testing.T) {
 	root := t.TempDir()
 	var b bytes.Buffer
 	out, err := RunPicks(context.Background(), &b, PickConfig{RunDir: root, Harnesses: []string{"claude-code", "codex"},
-		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st},
+		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Modes: []string{modePlain, modeResearch, modeMemory},
 		Parallel: 3, Classify: stubPickClassifier, Agent: agent.run, Memory: mem})
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +304,7 @@ func TestPickMaxUSD(t *testing.T) {
 	if out.Cells[0].Runs != 2 || !strings.Contains(out.Cells[0].Stopped, "study s's MaxUSD has $0.50 left, less than a run is expected to cost") {
 		t.Fatalf("%+v", out.Cells[0])
 	}
-	if c := agent.seen[0]; !c.BudgetSet || c.BudgetLeft != 2.5 || c.Timeout != pickRunTimeout || c.ID != "pick/s/p/plain" {
+	if c := agent.seen[0]; !c.BudgetSet || c.BudgetLeft != 2.5 || c.Timeout != pickRunTimeout || c.ID != "pick/s/p/search" {
 		t.Fatalf("the first run's cap: %+v", c)
 	}
 	if out.SpentUSD != 2 {
@@ -573,11 +573,11 @@ func TestPickUnpricedClassifierStopsUnderACap(t *testing.T) {
 // pick refuses before its first run when the history prices the studies over -max-usd.
 func TestPickRefusedForCost(t *testing.T) {
 	hist := t.TempDir()
-	dir := filepath.Join(hist, "s", "p", "claude-code", "plain", "0")
+	dir := filepath.Join(hist, "s", "p", "claude-code", "search", "0")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modePlain, CostUSD: 1})
+	b, _ := json.Marshal(pickRun{SchemaVersion: 3, Study: "s", Prompt: "p", Harness: "claude-code", Mode: modeSearch, CostUSD: 1})
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -634,12 +634,12 @@ func TestPickSkillsAndJudgeCost(t *testing.T) {
 		t.Errorf("cell skills %+v", c.Skills)
 	}
 	var pr pickRun
-	bs, _ := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", "plain", "0", "classification.json"))
+	bs, _ := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", "search", "0", "classification.json"))
 	if err := json.Unmarshal(bs, &pr); err != nil || !slices.Equal(pr.Skills, []string{"claude-api"}) {
 		t.Errorf("classification skills %q %v", pr.Skills, err)
 	}
 	var r rec.Record
-	bs, _ = os.ReadFile(filepath.Join(root, "s", "p", "claude-code", "plain", "0", "record.json"))
+	bs, _ = os.ReadFile(filepath.Join(root, "s", "p", "claude-code", "search", "0", "record.json"))
 	if err := json.Unmarshal(bs, &r); err != nil || r.JudgeUSD <= 0 || r.JudgeUSD != pr.JudgeUSD || r.AgentUSD != 0.5 || r.CostUSD != 0.5+r.JudgeUSD {
 		t.Errorf("record costs: agent %v judge %v (classification %v) cost %v %v", r.AgentUSD, r.JudgeUSD, pr.JudgeUSD, r.CostUSD, err)
 	}
@@ -660,7 +660,7 @@ func TestPickSkillsAndJudgeCost(t *testing.T) {
 
 	// A classification.json from before runs listed their skills: report and -reclassify read
 	// them from the run's record.json, and -reclassify writes them in.
-	cls := filepath.Join(root, "s", "p", "claude-code", "plain", "0", "classification.json")
+	cls := filepath.Join(root, "s", "p", "claude-code", "search", "0", "classification.json")
 	var old map[string]any
 	bs, _ = os.ReadFile(cls)
 	if err := json.Unmarshal(bs, &old); err != nil {
@@ -931,7 +931,7 @@ func TestPickAgentErrorExitsOne(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "pick.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "s", "p", "claude-code", "plain", "0", "classification.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "s", "p", "claude-code", "search", "0", "classification.json")); err != nil {
 		t.Errorf("the errored run wasn't saved: %v", err)
 	}
 }

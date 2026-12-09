@@ -186,10 +186,12 @@ pick rows read Not configured.
 - A prompt names the job, never your product: a prompt that names it is refused. Write it from one buyer's specific
   situation (their stack, a constraint, a price point), never a broad category question: that mostly returns the
   category's best-known products, whoever is measured.
-- `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `plain` (the agent's own web
-  search off where it can be), `search` (the prompt as written, its search on: what a coding agent does) and
-  `research` (the prompt plus "research the options first"). Without `modes`, plain runs, and `research: true` adds
-  the research twin. `search` with a harness that has no web search of its own is refused before anything runs.
+- `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `search` (the prompt as
+  written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
+  `research` (the prompt plus "research the options first"). Without `modes`, search runs, and `research: true` adds
+  the research twin; on a harness with no web search of its own (chat) that search runs as plain, and the pick step
+  says so ("search unavailable on chat; ran plain"). `search` listed in `modes` with such a harness is refused before
+  anything runs.
 - Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
 - `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent

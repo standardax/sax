@@ -400,10 +400,10 @@ func buildPickManifest(st PickStudy, budget float64) manifest.Pick {
 	if !st.NoLLMPeer {
 		m.Peers = append(m.Peers, measure.LLMPeerName+" (built in: a general-purpose LLM called directly, any model)")
 	}
-	m.Modes = []string{"plain: the prompt as written, with the agent's tools but not its own web search (agy's stays on)"}
-	if st.SearchTwin {
-		m.Modes = append(m.Modes, "search: the prompt as written, with the agent's own web search on")
+	if st.PlainTwin {
+		m.Modes = append(m.Modes, "plain: the prompt as written, with the agent's tools but not its own web search (agy's stays on)")
 	}
+	m.Modes = append(m.Modes, "search: the prompt as written, with the agent's own web search on (plain on an agent without one)")
 	if st.ResearchTwin {
 		m.Modes = append(m.Modes, fmt.Sprintf("research: the prompt plus %q", measure.ResearchSuffix))
 	}

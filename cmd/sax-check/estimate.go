@@ -47,7 +47,7 @@ func (e estimate) parts() string {
 		ps = append(ps, fmt.Sprintf("%s priced from what the runs already in -run-dir spent", plural(e.fromHistory, "run")))
 	}
 	if len(e.flat) > 0 {
-		ps = append(ps, fmt.Sprintf("%s pick runs at a flat $%.2f an agent run (no price for the model)", strings.Join(e.flat, ", "), pickAgentUSD))
+		ps = append(ps, fmt.Sprintf("%s pick runs at a flat figure an agent run (search $%.2f, plain $%.2f; no price for the model)", strings.Join(e.flat, ", "), pickAgentUSD("search"), pickAgentUSD("plain")))
 	}
 	if len(ps) == 0 {
 		return "nothing to run"
@@ -126,14 +126,14 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
 		for _, hn := range harnesses {
 			p, priced := agentPrice(hn, models[hn])
-			for _, pm := range c.Pick.pickModes() {
+			for _, pm := range c.Pick.modesOn(hn) {
 				e.pickRuns += k
 				if xs := h.pick[hn+"|"+pm]; len(xs) > 0 {
 					e.pickHistory += float64(k) * mean(xs)
 					e.fromHistory += k
 					continue
 				}
-				agent, classify := pickAgentUSD, classifyUSD
+				agent, classify := pickAgentUSD(pm), classifyUSD
 				if c.Pick.Followup {
 					agent = 2 * agent
 				}
@@ -173,10 +173,20 @@ func agentPrice(h, model string) (price.Price, bool) {
 	return measure.ModelPrice(price.Default(), model)
 }
 
-// pickAgentUSD is a pick agent run's estimate when its model has no price: Claude Code pick runs
-// on Sonnet 5.5 spent about $0.04 an agent run in a 30-run measurement; this leaves headroom for
-// longer runs. -max-usd caps the spend whatever the estimate.
-const pickAgentUSD = 0.07
+// pickAgentUSD is a pick agent run's estimate in mode when its model has no price: the default harness's
+// plain pick runs on Sonnet 5.5 spent about $0.04 an agent run in a 30-run measurement, so plain's
+// is $0.07, leaving headroom for longer runs; another mode's is plain's scaled by its typical run
+// against plain's at Sonnet 5.5's price (search about four times plain). -max-usd caps the spend
+// whatever the estimate.
+func pickAgentUSD(mode string) float64 {
+	const plain = 0.07
+	p := price.Default()[harness.DefaultsOf(harness.Default).Model]
+	base := measure.PickRunTypicalUSD(p, "plain", false)
+	if base == 0 {
+		return plain
+	}
+	return plain * measure.PickRunTypicalUSD(p, mode, false) / base
+}
 
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
 // mean length; with pick.followup, the follow-up's own call too), 0 without a pick study or a price for its model (refuseBeforeProbe and envPrecheck refuse that).

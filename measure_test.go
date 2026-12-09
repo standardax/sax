@@ -96,19 +96,19 @@ func TestPicksThroughSax(t *testing.T) {
 	}
 	for i, c := range cases {
 		if len(c.World.Credentials) > 0 || c.Limits.Turns != 1 || len(c.Wordings) != 1 || c.Wordings[0].ID != "p" ||
-			c.ID != "pick/indie/p/plain" || c.Summary != "pick study indie" || c.Check == nil || c.Drive == nil {
+			c.ID != "pick/indie/p/search" || c.Summary != "pick study indie" || c.Check == nil || c.Drive == nil {
 			t.Errorf("a pick run's case: %+v", c)
 		}
 		if o := opts[i]; o.Image == "" || o.HarnessKeyEnv == "" || o.Unpriced == nil {
 			t.Errorf("a pick run's options: %+v", o)
 		}
-		// Plain mode: the harness's own web search off, recorded per run.
-		if o := opts[i]; !o.NoWebSearch {
-			t.Errorf("a plain run with the harness's web search: %+v", o)
+		// Search mode, the default: the harness's own web search on, recorded per run.
+		if o := opts[i]; o.NoWebSearch {
+			t.Errorf("a search run without the harness's web search: %+v", o)
 		}
 	}
 	for _, c := range out.Cells {
-		if want := map[string]string{"plain": "off", "memory": ""}[c.Mode]; c.WebSearch != want {
+		if want := map[string]string{"search": "on", "memory": ""}[c.Mode]; c.WebSearch != want {
 			t.Errorf("%s %s: web search %q, want %q", c.Harness, c.Mode, c.WebSearch, want)
 		}
 	}

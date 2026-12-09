@@ -34,7 +34,7 @@ Adding a harness is one package, `internal/harness/<name>`, plus its image and i
      the tokens its key is exchanged for go, Cursor's `*.cursor.sh`, each one of `Hosts`), is refused before the run,
      while another of its hosts the world reaches is the world's in that run; `Register` refuses `*`,
      a bare top-level domain and a wildcard over one), whether its web search can be turned off (`SearchOff`, for
-     pick studies' plain mode) or it has none (`NoSearch`), whether its agent has only the world's MCP servers and no
+     pick studies' plain mode) or it has none (`NoSearch`: a pick study's default search runs as plain on it), whether its agent has only the world's MCP servers and no
      shell (`ToolsOnly`, the chat harness's), whether it reports dollars (`SelfPriced`) or tokens to price from the
      table (`PriceModel` when it chooses its own model), state under the home that redaction can't clean (`State`,
      removed from the run folder), its own names for providers where they differ from sax's (`ProviderNames`), its

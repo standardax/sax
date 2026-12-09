@@ -8,12 +8,13 @@ named, and whether the recommendation is current. Runnable: [`examples/pick`](..
 `sax.PickStudies(...)`, then run `pick -run-dir out -harness claude-code,codex,agy` (`-study <id>` for one) and read
 it with `report out`.
 
-**Modes.** `plain` is the prompt alone, with the harness's own web search turned off where it can be (Claude Code
-and Codex; agy has no switch and keeps its search; chat has none). `search` (with `SearchTwin`) is the prompt as
-written with the harness's own search on: what a coding agent does when asked. `research` (with `ResearchTwin`) is
-the prompt plus "Research the options before answering.", every harness's search on. `memory` (with
-`MemoryBaseline`) asks the model directly from the host, with no tools. `pick -mode search,plain` runs only the
-modes listed. Every study also has a built-in peer, "General LLM API" (an LLM
+**Modes.** `search`, which every study runs, is the prompt as written with the harness's own web search on: what a
+coding agent does when asked. On a harness with no web search of its own (chat, or a suite's own agent) it runs as
+`plain` instead, and `pick` and the report say so ("search unavailable on chat; ran plain"). `plain` (with
+`PlainTwin`) is the prompt alone, with the harness's own web search turned off where it can be (Claude Code and
+Codex; agy has no switch and keeps its search; chat has none). `research` (with `ResearchTwin`) is the prompt plus
+"Research the options before answering.", every harness's search on. `memory` (with `MemoryBaseline`) asks the
+model directly from the host, with no tools. `pick -mode search,plain` runs only the modes listed. Every study also has a built-in peer, "General LLM API" (an LLM
 called directly), unless `NoLLMPeer`.
 
 ## Writing a study
@@ -23,7 +24,7 @@ var Developers = sax.PickStudy{
 	ID: "pick/developers", Segment: "developers adding printed books to an app",
 	Peers:   []sax.Peer{{Name: "Inkhaus", Domains: []string{"inkhaus.example"}}, {Name: "Pagecraft", NoPublicAPI: true}},
 	Prompts: []sax.Wording{{ID: "photo-books", Text: "Which print-on-demand API should I integrate? Pick one."}},
-	Current: []string{"Print API"}, Outdated: []string{"xPress API"}, SearchTwin: true, ResearchTwin: true, MemoryBaseline: true,
+	Current: []string{"Print API"}, Outdated: []string{"xPress API"}, PlainTwin: true, ResearchTwin: true, MemoryBaseline: true,
 	MinRuns: 3, MaxRuns: 5, MaxUSD: 25,
 }
 ```
@@ -35,8 +36,8 @@ the product is classified current, outdated or unknown against both lists), and 
 called directly, any model); set `NoLLMPeer` only when the peers are LLM APIs themselves. The vendor's own
 products and plans count as the product: set `sax.Product.Vendor` when the vendor's name isn't the product's
 ("Acme" for "Acme Print API"), and list in `Siblings` only the vendor's products to count apart. Add studies with
-`sax.PickStudies(...)` and run them with `pick -run-dir <dir> -harness claude-code,codex,agy`: plain mode turns
-each harness's own web search off where it can.
+`sax.PickStudies(...)` and run them with `pick -run-dir <dir> -harness claude-code,codex,agy`: search mode, the
+default, keeps each harness's own web search on.
 
 **A starter folder.** `Repo` (a folder relative to the suite's directory) puts the agent in a category's typical
 project when it's asked, as `World.Repo` does for a case: copied into `/work` and made a git repository with one
@@ -58,11 +59,14 @@ in agreement. Skills loaded only in the follow-up aren't the run's `skills`. The
 ## How pick runs a study
 
 `pick [-study id] -run-dir d [-harness claude-code,codex,agy,chat]` runs each study's cells on any of sax's harnesses:
-prompt × harness × mode, where the modes are `plain`, `search` (with `SearchTwin`: the prompt as written, the
-harness's own web search on), `research` (with `ResearchTwin`: the prompt plus "\n\nResearch the options before
-answering.") and `memory` (with `MemoryBaseline`). `-mode` (comma-separated) runs only the modes it lists: each must
-be one a study to run enables (`-mode` with `-reclassify` is refused, exit 2). Search mode is refused before any run
-on a harness with no web search of its own (chat): its runs would be plain's. Folders:
+prompt × harness × mode, where the modes are `search` (every study's: the prompt as written, the harness's own web
+search on), `plain` (with `PlainTwin`), `research` (with `ResearchTwin`: the prompt plus "\n\nResearch the options
+before answering.") and `memory` (with `MemoryBaseline`). `-mode` (comma-separated) runs only the modes it lists: each
+must be one a study to run enables (`-mode` with `-reclassify` is refused, exit 2). Without `-mode`, a study's search
+on a harness with no web search of its own (`harness.WebSearch` "off": chat, a suite's own agent) runs as plain, or
+not at all when the study's `PlainTwin` runs plain there already; `pick` prints "pick <study>: search unavailable on
+<harness>; ran plain" once before its estimate, and pick.json's `notes` and the report carry it. `-mode search` on
+such a harness is refused before any run: its runs would be plain's. Folders:
 `<run-dir>/<study>/<prompt>/<harness>/<mode>/<i>/` (IDs with `/` as `_`; `i` continues after existing folders), each
 with `classification.json` (`pickRun`), and an agent run's `record.json` and `verdict.json`.
 
@@ -74,7 +78,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   Claude Code runs with `--disallowedTools=WebSearch` (WebFetch stays) and Codex with `-c web_search="disabled"`
   (Codex 0.173's setting: `disabled`, `cached`, `indexed` or `live`; with `disabled` its requests carry no `web.run`
   tool). agy has no switch, so its plain runs keep its search; chat has none. The research twin keeps every
-  harness's search on, and so does the search twin, which sends the prompt as written. Each agent run records it
+  harness's search on, and so does search mode, which sends the prompt as written. Each agent run records it
   (`web_search`: `off` or `on`, `runner.WebSearch`), and cells with and without it are never pooled: a plain cell
   with search on heads its column as `plain*`, with the footnote `* web search on`, and stays apart from the
   `search` column (on agy the two ask the same, under their own modes). A Codex plain run from before it was recorded counts as search on (Codex searched in all of
@@ -224,7 +228,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 - **The pick report** (`report` of a pick run folder, `report -v`, and `pick`'s end; ASCII marks with `NO_COLOR` or
   `TERM=dumb`): per study, the header `pick/<id> — <segment>`, then its classified answers, runs per cell, runs
   without an answer, the dates and `sax <rev>`; a column per harness and mode under the harness and its model
-  (`plain`, `research`, `memory`; `plain*` with the footnote `* web search on`; the models per column when a
+  (`plain`, `search`, `research`, `memory`; `plain*` with the footnote `* web search on`, and a plain column on a
+  harness with no web search of its own with the line `search unavailable on <harness>; ran plain`; the models per column when a
   harness's modes used different ones); `Picked <product>` over all prompts and per prompt; then per prompt
   `Classified`, `Picked`, `Recommended` (a row for each product some answer recommends, so a stack recommendation
   reads as recommendations, not as no pick), `Compared:` (the products named only as options weighed or rejected,
@@ -261,7 +266,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   folder alone: a `-reclassify` of a parent or child folder of one a `pick` is writing isn't refused. A `-reclassify`
   classifies only the runs its estimate counted.
 
-**Cost model.** For a study with P prompts, H harnesses, M agent modes (1, plus 1 each with `SearchTwin` and
+**Cost model.** For a study with P prompts, H harnesses, M agent modes (1, search, plus 1 each with `PlainTwin` and
 `ResearchTwin`) and the memory
 baseline (B = 1 with `MemoryBaseline`, else 0), and n runs per cell with MinRuns ≤ n ≤ MaxRuns:
 agent runs = P × H × M × n (each two turns with `Followup`); memory calls = P × H × B × n; classifier calls = one per run with an answer, two with `Followup` (the memory baseline has

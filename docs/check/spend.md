@@ -28,7 +28,11 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to spend less. An agent that
   writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate learns that from the run
   folder's history.
-  A model the price table lacks counts at a flat $0.07 an agent run, and the line says so. The cap holds either way.
+  A model the price table lacks counts at a flat figure by mode, and the line says so: $0.07 a plain agent run, and
+  another mode's scaled from it by its typical run (about $0.29 a search run). The cap holds either way. A pick
+  study without `modes` runs search, so its runs are search's (plain's on a harness with no web search of its own).
+  A harness whose spend sax prices from its tokens (all but Claude Code, which reports its own dollars) doesn't count
+  the fees its model provider may charge per web search, so a search or research run can cost more than sax records.
 
 The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
 $1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.

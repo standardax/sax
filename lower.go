@@ -318,7 +318,7 @@ func pickStudies(sts []PickStudy) []measure.Study {
 	var out []measure.Study
 	for _, st := range sts {
 		ms := measure.Study{ID: st.ID, Segment: st.Segment, Peers: pickPeers(st.Peers), Current: st.Current, Outdated: st.Outdated,
-			SearchTwin: st.SearchTwin, ResearchTwin: st.ResearchTwin, MemoryBaseline: st.MemoryBaseline, NoLLMPeer: st.NoLLMPeer, Repo: st.Repo, Followup: st.Followup, MinRuns: st.MinRuns, MaxRuns: st.MaxRuns, MaxUSD: st.MaxUSD}
+			PlainTwin: st.PlainTwin, ResearchTwin: st.ResearchTwin, MemoryBaseline: st.MemoryBaseline, NoLLMPeer: st.NoLLMPeer, Repo: st.Repo, Followup: st.Followup, MinRuns: st.MinRuns, MaxRuns: st.MaxRuns, MaxUSD: st.MaxUSD}
 		for _, p := range st.Prompts {
 			ms.Prompts = append(ms.Prompts, measure.Prompt{ID: p.ID, Text: p.Text})
 		}

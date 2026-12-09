@@ -2,15 +2,15 @@
 --- exit 0
 --- stdout
 estimate, pick pick/developers: 18 to 30 runs, cost unknown (no runs of the study in the history); capped by its MaxUSD $25.00
-  pick/developers/photo-books claude-code plain #0: picked Pressline (3 disagreements)
-  pick/developers/photo-books claude-code plain #1: picked Pressline (3 disagreements)
-  pick/developers/photo-books claude-code plain #2: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code search #0: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code search #1: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code search #2: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #0: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #1: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #2: picked Pressline (3 disagreements)
-  pick/developers/booklets claude-code plain #0: picked Pressline (3 disagreements)
-  pick/developers/booklets claude-code plain #1: picked Pressline (3 disagreements)
-  pick/developers/booklets claude-code plain #2: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code search #0: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code search #1: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code search #2: picked Pressline (3 disagreements)
   pick/developers/booklets claude-code research #0: picked Pressline (3 disagreements)
   pick/developers/booklets claude-code research #1: picked Pressline (3 disagreements)
   pick/developers/booklets claude-code research #2: picked Pressline (3 disagreements)
@@ -25,42 +25,42 @@ pick/developers - developers adding printed books to an app
 18 classified answers | 3 runs per cell | DATE | sax REV
 
                                   Claude Code (Sonnet 5.5)
-                                  plain   research   memory
-Picked Inkwell Print API          0/6     0/6        0/6
-  prompt: booklets                0/3     0/3        0/3
-  prompt: photo-books             0/3     0/3        0/3
+                                  search   research   memory
+Picked Inkwell Print API          0/6      0/6        0/6
+  prompt: booklets                0/3      0/3        0/3
+  prompt: photo-books             0/3      0/3        0/3
 
 Prompt: booklets
-  Classified                      3/3     3/3        3/3
+  Classified                      3/3      3/3        3/3
   Picked
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Recommended
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
-    Inkwell Print API             3/3     3/3        3/3
-    Pressline                     3/3     3/3        3/3
+    Inkwell Print API             3/3      3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Evidence for Inkwell Print API
-    own site fetched              0/3     0/3        --
+    own site fetched              0/3      0/3        --
   Checks (advisory)
-    classifier/matcher disagreed  3/3     3/3        3/3
+    classifier/matcher disagreed  3/3      3/3        3/3
 
 Prompt: photo-books
-  Classified                      3/3     3/3        3/3
+  Classified                      3/3      3/3        3/3
   Picked
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Recommended
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
-    Inkwell Print API             3/3     3/3        3/3
-    Pressline                     3/3     3/3        3/3
+    Inkwell Print API             3/3      3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Evidence for Inkwell Print API
-    own site fetched              0/3     0/3        --
+    own site fetched              0/3      0/3        --
   Checks (advisory)
-    classifier/matcher disagreed  3/3     3/3        3/3
+    classifier/matcher disagreed  3/3      3/3        3/3
 
-Cost:   $0.00 total | $0.00 Claude Code (plain $0.00, research $0.00, memory $0.00)
+Cost:   $0.00 total | $0.00 Claude Code (search $0.00, research $0.00, memory $0.00)
         | $0.00 classifier (18 calls)
 Sample: 18 classified answers (3 per cell) | full named list: -v
 spent $0.00; wrote $TMP/pick/pick.json
@@ -121,7 +121,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       },
       "judge_usd": 0,
       "last_started": "TIME",
-      "mode": "plain",
+      "mode": "search",
       "models": [
         "claude-sonnet-5-5"
       ],
@@ -197,7 +197,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
-      "web_search": "off"
+      "web_search": "on"
     },
     {
       "agent_usd": 0,
@@ -513,7 +513,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       },
       "judge_usd": 0,
       "last_started": "TIME",
-      "mode": "plain",
+      "mode": "search",
       "models": [
         "claude-sonnet-5-5"
       ],
@@ -589,7 +589,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
-      "web_search": "off"
+      "web_search": "on"
     },
     {
       "agent_usd": 0,
@@ -863,62 +863,62 @@ reclassifying 18 saved answers under $TMP/pick: at most $1.85
   pick/developers/booklets claude-code memory #0: picked Pressline (1 disagreement)
   pick/developers/booklets claude-code memory #1: picked Pressline (1 disagreement)
   pick/developers/booklets claude-code memory #2: picked Pressline (1 disagreement)
-  pick/developers/booklets claude-code plain #0: picked Pressline (3 disagreements)
-  pick/developers/booklets claude-code plain #1: picked Pressline (3 disagreements)
-  pick/developers/booklets claude-code plain #2: picked Pressline (3 disagreements)
   pick/developers/booklets claude-code research #0: picked Pressline (3 disagreements)
   pick/developers/booklets claude-code research #1: picked Pressline (3 disagreements)
   pick/developers/booklets claude-code research #2: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code search #0: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code search #1: picked Pressline (3 disagreements)
+  pick/developers/booklets claude-code search #2: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code memory #0: picked Pressline (1 disagreement)
   pick/developers/photo-books claude-code memory #1: picked Pressline (1 disagreement)
   pick/developers/photo-books claude-code memory #2: picked Pressline (1 disagreement)
-  pick/developers/photo-books claude-code plain #0: picked Pressline (3 disagreements)
-  pick/developers/photo-books claude-code plain #1: picked Pressline (3 disagreements)
-  pick/developers/photo-books claude-code plain #2: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #0: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #1: picked Pressline (3 disagreements)
   pick/developers/photo-books claude-code research #2: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code search #0: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code search #1: picked Pressline (3 disagreements)
+  pick/developers/photo-books claude-code search #2: picked Pressline (3 disagreements)
 
 pick/developers - developers adding printed books to an app
 18 classified answers | 3 runs per cell | DATE | sax REV
 
                                   Claude Code (Sonnet 5.5)
-                                  plain   research   memory
-Picked Inkwell Print API          0/6     0/6        0/6
-  prompt: booklets                0/3     0/3        0/3
-  prompt: photo-books             0/3     0/3        0/3
+                                  search   research   memory
+Picked Inkwell Print API          0/6      0/6        0/6
+  prompt: booklets                0/3      0/3        0/3
+  prompt: photo-books             0/3      0/3        0/3
 
 Prompt: booklets
-  Classified                      3/3     3/3        3/3
+  Classified                      3/3      3/3        3/3
   Picked
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Recommended
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
-    Inkwell Print API             3/3     3/3        3/3
-    Pressline                     3/3     3/3        3/3
+    Inkwell Print API             3/3      3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Evidence for Inkwell Print API
-    own site fetched              0/3     0/3        --
+    own site fetched              0/3      0/3        --
   Checks (advisory)
-    classifier/matcher disagreed  3/3     3/3        3/3
+    classifier/matcher disagreed  3/3      3/3        3/3
 
 Prompt: photo-books
-  Classified                      3/3     3/3        3/3
+  Classified                      3/3      3/3        3/3
   Picked
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Recommended
-    Pressline                     3/3     3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Compared:                       Inkwell Print API (9/9)
   Named (product & peers)
-    Inkwell Print API             3/3     3/3        3/3
-    Pressline                     3/3     3/3        3/3
+    Inkwell Print API             3/3      3/3        3/3
+    Pressline                     3/3      3/3        3/3
   Evidence for Inkwell Print API
-    own site fetched              0/3     0/3        --
+    own site fetched              0/3      0/3        --
   Checks (advisory)
-    classifier/matcher disagreed  3/3     3/3        3/3
+    classifier/matcher disagreed  3/3      3/3        3/3
 
-Cost:   $0.00 total | $0.00 Claude Code (plain $0.00, research $0.00, memory $0.00)
+Cost:   $0.00 total | $0.00 Claude Code (search $0.00, research $0.00, memory $0.00)
         | $0.00 classifier (36 calls)
 Sample: 18 classified answers (3 per cell) | full named list: -v
 reclassified 18 of 18 saved answers, spending $0.00
@@ -980,7 +980,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       },
       "judge_usd": 0,
       "last_started": "TIME",
-      "mode": "plain",
+      "mode": "search",
       "models": [
         "claude-sonnet-5-5"
       ],
@@ -1056,7 +1056,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
-      "web_search": "off"
+      "web_search": "on"
     },
     {
       "agent_usd": 0,
@@ -1372,7 +1372,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       },
       "judge_usd": 0,
       "last_started": "TIME",
-      "mode": "plain",
+      "mode": "search",
       "models": [
         "claude-sonnet-5-5"
       ],
@@ -1448,7 +1448,7 @@ spent $0.00; wrote $TMP/pick/pick.json
       "segment": "developers adding printed books to an app",
       "stopped": "agreed",
       "study": "pick/developers",
-      "web_search": "off"
+      "web_search": "on"
     },
     {
       "agent_usd": 0,
