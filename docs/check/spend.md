@@ -39,7 +39,7 @@ $1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEM
 
 ## Web search fees
 
-A run's spend counts the fee its model's provider bills per web search, apart from tokens: $10 per 1,000 on
+A Codex or agy run's spend counts the fee its model's provider bills per web search, apart from tokens: $10 per 1,000 on
 OpenAI's and Anthropic's models, $14 per 1,000 on Gemini's ([the sources](../../internal/price/PRICES.md)). Codex's
 searches (not its page opens) and agy's are charged at their model's fee, and so count against `-max-usd` like
 tokens. Claude Code's reported dollars already include Anthropic's fee, so nothing is added to them. Gemini's free
@@ -48,7 +48,8 @@ may have used, and a run inside the quota records more than Google bills. Google
 and agy doesn't say how many each ran, so a search that ran several costs more than sax records. OpenCode's searches
 (off in sax's runs) and Cursor's are billed by OpenCode's provider or on Cursor's plan, not the model's provider, and
 aren't charged. A `-prices` entry without `web_search` keeps the built-in model's fee; a model the built-in table
-lacks has none unless its entry gives one.
+lacks has none unless its entry gives one. Runs recorded before sax charged the fee don't include it, so an estimate
+from their history expects less; the cap still counts each new run's fees.
 
 ## The cap
 
