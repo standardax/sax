@@ -360,7 +360,7 @@ type ManifestOptions struct {
 	// Verbose prints the full text: every field, each check's matcher text, Drive's turns and
 	// branches with their line numbers (manifest -v).
 	Verbose bool
-	// ASCII prints [ ], | and -> in place of ☐, · and → (manifest -ascii, NO_COLOR, TERM=dumb).
+	// ASCII prints [ ], | and -> in place of ☐, · and → (NO_COLOR or TERM=dumb).
 	ASCII bool
 	// Diff prints what changed since an accepted version instead of the manifest: "accepted"
 	// (the suite's sax.manifest.json, which accept writes), a file a manifest -json wrote, or a

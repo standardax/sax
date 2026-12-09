@@ -16,7 +16,6 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
-	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
@@ -1283,7 +1282,7 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 	for _, pc := range b.c.Peers {
 		st.Peers = append(st.Peers, measure.Peer{Name: pc.Name, Domains: pc.Domains, Aliases: pc.Aliases, Ambiguous: pc.Ambiguous})
 	}
-	ev := measure.PickEvidenceOf(p, st, runs, detect.Config{})
+	ev := measure.PickEvidenceOf(p, st, runs, b.c.formats())
 	text := ""
 	if ev.InSearch.N > 0 {
 		f.InSearch = &PickRatio{ev.InSearch.K, ev.InSearch.N}

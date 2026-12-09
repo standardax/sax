@@ -278,7 +278,9 @@ type MCPServer struct {
 // agent the same variable, the Signing credential's real value wins in that variable, and the
 // proxy still swaps the value where the other credential's scope expects a placeholder.
 type Credential struct {
-	Name string // templates refer to it as {{env "name"}}
+	// Name: templates refer to it as {{env "name"}}; letters, digits, '.', '_' and '-' (as are Secrets' parts),
+	// never format, slot, unrecognized or obtained, its markers' kind ("[redacted <name>/<part>]").
+	Name string
 
 	// Secrets maps each part to a reference to its real value, read on the machine running
 	// sax: a variable name ("client_secret": "ACME_SANDBOX_CLIENT_SECRET"), a 1Password

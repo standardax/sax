@@ -226,10 +226,6 @@ func validateSuiteRequest(c *Config, mode, assertID, cmdName string, stderr io.W
 		}
 		return 0
 	}
-	if p := c.promptProblems(mode); len(p) > 0 {
-		fmt.Fprintln(stderr, strings.Join(p, "\n"))
-		return 2
-	}
 	return 0
 }
 

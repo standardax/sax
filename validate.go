@@ -225,6 +225,10 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 	return v
 }
 
+// markerNameRE is a credential's and a part's name: each goes into a marker, "[redacted <name>/<part>]", which must
+// read back whole (redact.MarkerRE).
+var markerNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
 // worldFindings checks a world's git repository and skills.
 func worldFindings(c Case) []string {
 	var out []string
@@ -266,7 +270,16 @@ func worldFindings(c Case) []string {
 	// Secret references are checked offline, never resolved; a scheme this build refuses is
 	// unsupported's.
 	for _, cr := range worldCredentials(w) {
+		switch {
+		case !markerNameRE.MatchString(cr.Name):
+			out = append(out, fmt.Sprintf("%s: credential %q: letters, digits, '.', '_' and '-' only, so its markers ([redacted <name>/<part>]) read back", c.ID, cr.Name))
+		case detect.DetectorKind(cr.Name):
+			out = append(out, fmt.Sprintf("%s: credential %s: its markers ([redacted %s/<part>]) would read as sax's own: name it after the product", c.ID, cr.Name, cr.Name))
+		}
 		for _, part := range slices.Sorted(maps.Keys(cr.Secrets)) {
+			if !markerNameRE.MatchString(part) {
+				out = append(out, fmt.Sprintf("%s: credential %s, part %q: letters, digits, '.', '_' and '-' only, so its markers read back", c.ID, cr.Name, part))
+			}
 			if err := secrets.Check(cr.Secrets[part]); err != nil && !errors.Is(err, secrets.ErrRefused) {
 				out = append(out, fmt.Sprintf("%s: credential %s, part %s: %v", c.ID, cr.Name, part, err))
 			}

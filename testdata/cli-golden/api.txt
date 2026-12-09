@@ -499,7 +499,9 @@ func (x Commands) Within(d time.Duration, of Moment) Commands
     delivery".
 
 type Credential struct {
-	Name string // templates refer to it as {{env "name"}}
+	// Name: templates refer to it as {{env "name"}}; letters, digits, '.', '_' and '-' (as are Secrets' parts),
+	// never format, slot, unrecognized or obtained, its markers' kind ("[redacted <name>/<part>]").
+	Name string
 
 	// Secrets maps each part to a reference to its real value, read on the machine running
 	// sax: a variable name ("client_secret": "ACME_SANDBOX_CLIENT_SECRET"), a 1Password

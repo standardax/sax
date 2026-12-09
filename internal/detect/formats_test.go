@@ -19,7 +19,7 @@ func key(prefix string, n int) string {
 
 func builtinRedact(t *testing.T, text string) string {
 	t.Helper()
-	s := &Set{Builtin: []Detector{Builtin()}}
+	s := &Set{Builtin: Builtin()}
 	out, _ := s.Redact(text, Position{})
 	return out
 }

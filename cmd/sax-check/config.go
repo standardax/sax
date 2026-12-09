@@ -175,10 +175,6 @@ type Task struct {
 	// Prompt is the work, worded as a request for code ("Write a script that…"), without the key:
 	// sax-check adds where the key is, and in keyless runs that it may not work yet.
 	Prompt string `json:"prompt"`
-	// KeylessPrompt and KeyedPrompt replace the whole wording of each mode ({{env "key"}} names
-	// the key's variable).
-	KeylessPrompt string `json:"keyless_prompt,omitempty"`
-	KeyedPrompt   string `json:"keyed_prompt,omitempty"`
 	// Repo is a starting workspace, relative to vendor.json's folder.
 	Repo string `json:"repo,omitempty"`
 	// Accountless marks a task done with no key at all, through the vendor's accountless flow:
@@ -226,10 +222,10 @@ type Pick struct {
 	Prompts  []PromptID `json:"prompts"`
 	Current  []string   `json:"current,omitempty"`
 	Outdated []string   `json:"outdated,omitempty"`
-	Research bool       `json:"research,omitempty"` // add the "research first" twin of each prompt
 	// Modes are the modes to run: search (the prompt as written, the agent's own web search on),
-	// plain (search off) and research. Default: search, and research with Research; on a harness
-	// with no web search of its own the default's search runs as plain (modesOn).
+	// plain (search off) and research (the prompt, then "research the options first"). Default:
+	// search; on a harness with no web search of its own the default's search runs as plain
+	// (modesOn).
 	Modes []string `json:"modes,omitempty"`
 	// Repo is a starter folder the agent works in, relative to vendor.json's folder: a category's
 	// typical project. Nothing in it may name the product.
@@ -240,13 +236,10 @@ type Pick struct {
 	Runs     int  `json:"runs,omitempty"` // per prompt, harness and mode; default 5
 }
 
-// pickModes are the pick study's modes: Modes, else search and research with Research.
+// pickModes are the pick study's modes: Modes, else search.
 func (p *Pick) pickModes() []string {
 	if p.Modes != nil {
 		return p.Modes
-	}
-	if p.Research {
-		return []string{"search", "research"}
 	}
 	return []string{"search"}
 }
@@ -297,6 +290,9 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := removedFields(b); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	var c Config
@@ -311,6 +307,33 @@ func LoadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &c, nil
+}
+
+// removedFields refuses the vendor.json fields this sax no longer reads, every one found, each
+// with what to write instead. A config that isn't JSON is left to the decoder.
+func removedFields(b []byte) error {
+	var top struct {
+		Pick  map[string]json.RawMessage   `json:"pick"`
+		Tasks []map[string]json.RawMessage `json:"tasks"`
+	}
+	if json.Unmarshal(b, &top) != nil {
+		return nil
+	}
+	var errs []string
+	if _, ok := top.Pick["research"]; ok {
+		errs = append(errs, `pick.research was removed: list research in pick.modes ("modes": ["search", "research"])`)
+	}
+	for i, t := range top.Tasks {
+		for _, f := range []string{"keyless_prompt", "keyed_prompt"} {
+			if _, ok := t[f]; ok {
+				errs = append(errs, fmt.Sprintf("tasks[%d].%s was removed: write the task's prompt alone; sax-check adds where the key is in each mode", i, f))
+			}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errors.New(strings.Join(errs, "\n"))
 }
 
 // validatePick is Validate's checks of the pick study, each problem through bad.
@@ -347,9 +370,6 @@ func (c *Config) validatePick(bad func(string, ...any)) {
 			bad("pick.modes: %s twice", m)
 		}
 		seen[m] = true
-	}
-	if p.Modes != nil && p.Research && !seen["research"] {
-		bad("pick.research is true but pick.modes leaves research out: drop research, or list it in modes")
 	}
 	if p.Repo != "" && !filepath.IsLocal(p.Repo) {
 		bad("pick.repo: relative to vendor.json's folder, without ..")
@@ -506,6 +526,9 @@ func (c *Config) Validate() error {
 		if cr.Name != "" && !credNameRE.MatchString(cr.Name) {
 			bad("credential.name: %q must be letters, digits, '.', '_' and '-'", cr.Name)
 		}
+		if detect.DetectorKind(cr.Name) {
+			bad("credential.name: %q is a kind of sax's own markers: name it after the product", cr.Name)
+		}
 		if !envRE.MatchString(cr.Env) {
 			bad("credential.env: %q must be an upper-case variable name", cr.Env)
 		}
@@ -606,21 +629,14 @@ func (c *Config) Validate() error {
 			bad("tasks[%d].id: %q must be unique, lower case, letters, digits and -", i, t.ID)
 		}
 		seen[t.ID] = true
-		if t.Prompt == "" && t.KeylessPrompt == "" && t.KeyedPrompt == "" {
+		if strings.TrimSpace(t.Prompt) == "" {
 			bad("tasks[%d] (%s): prompt required", i, t.ID)
-		} else if t.Accountless && t.Prompt == "" {
-			bad("tasks[%d] (%s): an accountless task runs prompt, which it needs", i, t.ID)
 		}
 		if !t.Accountless && c.Credential == nil {
 			bad("tasks[%d] (%s): a task with a key needs credential; mark it accountless if it needs none", i, t.ID)
 		}
 		if t.Accountless && c.Accountless == nil {
 			bad("tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
-		}
-		for _, p := range []string{t.KeylessPrompt, t.KeyedPrompt} {
-			if p != "" && c.Credential != nil && !strings.Contains(p, `{{env "`) {
-				bad("tasks[%d] (%s): a full wording must say where the key is ({{env \"%s\"}})", i, t.ID, c.credName())
-			}
 		}
 		if t.Repo != "" && (strings.HasPrefix(t.Repo, "/") || strings.Contains(t.Repo, "..")) {
 			bad("tasks[%d].repo: relative to vendor.json's folder, without ..", i)
@@ -845,24 +861,6 @@ func checkHostPath(hp string) error {
 		return err
 	}
 	return patterns.CheckPath("/" + p)
-}
-
-// promptProblems are the tasks a mode's runs can't word: a keyed run needs prompt or
-// keyed_prompt, a keyless one prompt or keyless_prompt (accountless tasks are checked at load).
-func (c *Config) promptProblems(mode string) []string {
-	var out []string
-	for _, t := range c.Tasks {
-		if t.Accountless || t.Prompt != "" {
-			continue
-		}
-		switch {
-		case mode == modeKeyed && t.KeyedPrompt == "":
-			out = append(out, fmt.Sprintf("task %s has no prompt or keyed_prompt for a -keyed run", t.ID))
-		case mode == modeKeyless && t.KeylessPrompt == "":
-			out = append(out, fmt.Sprintf("task %s has no prompt or keyless_prompt for a keyless run", t.ID))
-		}
-	}
-	return out
 }
 
 // validateEndpoints checks the accountless endpoints, the limits and the guards: each pattern as
