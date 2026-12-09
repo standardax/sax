@@ -731,7 +731,7 @@ func (r *run) attribute(lines []proxy.Line) []rec.Request {
 		}
 		if q.Source == "" {
 			switch {
-			case q.Harness, h.fetches(q.Header):
+			case q.Harness, h.fetches(q.Header), !r.collected && h.fetchTunnel(q, r.rec.Fetches, r.rec.Commands):
 				q.Source = "harness"
 			default:
 				q.Source = "shell"
