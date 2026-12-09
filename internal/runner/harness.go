@@ -63,9 +63,9 @@ const fetchTunnelWindow = 10 * time.Second
 
 // fetchTunnel reports whether q, a CONNECT the proxy recorded with no headers (the tunnel never
 // opened: no such host, a refused connection), was the harness's own fetch tool's: the harness's
-// fetches are seen (FetchUA), and the latest of its fetches of q's host and of the agent's commands
-// at or before q is such a fetch, at most fetchTunnelWindow before. A command at the fetch's time
-// keeps q the shell's. It decides only the record's label: what the proxy allowed was decided by
+// fetches are seen (FetchUA), it fetched q's host at most fetchTunnelWindow before q, and the agent
+// started no command in that window (a command at the fetch's time included). A command started
+// earlier and still running isn't seen (a command carries its start only). It decides only the record's label: what the proxy allowed was decided by
 // its own source.
 func (h *harness) fetchTunnel(q rec.Request, fetches []rec.Fetch, cmds []rec.Command) bool {
 	if h == nil || h.Traits.FetchUA == "" || q.Method != "CONNECT" || len(q.Header) > 0 {
@@ -83,7 +83,7 @@ func (h *harness) fetchTunnel(q rec.Request, fetches []rec.Fetch, cmds []rec.Com
 		return false
 	}
 	for _, c := range cmds {
-		if c.At >= last.At && c.At <= q.At {
+		if c.At >= q.At-fetchTunnelWindow && c.At <= q.At {
 			return false
 		}
 	}

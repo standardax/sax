@@ -453,8 +453,8 @@ func TestClaudeUserFetchIsTheHarnesss(t *testing.T) {
 }
 
 // A CONNECT that never tunneled (no such host) carries no User-Agent. It's the fetch tool's when
-// the latest of the harness's fetches of its host and the agent's commands before it is such a
-// fetch, at most 10s before: else it stays the shell's (a tie too), and so it does under a harness
+// the harness fetched its host at most 10s before and the agent started no command in those 10s:
+// else it stays the shell's (a tie too), and so it does under a harness
 // whose fetches sax doesn't see, for a request with headers, and once the session is collected.
 func TestFailedFetchTunnelIsTheHarnesss(t *testing.T) {
 	start := time.Now()
@@ -485,8 +485,10 @@ func TestFailedFetchTunnelIsTheHarnesss(t *testing.T) {
 			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
 		{"too late", "claude-code", []rec.Fetch{fetch(20*time.Second, docs, "harness")}, nil,
 			connect(39*time.Second, "https://docs.vendor.test:443"), false, "shell"},
-		{"a later fetch after a command", "claude-code", []rec.Fetch{fetch(10*time.Second, docs, "harness"), fetch(13*time.Second, docs, "harness")},
-			[]rec.Command{cmd(12 * time.Second)}, connect(13500*time.Millisecond, "https://docs.vendor.test:443"), false, "harness"},
+		{"a command before the fetch", "claude-code", []rec.Fetch{fetch(13*time.Second, docs, "harness")},
+			[]rec.Command{cmd(12 * time.Second)}, connect(13500*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
+		{"a command long before", "claude-code", []rec.Fetch{fetch(13*time.Second, docs, "harness")},
+			[]rec.Command{cmd(2 * time.Second)}, connect(13500*time.Millisecond, "https://docs.vendor.test:443"), false, "harness"},
 		{"not the harness's fetch", "claude-code", []rec.Fetch{fetch(39*time.Second, docs, "shell")}, nil,
 			connect(39100*time.Millisecond, "https://docs.vendor.test:443"), false, "shell"},
 		{"a harness sax doesn't see fetch", "codex", []rec.Fetch{fetch(39*time.Second, docs, "harness")}, nil,
