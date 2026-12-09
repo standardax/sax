@@ -127,6 +127,9 @@ func (w *schemaWriter) object(t reflect.Type, st *ast.StructType, section string
 		typ := w.jsonType(f.typ, f.ast, parent+"."+f.goName)
 		if f.jsonValue {
 			typ = "JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`)"
+			if f.typ.Kind() == reflect.Slice && f.typ.Elem().Kind() == reflect.Slice {
+				typ = "array of " + typ
+			}
 		}
 		if f.asString {
 			typ = "string (" + typ + " as a string)"
@@ -163,7 +166,7 @@ type field struct {
 	ast                   ast.Expr // the field's type expression, for an anonymous struct inside
 	depth                 int
 	tagged                bool
-	jsonValue             bool // tagged sax:"json": a []byte written as rec.JSONValue
+	jsonValue             bool // tagged sax:"json": a []byte (or [][]byte) written as rec.JSONValue
 }
 
 // fields lists t's JSON fields as encoding/json does: exported fields, "-" skipped, untagged

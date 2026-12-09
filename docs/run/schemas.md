@@ -41,6 +41,7 @@ Record is one run of one case.
 | `issued`, omitempty | array of string | Issued holds tokens the proxy saw issued, as their substitutes (never the real values). |
 | `inboxes`, omitempty | object: string keys to string | each inbox's address, by name |
 | `preflight`, omitempty | array of object (`results.RegistryCheck`) | Preflight is the package registries checked through the proxy before the first turn. A registry that didn't answer made the run Incomplete (an environment fault) before the agent started. |
+| `tools_list`, omitempty | object (`results.ToolsList`) or null | ToolsList is sax's own tools/list of a remote MCP server, made through the proxy before the first turn (sax-check's keyed runs): nil when the run didn't list. |
 | `workspace` | string | Workspace and Home are directories (relative to the run folder) holding snapshots taken when Drive returned. StartWorkspace is the starting state after Prepare, for Changed. |
 | `home` | string | the home folder's snapshot, relative to the run folder |
 | `start_workspace` | string | the workspace's snapshot after Prepare, relative to the run folder |
@@ -287,6 +288,18 @@ RegistryCheck is one package registry the runner fetched through the proxy, as t
 | `ok` | boolean | it answered 2xx or 3xx |
 | `status`, omitempty | number | the last try's HTTP status (0: none) |
 | `error`, omitempty | string | why it didn't answer, as curl said |
+
+### `results.ToolsList`
+
+ToolsList is sax's own tools/list of a remote MCP server before the first turn: each page's result as the server sent it (redacted, as the record is), the first page listed once more for the order check, and why it stopped short.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `url` | string | the server's URL |
+| `pages`, omitempty | array of JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`) | each tools/list result, in order |
+| `relisted`, omitempty | JSON, embedded where it reads back byte for byte, else a base64 string (`rec.JSONValue`) | the first page's result, listed again |
+| `partial`, omitempty | string | why the list isn't whole ("" when every page was read) |
+| `relist_failed`, omitempty | string | why the first page couldn't be listed again |
 
 ### `results.Candidate`
 

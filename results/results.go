@@ -73,6 +73,7 @@ type (
 	Candidate          = rec.Candidate
 	Keyless            = rec.Keyless
 	RegistryCheck      = rec.RegistryCheck
+	ToolsList          = rec.ToolsList
 )
 
 // verdict.json: how a run was judged.
