@@ -401,7 +401,7 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 			continue
 		}
 		if len(line) > 0 {
-			if msgs, batch, ok := Parse(line); ok {
+			if msgs, batch, ok := parseLine(line); ok {
 				if blocked := Check(t.Guards, t.Server, msgs); len(blocked) > 0 {
 					tr.Blocked(msgs, blocked)
 					if resp := Refusal(msgs, batch, blocked); resp != nil {
@@ -437,6 +437,16 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 			return
 		}
 	}
+}
+
+// parseLine is Parse for one stdio line, refusing one holding a carriage return anywhere but just
+// before its newline: JSON reads it as whitespace, while a server reading with universal newlines
+// (Python's text streams) splits the line there and may run a message the tap never read.
+func parseLine(line []byte) ([]Message, bool, bool) {
+	if bytes.IndexByte(bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r")), '\r') >= 0 {
+		return nil, false, false
+	}
+	return Parse(line)
 }
 
 // relayServer passes the server's lines to the client, each whole, and gives received the

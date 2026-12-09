@@ -587,15 +587,10 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 		p.forbid(w, e)
 		return nil, true
 	}
-	if isWebSocket(gr.header) {
-		// A WebSocket's frames aren't read for tool calls (no MCP transport needs one): with tool
-		// guards the upgrade is refused, as one could carry a guarded call past them; without, it
-		// goes on unread.
-		if len(guards) > 0 {
-			return refuse()
-		}
-		x.unread = p.mcpUnread
-		return x, false
+	if len(guards) > 0 && isWebSocket(gr.header) {
+		// A WebSocket's frames aren't read for tool calls: one to a server with tool guards could
+		// carry a guarded call past them, so the upgrade is refused (no MCP transport needs one).
+		return refuse()
 	}
 	if !mcpPost(gr) && gr.alt == nil {
 		return x, false
@@ -612,8 +607,8 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 		msgs, batch, ok = mcp.Parse(gr.body)
 	}
 	if !ok {
-		if blank {
-			return x, false
+		if blank || len(guards) == 0 && gr.bodyOK && gr.alt == nil && !mcp.MaybeJSONRPC(gr.body) {
+			return x, false // nothing a server could run as a call (a form, text, a plain JSON object)
 		}
 		// A body that isn't JSON-RPC, or a batch with an element that isn't, could still carry a
 		// call the server would run: refused with tool guards, as the proxy can't check it; without,

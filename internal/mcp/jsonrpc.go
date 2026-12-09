@@ -59,6 +59,34 @@ func Parse(b []byte) (msgs []Message, batch, ok bool) {
 	return msgs, batch, true
 }
 
+// MaybeJSONRPC reports whether a payload Parse refused could still be read as JSON-RPC by some
+// server: anything shaped as JSON (after whitespace and a byte order mark, an object or an array,
+// whole or not), but a whole object none of whose own keys is, in any case, a JSON-RPC member. A
+// form, plain text or such an object (an OAuth client registration on an SSE server's host, every
+// path of which the proxy reads) is no server's call.
+func MaybeJSONRPC(b []byte) bool {
+	b = bytes.TrimPrefix(bytes.TrimSpace(b), []byte("\xef\xbb\xbf"))
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || b[0] != '{' && b[0] != '[' {
+		return false
+	}
+	if b[0] == '[' || !json.Valid(b) {
+		return true
+	}
+	member := false
+	query.ObjectKeys(b, func(depth int, keys []string) bool {
+		if depth == 0 {
+			for _, k := range keys {
+				for _, m := range []string{"jsonrpc", "method", "id", "params", "result", "error"} {
+					member = member || strings.EqualFold(k, m)
+				}
+			}
+		}
+		return true
+	})
+	return member
+}
+
 // toolCallKeys are the fields a tools/call's params are read by.
 var toolCallKeys = []string{"name", "arguments"}
 

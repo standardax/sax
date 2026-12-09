@@ -62,14 +62,17 @@ func TestRemoteMCPUnreadableUnguardedIsIncomplete(t *testing.T) {
 	}
 }
 
-// A call the proxy reads, a blank body, and an ASCII body under an ASCII-compatible charset aren't
-// unread; nor is an unreadable message the spend cap refused (it never reached the server).
+// A call the proxy reads, a blank body, an ASCII body under an ASCII-compatible charset, and a body
+// no server could run as JSON-RPC (a form, a JSON object with no JSON-RPC member: an SSE server's
+// endpoint is its whole host, OAuth's registration and token requests included) aren't unread; nor is an unreadable message the spend cap refused (it never reached the server).
 func TestRemoteMCPReadableIsNotUnread(t *testing.T) {
 	ep := spec("mcp.vendor.test", "/mcp")
 	e := newEnv(t, Config{MCP: []MCPServer{{Name: "vendor", Endpoint: &ep}}}, map[string]http.HandlerFunc{"mcp.vendor.test": mcpUpstream})
 	e.post("https://mcp.vendor.test/mcp", "application/json", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read"}}`))
 	e.post("https://mcp.vendor.test/mcp", "application/json; charset=iso-8859-1", []byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read"}}`))
 	e.post("https://mcp.vendor.test/mcp", "application/json; charset=utf-7", nil)
+	e.post("https://mcp.vendor.test/mcp", "application/x-www-form-urlencoded", []byte("grant_type=client_credentials"))
+	e.post("https://mcp.vendor.test/mcp", "application/json", []byte(`{"client_name":"agent","redirect_uris":["http://localhost/cb"]}`))
 	if end, err := unreadEnd(t, e); end == nil || end.Unread != 0 || err != nil {
 		t.Errorf("end %+v, err %v", end, err)
 	}
