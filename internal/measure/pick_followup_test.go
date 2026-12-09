@@ -274,12 +274,12 @@ func TestReclassifyFollowup(t *testing.T) {
 	}
 	root := t.TempDir()
 	var users []string
-	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Modes: []string{modePlain}, Defaults: harnessDefaults, Product: acmeish,
+	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Modes: []string{modeSearch}, Defaults: harnessDefaults, Product: acmeish,
 		Studies: []Study{st}, Parallel: 1, Classify: swayedClassifier(&users, "Inkhaus", "Bindly", "Inkhaus", "Bindly"), Agent: agent}
 	if _, err := RunPicks(context.Background(), io.Discard, cfg); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(root, "s", "p", "claude-code", modePlain, "0")
+	dir := filepath.Join(root, "s", "p", "claude-code", modeSearch, "0")
 	read := func() pickRun {
 		var pr pickRun
 		raw, _ := os.ReadFile(filepath.Join(dir, "classification.json"))
@@ -414,7 +414,7 @@ func TestFollowupOnlyPickDoesntAgree(t *testing.T) {
 		}
 		return none(system, user)
 	}
-	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"}, Modes: []string{modePlain},
+	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"}, Modes: []string{modeSearch},
 		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Parallel: 1, Classify: classify, Agent: agent})
 	if err != nil {
 		t.Fatal(err)

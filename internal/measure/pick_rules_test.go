@@ -181,7 +181,7 @@ func TestNotProductsAndAbsent(t *testing.T) {
 // Plain mode asks the harness to turn its own web search off; each run records what it got, and
 // cells with and without it (Codex's earlier plain runs searched) aren't pooled.
 func TestPickWebSearch(t *testing.T) {
-	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, ResearchTwin: true,
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, PlainTwin: true, ResearchTwin: true,
 		Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus." }}
 	search := func(h string, off bool) string {
@@ -192,7 +192,7 @@ func TestPickWebSearch(t *testing.T) {
 	}
 	root := t.TempDir()
 	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: root, Harnesses: []string{"codex", "agy"}, Defaults: harnessDefaults,
-		Product: acmeish, Studies: []Study{st}, Classify: stubPickClassifier, Agent: agent.run, WebSearch: search})
+		Product: acmeish, Studies: []Study{st}, Modes: []string{modePlain, modeResearch}, Classify: stubPickClassifier, Agent: agent.run, WebSearch: search})
 	if err != nil {
 		t.Fatal(err)
 	}

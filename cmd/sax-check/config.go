@@ -16,6 +16,7 @@ import (
 
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/harness"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/srcscan"
@@ -226,8 +227,9 @@ type Pick struct {
 	Current  []string   `json:"current,omitempty"`
 	Outdated []string   `json:"outdated,omitempty"`
 	Research bool       `json:"research,omitempty"` // add the "research first" twin of each prompt
-	// Modes are the modes to run: plain, search (the prompt as written, the agent's own web
-	// search on) and research. Default: plain, and research with Research.
+	// Modes are the modes to run: search (the prompt as written, the agent's own web search on),
+	// plain (search off) and research. Default: search, and research with Research; on a harness
+	// with no web search of its own the default's search runs as plain (modesOn).
 	Modes []string `json:"modes,omitempty"`
 	// Repo is a starter folder the agent works in, relative to vendor.json's folder: a category's
 	// typical project. Nothing in it may name the product.
@@ -238,15 +240,30 @@ type Pick struct {
 	Runs     int  `json:"runs,omitempty"` // per prompt, harness and mode; default 5
 }
 
-// pickModes are the pick study's modes: Modes, else plain and research with Research.
+// pickModes are the pick study's modes: Modes, else search and research with Research.
 func (p *Pick) pickModes() []string {
 	if p.Modes != nil {
 		return p.Modes
 	}
 	if p.Research {
-		return []string{"plain", "research"}
+		return []string{"search", "research"}
 	}
-	return []string{"plain"}
+	return []string{"search"}
+}
+
+// modesOn are the modes the pick step runs on harness h: pickModes, except that without Modes a
+// harness with no web search of its own runs plain for search (the pick step says so). An
+// explicit search there is refused instead (refuseForHarnesses).
+func (p *Pick) modesOn(h string) []string {
+	ms := p.pickModes()
+	if p.Modes != nil || harness.WebSearch(h, false) != "off" {
+		return ms
+	}
+	out := slices.Clone(ms)
+	if i := slices.Index(out, "search"); i >= 0 {
+		out[i] = "plain"
+	}
+	return out
 }
 
 // PromptID is one buyer's question.

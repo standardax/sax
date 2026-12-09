@@ -145,6 +145,11 @@ func printPickStudy(w io.Writer, cells []pickCell, g textfmt.Glyphs, verbose boo
 			break
 		}
 	}
+	for _, c := range cols {
+		if c.mode == modePlain && noSearchOf(c.harness) {
+			fmt.Fprintln(w, searchUnavailable(c.harness))
+		}
+	}
 	fmt.Fprintln(w)
 	textfmt.Footer(w, "Cost", pickCostLine(cols, g), "Sample", pickSampleLine(cells, g, verbose))
 }

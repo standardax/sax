@@ -14,8 +14,8 @@ no findings
 manifest - Inkwell Print API
 0 cases | 1 pick study | suite rev REV | unpinned | not accepted | sax REV
 
-Pick studies       Prompts   Modes                     Runs/cell   Cap
-  pick/developers  2         plain, research, memory   3-5         $25
+Pick studies       Prompts   Modes                      Runs/cell   Cap
+  pick/developers  2         search, research, memory   3-5         $25
 
   pick/developers - developers adding printed books to an app
     Peers (4)         Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
@@ -48,7 +48,7 @@ pick study pick/developers
     photo-books: I'm adding printed photo books to my app. Which print-on-demand API should I integrate? Pick one.
     booklets: We need to print and ship short booklets from our Node backend. Which API would you use, and why?
   modes:
-    plain: the prompt as written, with the agent's tools but not its own web search (agy's stays on)
+    search: the prompt as written, with the agent's own web search on (plain on an agent without one)
     research: the prompt plus "Research the options before answering."
     memory: the model alone, no tools
   current versions and setup paths (a recommendation naming another is flagged as outdated): Print API v2, orders endpoint
@@ -61,8 +61,8 @@ pick study pick/developers
 manifest - Inkwell Print API
 0 cases | 1 pick study | suite rev REV | unpinned | not accepted | sax REV
 
-Pick studies       Prompts   Modes                     Runs/cell   Cap
-  pick/developers  2         plain, research, memory   3-5         $25
+Pick studies       Prompts   Modes                      Runs/cell   Cap
+  pick/developers  2         search, research, memory   3-5         $25
 
   pick/developers - developers adding printed books to an app
     Peers (4)         Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
@@ -107,7 +107,7 @@ More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -
         }
       ],
       "modes": [
-        "plain: the prompt as written, with the agent's tools but not its own web search (agy's stays on)",
+        "search: the prompt as written, with the agent's own web search on (plain on an agent without one)",
         "research: the prompt plus \"Research the options before answering.\"",
         "memory: the model alone, no tools"
       ],

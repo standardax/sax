@@ -101,7 +101,7 @@ func pickFolder(t *testing.T, root string, st Study) string {
 		Product: acmeish, Studies: []Study{st}, Parallel: 1, Classify: stubPickClassifier, Agent: agent.run}); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(root, st.ID, "p", "claude-code", modePlain, "0")
+	return filepath.Join(root, st.ID, "p", "claude-code", modeSearch, "0")
 }
 
 // -reclassify with a classifier that can't be reached keeps every run's classification: a failure
@@ -208,7 +208,7 @@ func TestLongAnswerOverTheCapReclassifiedLater(t *testing.T) {
 		t.Fatalf("cells %+v", out.Cells)
 	}
 	var pr pickRun
-	raw, _ := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modePlain, "0", "classification.json"))
+	raw, _ := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modeSearch, "0", "classification.json"))
 	if json.Unmarshal(raw, &pr) != nil || pr.Classified || !strings.HasPrefix(pr.Incomplete, notClassifiedCap) || pr.JudgeUsage.Calls != 0 {
 		t.Fatalf("the saved run %+v", pr)
 	}
@@ -216,7 +216,7 @@ func TestLongAnswerOverTheCapReclassifiedLater(t *testing.T) {
 	if _, err := Reclassify(context.Background(), io.Discard, cfg); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ = os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modePlain, "0", "classification.json"))
+	raw, _ = os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modeSearch, "0", "classification.json"))
 	pr = pickRun{}
 	if json.Unmarshal(raw, &pr) != nil || !pr.Classified || pr.Incomplete != "" || pr.Picked != "Inkhaus" {
 		t.Errorf("reclassified %+v", pr)

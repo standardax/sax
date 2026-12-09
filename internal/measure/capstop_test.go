@@ -26,7 +26,7 @@ func wantCapStopped(t *testing.T, err error) {
 // at its model's price (and its classifier's most): an Opus search run isn't started with $0.15
 // left, so nothing is spent and the study ends as a cap's stop. With more left it runs.
 func TestPickFirstRunExpectedUnderCap(t *testing.T) {
-	st := Study{ID: "s", Peers: acmePeers, SearchTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	opus := map[string]HarnessDefaults{"claude-code": {Model: "claude-opus-5-5", Image: "sax/claude-code", KeyEnv: "ANTHROPIC_API_KEY"}}
 	for _, tc := range []struct {
 		budget float64
@@ -60,7 +60,7 @@ func TestPickFirstRunExpectedUnderCap(t *testing.T) {
 // A run too dear for what's left stops its own cell, not the others under the same cap: Claude
 // Code's Opus search cell (about $0.20 a run) stops with $0.12 left, Codex's cheaper one still runs.
 func TestPickExpectedStopIsPerCell(t *testing.T) {
-	st := Study{ID: "s", Peers: acmePeers, SearchTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	st := Study{ID: "s", Peers: acmePeers, PlainTwin: true, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	defs := map[string]HarnessDefaults{
 		"claude-code": {Model: "claude-opus-5-5", Image: "sax/claude-code", KeyEnv: "ANTHROPIC_API_KEY"},
 		"codex":       {Model: "gpt-6.2-sol", Image: "sax/codex", KeyEnv: "CODEX_API_KEY"},

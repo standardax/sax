@@ -261,7 +261,7 @@ func TestPickWritesEvidence(t *testing.T) {
 	}
 	check("pick", out)
 	// The runner saves record.json; the fake agent doesn't.
-	dir := filepath.Join(root, "indie", "p", "claude-code", modePlain, "0")
+	dir := filepath.Join(root, "indie", "p", "claude-code", modeSearch, "0")
 	r := rec.Record{Harness: rec.Harness{Name: "claude-code"}, Searches: []rec.Search{search([]string{"https://acmeprint.example/pricing"}, nil)},
 		Fetches: []rec.Fetch{{Event: rec.Event{Turn: "start"}, URL: "https://inkhaus.example/docs", Status: 200}}}
 	b, _ := json.Marshal(r)

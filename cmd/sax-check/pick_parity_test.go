@@ -46,14 +46,14 @@ func TestPickModesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	ps := c.pickStudy(".", ".")
-	if !ps.SearchTwin || ps.ResearchTwin || !slices.Equal(c.Pick.pickModes(), []string{"plain", "search"}) {
+	if !ps.PlainTwin || ps.ResearchTwin || !slices.Equal(c.Pick.pickModes(), []string{"plain", "search"}) {
 		t.Errorf("study %+v", ps)
 	}
 	if est := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, nil); est.pickRuns != len(c.Pick.Prompts)*5*2 {
 		t.Errorf("estimate %+v: two modes' runs", est)
 	}
 	c.Pick.Modes, c.Pick.Research = nil, true
-	if !slices.Equal(c.Pick.pickModes(), []string{"plain", "research"}) {
+	if !slices.Equal(c.Pick.pickModes(), []string{"search", "research"}) {
 		t.Errorf("research alone: %v", c.Pick.pickModes())
 	}
 	// Search with a harness that has no web search of its own is refused before the probe.
@@ -163,6 +163,63 @@ func TestPickFollowupConfig(t *testing.T) {
 	}
 }
 
+// Without pick.modes the study runs search, the prompt as written with the agent's own web search
+// on (research: true adds research); on a harness with no web search of its own the default falls
+// back to plain, which the pick step says, so it's never refused, and its estimate is plain's. An
+// explicit search is refused there as before.
+func TestPickDefaultSearchConfig(t *testing.T) {
+	c, err := LoadConfig(writeConfig(t, func(m map[string]any) { delete(m["pick"].(map[string]any), "modes") }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Pick.Modes != nil || !slices.Equal(c.Pick.pickModes(), []string{"search"}) {
+		t.Fatalf("default modes %v", c.Pick.pickModes())
+	}
+	if ps := c.pickStudy(".", "."); ps.PlainTwin || ps.ResearchTwin {
+		t.Errorf("default study %+v", ps)
+	}
+	if !slices.Equal(c.Pick.modesOn("claude-code"), []string{"search"}) || !slices.Equal(c.Pick.modesOn("chat"), []string{"plain"}) {
+		t.Errorf("modes on claude-code %v, on chat %v", c.Pick.modesOn("claude-code"), c.Pick.modesOn("chat"))
+	}
+	if args := pickStepArgs(options{runDir: t.TempDir()}, []string{"claude-code", "chat"}, c.Pick); slices.Contains(args, "-mode") {
+		t.Errorf("the default passes -mode: %q", args)
+	}
+	var errb bytes.Buffer
+	if code := refuseForHarnesses(c, options{harness: "claude-code,chat", maxUSD: 5}, &errb); code != 0 || errb.Len() != 0 {
+		t.Errorf("default on chat: exit %d: %s", code, errb.String())
+	}
+	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
+	p := price.Default()["claude-sonnet-5-5"]
+	e := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, nil)
+	if want := k * measure.PickRunTypicalUSD(p, "search", false); math.Abs(e.pickAgents-want) > 1e-9 {
+		t.Errorf("default estimate $%.4f, want search's $%.4f", e.pickAgents, want)
+	}
+	if e := c.estimate([]string{"chat"}, 1, nil, true, history{}, 0, map[string]string{"chat": "claude-sonnet-5-5"}); math.Abs(e.pickAgents-k*measure.PickRunTypicalUSD(p, "plain", false)) > 1e-9 {
+		t.Errorf("chat's default estimate $%.4f, want plain's", e.pickAgents)
+	}
+	h := history{pick: map[string][]float64{"chat|plain": {0.01}, "chat|search": {9}}}
+	if e := c.estimate([]string{"chat"}, 1, nil, true, h, 0, nil); math.Abs(e.pickHistory-k*0.01) > 1e-9 {
+		t.Errorf("chat's default estimate from plain's history: %+v", e)
+	}
+	c.Pick.Research = true
+	if !slices.Equal(c.Pick.pickModes(), []string{"search", "research"}) || !c.pickStudy(".", ".").ResearchTwin {
+		t.Errorf("research: %v", c.Pick.pickModes())
+	}
+	// Explicit modes are passed on, and an explicit search is refused on chat.
+	c.Pick.Research, c.Pick.Modes = false, []string{"search"}
+	if args := pickStepArgs(options{runDir: t.TempDir()}, []string{"claude-code"}, c.Pick); !slices.Contains(args, "-mode") {
+		t.Errorf("explicit modes not passed: %q", args)
+	}
+	errb.Reset()
+	if code := refuseForHarnesses(c, options{harness: "claude-code,chat"}, &errb); code != 2 || !strings.Contains(errb.String(), "chat has none") {
+		t.Errorf("explicit search on chat: exit %d: %s", code, errb.String())
+	}
+	// A model without a price is estimated at a flat figure for its mode: search's above plain's.
+	if pickAgentUSD("search") <= 3*pickAgentUSD("plain") || pickAgentUSD("plain") != 0.07 {
+		t.Errorf("flat: plain $%.3f, search $%.3f", pickAgentUSD("plain"), pickAgentUSD("search"))
+	}
+}
+
 // Without history, a pick run's first estimate is a typical run of its mode at the agent's model's
 // price: Opus 5.5 twice Sonnet 5.5's per token, search several times plain; a model with no price
 // falls back to the flat figure and says so; history, when there is any, wins.
@@ -190,7 +247,7 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 		t.Errorf("plain $%.4f against search $%.4f", plain, sonnet.pickAgents/k)
 	}
 	flat := agents("made-up-model")
-	if math.Abs(flat.pickAgents-k*pickAgentUSD) > 1e-9 || !strings.Contains(flat.parts(), "flat") {
+	if math.Abs(flat.pickAgents-k*pickAgentUSD("search")) > 1e-9 || !strings.Contains(flat.parts(), "flat") {
 		t.Errorf("unpriced: %+v %q", flat, flat.parts())
 	}
 	h := history{pick: map[string][]float64{"claude-code|search": {0.5}}}
