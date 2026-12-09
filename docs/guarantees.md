@@ -351,7 +351,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   a host or a later path segment (`TestValidateRefuses`, `TestBadKeyPatternRefused`, `TestVendorSecretFormats`). A
   body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
   (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
-  path segments readable to checks (`TestRecordedURLWithMarkers`, `TestMarkerIsOneSegment`).
+  path segments readable to checks (`TestRecordedURLWithMarkers`).
 - The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
   can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
   files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, a
