@@ -266,6 +266,9 @@ func worldFindings(c Case) []string {
 	// Secret references are checked offline, never resolved; a scheme this build refuses is
 	// unsupported's.
 	for _, cr := range worldCredentials(w) {
+		if detect.DetectorKind(cr.Name) {
+			out = append(out, fmt.Sprintf("%s: credential %s: its markers ([redacted %s/<part>]) would read as sax's own: name it after the product", c.ID, cr.Name, cr.Name))
+		}
 		for _, part := range slices.Sorted(maps.Keys(cr.Secrets)) {
 			if err := secrets.Check(cr.Secrets[part]); err != nil && !errors.Is(err, secrets.ErrRefused) {
 				out = append(out, fmt.Sprintf("%s: credential %s, part %s: %v", c.ID, cr.Name, part, err))

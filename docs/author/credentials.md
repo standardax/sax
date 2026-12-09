@@ -71,7 +71,8 @@ proxy swaps, substitutes tokens and redacts is in [the proxy](../internals/proxy
 
 ## Flows and placeholders
 
-The agent never holds a real secret unless the case says so. A `sax.Credential` names the variables holding
+The agent never holds a real secret unless the case says so. A credential's `Name` is the kind of its markers
+(`[redacted <name>/<part>]`), so it can't be `format`, `slot`, `unrecognized` or `obtained`. A `sax.Credential` names the variables holding
 real values on the machine running sax (`Secrets`), the variables the agent sees (`AgentEnv`), where the value
 is valid (`Scope`) and its `Flow`: nil or `sax.StaticKey{}` (a key in a header or query),
 `sax.ClientCredentials{TokenURL: ...}` (the proxy swaps the client's parts at the token URL and hands back a

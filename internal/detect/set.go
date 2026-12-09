@@ -204,8 +204,7 @@ func (s *Set) protected(text string) [][4]int {
 		}
 		mark := [4]int{m[0], m[1], m[4], m[5]}
 		kind := text[m[2]:m[3]]
-		switch kind {
-		case "format", "slot", "unrecognized", "obtained":
+		if DetectorKind(kind) {
 			out = append(out, mark)
 			continue
 		}
@@ -303,4 +302,15 @@ func uncovered(text string, a, b int, cover [][2]int) string {
 		sb.WriteString(text[pos:b])
 	}
 	return sb.String()
+}
+
+// DetectorKind reports whether kind is a marker kind sax's own detectors and the proxy use ("[redacted <kind>/…]"):
+// format, slot, unrecognized, obtained. A credential's markers take its name as their kind, so no credential may be
+// named one.
+func DetectorKind(kind string) bool {
+	switch kind {
+	case "format", "slot", "unrecognized", "obtained":
+		return true
+	}
+	return false
 }

@@ -361,7 +361,9 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there (`TestSlotNotSecrets`,
   `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestNotSecretsNamingAPlacementRefused`,
   `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
-  slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker.
+  slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker,
+  and a credential can't be named like one (`format`, `slot`, `unrecognized`, `obtained`), so a configured value's
+  marker is never taken for a slot's (`TestCredentialNamedLikeAMarkerKind`).
 - A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
   the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
   credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
