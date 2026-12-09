@@ -19,7 +19,7 @@ Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
 Reports come as text for people and JSON for CI and coding agents. Standard AX is Apache 2.0. Install from a checkout
-with Go 1.27+. sax builds and runs on macOS and Linux only.
+with Go 1.27+. sax runs on macOS and Linux only.
 
 ## How it works
 
@@ -78,7 +78,7 @@ The agent builds `sax-check`, writes `sax/vendor.json` in your project, runs the
 
 #### 1. Free static check (Go only)
 
-Needs Go 1.27+ only (no Docker, keys or spend). Replace the example domains and URLs with your public HTTPS endpoints:
+Go 1.27+ only: no Docker, keys or spend. Replace the example domains and URLs with your public HTTPS endpoints:
 
 ```bash
 git clone https://github.com/standardax/sax && cd sax
@@ -108,7 +108,7 @@ report as `Our checks found`, other checks as `Fact`, `Pass` or `Not settled`, a
 
 Needs Docker 23+ (local or [remote](docs/run/remote-docker.md) via `DOCKER_HOST`; Podman isn't supported) and model keys. On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](docs/run/local-vm.md) rather than join the group.
 
-Add `api` (its `probe` should answer 401/403 without a key), `credential`, and `tasks` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending), build images once, and run (pass `-sax-dir` outside the checkout; pass `-harness` for a subset with fewer keys):
+Add `api` (its `probe` should answer 401/403 without a key), `credential`, `tasks`, and `pick` with `peers` (see [`examples/check/vendor.json`](examples/check/vendor.json); use real sample inputs before spending). Without [`pick`](docs/check/config.md#the-pick-study-and-peers), a run loses the Choose stage: whether agents pick a competitor or believe stale facts about you. Build images once and run (`-sax-dir` outside the checkout; `-harness` for a subset):
 
 ```bash
 make -C images proxy-base claude-code codex agy
@@ -118,7 +118,7 @@ export GEMINI_API_KEY=...
 ./.bin/sax-check -config vendor.json -run-dir runs/first -max-usd 10
 ```
 
-`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live` if `"live": true`), or use `sax-check suite` to prove fixes. Full walkthrough, output files, and exit codes live in [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
+`sax-check` runs `env-precheck`, prints its cost estimate, and exits 3 over `-max-usd` (default $10). Runs are keyless by default. Add `"secret": "ACME_TEST_KEY"` to `credential` and pass `-keyed` to test past the first call (`-allow-live` if `"live": true`), or use `sax-check suite` to prove fixes. Walkthrough, output files and exit codes: [docs/check](docs/check/README.md) ([config](docs/check/config.md) · [spend](docs/check/spend.md)).
 
 ## For coding agents
 

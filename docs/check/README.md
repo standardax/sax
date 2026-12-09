@@ -31,13 +31,14 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
 4. **The cap.** `-max-usd` is the ceiling, whatever the estimate: each step runs with what's left as its Budget, and
    a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs
    nothing paid.
-5. **The tasks** run keyless, through sax's own `run` (`-keyless`): the agent holds a placeholder shaped like your key,
-   and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default, each whose key is set
-   ([choosing harnesses](harnesses.md)). Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
+5. **The tasks** run keyless, through sax's `run` (`-keyless`): the agent holds a placeholder shaped like your key,
+   and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default, each whose key is set.
+   Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
    runs keyed tasks with the real key instead.
-6. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
+6. **The pick study** runs through sax's `pick`, `pick.runs` (at least 5) per prompt and harness, only if
+   [`pick`](config.md#the-pick-study-and-peers) is set (else Choose: Not configured).
 7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
-   the runs' own folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
+   the runs' folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
    `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the
    files keep them).
 
