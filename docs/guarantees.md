@@ -161,7 +161,8 @@ index, a line a section.
   read as JSON, uses a token's name as a key (a second token on another line or inside a form value, JSON lines whose
   first line isn't JSON, a prefix such as `)]}'` or a comment): before `=` or a quoted `:`, any ASCII spacing
   between, in a bracketed key too (`data[refresh_token]`, `refresh_token[]`), the name possibly spelled with an
-  escape, while prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes
+  escape, or a token field whose blank value (spaces, `+`, `%20`) comes before a bare value
+  (`x_token= &…`), while an empty field (`refresh_token=&token_type=bearer`) and prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes
   (`TestLeftoverTokenTextFailsClosed`; its cost on a 16 MiB body: `TestLeftoverTokenTextIsQuick`):
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
   `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several

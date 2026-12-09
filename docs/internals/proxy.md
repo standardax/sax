@@ -565,9 +565,12 @@ times: `mayNameToken` first looks for a letter every token's name has once folde
 one, and `tokenField` turns away at once a name not ending in a letter a token's name ends in (`TestLeftoverTokenTextIsQuick` pins it on
 16 MiB of keys). Prose that only mentions a token (`429 [rate limited] token bucket empty`,
 `401 {"code":7} token expired`) passes. A JSON document read whole is left to the readers
-above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). A key naming a token
-fails closed whatever its value, an empty one too (`next_page_token=`: the text after it could still be read as
-its value), and so does an HTML page with an inline `csrf_token`, on the paths that read HTML (a token URL's error,
+above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). A token field
+whose value is blank (empty once `+`, `%20` and `%09` are decoded and ASCII spacing trimmed) is an empty field,
+substituted or passed as any other (`refresh_token=&token_type=bearer`, `refresh_token=` at the end), unless the
+text after its `&` or `;` doesn't start another `key=` pair (`startsPair`): a bare value follows, which a reader
+could take as its value, and it fails closed (`x_token= &…`, `refresh_token=+;…`). A key naming a token inside a
+piece whose own key isn't a token field fails closed whatever its value (`level=error next_page_token=`), and so does an HTML page with an inline `csrf_token`, on the paths that read HTML (a token URL's error,
 a secret-bearing request's success). An unread POST's reply typed as JSON lines
 (`application/x-ndjson`) isn't read: it streams, and reading it would hold it back. Plain sniffing applies none of
 this. A readable OAuth error (`error`,

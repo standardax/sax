@@ -319,7 +319,8 @@ func hexValue(c byte) byte {
 // JSON has none: every key in it is read. Any other text is read in pieces as query.LenientPieces
 // splits a form (at "&" and ";"): a piece whose key is a token field (or token_type) leaves its value, unless it's a value
 // about to be substituted that holds nothing a single token doesn't (no line break, space, quote,
-// brace or comma); any other piece is left whole.
+// brace or comma), or a blank one (an empty field) unless a bare value follows its "&" or ";" (no
+// "key=" pair: startsPair), which fails closed; any other piece is left whole.
 func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) bool {
 	paths := tokenPaths(tokens)
 	text := string(tb.text)
@@ -341,9 +342,15 @@ func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) boo
 			continue // no token field's name, nor one used as a key
 		}
 		left := part
-		if k, v, ok := strings.Cut(part, "="); ok && v != "" && tokenField(query.LenientUnescape(k)) != "" {
+		if k, v, ok := strings.Cut(part, "="); ok && tokenField(query.LenientUnescape(k)) != "" {
 			if namesTokenKey(k) {
 				return true // a key ending in a token's name holding another before it: `{"refresh_token":"…"} x_token=`
+			}
+			if strings.Trim(query.LenientUnescape(v), " \t\r\n\v\f") == "" {
+				if text != "" && !startsPair(text) {
+					return true // a blank value before a bare one, which a reader could take as its value: `x_token= &…`
+				}
+				continue // an empty field: `refresh_token=&token_type=bearer`
 			}
 			left = v
 			if d := query.LenientUnescape(v); substituted[d] && !strings.ContainsAny(d, "\r\n\v\f\"'{[ \t,") {
@@ -352,6 +359,20 @@ func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) boo
 		}
 		if namesTokenKey(left) {
 			return true
+		}
+	}
+	return false
+}
+
+// startsPair reports whether text starts a "key=" pair: a key without spacing or a separator before
+// the first "=" of its piece (the text before an "&" or ";").
+func startsPair(text string) bool {
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '=':
+			return i > 0
+		case c == '&' || c == ';' || keyBytes[c] == keySpaceByte:
+			return false
 		}
 	}
 	return false

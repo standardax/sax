@@ -64,6 +64,15 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 		{"a quoted key, then prose naming a token", text, "", `"refresh_token":"` + mxRT + `" invalid token`},
 		{"a value starting with ;", text, "", "access_token=" + mxAT + "\nrefresh_token=;" + mxRT},
 		{"words, then a value starting with &", text, "", "401 error\nrefresh_token=&" + mxRT},
+		// A blank value (spaces, "+", "%20" or "%09") before a bare value.
+		{"a space before a bare value", text, "", "access_token=" + mxAT + "&x_token= &" + mxRT},
+		{"a space before a bare value, form", form, "", "access_token=" + mxAT + "&x_token= &" + mxRT},
+		{"a + before a bare value", text, "", "access_token=" + mxAT + "&x_token=+&" + mxRT},
+		{"a %20 before a bare value", form, "", "access_token=" + mxAT + "&x_token=%20&" + mxRT},
+		{"a tab before a bare value after ;", text, "", "access_token=" + mxAT + "&x_token=\t;" + mxRT},
+		{"a %09 before a bare value after ;", form, "", "access_token=" + mxAT + "&x_token=%09;" + mxRT},
+		{"words, then a space before a bare value", text, "", "401 error\nrefresh_token= &" + mxRT},
+		{"an empty value before an = value", text, "", "access_token=" + mxAT + "&x_token=&=" + mxRT},
 		// A vertical tab or form feed before the "=" or ":".
 		{"a vertical tab before the =", text, "", "access_token=" + mxAT + "\nrefresh_token\v=" + mxRT},
 		{"a form feed before the :", text, "", "401\n" + `{"refresh_token"` + "\f:" + `"` + mxRT + `"}`},
@@ -74,11 +83,20 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 		{"a token ending in JWT=", form, "", "access_token=abcdefghijklmnopJWT=&token_type=bearer"},
 		{"a JSON token", js, "", tok},
 		{"a form-looking string in a document", js, "", `{"access_token":"` + mxAT + `","next":"https://x.test/?page_token=abcdefghijkl"}`},
+		// An empty token field before another key, or at the end.
+		{"an empty refresh_token at the end", text, "", "access_token=" + mxAT + "&token_type=bearer&refresh_token="},
+		{"an empty refresh_token at the end, form", form, "", "access_token=" + mxAT + "&token_type=bearer&refresh_token="},
+		{"an empty refresh_token before a key", text, "", "access_token=" + mxAT + "&refresh_token=&token_type=bearer"},
+		{"an empty refresh_token before a key, form", form, "", "access_token=" + mxAT + "&refresh_token=&token_type=bearer"},
+		{"an empty id_token before a key", text, "", "access_token=" + mxAT + "&id_token=&token_type=bearer"},
+		{"an empty id_token before a key, form", form, "", "access_token=" + mxAT + "&id_token=&token_type=bearer"},
 	}
 	passed := []mxFixture{
 		{"a number, then words", text, "", "401 Unauthorized: invalid token"},
 		{"an oauth error", js, "", `{"error":"invalid_grant","error_description":"the refresh_token= is bad"}`},
 		{"a log line", text, "", "[ERROR] code 7"},
+		{"an oauth error with an empty refresh_token", text, "", "error=invalid_grant&refresh_token="},
+		{"an oauth error with an empty refresh_token, form", form, "", "error=invalid_grant&refresh_token="},
 		{"a date, then a bracket naming a token", text, "", "2026-04-15 [ERROR] invalid token"},
 		{"a code, then a bracket naming a token", text, "", "429 [rate limited] token bucket empty"},
 		{"a code, then an object, then words naming a token", text, "", `401 {"code":7} token expired`},
