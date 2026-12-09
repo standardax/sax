@@ -116,7 +116,7 @@ func TestRegisteredScope(t *testing.T) {
 		{"a " + sess, Position{Where: Header, Name: "X-Session"}, "a " + sess},
 		{hook, Position{Where: Field, Name: "secret", Host: "HOOKS.example.test"}, "[redacted format/hook]"},
 		{hook, Position{Where: Field, Name: "secret", Host: "other.test"}, hook},
-		{hook, Position{Where: Text}, hook},
+		{hook, Position{Where: Text}, "[redacted format/hook]"}, // free text has no host: a host-only format applies
 		{seg, Position{Where: Path, Host: "hooks.example.test"}, "[redacted format/seg]"},
 		{seg, Position{Where: Path, Host: "other.test"}, seg},
 	} {

@@ -329,7 +329,9 @@ func (d registered) Detect(text string, at Position) []Span {
 	var out []Span
 	for _, f := range d {
 		kind := "format/" + f.Name
-		if f.host != "" && !strings.EqualFold(at.Host, f.host) {
+		// Free text has no host: a host-only format (it has a fixed prefix) applies there wherever it matches.
+		hostOnly := f.host != "" && f.slots == nil && !f.path
+		if f.host != "" && !strings.EqualFold(at.Host, f.host) && !(hostOnly && at.Where == Text) {
 			continue
 		}
 		switch {
@@ -343,7 +345,7 @@ func (d registered) Detect(text string, at Position) []Span {
 				continue
 			}
 		case f.host != "":
-			if at.Where != Header && at.Where != Field && at.Where != Query {
+			if at.Where != Header && at.Where != Field && at.Where != Query && at.Where != Text {
 				continue
 			}
 		}

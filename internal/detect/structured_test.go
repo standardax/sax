@@ -32,3 +32,29 @@ func TestSlotsOnlyInStructuredPlaces(t *testing.T) {
 		}
 	}
 }
+
+// A host-scoped format applies to a URL's query values at that host. In free text, which has no host, a host-only
+// format (it has a fixed prefix) applies wherever it matches; a path-scoped one (no prefix) never does.
+func TestScopedFormatsInURLsAndFreeText(t *testing.T) {
+	v24 := key("", 24)
+	c := Config{Formats: []Format{
+		{Name: "hook-secret", Pattern: `hk_[A-Za-z0-9]{24}`, Host: "hooks.example.test"},
+		{Name: "hook-path", Pattern: `[A-Za-z0-9]{24}`, In: []string{"path"}, Host: "hooks.example.test"},
+	}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	set := &Set{Registered: []Detector{c.Detector()}, Slots: []Detector{c.Slots(nil)}}
+	for _, cs := range []struct {
+		at       Position
+		in, want string
+	}{
+		{Position{Where: URL}, "https://hooks.example.test/x?s=hk_" + v24, "https://hooks.example.test/x?s=[redacted format/hook-secret]"},
+		{Position{Where: URL}, "https://other.example.test/x?s=hk_" + v24, "https://other.example.test/x?s=hk_" + v24},
+		{Position{}, "curl -d s=hk_" + v24 + " https://hooks.example.test/in/" + v24, "curl -d s=[redacted format/hook-secret] https://hooks.example.test/in/" + v24},
+	} {
+		if got, _ := set.Redact(cs.in, cs.at); got != cs.want {
+			t.Errorf("%v %q:\n got %q\nwant %q", cs.at, cs.in, got, cs.want)
+		}
+	}
+}

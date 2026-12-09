@@ -411,12 +411,14 @@ URL-escaped), or compressed or encoded inside a binary file; a secret of no know
 free text has no slots: in a command (`export GH_TOKEN=…`, `curl -H "Authorization: Bearer …"`, `curl -u user:pass`,
 `--api-key=…`), a transcript, a snapshot's file (an `.env` line, a JSON file), a text or HTML body, a header that
 isn't a slot (a URL in `Location`), JSON held in a JSON string, or a URL inside a body, a JSON string or a command
-(`TestSlotsRedactTheRunFolder` pins it); configured values and unscoped known formats (built-in and unscoped
-registered formats) are still redacted there, while scoped registered formats (`in`, `host`, `in: ["path"]`) apply
-only in those structured places; a number in a body's JSON
+(`TestSlotsRedactTheRunFolder` pins it); configured values, built-in formats and registered formats with no `in` are still redacted there (a host-only
+format applies in free text wherever it matches, as free text has no host), while a slot-scoped (`in`) or
+path-scoped (`in: ["path"]`) format applies only in structured places, so a webhook URL's secret path segment typed
+in a command stays (`TestScopedFormatsInURLsAndFreeText`); a body that isn't one JSON document (JSON Lines, JSON with
+text after it, or one cut at `max_body` before it was read) has no slots; a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
 again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
-variables are read as text, not by name; the judge's bundle may redact a field a host-scoped not_secrets entry
+variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a PEM key re-wrapped to other line lengths, base64-encoded or
 double-escaped; a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
 formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
