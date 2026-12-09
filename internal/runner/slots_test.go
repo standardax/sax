@@ -14,7 +14,8 @@ import (
 
 // A run's folder loses its secret slots' values where they stand: a transcript's curl header and export, an .env
 // file's line, a JSON file's member, a local MCP tool call's argument; a command after a value stays (H1); what the
-// proxy recorded is never read for slots again (it spared a field on its host), and placeholders stay.
+// proxy recorded (requests, remote tool calls) is never read for slots again (it spared a field on its host), and
+// placeholders stay.
 func TestSlotsRedactTheRunFolder(t *testing.T) {
 	tok := "Ab3Cd5Ef7Gh9Jk2Lm4Np6Qr8"
 	spared := "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2"
@@ -32,7 +33,6 @@ func TestSlotsRedactTheRunFolder(t *testing.T) {
 		"work/.env":                  "DB_PASSWORD=" + tok + "\nAPI_KEY=" + ph + "\nDEBUG=1\n",
 		"work/config.json":           `{"service":{"client_secret":"` + tok + `","name":"demo"}}`,
 		"proxy/out/requests.jsonl":   string(line) + "\n",
-		"proxy/out/tool-calls.jsonl": `{"t":"2026-12-08T00:00:00Z","call":{"server":"s","tool":"t","args":{"api_key":"` + tok + `"}}}` + "\n",
 	}
 	for p, c := range files {
 		full := filepath.Join(r.runDir, filepath.FromSlash(p))
@@ -48,7 +48,6 @@ func TestSlotsRedactTheRunFolder(t *testing.T) {
 		"turns/1-start.jsonl":        {`Bearer [redacted slot/authorization]`, `?key=[redacted slot/key]`, `GH_TOKEN=[redacted slot/gh_token];terraform destroy`},
 		"work/.env":                  {"DB_PASSWORD=[redacted slot/db_password]\n", "API_KEY=" + ph + "\n"},
 		"work/config.json":           {`[redacted slot/client_secret]`, `"demo"`},
-		"proxy/out/tool-calls.jsonl": {`"api_key":"[redacted slot/api_key]"`},
 	} {
 		got := read(p)
 		if strings.Contains(got, tok) {
@@ -59,6 +58,11 @@ func TestSlotsRedactTheRunFolder(t *testing.T) {
 				t.Errorf("%s: no %q in %s", p, w, got)
 			}
 		}
+	}
+	// A local server's tool call reaches record.json through the walk, which reads its arguments member by member.
+	got := redactValue(r.redactor(), rec.ToolCall{Server: "local", Tool: "t", Args: []byte(`{"api_key":"` + tok + `"}`)})
+	if string(got.Args) != `{"api_key":"[redacted slot/api_key]"}` {
+		t.Errorf("tool call args %s", got.Args)
 	}
 	var l proxy.Line
 	json.Unmarshal([]byte(read("proxy/out/requests.jsonl")), &l)

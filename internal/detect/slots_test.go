@@ -2,6 +2,7 @@ package detect
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func TestSlotNames(t *testing.T) {
 		{Env, "DB_PASSWD", true}, {Env, "MY_KEY", false}, {Env, "HOME", false}, {Env, "MAX_TOKENS", false},
 		{Field, "clientSecret", true}, {Field, "accessToken", true}, {Field, "api_key", true}, {Field, "password", true},
 		{Field, "passphrase", true}, {Field, "authorization", true}, {Field, "signing_key", true},
-		{Field, "max_tokens", false}, {Field, "token_type", false}, {Field, "next_page_token", false},
+		{Field, "max_tokens", false}, {Field, "token_type", false}, {Field, "async_token", true}, {Header, "Apikey", true}, {Field, "next_page_token", false},
 		{Field, "public_key", false}, {Field, "publishable_key", false}, {Field, "key", false}, {Field, "name", false},
 		{Query, "api_key", true}, {Query, "access_token", true}, {Query, "key", false}, {Query, "pageToken", false},
 		{Text, "token", false}, {Path, "token", false},
@@ -133,14 +134,67 @@ func TestBodySlots(t *testing.T) {
 			`{"a":{"client_secret":"[redacted slot/client_secret]"},"tokens":["x"],"token":["[redacted slot/token]"],"n":1}`},
 		{`{"token":"` + tok + `$(x)"}`, `{"token":"[redacted slot/token]"}`},
 		{`{"note":"export GH_TOKEN=` + tok + `"}`, `{"note":"export GH_TOKEN=[redacted slot/gh_token]"}`},
-		{"grant_type=client_credentials&client_secret=ab%3Bcdefgh12", "grant_type=client_credentials&client_secret=[redacted slot/client_secret]"},
-		{"client_secret=" + tok, "client_secret=[redacted slot/client_secret]"},
+		{"DB_PASSWORD=abcdefgh$(terraform${IFS}destroy)", "DB_PASSWORD=[redacted slot/db_password]$(terraform${IFS}destroy)"},
 		{"event: x\ndata: {\"access_token\":\"" + tok + "\"}\n\n", "event: x\ndata: {\"access_token\":\"[redacted slot/access_token]\"}\n\n"},
 		{"plain text with GH_TOKEN=" + tok, "plain text with GH_TOKEN=[redacted slot/gh_token]"},
 	} {
 		if got := slotRedact(t, s, c.in, Position{Where: Body, Host: "api.example.test"}); got != c.want {
 			t.Errorf("%q:\n got %q\nwant %q", c.in, got, c.want)
 		}
+	}
+}
+
+// A form body (its Content-Type says so) is read pair by pair, whole values, whatever its values hold; a body
+// that only looks like a form is free text.
+func TestFormSlots(t *testing.T) {
+	tok := key("", 20)
+	s := &Slots{}
+	for _, c := range []struct{ in, want string }{
+		{"grant_type=client_credentials&client_secret=ab%3Bcdefgh12", "grant_type=client_credentials&client_secret=[redacted slot/client_secret]"},
+		{"client_secret=" + tok + "\n", "client_secret=[redacted slot/client_secret]\n"},
+		{"grant_type=x&client_secret=" + tok + "&redirect_uri=https://app.example.test/cb", "grant_type=x&client_secret=[redacted slot/client_secret]&redirect_uri=https://app.example.test/cb"},
+		{"a=1&&client_secret=" + tok + "&flag", "a=1&&client_secret=[redacted slot/client_secret]&flag"},
+	} {
+		if got := slotRedact(t, s, c.in, Position{Where: Form, Host: "api.example.test"}); got != c.want {
+			t.Errorf("%q:\n got %q\nwant %q", c.in, got, c.want)
+		}
+	}
+}
+
+// A slot's marker never carries what the name it came from holds beyond [a-z0-9_-]: a name that would break a URL
+// or JSON never reaches the marker, and the JSON stays JSON.
+func TestHostileSlotNames(t *testing.T) {
+	tok := key("", 20)
+	s := &Slots{}
+	for _, c := range []struct {
+		in string
+		at Position
+	}{
+		{"https://a.example.test/?x%23_token=" + tok + "&action=delete", Position{}},
+		{`{"a\"b_token":"` + tok + `"}`, Position{Where: Body}},
+		{"x%26_token=" + tok + "&action=delete", Position{Where: Form}},
+	} {
+		got := slotRedact(t, s, c.in, c.at)
+		marks := regexp.MustCompile(`\[redacted slot/[^\]]*\]`).FindAllString(got, -1)
+		if strings.Contains(got, tok) || len(marks) == 0 {
+			t.Errorf("%q: %q", c.in, got)
+		}
+		for _, m := range marks {
+			if !regexp.MustCompile(`^\[redacted slot/[a-z0-9_-]{1,64}\]$`).MatchString(m) {
+				t.Errorf("%q: marker %q", c.in, m)
+			}
+		}
+		if c.at.Where == Body && !json.Valid([]byte(got)) {
+			t.Errorf("%q: no longer JSON: %q", c.in, got)
+		}
+	}
+}
+
+// A continued line far into a long text doesn't panic the -u syntax.
+func TestLongContinuedLines(t *testing.T) {
+	s := &Slots{}
+	for _, text := range []string{"\\\n" + strings.Repeat("x", 4095) + " -u a:bcdefghij", strings.Repeat("curl \\\n", 3000) + " -u a:bcdefghij12"} {
+		s.Detect(text, Position{})
 	}
 }
 
@@ -253,13 +307,17 @@ func TestScopesAccepted(t *testing.T) {
 	}
 }
 
-// Spans stay in bounds, a free-text span never holds a stop byte, and redacting twice changes nothing more.
+// jsonEscapeRE is a JSON escape a free-text JSON member's value may hold: one that decodes to no stop byte.
+var jsonEscapeRE = regexp.MustCompile(`\\(?:/|u[0-9a-fA-F]{4})`)
+
+// Spans stay in bounds, a free-text span never holds a stop byte (a JSON member's escapes of other characters
+// aside), and redacting twice changes nothing more.
 func FuzzSlots(f *testing.F) {
 	tok := key("", 20)
 	for _, seed := range []string{
 		`GH_TOKEN="` + tok + `$(id)"`, `{"token":["` + tok + `"],"a":{"password":"x$y` + tok + `"}}`,
 		"data: {\"access_token\":\"" + tok + "\"}\n", "client_secret=" + tok + "&a=b", "https://" + tok + "@h.example.test/?api_key=" + tok,
-		"curl -u a:" + tok, "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("u:"+tok)), `{\"secret\":\"` + tok + `\"}`,
+		"curl -u a:" + tok, "\\\n" + strings.Repeat("x", 4095) + " -u a:bcdefghij", "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte("u:"+tok)), `{\"secret\":\"` + tok + `\"}`,
 	} {
 		f.Add(seed)
 	}
@@ -267,12 +325,12 @@ func FuzzSlots(f *testing.F) {
 	s := &Slots{}
 	set := &Set{Builtin: []Detector{Builtin()}, Slots: []Detector{s}}
 	f.Fuzz(func(t *testing.T, text string) {
-		for _, at := range []Position{{}, {Where: Body}} {
+		for _, at := range []Position{{}, {Where: Body}, {Where: Form}} {
 			for _, sp := range s.Detect(text, at) {
 				if sp.Start < 0 || sp.End > len(text) || sp.Start >= sp.End {
 					t.Fatalf("%v: span out of bounds: %+v", at, sp)
 				}
-				if at.Where == Text && stop.MatchString(text[sp.Start:sp.End]) {
+				if at.Where == Text && stop.MatchString(jsonEscapeRE.ReplaceAllString(text[sp.Start:sp.End], "x")) {
 					t.Fatalf("free-text span %q holds a stop byte", text[sp.Start:sp.End])
 				}
 			}

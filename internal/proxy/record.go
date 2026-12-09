@@ -393,10 +393,11 @@ func (e *entry) truncate(field string, n int64) {
 	e.line.Truncated[field] = n
 }
 
-// recordBody caps and redacts a body for the record, read whole (detect.Body) at the exchange's host. A body cut
+// recordBody caps and redacts a body for the record, read whole at the exchange's host (detect.Body, or detect.Form
+// when h's Content-Type says it's a form). A body cut
 // (here or by its capture) loses what the cut left of a secret of a known shape (detect.TrimCut) before it's
 // redacted, since a broken-off start no longer matches its format.
-func (p *Proxy) recordBody(b []byte, cut bool, host string) ([]byte, bool) {
+func (p *Proxy) recordBody(b []byte, cut bool, host string, h http.Header) ([]byte, bool) {
 	max := int(p.cfg.MaxBody)
 	if len(b) > max {
 		b, cut = b[:max], true
@@ -405,7 +406,11 @@ func (p *Proxy) recordBody(b []byte, cut bool, host string) ([]byte, bool) {
 		b = detect.TrimCut(b)
 	}
 	if len(b) > 0 {
-		b = []byte(p.sec.redactor().At(string(b), detect.Position{Where: detect.Body, Host: host}))
+		at := detect.Position{Where: detect.Body, Host: host}
+		if h != nil && formType(h.Get("Content-Type")) {
+			at.Where = detect.Form // read pair by pair only when it says it's a form
+		}
+		b = []byte(p.sec.redactor().At(string(b), at))
 	}
 	if len(b) > max {
 		b, cut = b[:max], true

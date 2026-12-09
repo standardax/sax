@@ -201,10 +201,11 @@ func (r *run) redactLater(red *redact.Redactor, fail func(string, error)) {
 		for _, f := range []string{name, name + sandbox.IncompleteSuffix} {
 			p := filepath.Join(out, f)
 			var err error
+			// The proxy redacted its lines' slots (requests and remote servers' tool calls) with each exchange's
+			// host: values only here.
 			if name == mcp.ToolCallsFile {
-				err = redactJSONLines[mcp.Line](red, p)
+				err = redactJSONLines[mcp.Line](red.NoSlots(), p)
 			} else {
-				// The proxy redacted its lines' slots with each exchange's host: values only here.
 				err = redactJSONLines[proxy.Line](red.NoSlots(), p)
 			}
 			if err != nil {

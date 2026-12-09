@@ -358,7 +358,8 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   `X-Api-Key`, `client_secret`, `access_token`, `password`, `GH_TOKEN`, and their like; never `max_tokens`,
   `token_type`, `page_token`, `public_key` and the other exclusions), every place a credential is placed whatever its
   name, and every name a registered format's `in` lists; in the proxy's record (headers at their names and host,
-  bodies and WebSocket messages read whole: JSON documents, SSE `data:` lines and forms give whole values; the URL;
+  bodies and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON give whole values, and so does a
+  body whose Content-Type says it's a form, pair by pair (one that only looks like a form is free text); the URL;
   a remote server's tool calls) and in the run's files (transcripts, commands, snapshots' text files, local tool
   calls, by six syntaxes: a header line, an upper-case assignment, a JSON member, a URL's query and userinfo, a flag
   given with `=`, curl's `-u`) (`TestSlotNames`, `TestStructuredSlots`, `TestFreeTextSlots`, `TestBodySlots`,
@@ -366,13 +367,18 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   stand-ins (`$TOKEN`, `<token>`, `YOUR_API_KEY`) and values under 8 bytes or holding whitespace stay. A slot never
   hides a command: in free text a value ends at whitespace, a quote, a control byte or one of ``; | & $ ` ( ) < > \ #``,
   and one that starts with `/`, `~` or `.` or holds `://` is none, so `export GH_TOKEN="…$(terraform destroy)"` keeps
-  `$(terraform destroy)` (`TestFreeTextSpansNeverHoldAStop`, `FuzzSlots`); in a structured position (a header's
+  `$(terraform destroy)`; a JSON member in free text is decoded escape by escape, so its value may span a JSON escape
+  of another character (`\/`, `\u0041`) (`TestFreeTextSpansNeverHoldAStop`, `FuzzSlots`, `TestLongContinuedLines`);
+  a marker's name holds only `[a-z0-9_-]`, so a name the agent chose never breaks a URL or a body's JSON
+  (`TestHostileSlotNames`, `TestFormSlots`); in a structured position (a header's
   value, a JSON member, a form field) the whole value goes, as it's a credential's position. A not_secrets slot entry
-  spares a name (on one host), never a registered format's match, `Authorization` or a credential's placement; a
+  spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
+  placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
+  it matches whole, wherever the slot; a
   scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there (`TestSlotNotSecrets`,
   `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestNotSecretsNamingAPlacementRefused`,
-  `TestNotSecretsNamingAPlacement`). What the proxy recorded isn't read for slots again by a later pass, which has
-  no exchange's host. Nothing is reported for a slot's value yet; `Workspace.Secrets` never counts a slot's marker.
+  `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
+  slots again by a later pass, which has no exchange's host; a manifest's redaction runs no slots. Nothing is reported for a slot's value yet; `Workspace.Secrets` never counts a slot's marker.
 - The record stays true to what the agent did, whatever it sends as a secret: a secret the agent obtained (which it
   can choose: any bearer token) is never redacted from a URL's scheme, host or path, in the record, the run's
   files or the judge's bundle, nor from a tool's, a server's, a method's, a guard's, a turn's or a file's name, a
@@ -431,7 +437,9 @@ format: a cookie (`Cookie`, `Set-Cookie`), a header or field whose name isn't a 
 `plaintext`), a multipart field, an XML or HTML body's; a slot's value anywhere but its slot (a token echoed, a URI's
 password or a harness's session token used elsewhere), in an encoded form (base64, URL-escaped) of a value known
 only by its slot, under 8 bytes or holding whitespace, or, in free text, past a shell metacharacter; JSON held in a
-JSON string is read by the free-text syntaxes only (its values cut at a quote or `\`); an `Exec` environment's
+JSON string is read by the free-text syntaxes only (its values cut at a quote or `\`); a number in a body's JSON
+stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
+again without its host, so a field a host-scoped not_secrets entry spared there is redacted; an `Exec` environment's
 variables are read as text, not by name; the judge's bundle may redact a field a host-scoped not_secrets entry
 spared; a secret the agent obtained in a URL's scheme, host or
 path, or as a name (above); a trivial value (above); a PEM key re-wrapped to other line lengths, base64-encoded or

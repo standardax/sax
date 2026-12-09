@@ -49,7 +49,7 @@ func IsSlot(w Where, name string) bool {
 	rulesOnce.Do(loadRules)
 	n := Normalize(name)
 	for _, e := range slotNames.Exclude {
-		if strings.HasSuffix(n, e) {
+		if n == e || strings.HasSuffix(n, "_"+e) {
 			return false
 		}
 	}
@@ -113,6 +113,10 @@ func (s *Slots) Detect(text string, at Position) []Span {
 		return s.structured(text, at, true)
 	case Body:
 		return s.body(text, at)
+	case Form:
+		// A form body: each pair's value whole, whatever it holds; its text by the free-text syntaxes too.
+		end := len(strings.TrimRight(text, " \t\r\n"))
+		return append(s.free(text, at.Host), s.pairs(text, 0, end, Field, at.Host, false)...)
 	case Text:
 		return s.free(text, at.Host)
 	}
@@ -306,8 +310,6 @@ var (
 	curlRE = regexp.MustCompile(`\bcurl\b`)
 	// urlRE is a URL in text.
 	urlRE = regexp.MustCompile("[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>\\\\`\\x00-\\x1f\\x7f]+")
-	// formRE is a whole form body.
-	formRE = regexp.MustCompile(`^[A-Za-z0-9_.\[\]%-]+=[^\s&]*(?:&[A-Za-z0-9_.\[\]%-]+=[^\s&]*)*$`)
 )
 
 // free finds the slots in free text by the six syntaxes: a header line, an upper-case assignment, a JSON member, a
@@ -385,7 +387,9 @@ func logicalLineStart(text string, i int) int {
 			j--
 		}
 		if j > 0 && text[j-1] == '\\' {
-			i = j - 1
+			if i = j - 1; i <= floor {
+				return floor
+			}
 			continue
 		}
 		return nl + 1
@@ -550,16 +554,15 @@ func (s *Slots) pairs(text string, a, b int, w Where, host string, cut bool) []S
 	return out
 }
 
-// body reads a whole body: a JSON document's members, or SSE data lines' JSON, or a form's pairs, structured (the
-// whole value), and its text by the free-text syntaxes as well.
+// body reads a whole body: a JSON document's members, or SSE data lines' JSON, structured (the whole value), and
+// its text by the free-text syntaxes as well. A form is read only as one (Form): a body that merely looks like a
+// form (a terminal's WebSocket message) is free text.
 func (s *Slots) body(text string, at Position) []Span {
 	out := s.free(text, at.Host)
 	trim := strings.TrimSpace(text)
 	switch {
 	case trim != "" && (trim[0] == '{' || trim[0] == '[') && json.Valid([]byte(text)):
 		return append(out, s.jsonDoc(text, 0, at.Host)...)
-	case formRE.MatchString(text) && !strings.Contains(text, "://"):
-		return append(out, s.pairs(text, 0, len(text), Field, at.Host, false)...)
 	}
 	off := 0
 	for _, line := range strings.SplitAfter(text, "\n") {

@@ -127,7 +127,7 @@
     }
   ],
   "slots": {
-    "comment": "Secret slots: names (normalized: lower case, - as _, camelCase as snake_case) whose value is a secret's position. exact: the name is one; suffix: the name ends in one, or is one without its leading _; exclude: a name ending in one is never a slot from this list (a credential's placement or a format's in still makes it one).",
+    "comment": "Secret slots: names (normalized: lower case, - as _, camelCase as snake_case) whose value is a secret's position. exact: the name is one; suffix: the name ends in one, or is one without its leading _; exclude: a name that is one or ends in _ and one is never a slot from this list (a credential's placement or a format's in still makes it one).",
     "header": {
       "exact": [
         "authorization",
@@ -135,6 +135,7 @@
       ],
       "suffix": [
         "_key",
+        "_apikey",
         "_token",
         "_secret",
         "_password"

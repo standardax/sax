@@ -1016,7 +1016,7 @@ func (p *Proxy) finish(e *entry) {
 			rq.Header = p.sec.redactHeader(rq.Header, e.hostname())
 			if e.liveHeader != nil {
 				rq.LiveRespHeader = p.sec.redactHeader(e.liveHeader, e.hostname())
-				rq.LiveRespBody, _ = p.recordBody(e.liveBody, false, e.hostname())
+				rq.LiveRespBody, _ = p.recordBody(e.liveBody, false, e.hostname(), e.liveHeader)
 			}
 			if e.noCookies {
 				http.Header(rq.Header).Del("Cookie")
@@ -1035,7 +1035,7 @@ func (p *Proxy) finish(e *entry) {
 				rq.Body = nil
 				e.truncate("body", total)
 			} else {
-				rq.Body, cut = p.recordBody(reqDec, total > int64(len(e.reqBody)), e.hostname())
+				rq.Body, cut = p.recordBody(reqDec, total > int64(len(e.reqBody)), e.hostname(), e.reqHeader)
 				if cut {
 					e.truncate("body", total)
 				}
@@ -1056,12 +1056,12 @@ func (p *Proxy) finish(e *entry) {
 					}
 					break
 				}
-				rq.RespBody, cut = p.recordBody(respDec, c.n > int64(len(c.buf)), e.hostname())
+				rq.RespBody, cut = p.recordBody(respDec, c.n > int64(len(c.buf)), e.hostname(), e.respHeader)
 				if cut {
 					e.truncate("resp_body", c.n)
 				}
 			case e.respBody != nil:
-				rq.RespBody, _ = p.recordBody(e.respBody, false, e.hostname())
+				rq.RespBody, _ = p.recordBody(e.respBody, false, e.hostname(), e.respHeader)
 			}
 			if e.ws != nil {
 				var seen int64
