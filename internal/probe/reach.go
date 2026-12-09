@@ -149,7 +149,7 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 	var down, flaky []string
 	for h, fs := range failed {
 		switch {
-		case cutHosts[h]:
+		case cutHosts[h] && !answered[h]:
 			// The deadline cut or refused its other requests: they might have answered.
 		case answered[h]:
 			flaky = append(flaky, h)
@@ -166,7 +166,7 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 		vendorAnswered = vendorAnswered || r.isVendors(h)
 	}
 	for h := range cutHosts {
-		cutUnanswered = cutUnanswered || !answered[h] // a host that answered over HTTPS is settled
+		cutUnanswered = cutUnanswered || !answered[h] // one that answered is settled: it passes, or is flaky with a failure
 	}
 	describeHost := func(h string) string {
 		e := failed[h][0]

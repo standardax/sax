@@ -1330,7 +1330,7 @@ envelope ([sax-check](check/README.md)):
 - It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
   in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
   probe's deadline passed" (`tls` too, when it cut a vendor host that never answered, unless a host failed with none
-  of its requests cut; a third party's host never counts), and probe.json and the report are still written
+  of its requests cut; a third party's host never counts, and a host that answered and also failed stays Not settled), and probe.json and the report are still written
   (`TestProbeDeadline`, `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`,
   `TestTLSDeadlineCutsOnlyUnansweredVendorHosts`). A robots.txt request the envelope never sent (the cap,
   the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
