@@ -463,8 +463,7 @@ func sameOrigin(a, b string) bool {
 // PublicClient is an HTTP client, with the given timeout, that connects only to public addresses
 // (never loopback, private, link-local, shared or unspecified ones, checked on the address dialed,
 // redirects included), so what a server sends (its metadata, a docs page's link or redirect) can't
-// aim requests from the operator's machine at its own network or a metadata service. mcp-auth's
-// own client (30 seconds) and the runner's Page skills fetches use it.
+// aim requests from the operator's machine at its own network or a metadata service.
 func PublicClient(timeout time.Duration) *http.Client {
 	d := &net.Dialer{Timeout: 15 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
