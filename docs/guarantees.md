@@ -78,7 +78,9 @@ index, a line a section.
 3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
    write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
-   and Grade's view lacking the calls read after the proxy stops; a local MCP server counted as started by a call
+   and Grade's view lacking the calls read after the proxy stops; tool calls at another path of a remote server's host
+   or over an unguarded WebSocket unread, and a message no one could read making a run incomplete whoever sent it; a
+   request posing as Claude Code's fetch tool, for a page a WebFetch asked for, labelled the harness's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
