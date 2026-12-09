@@ -77,7 +77,7 @@ func TestRedactAndTrim(t *testing.T) {
 	if strings.Contains(out, "REAL") || !strings.Contains(out, phSecret) {
 		t.Errorf("redact: %q", out)
 	}
-	h := s.redactHeader(http.Header{"Authorization": {"basic " + base64.StdEncoding.EncodeToString([]byte(realKey+":x"))}})
+	h := s.redactHeader(http.Header{"Authorization": {"basic " + base64.StdEncoding.EncodeToString([]byte(realKey+":x"))}}, "")
 	d, _ := base64.StdEncoding.DecodeString(h["Authorization"][0][6:])
 	if string(d) != phKey+":x" {
 		t.Errorf("basic: %q", d)

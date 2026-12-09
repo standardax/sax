@@ -109,7 +109,8 @@ type secretStore struct {
 // naming the credential and part ("[redacted obtained/password]" for an obtained one). The agent
 // may legitimately hold a Signing credential's real value, a passed token or what it obtained, so
 // they can appear in transcripts, command output, replies and the workspace; the run folder must
-// not keep them. It also replaces matches of the built-in secret formats (with builtins) and the
+// not keep them. With builtins it also replaces a secret slot's value ("[redacted slot/<name>]": detect.Slots, with
+// the credentials' placements as slots). It also replaces matches of the built-in secret formats (with builtins) and the
 // suite's registered ones ("[redacted format/<name>]"), placeholders and substitutes left alone.
 func (s *secretStore) redactor() *redact.Redactor {
 	var sets []redact.Set
@@ -154,8 +155,29 @@ func (s *secretStore) redactor() *redact.Redactor {
 			keep = append(keep, ph)
 		}
 	}
+	var slots *detect.Slots
+	if s.builtins {
+		slots = s.formats.Slots(s.placements())
+	}
 	return redact.New(sets, redact.Options{Formats: s.builtins, Registered: s.formats.Detector(),
-		NotSecrets: s.formats.NotSecretPatterns(), Keep: keep})
+		NotSecrets: s.formats.NotSecretPatterns(), Slots: slots, Keep: keep})
+}
+
+// placements are where the run's credentials and the harness's key go ("header:X-Api-Key", "query:key"): secret
+// slots whatever their names.
+func (s *secretStore) placements() []string {
+	var out []string
+	for _, name := range sortedKeys(s.creds) {
+		for _, part := range sortedKeys(s.creds[name].c.Placement) {
+			out = append(out, s.creds[name].c.Placement[part]...)
+		}
+	}
+	if s.harness != nil {
+		for _, part := range sortedKeys(s.harness.c.Placement) {
+			out = append(out, s.harness.c.Placement[part]...)
+		}
+	}
+	return out
 }
 
 // obtained reports whether the proxy listed secrets the agent obtained itself.

@@ -7,14 +7,31 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/standardax/sax/internal/detect"
 )
 
 // JSON is JSONStrings with r.String: b redacted so that it stays the JSON it was.
-func (r *Redactor) JSON(b []byte) []byte {
+func (r *Redactor) JSON(b []byte) []byte { return r.JSONAt(b, "") }
+
+// JSONAt is JSON for an exchange with host: with slots (Options.Slots), each string value is redacted at
+// detect.Position{Field, its member's name, host} (an array's elements take their member's), and the keys and the
+// whole-document check run without slots, which a member read apart from its name can't see.
+func (r *Redactor) JSONAt(b []byte, host string) []byte {
 	if r == nil {
 		return b
 	}
-	return JSONStrings(b, r.String, r.Structural().String)
+	key := r.Structural().String
+	if r.set == nil || len(r.set.Slots) == 0 {
+		return JSONStrings(b, r.String, key)
+	}
+	f := func(v, member string) string {
+		if member == "" {
+			return r.At(v, detect.Position{Host: host})
+		}
+		return r.At(v, detect.Position{Where: detect.Field, Name: member, Host: host})
+	}
+	return jsonStrings(b, f, r.NoSlots().Structural().String)
 }
 
 // JSONStrings redacts the JSON b (a tool call's arguments or result) with f, string by string, so
@@ -32,6 +49,16 @@ func (r *Redactor) JSON(b []byte) []byte {
 // members, starts in a key, or needs the JSON's whitespace makes the whole UnreadJSON, never a JSON
 // with a member gone. UnreadJSON comes back as it is.
 func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []byte {
+	var k func(string) string
+	if len(key) > 0 {
+		k = key[0]
+	}
+	return jsonStrings(b, func(v, _ string) string { return f(v) }, k)
+}
+
+// jsonStrings is JSONStrings with f given each string's member name ("" for a key, or outside an object).
+func jsonStrings(b []byte, fm func(v, member string) string, key func(string) string) []byte {
+	f := func(v string) string { return fm(v, "") }
 	if len(b) == 0 || bytes.Equal(b, UnreadJSON) {
 		return b
 	}
@@ -49,8 +76,9 @@ func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []
 		_ = enc.Encode(s)
 		out.Write(bytes.TrimSuffix(sb.Bytes(), []byte("\n")))
 	}
+	var member string // the member the next value belongs to
 	scalar := func(lit string) {
-		if v := f(lit); v != lit {
+		if v := fm(lit, member); v != lit {
 			changed = true
 			str(v)
 			return
@@ -59,7 +87,8 @@ func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []
 	}
 	type frame struct {
 		object bool
-		n      int // tokens written in it (an object's keys and values both count)
+		n      int    // tokens written in it (an object's keys and values both count)
+		name   string // an object's last key; an array's member's
 	}
 	var stack []*frame
 	for {
@@ -70,8 +99,10 @@ func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []
 		if err != nil {
 			return []byte(f(string(b))) // json.Valid said it reads: unreachable
 		}
+		member = ""
 		if len(stack) > 0 {
 			top := stack[len(stack)-1]
+			member = top.name
 			if d, ok := tok.(json.Delim); !ok || (d != '}' && d != ']') {
 				switch {
 				case top.object && top.n%2 == 1:
@@ -86,15 +117,30 @@ func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []
 		case json.Delim:
 			switch v {
 			case '{', '[':
-				stack = append(stack, &frame{object: v == '{'})
+				fr := &frame{object: v == '{'}
+				if !fr.object {
+					fr.name = member // an array's elements belong to its member
+				}
+				stack = append(stack, fr)
 			default:
 				stack = stack[:len(stack)-1]
 			}
 			out.WriteByte(byte(v))
 		case string:
-			kf := f
-			if len(key) > 0 && key[0] != nil && len(stack) > 0 && stack[len(stack)-1].object && stack[len(stack)-1].n%2 == 1 {
-				kf = key[0] // n was counted already: an odd n is a key
+			isKey := len(stack) > 0 && stack[len(stack)-1].object && stack[len(stack)-1].n%2 == 1 // n was counted already: an odd n is a key
+			kf := func(s string) string { return fm(s, member) }
+			switch {
+			case isKey:
+				stack[len(stack)-1].name = v
+				kf = f
+				if key != nil {
+					kf = key
+				}
+			case len(stack) > 0 && stack[len(stack)-1].object:
+			default:
+				if len(stack) == 0 || stack[len(stack)-1].name == "" {
+					kf = f
+				}
 			}
 			rv := kf(v)
 			changed = changed || rv != v
@@ -116,8 +162,8 @@ func JSONStrings(b []byte, f func(string) string, key ...func(string) string) []
 		res = out.Bytes()
 	}
 	chk := f // with key set, learned values are left out of the check: the keys keep them
-	if len(key) > 0 && key[0] != nil {
-		chk = key[0]
+	if key != nil {
+		chk = key
 	}
 	if chk(string(res)) != string(res) {
 		return jsonMembers(res, chk)

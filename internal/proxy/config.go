@@ -261,6 +261,15 @@ func (c *Config) Validate() error {
 	if err := c.Formats.Validate(); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	var placements []string
+	for _, cr := range c.Credentials {
+		for _, p := range cr.Parts {
+			placements = append(placements, p.Placement...)
+		}
+	}
+	if err := c.Formats.CheckPlacements(placements); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
 	if b := c.Person; b != nil && (b.ProxyUser == "" || b.ProxyPassword == "") {
 		return errors.New("config: the person needs a proxy user and password")
 	}

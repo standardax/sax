@@ -337,19 +337,30 @@ type Product struct {
 }
 
 // SecretFormat is the shape of one of the product's secrets: matches of Pattern become
-// "[redacted format/<Name>]". Pattern holds only letters, digits and _-+=~ (so a match never takes
-// whitespace, a quote, a shell metacharacter, a host or a path), starts with a fixed prefix of 3 or
-// more characters, and matches 8 or more; Example, when given, is a made-up value it matches whole.
+// "[redacted format/<Name>]". Unscoped, or scoped to a Host, Pattern holds only letters, digits and _-+=~ (so a
+// match never takes whitespace, a quote, a shell metacharacter, a host or a path); unscoped, it starts with a fixed
+// prefix of 3 or more characters; it matches 8 or more. Example, when given, is a made-up value it matches whole.
+//
+// In scopes it to secret slots, matched against a slot's whole value ("header:X-Session", "field:session",
+// "query:key", "env:APP_TOKEN"; each becomes a slot), where Pattern may use any printable ASCII but quotes, "\",
+// "[", "]" and whitespace; or, with Host, to that host's URL path segments ("path"). Host scopes it to one host's
+// exchanges: its headers', fields' and query values.
 type SecretFormat struct {
 	Name    string
 	Pattern string
 	Example string
+	In      []string
+	Host    string
 }
 
-// NotSecret is a pattern of values that aren't secrets: matched against a built-in format's whole
-// match, it spares it.
+// NotSecret is what isn't a secret: by Pattern, matched against a built-in format's whole match or a secret slot's
+// whole value, it spares it; by In (slots, as SecretFormat names them, with an optional Host), those names aren't
+// slots. Never Authorization or a credential's placement, and never a configured value, a substituted token or a
+// SecretFormats match.
 type NotSecret struct {
 	Pattern string
+	In      []string
+	Host    string
 }
 
 // Case is one task an agent attempts.

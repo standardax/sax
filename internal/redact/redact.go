@@ -93,6 +93,10 @@ type Options struct {
 	Formats    bool
 	Registered detect.Detector
 	NotSecrets []*regexp.Regexp
+	// Slots also replaces a secret slot's value (detect.Slots) with "[redacted slot/<name>]", where no value or
+	// format covers it: in free text by its fixed syntaxes, and at the position At names. A copy is used, holding
+	// Keep. The record's redactors set it, never what the agent gets.
+	Slots *detect.Slots
 
 	// Keep are values Formats, Registered, Patterns, URIPasswords and KeyShaped leave alone:
 	// placeholders and substitutes.
@@ -306,8 +310,13 @@ func New(sets []Set, o Options) *Redactor {
 			r.keep = append(r.keep, k)
 		}
 	}
-	if o.Formats || o.Registered != nil {
+	if o.Formats || o.Registered != nil || o.Slots != nil {
 		r.set = &detect.Set{Keep: r.keep, NotSecrets: o.NotSecrets, Kinds: markerKinds(sets)}
+		if o.Slots != nil {
+			sl := *o.Slots
+			sl.Keep = append(append([]string(nil), o.Slots.Keep...), r.keep...)
+			r.set.Slots = []detect.Detector{&sl}
+		}
 		if o.Formats {
 			r.set.Builtin = []detect.Detector{detect.Builtin()}
 		}
@@ -367,15 +376,20 @@ func Strings(values []string, to string, o Options) *Redactor {
 var basicRE = regexp.MustCompile(`(?i)basic[ \t]+[A-Za-z0-9+/]+=*`)
 
 // String redacts s: every form of every value, the inside of every "Basic <base64>", and, with
-// Options.Formats' and Registered's matches, and with Options.KeyShaped anything shaped like a key.
-func (r *Redactor) String(s string) string {
+// Options.Formats' and Registered's matches, Options.Slots' slots in free text, and with Options.KeyShaped anything
+// shaped like a key.
+func (r *Redactor) String(s string) string { return r.At(s, detect.Position{}) }
+
+// At is String for text at a position: a header's value (its name and the exchange's host), a whole body
+// (detect.Body), a JSON member's value. Formats and slots read the position; values are found anywhere.
+func (r *Redactor) At(s string, at detect.Position) string {
 	if r == nil {
 		return s
 	}
 	s = basicRE.ReplaceAllStringFunc(s, func(m string) string { return MapBasic(m, r.rep.Replace) })
 	s = r.replace(s)
 	if r.set != nil {
-		s, _ = r.set.Redact(s, detect.Position{})
+		s, _ = r.set.Redact(s, at)
 	}
 	if r.keys {
 		s = keyShaped(s, r.keptKey)
@@ -443,8 +457,11 @@ func (r *Redactor) RuleMatch(s string) bool {
 		return false
 	}
 	if r.set != nil {
-		if spans, _ := r.set.Spans(s, detect.Position{}); len(spans) > 0 {
-			return true
+		spans, _ := r.set.Spans(s, detect.Position{})
+		for _, sp := range spans {
+			if sp.Known {
+				return true // a slot's candidate alone doesn't count: a binary's help text names flags too
+			}
 		}
 	}
 	var res []*regexp.Regexp
@@ -666,6 +683,23 @@ func uniq(xs []string) []string {
 		}
 	}
 	return out
+}
+
+// NoSlots is r without its slot detector (Options.Slots): for text whose slots were redacted already, with what
+// only the writer knew (the exchange's host), which a later pass mustn't read again without it.
+func (r *Redactor) NoSlots() *Redactor {
+	if r == nil || r.set == nil || len(r.set.Slots) == 0 {
+		return r
+	}
+	c := *r
+	ns := *r.set
+	ns.Slots = nil
+	c.set = &ns
+	if len(ns.Builtin) == 0 && len(ns.Registered) == 0 {
+		c.set = nil
+	}
+	c.fixed = r.fixed.NoSlots()
+	return &c
 }
 
 // ValuesOnly is r without its rules (Patterns, URIPasswords, KeyShaped): it replaces the values'

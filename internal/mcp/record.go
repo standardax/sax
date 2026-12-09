@@ -99,7 +99,10 @@ type Tracker struct {
 	// RedactKey, if set, is applied to the JSON objects' keys instead (without the secrets the
 	// agent obtained, so one can't rename a key).
 	RedactKey func([]byte) []byte
-	Now       func() time.Time // default time.Now
+	// JSON, if set, redacts arguments and results that are JSON in place of Redact and RedactKey: string by
+	// string with each one's member name (redact.Redactor.JSONAt), which a secret slot needs.
+	JSON func([]byte) []byte
+	Now  func() time.Time // default time.Now
 
 	mu       sync.Mutex
 	pending  map[pendingKey][]*pendingCall
@@ -142,7 +145,14 @@ func (t *Tracker) now() time.Time {
 func (t *Tracker) emit(at time.Time, c rec.ToolCall) {
 	c.Source = Source(t.Server)
 	c.Server = t.Server
-	if t.Redact != nil {
+	if t.JSON != nil {
+		if c.Args != nil {
+			c.Args = t.JSON(c.Args)
+		}
+		if c.Result != nil {
+			c.Result = t.JSON(c.Result)
+		}
+	} else if t.Redact != nil {
 		f := func(s string) string { return string(t.Redact([]byte(s))) }
 		var kf func(string) string
 		if t.RedactKey != nil {

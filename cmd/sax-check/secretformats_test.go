@@ -8,7 +8,8 @@ import (
 )
 
 // secret_formats and not_secrets are validated with vendor.json: a format that could take a command is refused, as
-// is a scope (in, host) not supported yet; a credential whose shape no format knows gets a warning.
+// is a not_secrets entry naming where the key goes; scopes (in, host) are accepted; a credential whose shape no
+// format knows gets a warning.
 func TestVendorSecretFormats(t *testing.T) {
 	load := func() *Config {
 		c, err := LoadConfig("../../examples/check/vendor.json")
@@ -30,14 +31,26 @@ func TestVendorSecretFormats(t *testing.T) {
 		want    string
 	}{
 		{[]detect.Format{{Name: "greedy", Pattern: `sk-\S+`}}, nil, `secret format "greedy"`},
-		{[]detect.Format{{Name: "scoped", Pattern: `ak_[a-z0-9]{20}`, Host: "api.acme.example"}}, nil, "aren't supported yet"},
-		{nil, []detect.NotSecret{{In: []string{"header:X-Trace-Token"}}}, "aren't supported yet"},
+		{nil, []detect.NotSecret{{In: []string{"header:Authorization"}}}, "always holds a credential"},
+		{nil, []detect.NotSecret{{In: []string{"header:X-Env-Token"}, Host: "api.acme.example"}, {In: []string{"env:X_TOKEN"}, Host: "api.acme.example"}}, "a variable has no host"},
 		{[]detect.Format{{Name: "a", Pattern: `ak_[a-z0-9]{20}`}, {Name: "a", Pattern: `bk_[a-z0-9]{20}`}}, nil, "a second format"},
 	} {
 		c := load()
 		c.SecretFormats, c.NotSecrets = tc.formats, tc.not
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%+v %+v: %v", tc.formats, tc.not, err)
+		}
+	}
+	c = load()
+	c.SecretFormats = append(c.SecretFormats, detect.Format{Name: "scoped", Pattern: `ak_[a-z0-9]{20}`, Host: "api.acme.example"})
+	c.NotSecrets = []detect.NotSecret{{In: []string{"header:X-Trace-Token"}}}
+	if err := c.Validate(); err != nil {
+		t.Errorf("scopes refused: %v", err)
+	}
+	if pl := c.keyPlacement(); len(pl) > 0 {
+		c.NotSecrets = []detect.NotSecret{{In: []string{strings.Replace(strings.Replace(pl[0], "body:", "field:", 1), "basic:user", "header:authorization", 1)}}}
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "always holds") {
+			t.Errorf("a not_secrets entry naming the key's placement %q: %v", pl[0], err)
 		}
 	}
 	c = load()

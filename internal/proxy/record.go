@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"mime"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -368,6 +370,22 @@ func registryNote(sent int64) []byte {
 	return fmt.Appendf(nil, "[sax: a package registry's response body, %d bytes as sent, not recorded]", sent)
 }
 
+// hostname is the exchange's host name, without a port, as scopes name hosts.
+func (e *entry) hostname() string {
+	if e.u != nil && e.u.Hostname() != "" {
+		return strings.ToLower(e.u.Hostname())
+	}
+	return bareHost(e.host)
+}
+
+// bareHost is a host without its port, lower case.
+func bareHost(h string) string {
+	if hh, _, err := net.SplitHostPort(h); err == nil {
+		h = hh
+	}
+	return strings.ToLower(strings.Trim(h, "[]"))
+}
+
 func (e *entry) truncate(field string, n int64) {
 	if e.line.Truncated == nil {
 		e.line.Truncated = map[string]int64{}
@@ -375,10 +393,11 @@ func (e *entry) truncate(field string, n int64) {
 	e.line.Truncated[field] = n
 }
 
-// recordBody caps and redacts a body for the record. A body cut (here or by its capture) loses
-// what the cut left of a secret of a known shape (detect.TrimCut) before it's redacted, since a
-// broken-off start no longer matches its format.
-func (p *Proxy) recordBody(b []byte, cut bool) ([]byte, bool) {
+// recordBody caps and redacts a body for the record, read whole at the exchange's host (detect.Body, or detect.Form
+// when h's Content-Type says it's a form). A body cut
+// (here or by its capture) loses what the cut left of a secret of a known shape (detect.TrimCut) before it's
+// redacted, since a broken-off start no longer matches its format.
+func (p *Proxy) recordBody(b []byte, cut bool, host string, h http.Header) ([]byte, bool) {
 	max := int(p.cfg.MaxBody)
 	if len(b) > max {
 		b, cut = b[:max], true
@@ -386,7 +405,13 @@ func (p *Proxy) recordBody(b []byte, cut bool) ([]byte, bool) {
 	if cut {
 		b = detect.TrimCut(b)
 	}
-	b = p.sec.redactBytes(b)
+	if len(b) > 0 {
+		at := detect.Position{Where: detect.Body, Host: host}
+		if h != nil && formType(h.Get("Content-Type")) {
+			at.Where = detect.Form // read pair by pair only when it says it's a form
+		}
+		b = []byte(p.sec.redactor().At(string(b), at))
+	}
 	if len(b) > max {
 		b, cut = b[:max], true
 	}

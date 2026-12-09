@@ -185,7 +185,7 @@ func (p *Proxy) learnObtainedValue(field, v string) {
 // token (Cursor) sends that token as a bearer on every later request. It's learned as the agent's
 // bearer tokens are (redacted from this line and every later one, listed for the runner), and the
 // URL (from the request as it came) and the header recorded then are returned redacted again.
-func (p *Proxy) learnHarness(rawURL string, reqHeader http.Header, recHeader map[string][]string) (string, map[string][]string) {
+func (p *Proxy) learnHarness(rawURL string, reqHeader http.Header, recHeader map[string][]string, host string) (string, map[string][]string) {
 	p.learnObtained(rawURL, reqHeader, nil, nil, nil, nil, false)
-	return p.sec.redactURL(rawURL), p.sec.redactHeader(recHeader)
+	return p.sec.redactURL(rawURL), p.sec.redactHeader(recHeader, host)
 }
