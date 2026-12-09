@@ -49,7 +49,8 @@ and agy doesn't say how many each ran, so a search that ran several costs more t
 without `web_search` keeps the built-in model's fee; a model the built-in table lacks has none unless its entry gives
 one. Codex always searches with OpenAI's own web search tool, so a Codex model with no fee (`gpt-6-luna`, or one given
 in `-prices` without `web_search` or with `"web_search": 0`) is charged OpenAI's highest published fee, $25 per 1,000,
-and a typical search run on it is estimated with 3 such searches. On agy such a model's searches are counted as free.
+and a typical search run on it is estimated with 3 such searches (a run's admission under a cap reads `-prices`;
+`sax-check`'s estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). On agy such a model's searches are counted as free.
 
 OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
 counts them. OpenCode's (on only when its own provider or its hosted search is turned on; off in sax's runs

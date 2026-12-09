@@ -214,7 +214,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" && tr.hasUsage {
 		// Cursor bills its searches (web and X, failed ones too) on the account's plan, at no published
-		// fee: estimated at the model's own search fee, else the highest model provider's.
+		// fee: estimated at the model's own search fee, else the built-in table's highest (price.HighestWebSearch).
 		t := price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output,
 			Searches: int64(len(tr.Events.Searches))}
 		tr.CostUSD, tr.priced = pr.SearchFeeOr(price.HighestWebSearch).Cost(t), true
