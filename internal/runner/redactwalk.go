@@ -23,8 +23,10 @@ import (
 var (
 	timeType = reflect.TypeOf(time.Time{})
 	// requestType is a request the proxy recorded: its slots were redacted there, with the exchange's host, which a
-	// later pass can't know, so a later pass adds only values (redact.Redactor.NoSlots).
-	requestType = reflect.TypeOf(rec.Request{})
+	// later pass can't know, so a later pass adds only values (redact.Redactor.NoSlots). toolsListType is sax's own
+	// tools/list, whose pages the runner redacted at the server's host, slots included, when it kept them (listTools).
+	requestType   = reflect.TypeOf(rec.Request{})
+	toolsListType = reflect.TypeOf(rec.ToolsList{})
 )
 
 // walkedBytes are the redacted []byte values a walk wrote, each by the SHA-256 of its standard base64 (how JSON
@@ -122,7 +124,7 @@ func redactReflect(red *redact.Redactor, v reflect.Value, walked walkedBytes, ta
 		if t == timeType {
 			return out
 		}
-		if t == requestType {
+		if t == requestType || t == toolsListType {
 			red = red.NoSlots()
 		}
 		for i := range t.NumField() {
