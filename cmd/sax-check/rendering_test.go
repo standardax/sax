@@ -8,6 +8,7 @@ import (
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // A pick-only report has no task-run columns: its pick rows span the row with their result and
@@ -80,7 +81,7 @@ func TestServerCardNotConfigured(t *testing.T) {
 	if !strings.Contains(v.String(), "MCP server card published (AR-ACT-04): not configured") || !strings.Contains(v.String(), "1 not configured") {
 		t.Errorf("-v:\n%s", v.String())
 	}
-	if rep.ProbeNotSent != 1 || !strings.Contains(v.String(), plural(rep.Probe, "request")+" (1 not sent)") {
+	if rep.ProbeNotSent != 1 || !strings.Contains(v.String(), textfmt.Plural(rep.Probe, "request")+" (1 not sent)") {
 		t.Errorf("probe %d sent, %d not: %s", rep.Probe, rep.ProbeNotSent, probeLine(rep))
 	}
 }

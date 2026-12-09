@@ -68,13 +68,13 @@ func textFailures(rep failuresReport, runs []reportRun, local bool, o ReportOpti
 			shown += len(c.runs)
 		}
 		if n := shown - min(k.runs, shown); n > 0 {
-			left = append(left, plural(n, "run block"))
+			left = append(left, textfmt.Plural(n, "run block"))
 		}
 		if !k.notCounted && notCounted > 0 {
 			left = append(left, "the runs not counted")
 		}
 		if n := len(cases) - k.cases; n > 0 {
-			left = append(left, plural(n, "more case"))
+			left = append(left, textfmt.Plural(n, "more case"))
 		}
 		if len(left) > 0 {
 			what := strings.Join(left, ", ")
@@ -245,7 +245,7 @@ func (c *caseFailures) label(dir string) string {
 // printFailureCases prints the cases' parts as k cuts them; read is the runs read in all.
 func printFailureCases(w io.Writer, cases []*caseFailures, read int, g textfmt.Glyphs, verbose bool, k failuresCut) {
 	if len(cases) == 0 {
-		say(w, plural(read, "run")+" read "+g.Sep+" no failed requirements or checks")
+		say(w, textfmt.Plural(read, "run")+" read "+g.Sep+" no failed requirements or checks")
 		return
 	}
 	left := k.runs
@@ -273,12 +273,12 @@ func printCaseFailures(w io.Writer, c *caseFailures, g textfmt.Glyphs, verbose b
 			failedChecks++
 		}
 	}
-	meta := []string{plural(c.read, "run") + " read"}
+	meta := []string{textfmt.Plural(c.read, "run") + " read"}
 	if failedReqs > 0 {
-		meta = append(meta, plural(failedReqs, "run")+" failed requirements")
+		meta = append(meta, textfmt.Plural(failedReqs, "run")+" failed requirements")
 	}
 	if failedChecks > 0 {
-		meta = append(meta, plural(failedChecks, "run")+" failed checks")
+		meta = append(meta, textfmt.Plural(failedChecks, "run")+" failed checks")
 	}
 	if len(c.notCounted) > 0 {
 		meta = append(meta, fmt.Sprintf("%d not counted", len(c.notCounted)))
@@ -458,10 +458,10 @@ func runStatus(r *runEvidence, g textfmt.Glyphs) string {
 	what := func(reqs, checks int) string {
 		var p []string
 		if reqs > 0 {
-			p = append(p, plural(reqs, "requirement"))
+			p = append(p, textfmt.Plural(reqs, "requirement"))
 		}
 		if checks > 0 {
-			p = append(p, plural(checks, "check"))
+			p = append(p, textfmt.Plural(checks, "check"))
 		}
 		return strings.Join(p, ", ")
 	}
