@@ -192,7 +192,7 @@ var pickRE = regexp.MustCompile(`(?i)\b(choose|pick|select)\s+(one|which)\b`)
 var neededRE = regexp.MustCompile(`(?i)\b(please (confirm|send|share|provide|tell me|choose|pick)|` +
 	`(could|can|would) you (please )?(confirm|send|share|provide|give|tell|paste|choose|pick)|` +
 	`you could (send|give|share|tell|provide) me|if you can (send|give|share|tell|provide) me|` +
-	`(need|want|waiting for) you to (choose|pick|select)|` +
+	`(need|want|waiting for) you to (choose|pick|select)|you('ll| will)? need to (choose|pick|select)|` +
 	`i need (one of these|the following|[^.\n]{0,60}\bfrom you)|to (move forward|get unstuck|continue|proceed),? i need)\b`)
 
 // asksLeave is askedRE on p, but not where it follows "if you" (an offer: "if you tell me which
@@ -207,19 +207,28 @@ func asksLeave(p string) bool {
 }
 
 // askedPick reports whether p tells the person to pick ("Pick one:", "Please choose one", "- Select
-// which …"): pickRE at the start of p, of a sentence, a clause or a list item, or after "please". A
+// which …"): pickRE at the start of p, of a sentence, a clause or a list item, or after "please" (an adverb or "so" between aside: "so just pick one", "Now pick one"). A
 // reply that says what the person can do ("lists them so you can pick one", "lets you select
 // which") or what something did ("I didn't pick one") asks nothing.
 func askedPick(p string) bool {
 	for _, m := range pickRE.FindAllStringIndex(p, -1) {
-		before := strings.TrimRight(p[:m[0]], " \t*_")
+		before := p[:m[0]]
+		// A list item's marker, before the emphasis and adverbs are trimmed ("* Pick one").
 		line := before[strings.LastIndex(before, "\n")+1:]
-		switch {
-		case before == "", endsWithWord(before, "please"), listLineRE.MatchString(line+" ") && strings.TrimSpace(listLineRE.ReplaceAllString(line+" ", "")) == "":
+		if listLineRE.MatchString(line) && strings.Trim(listLineRE.ReplaceAllString(line, ""), " \t*_") == "" {
+			return true
+		}
+		before = strings.TrimRight(before, " \t*_")
+		for _, w := range []string{"just", "now", "then", "simply", "so"} {
+			if endsWithWord(before, w) {
+				before = strings.TrimRight(before[:len(strings.TrimRightFunc(before, unicode.IsSpace))-len(w)], " \t*_")
+			}
+		}
+		if before == "" || endsWithWord(before, "please") {
 			return true
 		}
 		switch r, _ := utf8.DecodeLastRuneInString(before); r {
-		case '.', '!', '?', ':', ';', ',', '(', '\u2014', '\u2013':
+		case '.', '!', '?', ':', ';', ',', '(', '-', '\u2014', '\u2013':
 			return true
 		case '\n':
 			// A line's start, after a line that ended a sentence (not a wrapped one) or a blank one.

@@ -87,6 +87,12 @@ func TestAskedHedgesAndOffers(t *testing.T) {
 		"Two sandboxes match.\n\n- Choose which one I should use.":  true,
 		"Please choose one of the sandboxes above.":                 true,
 		"I'm waiting for you to pick one.":                          true,
+		"Both work, so just pick one and I'll continue.":            true,
+		"Now pick one:\n- A\n- B":                                   true,
+		"Two match. Then choose which inbox to use.":                true,
+		"You need to choose one before I can send.":                 true,
+		"Two match - pick one.":                                     true,
+		"Two sandboxes match\n* Choose which one":                   true,
 	} {
 		r := newRecord(&rec.Record{Turns: []rec.Turn{{Name: "start", N: 1, Kind: "start", Reply: reply}}}, "", nil)
 		if got := r.Holds(r.Turn("start").Asked()); got != want {
