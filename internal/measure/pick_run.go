@@ -413,10 +413,14 @@ type pickCellRun struct {
 
 // expectedAgentUSD is what an agent run of c is expected to cost, its classifier apart: the
 // mean of c's complete runs so far whose spend is known, else a typical run of its mode
-// (PickRunTypicalUSD) at its model's price (model, else the one a harness that chooses its own
-// used most, chosen, else the one it's known to choose); 0 when its model has no price (the cap
-// then holds as before: checked after each turn).
+// (PickRunTypicalUSD, by whether its study has a Repo) at its model's price (model, else the one
+// a harness that chooses its own used most, chosen when given, else the one it's known to
+// choose); 0 for a memory baseline or when its model has no price (the cap then holds as before:
+// checked after each turn).
 func expectedAgentUSD(c *pickCellRun, model string, prices map[string]price.Price, chosen func() string) float64 {
+	if c.mode == modeMemory {
+		return 0
+	}
 	var t float64
 	n := 0
 	for _, r := range c.runs {
@@ -428,7 +432,7 @@ func expectedAgentUSD(c *pickCellRun, model string, prices map[string]price.Pric
 	if n > 0 {
 		return t / float64(n)
 	}
-	if model == "" && harnessapi.Of(c.harness).ChoosesModel {
+	if model == "" && chosen != nil && harnessapi.Of(c.harness).ChoosesModel {
 		model = chosen()
 	}
 	if model == "" {
@@ -438,7 +442,7 @@ func expectedAgentUSD(c *pickCellRun, model string, prices map[string]price.Pric
 	if !ok {
 		return 0
 	}
-	return PickRunTypicalUSD(PickPrice(c.harness, p), c.mode, c.st.Followup)
+	return PickRunTypicalUSD(PickPrice(c.harness, p), c.mode, c.st.Followup, c.st.Repo != "")
 }
 
 // cappedCells names the first cell a spend cap stopped short, else nil: a CapStopped (exit 3)
@@ -845,7 +849,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 		return j
 	}
 
-	agentCells, memCells, release, err := allowPicks(w, o, runDir, studies)
+	agentCells, memCells, release, err := allowPicks(w, o, runDir, studies, typicalRun(o, prices, judgePrice, judgePriced))
 	if err != nil {
 		return out, err
 	}
@@ -1245,16 +1249,29 @@ func b2i(b bool) int {
 	return 0
 }
 
+// typicalRun is a cell's typical run, for the estimate's line: its agent's (expectedAgentUSD, with
+// no runs yet) and a typical classification at judge's price; 0, unknown, without a price for
+// either.
+func typicalRun(o PickConfig, prices map[string]price.Price, judge price.Price, judgePriced bool) func(*pickCellRun) float64 {
+	return func(c *pickCellRun) float64 {
+		agent := expectedAgentUSD(c, o.Defaults[c.harness].Model, prices, nil)
+		if agent == 0 || !judgePriced {
+			return 0
+		}
+		return agent + ClassifierTypicalUSD(judge, pickText(c), c.st.Followup)
+	}
+}
+
 // allowPicks is the studies' cells once their estimate is allowed (o.Cost), and the claim on the
 // run folder (o.LockDir) taken then, nothing claimed for a refusal: the cells' run numbers are read
 // again under it (another pick may have added runs while the estimate waited).
-func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study) (agentCells, memCells []*pickCellRun, release func(), err error) {
+func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typical func(*pickCellRun) float64) (agentCells, memCells []*pickCellRun, release func(), err error) {
 	release = func() {}
 	agentCells, memCells, fallbacks := pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
 	for _, f := range fallbacks {
 		fmt.Fprintln(w, f)
 	}
-	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget)
+	est, unknown := printPickEstimate(w, append(append([]*pickCellRun(nil), agentCells...), memCells...), o.History, o.Budget, typical)
 	if err := o.Cost.Allow(w, est, unknown); err != nil {
 		return nil, nil, release, err
 	}

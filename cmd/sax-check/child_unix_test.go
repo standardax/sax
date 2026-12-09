@@ -363,6 +363,34 @@ func TestReusedRunDirSpendNotCounted(t *testing.T) {
 	}
 }
 
+// Once sax-check's own estimate fits -max-usd, each step is passed -yes, -yes given or not: a
+// step's estimate prices its task runs at their cap (limits.usd), above sax-check's typical
+// figure, and would refuse a step that fits; the step is still capped at what's left.
+func TestStepsPassedYes(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scratch := t.TempDir()
+	fakeChild(t, scratch, 0)
+	// The example's 1 task at $1.00 a run, 3 runs a harness: $3.00 a step at the cap.
+	o := options{config: examplePath, runDir: t.TempDir(), harness: "claude-code,codex", n: 3, maxUSD: 5}
+	b := newBuilder(c, modeKeyless)
+	var errb strings.Builder
+	if code := agentRuns(context.Background(), c, o, modeKeyless, b, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	got := stepArgs(t, scratch)
+	if len(got) == 0 {
+		t.Fatalf("no step ran: %s", errb.String())
+	}
+	for _, a := range got {
+		if !strings.Contains(a, "-yes") || !strings.Contains(a, "-max-usd 5.00") {
+			t.Errorf("a step without -yes or its cap: %s", a)
+		}
+	}
+}
+
 // Ctrl-C during the gate (a canceled docker call fails it) is an interruption: exit 1 with a
 // warning, not exit 0 with the gate blamed.
 func TestInterruptedGate(t *testing.T) {

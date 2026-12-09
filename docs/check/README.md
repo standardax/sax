@@ -25,8 +25,8 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
    says why. Models come from `-model`/`-judge-model`, else `sax.lock` beside `vendor.json` (which also pins default
    images), else built-in defaults.
-3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each task run at its cap
-   and each pick run as a typical run at its model's price. Over `-max-usd` (default $10), sax-check exits 3
+3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each run as a typical
+   run at its model's price (a task run never above its cap). Over `-max-usd` (default $10), sax-check exits 3
    before any run unless `-yes` ([spend and exit codes](spend.md#the-estimate)).
 4. **The cap.** `-max-usd` is the ceiling, whatever the estimate: each step runs with what's left as its Budget, and
    a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs

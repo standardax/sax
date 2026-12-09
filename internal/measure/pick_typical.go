@@ -10,28 +10,47 @@ import (
 // writes included, at 1.25 times input, folded in) and output, and its web searches.
 type pickProfile struct{ cached, fresh, output, searches int64 }
 
-// pickProfiles are a typical pick run's first turn by mode, from measured Claude Code pick runs
-// (docs/check/spend.md, "The estimate"): plain answers from memory in a short turn; search reads
-// search results and pages and often starts on the starter repository; research searches longer.
-// Searches: measured research runs (Claude Code's and Codex's) searched about 2.5 times, at most 3
-// in nine of ten; search runs are counted the same until history replaces them.
+// pickProfiles are a typical pick run's first turn by mode, from measured pick runs
+// (docs/check/spend.md, "The estimate"): plain answers from memory in a short turn; search, with
+// a starter repository, reads search results and pages and often starts on the repository (Claude
+// Code's runs with one); research searches longer. Searches: measured research runs (Claude Code's
+// and Codex's) searched about 2.5 times, at most 3 in nine of ten; search runs with a repository
+// are counted the same until history replaces them.
 var pickProfiles = map[string]pickProfile{
 	"plain":    {cached: 20_000, fresh: 6_000, output: 1_000},
 	"search":   {cached: 130_000, fresh: 19_000, output: 5_000, searches: 3},
 	"research": {cached: 90_000, fresh: 12_000, output: 4_500, searches: 3},
 }
 
+// pickSearchNoRepo is a search run's first turn when its study has no starter repository: the
+// agent answers rather than sets a project up. Measured search runs without one read 17k (Claude
+// Code) to 34k (Codex) tokens, wrote under 600 and searched at most once (50 runs, 5 studies); this
+// counts more of each,
+// output for a thinking model's reasoning, and 2 searches (research runs searched 1.7 to 2.3 times
+// on average).
+var pickSearchNoRepo = pickProfile{cached: 30_000, fresh: 18_000, output: 2_000, searches: 2}
+
 // pickFollowupProfile is a follow-up turn's: the conversation read again from the cache, and a
 // short comparison.
 var pickFollowupProfile = pickProfile{cached: 45_000, fresh: 1_500, output: 1_400}
 
+// taskRunProfile is a typical sax-check task run's tokens, its turns together: more than about 98
+// in 100 of about 650 measured runs of Claude Code and Codex cost (150k to 165k input at the 90th
+// percentile, most of it cached, up to 4k output, up to 2 searches; the dearest, a Codex run, cost
+// $0.23 against this profile's $0.13 at its price).
+var taskRunProfile = pickProfile{cached: 140_000, fresh: 30_000, output: 4_000, searches: 2}
+
 // PickRunTypicalUSD is what a typical pick agent run in mode (plain, search, research; another
-// mode is priced as search) costs at p, its web searches at p's search fee, with a follow-up turn when followup: an expected figure
-// for estimates and for admitting a run under a cap, not a bound.
-func PickRunTypicalUSD(p price.Price, mode string, followup bool) float64 {
+// mode is priced as search) costs at p, its web searches at p's search fee, with a follow-up turn
+// when followup; a search run without a starter repository (repo false) answers in a smaller
+// turn. An expected figure for estimates and for admitting a run under a cap, not a bound.
+func PickRunTypicalUSD(p price.Price, mode string, followup, repo bool) float64 {
 	prof, ok := pickProfiles[mode]
 	if !ok {
-		prof = pickProfiles["search"]
+		mode, prof = "search", pickProfiles["search"]
+	}
+	if mode == "search" && !repo {
+		prof = pickSearchNoRepo
 	}
 	usd := prof.cost(p)
 	if followup {
@@ -39,6 +58,10 @@ func PickRunTypicalUSD(p price.Price, mode string, followup bool) float64 {
 	}
 	return usd
 }
+
+// TaskRunTypicalUSD is what a typical sax-check task run costs at p (taskRunProfile), its web
+// searches at p's search fee: an expected figure for estimates, not a bound (limits.usd is).
+func TaskRunTypicalUSD(p price.Price) float64 { return taskRunProfile.cost(p) }
 
 func (t pickProfile) cost(p price.Price) float64 {
 	return p.Cost(price.Tokens{Input: t.cached + t.fresh, Cached: t.cached, Output: t.output, Searches: t.searches})

@@ -170,7 +170,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   with a follow-up two more for the follow-up's call, with 48 KB for the answer and the follow-up, at a token per
   byte and the classifier's highest input price) before it starts: it starts only when what's left is more than that, and its agent's cap
   is what's left less it; nor unless what's left also covers what its agent is expected to spend (its cell's runs so
-  far, else a typical run of its mode at its model's price), or its cell stops (a cell that costs less runs on). A
+  far, else a typical run of its mode at its model's price, a search run's smaller without a `Repo`), or its cell stops (a cell that costs less runs on). A
   study a cap alone stopped short exits 3. Once the answer is in, its classifying is priced from the request as sent:
   an answer too long for what's left of the run's share isn't classified (`incomplete`: "not classified for cost: …",
   its cell stopped, exit 3), and `-reclassify` classifies it later. A memory-baseline call holds its most (its prompt

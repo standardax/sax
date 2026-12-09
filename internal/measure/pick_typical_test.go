@@ -18,7 +18,7 @@ func TestPickTypicalCountsSearches(t *testing.T) {
 		followup bool
 		want     float64
 	}{{"plain", false, 0}, {"search", false, 0.03}, {"research", false, 0.03}, {"search", true, 0.03}, {"other", false, 0.03}} {
-		if got := PickRunTypicalUSD(fee, c.mode, c.followup) - PickRunTypicalUSD(noFee, c.mode, c.followup); math.Abs(got-c.want) > 1e-12 {
+		if got := PickRunTypicalUSD(fee, c.mode, c.followup, true) - PickRunTypicalUSD(noFee, c.mode, c.followup, true); math.Abs(got-c.want) > 1e-12 {
 			t.Errorf("%s (follow-up %v): searches cost $%v, want $%v", c.mode, c.followup, got, c.want)
 		}
 	}
@@ -37,7 +37,7 @@ func TestPickPriceChargesSearches(t *testing.T) {
 		harness string
 		want    float64
 	}{{"cursor", 0.105}, {"codex", 0.075}, {"agy", 0.105}, {"claude-code", 0.105}} {
-		if got := PickRunTypicalUSD(PickPrice(c.harness, noFee), "search", false) - PickRunTypicalUSD(noFee, "search", false); math.Abs(got-c.want) > 1e-12 {
+		if got := PickRunTypicalUSD(PickPrice(c.harness, noFee), "search", false, true) - PickRunTypicalUSD(noFee, "search", false, true); math.Abs(got-c.want) > 1e-12 {
 			t.Errorf("%s, no fee: searches add $%v, want $%v", c.harness, got, c.want)
 		}
 		if PickPrice(c.harness, fee) != fee {
@@ -51,5 +51,46 @@ func TestPickPriceChargesSearches(t *testing.T) {
 		if PickPrice(h, noFee) != noFee {
 			t.Errorf("%s has no web search: %+v", h, PickPrice(h, noFee))
 		}
+	}
+}
+
+// Without a starter repository a search run answers rather than sets a project up, so it's
+// estimated from a smaller profile, 2 searches: about $0.079 at Sonnet 5.5's price, above every
+// measured search run without one ($0.058 at most), against $0.131 with one. Plain and research
+// don't depend on it, nor does a follow-up turn; another mode is priced as search.
+func TestPickTypicalWithoutRepo(t *testing.T) {
+	p := price.Default()["claude-sonnet-5-5"]
+	if got := PickRunTypicalUSD(p, "search", false, false); math.Abs(got-0.079) > 1e-9 {
+		t.Errorf("search without a repo $%.4f, want $0.079", got)
+	}
+	if got := PickRunTypicalUSD(p, "search", false, true); math.Abs(got-0.131) > 1e-9 {
+		t.Errorf("search with a repo $%.4f, want $0.131", got)
+	}
+	if PickRunTypicalUSD(p, "other", false, false) != PickRunTypicalUSD(p, "search", false, false) {
+		t.Error("another mode is priced as search")
+	}
+	for _, m := range []string{"plain", "research"} {
+		if PickRunTypicalUSD(p, m, false, false) != PickRunTypicalUSD(p, m, false, true) {
+			t.Errorf("%s depends on the repo", m)
+		}
+	}
+	follow := PickRunTypicalUSD(p, "search", true, false) - PickRunTypicalUSD(p, "search", false, false)
+	if math.Abs(follow-(PickRunTypicalUSD(p, "search", true, true)-PickRunTypicalUSD(p, "search", false, true))) > 1e-12 {
+		t.Error("the follow-up turn depends on the repo")
+	}
+	// Above every measured search run without a repository, on Sonnet 5.5's and GPT-6.2 Sol's prices.
+	if got := PickRunTypicalUSD(price.Default()["gpt-6.2-sol"], "search", false, false); got < 0.058 {
+		t.Errorf("GPT-6.2 Sol without a repo $%.4f", got)
+	}
+}
+
+// A typical sax-check task run, above about 98 in 100 of about 650 measured runs (Claude Code at
+// most $0.142, Codex $0.231): $0.134 at Sonnet 5.5's price, its 2 searches included.
+func TestTaskRunTypical(t *testing.T) {
+	if got := TaskRunTypicalUSD(price.Default()["claude-sonnet-5-5"]); math.Abs(got-0.134) > 1e-9 {
+		t.Errorf("a typical task run $%.4f, want $0.134", got)
+	}
+	if got := TaskRunTypicalUSD(price.Default()["claude-opus-5-5"]); got < 0.2 {
+		t.Errorf("Opus $%.4f", got)
 	}
 }
