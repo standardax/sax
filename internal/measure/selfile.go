@@ -73,7 +73,8 @@ func (e *Refused) Error() string { return e.Err.Error() }
 func (e *Refused) Unwrap() error { return e.Err }
 
 // RunFailed is an error from making runs once the command had started them: a run that couldn't
-// be made or saved, or a cap that stopped runs. A command exits 1 for it (cli.ExitCode), where an
+// be made or saved, or a cap closed by a spend that isn't known (a cap alone, every spend known, is
+// CapStopped). A command exits 1 for it (cli.ExitCode), where an
 // error before anything ran exits 2.
 type RunFailed struct{ Err error }
 
@@ -92,7 +93,7 @@ func Failed(err error) error {
 }
 
 // CapStopped is a command's outcome when a spend cap alone stopped its runs short: the suite's
-// Budget (-max-usd), a pick study's MaxUSD or a vendor budget was reached, with every run that
+// Budget, a pick study's MaxUSD or a vendor budget was reached, with every run that
 // started made or stopped by the cap, and every spend known. The runs made are saved and the
 // report printed; the command exits 3, as a refusal for cost does. A cap closed because a spend
 // was unknown, or a run not made for another reason, is a RunFailed (exit 1).

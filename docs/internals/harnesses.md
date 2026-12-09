@@ -5,7 +5,7 @@ How each harness is driven and how its output becomes the record's events. To ad
 Every driver reads its harness's output a line at a time through `internal/harness/lineio`, each line at most 32 MiB
 (`lineio.MaxLine`; a longer one is cut, ended with a newline so the next event isn't glued to it, so it no longer
 parses, and skipped like any bad line), as the chat harness reads its MCP servers' messages; the turn's transcript
-kept for the run folder is at most 64 MiB (`lineio.Transcript`), every line still parsed, and the run's notes say
+kept for the run folder is at most 64 MiB (`lineio.MaxTranscript`, kept by a `lineio.Transcript`), every line still parsed, and the run's notes say
 when a line or the transcript was cut. Codex's rollout files for a thread are read under 64 MiB together
 (`RolloutCap`). A command's output kept in an `ExecResult` is at most 64 MiB each of stdout and stderr
 (`sandbox.ExecOutputCap`, held in a `sandbox.CapBuffer` by Docker's and Modal's exec, offline commands and the
@@ -99,8 +99,8 @@ turn's tokens as `rec.Turn.Usage` (the report still reads a `codex turn <name>: 
 before `Usage` has in its place).
 Prices are looked up by the model the turn used (asked for, rerouted to, or read from the session files).
 
-After each turn the session reads Codex's rollout: `Rollouts(copyOut, home)` (the runner's: the instance's `CopyOut`
-and `/home/agent`) copies `$CODEX_HOME/sessions` out to a new temporary folder, reads the thread's rollout files
+After each turn the session reads Codex's rollout: `Rollouts(copyOut, home)` (set by the driver's `newSession`, `mcp.go`: the
+instance's `CopyOut` and `/home/agent`) copies `$CODEX_HOME/sessions` out to a new temporary folder, reads the thread's rollout files
 there through `sandbox.ReadInRoot` (no link out, regular files, at most `RolloutCap`, 64 MiB, together) and removes the
 copy (`sandbox.ReadOutDir`), so no copy outlives the turn; what it keeps goes into the record, redacted with it.
 `CodexHome(hostDir)` reads a host folder instead (tests). The rollout gives the model Codex used when none was asked
@@ -234,7 +234,7 @@ to `/work`. `read_file` (and `view_file`) → `rec.Read` (Path as given, `Path`;
 `rec.Search` (Query; its searches run at Google, never as requests, and the stream leaves its output empty). The
 results are in agy's own transcript of the conversation, `~/.gemini/antigravity-cli/brain/<conversation>/
 .system_generated/logs/transcript_full.jsonl`, a JSON line per step (`step_index`, `type`, `content`) whose tool
-steps' indexes are the stream's: after a turn that searched, `Transcripts(copyOut, home)` (the runner's) copies that
+steps' indexes are the stream's: after a turn that searched, `Transcripts(copyOut, home)` (set by the driver's `newSession`, `mcp.go`) copies that
 file out to a temporary folder, reads it confined (`sandbox.ReadOut`: `ReadInRoot`, at most `TranscriptCap`, 64
 MiB) and removes the copy. A search step's content is `The search for "<q>" returned the following summary:`, the
 summary (Text, capped at 8 KiB, the `Created At`/`Completed At` lines dropped), then `Sources:` and a line per source,

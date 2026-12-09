@@ -1,7 +1,8 @@
 // Package proxyenv carries the proxy's config, which holds every credential's real value, in the
-// proxy container's environment rather than in a file: nothing with a real value is ever written
-// to the run folder, so a run that ends without its teardown (SIGKILL, a crash, the parent killed)
-// leaves none there.
+// proxy container's environment rather than in a file: the config is never written to disk, so a
+// run that ends without its teardown (SIGKILL, a crash, the parent killed) leaves no copy of it.
+// Other real values have their own rules: the proxy's SecretFiles (internal/sandbox) are never
+// saved to the run folder, and what a SIGKILL leaves is in docs/guarantees.md.
 //
 // The config is split into variables of at most ChunkSize bytes, each ending on a whole UTF-8
 // character (Docker's API carries the environment as JSON strings): CountVar holds the number of

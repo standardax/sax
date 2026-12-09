@@ -46,7 +46,10 @@ Adding a harness is one package, `internal/harness/<name>`, plus its image and i
      leaves them), and its session (`NewSession`, given a `SessionEnv`: the sandbox, its CLI's model and sax's name
      for it, the working folder, prices, the servers, web search off, and, for a tools-only harness only,
      `ToolModel`, the model provider's API with the run's key resolved on the host). `Register` refuses an agent with
-     no `NewSession`.
+     no `NewSession`. Where its CLI reads the run's key, so the agent's shell doesn't see it: `WriteKey` (into the
+     harness's own configuration in the home), `KeyOnCommandLine` or `KeyInEnv`. `Register` refuses more than one,
+     and any on a tools-only harness or one that isn't an agent; `harnesstest` requires exactly one of an agent with a
+     shell ([the drivers](../internals/harnesses.md)).
    - **Its traits,** the `Def`'s `Traits` when they aren't all zero: its title in reports, whether its shell keeps
      its working directory (`KeepsCwd`), the user agent of the web fetches it makes outside the shell (`FetchUA`,
      attributed to the harness), whether it reports no status for pages its web tool read (`FetchStatusUnknown`), the

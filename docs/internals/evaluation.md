@@ -65,7 +65,7 @@ in one function both sax's matcher and `Match` call: `MatchText`, `MatchList`, `
 `Pattern.spec` in `filters.go`, `TestCompiledMatchersAgree`, `TestRefusedConditionsNeverReachTheProxy`, the pins
 (`TestMatcherPin`, `TestProxyRefusalsPin`), and the list of ops in
 docs/author/guards-and-spending.md ("Guards"). A matcher that can match nothing because of its arguments says so in
-`Describe` (`invalidPattern`, `invalidConstraint`), which validate reports.
+`Describe` (with the words of `matchers.go`'s constants `invalidPattern` and `invalidConstraint`), which validate reports.
 
 ## Adding a command
 

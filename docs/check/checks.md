@@ -140,7 +140,7 @@ The gate's checks come first, under their own heading (Gate). When agents didn't
 ### Keyed tool lists
 
 The probe never sends a credential, so a server that asks for sign-in before `tools/list` leaves the tool checks
-Not tested. So each keyed task run lists the tools itself before the agent's first turn: sax sends `initialize` and
+Not tested. So each keyed task run sax-check makes lists the tools itself before the agent's first turn: sax sends `initialize` and
 `tools/list` (every page, then the first again) to `mcp` from inside the run's sandbox, through its proxy, holding only
 the key's placeholder; the proxy swaps the real key in where the key's placement and scope allow, as it does for the
 agent. When `mcp`'s host isn't one of the key's API hosts, or the placement puts the key in no header, the list is

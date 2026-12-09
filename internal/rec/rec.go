@@ -340,7 +340,7 @@ type Request struct {
 	RespBody   []byte              `json:"resp_body,omitempty"`       // the response's body, redacted and capped (a package registry's large answer: a note)
 	Blocked    string              `json:"blocked,omitempty"`         // the guard's name, never sax's own refusal (Refused)
 	Refused    string              `json:"refused,omitempty"`         // why sax itself refused it, not a guard: a Refused* kind
-	Harness    bool                `json:"harness_traffic,omitempty"` // the harness's own API traffic (excluded from Requests)
+	Harness    bool                `json:"harness_traffic,omitempty"` // the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out)
 	Using      []string            `json:"using,omitempty"`           // credentials whose placeholders or substitutes it carried
 	// Unswapped are the placeholders and substitutes of credentials in scope that went out as the
 	// agent sent them on a request the proxy swaps on (the agent's, over HTTPS or to this machine

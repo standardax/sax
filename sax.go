@@ -591,7 +591,8 @@ func SandboxBackend(name string) Option { return func(s *Suite) { s.sandbox = na
 // it), and mcp-auth (OAuth to a real MCP server, once, in the operator's browser, the token
 // stored through a secret source for an MCPOAuth credential). Main reads os.Args, cancels its context on SIGINT and SIGTERM, so runs in flight tear down,
 // and returns the exit code without exiting itself (0 done, failed runs included; 1 runs not made
-// or a cap's stop; 2 usage or a refusal; 3 cost: docs/run/README.md, "Exit codes").
+// or saved, and fix stopped by a cap; 2 usage or a refusal; 3 cost: refused for the estimate, or a
+// cap alone stopped runs with every spend known: docs/run/README.md, "Exit codes").
 //
 // Every command's flags are in docs/run/flags.md (generated from these flag sets); what they do
 // is in docs/run/README.md, and fix's in docs/improve/README.md.

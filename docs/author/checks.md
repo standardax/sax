@@ -148,7 +148,8 @@ without an example), give it `.ProvedBy(func(f *sax.Fake) {...})`: a record in w
 `saxtest.Validate` runs the determinism analyzer over the test's working directory, which under `go test` is the
 test's package: with the suite's source elsewhere, use `saxtest.ValidateAt(t, Suite(), dir)`, as validate's
 `-suite-dir`. Both log the analyzer's warnings (`go test -v` shows them), such as "no sax.Case literal", which means
-it checked nothing.
+it checked nothing. Neither is all of `validate`: they skip the proofs' warnings, the harness findings and the checks
+of the suite's folder (`sax.lock`, grading trust, limits, pick studies), so run `validate` as well.
 
 ## The record
 

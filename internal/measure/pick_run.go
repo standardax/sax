@@ -594,8 +594,9 @@ func (p *pickSource) finished(j *job) {
 }
 
 // RunPicks runs a suite's pick studies (all, or o.Study) and writes pick.json and the runs'
-// folders under o.RunDir: <study>/<prompt>/<harness>/<mode>/<i>/. A cap that stopped a cell short,
-// runs that couldn't be saved or pick.json that couldn't be written is a RunFailed (exit 1).
+// folders under o.RunDir: <study>/<prompt>/<harness>/<mode>/<i>/. A cap alone that stopped a cell
+// short, every spend known, is a CapStopped (exit 3); a cap closed by a spend that isn't known, runs
+// that couldn't be saved or pick.json that couldn't be written is a RunFailed (exit 1).
 func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error) {
 	var out PickResult
 	if o.RunDir == "" && !o.Cost.EstimateOnly { // an estimate alone needs no folder

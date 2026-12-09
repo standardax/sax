@@ -281,7 +281,7 @@ func (r *run) checkSpend() {
 
 // refuseUnpriced refuses, before anything starts, a run with a spend cap (Limits.USD or the
 // suite's budget; Limits.VendorUSD counts charges, which need no price) whose agent reports tokens, not dollars (Codex, agy,
-// chat), when the price table lacks its model: its spend would count as $0 and the cap wouldn't
+// OpenCode, Pi, Cursor, chat), when the price table lacks its model: its spend would count as $0 and the cap wouldn't
 // hold. Claude Code reports its own cost (a turn that ends without it stops the run in
 // checkSpend), and reference scripts spend nothing.
 func (r *run) refuseUnpriced() error {

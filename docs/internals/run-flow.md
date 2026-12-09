@@ -23,7 +23,7 @@ today's behavior as the default ([extend](../extend/README.md)).
                                     ▼                                   │
                         ┌── sandbox (internal/sandbox) ───────────────┐ │
                         │  agent container ── internal network ── proxy container (internal/proxy)
-                        │   └ harness driver: claudecode | codex | agy | opencode | pi | reference scripts
+                        │   └ harness driver: claudecode | codex | agy | opencode | pi | cursor | reference scripts
                         │     (chat: its loop on the host, its MCP sessions in the agent container)
                         └─────────────────────────────────────────────┘
                                     │ turns + tool events           │ requests.jsonl, issued.json
@@ -52,14 +52,15 @@ today's behavior as the default ([extend](../extend/README.md)).
    the guards and World.Env as callbacks, limits, paths; and `Hooks`: Reset, Drive, Grade and Cleanup wrapped as sax's
    `Setup`, `Driver` and `Grader`). It adds Judge (`Engine.Judge`, with the judge's notes and spend) and calls
    `runner.Run`.
-   `Run` takes the `Exclusive` locks (`Spec.Locks`, `acquireLocks`), defers its teardown, copies the starting repo (made a git repository), installs
+   `Run` makes and claims the run folder (`openFolder`), takes the `Exclusive` locks (`Spec.Locks`, `acquireLocks`), defers its teardown, copies the starting repo (made a git repository), installs
    skills and lets the harness seed the agent's home (`seedWorkspace`), loads credentials (real values resolved through the secret sources
    in one batch, the environment by default; placeholders shaped like them; `startWorld`) and runs `Reset` (`reset`). Each phase is a
-   method in a file named for it; `Run` keeps the deferred teardown. Then `session` (`limits.go`) starts the timeout watcher and runs
-   `Drive`.
+   method in a file named for it; `Run` keeps the deferred teardown. Then `sessionPhase` (`session.go`) calls `session` (`limits.go`), which starts the timeout watcher and runs
+   `Drive` (steps 3 to 5), then `stop` and the late reads of the proxy's requests and tool calls; `conclude` does the rest
+   (the notes and Cleanup at the end of step 5, then steps 6 and 7).
 3. `Drive` calls `d.Start(...)`: sax renders the wording, and the runner's `Handle.Start` records it and starts the
    sandbox (`run.startSandbox`, in named steps): it marshals the proxy's config (`proxyConfig`: real values, the guards
-   rendered now), renders World.Env (`agentEnv`), starts the sandbox through its backend (`launch`: Docker builds the
+   rendered now), writes the relay's and the harness's MCP configuration (`setupMCP`), renders World.Env (`agentEnv`), starts the sandbox through its backend (`launch`: Docker builds the
    proxy binary and hands it the config in its container's environment, never a file), measures its clock and starts
    the browser (`afterLaunch`), runs `Prepare` (`prepare`: its requests are the turn "prepare"), checks the package
    registries through the proxy (`preflight`: an unanswering one ends the run incomplete, as an environment fault,

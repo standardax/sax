@@ -9,9 +9,10 @@ means a credential's part, the harness's key, or an OAuth token the proxy substi
 
 Read these before you spend or share a run folder; each is described in its section below. Real values reach the
 agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
-`Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`-max-usd`,
-`Limits.USD`, a suite's `Budget`) count only what the harness reports, checked after each turn, so a run can pass its
-share by its last turn. The harness's model key works for any process in the sandbox: calls made with it outside the
+`Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`Limits.USD`,
+a suite's `Budget`, which `sax-check` and `sax-check suite` set from their `-max-usd`) count only what the harness
+reports, checked after each turn, so a run can pass its share by its last turn. In `run`, `fix` and `pick`, `-max-usd`
+only refuses the start against the estimate; it caps nothing once runs start. The harness's model key works for any process in the sandbox: calls made with it outside the
 harness's CLI are recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
 **Set a spend limit for each model key with its provider** (a dedicated key or project)
 ([Recording: what a run keeps](#recording-what-a-run-keeps), "Not covered"). A vendor spend cap refuses a
@@ -794,7 +795,7 @@ outside root's folders has it run by name, through the agent's PATH. The harness
 any process in the sandbox (the agent's shell, a script it writes) can call the model provider's API with the
 placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
 no guard reaches it, since a world's patterns can't name a harness host.
-Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD`, a suite's `Budget` and `-max-usd`, so such calls spend
+Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project). Metering the provider's
 responses at the proxy is planned.
 
@@ -1311,6 +1312,11 @@ guards did, and parser-differential hardening is frozen.
   read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
   run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
   `TestNothingDecidedIsIncomplete`).
+- A panic never passes. An assertion that panics while it's evaluated (a file the agent wrote can make a check
+  panic) fails, under `Never` as under `Require`; a `Branch` or `When` condition that panics isn't taken and adds a
+  failed requirement; a Check that panics outside an assertion records a failed requirement. Each decides whatever
+  the suite's `Verdicts` (`TestPanickingAssertionFailsUnderNever`, `TestPanickingConditionFailsTheRun`,
+  `TestPanicDecidesUnderAdvisoryCode`, `TestCheckPanics`).
 
 - A GraphQL error sax reads in full never reads as success, and a REST request whose body isn't a GraphQL document is
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
@@ -1351,7 +1357,10 @@ same content is unchanged. What the agent writes inside a `target` folder left o
 (`TestRustTargetDecidedAtStart` pins it). A `judge -run-dir` whose new `verdict.json` can't be written at all leaves the
 earlier one, which may say passed: the command fails and says the file is left as it was
 (`TestJudgeRunFailedWriteSaysVerdictKept` pins it). A file over 256 MiB or unreadable counts as
-changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it.
+changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it. Drive and
+Check must be deterministic, but nothing proves it: validate's determinism analyzer reports the uses it can read
+(the clock, randomness, the environment, the filesystem, the network; `TestAnalyzerReportsForbiddenUses`), not
+map iteration order or what other packages do, so a suite it finds nothing in can still differ from run to run ([evaluation](internals/evaluation.md)).
 
 Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
 header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`
@@ -1402,7 +1411,7 @@ envelope ([sax-check](check/README.md)):
   The probe, sax's own listing and that reading share one page reader and one cursor rule (`mcptool.ReadPage`,
   `mcptool.Cursors`; `TestReadPage`, `TestCursors`).
 - sax's own `tools/list` in a keyed run never holds the real key. When `vendor.json` names `mcp`, each keyed task run
-  lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
+  of sax-check's own steps lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
   the run's proxy; the bridge is given only the credential's placeholder, and the proxy swaps the real key in under the
   credential's own placement and scope, exactly as for the agent, so neither sax-check nor the runner sends it
   (`TestListToolsExchange`, `TestListToolsThroughTheProxy`). The scope is never widened for it: an `mcp` host outside
@@ -1556,7 +1565,9 @@ envelope ([sax-check](check/README.md)):
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
   then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
 
-**Not covered:** a run that spends more than expected can pass its share of the cap by its last turn (a pick run's
+**Not covered:** `sax-check suite -mode keyed`'s runs don't list the MCP server's tools themselves, so a record they
+make has no `tools_list` for the tool checks; sax-check's own keyed steps do. A run that spends more than expected can
+pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` also misses
 calls made with a harness's model key outside its CLI ([Recording: what a run keeps](#recording-what-a-run-keeps)). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
