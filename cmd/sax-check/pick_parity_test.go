@@ -194,6 +194,9 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 	if want := k * measure.PickRunTypicalUSD(p, "search", false); math.Abs(e.pickAgents-want) > 1e-9 {
 		t.Errorf("default estimate $%.4f, want search's $%.4f", e.pickAgents, want)
 	}
+	if e := c.estimate([]string{"chat"}, 1, nil, true, history{}, 0, map[string]string{"chat": "claude-sonnet-5-5"}); math.Abs(e.pickAgents-k*measure.PickRunTypicalUSD(p, "plain", false)) > 1e-9 {
+		t.Errorf("chat's default estimate $%.4f, want plain's", e.pickAgents)
+	}
 	h := history{pick: map[string][]float64{"chat|plain": {0.01}, "chat|search": {9}}}
 	if e := c.estimate([]string{"chat"}, 1, nil, true, h, 0, nil); math.Abs(e.pickHistory-k*0.01) > 1e-9 {
 		t.Errorf("chat's default estimate from plain's history: %+v", e)
