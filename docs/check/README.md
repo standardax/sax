@@ -18,7 +18,7 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    `llms.txt`, an unknown path on each host, the API's answer without a key, the OpenAPI spec and the MCP server's
    handshake. It never sends a credential, never writes, reads one page a second per host, obeys robots.txt and saves
    every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
-   fails or refuses paid runs. It's free and keyless.
+   fails or refuses paid runs. Free and keyless.
 2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that each selected harness's key is set
    ([choosing harnesses](harnesses.md)) and its model priced, that the sandbox image has `python3`
    (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
@@ -35,8 +35,8 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default, each whose key is set.
    Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
    runs keyed tasks with the real key instead.
-6. **The pick study** runs through sax's `pick`, `pick.runs` (at least 5) per prompt and harness, only if
-   [`pick`](config.md#the-pick-study-and-peers) is set (else Choose: Not configured).
+6. **The pick study** runs through sax's `pick`, `pick.runs` (5+) per prompt and harness, only if
+   [`pick`](config.md#the-pick-study-and-peers) is set and `-no-pick` isn't (no `pick`: Not configured).
 7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
    the runs' folders under `keyless/`, `keyed/`, `accountless/` and `pick/`. On stdout,
    `NO_COLOR` or `TERM=dumb` print `ok`, `!!`, `??`, `..`, `--` and `|` in place of ✅, ❌, `?`, `·`, `–` and `·` (the

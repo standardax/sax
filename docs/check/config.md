@@ -170,7 +170,7 @@ The pick study asks agents for a product in your category without naming yours, 
 recommend and compare against `peers`. It's the only part of a run that shows agents choosing a competitor or
 believing something out of date about you; the probe and the tasks show how agents use the product once chosen. A
 run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
-agent rows read Not configured.
+pick rows read Not configured.
 
 ```json
 "pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "current": ["Acme Extract v2"], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
