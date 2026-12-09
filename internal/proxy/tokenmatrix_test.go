@@ -32,7 +32,9 @@ const (
 	mxSL = "at/REALOPAQUE+99887766554433221100"
 )
 
-var mxLabels = map[string]string{mxAT: "AT", mxRT: "RT", mxST: "ST", mxOP: "OP", mxSL: "SL"}
+var mxLabels = map[string]string{mxAT: "AT", mxRT: "RT", mxST: "ST", mxOP: "OP", mxSL: "SL",
+	"fo_at_REALACCESS0123456789abcdef": "FO", "REFRESHOPAQUE1122334455667788": "RO", "cursor-abcdefghijkl": "CU",
+	mxOP + "\uFFFD": "OP+FFFD", "REALFIRST0123456789abcdef": "R1", "REALSECOND0123456789abcdef": "R2"}
 
 type mxFixture struct {
 	name, ct, enc, body string
@@ -339,11 +341,15 @@ func mxRun(t *testing.T, fx mxFixture, cts []string, pol mxPolicy) string {
 		h.Set("Content-Encoding", enc)
 	}
 	h.Set("Content-Length", strconv.Itoa(len(raw)))
+	h.Set("Content-MD5", "bWQ1")
 	resp := &http.Response{StatusCode: pol.status, Header: h, ContentLength: int64(len(raw)),
 		Body: io.NopCloser(body), Request: httptest.NewRequest("POST", "https://auth.acmeprint.test/realms/x/token", nil)}
 	var out []string
 	if err := pol.call(p, resp, c); err != nil {
-		out = append(out, "err="+err.Error())
+		out = append(out, fmt.Sprintf("err=%s upstream=%v", err, errors.Is(err, errUpstreamBody)))
+		if !errors.Is(err, errTokenSub) {
+			out = append(out, "not-errTokenSub")
+		}
 	} else {
 		got, rerr := io.ReadAll(resp.Body)
 		if rerr != nil {
@@ -366,7 +372,7 @@ func mxRun(t *testing.T, fx mxFixture, cts []string, pol mxPolicy) string {
 		if cl == strconv.Itoa(len(got)) {
 			cl = "body"
 		}
-		out = append(out, fmt.Sprintf("ok ct=%q ce=%q cl=%s rcl=%d body=%s", resp.Header.Values("Content-Type"), resp.Header.Get("Content-Encoding"), cl, resp.ContentLength, body))
+		out = append(out, fmt.Sprintf("ok %d ct=%q ce=%q md5=%q cl=%s rcl=%d body=%s", resp.StatusCode, resp.Header.Values("Content-Type"), resp.Header.Get("Content-Encoding"), resp.Header.Get("Content-MD5"), cl, resp.ContentLength, body))
 	}
 	var issued, passed []string
 	for _, i := range p.rec.issued {
@@ -391,6 +397,9 @@ func mxRun(t *testing.T, fx mxFixture, cts []string, pol mxPolicy) string {
 	return strings.Join(out, " ")
 }
 
+// The matrix calls the readers directly: which mode a request gets (sniffEntry, the proxy's grant
+// and secret detection) is pinned by the tests that go through the proxy, not here.
+//
 // TestTokenMatrix runs every fixture through every policy, with its own Content-Type and with a
 // second one beside it, and compares each line with testdata/token-matrix.txt
 // (SAX_TOKEN_MATRIX_OUT=<file> writes the current lines there to update it). Each line is computed
