@@ -99,6 +99,11 @@ func mcpMethodProbes(t *testing.T) []mcpProbe {
 		{"PUT carrying tools/call", "PUT", j, []byte(call), nil, g},
 		{"POST overridden to GET carrying tools/call", "POST", j, []byte(call), []string{"X-HTTP-Method-Override", "GET"}, g},
 		{"Mcp-Method empty on a bodiless GET", "GET", "", nil, []string{"Mcp-Method", ""}, g},
+		{"charset utf-7", "POST", "application/json; charset=utf-7", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools+AC8-call","params":{"name":"x"}}`), nil, g},
+		{"charset utf-7-imap", "POST", "application/json; charset=utf-7-imap", []byte(`{"jsonrpc":"2.0","id":1,"method":"tools&AC8-call"}`), nil, g},
+		{"charset quoted", "POST", `application/json; charset="UTF-7"`, []byte(list), nil, g},
+		{"unparsable Content-Type naming a charset", "POST", "application/json; charset=utf-7; charset=utf-8", []byte(list), nil, g},
+		{"charset utf-8 passes", "POST", "application/json; charset=UTF-8", []byte(list), nil, ""},
 		{"Mcp_Method", "POST", j, []byte(list), []string{"Mcp_Method", "tools/call"}, rec.RefusedHeader},
 	}
 }
@@ -200,14 +205,15 @@ func TestMCPMethodGuardRecordsTheCall(t *testing.T) {
 func TestMCPMethodGuardValidation(t *testing.T) {
 	base := mcpMethodGuard()
 	for name, mod := range map[string]func(*Guard){
-		"star":           func(g *Guard) { g.MCPMethods = []string{"*"} },
-		"empty method":   func(g *Guard) { g.MCPMethods = []string{""} },
-		"space":          func(g *Guard) { g.MCPMethods = []string{"tools call"} },
-		"control":        func(g *Guard) { g.MCPMethods = []string{"tools/call\x00"} },
-		"POST only":      func(g *Guard) { g.Method = "POST" },
-		"body condition": func(g *Guard) { g.Body = []Cond{{Path: "id", Match: m("eq", "1")}} },
-		"GraphQL":        func(g *Guard) { g.GraphQL = &GraphQLCond{Kind: "mutation"} },
-		"a tool guard":   func(g *Guard) { g.To, g.Server, g.Tools = nil, "vendor", []string{"*"} },
+		"star":             func(g *Guard) { g.MCPMethods = []string{"*"} },
+		"empty method":     func(g *Guard) { g.MCPMethods = []string{""} },
+		"space":            func(g *Guard) { g.MCPMethods = []string{"tools call"} },
+		"control":          func(g *Guard) { g.MCPMethods = []string{"tools/call\x00"} },
+		"zero-width space": func(g *Guard) { g.MCPMethods = []string{"tools/call\u200b"} },
+		"POST only":        func(g *Guard) { g.Method = "POST" },
+		"body condition":   func(g *Guard) { g.Body = []Cond{{Path: "id", Match: m("eq", "1")}} },
+		"GraphQL":          func(g *Guard) { g.GraphQL = &GraphQLCond{Kind: "mutation"} },
+		"a tool guard":     func(g *Guard) { g.To, g.Server, g.Tools = nil, "vendor", []string{"*"} },
 	} {
 		g := base
 		g.MCPMethods = append([]string(nil), base.MCPMethods...)
@@ -255,5 +261,35 @@ func TestMCPMethodGuardScope(t *testing.T) {
 		if resp, b := e.post(c.url, c.ct, c.body, c.hdr...); resp.StatusCode != c.want {
 			t.Errorf("%s %s %v: %d %s, want %d", c.url, c.body, c.hdr, resp.StatusCode, b, c.want)
 		}
+	}
+}
+
+// A bodiless request naming a method in its query (a lenient JSON-RPC-over-GET server reads it) is
+// blocked; a session ID there passes. Tool guards refuse a body in another charset too.
+func TestMCPMethodGuardQueryAndCharset(t *testing.T) {
+	e := newEnv(t, viaJSON(t, Config{Guards: []Guard{mcpMethodGuard()}}), map[string]http.HandlerFunc{mcpHost: echo})
+	for target, want := range map[string]int{
+		"/mcp?jsonrpc=2.0&id=1&method=tools/call": 403,
+		"/mcp?METHOD=tools/list":                  403,
+		"/messages?sessionId=abc":                 200,
+	} {
+		req := rawReq("GET", "https", mcpHost, target, nil)
+		if resp, b := e.do(req); resp.StatusCode != want {
+			t.Errorf("GET %s: %d %s, want %d", target, resp.StatusCode, b, want)
+		}
+		off, _ := http.NewRequest("GET", "https://"+mcpHost+target, nil)
+		if got, err := Blocks(mcpMethodGuard(), off); err != nil || got != (want == 403) {
+			t.Errorf("GET %s offline: %v %v", target, got, err)
+		}
+	}
+	ep := spec(mcpHost, "/mcp")
+	te := newEnv(t, viaJSON(t, Config{
+		Guards: []Guard{{Name: "no sends", Server: "vendor", Tools: []string{"send_sms"}}},
+		MCP:    []MCPServer{{Name: "vendor", Endpoint: &ep}},
+	}), map[string]http.HandlerFunc{mcpHost: mcpUpstream})
+	before := te.upstreamCount()
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools+AC8-call","params":{"name":"send+AF8-sms"}}`)
+	if resp, b := te.post("https://"+mcpHost+"/mcp", "application/json; charset=utf-7", body); resp.StatusCode != http.StatusForbidden || te.upstreamCount() != before {
+		t.Errorf("a tool guard let a UTF-7 body through: %d %s", resp.StatusCode, b)
 	}
 }

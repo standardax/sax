@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/standardax/sax/internal/mcp"
 	"github.com/standardax/sax/internal/pattern"
@@ -76,8 +75,8 @@ func ValidMCPMethods(ms []string) error {
 		return errors.New("an MCP-method guard names no method")
 	}
 	for _, m := range ms {
-		if m == "" || m == "*" || strings.IndexFunc(m, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
-			return fmt.Errorf("MCP method %q: want a JSON-RPC method name (\"tools/call\"), not empty, *, spaces or control characters", m)
+		if m == "" || m == "*" || strings.IndexFunc(m, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
+			return fmt.Errorf("MCP method %q: want a JSON-RPC method name (\"tools/call\"): printable ASCII, no spaces, not *", m)
 		}
 	}
 	return nil
@@ -87,13 +86,21 @@ func ValidMCPMethods(ms []string) error {
 // other conditions matched: one that can't carry JSON-RPC (no body, no POST, no override to POST:
 // an SSE GET, a session's DELETE) only when it has an Mcp-Method header; any other unless it's
 // one readable JSON-RPC message (mcp.Parse, which refuses repeated and case-variant keys; never a
-// batch) whose method isn't listed and that a Mcp-Method header, if any, names exactly once.
+// batch, nor a body whose Content-Type names a charset other than UTF-8) whose method isn't listed
+// and that a Mcp-Method header, if any, names exactly once.
 func mcpMethodBlocks(rd *reads, r guardReq, methods []string) bool {
 	vals := r.header.Values("Mcp-Method")
 	if !mcpPostOn(rd, r) {
+		// A bodiless request carries no message for an MCP server; one naming a method in its
+		// query could for a lenient JSON-RPC-over-GET server.
+		for k := range r.q {
+			if strings.EqualFold(strings.TrimSpace(k), "method") {
+				return true
+			}
+		}
 		return len(vals) > 0
 	}
-	if !r.bodyOK {
+	if !r.bodyOK || query.NonUTF8Charset(r.header.Values("Content-Type")) {
 		return true
 	}
 	msgs, batch, ok := mcp.Parse(r.body)
