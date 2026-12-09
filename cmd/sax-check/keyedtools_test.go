@@ -372,3 +372,19 @@ func TestProbeKeyedSendsNoCredential(t *testing.T) {
 		t.Error("the probe didn't reach the MCP endpoint")
 	}
 }
+
+// The keyed row describes only the list sax read itself: a tools/list the agent's own client
+// made (in its record's requests) is never read as sax's, so with no list of sax's the tool
+// checks stay Not tested.
+func TestKeyedToolListIgnoresTheAgentsListing(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeJSON(filepath.Join(dir, "probe.json"), signInProbe()); err != nil {
+		t.Fatal(err)
+	}
+	writeKeyedRun(t, dir, "0", []rec.Request{listReq("1", "", 200, `{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","tools":[`+goodTool+`]}}`)})
+	rep := keyedToolsReport(t, dir, "-keyed")
+	r := checkOf(t, rep, checkcatalog.MCPToolSchema)
+	if r.Result != resNotTested || !strings.Contains(r.Detail, "no keyed run listed the tools") {
+		t.Fatalf("the agent's own listing read as sax's: %+v", r)
+	}
+}
