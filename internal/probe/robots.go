@@ -53,12 +53,14 @@ func (c *Client) robots(ctx context.Context, u *url.URL) *robotsFile {
 		rf.Err, rf.none = resp.Error+resp.Refused, true
 	case resp.Status == 429 || resp.Status >= 500:
 		rf.none = true
-	case signInRedirect(resp) != "":
-		rf.all, rf.page = true, "a sign-in page, "+signInRedirect(resp)
 	case resp.Status >= 400:
 		rf.all = true
 	case looksHTML(resp.Body, resp.Header["content-type"]):
+		// A page, not a robots file (a plain-text file is read wherever a redirect led).
 		rf.all, rf.page = true, "an HTML page"
+		if to := signInRedirect(resp); to != "" {
+			rf.page = "a sign-in page, " + to
+		}
 	default:
 		rf.groups = parseRobots(string(resp.Body))
 		rf.sitemaps = robotsSitemaps(string(resp.Body))

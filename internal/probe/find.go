@@ -35,7 +35,10 @@ func (r *run) robotsPurpose() {
 	for _, d := range r.openDocs() {
 		add(cmp.Or(d.FinalURL, d.URL))
 		for _, h := range d.Hops {
-			if !toSignIn(d.URL, h.Location) {
+			if toSignIn(d.URL, h.Location) {
+				break // a sign-in host, and what its sign-in leads to, is never judged
+			}
+			if r.c.envelope(Request{Method: "GET", URL: h.Location}) == nil { // never one the probe can't read
 				add(h.Location)
 			}
 		}

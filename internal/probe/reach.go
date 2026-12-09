@@ -154,8 +154,8 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 		switch {
 		case cutHosts[h] && !answered[h]:
 			// The deadline cut or refused its other requests: they might have answered.
-		case answered[h]:
-			flaky = append(flaky, h)
+		case answered[h] || len(edge[h]) > 0:
+			flaky = append(flaky, h) // an edge answering over HTTPS shows its TLS works too
 		case len(fs) == 1 && vendorFailureText(fs[0].Error) == "it resets the connection":
 			flaky = append(flaky, h) // one reset alone may be a passing fault
 		default:

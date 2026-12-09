@@ -79,3 +79,27 @@ func TestRobotsHTMLPageAllowsEverything(t *testing.T) {
 		}
 	}
 }
+
+// A robots.txt that redirects to a host named like a sign-in host but answers a plain-text robots
+// file is that file (RFC 9309 follows the redirect): only an HTML answer is a sign-in page.
+func TestRobotsRedirectToTextFileIsRead(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := strings.Split(r.Host, ":")[0]
+		switch {
+		case host == "vendor.test" && r.URL.Path == "/robots.txt":
+			http.Redirect(w, r, "http://accounts.vendor.test/robots.txt", http.StatusMovedPermanently)
+		case r.URL.Path == "/robots.txt":
+			w.Header().Set("Content-Type", "text/plain")
+			fmt.Fprint(w, "User-agent: *\nDisallow: /\n")
+		default:
+			fmt.Fprint(w, page("Acme. "+strings.Repeat("Widgets for everyone. ", 30)))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/"})
+	for _, r := range rep.Results {
+		if r.ID == "robots_purpose" && (r.Status != Fail || strings.Contains(r.Summary+strings.Join(r.Details, ";"), "not a robots file")) {
+			t.Errorf("robots_purpose: %s %s %v", r.Status, r.Summary, r.Details)
+		}
+	}
+}

@@ -1343,8 +1343,9 @@ envelope ([sax-check](check/README.md)):
   sign-in host's robots.txt, as the envelope does for any host. No check judges that robots.txt or the sign-in page,
   and nothing else is read on that host for the root: no `llms.txt`, spec path, unknown path or published-standards
   document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`, `TestDocsSignInPromptPage`). A
-  sign-in page served in place of robots.txt, or an HTML page, is never read as a robots file
-  (`TestRobotsSignInPageIsNoRobotsFile`, `TestRobotsHTMLPageAllowsEverything`).
+  sign-in page served in place of robots.txt, or another HTML page, is never read as a robots file; a plain-text
+  file a redirect led to is (`TestRobotsSignInPageIsNoRobotsFile`, `TestRobotsHTMLPageAllowsEverything`,
+  `TestRobotsRedirectToTextFileIsRead`).
 - It reads links an `llms.txt` lists on any host, with one GET each and the same envelope (robots.txt of each
   origin, pacing, HTTPS and public addresses only), at most 5 from each `llms.txt` and 10 off the vendor's hosts in
   each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,
