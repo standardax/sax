@@ -217,3 +217,23 @@ func TestWebSearchInTables(t *testing.T) {
 		t.Errorf("explicit fees: %+v %+v %+v", tb["gemini-4-neon"], tb["claude-opus-5-5"], tb["other"])
 	}
 }
+
+// HighestWebSearch is the highest search fee in the built-in table, and SearchFeeOrHighest puts it
+// in only where a price has none.
+func TestHighestWebSearch(t *testing.T) {
+	var m float64
+	for _, p := range Default() {
+		m = max(m, p.WebSearch)
+	}
+	if m != HighestWebSearch {
+		t.Fatalf("HighestWebSearch %v, the built-in table's highest %v", HighestWebSearch, m)
+	}
+	if got := (Price{Input: 1, CachedInput: 0.1, Output: 2}).SearchFeeOrHighest(); got != (Price{Input: 1, CachedInput: 0.1, Output: 2, WebSearch: HighestWebSearch}) {
+		t.Errorf("no fee: %+v", got)
+	}
+	for _, fee := range []float64{10, 20} {
+		if p := (Price{Input: 1, WebSearch: fee}); p.SearchFeeOrHighest() != p {
+			t.Errorf("a set fee %v: %+v", fee, p.SearchFeeOrHighest())
+		}
+	}
+}

@@ -139,7 +139,7 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 					agent = 2 * agent
 				}
 				if priced {
-					agent = measure.PickRunTypicalUSD(p, pm, c.Pick.Followup)
+					agent = measure.PickRunTypicalUSD(measure.PickPrice(hn, p), pm, c.Pick.Followup)
 				} else if !slices.Contains(e.flat, hn) {
 					e.flat = append(e.flat, hn)
 				}

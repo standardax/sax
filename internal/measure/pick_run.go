@@ -438,7 +438,7 @@ func expectedAgentUSD(c *pickCellRun, model string, prices map[string]price.Pric
 	if !ok {
 		return 0
 	}
-	return PickRunTypicalUSD(p, c.mode, c.st.Followup)
+	return PickRunTypicalUSD(PickPrice(c.harness, p), c.mode, c.st.Followup)
 }
 
 // cappedCells names the first cell a spend cap stopped short, else nil: a CapStopped (exit 3)

@@ -302,7 +302,7 @@ OpenAI models edit with) → one edit per `metadata.files[]` (`add` create, `upd
 delete and a create), else per the patch's `*** Add/Update/Delete File:` and `*** Move to:` lines; a failed edit
 records nothing. Paths relative to `/work`. `read` → `rec.Read` (`filePath` as given). `webfetch` → `rec.Fetch`
 (Status 200 when completed). `websearch` and `codesearch` (on only for OpenCode's own provider or with
-`OPENCODE_ENABLE_EXA`) → `rec.Search` (Query, Text = the output capped at 8 KiB, Results = its URLs, Domains their
+`OPENCODE_ENABLE_EXA` or `OPENCODE_ENABLE_PARALLEL`) → `rec.Search` (Query, Text = the output capped at 8 KiB, Results = its URLs, Domains their
 hosts). `skill` → `rec.Skill` (`input.name`). `invalid` (OpenCode's stand-in for a call to an unknown tool or with bad
 arguments) → `rec.RejectedCall` (Tool = `input.tool`, Error = `input.error`). A tool named `<server>_<tool>` for a
 configured MCP server (`MCPServers`; the server's name with characters other than letters, digits, `_` and `-` made
@@ -325,7 +325,11 @@ non-zero exit is a `*common.TurnError`.
 turn and against `opencode export`): `input` excludes `cache.read` and `cache.write`, and `output` excludes `reasoning`
 (OpenCode prices reasoning on top of output: a step's own `cost` matches only that way). A turn's Usage is its steps'
 sum in `rec.Usage`'s accounting (Input = input + cache reads + cache writes, Cached the reads, CacheWrite the writes,
-Output = output + reasoning, Reasoning), priced from the table by `provider/model`, else the model ID alone. OpenCode's
+Output = output + reasoning, Reasoning), priced from the table by `provider/model`, else the model ID alone, plus
+each `websearch` or `codesearch` (failed ones too, subagents' included) at Exa's published price for its arguments
+(`searchMillis`: $7 per 1,000 for `type` `auto`, `fast` or none, $12 for `deep`, $15 otherwise and for codesearch, plus
+$1 per 1,000 for each `numResults` above 10, rounded up, at most 100, one that isn't a number as 100; OpenCode's default is 8), summed in thousandths of a dollar; only when the
+turn is priced. The table's `web_search` isn't used. OpenCode's
 own `cost` isn't used. Not counted: the title OpenCode generates for a new session (one short request on the
 provider's small model, `claude-haiku-5-5` for Anthropic), which isn't in its output; the proxy records the request.
 
@@ -474,7 +478,9 @@ provided API key is invalid").
 the turn has no tokens and its session leaves the run's spend unknown (`Unpriced`, `UnreportedNote`), whatever the
 table holds; so does a turn with no result, whose model calls' sum leaves out a call in flight. Input is read as
 excluding the cache's reads and writes (Usage.Input = input + cache reads + cache writes), as the Anthropic API counts
-them. Cost is priced from the table by Model; Cursor reports no dollars, and its billing is the account's plan.
+them. Cost is priced from the table by Model, with each `rec.Search` (web and X, failed ones too) at the entry's
+`WebSearch`, else `price.HighestWebSearch` (`Price.SearchFeeOrHighest`); Cursor reports no dollars, and its billing
+is the account's plan.
 
 **Checked against live runs** (2026-12-06, `sax/cursor:2026.12.04-3564be9-r7`, `-model claude-sonnet-5-5-medium`;
 the `live_*.jsonl` fixtures are those streams, trimmed): the shell, read, edit (create and modify), web search, web
