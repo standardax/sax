@@ -3,6 +3,7 @@ package proxy
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 )
 
 // The token matrix pins what every token-response policy does with every fixture body: the four
@@ -229,6 +231,40 @@ func mxFixtures() []mxFixture {
 		{"xml token", "application/xml", "", "<r><access_token>" + mxAT + "</access_token></r>"},
 		{"jsonp", "application/javascript", "", `cb({"access_token":"` + mxAT + `"})`},
 
+		// JSON lines, a scalar first: only the reading of every document sees them.
+		{"lines: a scalar, then a held token", text, "", "123\n" + `{"refresh_token":{"value":"` + mxRT + `"}}`},
+		{"lines: a scalar, then a parent given twice", text, "", "123\n" + `{"a":{"refresh_token":{"value":"` + mxRT + `"}},"a":{}}`},
+		{"lines: a scalar, then case variants", text, "", "123\n" + `{"refresh_token":true,"REFRESH_TOKEN":{"value":"` + mxRT + `"}}`},
+		{"lines: a document, then one cut short", js, "", `{"a":1}` + "\n" + `{"access_token":"` + mxAT + `"`},
+		{"lines: two documents with tokens", text, "", `{"access_token":"` + mxAT + `"}` + "\n" + `{"refresh_token":"` + mxRT + `"}`},
+
+		// Two names for one field that case folding keeps apart.
+		{"token_type beside tokenType", js, "", `{"access_token":"` + mxAT + `","token_type":"bearer","tokenType":"mac"}`},
+		{"token_type beside an empty tokenType", js, "", `{"access_token":"` + mxAT + `","token_type":"bearer","tokenType":""}`},
+		{"an empty token_type beside tokenType", js, "", `{"access_token":"` + mxAT + `","token_type":"","tokenType":"mac"}`},
+		{"access_token beside accessToken", js, "", `{"access_token":"` + mxAT + `","accessToken":"` + mxRT + `"}`},
+
+		// A token_type named, not given; or given only to a form reader.
+		{"an empty token_type, an unknown name", js, "", `{"token_type":"","credential":"` + mxAT + `"}`},
+		{"form: token_type, an unknown name", form, "", "token_type=bearer&credential=" + mxAT},
+		{"form: an empty token_type, an unknown name", form, "", "token_type=&credential=" + mxAT},
+		{"a JSON string holding a token_type", js, "", `"token_type=bearer"`},
+
+		// Byte order marks.
+		{"a BOM and a space, cut short", js, "", "\xEF\xBB\xBF " + `{"access_token":"` + mxAT + `"`},
+		{"two BOMs, a token", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + tok},
+		{"two BOMs, cut short", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + `{"access_token":"` + mxAT + `"`},
+		{"two BOMs, a masked copy", js, "", "\xEF\xBB\xBF\xEF\xBB\xBF" + `{"access_token":"` + mxAT + `","access_token":"****"}`},
+		{"cut short, a form-looking string", js, "", `{"access_token":"` + mxAT + `","url":"https://x.test/?a=1&state_token=abcdef123456"`},
+
+		// Past the decoder's depth.
+		{"nested past 10000", js, "", `{"access_token":"` + mxOP + `","d":` + strings.Repeat("[", 10001) + strings.Repeat("]", 10001) + `}`},
+		{"nested to 10000", js, "", `{"access_token":"` + mxOP + `","d":` + strings.Repeat("[", 9999) + strings.Repeat("]", 9999) + `}`},
+
+		// A body that can't be read or decoded.
+		{"a read error", js, "readerr", tok},
+		{"gzip cut short", js, "gzip-cut", tok},
+
 		// Over what the proxy reads.
 		{"over the limit", js, "", `{"access_token":"` + mxAT + `","pad":"` + strings.Repeat("x", tokenLimit) + `"}`},
 	}
@@ -251,9 +287,12 @@ func mxPolicies() []mxPolicy {
 		{"url", 200, false, (*Proxy).substituteTokens},
 		{"url-pass", 200, true, (*Proxy).substituteTokens},
 		{"url-error", 400, false, (*Proxy).substituteErrorTokens},
+		{"url-error-pass", 400, true, (*Proxy).substituteErrorTokens},
 		{"sniff-grant", 200, false, sniff(sniffMode{grant: true})},
 		{"sniff-unread", 200, false, sniff(sniffMode{unread: true})},
 		{"sniff-secret", 200, false, sniff(sniffMode{secret: true})},
+		{"sniff-grant-secret", 200, false, sniff(sniffMode{grant: true, secret: true})},
+		{"sniff-unread-secret", 200, false, sniff(sniffMode{unread: true, secret: true})},
 		{"sniff", 200, false, sniff(sniffMode{})},
 		{"sniff-pass", 200, true, sniff(sniffMode{})},
 	}
@@ -280,19 +319,28 @@ func mxRun(t *testing.T, fx mxFixture, cts []string, pol mxPolicy) string {
 	p.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
 	c := p.sec.creds[0]
 	raw := []byte(fx.body)
-	if fx.enc == "gzip" {
+	var body io.Reader = bytes.NewReader(raw)
+	switch fx.enc {
+	case "gzip":
 		raw = mxGzip(fx.body)
+		body = bytes.NewReader(raw)
+	case "gzip-cut":
+		raw = mxGzip(fx.body)
+		raw = raw[:len(raw)/2]
+		body = bytes.NewReader(raw)
+	case "readerr":
+		body = io.MultiReader(bytes.NewReader(raw[:10]), iotest.ErrReader(errors.New("connection reset")))
 	}
 	h := http.Header{}
 	if len(cts) > 0 {
 		h["Content-Type"] = cts
 	}
-	if fx.enc != "" {
-		h.Set("Content-Encoding", fx.enc)
+	if enc, _, _ := strings.Cut(fx.enc, "-"); enc == "gzip" || enc == "br" {
+		h.Set("Content-Encoding", enc)
 	}
 	h.Set("Content-Length", strconv.Itoa(len(raw)))
 	resp := &http.Response{StatusCode: pol.status, Header: h, ContentLength: int64(len(raw)),
-		Body: io.NopCloser(bytes.NewReader(raw)), Request: httptest.NewRequest("POST", "https://auth.acmeprint.test/realms/x/token", nil)}
+		Body: io.NopCloser(body), Request: httptest.NewRequest("POST", "https://auth.acmeprint.test/realms/x/token", nil)}
 	var out []string
 	if err := pol.call(p, resp, c); err != nil {
 		out = append(out, "err="+err.Error())
@@ -325,7 +373,11 @@ func mxRun(t *testing.T, fx mxFixture, cts []string, pol mxPolicy) string {
 		issued = append(issued, fmt.Sprintf("%s:%v", i.Field, i.PassedReal))
 	}
 	for _, q := range p.rec.passed {
-		passed = append(passed, q.Field+"="+mxLabels[q.Real])
+		label, ok := mxLabels[q.Real]
+		if !ok {
+			label = strconv.Quote(q.Real)
+		}
+		passed = append(passed, q.Field+"="+label)
 	}
 	if len(issued) > 0 {
 		out = append(out, fmt.Sprintf("issued=%v", issued))
@@ -342,7 +394,8 @@ func mxRun(t *testing.T, fx mxFixture, cts []string, pol mxPolicy) string {
 // TestTokenMatrix runs every fixture through every policy, with its own Content-Type and with a
 // second one beside it, and compares each line with testdata/token-matrix.txt
 // (SAX_TOKEN_MATRIX_OUT=<file> writes the current lines there to update it). Each line is computed
-// twice: a reader whose answer depends on map order would show up as an unstable line.
+// twice (once with -short): a reader whose answer depends on map order would show up as an unstable
+// line.
 func TestTokenMatrix(t *testing.T) {
 	type job struct {
 		name string
@@ -377,7 +430,7 @@ func TestTokenMatrix(t *testing.T) {
 			for i := range next {
 				j := jobs[i]
 				line := mxRun(t, j.fx, j.cts, j.pol)
-				if len(j.fx.body) < 1<<20 {
+				if len(j.fx.body) < 1<<20 && !testing.Short() {
 					if again := mxRun(t, j.fx, j.cts, j.pol); again != line {
 						t.Errorf("%s: unstable:\n%s\n%s", j.name, line, again)
 					}
