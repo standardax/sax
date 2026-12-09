@@ -12,7 +12,7 @@ type scope int
 
 const (
 	scopeUnscoped scope = iota // everywhere
-	scopeHost                  // one host's header, field and query values
+	scopeHost                  // one host's text, and free text
 	scopePath                  // one host's URL path segments
 	scopeSlot                  // a slot's whole value
 	scopeBuiltin               // a built-in rule: unscoped, and "." allowed as a single literal

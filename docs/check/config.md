@@ -77,8 +77,8 @@ keeps the run off `-store` and away from the AI judge: register its shape in `se
   - `in` scopes a format to slots (`header:`, `field:` or `query:` and a name): it's matched against the
     slot's whole value, each name becomes a slot, and its pattern may use any printable ASCII but quotes, `\`, `[`,
     `]` and whitespace (a generated password).
-  - `host` scopes it to one host's headers, fields and query values, and it also applies in commands, transcripts and
-    files, which have no host (with no `in`, it still needs its fixed prefix);
+  - `host` scopes it to one host's traffic (its headers, URLs, bodies, fields and query values), and it also applies
+    in commands, transcripts and files, which have no host (with no `in`, it still needs its fixed prefix);
     with `in: ["path"]`, to that host's URL path segments, one at a time (a webhook URL's secret segment), keeping
     the scheme, host and the rest of the path.
 - `not_secrets`: a `pattern` of values a built-in format or a slot would take for a secret but aren't (a public key
