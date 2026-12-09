@@ -18,9 +18,12 @@ func (r *run) robotsPurpose() {
 	var targets []*url.URL
 	seen := map[string]bool{}
 	add := func(raw string) {
-		if u, err := url.Parse(raw); err == nil && u.Host != "" && !seen[u.Host+cmp.Or(u.Path, "/")] {
-			seen[u.Host+cmp.Or(u.Path, "/")] = true
-			targets = append(targets, u)
+		if u, err := url.Parse(raw); err == nil && u.Host != "" {
+			// robots.txt is per scheme and host: http://h/ and https://h/ are two targets.
+			if k := u.Scheme + "://" + u.Host + cmp.Or(u.Path, "/"); !seen[k] {
+				seen[k] = true
+				targets = append(targets, u)
+			}
 		}
 	}
 	if r.main != nil {
