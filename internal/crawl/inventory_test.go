@@ -265,11 +265,15 @@ func TestScrubBeforeCut(t *testing.T) {
 // Read refuses what isn't one version-1 inventory.
 func TestReadRefuses(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "inventory.json")
-	for _, body := range []string{`null`, `{"schema_version": 0}`, `{"schema_version": 1} {}`, `{"schema_version": 1} x`, `[]`} {
+	for _, body := range []string{`null`, `"x"`, `1`, `{"schema_version": 0}`, `{"schema_version": 1} {}`, `{"schema_version": 1} x`, `[]`} {
 		os.WriteFile(p, []byte(body), 0o600)
 		if _, err := Read(p); err == nil {
 			t.Errorf("%s read", body)
 		}
+	}
+	os.WriteFile(p, []byte(`{"schema_version": 1, "pages": [{"url": "https://acme.example/", "title": "mail ops@acme.example", "excerpt": "key sk_live_`+strings.Repeat("Ab9", 8)+`"}]}`), 0o600)
+	if inv, err := Read(p); err != nil || strings.Contains(inv.Pages[0].Title, "@") || strings.Contains(inv.Pages[0].Excerpt, "sk_live") {
+		t.Errorf("not scrubbed again: %+v, %v", inv, err)
 	}
 	os.WriteFile(p, []byte(`{"schema_version": 1, "skipped": {"noindex": 2, "\u001b[2J": 1}}`), 0o600)
 	inv, err := Read(p)

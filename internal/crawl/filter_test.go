@@ -184,6 +184,8 @@ func TestFilterRobotsDirectives(t *testing.T) {
 		{name: "two header lines", xr: "otherbot: nofollow\nnoindex", drop: true},
 		{name: "scoped then bare in one line", xr: "otherbot: noindex, nofollow", snip: -1},
 		{name: "unavailable_after", xr: "unavailable_after: 2026-01-01", snip: -1},
+		{name: "max-snippet then noindex", xr: "max-snippet:0, noindex", drop: true},
+		{name: "another agent's list", xr: "otherbot: max-snippet:0, noindex", snip: -1},
 		{name: "noindex on text", xr: "noindex", ct: "text/plain", drop: true},
 		{name: "content before name", meta: `<meta content="noindex" name="ROBOTS">`, drop: true},
 		{name: "meta in a script", meta: `<script>document.write('<meta name="robots" content="noindex">')</script>`, snip: -1},

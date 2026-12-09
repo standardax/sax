@@ -177,7 +177,8 @@ func markdownTitle(doc string) string {
 }
 
 // Read reads an inventory.json, at most MaxInventoryBytes, and cleans it again: every string
-// cleaned and cut as Entries cuts it, a kind or surface sax doesn't know dropped (a kind becomes
+// cleaned and cut as Entries cuts it, titles and excerpts scrubbed again (of the built-in shapes:
+// the config's secret_formats aren't known here), a kind or surface sax doesn't know dropped (a kind becomes
 // other), skipped's keys kept only for the reasons sax knows. Only schema version 1 is read.
 func Read(path string) (*Inventory, error) {
 	f, err := os.Open(path)
@@ -203,6 +204,9 @@ func Read(path string) (*Inventory, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: data after the inventory", path)
 	}
+	if t := bytes.TrimLeft(b, " \t\r\n"); len(t) == 0 || t[0] != '{' {
+		return nil, fmt.Errorf("%s: not one inventory", path)
+	}
 	if inv.SchemaVersion != 1 {
 		return nil, fmt.Errorf("%s: schema version %d: this sax-check reads version 1", path, inv.SchemaVersion)
 	}
@@ -226,13 +230,14 @@ func clean(inv *Inventory) {
 		}
 	}
 	inv.Skipped = skipped
+	scrub := scrubber(detect.Config{})
 	if inv.Pages == nil {
 		inv.Pages = []Entry{}
 	}
 	for i, e := range inv.Pages {
 		e.URL = cleanURL(e.URL)
-		e.Title = mcptool.CleanMax(e.Title, maxTitle)
-		e.Excerpt = mcptool.CleanMax(e.Excerpt, maxExcerpt)
+		e.Title = cut(scrub(mcptool.CleanMax(e.Title, 4096)), maxTitle)
+		e.Excerpt = cut(scrub(mcptool.CleanMax(e.Excerpt, 4096)), maxExcerpt)
 		if !slices.Contains(Kinds, e.Kind) {
 			e.Kind = "other"
 		}
