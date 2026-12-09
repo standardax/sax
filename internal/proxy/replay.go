@@ -675,7 +675,7 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 	// The cassette is served to the agent again: only real values are redacted from it, never a
 	// format's match (a docs page's example token stays as the page has it).
 	vals := p.sec.valuesOnly()
-	h := http.Header(redactHeaderWith(vals, cleanStored(resp.Header), ""))
+	h := http.Header(redactHeaderWith(vals, cleanStored(resp.Header), "", nil))
 	ent := &cassetteEntry{Key: e.missKey, Status: st, Header: h, Body: vals.Bytes(dec), Length: length,
 		Vary: resp.Header.Get("Vary"), Recorded: time.Now().UTC()}
 	got, err := p.fix.store(ent)

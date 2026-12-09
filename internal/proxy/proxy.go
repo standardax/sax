@@ -987,7 +987,10 @@ func (p *Proxy) finish(e *entry) {
 		}
 		rq := &e.line.Request
 		rq.Status = e.status
-		rq.RespHeader = p.sec.redactHeader(e.respHeader, e.hostname())
+		// A response from the vendor's API (never the harness's) is read at Loud positions: a value that looks
+		// random in a secret slot there is noted on the line (Line.Unrecognized).
+		found := e.line.found(!e.harness && p.apiHost(e.hostname()))
+		rq.RespHeader = redactHeaderWith(p.sec.redactor(), e.respHeader, e.hostname(), found)
 		if e.noCookies {
 			http.Header(rq.RespHeader).Del("Set-Cookie")
 		}
@@ -1004,7 +1007,7 @@ func (p *Proxy) finish(e *entry) {
 				rq.Body = nil
 				e.truncate("body", total)
 			} else {
-				rq.Body, cut = p.recordBody(reqDec, total > int64(len(e.reqBody)), e.hostname(), e.reqHeader)
+				rq.Body, cut = p.recordBody(reqDec, total > int64(len(e.reqBody)), e.hostname(), e.reqHeader, nil)
 				if cut {
 					e.truncate("body", total)
 				}
@@ -1026,21 +1029,22 @@ func (p *Proxy) finish(e *entry) {
 					}
 					break
 				}
-				rq.RespBody, cut = p.recordBody(respDec, c.n > int64(len(c.buf)), e.hostname(), e.respHeader)
+				rq.RespBody, cut = p.recordBody(respDec, c.n > int64(len(c.buf)), e.hostname(), e.respHeader, found)
 				if cut {
 					e.truncate("resp_body", c.n)
 				}
 			case e.respBody != nil:
-				rq.RespBody, _ = p.recordBody(e.respBody, false, e.hostname(), e.respHeader)
+				rq.RespBody, _ = p.recordBody(e.respBody, false, e.hostname(), e.respHeader, found)
 			}
 			if e.ws != nil {
 				var seen int64
 				var cut bool
-				if rq.Frames, seen, cut = e.ws.record(); cut {
+				if rq.Frames, seen, cut = e.ws.record(found); cut {
 					e.truncate("frames", seen)
 				}
 			}
 		}
+		e.line.note(found)
 		if beforeLine != nil {
 			beforeLine()
 		}

@@ -28,6 +28,30 @@ type Line struct {
 	// out (one the proxy can't decode, or a package registry's large answer: registryBody), and of
 	// a WebSocket's messages when any were left out ("frames").
 	Truncated map[string]int64 `json:"truncated,omitempty"`
+	// Unrecognized are the values that looked random in a secret slot of the response (its headers, body or the
+	// server's WebSocket messages) from the vendor's API (Proxy.apiHost), matching no known format: redacted where
+	// they stood, described here without a byte of them.
+	Unrecognized []rec.UnrecognizedSecret `json:"unrecognized,omitempty"`
+}
+
+// found returns where a response's findings go (recordBody, redactHeaderWith): the line's list when the response is
+// from the vendor's API (loud), nil (quiet) otherwise. note adds them to the line.
+func (l *Line) found(loud bool) *[]detect.Finding {
+	if !loud {
+		return nil
+	}
+	return new([]detect.Finding)
+}
+
+// note adds fs to the line's Unrecognized, each once.
+func (l *Line) note(fs *[]detect.Finding) {
+	if fs == nil {
+		return
+	}
+	for _, f := range *fs {
+		l.Unrecognized = rec.AddUnrecognized(l.Unrecognized, rec.UnrecognizedSecret{Where: f.Where.String(), Name: f.Name,
+			Host: f.Host, Length: f.Length, Classes: f.Classes})
+	}
 }
 
 // Issued is one entry of issued.json: a substitute the proxy handed out (or, with pass_tokens,
@@ -400,8 +424,9 @@ func (e *entry) truncate(field string, n int64) {
 // recordBody caps and redacts a body for the record, read whole at the exchange's host (detect.Body, or detect.Form
 // when h's Content-Type says it's a form). A body cut
 // (here or by its capture) loses what the cut left of a secret of a known shape (detect.TrimCut) before it's
-// redacted, since a broken-off start no longer matches its format.
-func (p *Proxy) recordBody(b []byte, cut bool, host string, h http.Header) ([]byte, bool) {
+// redacted, since a broken-off start no longer matches its format. With found (a response from the vendor's API), the
+// body is read at a Loud position and its findings added there.
+func (p *Proxy) recordBody(b []byte, cut bool, host string, h http.Header, found *[]detect.Finding) ([]byte, bool) {
 	max := int(p.cfg.MaxBody)
 	if len(b) > max {
 		b, cut = b[:max], true
@@ -410,11 +435,15 @@ func (p *Proxy) recordBody(b []byte, cut bool, host string, h http.Header) ([]by
 		b = detect.TrimCut(b)
 	}
 	if len(b) > 0 {
-		at := detect.Position{Where: detect.Body, Host: host}
+		at := detect.Position{Where: detect.Body, Host: host, Loud: found != nil}
 		if h != nil && formType(h.Get("Content-Type")) {
 			at.Where = detect.Form // read pair by pair only when it says it's a form
 		}
-		b = []byte(p.sec.redactor().At(string(b), at))
+		s, fs := p.sec.redactor().AtFindings(string(b), at)
+		b = []byte(s)
+		if found != nil {
+			*found = append(*found, fs...)
+		}
 	}
 	if len(b) > max {
 		b, cut = b[:max], true

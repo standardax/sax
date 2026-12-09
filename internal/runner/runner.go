@@ -807,6 +807,7 @@ func (r *run) now() *rec.Record {
 	r.readMail()
 	cp := *r.rec
 	cp.Requests, cp.Issued = r.readProxy()
+	cp.UnrecognizedSecrets = r.rec.UnrecognizedSecrets // read with the proxy's lines
 	cp.ToolCalls = withToolCalls(r.rec.ToolCalls, r.readToolCalls(false))
 	cp.Fetches = withBrowserFetches(cp.Fetches, cp.Requests)
 	cp.Workspace = "work"

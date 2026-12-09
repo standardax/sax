@@ -81,7 +81,7 @@ func TestSlotsAndFormatsRedactWhatTheAgentObtained(t *testing.T) {
 	e.get("https://docs.vendor.test/search?q=" + dbPassword)
 	ls := e.lines(3)
 	assertNoSecrets(t, e.dir, dbPassword, token)
-	if body := string(ls[0].Request.RespBody); !strings.Contains(body, "db_owner:[redacted format/") || !strings.Contains(body, `"access_token":"[redacted slot/access_token]"`) {
+	if body := string(ls[0].Request.RespBody); !strings.Contains(body, "db_owner:[redacted format/") || !strings.Contains(body, `"access_token":"[redacted unrecognized/access_token]"`) {
 		t.Errorf("markers: %s", body)
 	}
 	if got := ls[0].Request.Header["Authorization"]; len(got) != 1 || got[0] != "Bearer vk_placeholder000000000" {

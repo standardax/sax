@@ -125,8 +125,15 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 				check = t.Check
 			}
 			if at.Loud && Random(check) {
-				name := SlotName(at.Name)
-				fs = append(fs, Finding{Where: at.Where, Name: name, Host: at.Host, Length: len(check), Classes: Classes(check)})
+				// The candidate's own slot: a body's or form's member is a field.
+				name, where := SlotName(at.Name), at.Where
+				if n, ok := strings.CutPrefix(t.Kind, "slot/"); ok {
+					name = SlotName(n)
+				}
+				if where == Body || where == Form {
+					where = Field
+				}
+				fs = append(fs, Finding{Where: where, Name: name, Host: at.Host, Length: len(check), Classes: Classes(check)})
 				t.Kind = "unrecognized/" + name
 				t.tier = tierLoud
 			}
@@ -246,15 +253,6 @@ func (s *Set) keeps(text string) [][2]int {
 func (s *Set) notSecret(v string) bool {
 	for _, re := range s.NotSecrets {
 		if re != nil && re.MatchString(v) {
-			return true
-		}
-	}
-	return false
-}
-
-func overlapsAny(a, b int, rs [][2]int) bool {
-	for _, r := range rs {
-		if a < r[1] && r[0] < b {
 			return true
 		}
 	}

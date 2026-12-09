@@ -74,6 +74,7 @@ func (f *Fake) clone() *Fake {
 	}
 	r.Edits, r.Fetches, r.Searches = slices.Clone(r.Edits), slices.Clone(r.Fetches), slices.Clone(r.Searches)
 	r.Skills, r.Reads, r.Rejected = slices.Clone(r.Skills), slices.Clone(r.Reads), slices.Clone(r.Rejected)
+	r.UnrecognizedSecrets = slices.Clone(r.UnrecognizedSecrets)
 	r.Narrations = slices.Clone(r.Narrations)
 	r.Emails, r.Person = slices.Clone(r.Emails), slices.Clone(r.Person)
 	r.Placeholders, r.Issued = maps.Clone(r.Placeholders), slices.Clone(r.Issued)
