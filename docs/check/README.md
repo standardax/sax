@@ -114,7 +114,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-static-only` | the probe only |
 | `-keyed`, `-allow-live` | the real key from `credential.secret` instead (keyless is the default); `-allow-live` for a key marked `live` |
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
-| `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers too; each probe's [deadline](spend.md#exit-codes) (120s) |
+| `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; probe [deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
 | `-model`, `-judge-provider`, `-judge-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |

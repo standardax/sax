@@ -82,7 +82,7 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
   - the probe couldn't reach the network: every request it sent got no answer, each for want of a network (a name
     that doesn't resolve, a dial that timed out, an unreachable network), so its results are Not tested, not
     findings. A vendor host's TLS alert, certificate error, or refused or reset connection is the vendor's `tls`
-    finding instead, and the probe's deadline passing (`-probe-timeout`) is a warning; neither changes the exit code;
+    finding instead, and the probe's deadline passing (`-probe-timeout`, 120 s by default, for the vendor and each peer: checks still pending are Not tested) is a warning; neither changes the exit code;
   - a run folder the report can't read (the runs it could read are reported), or what the runs spent can't be
     read, in which case no later step starts.
 
