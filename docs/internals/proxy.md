@@ -129,7 +129,7 @@ grant, is substituted whenever it holds an `access_token`, `refresh_token` or `i
 fails closed when the proxy can't read it whole: over 16 MiB, in an encoding it can't decode or that decodes cut
 short (`readTokens`), or text that starts as JSON but isn't one document and names a token
 (`tokenBody.unreadableNamingToken`), or whose text outside the fields it substitutes does
-(`tokenBody.leftoverNamesToken`). JSON lines types are read there too (`linesType`).
+(`tokenBody.leftoverNamesToken`).
 `harness_hosts` are host patterns: the running harness's own hosts and its key's scope, less any of its other hosts
 a world credential's scope or token URL (or a keyless credential's), a guard's `to`, a charge's `to` or a remote MCP
 server's endpoint names (`harnessHosts` in `internal/runner`). A world reaching the key's scope or the harness's
@@ -555,7 +555,7 @@ names a token (`tokenBody.leftoverNamesToken`, `TestLeftoverTokenTextFailsClosed
 document read as JSON is read in the form reader's pieces (split at `&` and `;`), and a piece whose key isn't a token
 field, or a token field's value other than a clean one about to be substituted (no line break, space, quote, brace or
 comma), raw and with its escapes decoded once, fails closed when it uses a token's name as a key (`namesTokenKey`: a key
-read back from `=` or a quoted `:`, past any spacing (`\v` and `\f` included), that holds a `\u` escape or whose
+read back from `=` or a quoted `:`, past any ASCII spacing (`\v`, `\f` and a form's `+` included), that holds a `\u` escape or whose
 segments between `[` and `]` include a name `tokenField` reads, `token_type` aside (`keyNamesToken`:
 `data[refresh_token]`, `refresh_token[]`), and so does a token field's key that itself holds such a key before it
 (`{"refresh_token":…}` then `session_token=1`), or a piece with no `=`: `token_type=bearer\nrefresh_token=…`, `x={"refresh_token":…}`,
@@ -565,9 +565,10 @@ times: `mayNameToken` first looks for a letter every token's name has once folde
 one, and `tokenField` turns away at once a name not ending in a letter a token's name ends in (`TestLeftoverTokenTextIsQuick` pins it on
 16 MiB of keys). Prose that only mentions a token (`429 [rate limited] token bucket empty`,
 `401 {"code":7} token expired`) passes. A JSON document read whole is left to the readers
-above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). An unread POST's reply
-typed as JSON lines (`application/x-ndjson`, `application/ndjson`, `application/jsonl`, `application/json-seq`;
-`linesType`) is read as text. Plain sniffing applies none of this. A readable OAuth error (`error`,
+above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). A key with an empty
+value (`next_page_token=` at the end of a piece) holds no token and passes. An unread POST's reply typed as JSON lines
+(`application/x-ndjson`) isn't read: it streams, and reading it would hold it back. Plain sniffing applies none of
+this. A readable OAuth error (`error`,
 `error_description`) passes byte for byte (`TestTokenResponseProbesThroughTheProxy`). A form's token fields are
 rewritten as parsed (`rewriteTokens`, so `at%2f…` is replaced), every other textual spelling of a real token in it is
 replaced too. Either result is

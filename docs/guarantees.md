@@ -159,11 +159,10 @@ index, a line a section.
   token's name as a key (below), and so does such text with several `Content-Type`s when it names a token anywhere;
   each of those also fails closed when text outside the fields it substitutes, in a body that isn't one JSON document
   read as JSON, uses a token's name as a key (a second token on another line or inside a form value, JSON lines whose
-  first line isn't JSON, a prefix such as `)]}'` or a comment): before `=` or a quoted `:`, any spacing between,
-  in a bracketed key too (`data[refresh_token]`, `refresh_token[]`), the name possibly spelled with an escape, while
-  prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes, and an unread POST's reply typed as
-  JSON lines (`application/x-ndjson`, `application/jsonl`) is read as text (`TestLeftoverTokenTextFailsClosed`; its
-  cost on a 16 MiB body: `TestLeftoverTokenTextIsQuick`):
+  first line isn't JSON, a prefix such as `)]}'` or a comment): before `=` or a quoted `:`, any ASCII spacing
+  between, in a bracketed key too (`data[refresh_token]`, `refresh_token[]`), the name possibly spelled with an
+  escape, while prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes
+  (`TestLeftoverTokenTextFailsClosed`; its cost on a 16 MiB body: `TestLeftoverTokenTextIsQuick`):
   `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
   `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several
   `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
@@ -305,7 +304,9 @@ or in text whose first byte isn't `{` or `[` that doesn't use its name as a key,
 (`401` then `refresh_token: …`, `cb({refresh_token: …})`, `401` then `["refresh_token", …]`, a record separator or
 `)]}'` before `["refresh_token", …]`, a key with a quote, space or `/` in its brackets after the token's name,
 `data["refresh_token"]=…` or `refresh_token[a b]=…`, one split with a dot, `refresh_token.0=…`, or escaped twice,
-`refresh%255Ftoken=…`); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
+`refresh%255Ftoken=…`), or with Unicode spacing before the `=` (`refresh_token\u00a0=…`); a bracketed key in a JSON
+document read whole (`{"refresh_token[]":…}`); and a JSON lines response typed `application/x-ndjson` or
+`application/jsonl` to a POST the proxy couldn't read (it streams; the proxy reads JSON, forms and text there); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
 credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a

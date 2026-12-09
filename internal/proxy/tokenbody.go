@@ -371,8 +371,8 @@ func namesTokenKey(s string) bool {
 
 func keyedToken(s string) bool {
 	for i := 0; i < len(s); i++ {
-		if s[i] != '=' && s[i] != ':' {
-			continue
+		if s[i] != '=' && s[i] != ':' || s[i] == '=' && (i+1 == len(s) || s[i+1] == '&' || s[i+1] == ';') {
+			continue // a key with an empty value holds no token
 		}
 		j := i
 		for j > 0 && keyBytes[s[j-1]] == keySpaceByte {

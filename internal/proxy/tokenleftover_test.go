@@ -59,12 +59,12 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 		{"a piece without = ending in a token's name", text, "", "access_token=" + mxAT + `&{"refresh_token":"` + mxRT + `"} token`},
 		{"a code, a document and a token's name", text, "", `401 {"refresh_token":"` + mxRT + `"} invalid token`},
 		{"a prefix, then a document with a page_token URL", js, "", ")]}',\n" + `{"access_token":"` + mxAT + `","refresh_token":"` + mxRT + `","next":"https://x.test/?page_token=abcdefghijkl"}`},
+		{"a quoted key, then a form token on the next line", text, "", `"access_token": "` + mxAT + `"` + "\nrefresh_token=" + mxRT},
+		{"a quoted key before a value naming a token", text, "", `401 "refresh_token":"` + mxRT + `","x":"session_token=abc"`},
+		{"a quoted key, then prose naming a token", text, "", `"refresh_token":"` + mxRT + `" invalid token`},
 		// A vertical tab or form feed before the "=" or ":".
 		{"a vertical tab before the =", text, "", "access_token=" + mxAT + "\nrefresh_token\v=" + mxRT},
 		{"a form feed before the :", text, "", "401\n" + `{"refresh_token"` + "\f:" + `"` + mxRT + `"}`},
-		// JSON lines typed as such.
-		{"lines typed as ndjson", "application/x-ndjson", "", `{"a":1}` + "\n" + tok},
-		{"lines typed as jsonl", "application/jsonl", "", `{"a":1}` + "\n" + tok},
 	}
 	// Each still reads as today on the careful paths that read it.
 	substituted := []mxFixture{
@@ -77,6 +77,7 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 		{"a number, then words", text, "", "401 Unauthorized: invalid token"},
 		{"an oauth error", js, "", `{"error":"invalid_grant","error_description":"the refresh_token= is bad"}`},
 		{"a log line", text, "", "[ERROR] code 7"},
+		{"a key naming a token with an empty value", text, "", "level=error msg=done next_page_token="},
 		{"a date, then a bracket naming a token", text, "", "2026-04-15 [ERROR] invalid token"},
 		{"a code, then a bracket naming a token", text, "", "429 [rate limited] token bucket empty"},
 		{"a code, then an object, then words naming a token", text, "", `401 {"code":7} token expired`},

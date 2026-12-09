@@ -151,7 +151,7 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	if len(resp.Header.Values("Content-Type")) > 1 {
 		return p.severalTypes(resp, careful)
 	}
-	if !jsonType(ct) && !formType(ct) && !textType(ct) && !unparsableType(ct) && !m.secret && !(m.unread && !m.grant && linesType(ct)) {
+	if !jsonType(ct) && !formType(ct) && !textType(ct) && !unparsableType(ct) && !m.secret {
 		if m.grant {
 			// A likely grant's success in a type the proxy doesn't read tokens from could still
 			// carry one: fail closed.
@@ -295,14 +295,6 @@ func tokenText(b []byte) []byte {
 
 // utf8BOM is UTF-8's byte order mark.
 var utf8BOM = []byte("\xEF\xBB\xBF")
-
-// linesType reports whether a Content-Type is one of JSON lines' (application/x-ndjson,
-// application/ndjson, application/jsonl, application/json-seq): an unread POST's reply in one is
-// read as text.
-func linesType(ct string) bool {
-	mt, _, err := mime.ParseMediaType(ct)
-	return err == nil && slices.Contains([]string{"application/x-ndjson", "application/ndjson", "application/jsonl", "application/json-seq"}, mt)
-}
 
 // unparsableType reports whether a Content-Type is given but doesn't parse.
 func unparsableType(ct string) bool {
