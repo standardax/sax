@@ -167,6 +167,12 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 
 ## The pick study and peers
 
+The pick study asks agents for a product in your category without naming yours, and counts which they pick, recommend
+and compare against `peers`. It's the only part of a run that shows agents choosing a competitor, or recommending an
+out-of-date setup of yours when asked to choose; the probe and the tasks show how agents use the product once chosen.
+A run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
+pick rows read Not configured.
+
 ```json
 "pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "current": ["Acme Extract v2"], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
 "peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false},
@@ -174,7 +180,9 @@ and past `max_per_run` (default 2) the proxy refuses with a 402.
 ```
 
 - `segment` labels who the prompts speak for; the report titles the study's results with it.
-- A prompt names the job, never your product: a prompt that names it is refused.
+- A prompt names the job, never your product: a prompt that names it is refused. Write it from one buyer's specific
+  situation (their stack, a constraint, a price point), never a broad category question: that mostly returns the
+  category's best-known products, whoever is measured.
 - `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `plain` (the agent's own web
   search off where it can be), `search` (the prompt as written, its search on: what a coding agent does) and
   `research` (the prompt plus "research the options first"). Without `modes`, plain runs, and `research: true` adds
