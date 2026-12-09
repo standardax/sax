@@ -127,7 +127,7 @@ unread or secret-bearing request, it fails closed), one
 in an encoding the proxy can't read, and large uploads. An upload's own JSON, form or text/plain 2xx response, since its unread body could have been a
 grant, is substituted whenever it holds an `access_token`, `refresh_token` or `id_token`, `token_type` or not, and
 fails closed when the proxy can't read it whole: over 16 MiB, in an encoding it can't decode or that decodes cut
-short (`readTokens`), or text that starts as JSON but isn't one document and uses a token's name as a key
+short (`readTokens`), or text that starts as JSON but isn't one document and names a token
 (`tokenBody.unreadableNamingToken`), or whose text outside the fields it substitutes does
 (`tokenBody.leftoverNamesToken`). JSON lines types are read there too (`linesType`).
 `harness_hosts` are host patterns: the running harness's own hosts and its key's scope, less any of its other hosts
@@ -554,13 +554,15 @@ refuse ordinary traffic. The same careful readers refuse a body whose text outsi
 names a token (`tokenBody.leftoverNamesToken`, `TestLeftoverTokenTextFailsClosed`): one that isn't a single JSON
 document read as JSON is read in the form reader's pieces (split at `&` and `;`), and a piece whose key isn't a token
 field, or a token field's value other than a clean one about to be substituted (no line break, space, quote, brace or
-comma), raw and with its escapes decoded, fails closed when it uses a token's name as a key (`namesTokenKey`: a key
+comma), raw and with its escapes decoded once, fails closed when it uses a token's name as a key (`namesTokenKey`: a key
 read back from `=` or a quoted `:`, past any spacing (`\v` and `\f` included), that holds a `\u` escape or whose
 segments between `[` and `]` include a name `tokenField` reads, `token_type` aside (`keyNamesToken`:
-`data[refresh_token]`, `refresh_token[]`): `token_type=bearer\nrefresh_token=…`, `x={"refresh_token":…}`,
+`data[refresh_token]`, `refresh_token[]`), and so does a token field's key that itself holds such a key before it
+(`{"refresh_token":…}` then `session_token=1`), or a piece with no `=`: `token_type=bearer\nrefresh_token=…`, `x={"refresh_token":…}`,
 `401 Unauthorized` then a document, an anti-hijacking prefix, a comment). It reads each byte a bounded number of
 times: `mayNameToken` first looks for a letter every token's name has once folded (`k`, `w`, the Kelvin sign) or a
-`\`, in the text and in its escapes, and the test stops without one (`TestLeftoverTokenTextIsQuick` pins it on
+`\`, in the text and in its escapes, and the test stops without one; a key it reads is tested only when it holds
+one, and `tokenField` turns away at once a name not ending in a letter a token's name ends in (`TestLeftoverTokenTextIsQuick` pins it on
 16 MiB of keys). Prose that only mentions a token (`429 [rate limited] token bucket empty`,
 `401 {"code":7} token expired`) passes. A JSON document read whole is left to the readers
 above: its keys are all read, and its strings are values (a `next` URL naming a `page_token`). An unread POST's reply

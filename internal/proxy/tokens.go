@@ -26,6 +26,12 @@ var errTokenSub = errors.New("token response not substituted")
 // tokenFields are the token response fields the proxy substitutes.
 var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 
+// nameEnds are the last letters of every name tokenField reads, "_" and "-" aside.
+var nameEnds = [256]bool{'e': true, 'E': true, 'n': true, 'N': true, 't': true, 'T': true}
+
+// namedFields are the names tokenField reads as they are: token_type and tokenFields.
+var namedFields = append([]string{"token_type"}, tokenFields...)
+
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
 // never a real token; so does a body it can't read whole (readTokens), or that starts as JSON
@@ -226,10 +232,17 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 // folding, so "ſ" is "s" and the Kelvin sign "k"), "_" and "-" are dropped (session_token,
 // bot_access_token, accessToken, oauth_token_secret). "" for any other key.
 func tokenField(k string) string {
-	if !strings.ContainsAny(k, "kKwW") && !strings.Contains(k, "\u212A") {
-		return "" // every name it reads, folded, has a "k" (TOKEN; the Kelvin sign folds to one) or a "w" (JWT)
+	// Every name it reads, folded, has a "K" (TOKEN; the Kelvin sign folds to one) or a "W" (JWT),
+	// and ends, "_" and "-" aside, in an "E" (TOKENTYPE), an "N" (TOKEN) or a "T" (JWT, TOKENSECRET),
+	// which only ASCII letters fold to.
+	i := len(k) - 1
+	for i >= 0 && (k[i] == '_' || k[i] == '-') {
+		i--
 	}
-	for _, f := range append([]string{"token_type"}, tokenFields...) {
+	if i < 0 || !nameEnds[k[i]] || !strings.ContainsAny(k, "kKwW") && !strings.Contains(k, "\u212A") {
+		return ""
+	}
+	for _, f := range namedFields {
 		if strings.EqualFold(k, f) {
 			return f
 		}

@@ -303,7 +303,9 @@ response that mentions a token-like name (a `next_page_token` cursor in JSON lin
 traffic. On the careful paths, a second token inside a string of a JSON document read whole (`{"x":"{\"refresh_token\":…}"}`),
 or in text whose first byte isn't `{` or `[` that doesn't use its name as a key, before `=` or a quoted `:`
 (`401` then `refresh_token: …`, `cb({refresh_token: …})`, `401` then `["refresh_token", …]`, a record separator or
-`)]}'` before `["refresh_token", …]`, `data["refresh_token"]=…`); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
+`)]}'` before `["refresh_token", …]`, a key with a quote, space or `/` in its brackets after the token's name,
+`data["refresh_token"]=…` or `refresh_token[a b]=…`, one split with a dot, `refresh_token.0=…`, or escaped twice,
+`refresh%255Ftoken=…`); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
 mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
 scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
 credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a

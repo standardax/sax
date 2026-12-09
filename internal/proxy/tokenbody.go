@@ -273,12 +273,10 @@ func namesToken(s string) bool {
 }
 
 // mayNameToken is namesTokenKey's cheap first test, which reads s once and allocates nothing: s,
-// raw or with its escapes decoded once or twice (as namesTokenKey reads a key), could hold a letter
-// every token's name has once folded ("k" or "w" in either case, or the Kelvin sign) or a "\" (a
-// "\u" escape). It's true on such a byte, an escape decoding to one or to "%", a "%" before another
-// within two bytes (`%%36%42` decodes to `%6B`), or the Kelvin sign's first byte before its second
-// or an escape. Without one, nothing in s names a
-// token, and the costlier test is skipped.
+// raw or with its escapes decoded (as namesTokenKey reads it), could hold a letter every token's
+// name has once folded ("k" or "w" in either case, or the Kelvin sign) or a "\" (a "\u" escape).
+// It's true on such a byte, an escape decoding to one, or the Kelvin sign's first byte before its
+// second or an escape. Without one, nothing in s names a token, and the costlier test is skipped.
 func mayNameToken(s string) bool {
 	if !strings.ContainsAny(s, `kKwW\%`) && strings.IndexByte(s, 0xE2) < 0 {
 		return false
@@ -287,12 +285,7 @@ func mayNameToken(s string) bool {
 		c := s[i]
 		if c == '%' && i+2 < len(s) && isHexDigit(s[i+1]) && isHexDigit(s[i+2]) {
 			c = hexValue(s[i+1])<<4 | hexValue(s[i+2])
-			if c == '%' {
-				return true
-			}
 			i += 2
-		} else if c == '%' && strings.Contains(s[i+1:min(i+3, len(s))], "%") {
-			return true // a "%" an escaped hex digit follows: decoded, it starts an escape
 		}
 		switch c {
 		case 'k', 'K', 'w', 'W', '\\':
@@ -306,7 +299,9 @@ func mayNameToken(s string) bool {
 	return false
 }
 
-func isHexDigit(c byte) bool { return strings.IndexByte("0123456789abcdefABCDEF", c) >= 0 }
+func isHexDigit(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
 
 func hexValue(c byte) byte {
 	switch {
@@ -327,14 +322,15 @@ func hexValue(c byte) byte {
 // brace or comma); any other piece is left whole.
 func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) bool {
 	paths := tokenPaths(tokens)
-	if tb.doc != nil && !(form && len(paths) > 0) || !mayNameToken(string(tb.text)) {
+	text := string(tb.text)
+	if tb.doc != nil && !(form && len(paths) > 0) || !mayNameToken(text) {
 		return false
 	}
 	substituted := map[string]bool{}
 	for _, p := range paths {
 		substituted[tokens[p]] = true
 	}
-	for text := string(tb.text); text != ""; {
+	for text != "" {
 		part := text
 		if n := strings.IndexAny(text, "&;"); n >= 0 {
 			part, text = text[:n], text[n+1:]
@@ -345,7 +341,10 @@ func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) boo
 			continue // no token field's name, nor one used as a key
 		}
 		left := part
-		if k, v, _ := strings.Cut(part, "="); tokenField(query.LenientUnescape(k)) != "" {
+		if k, v, ok := strings.Cut(part, "="); ok && tokenField(query.LenientUnescape(k)) != "" {
+			if namesTokenKey(k) {
+				return true // a key ending in a token's name holding another before it: `{"refresh_token":"…"} x_token=`
+			}
 			left = v
 			if d := query.LenientUnescape(v); substituted[d] && !strings.ContainsAny(d, "\r\n\v\f\"'{[ \t,") {
 				continue
@@ -358,16 +357,16 @@ func (tb *tokenBody) leftoverNamesToken(tokens map[string]string, form bool) boo
 	return false
 }
 
-// namesTokenKey reports whether s, raw or with its escapes decoded (query.LenientUnescape), uses a
-// token's name as a key: before "=" or a quoted ":" (the name read back to a separator, whitespace
-// and a closing quote, and any "\" before it, skipped: `refresh_token = `, `"refresh_token" :`,
-// `\"refresh_token\":`), as keyNamesToken reads it. Prose that only mentions a token ("invalid
-// token") doesn't.
+// namesTokenKey reports whether s, raw or with its escapes decoded once (query.LenientUnescape), uses
+// a token's name as a key: before "=" or a quoted ":" (the name read back to a separator, spacing
+// ("+" included, which decodes to a space) and a closing quote, and any "\" before it, skipped:
+// `refresh_token = `, `"refresh_token" :`, `\"refresh_token\":`), as keyNamesToken reads it. Prose
+// that only mentions a token ("invalid token") doesn't.
 func namesTokenKey(s string) bool {
 	if !mayNameToken(s) {
 		return false
 	}
-	return keyedToken(s) || strings.ContainsAny(s, "%+") && keyedToken(query.LenientUnescape(s))
+	return keyedToken(s) || strings.Contains(s, "%") && keyedToken(query.LenientUnescape(s))
 }
 
 func keyedToken(s string) bool {
@@ -398,37 +397,38 @@ func keyedToken(s string) bool {
 }
 
 // keyNamesToken reports whether a key keyedToken read names a token: it holds a "\u" escape, or one
-// of its segments between "[" and "]" (`data[refresh_token]`, `refresh_token[]`), raw or with its
-// escapes decoded, is a name anyTokenName reads.
+// of its segments between "[" and "]" (`data[refresh_token]`, `refresh_token[]`) is a name
+// anyTokenName reads.
 func keyNamesToken(key string) bool {
-	if !mayNameToken(key) {
-		return false
+	if strings.Contains(key, `\u`) {
+		return true
 	}
-	for _, k := range []string{key, query.LenientUnescape(key)} {
-		if strings.Contains(k, `\u`) {
-			return true
+	for key != "" {
+		seg := key
+		if n := strings.IndexAny(key, "[]"); n >= 0 {
+			seg, key = key[:n], key[n+1:]
+		} else {
+			key = ""
 		}
-		for seg := range strings.FieldsFuncSeq(k, func(r rune) bool { return r == '[' || r == ']' }) {
-			if anyTokenName(seg) {
-				return true
-			}
+		if seg != "" && anyTokenName(seg) {
+			return true
 		}
 	}
 	return false
 }
 
-// keyBytes sorts the bytes keyedToken reads back from "=" or ":": the spacing it skips, the
-// separators that end the key it reads ("\" isn't one, so a "\u" escape stays in the key, nor are
-// "[" and "]", which keyNamesToken reads), and those without which mayNameToken finds no token's
-// name in a key.
+// keyBytes sorts the bytes keyedToken reads back from "=" or ":": the spacing it skips ("+" too,
+// which a form decodes to a space), the separators that end the key it reads ("\" isn't one, so a
+// "\u" escape stays in the key, nor are "[" and "]", which keyNamesToken reads), and those without
+// which keyNamesToken finds no token's name in a key.
 var keyBytes = func() (b [256]byte) {
-	for _, c := range []byte(" \t\r\n\v\f") {
+	for _, c := range []byte(" \t\r\n\v\f+") {
 		b[c] = keySpaceByte
 	}
 	for _, c := range []byte("\"'{}(),&;=:<>?/") {
 		b[c] = keySeparatorByte
 	}
-	for _, c := range []byte("kKwW\\%\xE2") {
+	for _, c := range []byte("kKwW\\\xE2") {
 		b[c] = keyRootByte
 	}
 	return b

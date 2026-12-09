@@ -54,6 +54,11 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 		{"an array naming a token, cut short", text, "", `["refresh_token","` + mxRT + `"`},
 		{"a document, then an array naming a token", text, "", `{"error":"x"}` + "\n" + `["refresh_token","` + mxRT + `"]`},
 		{"a document, then a colon", text, "", `{"error":"x"}` + "\nrefresh_token: " + mxRT},
+		// A key ending in a token's name with another token's key before it, or no "=" at all.
+		{"a document before a key ending in a token's name", text, "", "access_token=" + mxAT + `&{"refresh_token":"` + mxRT + `"}` + "\nsession_token=1"},
+		{"a piece without = ending in a token's name", text, "", "access_token=" + mxAT + `&{"refresh_token":"` + mxRT + `"} token`},
+		{"a code, a document and a token's name", text, "", `401 {"refresh_token":"` + mxRT + `"} invalid token`},
+		{"a prefix, then a document with a page_token URL", js, "", ")]}',\n" + `{"access_token":"` + mxAT + `","refresh_token":"` + mxRT + `","next":"https://x.test/?page_token=abcdefghijkl"}`},
 		// A vertical tab or form feed before the "=" or ":".
 		{"a vertical tab before the =", text, "", "access_token=" + mxAT + "\nrefresh_token\v=" + mxRT},
 		{"a form feed before the :", text, "", "401\n" + `{"refresh_token"` + "\f:" + `"` + mxRT + `"}`},
@@ -110,7 +115,7 @@ func TestLeftoverTokenTextFailsClosed(t *testing.T) {
 // token path does, with room for a busy machine or the race detector: within about twice what the
 // readers took before it.
 func TestLeftoverTokenTextIsQuick(t *testing.T) {
-	for _, unit := range []string{"a=", "a=&", `"a":`, "%3D", "%5Cu="} {
+	for _, unit := range []string{"a=", "a=&", `"a":`, "%3D", "%5Cu=", "k=", "k=a&", "kkk=", "%5Cx=", "+k=", "book_token_x="} {
 		for _, lead := range []string{"", "token "} {
 			body := []byte(lead + strings.Repeat(unit, (tokenLimit-len(lead))/len(unit)))
 			start := time.Now()
@@ -131,15 +136,16 @@ func TestLeftoverTokenTextIsQuick(t *testing.T) {
 
 // TestMayNameTokenIsSound: the cheap first test never misses a key the costly one could read as a
 // token's name. Every rune folding to a "K" or a "W" (TOKEN's, JWT's) is one it looks for, and
-// whenever it finds nothing, the text decoded once or twice has none of them either.
+// whenever it finds nothing, the text decoded has none of them either.
 func TestMayNameTokenIsSound(t *testing.T) {
 	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if f := query.FoldKey(string(r)); strings.ContainsAny(f, "KW") && !strings.ContainsRune("kKwWK", r) {
+		if f := query.FoldKey(string(r)); strings.ContainsAny(f, "KW") && !strings.ContainsRune("kKwW\u212A", r) ||
+			strings.ContainsAny(f, "ENT") && !strings.ContainsRune("eEnNtT", r) {
 			t.Errorf("%U folds to %q", r, f)
 		}
 	}
 	has := func(s string) bool { return strings.ContainsAny(s, `kKwW\`) || strings.Contains(s, "K") }
-	parts := []string{"%", "2", "5", "3", "6", "4", "B", "b", "C", "7", "a", "=", "&", "E2", "84", "AA", "\xE2", "\x84", "\xAA", "k", "\\"}
+	parts := []string{"%", "2", "5", "3", "6", "4", "B", "b", "C", "7", "a", "=", "&", "+", "E2", "e2", "84", "AA", "\xE2", "\x84", "\xAA", "k", "K", "w", "W", "\\"}
 	rng := rand.New(rand.NewPCG(1, 2))
 	for range 200000 {
 		var b strings.Builder
@@ -147,8 +153,7 @@ func TestMayNameTokenIsSound(t *testing.T) {
 			b.WriteString(parts[rng.IntN(len(parts))])
 		}
 		s := b.String()
-		once := query.LenientUnescape(s)
-		if !mayNameToken(s) && (has(s) || has(once) || has(query.LenientUnescape(once))) {
+		if !mayNameToken(s) && (has(s) || has(query.LenientUnescape(s))) {
 			t.Fatalf("mayNameToken(%q) = false", s)
 		}
 	}
