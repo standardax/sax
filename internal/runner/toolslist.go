@@ -224,7 +224,7 @@ func (c *listClient) ended(err error) error {
 
 // call sends a request and waits for its answer (matched by id; notifications and the server's
 // own requests skipped): its result, or why there's none.
-func (c *listClient) call(method string, params map[string]any) (json.RawMessage, error) {
+func (c *listClient) call(method string, params any) (json.RawMessage, error) {
 	c.next++
 	id := c.next
 	if err := c.send(map[string]any{"id": id, "method": method, "params": params}); err != nil {
@@ -285,11 +285,7 @@ func (c *listClient) list() (int, error) {
 	seen := map[string]bool{}
 	cursor, pages := "", 0
 	for {
-		params := map[string]any{}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		res, err := c.call("tools/list", params)
+		res, err := c.call("tools/list", listParams{Cursor: cursor})
 		if err != nil {
 			return pages, err
 		}
@@ -310,7 +306,7 @@ func (c *listClient) list() (int, error) {
 		switch {
 		case next == "":
 			// The whole list: the first page once more, for the order check.
-			if _, err := c.call("tools/list", map[string]any{}); err != nil {
+			if _, err := c.call("tools/list", listParams{}); err != nil {
 				return pages, err
 			}
 			return pages, nil
@@ -323,6 +319,11 @@ func (c *listClient) list() (int, error) {
 		}
 		seen[next], cursor = true, next
 	}
+}
+
+// listParams are tools/list's params: a cursor after the first page.
+type listParams struct {
+	Cursor string `json:"cursor,omitempty"`
 }
 
 // listProtocol is the version sax's initialize offers: the newest handshake-era one (the probe's
