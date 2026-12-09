@@ -78,6 +78,7 @@ type askedPage struct {
 	key  string // fetchKey
 	at   time.Duration
 	hops int
+	used bool // a request claimed it: each ask is one request's
 }
 
 // fetchPages is the pages h's fetch tool asked for in fetches.
@@ -97,23 +98,26 @@ func (h *harness) fetchPages(fetches []rec.Fetch) *fetchPages {
 // claims reports whether q is the harness's fetch tool's own request (D-3): a GET or HEAD with its
 // user agent (fetchUA) for a page it asked for (host and path; scheme, query and a trailing "/"
 // aside, as the tool upgrades http and the record's query is redacted) at most fetchBefore before
-// and fetchAfter after it asked. A redirect it got on the way (a 3xx's Location) is a page it asked
-// for from then, so the hops it follows are its too. Anything else, a spoofed user agent included,
-// stays the agent's, its calls counted.
+// and fetchAfter after it asked, each ask claimed by one request only. A redirect it got on the way
+// (a 3xx's Location) is a page it asked for from then, so the hops it follows are its too. Anything
+// else, a spoofed user agent included, stays the agent's, its calls counted.
 func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 	if ps == nil || q.Method != "GET" && q.Method != "HEAD" || !h.fetchUA(q.Header) {
 		return false
 	}
 	k := fetchKey(q.URL)
-	for _, p := range *ps {
-		if k == "" || p.key != k || q.At < p.at-fetchBefore || q.At > p.at+fetchAfter {
+	for i := range *ps {
+		p := &(*ps)[i]
+		if k == "" || p.used || p.key != k || q.At < p.at-fetchBefore || q.At > p.at+fetchAfter {
 			continue
 		}
-		if loc := http.Header(q.RespHeader).Get("Location"); q.Status >= 300 && q.Status < 400 && loc != "" && p.hops < fetchHops {
+		p.used = true
+		hops := p.hops
+		if loc := http.Header(q.RespHeader).Get("Location"); q.Status >= 300 && q.Status < 400 && loc != "" && hops < fetchHops {
 			if base, err := url.Parse(q.URL); err == nil {
 				if next, err := base.Parse(loc); err == nil {
 					if nk := fetchKey(next.String()); nk != "" {
-						*ps = append(*ps, askedPage{key: nk, at: q.At, hops: p.hops + 1})
+						*ps = append(*ps, askedPage{key: nk, at: q.At, hops: hops + 1})
 					}
 				}
 			}

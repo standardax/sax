@@ -543,7 +543,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
   send it; a GET or HEAD with it counts only for a page a WebFetch in the transcript asked for at most 30s before (5s
-  after, for clock skew), or a redirect such a request got, so a process posing as Claude Code has its calls counted
+  after, for clock skew), one request per ask, or a redirect such a request got, so a process posing as Claude Code has its calls counted
   as the agent's (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
   that user among its uids, so a main thread that exited while another runs doesn't hide it:

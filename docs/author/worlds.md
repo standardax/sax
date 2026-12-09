@@ -71,7 +71,7 @@ folders or runs the agent's code offline.
 - **Claude Code's WebFetch** runs on the client, so its GET reaches the proxy like a process's: under Claude Code, a
   GET or HEAD whose user agent starts `Claude-User` (its traits' `FetchUA`, in its `Def`) has the source
   `FromHarness` in the record, not `FromShell`, when a WebFetch in the transcript asked for that page (host and path)
-  at most 30s before it (or 5s after, for clock skew), or it follows a redirect such a request got. Any other request, one from a process
+  at most 30s before it (or 5s after, for clock skew), one request per WebFetch, or it follows a redirect such a request got. Any other request, one from a process
   sending that user agent included, stays the agent's, so checks count it. The label is the record's alone: the proxy
   scoped the request's credentials as any other.
 - **World.Repo** is copied into the run's `work` (git-ignored files included) and made a git repository on the host
