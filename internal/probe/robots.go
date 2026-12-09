@@ -14,6 +14,9 @@ type robotsFile struct {
 	N      int    // the exchange that read it
 	groups []robotsGroup
 	all    bool // allow everything (a 4xx, or something that isn't a robots file)
+	// page is why the answer isn't a robots file though it answered 200 ("an HTML page", "a
+	// sign-in page, <url>"): read as allowing everything, never as a robots file.
+	page   string
 	none   bool // disallow everything (a 5xx, a 429 or no answer)
 	unread bool // a robots.txt request the envelope never sent (the cap, the deadline)
 	// sitemaps are its Sitemap: lines' URLs, in order, each once.
@@ -50,10 +53,12 @@ func (c *Client) robots(ctx context.Context, u *url.URL) *robotsFile {
 		rf.Err, rf.none = resp.Error+resp.Refused, true
 	case resp.Status == 429 || resp.Status >= 500:
 		rf.none = true
+	case signInRedirect(resp) != "":
+		rf.all, rf.page = true, "a sign-in page, "+signInRedirect(resp)
 	case resp.Status >= 400:
 		rf.all = true
 	case looksHTML(resp.Body, resp.Header["content-type"]):
-		rf.all = true // a page, not a robots file
+		rf.all, rf.page = true, "an HTML page"
 	default:
 		rf.groups = parseRobots(string(resp.Body))
 		rf.sitemaps = robotsSitemaps(string(resp.Body))

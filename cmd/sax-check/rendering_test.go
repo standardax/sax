@@ -58,15 +58,16 @@ func TestFrictionNoTwoXX(t *testing.T) {
 }
 
 // Without an MCP server, the server card's row is not configured like the other MCP rows, with no
-// contradicting Not tested finding; the probe's header counts the requests it sent, and those its
-// envelope didn't send.
+// contradicting Not tested finding; the probe's header counts the requests it sent, those of them
+// that got no answer, and those its envelope didn't send.
 func TestServerCardNotConfigured(t *testing.T) {
 	c := crawlkit(t)
 	c.MCP = ""
 	b := newBuilder(c, "static")
 	p := pgProbe()
 	p.Results = append(p.Results, probe.Result{ID: checkcatalog.MCPServerCard, Stage: "Connect", Status: probe.NotChecked, Summary: "no MCP server in vendor.json"})
-	p.Exchanges = append(p.Exchanges, probe.Exchange{N: 90, URL: "https://crawlkit.example/a", Refused: "robots.txt disallows it"})
+	p.Exchanges = append(p.Exchanges, probe.Exchange{N: 90, URL: "https://crawlkit.example/a", Refused: "robots.txt disallows it"},
+		probe.Exchange{N: 91, URL: "https://crawlkit.example/b", Error: probe.DeadlinePassed})
 	b.addProbe(p, "probe.json")
 	b.skip("-static-only")
 	rep := b.finish()
@@ -81,7 +82,7 @@ func TestServerCardNotConfigured(t *testing.T) {
 	if !strings.Contains(v.String(), "MCP server card published (AR-ACT-04): not configured") || !strings.Contains(v.String(), "1 not configured") {
 		t.Errorf("-v:\n%s", v.String())
 	}
-	if rep.ProbeNotSent != 1 || !strings.Contains(v.String(), textfmt.Plural(rep.Probe, "request")+" (1 not sent)") {
+	if rep.ProbeNotSent != 1 || rep.ProbeUnanswered != 1 || !strings.Contains(v.String(), textfmt.Plural(rep.Probe, "request")+" (1 unanswered, 1 not sent)") {
 		t.Errorf("probe %d sent, %d not: %s", rep.Probe, rep.ProbeNotSent, probeLine(rep))
 	}
 }

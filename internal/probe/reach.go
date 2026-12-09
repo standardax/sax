@@ -120,6 +120,7 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 	res := Result{ID: checkcatalog.TLS, Stage: "Find", Hard: true}
 	answered := map[string]bool{}
 	failed := map[string][]Exchange{}
+	edge := map[string][]Exchange{} // vendor hosts' answers from an edge that didn't reach them
 	cutHosts := map[string]bool{}
 	for _, e := range exchanges {
 		host := terminalHost(e)
@@ -138,6 +139,8 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 			continue
 		}
 		switch {
+		case edgeStatus(e.Status):
+			edge[host] = append(edge[host], e)
 		case e.Status != 0:
 			answered[host] = true
 		case e.Error == DeadlinePassed:
@@ -168,6 +171,13 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 	for h := range cutHosts {
 		cutUnanswered = cutUnanswered || !answered[h] // one that answered is settled: it passes, or is flaky with a failure
 	}
+	var edgeOnly []string
+	for h := range edge {
+		if !answered[h] {
+			edgeOnly = append(edgeOnly, h)
+		}
+	}
+	sort.Strings(edgeOnly)
 	describeHost := func(h string) string {
 		e := failed[h][0]
 		return fmt.Sprintf("%s: %s (%s)", h, vendorFailureText(e.Error), errLine(e.Error))
@@ -175,11 +185,18 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 	evidence := func(hosts []string) []int {
 		var ev []int
 		for _, h := range hosts {
-			for _, e := range failed[h] {
+			for _, e := range append(failed[h], edge[h]...) {
 				ev = appendN(ev, e.N)
 			}
 		}
 		return ev
+	}
+	edgeText := func(hosts []string) string {
+		var out []string
+		for _, h := range hosts {
+			out = append(out, fmt.Sprintf("%s answered only %d, from an edge that couldn't reach its server", h, edge[h][0].Status))
+		}
+		return strings.Join(out, "; ")
 	}
 	switch {
 	case len(down) > 0:
@@ -198,11 +215,24 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 		res.Evidence = evidence(flaky)
 	case vendorAnswered:
 		res.Status, res.Summary = Pass, "every vendor host the probe reached answered over HTTPS"
+		if len(edgeOnly) > 0 {
+			res.Summary += "; not counted: " + edgeText(edgeOnly)
+			res.Evidence = evidence(edgeOnly)
+		}
+	case len(edgeOnly) > 0:
+		res.Status, res.Summary = NotSettled, "no vendor host's own server answered: "+edgeText(edgeOnly)+", so its HTTPS can't be told"
+		res.Evidence = evidence(edgeOnly)
 	default:
 		res.Status, res.Summary = NotChecked, "no request to the vendor's hosts got an answer or failed on the vendor's side"
 	}
 	r.rep.Results = append(r.rep.Results, res) // after the deadline rewrite: it decides its own
 }
+
+// edgeStatus is whether status is an edge's answer for a server it couldn't reach or whose TLS
+// failed (520 to 527 and 530: unknown error, down, timed out, unreachable, TLS handshake failed,
+// invalid certificate, …), which says nothing of the server's own HTTPS. 528 and 529 aren't: a
+// server answers 529 itself when overloaded.
+func edgeStatus(status int) bool { return status >= 520 && status <= 527 || status == 530 }
 
 // errLine is an error's text on one line, at most 200 bytes.
 func errLine(s string) string {

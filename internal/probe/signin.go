@@ -2,6 +2,7 @@ package probe
 
 import (
 	"fmt"
+	"html"
 	"regexp"
 	"strings"
 
@@ -35,15 +36,33 @@ func signInRedirect(p *Response) string {
 	return mcptool.Clean(to)
 }
 
-// passwordWall reports whether a page answered with a sign-in form: a password field outside
-// scripts, styles, templates and comments, on a page with little else to read (a docs page with
-// a sign-in box in its header has its text too).
-func passwordWall(p *Response) bool {
+// signInPromptRE is a run of a page's text that asks its reader to sign in: "Sign in to …", "Log
+// in with …", "Continue with <a provider>", at the start of the run. A bare "Sign in" or "Log in"
+// link doesn't match, and neither does "… to continue with this site" mid-sentence.
+var signInPromptRE = regexp.MustCompile(`(?i)^(?:(?:sign|log)[ -]?in\s+(?:to|with)\b|continue\s+with\s+\w)`)
+
+// signInForm is why a page that answered 200 is a sign-in page, read outside scripts, styles,
+// templates and comments: "a password field" on a page with under 500 characters of text (a docs
+// page with a sign-in box in its header has its text too), or "a sign-in prompt" on one read in
+// full with under 300, one of whose text runs (the text between two tags) asks to sign in (a
+// single sign-on button, no form); "" when it isn't one.
+func signInForm(p *Response) string {
 	if !p.OK() || p.Status != 200 || !looksHTML(p.Body, p.Header["content-type"]) {
-		return false
+		return ""
 	}
 	page := dropElements(commentRE.ReplaceAllString(string(p.Body), " "), hiddenTags)
-	return passwordInputRE.MatchString(page) && len(visibleText(page)) < 500
+	text := visibleText(page)
+	switch {
+	case passwordInputRE.MatchString(page) && len(text) < 500:
+		return "a password field"
+	case len(text) < 300 && !p.Truncated:
+		for _, run := range tagRE.Split(page, -1) {
+			if signInPromptRE.MatchString(strings.TrimSpace(spaceRE.ReplaceAllString(html.UnescapeString(run), " "))) {
+				return "a sign-in prompt"
+			}
+		}
+	}
+	return ""
 }
 
 // behindSignIn is why a docs root is behind sign-in, from generic signals only: a redirect to a
@@ -62,8 +81,9 @@ func behindSignIn(d *Response) string {
 		return fmt.Sprintf("%s answers 401%s", d.URL, redirectedTo(d.URL, d.FinalURL))
 	case d.Status == 403 && d.Header["www-authenticate"] != "":
 		return fmt.Sprintf("%s answers 403 asking for sign-in (WWW-Authenticate)%s", d.URL, redirectedTo(d.URL, d.FinalURL))
-	case passwordWall(d):
-		return fmt.Sprintf("%s%s is a sign-in form (a password field and little else)", d.URL, redirectedTo(d.URL, d.FinalURL))
+	}
+	if why := signInForm(d); why != "" {
+		return fmt.Sprintf("%s%s is a sign-in page (%s and little else)", d.URL, redirectedTo(d.URL, d.FinalURL), why)
 	}
 	return ""
 }

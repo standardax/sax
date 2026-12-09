@@ -1342,7 +1342,9 @@ envelope ([sax-check](check/README.md)):
 - A docs root behind sign-in (`docs-sign-in`) is read once, as any docs root; following its redirect reads the
   sign-in host's robots.txt, as the envelope does for any host. No check judges that robots.txt or the sign-in page,
   and nothing else is read on that host for the root: no `llms.txt`, spec path, unknown path or published-standards
-  document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`).
+  document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`, `TestDocsSignInPromptPage`). A
+  sign-in page served in place of robots.txt, or an HTML page, is never read as a robots file
+  (`TestRobotsSignInPageIsNoRobotsFile`, `TestRobotsHTMLPageAllowsEverything`).
 - It reads links an `llms.txt` lists on any host, with one GET each and the same envelope (robots.txt of each
   origin, pacing, HTTPS and public addresses only), at most 5 from each `llms.txt` and 10 off the vendor's hosts in
   each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,
@@ -1430,7 +1432,9 @@ envelope ([sax-check](check/README.md)):
   hard check the report keeps Not tested: the report and its warnings are still written, that warning first unless
   the network's is, and a report written again (`-report`) keeps one wording of it (`TestProbeDeadlineHardUntestedFails`,
   `TestProbeDeadlineWarningOnce`). A request refused unsent (robots.txt, the cap, the
-  deadline) isn't counted as sent. A TLS alert, a certificate error, or a refused or reset connection from a vendor's
+  deadline) isn't counted as sent, and one sent that got neither a status nor a redirect is counted as unanswered
+  (`TestServerCardNotConfigured`). An edge's answer for a server it couldn't reach (520 to 527, 530) is never the
+  vendor host's HTTPS working (`TestTLSEdgeOnlyAnswersNotSettled`). A TLS alert, a certificate error, or a refused or reset connection from a vendor's
   host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
   Not settled). Only the error after the request line is read, never the URL in it
   (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is

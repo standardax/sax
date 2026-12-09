@@ -237,3 +237,43 @@ func TestTLSDeadlineCutsOnlyUnansweredVendorHosts(t *testing.T) {
 		}
 	}
 }
+
+// An edge that answers every request with its "origin unreachable" code (522) isn't the vendor's
+// own server answering: tls is Not settled, never a pass.
+func TestTLSEdgeOnlyAnswersNotSettled(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "edge")
+		w.WriteHeader(522)
+		_, _ = w.Write([]byte("error code: 522"))
+	}))
+	t.Cleanup(srv.Close)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", MCP: "http://mcp.vendor.test/mcp"})
+	rs := map[string]Result{}
+	for _, r := range rep.Results {
+		rs[r.ID] = r
+	}
+	if r := want(t, rs, "tls", NotSettled); !strings.Contains(r.Summary, "vendor.test answered only 522") || len(r.Evidence) == 0 {
+		t.Errorf("tls: %s", r.Summary)
+	}
+}
+
+// A host that answers for itself passes; another vendor host that only got the edge's 522 is
+// named in the summary (a pass's details aren't shown).
+func TestTLSEdgeOnlyHostListed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Host, "mcp.") {
+			w.WriteHeader(522)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", MCP: "http://mcp.vendor.test/mcp"})
+	rs := map[string]Result{}
+	for _, r := range rep.Results {
+		rs[r.ID] = r
+	}
+	if r := want(t, rs, "tls", Pass); !strings.Contains(r.Summary, "not counted: mcp.vendor.test answered only 522") {
+		t.Errorf("tls: %s", r.Summary)
+	}
+}
