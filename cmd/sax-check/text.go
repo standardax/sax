@@ -81,7 +81,7 @@ func writeReport(out io.Writer, r *Report, plain, verbose bool) error {
 		dash = "-"
 	}
 	textfmt.Header(w, g, fmt.Sprintf("sax check %s %s (%s) %s %s", dash, oneLine(r.Product), r.Mode, g.Sep, r.Date),
-		sampleLine(r), probeLine(r), saxrev.Label(r.SaxRev))
+		sampleLine(r), probeLine(r), selectionLine(r), saxrev.Label(r.SaxRev))
 	for _, wn := range r.Warnings {
 		textfmt.Say(w, "warning: "+oneLine(wn))
 	}
@@ -558,4 +558,14 @@ func oneLine(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// selectionLine names the harnesses chosen and those skipped, when the default skipped any:
+// "harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set)". Every text is one line: a
+// report read back from disk can't forge one.
+func selectionLine(r *Report) string {
+	if r.Selection == nil || len(r.Selection.Skipped) == 0 {
+		return ""
+	}
+	return r.Selection.line(oneLine)
 }

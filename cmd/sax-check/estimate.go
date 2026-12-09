@@ -204,6 +204,9 @@ type estimateOutput struct {
 	TaskRuns    int     `json:"task_runs"`
 	PickRuns    int     `json:"pick_runs"`
 	Parts       string  `json:"parts"`
+	// Harnesses are those the estimate counts; Skipped the default harnesses left out, and why.
+	Harnesses []string         `json:"harnesses"`
+	Skipped   []SkippedHarness `json:"skipped,omitempty"`
 }
 
 // planSteps returns the task modes and whether the pick study will run for o and mode.
@@ -224,9 +227,10 @@ func planSteps(c *Config, o options, mode string) (modes []string, pick bool) {
 }
 
 // runEstimateOnly computes and prints the offline cost estimate without creating -run-dir,
-// probing the network, calling Docker or checking keys. It exits 0 whether the estimate fits
+// probing the network or calling Docker, for the harnesses sel chose (without -harness, only
+// whether each default's key variable is set was read). It exits 0 whether the estimate fits
 // -max-usd or not, matching sax's own -estimate-only.
-func runEstimateOnly(c *Config, o options, mode string, warns []string, stdout, stderr io.Writer) int {
+func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []string, stdout, stderr io.Writer) int {
 	for _, w := range warns {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
@@ -253,6 +257,8 @@ func runEstimateOnly(c *Config, o options, mode string, warns []string, stdout, 
 			TaskRuns:    est.taskRuns,
 			PickRuns:    est.pickRuns,
 			Parts:       est.parts(),
+			Harnesses:   sel.Harnesses,
+			Skipped:     sel.Skipped,
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -263,13 +269,13 @@ func runEstimateOnly(c *Config, o options, mode string, warns []string, stdout, 
 		return 0
 	}
 	if fits {
-		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; cap $%.2f): fits\n", total, est.parts(), o.maxUSD)
+		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f): fits\n", total, est.parts(), harnessesLine(&sel, nil), o.maxUSD)
 	} else {
 		need := int(math.Ceil(total))
 		if need < 1 {
 			need = 1
 		}
-		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; cap $%.2f): over (pass -max-usd %d)\n", total, est.parts(), o.maxUSD, need)
+		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f): over (pass -max-usd %d)\n", total, est.parts(), harnessesLine(&sel, nil), o.maxUSD, need)
 	}
 	return 0
 }

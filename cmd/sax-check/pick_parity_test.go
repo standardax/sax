@@ -59,7 +59,7 @@ func TestPickModesConfig(t *testing.T) {
 	// Search with a harness that has no web search of its own is refused before the probe.
 	c.Pick.Modes = []string{"search"}
 	var errb bytes.Buffer
-	if code := refuseBeforeProbe(c, options{harness: "claude-code,chat"}, &errb); code != 2 || !strings.Contains(errb.String(), "chat has none") {
+	if code := refuseForHarnesses(c, options{harness: "claude-code,chat"}, &errb); code != 2 || !strings.Contains(errb.String(), "chat has none") {
 		t.Errorf("exit %d: %s", code, errb.String())
 	}
 }

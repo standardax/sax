@@ -47,6 +47,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/textfmt"
@@ -117,6 +118,7 @@ type options struct {
 	keyed, live                                 bool
 	accountless, noPick, yes, asJSON            bool
 	reportOnly, rejudge, verbose                bool
+	harnessSet                                  bool // -harness was given: exactly those run
 	n, parallel                                 int
 	maxUSD                                      float64
 	harnessKeys                                 map[string]string // harness -> its key's variable
@@ -153,14 +155,14 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&o.runDir, "run-dir", "", "folder for the probe's evidence, the runs and the report (default sax-check-<product>-<date>)")
 	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
-	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0)")
+	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0; 1 when -harness isn't given and no default harness has its key)")
 	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
 	fs.BoolVar(&o.barred, "allow-barred-peers", false, "with -with-peers, also probe peers whose terms bar benchmarking (terms_bar_benchmarking)")
 	fs.BoolVar(&o.keyed, "keyed", false, "run tasks with the real key (credential.secret) instead of keyless (the default: the agent holds a placeholder the vendor answers 401 to): adds what happens past the first call")
 	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data)")
 	fs.BoolVar(&o.accountless, "allow-accountless", false, "run accountless tasks: agents use the vendor's accountless flow, making real resources on its own hosts")
 	fs.BoolVar(&o.noPick, "no-pick", false, "skip the pick study")
-	fs.StringVar(&o.harness, "harness", "claude-code,codex,agy", "the agents, comma-separated")
+	fs.StringVar(&o.harness, "harness", defaultHarnessList, "the agents, comma-separated; not given, each of the default harnesses whose key is set runs, and the others are skipped with a warning")
 	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
 	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate's most is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
@@ -179,6 +181,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
 	}
+	fs.Visit(func(f *flag.Flag) { o.harnessSet = o.harnessSet || f.Name == "harness" })
 	if o.config == "" || fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them")
 		return o, 2, false
@@ -188,20 +191,29 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	}
 	o.harnessKeys = map[string]string{}
 	for _, kv := range strings.Split(*keys, ",") {
-		if kv == "" {
+		if kv = strings.TrimSpace(kv); kv == "" {
 			continue
 		}
 		h, v, ok := strings.Cut(kv, "=")
+		h, v = strings.TrimSpace(h), strings.TrimSpace(v)
 		if !ok || !envRE.MatchString(v) {
 			// Never the entry itself: it's most often the key, pasted where its variable belongs.
 			who := "an entry"
-			if _, known := harness.Lookup(h); ok && known {
+			if _, known := harness.CLI(h); ok && known {
 				who = "the entry for " + h
 			}
 			fmt.Fprintf(stderr, "-harness-key-env: %s (%d characters, not shown) must be harness=VARIABLE, naming the variable that holds the key\n", who, len(kv))
 			return o, 2, false
 		}
+		if _, dup := o.harnessKeys[h]; dup {
+			fmt.Fprintf(stderr, "-harness-key-env: %s has two entries: give each harness one\n", shownName(h))
+			return o, 2, false
+		}
 		o.harnessKeys[h] = v
+	}
+	if err := checkKeyEntries(o); err != nil {
+		fmt.Fprintln(stderr, err)
+		return o, 2, false
 	}
 	if o.judgeKeyEnv != "" && !envRE.MatchString(o.judgeKeyEnv) {
 		fmt.Fprintln(stderr, "-judge-key-env must be a variable name")
@@ -248,12 +260,24 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
 		return code
 	}
+	// The harnesses, chosen once every refusal a flag or the config decides is said (exit 2):
+	// without -harness, each default whose key is set.
+	sel, err := selectHarnesses(o, filepath.Dir(o.config), os.Getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	sel.warnSkipped(stderr)
+	o.harness = strings.Join(sel.Harnesses, ",")
+	if code := refuseForHarnesses(c, o, stderr); code != 0 {
+		return code
+	}
 	mode := modeKeyless
 	if o.keyed {
 		mode = modeKeyed
 	}
 	if o.estimateOnly {
-		return runEstimateOnly(c, o, mode, warns, stdout, stderr)
+		return runEstimateOnly(c, o, sel, mode, warns, stdout, stderr)
 	}
 	if o.runDir == "" {
 		o.runDir = fmt.Sprintf("sax-check-%s-%s", slug(c.Product), now.Format("20060102-150405"))
@@ -270,6 +294,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	b := newBuilder(c, reportMode)
 	b.rep.Date, b.rep.RunDir, b.rep.Warnings = now.Format("2006-01-02"), o.runDir, warns
+	if !o.staticOnly && !o.reportOnly {
+		b.rep.Selection = &sel
+		for _, sk := range sel.Skipped {
+			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("skipped %s: %s (pass -harness to choose harnesses)", sk.Harness, sk.Why))
+		}
+	}
 
 	var prep *probe.Report
 	if o.reportOnly {
@@ -438,7 +468,7 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 	}
 	var prev Report
 	if raw, err := os.ReadFile(filepath.Join(dir, "report.json")); err == nil && json.Unmarshal(raw, &prev) == nil {
-		b.rep.Gate, b.rep.Peers = prev.Gate, prev.Peers
+		b.rep.Gate, b.rep.Peers, b.rep.Selection = prev.Gate, prev.Peers, prev.Selection
 		for _, w := range prev.Warnings {
 			if !slices.Contains(b.rep.Warnings, w) {
 				b.rep.Warnings = append(b.rep.Warnings, w)
@@ -519,7 +549,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return gateProxy(ctx, buildDir)
 	}
 	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
-		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, judgeKey: o.judgeKeyEnv,
+		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, judgeKey: o.judgeKeyEnv, explicit: o.harnessSet,
 		models: o.models, judgeProvider: o.judgeProvider, judgeModel: o.judgeModel, proxy: proxy})
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
@@ -556,7 +586,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return 0
 	}
 	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.judgeProvider, o.judgeModel), runModels(o, cfgDir))
-	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; cap $%.2f)\n", est.total(), est.parts(), o.maxUSD)
+	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.total(), est.parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
 	if est.total() > o.maxUSD && !o.yes {
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.total(), o.maxUSD)
 		return 3
@@ -726,7 +756,7 @@ func runStepArgs(o options, m, h string) []string {
 // pickStepArgs are the pick step's arguments: every harness, their keys' variables and models as
 // harness=value lists, and the classifier's.
 func pickStepArgs(o options, harnesses, modes []string) []string {
-	args := []string{"pick", "-harness", o.harness, "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1)), "-mode", strings.Join(modes, ",")}
+	args := []string{"pick", "-harness", strings.Join(harnesses, ","), "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1)), "-mode", strings.Join(modes, ",")}
 	var hk, hm []string
 	for _, h := range harnesses {
 		if v := o.harnessKeys[h]; v != "" {
@@ -848,8 +878,8 @@ func checkFlags(o *options, stderr io.Writer) int {
 }
 
 // refuseBeforeProbe is the refusals the config decides for agent runs (exit 2), before minutes
-// of probing: -keyed with a live credential and no -allow-live, a task the mode can't word. It
-// says up front when -max-usd 0 lets no agent run.
+// of probing and before the harnesses are chosen: -keyed with a live credential and no
+// -allow-live, a task the mode can't word.
 func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
@@ -861,9 +891,6 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 	if o.keyed && c.Credential != nil && c.Credential.Live && !o.live {
 		fmt.Fprintln(stderr, "the credential is marked live: -keyed needs -allow-live too")
 		return 2
-	}
-	if o.maxUSD == 0 && !o.estimateOnly {
-		fmt.Fprintln(stderr, "sax-check: -max-usd 0: no agent will run; the static probe (free) runs")
 	}
 	if !o.estimateOnly {
 		if err := checkSaxDir(o.saxDir); err != nil {
@@ -888,6 +915,15 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 		fmt.Fprintln(stderr, strings.Join(p, "\n"))
 		return 2
 	}
+	return 0
+}
+
+// refuseForHarnesses is the refusals that depend on the harnesses chosen (exit 2): a pick study
+// with search on a harness without web search. It says up front when -max-usd 0 lets no agent run.
+func refuseForHarnesses(c *Config, o options, stderr io.Writer) int {
+	if o.staticOnly || o.reportOnly {
+		return 0
+	}
 	if !o.noPick && c.Pick != nil && slices.Contains(c.Pick.pickModes(), "search") {
 		for _, h := range splitHarnesses(o.harness) {
 			if harness.WebSearch(h, false) == "off" {
@@ -895,6 +931,9 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 				return 2
 			}
 		}
+	}
+	if o.maxUSD == 0 && !o.estimateOnly {
+		fmt.Fprintln(stderr, "sax-check: -max-usd 0: no agent will run; the static probe (free) runs")
 	}
 	return 0
 }
@@ -913,13 +952,25 @@ func splitHarnesses(v string) []string {
 func checkHarnesses(v string) error {
 	for _, h := range splitHarnesses(v) {
 		if h == "" {
-			return fmt.Errorf("%q has an empty name", v)
+			return fmt.Errorf("a name is empty (%d names given)", len(splitHarnesses(v)))
 		}
 		if _, ok := harness.CLI(h); !ok {
-			return fmt.Errorf("%q isn't an agent harness sax runs: %s", h, harness.AgentList())
+			return fmt.Errorf("%s isn't an agent harness sax runs: %s", shownName(h), harness.AgentList())
 		}
 	}
 	return nil
+}
+
+// harnessNameRE is what a misspelled harness name looks like: short, lower case.
+var harnessNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
+
+// shownName is how a message names an unknown -harness entry: quoted when it reads as a misspelled
+// harness name, else its length alone (it may be a key, pasted where a name belongs).
+func shownName(h string) string {
+	if harnessNameRE.MatchString(h) && !redact.KeyShapedRE.MatchString(h) {
+		return strconv.Quote(h)
+	}
+	return fmt.Sprintf("an entry (%d characters, not shown)", len(h))
 }
 
 // staticProbe runs the static probe on vendor.json's public surfaces, and returns its client for
@@ -992,7 +1043,7 @@ var modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]*$`)
 func checkModels(v, harnesses, judgeModel string) (map[string]string, error) {
 	models, err := measure.PerHarness("model", v, splitHarnesses(harnesses))
 	if err != nil {
-		return nil, fmt.Errorf("-model: %w (sax-check runs claude-code,codex,agy unless -harness says otherwise)", err)
+		return nil, fmt.Errorf("-model: %w (without -harness, sax-check runs each of claude-code,codex,agy whose key is set)", err)
 	}
 	for h, m := range models {
 		if !modelRE.MatchString(m) {

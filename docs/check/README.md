@@ -10,7 +10,7 @@ GOBIN="$PWD/.bin" go install ./cmd/sax-check      # from a checkout; github.com/
 ./.bin/sax-check suite -config vendor.json -mode keyed -- fix ...    # prove fixes (docs/check/fix.md)
 ```
 
-For agent runs, build images once (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; pass `-harness` for a subset with fewer keys), and pass `-sax-dir <sax>` when running outside the checkout. On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Proving fixes: [fix](fix.md).
+For agent runs, build images once (`make -C images proxy-base claude-code codex agy`), export model keys (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY`; see [choosing harnesses](harnesses.md) when you hold fewer), and pass `-sax-dir <sax>` when running outside the checkout. On Linux, if a coding agent drives sax or the Docker socket says "permission denied", point `DOCKER_HOST` at a [local VM](../run/local-vm.md) rather than join the `docker` group, or at [remote Docker](../run/remote-docker.md); Podman isn't supported. Config schema: [config](config.md) ([`examples/check/vendor.json`](../../examples/check/vendor.json)). Check rules: [checks](checks.md). AgentReady coverage: [standards](standards.md). Proving fixes: [fix](fix.md).
 
 ## What it does, in order
 
@@ -20,7 +20,7 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe-sax-check)), even if a later step
    fails or refuses paid runs. It's free and keyless.
 2. **env-precheck**, the gate, runs before any agent spends a cent. It checks that each selected harness's key is set
-   (pass `-harness` for a subset when holding fewer keys) and its model priced, that the sandbox image has `python3`
+   ([choosing harnesses](harnesses.md)) and its model priced, that the sandbox image has `python3`
    (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
    key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
    says why. Models come from `-model`/`-judge-model`, else `sax.lock` beside `vendor.json` (which also pins default
@@ -32,8 +32,8 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    a pick run's classifier is held out of it before the run starts ([the cap](spend.md#the-cap)). `-max-usd 0` runs
    nothing paid.
 5. **The tasks** run keyless, through sax's own `run` (`-keyless`): the agent holds a placeholder shaped like your key,
-   and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default (pass `-harness`
-   for a subset). Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
+   and your API answers it with its own 401. `-n 3` per harness, Claude Code, Codex and agy by default, each whose key is set
+   ([choosing harnesses](harnesses.md)). Accountless tasks run only with `-allow-accountless` and stay accountless even with `-keyed`; `-keyed`
    runs keyed tasks with the real key instead.
 6. **The pick study** runs through sax's own `pick`, `pick.runs` (at least 5) per prompt and harness.
 7. **The report**: `report.txt`, `report-v.txt` (the `-v` view), `report.json` and `probe.json` in `-run-dir`, with
@@ -116,17 +116,17 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
 | `-with-peers`, `-allow-barred-peers` | probe the peers too |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
-| `-harness`, `-n`, `-parallel` | agents (default `claude-code,codex,agy`; pass a subset with fewer keys), runs per task and agent (3), runs at once |
+| `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
 | `-model`, `-judge-provider`, `-judge-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-judge-key-env` | `harness=VAR,...` and the pick classifier's variable, when the keys aren't in the default variables |
-| `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline (exit 0) |
+| `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID, every finding's text and its evidence (written to `report-v.txt` either way) |
 | `-report`, `-rejudge` | rewrite the report from `-run-dir` with no network or spend; `-rejudge` first judges saved task runs again with this version's check pack (free; see [rule hits](checks.md#run)) |
 | `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
 
 Exit codes: 0 when the report is written (findings are results); 2 for a bad config or flag (a step's
 too); 3 for the estimate over `-max-usd`, or a step refused for cost; 1 for anything else, the report still written
-with the reason in its warnings ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
+with the reason in its warnings, unless no harness has its key ([exit codes](spend.md#exit-codes)). Ctrl-C stops it after the step in flight
 ([interrupting](spend.md#interrupting)).
 
 ## Use it in CI

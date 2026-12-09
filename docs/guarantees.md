@@ -1274,6 +1274,16 @@ envelope ([sax-check](check/README.md)):
 - A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
   run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
   `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).
+- The harnesses that run are chosen before the probe: without `-harness`, each default whose key variable is set
+  (or that `-harness-key-env` or `-model` names), each other skipped with a warning the estimate, the report's header
+  and report.json's `harness_selection` repeat, and exit 1 with none (`TestDefaultHarnessesAllKeys`,
+  `TestDefaultHarnessesSomeKeys`, `TestDefaultHarnessesNoKeys`, `TestDefaultHarnessNamedByFlagsIsKept`,
+  `TestReportRecordsSelection`); with `-harness`, a listed harness whose key isn't set fails env-precheck
+  (`TestExplicitHarnessKeyMissing`). A `-harness-key-env` entry for a harness that won't run is refused (exit 2),
+  never echoing a name that isn't a harness, and a variable that merely exists in the environment never fails a run
+  (`TestKeyForUnlistedHarnessRefused`, `TestAmbientKeyForUnlistedHarnessPasses`). A key pasted into `-harness`, or a
+  second `-harness-key-env` entry for one harness, is refused without echoing it (`TestHarnessFlagNeverEchoesAPastedKey`).
+  Only whether a key variable is set is read, and only its name printed.
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
   `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before

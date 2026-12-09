@@ -37,6 +37,7 @@ type gateOptions struct {
 	docker        func(ctx context.Context, image, script string) (string, error) // runs script in image
 	getenv        func(string) string
 	accountless   bool
+	explicit      bool              // -harness chose the harnesses (else the defaults whose key is set, or the flags name)
 	keys          map[string]string // harness -> its key's variable, overriding the default
 	judgeKey      string
 	models        map[string]string // harness -> -model's, overriding sax.lock's and the default
@@ -68,17 +69,18 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		}
 		known[h] = true
 		model := cmp.Or(o.models[h], lock.Harnesses[h].Model)
-		keyEnv := harness.KeyEnv(h, model)
-		if v := o.keys[h]; v != "" {
-			keyEnv = v
-		}
+		keyEnv := harnessKeyEnv(h, o.models, o.keys, lock)
 		if o.getenv(keyEnv) == "" {
 			msg := fmt.Sprintf("%s isn't set: the %s runs need it (its value is never printed)", secrets.Shown(keyEnv), h)
 			if keyEnv == "CODEX_API_KEY" {
 				msg += fmt.Sprintf(" (or pass -harness-key-env %s=OPENAI_API_KEY)", h)
 			}
-			if len(o.harnesses) > 1 {
+			switch {
+			case o.explicit && len(o.harnesses) > 1:
 				msg += fmt.Sprintf("; pass -harness without %s to skip it", h)
+			case !o.explicit:
+				// A default harness kept because -harness-key-env or -model names it.
+				msg += fmt.Sprintf("; set it, or remove %s's -harness-key-env and -model entries to skip it", h)
 			}
 			add("harness key "+h, "fail", msg)
 		} else {

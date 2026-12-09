@@ -347,6 +347,7 @@ func TestPickOnlyHeader(t *testing.T) {
 // -estimate-only validates vendor.json and prints the estimate without creating -run-dir, probing
 // the network, calling Docker or checking keys; exits 0 whether the estimate fits -max-usd or not.
 func TestEstimateOnly(t *testing.T) {
+	keysEnv(t, "ANTHROPIC_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY")
 	oldDocker := gateDocker
 	gateDocker = func(context.Context, string, string) (string, error) {
 		t.Fatal("docker must not run under -estimate-only")
@@ -496,7 +497,7 @@ func TestJudgeProvider(t *testing.T) {
 	}
 	// Multi-harness precheck tells the user how to skip a harness whose key they don't hold.
 	g3 := envPrecheck(context.Background(), c, gateOptions{
-		harnesses: []string{"claude-code", "codex", "agy"}, mode: modeKeyless, suiteDir: t.TempDir(),
+		harnesses: []string{"claude-code", "codex", "agy"}, mode: modeKeyless, suiteDir: t.TempDir(), explicit: true,
 		docker: okDocker, getenv: func(k string) string {
 			if k == "ANTHROPIC_API_KEY" || k == "CODEX_API_KEY" {
 				return "x"
