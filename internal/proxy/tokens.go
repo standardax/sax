@@ -28,7 +28,8 @@ var tokenFields = []string{"access_token", "refresh_token", "id_token"}
 
 // substituteTokens replaces the tokens in a token URL's response with substitutes (or, with
 // pass_tokens, only learns them for redaction). It fails closed: on error the agent gets a 502,
-// never a real token.
+// never a real token; so does a body that starts as JSON it can't read whole and names a token
+// (unreadableNamingToken).
 func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, tokenLimit+1))
 	resp.Body.Close()
@@ -46,6 +47,9 @@ func (p *Proxy) substituteTokens(resp *http.Response, c *cred) error {
 		return fmt.Errorf("%w: several Content-Types: a client may read the body as either", errTokenSub)
 	}
 	body = tokenText(body)
+	if unreadableNamingToken(body) {
+		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
+	}
 	tokens, form, conflict := responseTokens(resp.Header.Get("Content-Type"), body)
 	if conflict {
 		return fmt.Errorf("%w: the response reads as JSON and as a form with tokens in each", errTokenSub)
@@ -87,8 +91,6 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 	body = tokenText(body)
 	ct := resp.Header.Get("Content-Type")
 	if unreadableNamingToken(body) {
-		// A JSON document the proxy can't read whole (cut short, nested past what it decodes) that
-		// names a token: the readings below would find none in it and pass it, real token and all.
 		return fmt.Errorf("%w: an error response the gateway can't read that names a token", errTokenSub)
 	}
 	tokens, _, conflict := responseTokens(ct, body)
@@ -102,6 +104,10 @@ func (p *Proxy) substituteErrorTokens(resp *http.Response, c *cred) error {
 	}
 	return p.substituteTokens(resp, c)
 }
+
+// unreadableWhy is why a response unreadableNamingToken finds is refused: the readings would find
+// no token in it (or only one a form reader sees in a string) and pass it, real token and all.
+const unreadableWhy = "a response the gateway can't read whole that names a token"
 
 // unreadableNamingToken reports whether body starts as a JSON document (an object or an array) that
 // jsonDoc can't read, and names a token in its text: one of the names tokenField reads (a token
@@ -235,7 +241,8 @@ func oauthTokenName(k string) bool {
 
 // sniffMode is how sniffTokens reads a response: grant, a likely grant's (fails closed when it
 // finds no token or can't read the response); unread, a POST whose body couldn't be read (any
-// token is substituted, no shape needed); secret, a request that carried a credential's secret
+// token is substituted, no shape needed, and one that starts as JSON it can't read whole naming a
+// token fails closed); secret, a request that carried a credential's secret
 // part (secrets.secretBearing: any token is substituted, the response read whatever its type, and
 // one it can't read whole, or one that names a token_type without a token, fails closed).
 type sniffMode struct{ grant, unread, secret bool }
@@ -252,7 +259,8 @@ type sniffMode struct{ grant, unread, secret bool }
 // access_token too short to be a real one (a masked "****"). A response with no tokens passes as it
 // came. unread is a POST whose body the proxy couldn't read (it could have been a grant): its
 // response is substituted whenever it has an access_token, refresh_token or id_token, token_type
-// or not, and passes when there's none or the proxy can't read it.
+// or not, and passes when there's none or the proxy can't read it, unless it starts as JSON naming a
+// token (unreadableNamingToken: so does a likely grant's, or a secret-bearing request's).
 func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 	strict := m.grant || m.secret // can't read it: fail closed
 	ct := resp.Header.Get("Content-Type")
@@ -294,6 +302,9 @@ func (p *Proxy) sniffTokens(resp *http.Response, c *cred, m sniffMode) error {
 		return nil
 	}
 	body = tokenText(body)
+	if (strict || m.unread) && unreadableNamingToken(body) {
+		return fmt.Errorf("%w: %s", errTokenSub, unreadableWhy)
+	}
 	tokens, form, conflict := responseTokens(ct, body)
 	if conflict {
 		return fmt.Errorf("%w: the response reads as JSON and as a form with tokens in each", errTokenSub)
