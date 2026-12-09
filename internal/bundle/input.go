@@ -126,8 +126,10 @@ const (
 func (r *Bundle) Backstop(s string) string { return r.backstop(s) }
 
 // WorkspaceDiff is the workspace changes section's body within limit bytes (workspaceDiff), for
-// sax's tests.
-func (r *Bundle) WorkspaceDiff(limit int) string { return workspaceDiff(r, limit) }
+// sax's tests. It builds on a private copy, so the bundle's cuts are left as they are.
+func (r *Bundle) WorkspaceDiff(limit int) string {
+	return workspaceDiff(&Bundle{r: r.r, red: r.red, secrets: r.secrets, formats: r.formats, ws: r.ws}, limit)
+}
 
 // Indent is s as the bundle shows what the run produced (indent), for sax's tests.
 func Indent(s string) string { return indent(s) }
