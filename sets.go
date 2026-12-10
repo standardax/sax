@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/verdict"
 )
 
@@ -808,13 +809,37 @@ func (s Set[E]) vals(rd reader[E]) Vals {
 	o := &origin{kind: "set", set: s.spec, reader: rd.name, arg: rd.arg, assign: rd.assign}
 	desc := rd.label(s.spec.phrase("each"))
 	out := Vals{desc: desc, org: o}
+	multi := multiPath(rd.arg)
 	for i := range s.items {
 		e, m := s.items[i], s.meta[i]
-		if v, ok := rd.get(s.rec, &e, &m); ok {
-			out.vs = append(out.vs, newVal(v, desc, o))
+		v, ok := rd.get(s.rec, &e, &m)
+		if !ok {
+			continue
 		}
+		// A multi-valued path (items.*.id) reads a list from each event: its values are the
+		// set's values, as the path's own matching takes them, not one list per event.
+		if arr, isArr := v.([]any); multi && isArr {
+			for _, x := range arr {
+				out.vs = append(out.vs, newVal(x, desc, o))
+			}
+			continue
+		}
+		out.vs = append(out.vs, newVal(v, desc, o))
 	}
 	return out
+}
+
+// multiPath is whether a reader's path has a * or a selection, so it reads several values.
+func multiPath(p string) bool {
+	if p == "" {
+		return false
+	}
+	for _, sg := range query.ParsePath(p) {
+		if sg.Kind == query.SegStar || sg.Kind == query.SegSel {
+			return true
+		}
+	}
+	return false
 }
 
 func (s Set[E]) first() (E, bool) {

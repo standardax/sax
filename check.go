@@ -517,6 +517,22 @@ func customA(label string, f func(r *Record) bool) Assertion {
 	}
 }
 
+// builtinA is a built-in check's assertion (package checks, through saxhook.Builtin): a function of
+// the record like Custom, but sax's own code, worded by desc and proved by proof, so validate and
+// the manifest treat it as they treat the other assertions.
+func builtinA(desc string, f func(r *Record) bool, proof Proof) Assertion {
+	return Assertion{
+		desc:  desc,
+		proof: proof,
+		eval: func(r *Record) outcome {
+			if f == nil || r == nil {
+				return outcome{}
+			}
+			return outcome{ok: f(r)}
+		},
+	}
+}
+
 // ---- judging ----
 
 type judgeState struct {
@@ -529,6 +545,8 @@ type judgeState struct {
 	helpers  map[string]bool
 	arms     []armInfo
 	switches []switchInfo
+	// at is where the next assertion is in a config suite (saxhook.At), in place of the caller.
+	at string
 }
 
 type aRes struct {
@@ -587,6 +605,9 @@ var axDir = func() string {
 }()
 
 func (t *T) caller() (string, int) {
+	if t.st.at != "" {
+		return t.st.at, 0
+	}
 	pcs := make([]uintptr, 32)
 	n := runtime.Callers(2, pcs)
 	frames := runtime.CallersFrames(pcs[:n])
