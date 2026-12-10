@@ -2,6 +2,7 @@ package checkconfig
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,11 +28,30 @@ const (
 	LineClassifier = "classifier" // the pick study's classifying
 )
 
-// Price is a model's price, per million tokens and per 1,000 web searches.
-type Price = price.Price
+// Price is a model's price, per million tokens and per 1,000 web searches: sax's price table's
+// entry, its fields only.
+type Price price.Price
 
 // DefaultPrices is sax's built-in price table (a fresh copy each call).
-func DefaultPrices() map[string]Price { return price.Default() }
+func DefaultPrices() map[string]Price {
+	out := map[string]Price{}
+	for m, p := range price.Default() {
+		out[m] = Price(p)
+	}
+	return out
+}
+
+// internalPrices is a price table as sax's pricing reads it: nil for the built-in one.
+func internalPrices(t map[string]Price) map[string]price.Price {
+	if t == nil {
+		return price.Default()
+	}
+	out := make(map[string]price.Price, len(t))
+	for m, p := range t {
+		out[m] = price.Price(p)
+	}
+	return out
+}
 
 // RunsIn reports whether task t runs in mode: an accountless task only in ModeAccountless, any
 // other in ModeKeyless and ModeKeyed.
@@ -65,7 +85,7 @@ func (c *Config) TaskModes(mode string, accountless bool) []string {
 func (c *Config) RunLimits() LimitsConf {
 	l := LimitsConf{USD: 1.5, Turns: 2, TimeoutMinutes: 12}
 	if c.Limits != nil {
-		if c.Limits.USD > 0 {
+		if c.Limits.USD > 0 && !math.IsInf(c.Limits.USD, 1) {
 			l.USD = c.Limits.USD
 		}
 		if c.Limits.Turns > 0 {
@@ -78,9 +98,9 @@ func (c *Config) RunLimits() LimitsConf {
 	return l
 }
 
-// Judge is the pick study's classifier, as resolved: its provider ("" for the model's own) and
+// Classifier is the pick study's classifier, as resolved: its provider ("" for the model's own) and
 // model, a bare model ID ("claude-opus-5-5").
-type Judge struct{ Provider, Model string }
+type Classifier struct{ Provider, Model string }
 
 // EstimateInput is what an estimate is made for, every part given.
 type EstimateInput struct {
@@ -90,7 +110,7 @@ type EstimateInput struct {
 	Modes     []string          // the task modes that run (TaskModes)
 	Pick      bool              // whether the pick study runs (when vendor.json has one)
 	// Classifier is the pick study's classifier; with no model, its classifying is priced at 0.
-	Classifier Judge
+	Classifier Classifier
 	// Prices is the price table: nil for DefaultPrices, an empty one prices nothing. A pick run's
 	// flat figure, for a model with no price, stays calibrated on the built-in table.
 	Prices map[string]Price
@@ -235,6 +255,22 @@ func HistoryOf(runs []results.Run) History {
 	return h
 }
 
+// mulSat and addSat are a*b and a+b for counts (never negative), at most math.MaxInt: a huge -n
+// or pick.runs can't wrap a count negative.
+func mulSat(a, b int) int {
+	if a > 0 && b > math.MaxInt/a {
+		return math.MaxInt
+	}
+	return a * b
+}
+
+func addSat(a, b int) int {
+	if a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	return a + b
+}
+
 func mean(xs []float64) float64 {
 	t := 0.0
 	for _, x := range xs {
@@ -254,10 +290,7 @@ func mean(xs []float64) float64 {
 // classification at the classifier's price (the follow-up's call included), whatever the history.
 func (c *Config) Estimate(in EstimateInput) Estimate {
 	var e Estimate
-	prices := in.Prices
-	if prices == nil {
-		prices = DefaultPrices()
-	}
+	prices := internalPrices(in.Prices)
 	h, n := in.History, max(in.Runs, 0)
 	limit := c.RunLimits().USD
 	lines := make([]EstimateLine, len(in.Harnesses))
@@ -274,34 +307,34 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 			}
 		}
 		for i, hn := range in.Harnesses {
-			runs := tasks * n
+			runs := mulSat(tasks, n)
 			per := limit
 			if xs := of(h.task[m+"|"+hn], hn, in.Models[hn]); len(xs) > 0 && runs > 0 {
 				per = min(mean(xs), limit)
-				e.FromHistory += runs
+				e.FromHistory = addSat(e.FromHistory, runs)
 			} else if p, ok := agentPrice(prices, hn, in.Models[hn]); ok {
 				per = min(measure.TaskRunTypicalUSD(measure.PickPrice(hn, p)), limit)
 			}
-			e.TaskRuns += runs
+			e.TaskRuns = addSat(e.TaskRuns, runs)
 			e.TaskCap += float64(runs) * limit
 			e.Tasks += float64(runs) * per
-			lines[i].TaskRuns += runs
+			lines[i].TaskRuns = addSat(lines[i].TaskRuns, runs)
 			lines[i].USD += float64(runs) * per
 		}
 	}
 	if in.Pick && c.Pick != nil && len(c.Pick.Prompts) > 0 {
 		classifyUSD := c.classifierRunUSD(prices, in.Classifier.Model)
 		e.pickRepo = c.Pick.Repo != ""
-		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
+		k := mulSat(len(c.Pick.Prompts), max(c.Pick.Runs, 5)) // runs per harness and mode
 		for i, hn := range in.Harnesses {
 			p, priced := agentPrice(prices, hn, in.Models[hn])
 			for _, pm := range c.Pick.ModesOn(hn) {
-				e.PickRuns += k
+				e.PickRuns = addSat(e.PickRuns, k)
 				e.PickClassifier += float64(k) * classifyUSD
-				lines[i].PickRuns += k
+				lines[i].PickRuns = addSat(lines[i].PickRuns, k)
 				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, in.Models[hn]); len(xs) > 0 {
 					e.PickHistory += float64(k) * mean(xs)
-					e.FromHistory += k
+					e.FromHistory = addSat(e.FromHistory, k)
 					lines[i].USD += float64(k) * mean(xs)
 					continue
 				}
@@ -348,7 +381,7 @@ func harnessProvider(h, model string) string {
 
 // agentPrice is the price of the model harness h's runs use (measure.RunModel), as the price table
 // names it.
-func agentPrice(prices map[string]Price, h, model string) (price.Price, bool) {
+func agentPrice(prices map[string]price.Price, h, model string) (price.Price, bool) {
 	return measure.ModelPrice(prices, measure.RunModel(h, model))
 }
 
@@ -371,7 +404,7 @@ func FlatPickRunUSD(mode string, repo bool) float64 {
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
 // mean length; with pick.followup, the follow-up's own call too), 0 without a pick study or a
 // price for its model (sax-check refuses that before the probe and in its precheck).
-func (c *Config) classifierRunUSD(prices map[string]Price, model string) float64 {
+func (c *Config) classifierRunUSD(prices map[string]price.Price, model string) float64 {
 	if c.Pick == nil || len(c.Pick.Prompts) == 0 || model == "" {
 		return 0
 	}

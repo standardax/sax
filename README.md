@@ -1,5 +1,9 @@
 # Standard AX
 
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/standardax/sax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/standardax/sax/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/standardax/sax.svg)](https://pkg.go.dev/github.com/standardax/sax)
+
 **Make your product work for coding agents.** See where real coding agents get stuck on your docs, API and MCP server.
 Fix the problem and prove the fix worked. Standard AX (`sax`) is open source and reports per-agent run evidence instead
 of a score. Example Go-suite checklist ([reports](docs/run/reports.md#the-checklist)):
@@ -18,7 +22,7 @@ Cost:   $0.68 total · $0.12 (Claude Code) · $0.17 (Codex) · $0.14 (agy) · $0
 Sample: 3 runs/harness (9 complete, 0 errors) · detail: -v, -failures, -runs
 ```
 
-Reports come as text for people and JSON for CI and coding agents. Standard AX is Apache 2.0. Install from a checkout
+Reports come as text for people and JSON for CI and coding agents. Install from a checkout
 with Go 1.27+. sax runs on macOS and Linux only.
 
 ## How it works
@@ -144,7 +148,7 @@ In a suite, `fix` tests changes (docs, API shim, SDK, CLI wrapper, or skill) aga
 - Suites and fixes: [docs/author](docs/author/README.md), [docs/improve](docs/improve/README.md)
 - Running and results: [docs/run](docs/run/README.md), [flags](docs/run/flags.md), [harnesses](docs/run/harnesses.md), [schemas](docs/run/schemas.md), [Modal](docs/run/modal.md)
 - Extending and internals: [docs/extend](docs/extend/README.md), [docs/internals](docs/internals/README.md), [docs/architecture.md](docs/architecture.md)
-- Examples: [`notes`](examples/notes/suite.go), [`quote`](examples/quote/suite.go), [`integration`](examples/integration/suite.go), [`pick`](examples/pick/suite.go), [`fix`](examples/fix/suite.go), [`persona`](examples/persona/suite.go), [`ci`](examples/ci/README.md) · API: `go doc github.com/standardax/sax`
+- Examples: [`notes`](examples/notes/suite.go), [`quote`](examples/quote/suite.go), [`integration`](examples/integration/suite.go), [`pick`](examples/pick/suite.go), [`fix`](examples/fix/suite.go), [`persona`](examples/persona/suite.go), [`ci`](examples/ci/README.md) · API: [pkg.go.dev](https://pkg.go.dev/github.com/standardax/sax), or `go doc github.com/standardax/sax`
 
 ## Standards and checks
 

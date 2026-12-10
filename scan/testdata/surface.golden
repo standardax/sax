@@ -1,0 +1,38 @@
+const FormBase64 untyped string = "base64"
+const FormEscaped untyped string = "escaped"
+const FormRaw untyped string = "raw"
+const MaxFindings untyped int = 1000
+
+
+func New(Options) (*Scanner, error)
+func Substitute(string) bool
+
+type Finding (comparable) struct
+	File string
+	Line int
+	Path string
+	Offset int
+	Form string
+	Kind string
+type Format (not comparable) struct
+	Name string `json:"name"`
+	Pattern string `json:"pattern"`
+	Example string `json:"example,omitempty"`
+	In []string `json:"in,omitempty"`
+	Host string `json:"host,omitempty"`
+	method (T) Validate([]NotSecret) error
+type NotSecret (not comparable) struct
+	In []string `json:"in,omitempty"`
+	Host string `json:"host,omitempty"`
+	Pattern string `json:"pattern,omitempty"`
+	method (T) Validate() error
+type Options (not comparable) struct
+	Formats []Format
+	NotSecrets []NotSecret
+	Spared []string
+type Scanner (comparable) struct
+	unexported set
+	unexported red
+	method (*T) Redact(string, []byte) ([]byte, []Finding)
+	method (*T) Scan(string, []byte) []Finding
+
