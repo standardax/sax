@@ -371,12 +371,17 @@ func TestRuntimesPerDaemon(t *testing.T) {
 }
 
 // A pull over an ssh:// DOCKER_HOST authenticates through the user's SSH agent: pullEnv keeps its
-// socket, and still nothing else of the caller's environment.
+// socket then, and only then, and still nothing else of the caller's environment.
 func TestPullEnvKeepsTheSSHAgent(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "/tmp/agent.sock")
 	t.Setenv("SAX_UNRELATED_SECRET", "x")
+	t.Setenv("DOCKER_HOST", "ssh://you@bigbox")
 	env := strings.Join(pullEnv(), "\n")
 	if !strings.Contains(env, "SSH_AUTH_SOCK=/tmp/agent.sock") || strings.Contains(env, "SAX_UNRELATED_SECRET") {
-		t.Errorf("pull env: %s", env)
+		t.Errorf("pull env over ssh: %s", env)
+	}
+	t.Setenv("DOCKER_HOST", "unix:///var/run/docker.sock")
+	if env := strings.Join(pullEnv(), "\n"); strings.Contains(env, "SSH_AUTH_SOCK") {
+		t.Errorf("pull env over a socket holds the SSH agent: %s", env)
 	}
 }

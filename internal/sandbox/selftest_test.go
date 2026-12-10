@@ -115,7 +115,7 @@ socket.create_connection = lambda a, timeout=None: Fake(socket.AF_INET, socket.S
 `
 
 // A host without IPv6 has no route to an IPv6 address: the agent's self-test counts the refused
-// socket as no route, not a failure.
+// socket as no route, not a failure; an IPv4-mapped target refused so still fails.
 func TestAgentSelfTestWithoutIPv6(t *testing.T) {
 	py, err := exec.LookPath("python3")
 	if err != nil {
@@ -126,5 +126,9 @@ func TestAgentSelfTestWithoutIPv6(t *testing.T) {
 		if err != nil || strings.TrimSpace(string(out)) != "nonce-1" {
 			t.Errorf("%s: %v: %s", mode, err, out)
 		}
+	}
+	out, err := exec.Command(py, "-I", "-c", selfTestFakeNet+agentSelfTest, "no6", "nonce-1", "10.0.0.2", "3129", "[::ffff:10.0.0.5]:5432").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "::ffff:10.0.0.5") {
+		t.Errorf("an IPv4-mapped target without IPv6 passed: %s", out)
 	}
 }

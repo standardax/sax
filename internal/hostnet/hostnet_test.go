@@ -35,21 +35,27 @@ func TestReached(t *testing.T) {
 	}
 }
 
-// An address family the host doesn't support can't carry a packet: blocked, not untested.
+// An IPv6 address on a host without IPv6 can't be sent to: blocked, not untested; an IPv4 one
+// (mapped or not) failing so is untested.
 func TestDialOutcome(t *testing.T) {
+	v6, v4, mapped := netip.MustParseAddrPort("[fd00::1]:443"), netip.MustParseAddrPort("10.0.0.5:5432"), netip.MustParseAddrPort("[::ffff:10.0.0.5]:5432")
+	noFamily := &net.OpError{Op: "dial", Err: os.NewSyscallError("socket", syscall.EAFNOSUPPORT)}
 	for _, c := range []struct {
+		t    netip.AddrPort
 		err  error
 		want int
 	}{
-		{nil, reachedKind},
-		{&net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, reachedKind},
-		{&net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}, blockedKind},
-		{&net.OpError{Op: "dial", Err: os.NewSyscallError("socket", syscall.EAFNOSUPPORT)}, blockedKind},
-		{context.DeadlineExceeded, blockedKind},
-		{&net.OpError{Op: "dial", Err: os.NewSyscallError("socket", syscall.EMFILE)}, untestedKind},
+		{v4, nil, reachedKind},
+		{v4, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}, reachedKind},
+		{v4, &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}, blockedKind},
+		{v6, noFamily, blockedKind},
+		{v4, noFamily, untestedKind},
+		{mapped, noFamily, untestedKind},
+		{v4, context.DeadlineExceeded, blockedKind},
+		{v4, &net.OpError{Op: "dial", Err: os.NewSyscallError("socket", syscall.EMFILE)}, untestedKind},
 	} {
-		if got := dialOutcome(c.err); got != c.want {
-			t.Errorf("%v: %d, want %d", c.err, got, c.want)
+		if got := dialOutcome(c.t, c.err); got != c.want {
+			t.Errorf("%v %v: %d, want %d", c.t, c.err, got, c.want)
 		}
 	}
 }
