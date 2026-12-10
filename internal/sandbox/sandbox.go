@@ -302,6 +302,9 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		return nil, err
 	}
 	rt, err := dockerRuntime(ctx)
+	if err == nil {
+		_, _, err = selfTestSettings() // refused before the proxy starts with the run's values
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -465,14 +468,7 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	// Every command below runs by absolute path with SystemEnv (sysEnvArgs): the container's
 	// environment is World.Env's, whose PATH may name a folder the workspace or the files copied in
 	// fill, ahead of the system's.
-	out, err := docker(ctx, nil, append(append([]string{"exec", "-u", "root"}, sysEnvArgs()...), sb.agent, "/bin/sh", "-c", ResolvConf, "sh", proxyIP)...)
-	if err != nil {
-		return nil, fmt.Errorf("sandbox: pointing the agent's resolver at the proxy: %w", err)
-	}
-	if err := CheckResolvConf(string(out)); err != nil {
-		return nil, err
-	}
-	if err := checkEmbeddedDNS(ctx, sb.agent); err != nil {
+	if err := sb.pointResolver(ctx, proxyIP, port); err != nil {
 		return nil, err
 	}
 	// Nothing runs in it but sleep until everything is copied in, owned by the agent's user's ids.
@@ -533,6 +529,22 @@ func (sb *Sandbox) gvisorProxy(ctx context.Context, pcfg []byte, sidecars bool) 
 		}
 	}
 	return pcfg, args, nil
+}
+
+// pointResolver points the agent's resolver at the proxy (ResolvConf), checks Docker's embedded
+// DNS answers it no public name, and, with SelfTestEnv set, runs the start self-test.
+func (sb *Sandbox) pointResolver(ctx context.Context, proxyIP, port string) error {
+	out, err := docker(ctx, nil, append(append([]string{"exec", "-u", "root"}, sysEnvArgs()...), sb.agent, "/bin/sh", "-c", ResolvConf, "sh", proxyIP)...)
+	if err != nil {
+		return fmt.Errorf("sandbox: pointing the agent's resolver at the proxy: %w", err)
+	}
+	if err := CheckResolvConf(string(out)); err != nil {
+		return err
+	}
+	if err := checkEmbeddedDNS(ctx, sb.agent); err != nil {
+		return err
+	}
+	return sb.selfTest(ctx, proxyIP, port)
 }
 
 // createProxy creates the proxy's container, not started: its image (pulled first when it's

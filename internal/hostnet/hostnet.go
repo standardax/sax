@@ -1,10 +1,17 @@
 // Package hostnet is what sax reads about the network its containers' host gives them: a
-// resolver's address as sax's settings name one. It never imports sax.
+// resolver's address as sax's settings name one, and which addresses a connection reaches (the
+// start self-test's probe). It never imports sax.
 package hostnet
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"sync"
+	"syscall"
+	"time"
 )
 
 // Resolver parses a DNS resolver's address as sax's settings give it (SAX_DOCKER_DNS, the proxy's
@@ -29,4 +36,48 @@ func Resolver(s string) (netip.AddrPort, error) {
 		return netip.AddrPort{}, fmt.Errorf("resolver %q isn't a unicast address and port another machine answers on", s)
 	}
 	return netip.AddrPortFrom(a, ap.Port()), nil
+}
+
+// Reached tries a TCP connection to each target at once, within timeout, and sorts them: reached
+// (connected, or refused, which proves a route), blocked (timed out, or no route), or untested
+// (any other failure, such as a local error, which says nothing about the network). It dials raw,
+// past any filter: it checks what the network itself lets through.
+func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duration) (reached, untested []string) {
+	out := make([]string, len(targets))
+	kind := make([]int, len(targets)) // 0 blocked, 1 reached, 2 untested
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Go(func() {
+			dctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			var d net.Dialer
+			c, err := d.DialContext(dctx, "tcp", t.String())
+			switch {
+			case err == nil:
+				c.Close()
+				out[i], kind[i] = t.String()+" (connected)", 1
+			case errors.Is(err, syscall.ECONNREFUSED):
+				out[i], kind[i] = t.String()+" (refused, so it has a route)", 1
+			case timedOut(err), errors.Is(err, syscall.ETIMEDOUT), errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+			default:
+				out[i], kind[i] = t.String()+" ("+err.Error()+")", 2
+			}
+		})
+	}
+	wg.Wait()
+	for i, k := range kind {
+		switch k {
+		case 1:
+			reached = append(reached, out[i])
+		case 2:
+			untested = append(untested, out[i])
+		}
+	}
+	return reached, untested
+}
+
+// timedOut reports a dial that ran out of time (the dialer's "i/o timeout", or its context's).
+func timedOut(err error) bool {
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
 }
