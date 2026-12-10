@@ -285,6 +285,10 @@ func TestRemintedRefreshSubstituteRefreshes(t *testing.T) {
 				n++
 				return
 			}
+			if r.URL.Path == "/v1/refresh" {
+				_ = r.ParseForm()
+				gotRefresh = r.PostForm.Get("refresh_token")
+			}
 			fmt.Fprint(w, r.URL.Query().Get("echo"))
 		},
 	})
@@ -309,5 +313,11 @@ func TestRemintedRefreshSubstituteRefreshes(t *testing.T) {
 		if gotRefresh != refresh {
 			t.Errorf("the %s substitute wasn't swapped in the refresh: the issuer got %.40q", name, gotRefresh)
 		}
+	}
+	// Anywhere but its issuer, the reminted substitute in a refresh_token field stays as sent.
+	gotRefresh = ""
+	e.post("https://api.acmeprint.test/v1/refresh", form, []byte("refresh_token="+url.QueryEscape(reminted)), "Authorization", "Basic "+basic)
+	if gotRefresh != reminted {
+		t.Errorf("the reminted substitute was swapped at an endpoint that didn't issue it: %.40q", gotRefresh)
 	}
 }
