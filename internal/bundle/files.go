@@ -386,8 +386,10 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 				cuts = append(cuts, r.lbl(f.path)+" binary, named only")
 			} else {
 				// The content can't close its block: "</file" in it is escaped, as llm.Enclose does.
-				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(numberLines(string(content), fileMax), "file"))
-				if len(content) > fileMax {
+				// The cut is the numbered text's: a file under fileMax can pass it once numbered.
+				text, cut := numberLines(string(content), fileMax)
+				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(text, "file"))
+				if cut {
 					cuts = append(cuts, r.lbl(f.path)+" cut by lines")
 				}
 			}
@@ -459,8 +461,9 @@ func (r *Bundle) smallChanges() []smallChange {
 	return r.changes
 }
 
-// numberLines numbers a file's lines, up to max bytes, saying how many lines were left out.
-func numberLines(s string, max int) string {
+// numberLines numbers a file's lines, up to max bytes of numbered text, saying how many lines were
+// left out; cut is whether any were.
+func numberLines(s string, max int) (text string, cut bool) {
 	lines := splitLines(s)
 	var b strings.Builder
 	for i, l := range lines {
@@ -470,9 +473,9 @@ func numberLines(s string, max int) string {
 		}
 		if b.Len()+len(line) > max {
 			fmt.Fprintf(&b, "[… lines %d to %d not shown]\n", i+1, len(lines))
-			break
+			return b.String(), true
 		}
 		b.WriteString(line)
 	}
-	return b.String()
+	return b.String(), false
 }
