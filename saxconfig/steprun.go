@@ -13,15 +13,18 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxhook"
@@ -44,10 +47,15 @@ type runState struct {
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
 	rs := &runState{api: api, rec: r, lists: map[string][]string{}, deadline: time.Now().Add(maxStepsRuntime),
 		secret: func(string) bool { return false }}
+	// Without a sax.Setup (this package's tests), the given client, still following no redirect
+	// and, unless the tests allow loopback, dialing only public addresses.
 	rs.client = func(c sax.Credential) (*http.Client, error) {
 		cl := *api.Client(c)
 		cl.Timeout = requestTimeout
 		cl.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		if !allowLoopback {
+			cl.Transport = publicTransport()
+		}
 		return &cl, nil
 	}
 	if s != nil {
@@ -460,6 +468,21 @@ func publicHost(host string) error {
 		}
 	}
 	return nil
+}
+
+// publicTransport dials public addresses only (netguard.Public), checked on the address dialed.
+func publicTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || !netguard.Public(ap.Addr().Unmap()) {
+			return errors.New("refused: not a public address")
+		}
+		return nil
+	}}
+	t.DialContext = d.DialContext
+	return t
 }
 
 func isLoopback(host string) bool {
