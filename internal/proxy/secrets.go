@@ -409,7 +409,8 @@ func (s *secrets) mint(real string, held func(string) bool) (string, error) {
 // remintTainted gives an opaque substitute to every token whose JWT substitute's header or claims
 // hold a value learned since it was issued (a refresh token issued later, a rotated one), so an
 // echo of the real token never hands that value over; the old substitute still swaps back, since
-// the agent may hold it. It reports whether it changed any; callers hold mu.
+// the agent may hold it, and the new one keeps the field it was issued for (a refresh token's goes
+// back to its issuer). It reports whether it changed any; callers hold mu.
 func (s *secrets) remintTainted() bool {
 	held := func(v string) bool { return s.agent.String(v) != v }
 	changed := false
@@ -420,6 +421,9 @@ func (s *secrets) remintTainted() bool {
 			}
 			s.fallbacks++
 			if sub, ok := fallbackSub(real, s.fallbacks, func(sub string) bool { return !held(sub) }); ok {
+				if f := c.subField[c.real2sub[real]]; f != "" {
+					c.subField[sub] = f
+				}
 				c.real2sub[real] = sub
 				c.sub2real[sub] = real
 				changed = true

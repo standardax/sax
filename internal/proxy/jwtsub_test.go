@@ -259,3 +259,55 @@ func TestJWTSubstituteHoldingAnEscapedSibling(t *testing.T) {
 		t.Errorf("the agent's access_token is a JWT keeping claims that hold the refresh token, escaped")
 	}
 }
+
+// A refresh token's JWT substitute reminted once a value in its claims is learned keeps what it was
+// issued for: the new substitute, which an echo hands the agent, sent back as refresh_token to the
+// endpoint that issued it, is swapped for the real token, as the old one still is.
+func TestRemintedRefreshSubstituteRefreshes(t *testing.T) {
+	other := "at-" + strings.Repeat("Kc3Vr8Np1D", 4)
+	refresh := jwtOf(`{"alg":"RS256","typ":"JWT"}`, `{"sub":"user-1","sid":"`+other+`","exp":1999999999}`)
+	bodies := []string{
+		fmt.Sprintf(`{"access_token":"at-first-0123456789abcdef","refresh_token":%q,"token_type":"Bearer"}`, refresh),
+		fmt.Sprintf(`{"access_token":%q,"token_type":"Bearer"}`, other),
+	}
+	cr := ccCred(false)
+	cr.TokenURL = &pattern.Spec{Host: "api.acmeprint.test", Path: "/oauth/token"}
+	n, gotRefresh := 0, ""
+	e := newEnv(t, Config{Credentials: []Credential{cr}}, map[string]http.HandlerFunc{
+		"api.acmeprint.test": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/oauth/token" {
+				_ = r.ParseForm()
+				if r.PostForm.Get("grant_type") == "refresh_token" {
+					gotRefresh = r.PostForm.Get("refresh_token")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, bodies[min(n, len(bodies)-1)])
+				n++
+				return
+			}
+			fmt.Fprint(w, r.URL.Query().Get("echo"))
+		},
+	})
+	basic := base64.StdEncoding.EncodeToString([]byte(phClient + ":" + phCSec))
+	tokenURL := "https://api.acmeprint.test/oauth/token"
+	form := "application/x-www-form-urlencoded"
+	_, b := e.post(tokenURL, form, []byte("grant_type=client_credentials"), "Authorization", "Basic "+basic)
+	var tok map[string]string
+	if err := json.Unmarshal(b, &tok); err != nil {
+		t.Fatalf("token response: %.120s", b)
+	}
+	old := tok["refresh_token"]
+	e.post(tokenURL, form, []byte("grant_type=client_credentials"), "Authorization", "Basic "+basic) // learns other
+	_, echoed := e.get("https://api.acmeprint.test/v1/echo?echo=" + url.QueryEscape(refresh))
+	reminted := string(echoed)
+	if reminted == old || holdsAnyForm(reminted, other) || holdsAnyForm(reminted, refresh) {
+		t.Fatalf("the echo didn't hand over a new opaque substitute: %.60q", reminted)
+	}
+	for name, sub := range map[string]string{"reminted": reminted, "old": old} {
+		gotRefresh = ""
+		e.post(tokenURL, form, []byte("grant_type=refresh_token&refresh_token="+url.QueryEscape(sub)), "Authorization", "Basic "+basic)
+		if gotRefresh != refresh {
+			t.Errorf("the %s substitute wasn't swapped in the refresh: the issuer got %.40q", name, gotRefresh)
+		}
+	}
+}
