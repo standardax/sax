@@ -100,7 +100,7 @@ case "$1" in cp) cat > `+tarPath+` ;; info) echo 4 ;; esac`)
 		t.Errorf("more than the one file: %v", err)
 	}
 
-	// Without Files: one docker run, the user as given.
+	// Without Files: created, read back and started, the user as given.
 	if err := os.Remove(log); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ case "$1" in cp) cat > `+tarPath+` ;; info) echo 4 ;; esac`)
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(log)
-	if !strings.Contains(string(b), "run -d --name dev-abc-sc-db") || !strings.Contains(string(b), "--user 999:999") || strings.Contains(string(b), "\ncp ") {
+	if !strings.Contains(string(b), "create --name dev-abc-sc-db") || !strings.Contains(string(b), "\nstart dev-abc-sc-db") || !strings.Contains(string(b), "--user 999:999") || strings.Contains(string(b), "\ncp ") {
 		t.Errorf("run: %s", b)
 	}
 }

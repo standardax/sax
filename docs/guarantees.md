@@ -972,6 +972,15 @@ pages.
 - A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's resolver
   is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's address,
   with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
+- With `SAX_DOCKER_RUNTIME` set, every container Docker's backend makes runs under that runtime: each `docker run` and
+  `docker create` sax builds passes `--runtime` (`TestEveryContainerTakesTheRuntime` reads the source for any that
+  doesn't), a runtime the daemon doesn't list stops the run, and each container the run keeps (all but the kill
+  helper and the image checks, which run once with `--rm`) is created, read back and refused under any other runtime
+  before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
+  (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
+  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
+  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  `--pull never` (`TestProxyImage`).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
@@ -999,7 +1008,8 @@ pages.
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
-**Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
+**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `sax judge` that runs
+offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
 the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
 network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
