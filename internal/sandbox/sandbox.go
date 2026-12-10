@@ -378,7 +378,8 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		return nil, err
 	}
 	// Under gVisor the proxy's container has no resolver (Docker's embedded DNS doesn't reach it):
-	// it asks DNSEnv's, none of the host's search domains, and finds the sidecars in its hosts file.
+	// it asks DNSEnv's, none of the host's search domains, and finds the run network's other
+	// members (the sidecars) in its hosts file, as that DNS would answer them.
 	var gvArgs []string
 	if rt.GVisor {
 		ns, err := gvisorNameservers()
@@ -389,8 +390,14 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 			return nil, err
 		}
 		gvArgs = []string{"--dns-search", "."}
-		for _, n := range slices.Sorted(maps.Keys(hosts)) {
-			gvArgs = append(gvArgs, "--add-host", n+":"+hosts[n])
+		if sidecars != nil {
+			peers, err := networkPeers(ctx, sb.internal)
+			if err != nil {
+				return nil, err
+			}
+			for _, n := range slices.Sorted(maps.Keys(peers)) {
+				gvArgs = append(gvArgs, "--add-host", n+":"+peers[n])
+			}
 		}
 	}
 	proxyEnv, err := proxyenv.Encode(pcfg)

@@ -68,9 +68,13 @@ func TestZombieLeaderSurvivesKill(t *testing.T) {
 		t.Fatalf("the probe's thread isn't running: %q", hb)
 	}
 
-	// The snapshot step refuses to run beside the live thread.
-	if err := SnapshotForGrading(ctx, sb); err == nil || !strings.Contains(err.Error(), "a process of the agent's user is running") {
-		t.Errorf("SnapshotForGrading beside a live agent thread: %v, want a refusal", err)
+	// The snapshot step refuses to run beside the live thread. Under gVisor its /proc can leave the
+	// thread out, so the step's own check can't see it (guarantees' "Not covered"): KillProcesses,
+	// which the runner runs before it, stops it with kill -1, checked below.
+	if !IsGVisor(ctx) {
+		if err := SnapshotForGrading(ctx, sb); err == nil || !strings.Contains(err.Error(), "a process of the agent's user is running") {
+			t.Errorf("SnapshotForGrading beside a live agent thread: %v, want a refusal", err)
+		}
 	}
 
 	if err := sb.KillProcesses(ctx); err != nil {

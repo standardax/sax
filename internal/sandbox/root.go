@@ -27,8 +27,16 @@ type RootExecer interface {
 // only one that may signal the agent's processes with every capability dropped (or, from
 // KillProcesses' helper container, as root with only CAP_KILL), and uses shell builtins only (but
 // /bin/sleep, between scans), so it has no child of its own to spare.
+//
+// Run as the agent's user, each round also stops and kills every process that user may signal
+// (kill -1: all of the agent's but the script itself, nothing of root's): gVisor's /proc can leave
+// out a live thread whose group leader exited, which no scan then finds. As PID 1 it refuses to
+// run: it isn't in the agent's PID namespace then (a helper whose runtime can't share it), and
+// finding none of the agent's processes would say nothing about them.
 const killScript = `U=$1 self=$$
 if [ "$$" = 1 ]; then echo "the kill runs as PID 1: it isn't in the agent's PID namespace" >&2; exit 3; fi
+me=
+while read -r k v rest; do case $k in Uid:) me=$v ;; esac; done </proc/$$/status
 scan() {
 	n=0
 	for d in /proc/[0-9]*; do
@@ -50,6 +58,7 @@ scan() {
 }
 i=0
 while [ $i -lt 50 ]; do
+	if [ "$me" = "$U" ]; then kill -STOP -1 2>/dev/null; kill -KILL -1 2>/dev/null; fi
 	scan STOP
 	if [ $n = 0 ]; then break; fi
 	scan KILL

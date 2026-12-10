@@ -122,3 +122,35 @@ func networkSubnet4(ctx context.Context, name string) (netip.Prefix, error) {
 	}
 	return netip.Prefix{}, errors.New("sandbox: the run network has no IPv4 subnet")
 }
+
+// networkPeers are the names Docker's embedded DNS answers on network (each container's name,
+// aliases and short ID) with the container's IPv4 address there: what the proxy's hosts file
+// carries under gVisor, where that DNS doesn't reach it. Only sax puts containers on a run's
+// network.
+func networkPeers(ctx context.Context, network string) (map[string]string, error) {
+	out, err := docker(ctx, nil, "network", "inspect", "-f", `{{range $id, $c := .Containers}}{{$id}} {{end}}`, network)
+	if err != nil {
+		return nil, err
+	}
+	peers := map[string]string{}
+	for _, id := range strings.Fields(string(out)) {
+		b, err := docker(ctx, nil, "inspect", "-f", `{{json (index .NetworkSettings.Networks "`+network+`")}}`, id)
+		if err != nil {
+			return nil, err
+		}
+		var ep struct {
+			IPAddress string
+			DNSNames  []string
+		}
+		if err := json.Unmarshal(b, &ep); err != nil {
+			return nil, fmt.Errorf("sandbox: reading %s's names on the run network: %v", id, err)
+		}
+		if _, err := netip.ParseAddr(ep.IPAddress); err != nil {
+			continue
+		}
+		for _, n := range ep.DNSNames {
+			peers[n] = ep.IPAddress
+		}
+	}
+	return peers, nil
+}
