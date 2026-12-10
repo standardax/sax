@@ -90,7 +90,8 @@ index, a line a section.
    spends uncounted when a process other than its CLI calls the provider with it.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
    a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
-   deep), what a spared value hides, and substitutes forged with the public marker.
+   deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
+   format matching `+`, `=` or `~`.
 5. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
@@ -853,8 +854,9 @@ effort (below).
   doesn't parse as text (`TestScanInvalidJSONIsText`).
 - A finding names the file as given, the line, JSON path or offset and the format, never a byte of the match: a path
   shows only the member names sax writes records with, any other key as `<key>` (`TestFindingsHoldNoSecret`).
-- A file is read in time linear in its size, and gives at most `MaxFindings` findings, each path at most 256 bytes
-  (`TestScanBounds`).
+- A file is read in time linear in its size (to a logarithm: each match is checked against markers and spared
+  values by a search), but for one kind of declared format below, and gives at most `MaxFindings` findings, each
+  path at most 256 bytes, "…" included (`TestScanBounds`, `TestPathOfCap`, `TestSpansTimeIsLinear`).
 - It spares only what it's given (a run's placeholders and substitutes, in their escaped spellings, 8 bytes or more),
   each declared format's own example, and what `not_secrets` spares of the built-in formats: a match holding a spared
   value and more is still found (`TestScanSpared`, `TestScanSparesDeclaredExamples`, `TestScanNotSecrets`). Markers sax
@@ -876,7 +878,10 @@ longer run of its alphabet, which may decode misaligned). A spared value hides a
 tests shape, not origin: the marker is public, so whoever writes a record can make a value it accepts, a real token
 with the marker glued on included; spare only values something else vouches for. A finding's line, index and offset
 are numbers a writer can choose. Two matches of one format in one JSON string are one finding, and past
-`MaxFindings` a file's findings aren't kept.
+`MaxFindings` a file's findings aren't kept, nor are two in paths whose last 253 bytes agree. A declared format whose
+pattern matches `+`, `=` or `~` can take time quadratic in a crafted file's size: each search for a match (after one
+refused for the letter, digit, `_` or `-` glued before it, or after an accepted one) can read to the file's end again,
+so bound the size of a file you scan with such a format.
 
 ## MCP OAuth (mcp-auth)
 
