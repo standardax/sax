@@ -91,6 +91,19 @@ func TestBucketErrorMessageClipped(t *testing.T) {
 	}
 }
 
+// A message that echoes the request's bearer token doesn't carry it into the error, key-shaped or
+// not.
+func TestBucketErrorMessageScrubsTheToken(t *testing.T) {
+	noSleep(t)
+	const tok = "plain-bearer-token-0123456789"
+	srv := newJSONErrorServer(t, 403, "token "+tok+" lacks storage.objects.get")
+	b := &Bucket{Name: "bkt", Endpoint: srv, Tokens: staticTokens(t, tok)}
+	_, _, err := b.Get(context.Background(), "a")
+	if err == nil || strings.Contains(err.Error(), tok) || !strings.Contains(err.Error(), "lacks storage.objects.get") {
+		t.Fatalf("%v", err)
+	}
+}
+
 // Requests refused with a 401 at once (a revoked cached token) fetch one new token between them,
 // and each is sent again with it.
 func TestBucket401RefreshesTheTokenOnce(t *testing.T) {
