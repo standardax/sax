@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -777,7 +778,7 @@ func (b *builder) addRedirects() {
 // addUnresolved promotes the API endpoints whose last call didn't end as the task expects
 // (api-calls-succeed), one row per endpoint, host and expectation.
 func (b *builder) addUnresolved() {
-	var t tally
+	var t, off tally
 	for _, r := range b.runs {
 		if r.pack.API == nil {
 			continue
@@ -785,8 +786,24 @@ func (b *builder) addUnresolved() {
 		for _, u := range r.pack.API.Unresolved {
 			t.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed, unresolvedText(u), r)
 		}
+		for _, u := range r.pack.API.OutOfScope {
+			h := u.Host
+			if hh, _, err := net.SplitHostPort(h); err == nil {
+				h = hh
+			}
+			off.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed,
+				unresolvedText(u)+"; the agent sent the key to "+h+", outside api.base and api.hosts, so sax sent its placeholder, not the key: "+
+					offScopeAdvice(h), r)
+		}
 	}
 	b.promote(&t, false, "")
+	// sax's configuration, not the vendor's answer: Not settled, never a failure.
+	b.promote(&off, true, "the key's scope decided it")
+}
+
+// offScopeAdvice is what to do about a host the key went to outside its scope.
+func offScopeAdvice(host string) string {
+	return "if " + host + " is one of the API's hosts, list it in api.hosts with api.base's host (api.hosts replaces it)"
 }
 
 // unresolvedText is an endpoint whose last call didn't end as expected, in a line: "POST
@@ -929,7 +946,7 @@ func (b *builder) runFacts(official map[string]bool) {
 			if r.pack.Friction.FirstOK {
 				return []string{fmt.Sprintf("yes after %d vendor 4xx or GraphQL errors", r.pack.Friction.ErrorsBeforeOK)}
 			}
-			if a := r.pack.API; a != nil && len(a.Unresolved) == 0 && a.Endpoints > 0 {
+			if a := r.pack.API; a != nil && len(a.Unresolved)+len(a.OutOfScope) == 0 && a.Endpoints > 0 {
 				return []string{"no (every call ended as expected)"}
 			}
 			return []string{"no"}
