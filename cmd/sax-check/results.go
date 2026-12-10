@@ -33,58 +33,8 @@ const (
 // configured is one with no saved evidence at all.
 var resultOrder = []string{resFail, resInconclusive, resPass, resInfo, resNotTested, resNotConfigured, resNotRun}
 
-// CheckResult is one catalog check's result.
-type CheckResult struct {
-	Check  string `json:"check"` // the catalog's ID
-	Name   string `json:"name"`  // the catalog's name
-	Stage  string `json:"stage"`
-	Source string `json:"source"` // probe, agents, pick, gate, or probe+agents
-	Result string `json:"result"` // pass, fail, inconclusive, info, not_tested, not_configured, not_run
-	// Reason is why the check wasn't tested, configured or run.
-	Reason string `json:"reason,omitempty"`
-	// Counts are per harness (and mode, when the report holds several): for a pass, fail or
-	// inconclusive result, the runs that passed; for info, the runs that showed the fact. Never
-	// the runs that showed a problem, as a Finding's Counts are.
-	Counts []PassCount `json:"counts,omitempty"`
-	// Detail is the worst finding's text (for a pass, its caveats and facts), one line.
-	Detail string `json:"detail,omitempty"`
-	// Cause is another check whose evidence exactly explains this one's: default-client-ua for
-	// auth-error-clarity, when agents got the answer the probe got for their client's user agent.
-	Cause string `json:"likely_cause,omitempty"`
-	// Findings are the check's rows: indexes into the stages' findings, read in order.
-	Findings []int `json:"findings,omitempty"`
-	// Standard marks a published-standards check (docs/check/standards.md): info, not tested or
-	// not configured,
-	// never counted in the summary, shown folded. Observed is what it found: found, not_found
-	// or invalid (the probe's own state, never read from text); empty otherwise.
-	Standard bool   `json:"standard,omitempty"`
-	Observed string `json:"observed,omitempty"`
-}
-
-// PassCount is one harness's (and mode's) count for a check's result: Passed of Of runs passed
-// (pass, fail, inconclusive), or Seen of Of runs showed the fact (info). Exactly one of Passed
-// and Seen is set.
-type PassCount struct {
-	Harness string `json:"harness"`
-	Mode    string `json:"mode,omitempty"`
-	Passed  *int   `json:"passed,omitempty"`
-	Seen    *int   `json:"seen,omitempty"`
-	Of      int    `json:"of"`
-}
-
-// HarnessInfo is one harness's (and mode's) task runs: the column a check's counts go in.
-type HarnessInfo struct {
-	Harness string `json:"harness"`
-	Mode    string `json:"mode,omitempty"`
-	// Model is the model its runs used (several joined by ", ").
-	Model      string  `json:"model,omitempty"`
-	Runs       int     `json:"runs"`
-	Incomplete int     `json:"incomplete,omitempty"`
-	Agents     float64 `json:"agent_usd"`
-}
-
-// key is the column h's counts are kept under (taskRun.key's form).
-func (h HarnessInfo) key(byMode bool) string {
+// harnessKey is the column h's counts are kept under (taskRun.key's form).
+func harnessKey(h HarnessInfo, byMode bool) string {
 	if byMode {
 		return h.Harness + groupSep + h.Mode
 	}
@@ -657,7 +607,7 @@ func (b *builder) agentCounts(id, result string) []PassCount {
 	for _, h := range b.rep.Harnesses {
 		k, n := 0, 0
 		for _, r := range b.runs {
-			if r.key() != h.key(b.byMode()) || !applies(id, r) {
+			if r.key() != harnessKey(h, b.byMode()) || !applies(id, r) {
 				continue
 			}
 			n++
