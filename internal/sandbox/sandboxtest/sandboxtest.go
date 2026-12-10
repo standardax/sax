@@ -49,6 +49,9 @@ type Config struct {
 	SidecarImage string
 	// Timeout bounds the whole suite (default 15 minutes).
 	Timeout time.Duration
+	// HostSeesNoFIFOs: a FIFO the agent makes never reaches the host's view of its files (gVisor
+	// keeps them in its own kernel), so a copy has none to skip.
+	HostSeesNoFIFOs bool
 }
 
 // canary is in the proxy's config: no file the agent can read may hold it.
@@ -240,7 +243,7 @@ func Run(t *testing.T, b sandbox.Backend, cfg Config) {
 		if err := in.CopyOut(ctx, "/tmp/sandboxtest-fifo", dst); err != nil {
 			t.Fatalf("CopyOut of a folder holding a FIFO: %v", err)
 		}
-		if n := in.CopySkipped(); n != 1 {
+		if n := in.CopySkipped(); n != 1 && !(cfg.HostSeesNoFIFOs && n == 0) {
 			t.Errorf("CopySkipped is %d after a FIFO was left out, want 1", n)
 		}
 		if fi, err := os.Lstat(filepath.Join(dst, "p")); err == nil && fi.Mode()&fs.ModeNamedPipe != 0 {

@@ -296,6 +296,10 @@ func fakeDockerPath(t *testing.T, dir string) {
 	forgetDaemon()
 	t.Cleanup(forgetDaemon)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// A fake answers as the test says, whatever runtime the real daemon's tests run under.
+	for _, k := range []string{RuntimeEnv, DNSEnv, ProxyImageEnv} {
+		t.Setenv(k, "")
+	}
 }
 
 // A fake docker's CPU count and storage answer don't outlive its test: the next test's daemon is

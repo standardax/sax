@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -19,18 +20,33 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/standardax/sax/internal/hostnet"
 	"github.com/standardax/sax/internal/proxyenv"
 )
 
 func main() {
 	configPath := flag.String("config", "", "config file")
 	configEnv := flag.Bool("config-env", false, "read the config from the environment, as the sandbox passes it")
+	selfTest := flag.Bool("selftest", false, "as sax-proxy's: exit 1 naming the ip:port arguments reached")
 	flag.Parse()
+	if *selfTest {
+		var targets []netip.AddrPort
+		for _, a := range flag.Args() {
+			targets = append(targets, netip.MustParseAddrPort(a))
+		}
+		if r, u := hostnet.Reached(context.Background(), targets, 3*time.Second); len(r)+len(u) > 0 {
+			fmt.Println("reached", r, "couldn't test", u)
+			os.Exit(1)
+		}
+		return
+	}
 	var b []byte
 	var err error
 	if *configEnv {
@@ -42,11 +58,20 @@ func main() {
 		log.Fatal(err)
 	}
 	var c struct {
-		Listen string `json:"listen"`
-		OutDir string `json:"out_dir"`
+		Listen      string   `json:"listen"`
+		OutDir      string   `json:"out_dir"`
+		Nameservers []string `json:"nameservers"` // as sax-proxy: the only resolvers asked (under gVisor)
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
 		log.Fatal(err)
+	}
+	if len(c.Nameservers) > 0 {
+		var next atomic.Uint32
+		net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			ns := c.Nameservers[int(next.Add(1)-1)%len(c.Nameservers)]
+			var d net.Dialer
+			return d.DialContext(ctx, network, ns)
+		}}
 	}
 	if c.Listen == "" {
 		c.Listen = ":3128"
