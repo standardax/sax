@@ -200,7 +200,9 @@ func (p packer) keyedEndpoints(r *sax.Record) (keyed, offScope map[string]bool) 
 		method, path, _ := strings.Cut(fr.Endpoint, " ")
 		keyed[endpointKey(method, path, fr.Host)] = true
 		h := normHostname(q.URL.Hostname())
-		if !p.apiURL(q.URL) && !p.keyScope(h) && !docsPathURL(q.URL) && (onAny(h, p.domains) || onAny(h, p.callHosts)) {
+		// Never a host api-calls-succeed reads already: its unkeyed calls are read as they were.
+		callHost := slices.ContainsFunc(p.callHosts, func(c string) bool { return normHostname(c) == h })
+		if !callHost && !p.apiURL(q.URL) && !p.keyScope(h) && !docsPathURL(q.URL) && (onAny(h, p.domains) || onAny(h, p.callHosts)) {
 			offScope[h] = true
 		}
 	}

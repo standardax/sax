@@ -428,7 +428,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 				}
 				sort.Strings(hs)
 				for _, h := range hs {
-					tt.Note("the agent sent the key to %s, outside api.base and api.hosts, so sax sent its placeholder there, not the key: %s", h, offScopeAdvice(h))
+					tt.Note("the agent sent the key to %s, outside the key's scope (api.hosts, else api.base's host), so sax sent its placeholder there, not the key: %s", h, offScopeAdvice(h))
 				}
 			}
 			b, _ := json.Marshal(p)

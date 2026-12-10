@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -787,12 +786,9 @@ func (b *builder) addUnresolved() {
 			t.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed, unresolvedText(u), r)
 		}
 		for _, u := range r.pack.API.OutOfScope {
-			h := u.Host
-			if hh, _, err := net.SplitHostPort(h); err == nil {
-				h = hh
-			}
+			h := normHostname(u.Host)
 			off.see(u.Endpoint()+"|"+strings.ToLower(u.Host)+"|"+u.Want, "Run", checkcatalog.APICallsSucceed,
-				unresolvedText(u)+"; the agent sent the key to "+h+", outside api.base and api.hosts, so sax sent its placeholder, not the key: "+
+				unresolvedText(u)+"; the agent sent the key to "+h+", outside the key's scope (api.hosts, else api.base's host), so sax sent its placeholder, not the key: "+
 					offScopeAdvice(h), r)
 		}
 	}

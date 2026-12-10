@@ -138,3 +138,20 @@ func TestKeyedCallOffScopeEdges(t *testing.T) {
 		t.Errorf("two runs: %s", cheque(c))
 	}
 }
+
+// A keyed request to a page on api.base's host, when api.hosts leaves that host out, never hides
+// an unkeyed failure under api.base there: it's read as before.
+func TestOffScopeKeepsUnkeyedAPIFailures(t *testing.T) {
+	const ph = "mailkit_placeholder_token_0123"
+	c := mailkit(t)
+	c.API.Hosts = []string{"sandbox.api.mailkit.example"}
+	r := rec.Record{Placeholders: map[string]string{"mailkit/key": ph}, Requests: []rec.Request{
+		{Event: rec.Event{Source: "shell", Turn: "start", At: 1}, Method: "GET", URL: "https://mailkit.example/", Status: 200,
+			Header: map[string][]string{"Authorization": {"Bearer " + ph}}, Using: []string{"mailkit"}},
+		{Event: rec.Event{Source: "shell", Turn: "start", At: 2}, Method: "POST", URL: "https://mailkit.example/api/send", Status: 500},
+	}}
+	passed, _, pk := judgeSaved(t, c, r)
+	if passed || len(pk.API.Unresolved) != 1 || pk.API.Unresolved[0].Path != "/api/send" {
+		t.Fatalf("passed %v, api %+v", passed, pk.API)
+	}
+}
