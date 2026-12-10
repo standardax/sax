@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -91,10 +92,11 @@ type task struct {
 }
 
 type parser struct {
-	nextCmd *int
-	servers []string
-	ev      Events
-	usage   rec.Usage
+	nextCmd  *int
+	servers  []string
+	ev       Events
+	usage    rec.Usage
+	requests []price.Tokens // each step's tokens: one model request's, for a long-prompt price tier
 	// searchMillis is the turn's searches at the search provider's prices (searchMillis), in thousandths of a dollar.
 	searchMillis int64
 	sessionID    string
@@ -168,7 +170,8 @@ func (p *parser) part(at time.Duration, pt part, main bool) {
 	switch pt.Type {
 	case "step-finish":
 		if pt.Tokens != nil {
-			p.usage = p.usage.Add(pt.Tokens.usage())
+			u := pt.Tokens.usage()
+			p.usage, p.requests = p.usage.Add(u), append(p.requests, requestTokens(u))
 		} else {
 			p.tokenless = true
 		}
@@ -435,7 +438,7 @@ func (p *parser) finish() (turn, error) {
 	common.SortByAt(p.ev.ToolCalls, func(t rec.ToolCall) time.Duration { return t.At })
 	common.SortByAt(p.ev.Rejected, func(r rec.RejectedCall) time.Duration { return r.At })
 	common.SortByAt(p.ev.Narrations, func(n rec.Narration) time.Duration { return n.At })
-	res := turn{TurnResult: harness.TurnResult{Reply: p.reply, Events: p.ev}, sessionID: p.sessionID, usage: p.usage, searchMillis: p.searchMillis}
+	res := turn{TurnResult: harness.TurnResult{Reply: p.reply, Events: p.ev}, sessionID: p.sessionID, usage: p.usage, requests: p.requests, searchMillis: p.searchMillis}
 	switch {
 	case len(p.errs) > 0:
 		return res, &common.TurnError{Harness: "opencode", Detail: strings.Join(p.errs, "; ")}

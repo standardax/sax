@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -86,6 +87,7 @@ type parser struct {
 	touched   map[string]bool
 	ev        Events
 	usage     rec.Usage
+	requests  []price.Tokens // each assistant message's tokens: one model request's, for a long-prompt price tier
 	sessionID string
 	model     string
 	reply     string
@@ -156,7 +158,8 @@ func (p *parser) line(at time.Duration, raw []byte) {
 // and how it stopped.
 func (p *parser) assistant(m *message) {
 	if m.Usage != nil {
-		p.usage = p.usage.Add(m.Usage.usage())
+		u := m.Usage.usage()
+		p.usage, p.requests = p.usage.Add(u), append(p.requests, requestTokens(u))
 	}
 	if m.Model != "" {
 		p.model = m.Model
@@ -339,7 +342,7 @@ func (p *parser) finish() (turn, error) {
 	common.SortByAt(p.ev.Reads, func(r rec.Read) time.Duration { return r.At })
 	common.SortByAt(p.ev.ToolCalls, func(t rec.ToolCall) time.Duration { return t.At })
 	res := turn{TurnResult: harness.TurnResult{Reply: p.reply, Model: p.model, Events: p.ev}, sessionID: p.sessionID,
-		usage: p.usage, settled: p.settled && p.lastErr == "" && len(p.errs) == 0}
+		usage: p.usage, requests: p.requests, settled: p.settled && p.lastErr == "" && len(p.errs) == 0}
 	errs := p.errs
 	if p.lastErr != "" {
 		errs = append([]string{p.lastErr}, errs...)

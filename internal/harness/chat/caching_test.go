@@ -95,3 +95,54 @@ func TestAnthropicTurnCachesAndPricesTheCache(t *testing.T) {
 		t.Fatalf("cost %v, want %v", res.CostUSD, want)
 	}
 }
+
+// A turn on a model with a long-prompt tier prices each response at its own tier: its prompt over
+// the threshold, not the turn's sum (3,040 and 3,210 tokens, 6,250 in all), makes it long.
+func TestTurnLongPromptTier(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-TESTKEY0123456789")
+	replies := []string{
+		`{"content":[{"type":"tool_use","id":"t1","name":"notes__add_note","input":{"text":"milk"}}],"stop_reason":"tool_use",
+		  "usage":{"input_tokens":40,"cache_creation_input_tokens":3000,"cache_read_input_tokens":0,"output_tokens":30}}`,
+		`{"content":[{"type":"text","text":"Added milk."}],"stop_reason":"end_turn",
+		  "usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":20}}`,
+	}
+	short := (float64(50)*2 + 3000*0.1 + 3200*2.5 + 50*10) / 1e6
+	// Over 3,100 only the second response is long: the first at the short rates, the second at the long.
+	long := (float64(40)*2+3000*2.5+30*10)/1e6 + (float64(10)*4+3000*0.2+200*5+20*20)/1e6
+	for _, c := range []struct {
+		above int64
+		want  float64
+	}{{3300, short}, {3100, long}} {
+		var mu sync.Mutex
+		n := 0
+		api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.ReadAll(r.Body)
+			mu.Lock()
+			i := n
+			n++
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, replies[min(i, len(replies)-1)])
+		}))
+		tm, err := llm.NewToolModel(llm.Config{Provider: llm.Anthropic, Model: "claude-x", Endpoint: api.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var notes []string
+		var nmu sync.Mutex
+		ex := &fakeExec{servers: map[string]*fakeServer{"notes-cmd": notesServer(&notes, &nmu)}}
+		s := New(ex, tm, []Server{{Name: "notes", Argv: []string{"tap", "notes-cmd"}}})
+		s.now = fixedNow
+		s.prices = map[string]price.Price{"claude-x": {Input: 2, CachedInput: 0.1, CacheWrite: 2.5, Output: 10,
+			LongAbove: c.above, LongInput: 4, LongCachedInput: 0.2, LongCacheWrite: 5, LongOutput: 20}}
+		res, err := s.Turn(context.Background(), "1", "add milk")
+		s.Close()
+		api.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if math.Abs(res.CostUSD-c.want) > 1e-12 {
+			t.Errorf("threshold %d: cost %v, want %v", c.above, res.CostUSD, c.want)
+		}
+	}
+}

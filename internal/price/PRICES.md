@@ -43,13 +43,37 @@ baseline calls Claude models directly and needs their prices, and a run's judgin
 | together/openai/gpt-oss-120b | 0.15 | 0.15 | 0.60 | – | – | Together's pricing page (together.ai/pricing), checked 2026-12-05; no cached-input price listed, so cached input is priced as input |
 
 Not priced by sax: `jev-latest` (Jev's price isn't published; its judging is unpriced: counted as $0 without a cap,
-and with one it stops further runs), prompts over 272K input tokens (OpenAI charges $4.00 / $0.20 / $15.00 for the whole request on gpt-6.2-sol, $2.00 / $0.10 / $7.50 on gpt-6.1-terra), Claude Haiku 5.5's prompts over 100,000
-tokens (Anthropic charges $0.50 input, $0.05 cached input, $0.625 a 5-minute cache write and $2.50 output for the whole request; a long
-multi-turn run on a harness that reports tokens, or a large judge bundle, can pass it),
-OpenAI's cache writes (per million, a 30-minute write $2.50 on gpt-6.2-sol and $1.25 on gpt-6.1-terra, a 12-hour one $5.00 and $2.50; priced as input), and Anthropic's
+and with one it stops further runs), OpenAI's cache writes (per million, a 30-minute write $2.50 on gpt-6.2-sol and $1.25 on gpt-6.1-terra, a 12-hour one $5.00 and $2.50; priced as input), and Anthropic's
 1-hour cache writes (twice input; sax's own calls write 5-minute ones, and a harness's count isn't split by duration, so
 all are priced as 5-minute writes). Cache write is the price of an input token written to the cache, which chat,
 OpenCode, Pi and Cursor count apart; "–" prices it as input. Recheck the prices when a model changes.
+
+## Long prompts
+
+Two providers bill a request whose prompt is long at higher rates, for the whole request. A request's prompt is all
+its input tokens, cache reads and writes included. The model's `long` entry in `default.json` (`"long": {"above",
+"input", "cached_input", "cache_write", "output"}`, USD per million tokens; cached input and cache write default to its
+input) prices them; `TestPricesDocumentsDefault` keeps this table and it the same.
+
+| Model | Prompt tokens | Input | Cached input | Output | Cache write | Source, checked |
+|---|---|---|---|---|---|---|
+| claude-haiku-5-5 | over 100,000 | 0.50 | 0.05 | 2.50 | 0.625 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing), "for prompts over 100,000 tokens" and "Long context pricing": a prompt counts all its input tokens, cache reads and writes included, and each request is priced on its own; checked 2026-12-10 |
+| gpt-6.2-sol | over 272,000 | 4.00 | 0.20 | 15.00 | – | OpenAI's API pricing docs (developers.openai.com/api/docs/pricing), Standard tier, long context (over 272K input tokens), checked 2026-12-10 |
+| gpt-6.1-sol | over 272,000 | 4.00 | 0.20 | 15.00 | – | OpenAI's API pricing docs (developers.openai.com/api/docs/pricing), Standard tier, long context, checked 2026-12-10 |
+| gpt-6.1-terra | over 272,000 | 2.00 | 0.10 | 7.50 | – | OpenAI's API pricing docs (developers.openai.com/api/docs/pricing), Standard tier, long context, checked 2026-12-10 |
+
+OpenAI's page doesn't say whether a long request pays the long rates on all its tokens or only on those past 272K:
+sax charges all of them, the higher figure. A turn is priced request by request where sax knows each request's
+tokens (the chat harness, OpenCode, Pi, and Cursor when its model calls' reports add up to the turn's): only a request
+over the threshold is long. Where it knows only a turn's total (Codex, Cursor otherwise, agy), the total is taken as one request's prompt: more than the provider
+bills when the turn's requests were each under the threshold, never less. The judge's and the classifier's usage is
+kept by model with its largest call's prompt: when that is over the threshold, all that model's calls in the run
+folder are charged the long rates (an upper bound), and a `judgments.json` written before sax kept it is taken as
+one call. A long rate below its short one (a `-prices` entry that raises a model's short rates) is raised to it.
+A `-prices` entry without `long` keeps the built-in model's tier, so changing a model's short prices never drops
+it; to price a model flat, give `long` its short rates. The estimates of a typical run price its turn's tokens as
+one request, so a typical task run, or search or research pick run, on Claude Haiku 5.5 (over 100,000 tokens each)
+is estimated at the long rates.
 
 Web search is the fee a provider bills per search apart from tokens; the search results' tokens are in the turn's
 tokens already. sax charges it for Codex's searches (each web search call that searched: OpenAI's guide names search

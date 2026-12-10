@@ -50,6 +50,8 @@ type turn struct {
 	// usage is this turn's tokens: the sum of its assistant messages' (each is one model response;
 	// Pi reports each one's own tokens, never a running total).
 	usage rec.Usage
+	// requests is each assistant message's tokens (each one model request's), summing to usage.
+	requests []price.Tokens
 	// priced reports whether the price table had Model, so CostUSD is a cost and not just 0.
 	priced bool
 	// settled says usage is all the turn spent: Pi settled the turn, not aborted, with no
@@ -162,7 +164,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 		tr.Model = s.name
 	}
 	if pr, ok := common.LookupPrice(s.prices, tr.Model); ok {
-		tr.CostUSD, tr.priced = pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output}), true
+		tr.CostUSD, tr.priced = pr.CostRequests(requestTokens(tr.usage), tr.requests), true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"pi", "--version"}, common.LastFieldNoV) // "1.8.0"
@@ -177,4 +179,9 @@ func encode(v any) []byte {
 		return nil
 	}
 	return b
+}
+
+// requestTokens is u in the price table's accounting.
+func requestTokens(u rec.Usage) price.Tokens {
+	return price.Tokens{Input: u.Input, Cached: u.Cached, CacheWrite: u.CacheWrite, Output: u.Output}
 }
