@@ -7,9 +7,12 @@
 #   skips under -short only for waiting out real time, with its reason; no test docs/guarantees.md names skips
 #   (TestGuaranteeTestsDontSkipShort). The `fast` job is the one to require: it fails unless every fast job passed.
 # - full (not required, run on every pull request and push too): `full-test` (every test under the race
-#   detector, govulncheck for both modules, the Modal module's tests) and `full-docker` (every image built, the
+#   detector, govulncheck for both modules, the Modal module's tests), `full-docker` (every image built, the
 #   Docker-tagged tests one package at a time; a test that skips because an image or Docker is missing fails
-#   the job, since the isolation promises are held by those tests). A failure here is a bug to fix all the same.
+#   the job, since the isolation promises are held by those tests) and `full-docker-runsc` (the sandbox's and the
+#   runner's Docker-tagged tests again under gVisor: runsc from a pinned release checked by its sha512, registered
+#   beside runc, which stays the daemon's default, so a container sax makes without --runtime would run under runc
+#   and fail its check). A failure here is a bug to fix all the same.
 #   Neither carries an `if:`, so release-images' call runs them before a release.
 name: ci
 on:
@@ -213,6 +216,71 @@ jobs:
         run: |
           set -o pipefail
           go test -tags docker -p 1 -count=1 -timeout 60m -v ./... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
+      - name: No Docker test skipped for a missing image or daemon
+        run: |
+          if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
+            echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
+            exit 1
+          fi
+
+  full-docker-runsc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # gVisor's release, its tarball's sha512 for x86_64 (storage.googleapis.com/gvisor/releases/release/<release>/x86_64/gvisor.tar.bz2.sha512).
+      GVISOR_RELEASE: "20261130.0"
+      GVISOR_SHA512: 8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a55e5bef9835841840f173725c3a8f029c33d786f6902225dbd05edeb5984fa2c2a55
+    steps:
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/lib/jvm /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-full-docker-runsc-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-full-docker-runsc-${{ runner.os }}-
+      - name: Install gVisor (runsc), checked by its sha512, as a runtime beside runc
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          curl -fsSL -o "$d/gvisor.tar.bz2" "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $d/gvisor.tar.bz2" | sha512sum -c -
+          sudo mkdir -p /opt/gvisor
+          sudo tar xjf "$d/gvisor.tar.bz2" -C /opt/gvisor
+          /opt/gvisor/runsc --version
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" >/dev/null
+          jq '.runtimes.runsc = {"path": "/opt/gvisor/runsc", "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared"]}' "$cfg" | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          docker info --format '{{.ServerVersion}} default={{.DefaultRuntime}} {{range $k, $v := .Runtimes}}{{$k}} {{end}}'
+          docker run --rm --runtime runsc busybox uname -a
+      - name: Build the images
+        run: make -C images
+      - name: Drop the build cache (the images stay)
+        run: |
+          docker builder prune -af >/dev/null
+          docker system df
+          df -h /
+      - name: Docker tests under runsc
+        env:
+          SAX_DOCKER_RUNTIME: runsc
+          SAX_DOCKER_DNS: 1.1.1.1,8.8.8.8
+        run: |
+          set -o pipefail
+          go test -tags docker -p 1 -count=1 -timeout 60m -v ./internal/sandbox/... ./internal/runner/... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
       - name: No Docker test skipped for a missing image or daemon
         run: |
           if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then

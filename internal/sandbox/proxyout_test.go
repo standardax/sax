@@ -50,7 +50,7 @@ network)
 info) case "$*" in *Architecture*) echo x86_64 ;; *Runtimes*) echo '{"Default":"runc","Runtimes":{"runc":{"path":"runc"},"runsc":{"path":"/usr/local/bin/runsc","runtimeArgs":["--overlay2=none","--file-access=shared","--file-access-mounts=shared"]}}}' ;; *) echo 4 ;; esac ;;
 image) [ ! -e "` + dir + `/no-image" ] || { echo "Error: No such image: $4" >&2; exit 1; } ;;
 pull) env > "` + filepath.Join(dir, "pull-env") + `" ;;
-exec) case "$*" in *resolv.conf*) echo "0:0 644" ;; *"id -u; id -g"*) printf '1000\n1000\n' ;; *) echo 1000 ;; esac ;;
+exec) case "$*" in *"proxy, port = sys.argv"*) printf '%s' "$FAKE_SELFTEST_AGENT"; exit "${FAKE_SELFTEST_AGENT_CODE:-0}" ;; *-selftest*) printf '%s\n' "$*" > "` + dir + `/selftest-args"; printf '%s' "$FAKE_SELFTEST_PROXY"; exit "${FAKE_SELFTEST_PROXY_CODE:-0}" ;; *resolv.conf*) echo "0:0 644" ;; *"id -u; id -g"*) printf '1000\n1000\n' ;; *) echo 1000 ;; esac ;;
 inspect)
   case "$*" in
   *HostConfig.Runtime*)

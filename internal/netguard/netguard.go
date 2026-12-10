@@ -6,8 +6,14 @@
 package netguard
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"sync"
+	"syscall"
+	"time"
 )
 
 // special are the ranges never dialed, besides what netip calls non-global-unicast (loopback,
@@ -95,4 +101,36 @@ func Resolver(s string) (netip.AddrPort, error) {
 		return netip.AddrPort{}, fmt.Errorf("resolver %q isn't a unicast address and port another machine answers on", s)
 	}
 	return netip.AddrPortFrom(a, ap.Port()), nil
+}
+
+// Reached are the targets ("ip:port") a TCP connection reaches within timeout, each tried at
+// once, with how: connected, or refused (a refusal comes back, so the address has a route). A
+// target that times out or has no route isn't reached. It dials raw, past any filter: it checks
+// what the network itself lets through.
+func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duration) []string {
+	out := make([]string, len(targets))
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Go(func() {
+			dctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			var d net.Dialer
+			c, err := d.DialContext(dctx, "tcp", t.String())
+			switch {
+			case err == nil:
+				c.Close()
+				out[i] = t.String() + " (connected)"
+			case errors.Is(err, syscall.ECONNREFUSED):
+				out[i] = t.String() + " (refused, so it has a route)"
+			}
+		})
+	}
+	wg.Wait()
+	var reached []string
+	for _, r := range out {
+		if r != "" {
+			reached = append(reached, r)
+		}
+	}
+	return reached
 }

@@ -20,19 +20,33 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/proxyenv"
 )
 
 func main() {
 	configPath := flag.String("config", "", "config file")
 	configEnv := flag.Bool("config-env", false, "read the config from the environment, as the sandbox passes it")
+	selfTest := flag.Bool("selftest", false, "as sax-proxy's: exit 1 naming the ip:port arguments reached")
 	flag.Parse()
+	if *selfTest {
+		var targets []netip.AddrPort
+		for _, a := range flag.Args() {
+			targets = append(targets, netip.MustParseAddrPort(a))
+		}
+		if r := netguard.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
+			fmt.Println("reached", r)
+			os.Exit(1)
+		}
+		return
+	}
 	var b []byte
 	var err error
 	if *configEnv {
