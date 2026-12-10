@@ -186,8 +186,11 @@ func keyScrubbed(w io.Writer, k crawl.Key) io.Writer {
 
 // Write writes p scrubbed, and reports all of p written or the error.
 func (s scrubWriter) Write(p []byte) (int, error) {
-	if _, err := s.w.Write(s.key.Bytes(p)); err != nil {
+	b := s.key.Bytes(p)
+	if n, err := s.w.Write(b); err != nil {
 		return 0, err
+	} else if n < len(b) {
+		return 0, io.ErrShortWrite
 	}
 	return len(p), nil
 }
