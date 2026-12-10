@@ -77,14 +77,21 @@ type Facts struct {
 
 // Entries are the inventory's entries for kept pages, in order.
 func Entries(kept []Kept, f Facts) []Entry {
-	formats := Scrub(f.Formats)
-	scrub := func(s string) string { return formats(f.key.String(s)) }
+	scrub := Scrub(f.Formats)
 	out := []Entry{}
 	for _, k := range kept {
 		page := string(k.Body)
 		title, text := markdownTitle(page), page
 		if k.HTML {
 			title, text = htmlTitle(probe.DropHidden(page)), probe.VisibleText(page)
+		}
+		if f.key != nil {
+			// The key scrubbed from the decoded text, cleaned whole, before window's cut; a body cut
+			// at PageMaxBody may end in part of it, so its last word goes.
+			if k.Truncated {
+				text = text[:max(strings.LastIndexAny(text, " \t\r\n"), 0)]
+			}
+			title, text = f.key.String(mcptool.CleanMax(title, -1)), f.key.String(mcptool.CleanMax(text, -1))
 		}
 		e := Entry{URL: k.URL, Status: k.Status, Title: cut(scrub(window(title)), maxTitle)}
 		e.Kind, e.KindBy = kindOf(k, f, e.Title)

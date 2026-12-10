@@ -104,7 +104,8 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
   every flag and `vendor.json` are checked, and sent only to Firecrawl's API, as a bearer header, never through a proxy
   or a redirect. Nothing sax-check prints or writes holds it: it's replaced in what Firecrawl returns, and again after
   sax's own decoding and cleaning (a path's escapes, a page's character references, dropped invisible characters),
-  before any text is cut; a page whose URL holds it isn't kept. `vendor.json` never does.
+  before any text is cut; a page whose URL holds it isn't kept, nor, under a hosted crawler, one whose path holds the
+  `[redacted]` marker that replacement leaves. `vendor.json` never does.
 - **Spend:** `-max-usd` is required, at most $1,000. Each job's page limit is sent to Firecrawl and reserved at $0.005
   a page (Firecrawl's highest published pay-as-you-go rate, a $5 top-up of 1,000 credits, read 2026-12-09; one credit
   a page with the options sax sends, its basic proxy among them) before the job is created. Each job is charged its

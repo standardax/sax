@@ -107,10 +107,10 @@ func Filter(res Result, sc *Scope, lim Limits) Filtered {
 			}
 		}
 		if why == "out_of_scope" {
-			// The host decoded, scrubbed of the key before it's lowercased: a host holding it isn't a
-			// host name. A host in scope isn't listed.
+			// A host holding the key, as decoded or once lowercased, isn't listed; nor is one in scope.
 			if u, err := url.Parse(p.URL); err == nil {
-				if h := canonHost(sc.key.String(u.Hostname())); isHost(h) && sc.OnDomains(h) && !sc.hosts[h] {
+				raw, h := u.Hostname(), canonHost(u.Hostname())
+				if isHost(h) && sc.OnDomains(h) && !sc.hosts[h] && sc.key.String(raw) == raw && sc.key.String(h) == h {
 					off[h] = true
 				}
 			}

@@ -41,11 +41,31 @@ func TestCrawlKeyScrubbedAfterNormalization(t *testing.T) {
 	}
 }
 
-// A crawler's lines, and a known stop only, without a key change nothing.
-func TestCrawlNoKeyNoChange(t *testing.T) {
+// Without a key, a crawler's lines are kept as they were; crawl.json keeps only a stop sax knows.
+func TestCrawlUnknownStopWithoutKey(t *testing.T) {
 	c := &fakeCrawler{res: Result{Stopped: "weird", Evidence: []Line{{Kind: "call", Method: "GET", Path: "/v2/crawl/{id}", Status: 200}}}}
 	_, ev, _ := Run(context.Background(), c, Options{Crawler: "fake", Scope: testScope(t), Limits: Limits{MaxPages: 1, MaxBytes: 1}})
 	if ev.Stopped != "" || len(ev.Lines) != 1 || ev.Lines[0].Path != "/v2/crawl/{id}" {
 		t.Errorf("evidence %+v", ev)
+	}
+}
+
+// A key the crawl's own lowercasing of a host would rebuild isn't listed; one across the 4 KiB
+// window's cut, joined by a character reference, or at the end of a body cut at 4 MiB, isn't kept.
+func TestCrawlKeyAcrossCuts(t *testing.T) {
+	key := "fc-0123456789abcdef0123"
+	entity := "&#102;" + key[1:]
+	wide := "<html><body><main>sk-" + strings.Repeat("A", 4070) + "," + entity + " tail</main></body></html>"
+	cutBody := "<html><body><main>Acme docs " + strings.Repeat("<!-- pad -->", PageMaxBody/12) + "</main>" + entity
+	c := &fakeCrawler{res: Result{Stopped: "done", Pages: []Page{
+		{URL: "https://" + strings.ToUpper(key) + ".acme.example/x", Status: 200, Body: []byte("<html>x</html>")},
+		{URL: "https://acme.example/wide", Status: 200, Body: []byte(wide)},
+		{URL: "https://acme.example/cut", Status: 200, Body: []byte(cutBody[:PageMaxBody-6] + entity)},
+	}}}
+	inv, ev, _ := Run(context.Background(), c, Options{Crawler: "fake", Scope: testScope(t), Key: Key(key),
+		Limits: Limits{MaxPages: 10, MaxBytes: 32 << 20}})
+	b, _ := json.Marshal([]any{inv, ev})
+	if strings.Contains(string(b), key[:12]) || len(ev.OffScopeHosts) != 0 {
+		t.Errorf("%.2000s", b)
 	}
 }
