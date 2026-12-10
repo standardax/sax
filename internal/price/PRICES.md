@@ -12,6 +12,7 @@ baseline calls Claude models directly and needs their prices, and a run's judgin
 | gpt-6.1-sol | 2.00 | 0.10 | 10.00 | – | 10.00 | priced as gpt-6.2-sol, not checked separately |
 | claude-sonnet-5-5 | 2.00 | 0.10 | 10.00 | 2.50 | 10.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-08; web search $10 per 1,000 searches, 2026-12-08 |
 | claude-opus-5-5 | 4.00 | 0.20 | 20.00 | 5.00 | 10.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-08; web search $10 per 1,000 searches, 2026-12-08 |
+| claude-haiku-5-5 | 0.10 | 0.01 | 0.50 | 0.125 | 10.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): its rates for prompts up to 100,000 tokens; cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-10; web search $10 per 1,000 searches, 2026-12-10 |
 | gemini-4-hydrogen, and agy's -low, -medium, -high, -xhigh | 1.50 | 0.075 | 7.50 | – | 14.00 | Google AI Studio pricing (aistudio.google.com/docs/pricing), Gemini API paid tier, Standard; output includes thinking; cached is implicit caching; checked 2026-12-08; web search: Grounding with Google Search, $14 per 1,000 search queries, its free monthly quota counted as none, checked 2026-12-08 |
 | gemini-4-neon, and agy's -low, -medium, -high, -xhigh, -max | 3.00 | 0.15 | 15.00 | – | 14.00 | Google AI Studio pricing (aistudio.google.com/docs/pricing), Gemini API paid tier, Standard; output includes thinking; cached is implicit caching; checked 2026-12-03; web search: Grounding with Google Search, $14 per 1,000 search queries, its free monthly quota counted as none, checked 2026-12-08 |
 | gpt-6-luna | 0.10 | 0.10 | 0.00 | – | – | the OpenAI Decisions judge's default: input only, cached input included, as docs/extend/judges.md states; not checked against a pricing page |
@@ -41,7 +42,9 @@ baseline calls Claude models directly and needs their prices, and a run's judgin
 | together/openai/gpt-oss-120b | 0.15 | 0.15 | 0.60 | – | – | Together's pricing page (together.ai/pricing), checked 2026-12-05; no cached-input price listed, so cached input is priced as input |
 
 Not priced by sax: `jev-latest` (Jev's price isn't published; its judging is unpriced: counted as $0 without a cap,
-and with one it stops further runs), prompts over 272K input tokens (OpenAI charges $4.00 / $0.20 / $15.00 for the whole request),
+and with one it stops further runs), prompts over 272K input tokens (OpenAI charges $4.00 / $0.20 / $15.00 for the whole request), Claude Haiku 5.5's prompts over 100,000
+tokens (Anthropic charges $0.50 input, $0.05 cached input, $0.625 a 5-minute cache write and $2.50 output for the whole request; a long
+multi-turn run on a harness that reports tokens, or a large judge bundle, can pass it),
 OpenAI's cache writes ($2.50 per million for a 30-minute write, $5.00 for 12 hours; priced as input), and Anthropic's
 1-hour cache writes (twice input; sax's own calls write 5-minute ones, and a harness's count isn't split by duration, so
 all are priced as 5-minute writes). Cache write is the price of an input token written to the cache, which chat,
