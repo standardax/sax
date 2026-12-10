@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -77,10 +76,10 @@ const (
 type fetchPages []askedPage
 
 type askedPage struct {
-	key  string // fetchKey
-	at   time.Duration
-	hops int
-	used bool // a request claimed it: each ask is one request's
+	key, upgraded string // fetchKeys
+	at            time.Duration
+	hops          int
+	used          bool // a request claimed it: each ask is one request's
 }
 
 // fetchPages is the pages h's fetch tool asked for in fetches.
@@ -90,29 +89,33 @@ func (h *harness) fetchPages(fetches []rec.Fetch) *fetchPages {
 	}
 	ps := fetchPages{}
 	for _, f := range fetches {
-		if k := fetchKey(f.URL); f.Source == "harness" && k != "" {
-			ps = append(ps, askedPage{key: k, at: f.At})
+		if k, up := fetchKeys(f.URL); f.Source == "harness" && k != "" {
+			ps = append(ps, askedPage{key: k, upgraded: up, at: f.At})
 		}
 	}
 	return &ps
 }
 
-// claims reports whether q is the harness's fetch tool's own request (D-3): a GET or HEAD with its
-// user agent (fetchUA) and no credential (the tool sends none: no placeholder, Authorization or
-// Cookie) for a page it asked for (fetchKey: scheme and a trailing "/" aside, as the tool upgrades
-// http) at most fetchBefore before and fetchAfter after it asked, each ask claimed by one request
-// only. A redirect it got on the way to the same host, "www." aside (a 3xx's Location; the tool
-// doesn't follow one to another host) is a page it asked for from then, so the hops it follows are its too.
-// Anything else, a spoofed user agent included, stays the agent's, its calls counted.
+// claims reports whether q is the harness's fetch tool's own request: a GET or HEAD with its user
+// agent (fetchUA) and no credential (the tool sends none: no placeholder, Authorization or Cookie)
+// for exactly a page it asked for (fetchKeys: the URL as sent, or an http one upgraded to https, as
+// the tool upgrades it) at most fetchBefore before and fetchAfter after it asked, each ask claimed
+// by one request only. A redirect it got on the way to the same host, "www." aside (a 3xx's
+// Location; the tool doesn't follow one to another host) is a page it asked for from then, so the
+// hops it follows are its too. Anything else, a spoofed user agent or a URL that differs at all
+// included, stays the agent's, its calls counted.
 func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 	if ps == nil || q.Method != "GET" && q.Method != "HEAD" || !h.fetchUA(q.Header) || len(q.Using) > 0 ||
 		http.Header(q.Header).Get("Authorization") != "" || http.Header(q.Header).Get("Cookie") != "" {
 		return false
 	}
-	k := fetchKey(q.URL)
+	k, _ := fetchKeys(q.URL)
+	if k == "" {
+		return false
+	}
 	for i := range *ps {
 		p := &(*ps)[i]
-		if k == "" || p.used || p.key != k || q.At < p.at-fetchBefore || q.At > p.at+fetchAfter {
+		if p.used || p.key != k && p.upgraded != k || q.At < p.at-fetchBefore || q.At > p.at+fetchAfter {
 			continue
 		}
 		p.used = true
@@ -120,8 +123,8 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 		if loc := http.Header(q.RespHeader).Get("Location"); q.Status >= 300 && q.Status < 400 && loc != "" && hops < fetchHops {
 			if base, err := url.Parse(q.URL); err == nil {
 				if next, err := base.Parse(loc); err == nil && sameSite(next, base) {
-					if nk := fetchKey(next.String()); nk != "" {
-						*ps = append(*ps, askedPage{key: nk, at: q.At, hops: hops + 1})
+					if nk, up := fetchKeys(next.String()); nk != "" {
+						*ps = append(*ps, askedPage{key: nk, upgraded: up, at: q.At, hops: hops + 1})
 					}
 				}
 			}
@@ -131,37 +134,41 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 	return false
 }
 
-// fetchKey is a page's host (hostKey), path (dot segments resolved, a trailing "/" dropped) and
-// query (its pairs sorted), "" when raw isn't an absolute URL.
-func fetchKey(raw string) string {
+// fetchKeys is a page's URL as the fetch tool sends it: its scheme, its host (lower case, no
+// trailing dot, the scheme's default port dropped: pattern.CanonHost), its path as written ("/"
+// when empty) and its query as written, the fragment (never sent) left out; and, for an http URL,
+// the same URL over https, as the tool upgrades it. "" for anything but an absolute http or https
+// URL without userinfo. Nothing else is normalized: dot segments, "//", a trailing "/" and the
+// query's order count, so a request is the fetch tool's only for exactly what it asked.
+func fetchKeys(raw string) (key, upgraded string) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return ""
+	if err != nil || u.User != nil || u.Hostname() == "" {
+		return "", ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", ""
 	}
 	p := u.EscapedPath()
-	if p != "" {
-		p = path.Clean(p)
+	if p == "" {
+		p = "/"
 	}
-	q := u.RawQuery
-	if vs, err := url.ParseQuery(q); err == nil {
-		q = vs.Encode() // its pairs sorted; one Go can't read whole is compared as written
+	host := pattern.CanonHost(scheme, u.Host)
+	if host == "" || host[0] == ':' {
+		return "", ""
 	}
-	return hostKey(u) + strings.TrimSuffix(p, "/") + "?" + q
+	key = scheme + "://" + host + p + "?" + u.RawQuery
+	if scheme == "http" {
+		// http's default port is gone; on https its own is dropped too.
+		upgraded = "https://" + pattern.CanonHost("https", host) + p + "?" + u.RawQuery
+	}
+	return key, upgraded
 }
 
 // sameSite reports whether a and b are one host, but for a leading "www." (a redirect Claude Code's
 // fetch tool follows, as it follows one on the same host).
 func sameSite(a, b *url.URL) bool {
-	return strings.TrimPrefix(hostKey(a), "www.") == strings.TrimPrefix(hostKey(b), "www.")
-}
-
-// hostKey is u's host, lower case, a default port dropped.
-func hostKey(u *url.URL) string {
-	host := strings.ToLower(u.Hostname())
-	if p := u.Port(); p != "" && p != "80" && p != "443" {
-		host += ":" + p
-	}
-	return host
+	return strings.TrimPrefix(pattern.CanonHost(a.Scheme, a.Host), "www.") == strings.TrimPrefix(pattern.CanonHost(b.Scheme, b.Host), "www.")
 }
 
 // fetchTunnelWindow is how long after the harness's fetch of a host its CONNECT may arrive.

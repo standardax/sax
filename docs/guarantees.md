@@ -549,9 +549,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
-  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for a
-  page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
-  skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for
+  exactly the URL a WebFetch in the transcript asked for (its scheme, host, port, path and query as written, the
+  scheme's default port aside, or the same URL upgraded from http to https, as the tool upgrades it) at most 2 minutes
+  before (5s after, for clock skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
   credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
   (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -764,9 +765,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
-Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
+Claude Code, a process sending its fetch tool's user agent, with no credential, for the exact URL a WebFetch asked for in
 the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
-agent's calls; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+agent's calls; a WebFetch whose URL the tool sends in another form than written (a dot segment it resolves, a
+query character it encodes) leaves its request the agent's; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
 request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
 `TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
 a long command) counts as the agent's. A remote MCP
