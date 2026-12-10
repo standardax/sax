@@ -86,8 +86,9 @@ most 15). `stopped` says what ended the crawl: `done`, `pages`, `bytes`, `time`,
 
 `crawl.json` is the evidence: a line for each call a crawler reports, and one for each page returned, a kept page's
 URL and status, a dropped page's scheme, host and path (cut at 200 bytes) and the reason. It holds no body, excerpt or
-query string. When the crawler fails, `crawl.json` is written and an `inventory.json` already in the folder is kept
-(exit 1).
+query string. A paid crawl's `spend_usd` and `jobs` (the hosted jobs it ran) are written when it ends, failed or not.
+When the crawler fails, `crawl.json` is written, sax-check prints what a paid crawl spent, and an `inventory.json`
+already in the folder is kept (exit 1, or 3 when the crawl was also stopped for or billed past its budget).
 
 `sax-check inventory` reads at most 32 MiB and 1,000 pages, only schema version 1, and cleans and scrubs every string
 again; a URL with a user, port, query or fragment is dropped. `-situations` prints a
@@ -105,9 +106,11 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
 - **Spend:** `-max-usd` is required, at most $1,000. Each job's page limit is sent to Firecrawl and reserved at $0.005
   a page (Firecrawl's highest published pay-as-you-go rate, a $5 top-up of 1,000 credits, read 2026-12-09; one credit
   a page with the options sax sends, its basic proxy among them) before the job is created. Each job is charged its
-  whole reservation, never refunded on Firecrawl's word, or more when its credits or pages say more; a job billed past
-  its reservation is warned about and ends the crawl. A job is created once, never retried. A crawl that stopped for,
-  or was billed past, its budget exits 3; when no job could be created, `inventory.json` isn't written.
+  whole reservation, never refunded on Firecrawl's word, or more when its credits, the pages it returned or the pages
+  Firecrawl reports it completed say more (completed pages at the page price, with or without a credit count); a job
+  billed past its reservation, or canceled for running past its limit, is warned about and ends the crawl: no later
+  job starts. A job is created once, never retried. A crawl that stopped for, or was billed past, its budget exits 3,
+  even when it also failed; when no job could be created, `inventory.json` isn't written.
 - **Jobs:** one per seed host (a host and its `www.` pair are one), the home page's first, then each `include_hosts`
   entry's at its root, sharing `max_pages` and `max_minutes`; a host that doesn't resolve to public addresses is
   refused before any job. sax polls each job (at most 1,000 times) and never registers a webhook; it reads at most the

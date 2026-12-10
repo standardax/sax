@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,7 +144,7 @@ func TestCrawlErrorKeepsInventory(t *testing.T) {
 	old := []byte(`{"schema_version": 1, "pages": []}`)
 	os.WriteFile(filepath.Join(dir, "inventory.json"), old, 0o600)
 	code, _, errs := runCrawl(t, "crawl", "-config", cfg, "-run-dir", dir, "-crawler", "fake")
-	if code != 1 || !strings.Contains(errs, "the job failed") {
+	if code != 1 || !strings.Contains(errs, "the job failed") || strings.Contains(errs, "spent") {
 		t.Errorf("exit %d: %s", code, errs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "inventory.json")); !bytes.Equal(b, old) {
@@ -151,6 +152,45 @@ func TestCrawlErrorKeepsInventory(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "crawl.json")); !strings.Contains(string(b), "/v1/crawl") {
 		t.Errorf("crawl.json: %s", b)
+	}
+}
+
+// A failed paid crawl still prints and records what it spent; one billed past its reservation
+// exits 3, not 1.
+func TestCrawlErrorRecordsSpend(t *testing.T) {
+	for _, c := range []struct {
+		stopped string
+		code    int
+	}{{"time", 1}, {"spend", 3}} {
+		f := &fakeCrawler{err: errors.New("the job failed"), res: crawl.Result{Stopped: c.stopped, SpendUSD: 0.15, Jobs: 2,
+			Evidence: []crawl.Line{{Kind: "call", Method: "POST", Path: "/v2/crawl", Status: 200}}}}
+		useFakeCrawler(t, f)
+		cfg := writeConfig(t, func(map[string]any) {})
+		dir := t.TempDir()
+		old := []byte(`{"schema_version": 1, "pages": []}`)
+		os.WriteFile(filepath.Join(dir, "inventory.json"), old, 0o600)
+		code, _, errs := runCrawl(t, "crawl", "-config", cfg, "-run-dir", dir, "-crawler", "fake")
+		if code != c.code || !strings.Contains(errs, "$0.1500 spent on 2 jobs") {
+			t.Errorf("%s: exit %d: %s", c.stopped, code, errs)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, "inventory.json")); !bytes.Equal(b, old) {
+			t.Errorf("%s: inventory replaced: %s", c.stopped, b)
+		}
+		var ev crawl.Evidence
+		b, _ := os.ReadFile(filepath.Join(dir, "crawl.json"))
+		if err := json.Unmarshal(b, &ev); err != nil || ev.SpendUSD != 0.15 || ev.Jobs != 2 || ev.Stopped != c.stopped {
+			t.Errorf("%s: crawl.json %s", c.stopped, b)
+		}
+	}
+}
+
+// A crawl.json that can't be written still leaves the spend printed and a spend stop's exit 3.
+func TestCrawlEvidenceWriteFailureKeepsSpend(t *testing.T) {
+	var errb bytes.Buffer
+	ev := &crawl.Evidence{SchemaVersion: 1, Crawler: "fake", Stopped: "spend", SpendUSD: 0.2, Jobs: 1}
+	code := finishCrawl(filepath.Join(t.TempDir(), "missing"), nil, ev, nil, func(s string) string { return s }, io.Discard, &errb)
+	if code != 3 || !strings.Contains(errb.String(), "$0.2000 spent on 1 job") {
+		t.Errorf("exit %d: %s", code, errb.String())
 	}
 }
 

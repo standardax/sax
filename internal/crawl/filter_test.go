@@ -242,14 +242,24 @@ func TestFilterBytesSkippedAndHosts(t *testing.T) {
 	}
 }
 
-// A body built to make a regex scan quadratic is read in linear time.
+// raceEnabled is true under the race detector (race_test.go).
+var raceEnabled bool
+
+// A body built to make a regex scan quadratic is read in linear time: well under a second, held to
+// 10 s for a busy machine. The race detector slows the scan up to eightyfold, so there the limit is
+// twelve times longer; a quadratic scan of this body (100000 openers, each read to the end of 2 MiB)
+// takes minutes even without the race detector.
 func TestFilterPathologicalBody(t *testing.T) {
+	limit := 10 * time.Second
+	if raceEnabled {
+		limit *= 12
+	}
 	body := []byte("<html><head>" + strings.Repeat("<!--<script></script>", 100000) + "</head><body>" + longText + "</body></html>")
 	start := time.Now()
 	f := Filter(Result{Pages: []Page{{URL: "https://acme.example/slow", Status: 200, Body: body}}}, testScope(t), Limits{MaxPages: 1, MaxBytes: 32 << 20})
 	Entries(f.Kept, Facts{})
-	if d := time.Since(start); d > 10*time.Second {
-		t.Errorf("a 2 MiB page took %v", d)
+	if d := time.Since(start); d > limit {
+		t.Errorf("a 2 MiB page took %v, over %v", d, limit)
 	}
 }
 
