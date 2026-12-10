@@ -218,6 +218,10 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 	if err != nil {
 		return ExecResult{}, err
 	}
+	rt, err := dockerRuntime(ctx)
+	if err != nil {
+		return ExecResult{}, err
+	}
 	name := namePrefix + "exec-" + newID()
 	env := map[string]string{"HOME": containerHome}
 	for k, v := range s.Env {
@@ -277,7 +281,9 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 		}
 		return res, err
 	}
-	if res.ExitCode == 137 && oomKilled(ctx, name, user) {
+	// Under gVisor a command past the memory limit stops the whole container, and its exec ends
+	// without the kernel's 137.
+	if (res.ExitCode == 137 || (rt.GVisor && res.ExitCode != 0)) && oomKilled(ctx, name, user) {
 		res.Stderr = append(res.Stderr, fmt.Sprintf("\nsax: the command ran out of memory (its limit is %s; raise it with -agent-resources)", s.Resources.MemoryLimit())...)
 	}
 	if hasWritableMount(s.Mounts) {

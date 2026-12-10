@@ -41,11 +41,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -234,8 +236,12 @@ type Sandbox struct {
 	proxyMounts []Mount
 	// labels are the run's docker labels, KillProcesses' helper container's too.
 	labels []string
-	// runtime is the Docker runtime its containers run under (EffectiveRuntime).
+	// runtime is the Docker runtime its containers run under (EffectiveRuntime); gvisor, whether
+	// it's gVisor's.
 	runtime string
+	gvisor  bool
+	// resources are the agent container's limits, for why it stopped.
+	resources Resources
 
 	stopMu sync.Mutex  // held through Stop
 	saved  atomic.Bool // Stop saved the proxy's files: ReadProxyFile reads the run folder
@@ -295,6 +301,13 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if err := CheckProxyMounts(s.ProxyMounts); err != nil {
 		return nil, err
 	}
+	rt, err := dockerRuntime(ctx)
+	if err == nil {
+		_, _, err = selfTestSettings() // refused before the proxy starts with the run's values
+	}
+	if err != nil {
+		return nil, err
+	}
 
 	proxyDir := filepath.Join(s.RunDir, "proxy")
 	outDir := filepath.Join(proxyDir, "out")
@@ -326,6 +339,8 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		egress:      namePrefix + id + "-ext",
 		proxyURL:    "http://" + proxyAlias + ":" + port,
 		proxyMounts: s.ProxyMounts,
+		gvisor:      rt.GVisor,
+		resources:   s.Resources,
 	}
 	tap := ""
 	if s.MCPTap {
@@ -360,6 +375,12 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if err != nil {
 		return nil, err
 	}
+	var gvArgs []string
+	if rt.GVisor {
+		if pcfg, gvArgs, err = sb.gvisorProxy(ctx, pcfg, sidecars != nil); err != nil {
+			return nil, err
+		}
+	}
 	proxyEnv, err := proxyenv.Encode(pcfg)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: %w", err)
@@ -382,13 +403,17 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		return nil, err
 	}
 	sb.runtime = EffectiveRuntime(ctx)
-	if err := sb.createProxy(ctx, s.ProxyImage, proxyEnv); err != nil {
+	if err := sb.createProxy(ctx, s.ProxyImage, proxyEnv, gvArgs); err != nil {
 		return nil, err
 	}
 	if err := fillProxy(ctx, sb.proxy, s.ProxyBinary, s.ProxyMounts); err != nil {
 		return nil, err
 	}
-	if _, err := docker(ctx, nil, "network", "connect", "--alias", proxyAlias, sb.internal, sb.proxy); err != nil {
+	connect := []string{"network", "connect", "--alias", proxyAlias}
+	if sidecars != nil && sidecars.gvisor {
+		connect = append(connect, "--ip", sidecars.proxyIP.String()) // the address the sidecars' hosts files name
+	}
+	if _, err := docker(ctx, nil, append(connect, sb.internal, sb.proxy)...); err != nil {
 		return nil, err
 	}
 	if _, err := docker(ctx, nil, "start", sb.proxy); err != nil {
@@ -443,14 +468,7 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	// Every command below runs by absolute path with SystemEnv (sysEnvArgs): the container's
 	// environment is World.Env's, whose PATH may name a folder the workspace or the files copied in
 	// fill, ahead of the system's.
-	out, err := docker(ctx, nil, append(append([]string{"exec", "-u", "root"}, sysEnvArgs()...), sb.agent, "/bin/sh", "-c", ResolvConf, "sh", proxyIP)...)
-	if err != nil {
-		return nil, fmt.Errorf("sandbox: pointing the agent's resolver at the proxy: %w", err)
-	}
-	if err := CheckResolvConf(string(out)); err != nil {
-		return nil, err
-	}
-	if err := checkEmbeddedDNS(ctx, sb.agent); err != nil {
+	if err := sb.pointResolver(ctx, proxyIP, port); err != nil {
 		return nil, err
 	}
 	// Nothing runs in it but sleep until everything is copied in, owned by the agent's user's ids.
@@ -488,9 +506,50 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	return sb, nil
 }
 
+// gvisorProxy is what the proxy needs under gVisor, where Docker's embedded DNS doesn't reach its
+// container: its config asks DNSEnv's resolvers, and its arguments take none of the host's search
+// domains and put the run network's members (the sidecars, with sidecars) in its hosts file, as
+// that DNS would answer them.
+func (sb *Sandbox) gvisorProxy(ctx context.Context, pcfg []byte, sidecars bool) ([]byte, []string, error) {
+	ns, err := gvisorNameservers()
+	if err != nil {
+		return nil, nil, err
+	}
+	if pcfg, err = withNameservers(pcfg, ns); err != nil {
+		return nil, nil, err
+	}
+	args := []string{"--dns-search", "."}
+	if sidecars {
+		peers, err := networkPeers(ctx, sb.internal)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, n := range slices.Sorted(maps.Keys(peers)) {
+			args = append(args, "--add-host", n+":"+peers[n])
+		}
+	}
+	return pcfg, args, nil
+}
+
+// pointResolver points the agent's resolver at the proxy (ResolvConf), checks Docker's embedded
+// DNS answers it no public name, and, with SelfTestEnv set, runs the start self-test.
+func (sb *Sandbox) pointResolver(ctx context.Context, proxyIP, port string) error {
+	out, err := docker(ctx, nil, append(append([]string{"exec", "-u", "root"}, sysEnvArgs()...), sb.agent, "/bin/sh", "-c", ResolvConf, "sh", proxyIP)...)
+	if err != nil {
+		return fmt.Errorf("sandbox: pointing the agent's resolver at the proxy: %w", err)
+	}
+	if err := CheckResolvConf(string(out)); err != nil {
+		return err
+	}
+	if err := checkEmbeddedDNS(ctx, sb.agent); err != nil {
+		return err
+	}
+	return sb.selfTest(ctx, proxyIP, port)
+}
+
 // createProxy creates the proxy's container, not started: its image (pulled first when it's
 // pinned by digest), under the run's runtime, read back.
-func (sb *Sandbox) createProxy(ctx context.Context, image string, proxyEnv map[string]string) error {
+func (sb *Sandbox) createProxy(ctx context.Context, image string, proxyEnv map[string]string, extra []string) error {
 	rtArgs, err := RuntimeArgs(ctx)
 	if err != nil {
 		return err
@@ -516,6 +575,7 @@ func (sb *Sandbox) createProxy(ctx context.Context, image string, proxyEnv map[s
 		"--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--sysctl", "net.ipv4.ip_unprivileged_port_start=53",
 		"-v", proxyRoot)
+	pargs = append(pargs, extra...)
 	pargs = append(pargs, resourceArgs(ProxyResources, daemonCPUs(ctx))...)
 	pargs = append(pargs, envArgs(proxyEnv)...)
 	pargs = append(pargs, "--entrypoint", proxyBinary, pimage, "-config-env")

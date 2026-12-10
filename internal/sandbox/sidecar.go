@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -241,6 +242,12 @@ type dockerSidecars struct {
 	// never changed.
 	containers map[string]string
 	order      []string
+	// gvisor: the sidecars run under gVisor, which Docker's embedded DNS doesn't reach: each has a
+	// fixed address (addrs) and every sidecar's name and the proxy's in its hosts file, and the
+	// proxy joins at proxyIP.
+	gvisor  bool
+	addrsOf map[string]netip.Addr
+	proxyIP netip.Addr
 }
 
 func (d *dockerSidecars) container(name string) (string, error) {
@@ -257,8 +264,12 @@ func (Docker) StartSidecars(ctx context.Context, s SidecarSpec) (_ Sidecars, err
 	if err := CheckSidecars(s.Sidecars); err != nil {
 		return nil, err
 	}
+	rt, err := dockerRuntime(ctx)
+	if err != nil {
+		return nil, err
+	}
 	id := newID()
-	d := &dockerSidecars{id: id, internal: namePrefix + id + "-int", containers: map[string]string{}}
+	d := &dockerSidecars{id: id, internal: namePrefix + id + "-int", containers: map[string]string{}, gvisor: rt.GVisor}
 	defer func() {
 		if err != nil {
 			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -269,13 +280,32 @@ func (Docker) StartSidecars(ctx context.Context, s SidecarSpec) (_ Sidecars, err
 		}
 	}()
 	d.labels = append([]string{"--label", labelRun + "=" + id}, ownerLabels(s.Deadline)...)
-	if err := createInternalNetwork(ctx, d.labels, d.internal); err != nil {
-		return nil, err
-	}
+	var order []string
 	for _, c := range s.Sidecars {
-		d.containers[c.Name] = d.containerName(c.Name)
-		d.order = append(d.order, c.Name)
+		order = append(order, c.Name)
 	}
+	if !d.gvisor {
+		if err := createInternalNetwork(ctx, d.labels, d.internal); err != nil {
+			return nil, err
+		}
+	} else {
+		subnet, err := createPinnedNetwork(ctx, d.labels, d.internal)
+		if err != nil {
+			return nil, err
+		}
+		addrs, proxy, err := planAddresses(subnet, len(order))
+		if err != nil {
+			return nil, err
+		}
+		d.addrsOf, d.proxyIP = map[string]netip.Addr{}, proxy
+		for i, n := range order {
+			d.addrsOf[n] = addrs[i]
+		}
+	}
+	for _, n := range order {
+		d.containers[n] = d.containerName(n)
+	}
+	d.order = order
 	// The sidecars start side by side (each is a few docker calls, its files copied in), then are
 	// waited for side by side: a run's startup is its slowest sidecar's, not their sum.
 	if err := eachSidecar(s.Sidecars, func(c Sidecar) error { return d.run(ctx, c) }); err != nil {
@@ -321,6 +351,7 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 	for _, cp := range c.CapAdd {
 		args = append(args, "--cap-add", cp)
 	}
+	args = append(args, d.hostArgs(c.Name)...)
 	if c.User != "" {
 		args = append(args, "--user", c.User)
 	}
@@ -356,6 +387,19 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 		return err
 	}
 	return nil
+}
+
+// hostArgs are a sidecar's fixed address and hosts file under gVisor (every sidecar's name and
+// the proxy's, as Docker's embedded DNS would answer them); none otherwise.
+func (d *dockerSidecars) hostArgs(name string) []string {
+	if !d.gvisor {
+		return nil
+	}
+	args := []string{"--ip", d.addrsOf[name].String()}
+	for _, n := range d.order {
+		args = append(args, "--add-host", n+":"+d.addrsOf[n].String())
+	}
+	return append(args, "--add-host", proxyAlias+":"+d.proxyIP.String())
 }
 
 // containerName is the container of the group's sidecar name.

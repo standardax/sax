@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -110,8 +111,18 @@ func (r *run) stopLeftovers(before string) {
 	}
 	ctx, cancel := context.WithTimeout(r.detached(), 2*time.Minute)
 	defer cancel()
-	if err := r.sb.KillProcesses(ctx); err != nil && r.rec.Incomplete == "" {
-		r.rec.Incomplete = "the agent's processes couldn't be stopped before " + before + ": " + err.Error()
+	if err := r.sb.KillProcesses(ctx); err != nil {
+		// A container that stopped under the agent (its memory, or under gVisor its process limit)
+		// left nothing running, but the run's environment ended: incomplete, saying why.
+		why := "the agent's processes couldn't be stopped before " + before + ": " + err.Error()
+		if errors.Is(err, sandbox.ErrContainerStopped) {
+			why = strings.TrimPrefix(err.Error(), "sandbox: ") + ", before " + before
+		}
+		if r.rec.Incomplete == "" {
+			r.rec.Incomplete = why
+		} else if errors.Is(err, sandbox.ErrContainerStopped) {
+			r.noteOnce(why)
+		}
 	}
 	r.noteOOM(ctx)
 }

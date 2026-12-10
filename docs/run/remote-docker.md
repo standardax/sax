@@ -55,6 +55,34 @@ Two variables, for a local daemon as for a remote one:
   credentials. The pull's own docker CLI gets only what it needs (where the daemon and the CLI's config are, and what a
   credential helper reads to find its own), none of sax's environment.
 
+### gVisor
+
+sax runs under gVisor's `runsc` with Docker 28.0 or later. Register it in the daemon's `daemon.json` with the flags
+that write a container's files through to the host, which `docker cp` needs (sax refuses a gVisor runtime without
+them), then restart the daemon:
+
+```json
+{
+  "runtimes": {
+    "runsc": {
+      "path": "/usr/local/bin/runsc",
+      "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared"]
+    }
+  }
+}
+```
+
+Then set `SAX_DOCKER_RUNTIME=runsc`, and `SAX_DOCKER_DNS` to resolvers the Docker host's bridges reach, such as
+`1.1.1.1,8.8.8.8`: gVisor's containers don't see Docker's embedded DNS, so the proxy asks these alone (it's required
+under gVisor). Prefer public resolvers to a cloud's metadata server (`169.254.169.254`), which also answers the cloud
+network's private names. On a host whose isolation rests on its firewall (a VM that runs other people's checks), set
+`SAX_DOCKER_SELFTEST=1` too: each run then first tries, from the agent's container, a few public addresses, the clouds'
+metadata endpoints and each `ip:port` in `SAX_DOCKER_SELFTEST_PRIVATE` (which must be live listeners, such as the
+cloud's database), each of which must find no route, and the proxy, which must answer; and from the proxy's
+container the same metadata endpoints and private addresses, which must time out or find no route. It refuses to run
+otherwise. It samples these addresses; it doesn't prove nothing else is reachable. What differs under gVisor (the process and memory limits stop the whole container, among
+others) is in the [guarantees](../guarantees.md#the-sandbox).
+
 ## Keep the socket from coding agents
 
 On Linux, the local daemon's socket (the `docker` group's) is root on your machine without a password: whoever can
