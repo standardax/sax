@@ -225,7 +225,7 @@ func TestUsedDocsMore(t *testing.T) {
 		use = checks.UsedDocs(r, checks.Text("ui_mode"))
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Reply("start", "See https://docs.vendor.test/a_(b) and https://docs.vendor.test:8443/x.")
 		f.ToolCall("vendor", "create_session", `{"ui_mode":"embedded"}`, `{}`)
 		f.Fetch("https://docs.vendor.test/x", 200)

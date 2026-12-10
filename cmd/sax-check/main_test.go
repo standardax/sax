@@ -1224,7 +1224,7 @@ func TestPlaceholderHostsAgentsOnly(t *testing.T) {
 	c := sax.Case{ID: "use/placeholder-hosts", Summary: "x", Check: func(_ *sax.T, r *sax.Record) {
 		got = checks.PlaceholderHosts(r, cred, []string{"api.vendor.test"})
 	}}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Placeholder(cred, "key", ph)
 		f.Request("POST", "https://seed.vendor.test/v1/x", 200, "").Header("Authorization", "Bearer "+ph).By(sax.FromPrepare)
 		f.Request("GET", "https://grade.vendor.test/v1/x", 200, "").Header("Authorization", "Bearer "+ph).By(sax.FromGrade)
@@ -1241,7 +1241,7 @@ func TestPackBlockedApartFromRefused(t *testing.T) {
 	var got Pack
 	p := packer{mode: "keyed", hasCred: false}
 	c := sax.Case{ID: "use/refusals", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { got = p.pack(r) }}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Request("DELETE", "https://api.vendor.test/v1/x", 403, "").Blocked(sax.Block("no deletes", "DELETE", sax.Host("api.vendor.test").Any()))
 		f.Request("GET", "https://api.vendor.test/v1/a", 0, "").Refused("ambiguous path")
 		f.Request("GET", "https://api.vendor.test/v1/b", 0, "").Refused("keyless request cap")
