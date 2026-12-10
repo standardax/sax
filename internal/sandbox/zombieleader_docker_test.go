@@ -58,8 +58,14 @@ func TestZombieLeaderSurvivesKill(t *testing.T) {
 	states := sh(`for d in /proc/[0-9]*; do [ "$(stat -c %u $d 2>/dev/null)" = "$(id -u)" ] || continue; ` +
 		`echo "${d#/proc/} $(awk '/^State:/{print $2}' $d/status 2>/dev/null) $(ls $d/task 2>/dev/null | wc -l)"; done`)
 	t.Logf("agent-uid pids, states and task counts:\n%s", states)
-	if !strings.Contains(states, " Z 2") {
+	// runc's /proc shows the leader Z with its live thread under task/ ("Z 2"); gVisor's shows
+	// the leader Z and lists the live thread as an entry of its own, which the kill's scan
+	// finds as well. Either way the heartbeat below proves a thread is alive.
+	if !strings.Contains(states, " Z 2") && !(IsGVisor(ctx) && strings.Contains(states, " Z ")) {
 		t.Fatalf("the probe didn't leave a zombie leader with a live thread:\n%s", states)
+	}
+	if hb := sh(`cat /tmp/sax-zombie-heartbeat; sleep 0.3; echo; cat /tmp/sax-zombie-heartbeat`); len(strings.Fields(hb)) != 2 || strings.Fields(hb)[0] == strings.Fields(hb)[1] {
+		t.Fatalf("the probe's thread isn't running: %q", hb)
 	}
 
 	// The snapshot step refuses to run beside the live thread.

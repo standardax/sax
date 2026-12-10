@@ -231,7 +231,8 @@ func TestSandbox(t *testing.T) {
 		if l, err := os.Readlink(filepath.Join(out, "_work", "link")); err != nil || l != "made.txt" {
 			t.Fatalf("link %q %v", l, err)
 		}
-		if n := sb.CopySkipped(); n < 1 {
+		// Under gVisor a FIFO the agent makes never reaches the host's view of its files.
+		if n := sb.CopySkipped(); n < 1 && !sb.gvisor {
 			t.Fatalf("the FIFO wasn't skipped: %d", n)
 		}
 		// Nothing of the host's paths shows inside.
@@ -767,10 +768,18 @@ func TestSidecarsRunUnderInit(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(res.Stdout)) != "docker-init" {
 		t.Errorf("PID 1: %q %v %s", res.Stdout, err, res.Stderr)
 	}
-	// It has process and CPU limits, as the agent's container does.
-	res, err = sc.Exec(ctx, "idle", []string{"cat", "/sys/fs/cgroup/pids.max", "/sys/fs/cgroup/cpu.max"}, ExecOptions{})
-	if f := strings.Fields(string(res.Stdout)); err != nil || len(f) < 2 || f[0] != strconv.Itoa(SidecarPIDs) || f[1] == "max" {
-		t.Errorf("sidecar limits: %q %v %s", res.Stdout, err, res.Stderr)
+	// It has process and CPU limits, as the agent's container does: read inside, or from Docker
+	// under gVisor, whose containers don't see their cgroup.
+	if IsGVisor(ctx) {
+		out, err := exec.Command("docker", "inspect", "-f", "{{.HostConfig.PidsLimit}} {{.HostConfig.NanoCpus}}", sc.(*dockerSidecars).containers["idle"]).Output()
+		if f := strings.Fields(string(out)); err != nil || len(f) != 2 || f[0] != strconv.Itoa(SidecarPIDs) || f[1] == "0" {
+			t.Errorf("sidecar limits: %q %v", out, err)
+		}
+	} else {
+		res, err = sc.Exec(ctx, "idle", []string{"cat", "/sys/fs/cgroup/pids.max", "/sys/fs/cgroup/cpu.max"}, ExecOptions{})
+		if f := strings.Fields(string(res.Stdout)); err != nil || len(f) < 2 || f[0] != strconv.Itoa(SidecarPIDs) || f[1] == "max" {
+			t.Errorf("sidecar limits: %q %v %s", res.Stdout, err, res.Stderr)
+		}
 	}
 }
 
@@ -1007,27 +1016,38 @@ func TestResourceLimitsDocker(t *testing.T) {
 		t.Fatalf("proxy limits %q %v", out, err)
 	}
 	bomb, err := sb.Exec(ctx, []string{"sh", "-c", `i=0; while [ $i -lt 400 ]; do sleep 30 & i=$((i+1)); done 2>/dev/null; echo started`}, ExecOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := sb.KillProcesses(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := sb.Exec(ctx, []string{"echo", "up"}, ExecOptions{}); err != nil || strings.TrimSpace(string(res.Stdout)) != "up" {
-		t.Fatalf("after the fork bomb: %v %q (bomb: %q %q)", err, res.Stdout, bomb.Stdout, bomb.Stderr)
+	if sb.gvisor {
+		// Under gVisor the limit counts gVisor's own threads, and reaching it stops the whole
+		// container: nothing of the agent's is left, and KillProcesses says why.
+		if err := sb.KillProcesses(ctx); !errors.Is(err, ErrContainerStopped) || !strings.Contains(err.Error(), "process limit") {
+			t.Fatalf("KillProcesses after the fork bomb: %v (bomb: %q %v)", err, bomb.Stdout, err)
+		}
+	} else {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sb.KillProcesses(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if res, err := sb.Exec(ctx, []string{"echo", "up"}, ExecOptions{}); err != nil || strings.TrimSpace(string(res.Stdout)) != "up" {
+			t.Fatalf("after the fork bomb: %v %q (bomb: %q %q)", err, res.Stdout, bomb.Stdout, bomb.Stderr)
+		}
 	}
 	b, err := Lookup("docker")
 	if err != nil {
 		t.Fatal(err)
 	}
-	off, err := b.RunOffline(ctx, OfflineSpec{Image: testImage(), Workspace: spec.Workspace, Home: spec.Home, Argv: []string{"cat", "/sys/fs/cgroup/pids.max"}, Resources: Resources{PIDs: 300}})
-	if err != nil || strings.TrimSpace(string(off.Stdout)) != "300" {
-		t.Fatalf("offline pids.max: %q %q %v", off.Stdout, off.Stderr, err)
+	if !sb.gvisor { // gVisor's containers don't see their cgroup; its limits are Docker's, checked above
+		off, err := b.RunOffline(ctx, OfflineSpec{Image: testImage(), Workspace: spec.Workspace, Home: spec.Home, Argv: []string{"cat", "/sys/fs/cgroup/pids.max"}, Resources: Resources{PIDs: 300}})
+		if err != nil || strings.TrimSpace(string(off.Stdout)) != "300" {
+			t.Fatalf("offline pids.max: %q %q %v", off.Stdout, off.Stderr, err)
+		}
 	}
 	// A command killed for memory says so.
 	oom, err := b.RunOffline(ctx, OfflineSpec{Image: testImage(), Workspace: spec.Workspace, Home: spec.Home, Resources: Resources{Memory: 64 << 20},
 		Argv: []string{"node", "-e", "const a = []; for (;;) a.push(Buffer.alloc(1 << 20, 1))"}})
-	if err != nil || oom.ExitCode != 137 || !strings.Contains(string(oom.Stderr), "ran out of memory (its limit is 64 MiB") {
+	// Under gVisor the whole container stops, and the exec ends without the kernel's 137.
+	if err != nil || (oom.ExitCode != 137 && !(sb.gvisor && oom.ExitCode != 0)) || !strings.Contains(string(oom.Stderr), "ran out of memory (its limit is 64 MiB") {
 		t.Fatalf("offline OOM: %d %q %v", oom.ExitCode, oom.Stderr, err)
 	}
 }
