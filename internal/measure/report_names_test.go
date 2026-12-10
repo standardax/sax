@@ -305,6 +305,12 @@ func TestReportRunsLines(t *testing.T) {
 	if fi, err := os.Lstat(link); err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
 		t.Errorf("-runs over a symlink: %v %v", fi.Mode(), err)
 	}
+	// What isn't a file (a device, a directory) is refused, and no temporary file is left.
+	for _, p := range []string{os.DevNull, t.TempDir()} {
+		if err := RunReport(&b, Suite{}, dirs, ReportOptions{Runs: p}); err == nil || !strings.Contains(err.Error(), "isn't a file") {
+			t.Errorf("-runs %s: %v", p, err)
+		}
+	}
 }
 
 // The text report speaks of requirements, checks and metrics, never of deciding or advising.
