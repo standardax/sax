@@ -108,6 +108,8 @@ class Fake:
     def sendall(self, b): pass
     def recv(self, n): return b"HTTP/1.1 400"
     def close(self): pass
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
 socket.socket = Fake
 socket.create_connection = lambda a, timeout=None: Fake(socket.AF_INET, socket.SOCK_STREAM)
 `

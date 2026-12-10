@@ -202,11 +202,12 @@ func pullImage(ctx context.Context, image string) error {
 }
 
 // pullEnv is the docker CLI's environment for a pull: where the daemon and the CLI's config are,
-// and what a registry's credential helper reads to find its own (gcloud's), nothing else.
+// what a registry's credential helper reads to find its own (gcloud's), and the SSH agent an ssh://
+// DOCKER_HOST authenticates through; nothing else.
 func pullEnv() []string {
 	var env []string
 	for _, k := range []string{"PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",
-		"DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS"} {
+		"DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS", "SSH_AUTH_SOCK"} {
 		if v, ok := os.LookupEnv(k); ok {
 			env = append(env, k+"="+v)
 		}

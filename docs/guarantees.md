@@ -1060,11 +1060,12 @@ pages.
   as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
   (`python3 -I`), a TCP connection to public addresses (IPv4 and IPv6), the clouds' metadata endpoints
   (`169.254.169.254:80`, Azure's WireServer, AWS's container and IPv6 ones) and each `SAX_DOCKER_SELFTEST_PRIVATE`
-  address, and a DNS query to public resolvers, must each find no route (a timeout means a packet left, and fails
-  it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
+  address, and a DNS query to public resolvers, must each find no route (an address family the host lacks counts as
+  none; a timeout means a packet left, and fails it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
   -selftest` (which drops its environment and reads no config) must find the same metadata endpoints and private
-  addresses timing out or unrouted: a connection, a refusal (a route) or any other error fails it. Any failure
-  refuses the run, naming what was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`,
+  addresses timing out or unrouted (or in a family the host lacks): a connection, a refusal (a route) or any other
+  error fails it. Any failure refuses the run, naming what was reached (`TestSelfTestSettings`,
+  `TestStartRunsTheSelfTest`, `TestAgentSelfTestWithoutIPv6`, `TestReached`, `TestDialOutcome`,
   `TestRunSelfTest`; `TestSelfTestDocker`, which has the proxy's probe reach a listener on the Docker host). It
   checks these addresses only.
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
