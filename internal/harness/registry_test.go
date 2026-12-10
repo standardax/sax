@@ -6,13 +6,12 @@ import (
 
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
-	"github.com/standardax/sax/internal/query"
 )
 
 // Register refuses a Def whose hosts match too much, whose key may go outside its hosts, whose
 // state leaves the home, or that runs a CLI while tools-only.
 func TestRegisterRefusesMalformedDefs(t *testing.T) {
-	ok := Def{Name: "x", Rank: 1, CLI: "x", KeyScope: []pattern.Spec{{Host: "api.x.dev", Path: "/*"}}, Hosts: []string{"*.x.dev", "github.com/x/*"},
+	ok := Def{Name: "x", Rank: 1, CLI: "x", KeyScope: []Scope{{Host: "api.x.dev", Path: "/*"}}, Hosts: []string{"*.x.dev", "github.com/x/*"},
 		State: []string{".x/state"}}
 	if err := check(ok); err != nil {
 		t.Fatalf("a good Def: %v", err)
@@ -22,10 +21,10 @@ func TestRegisterRefusesMalformedDefs(t *testing.T) {
 		"host *":              func(d *Def) { d.Hosts = append(d.Hosts, "*") },
 		"a bare TLD":          func(d *Def) { d.Hosts = append(d.Hosts, "dev") },
 		"a wildcard TLD":      func(d *Def) { d.Hosts = append(d.Hosts, "*.dev/x") },
-		"a broad key scope":   func(d *Def) { d.KeyScope = []pattern.Spec{{Host: "*.com"}} },
-		"scope off its hosts": func(d *Def) { d.KeyScope = []pattern.Spec{{Host: "api.other.dev"}} },
+		"a broad key scope":   func(d *Def) { d.KeyScope = []Scope{{Host: "*.com"}} },
+		"scope off its hosts": func(d *Def) { d.KeyScope = []Scope{{Host: "api.other.dev"}} },
 		"a broad provider": func(d *Def) {
-			d.Providers = map[string]Provider{"p": {KeyVar: "K", Scope: []pattern.Spec{{Host: "*.ai"}}}}
+			d.Providers = map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "*.ai"}}}}
 		},
 		"absolute state": func(d *Def) { d.State = []string{"/etc"} },
 		"state outside":  func(d *Def) { d.State = []string{"a/../../b"} },
@@ -51,23 +50,46 @@ func TestEmptyRegistryPanics(t *testing.T) {
 
 // Lookup and All give copies: changing one changes no other caller's Def.
 func TestLookupIsACopy(t *testing.T) {
-	match := map[string]query.Matcher{"q": {Op: "any_of", Of: []query.Matcher{{Op: "eq", Value: map[string]any{"k": "v"}}}, Values: []any{[]any{"x"}}}}
-	Register(Def{Name: "copied", Rank: 1, Hosts: []string{"api.x.dev"}, KeyScope: []pattern.Spec{{Host: "api.x.dev", Query: map[string]string{"a": "b"}, QueryMatch: match}},
-		State: []string{".x"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []pattern.Spec{{Host: "api.p.dev"}}}}})
+	Register(Def{Name: "copied", Rank: 1, Hosts: []string{"api.x.dev"}, KeyScope: []Scope{{Host: "api.x.dev", Path: "/v1/*"}},
+		State: []string{".x"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}}}})
 	t.Cleanup(func() { Unregister("copied") })
 	d, _ := Lookup("copied")
-	d.Hosts[0], d.KeyScope[0].Host, d.KeyScope[0].Query["a"], d.State[0] = "*.evil", "evil", "evil", "/"
-	d.Providers["p"].Scope[0].Host = "evil"
+	d.Hosts[0], d.KeyScope[0].Host, d.KeyScope[0].Path, d.State[0] = "*.evil", "evil", "/*", "/"
+	d.Providers["p"].Scope[0].Host, d.Providers["p"].Scope[0].Path = "evil", "/*"
 	d.Providers["q"] = Provider{}
-	d.KeyScope[0].QueryMatch["q"].Of[0].Value.(map[string]any)["k"] = "evil"
-	d.KeyScope[0].QueryMatch["q"].Values[0].([]any)[0] = "evil"
 	a := All()[0]
 	a.Hosts[0] = "evil"
 	again, _ := Lookup("copied")
-	if again.Hosts[0] != "api.x.dev" || again.KeyScope[0].Host != "api.x.dev" || again.KeyScope[0].Query["a"] != "b" ||
-		again.State[0] != ".x" || again.Providers["p"].Scope[0].Host != "api.p.dev" || len(again.Providers) != 1 ||
-		again.KeyScope[0].QueryMatch["q"].Of[0].Value.(map[string]any)["k"] != "v" || again.KeyScope[0].QueryMatch["q"].Values[0].([]any)[0] != "x" {
+	if again.Hosts[0] != "api.x.dev" || again.KeyScope[0] != (Scope{"api.x.dev", "/v1/*"}) || again.State[0] != ".x" ||
+		again.Providers["p"].Scope[0] != (Scope{"api.p.dev", "/p/*"}) || len(again.Providers) != 1 {
 		t.Errorf("the registry's Def changed: %+v", again)
+	}
+}
+
+// Key gives the key's scope as new patterns each time: changing them changes neither the Def nor
+// the registry's. A harness with no scope gives none.
+func TestKeyIsACopy(t *testing.T) {
+	Register(Def{Name: "keyed", Rank: 1, Hosts: []string{"api.k.dev"}, KeyVar: "K", KeyScope: []Scope{{Host: "api.k.dev", Path: "/v1/*"}}})
+	Register(Def{Name: "multi", Rank: 2, Providers: map[string]Provider{"p": {KeyVar: "P", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}}}})
+	Register(Def{Name: "bare", Rank: 3})
+	t.Cleanup(func() { Unregister("keyed"); Unregister("multi"); Unregister("bare") })
+	for _, c := range []struct{ name, model, host, path string }{{"keyed", "", "api.k.dev", "/v1/*"}, {"multi", "p/m", "api.p.dev", "/p/*"}} {
+		d, _ := Lookup(c.name)
+		_, scope := d.Key(c.model, "")
+		scope[0].Host, scope[0].Path = "evil", "/*"
+		_, again := d.Key(c.model, "")
+		d2, _ := Lookup(c.name)
+		_, fresh := d2.Key(c.model, "")
+		for _, s := range [][]pattern.Spec{again, fresh} {
+			if len(s) != 1 || s[0].Host != c.host || s[0].Path != c.path || s[0].Query != nil || s[0].QueryMatch != nil || s[0].Except != nil {
+				t.Errorf("%s: %+v", c.name, s)
+			}
+		}
+	}
+	if d, _ := Lookup("bare"); d.KeyScope != nil {
+		t.Fatal("a scope from nowhere")
+	} else if _, s := d.Key("", ""); s != nil {
+		t.Errorf("bare: %+v", s)
 	}
 }
 
@@ -75,15 +97,15 @@ func TestLookupIsACopy(t *testing.T) {
 // registry hands out (a driver's exported slice can't move its key scope or state paths); and the
 // slice all() returns is the caller's, never the registry's backing array.
 func TestRegisterKeepsACopy(t *testing.T) {
-	d := Def{Name: "owned", Rank: 2, Hosts: []string{"api.o.dev"}, KeyScope: []pattern.Spec{{Host: "api.o.dev", Query: map[string]string{"a": "b"}}},
-		State: []string{".o"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []pattern.Spec{{Host: "api.p.dev"}}}}}
+	d := Def{Name: "owned", Rank: 2, Hosts: []string{"api.o.dev"}, KeyScope: []Scope{{Host: "api.o.dev", Path: "/v1/*"}},
+		State: []string{".o"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}}}}
 	Register(d)
 	t.Cleanup(func() { Unregister("owned") })
-	d.Hosts[0], d.KeyScope[0].Host, d.KeyScope[0].Query["a"], d.State[0] = "*.evil", "evil", "evil", "../../etc"
-	d.Providers["p"].Scope[0].Host = "evil"
+	d.Hosts[0], d.KeyScope[0].Host, d.KeyScope[0].Path, d.State[0] = "*.evil", "evil", "/*", "../../etc"
+	d.Providers["p"].Scope[0].Host, d.Providers["p"].Scope[0].Path = "evil", "/*"
 	got, _ := Lookup("owned")
-	if got.Hosts[0] != "api.o.dev" || got.KeyScope[0].Host != "api.o.dev" || got.KeyScope[0].Query["a"] != "b" ||
-		got.State[0] != ".o" || got.Providers["p"].Scope[0].Host != "api.p.dev" {
+	if got.Hosts[0] != "api.o.dev" || got.KeyScope[0] != (Scope{"api.o.dev", "/v1/*"}) ||
+		got.State[0] != ".o" || got.Providers["p"].Scope[0] != (Scope{"api.p.dev", "/p/*"}) {
 		t.Errorf("the registry's Def changed with the caller's: %+v", got)
 	}
 	a := all()
