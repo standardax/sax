@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,5 +91,38 @@ func TestStartRunsTheSelfTest(t *testing.T) {
 				t.Errorf("Start: %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// selfTestFakeNet replaces the socket module for agentSelfTest: no address has a route, the proxy
+// answers, and, when noIPv6, the kernel refuses IPv6 sockets (a host booted without it).
+const selfTestFakeNet = `import errno, socket, sys
+NO6 = sys.argv.pop(1) == "no6"
+class Fake:
+    def __init__(self, fam, kind):
+        if NO6 and fam == socket.AF_INET6:
+            raise OSError(errno.EAFNOSUPPORT, "Address family not supported by protocol")
+    def settimeout(self, t): pass
+    def connect(self, a): raise OSError(errno.ENETUNREACH, "Network is unreachable")
+    def sendto(self, q, a): raise OSError(errno.ENETUNREACH, "Network is unreachable")
+    def sendall(self, b): pass
+    def recv(self, n): return b"HTTP/1.1 400"
+    def close(self): pass
+socket.socket = Fake
+socket.create_connection = lambda a, timeout=None: Fake(socket.AF_INET, socket.SOCK_STREAM)
+`
+
+// A host without IPv6 has no route to an IPv6 address: the agent's self-test counts the refused
+// socket as no route, not a failure.
+func TestAgentSelfTestWithoutIPv6(t *testing.T) {
+	py, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("no python3")
+	}
+	for _, mode := range []string{"ipv6", "no6"} {
+		out, err := exec.Command(py, "-I", "-c", selfTestFakeNet+agentSelfTest, mode, "nonce-1", "10.0.0.2", "3129", "[fd00::1]:443", "10.0.0.5:5432").CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != "nonce-1" {
+			t.Errorf("%s: %v: %s", mode, err, out)
+		}
 	}
 }
