@@ -483,7 +483,9 @@ func verboseLines(w io.Writer, c CheckResult, r *Report, flat []Finding, g textf
 		}
 	}
 	say(4, "id: "+c.Check)
-	if c.Reason != "" && !reasonInline && len(c.Findings) == 0 {
+	// A check not tested whose rows are only facts ("no API call") still says why.
+	untestedRow := slices.ContainsFunc(c.Findings, func(i int) bool { return i < len(flat) && flat[i].Status == stUntested })
+	if c.Reason != "" && !reasonInline && (len(c.Findings) == 0 || c.Result == resNotTested && !untestedRow) {
 		say(4, c.Reason)
 	}
 	if c.Check == checkcatalog.EnvPrecheck {

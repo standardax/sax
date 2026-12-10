@@ -438,6 +438,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 				if s, ok := m.Value.(string); ok && m.Name == packMetric {
 					var p Pack
 					if json.Unmarshal([]byte(s), &p) == nil {
+						p.dropConnects()
 						pk = &p
 					}
 				}
@@ -740,6 +741,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.promote(&dots, false, "")
 	b.promote(&authErr, false, "")
 	b.addConnectRuns()
+	b.addTunnelOnly()
 	b.addCallFacts(spec, specConfigured)
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")
@@ -772,6 +774,41 @@ func (b *builder) addRedirects() {
 	b.promote(&t, false, "")
 	b.facts(&shell)
 	b.shellRedirects = len(shell.order) > 0
+}
+
+// tunnelWhy is why a connection that carried no request most often didn't.
+const tunnelWhy = "most often a client that doesn't trust sax's proxy certificate, such as an SDK that ships its own CA bundle"
+
+// addTunnelOnly makes the runs that opened a connection to the API and sent nothing through it,
+// and made no other call api-calls-succeed reads, Not settled on api-calls-succeed, one row per
+// host: sax's interception stopped a client that works outside the sandbox, so the run says nothing
+// about the API either way. Never a pass, never the vendor's failure.
+func (b *builder) addTunnelOnly() {
+	var hs []string
+	for _, r := range b.runs {
+		if tunnelOnly(r) {
+			for _, h := range r.pack.TunnelOnly {
+				if !slices.Contains(hs, h) {
+					hs = append(hs, h)
+				}
+			}
+		}
+	}
+	var t tally
+	for _, r := range b.runs {
+		if tunnelOnly(r) {
+			t.see("tunnel", "Run", checkcatalog.APICallsSucceed,
+				"agents' clients opened a connection to "+capHosts(hs)+" and sent no request through it, so the run never reached the API", r)
+		}
+	}
+	b.promote(&t, true, tunnelWhy)
+}
+
+// tunnelOnly reports whether run r measured api-calls-succeed, called nothing it reads, and opened
+// a connection to the API that carried no request.
+func tunnelOnly(r taskRun) bool {
+	a := r.pack.API
+	return a != nil && len(r.pack.TunnelOnly) > 0 && a.Endpoints == 0 && len(a.Unresolved)+len(a.Served)+len(a.Recovered) == 0
 }
 
 // addUnresolved promotes the API endpoints whose last call didn't end as the task expects
@@ -903,6 +940,9 @@ func (b *builder) runFacts(official map[string]bool) {
 	b.factRow("Run", checkcatalog.FirstRequestValidity, "first endpoint called:", func(r taskRun) []string {
 		if len(r.pack.First) > 0 {
 			return []string{r.pack.First[0].Endpoint + " on " + r.pack.First[0].Host}
+		}
+		if len(r.pack.TunnelOnly) > 0 {
+			return []string{"no API call (a connection to " + strings.Join(r.pack.TunnelOnly, ", ") + " carried no request)"}
 		}
 		return []string{"no API call"}
 	})

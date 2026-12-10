@@ -293,13 +293,16 @@ func mustURL(t *testing.T, raw string) *url.URL {
 // The report: an unresolved endpoint in one run is "Observed once" (inconclusive); in two runs of
 // one harness "Agents hit this" (fail), with each column's runs that passed; two tasks expecting
 // different statuses of one endpoint are two rows; a Run stage with such a row never reads "No
+// scraped is a run's first request to the API, served: a run that reached it.
+var scraped = []checks.FirstRequest{{Endpoint: "POST /v2/scrape", Host: "api.crawlkit.example", Auth: "bearer", Placeholder: true, Status: 200}}
+
 // issues found"; keyless runs, or keyed runs judged before the check, leave it not tested.
 func TestAPICallsSucceedReport(t *testing.T) {
 	bad := Pack{Mode: modeKeyed, API: &APICalls{Unresolved: []Unresolved{{Call: checks.Call{Method: "POST", Path: "/v2/scrape",
 		Host: "api.crawlkit.example", Status: 400, Body: `{"error":"url is required"}`, Calls: 1}, Want: "2xx"}}}}
 	other := bad
 	other.API = &APICalls{Unresolved: []Unresolved{{Call: bad.API.Unresolved[0].Call, Want: "201"}}}
-	clean := Pack{Mode: modeKeyed, API: &APICalls{}}
+	clean := Pack{Mode: modeKeyed, API: &APICalls{Endpoints: 1}, First: scraped}
 	report := func(mode string, runs ...taskRun) *Report {
 		b := newBuilder(crawlkit(t), mode)
 		for _, r := range runs {
@@ -380,7 +383,7 @@ func TestRecoveredReport(t *testing.T) {
 		return Pack{Mode: modeKeyed, API: &APICalls{Recovered: []checks.Call{{Method: "POST", Path: "/v2/scrape",
 			Host: "api.crawlkit.example", Status: 201, Calls: n + 1, Errors: []checks.ErrorCount{{Status: 422, N: n}}}}}}
 	}
-	clean := Pack{Mode: modeKeyed, API: &APICalls{}}
+	clean := Pack{Mode: modeKeyed, API: &APICalls{Endpoints: 1}, First: scraped}
 	b := newBuilder(crawlkit(t), modeKeyed)
 	for _, r := range []taskRun{run3("a", "claude-code", "t", rec(2)), run3("b", "claude-code", "t", rec(1)), run3("c", "codex", "t", clean)} {
 		b.runs = append(b.runs, r)
@@ -415,7 +418,7 @@ func TestRecoveredReport(t *testing.T) {
 func TestSpecDrift(t *testing.T) {
 	spec := probe.ParseSpec("https://api.crawlkit.example/openapi.json", []byte(`{"openapi":"3.0.0","paths":{"/user/credits/info":{"get":{}},"/v2/scrape":{"post":{}}}}`))
 	served := func(mode string) Pack {
-		return Pack{Mode: mode, API: &APICalls{Served: []ServedCall{{"GET", "/v1/user/credits/info", "api.crawlkit.example"},
+		return Pack{Mode: mode, First: scraped, API: &APICalls{Endpoints: 3, Served: []ServedCall{{"GET", "/v1/user/credits/info", "api.crawlkit.example"},
 			{"POST", "/v2/scrape", "api.crawlkit.example"}, {"GET", "/v2/usage", "api.crawlkit.example"}}}}
 	}
 	report := func(configured bool, runs ...taskRun) *Report {
@@ -427,7 +430,7 @@ func TestSpecDrift(t *testing.T) {
 		b.addRuns(spec, configured)
 		return b.finish()
 	}
-	rep := report(true, run3("a", "codex", "t", served(modeKeyed)), run3("b", "codex", "t", Pack{Mode: modeKeyed, API: &APICalls{}}))
+	rep := report(true, run3("a", "codex", "t", served(modeKeyed)), run3("b", "codex", "t", Pack{Mode: modeKeyed, First: scraped, API: &APICalls{Endpoints: 1}}))
 	var texts []string
 	for _, f := range findings(rep, checkcatalog.FirstRequestValidity) {
 		if f.Status == stFact && strings.HasPrefix(f.Text, "spec drift") {

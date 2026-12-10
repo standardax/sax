@@ -60,6 +60,9 @@ type Page struct {
 	ContentType string
 	Body        []byte
 	Truncated   bool
+	// cut is set only by this package's service layer, which cut Body at PageMaxBody (redactJob): a
+	// crawler's own Truncated isn't trusted, this is.
+	cut bool
 	// XRobots is the answer's X-Robots-Tag, when the crawler reports headers.
 	XRobots string
 }

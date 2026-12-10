@@ -104,5 +104,5 @@ func TestPickHistoryFollowupAndClassifier(t *testing.T) {
 // the classifier classifier (none: "") at sax's built-in prices.
 func estimateWith(c *Config, harnesses, modes []string, pick bool, h checkconfig.History, classifier string, models map[string]string) checkconfig.Estimate {
 	return c.Estimate(checkconfig.EstimateInput{Harnesses: harnesses, Runs: 1, Modes: modes, Pick: pick, History: h,
-		Classifier: checkconfig.Judge{Model: classifier}, Models: models})
+		Classifier: checkconfig.Classifier{Model: classifier}, Models: models})
 }
