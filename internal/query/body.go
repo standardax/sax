@@ -24,7 +24,7 @@ func Parse(b []byte, contentType string) (any, bool) {
 	case mt == "application/x-www-form-urlencoded":
 		return ParseForm(string(b)), true
 	case strings.HasPrefix(mt, "multipart/"):
-		if v, ok := parseMultipart(b, params["boundary"]); ok {
+		if v, _, ok := parseMultipart(b, params["boundary"]); ok {
 			return v, true
 		}
 	case mt == "application/graphql":
@@ -47,7 +47,7 @@ func Parse(b []byte, contentType string) (any, bool) {
 	if strings.HasPrefix(t, "--") {
 		line := t[2:]
 		if i := strings.IndexAny(line, "\r\n"); i > 0 {
-			if v, ok := parseMultipart(b, strings.TrimSpace(line[:i])); ok {
+			if v, _, ok := parseMultipart(b, strings.TrimSpace(line[:i])); ok {
 				return v, true
 			}
 		}
@@ -244,14 +244,14 @@ func formInsert(cur any, parts []string, val any) any {
 	return m
 }
 
-// parseMultipart parses multipart fields; files are {"filename", "content_type", "size"}.
-func parseMultipart(b []byte, boundary string) (any, bool) {
+// parseMultipart parses multipart fields; files are {"filename", "content_type", "size"}. names
+// are the parts' names, in order, repeats and files included.
+func parseMultipart(b []byte, boundary string) (_ any, names []string, ok bool) {
 	if boundary == "" {
-		return nil, false
+		return nil, nil, false
 	}
 	r := multipart.NewReader(bytes.NewReader(b), boundary)
 	root := map[string]any{}
-	n := 0
 	for {
 		p, err := r.NextPart()
 		if err == io.EOF {
@@ -260,22 +260,22 @@ func parseMultipart(b []byte, boundary string) (any, bool) {
 		if err != nil {
 			// A part Go can't parse (a header line without ':', a cut body) could be one a more
 			// lenient server reads: the body isn't read at all.
-			return nil, false
+			return nil, nil, false
 		}
 		data, err := io.ReadAll(p)
 		if err != nil {
-			return nil, false
+			return nil, nil, false
 		}
 		if !dispositionOK(p.Header.Get("Content-Disposition")) {
 			// A disposition Go can't parse (a name given twice) drops the part here, while PHP,
 			// busboy and python-multipart read one of its names: the body isn't read at all.
-			return nil, false
+			return nil, nil, false
 		}
 		name := p.FormName()
 		if name == "" {
 			continue
 		}
-		n++
+		names = append(names, name)
 		if fn := p.FileName(); fn != "" {
 			formSet(root, name, map[string]any{
 				"filename":     fn,
@@ -286,7 +286,10 @@ func parseMultipart(b []byte, boundary string) (any, bool) {
 		}
 		formSet(root, name, string(data))
 	}
-	return root, n > 0
+	if len(names) == 0 {
+		return nil, nil, false
+	}
+	return root, names, true
 }
 
 // ---- GraphQL ----
@@ -533,6 +536,13 @@ func isGqlName(t string) bool {
 // its own punctuator wherever it stands. ok is false for anything the spec's lexer refuses (an
 // unterminated string, a character outside the grammar, a number running into a name or a dot),
 // so a document a server would read differently is never read at all.
+// gqlNumberRE and gqlStringRE are a GraphQL IntValue or FloatValue and an ordinary (not block)
+// StringValue at the start of a document's rest.
+var (
+	gqlNumberRE = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?`)
+	gqlStringRE = regexp.MustCompile(`^"(?:[^"\\\r\n]|\\[^\r\n])*"`)
+)
+
 func gqlTokens(s string) (out []string, ok bool) {
 	s = strings.TrimPrefix(s, "\ufeff")
 	isName := func(c byte, first bool) bool {
@@ -571,24 +581,14 @@ func gqlTokens(s string) (out []string, ok bool) {
 			out = append(out, s[i:j+3])
 			i = j + 3
 		case c == '"':
-			j := i + 1
-			for {
-				if j >= len(s) || s[j] == '\n' || s[j] == '\r' {
-					return nil, false
-				}
-				if s[j] == '"' {
-					break
-				}
-				if s[j] == '\\' {
-					if j+1 < len(s) && (s[j+1] == '\n' || s[j+1] == '\r') {
-						return nil, false // an escaped line break: the spec's lexer refuses it
-					}
-					j++
-				}
-				j++
+			// An unterminated string, a line break in it or an escaped one: the spec's lexer refuses
+			// them.
+			tok := gqlStringRE.FindString(s[i:])
+			if tok == "" {
+				return nil, false
 			}
-			out = append(out, s[i:j+1])
-			i = j + 1
+			out = append(out, tok)
+			i += len(tok)
 		case strings.IndexByte("{}()[]:=@$!|&", c) >= 0:
 			out = append(out, string(c))
 			i++
@@ -600,46 +600,13 @@ func gqlTokens(s string) (out []string, ok bool) {
 			out = append(out, s[i:j])
 			i = j
 		case c == '-' || isDigit(c):
-			// IntValue or FloatValue: -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?, which may
-			// not run into a name or a dot.
-			j := i
-			if s[j] == '-' {
-				j++
-			}
-			if j >= len(s) || !isDigit(s[j]) {
+			// IntValue or FloatValue, which may not run into a name or a dot.
+			tok := gqlNumberRE.FindString(s[i:])
+			if j := i + len(tok); tok == "" || j < len(s) && (s[j] == '.' || isName(s[j], false)) {
 				return nil, false
 			}
-			if s[j] == '0' {
-				j++
-			} else {
-				for j < len(s) && isDigit(s[j]) {
-					j++
-				}
-			}
-			if j < len(s) && s[j] == '.' && j+1 < len(s) && isDigit(s[j+1]) {
-				j++
-				for j < len(s) && isDigit(s[j]) {
-					j++
-				}
-			}
-			if j < len(s) && (s[j] == 'e' || s[j] == 'E') {
-				k := j + 1
-				if k < len(s) && (s[k] == '+' || s[k] == '-') {
-					k++
-				}
-				if k >= len(s) || !isDigit(s[k]) {
-					return nil, false
-				}
-				for k < len(s) && isDigit(s[k]) {
-					k++
-				}
-				j = k
-			}
-			if j < len(s) && (s[j] == '.' || isName(s[j], false)) {
-				return nil, false
-			}
-			out = append(out, s[i:j])
-			i = j
+			out = append(out, tok)
+			i += len(tok)
 		default:
 			return nil, false
 		}
@@ -758,7 +725,7 @@ func GraphQLFormBody(raw []byte, contentType string) (body []byte, graphQL bool)
 	mt, params, _ := mime.ParseMediaType(contentType)
 	var root any
 	if strings.HasPrefix(mt, "multipart/") {
-		root, _ = parseMultipart(raw, params["boundary"])
+		root, _, _ = parseMultipart(raw, params["boundary"])
 	} else if text, ok := FormText(raw, contentType); ok {
 		root = ParseForm(text) // form-typed, or sniffed as one (FormText): untyped, text/plain
 	}

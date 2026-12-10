@@ -384,12 +384,37 @@ func TestObjectKeys(t *testing.T) {
 
 // The GraphQL reader neither panics nor depends on anything but the document, and what it reads
 // survives the spec's insignificant commas in place of spaces.
+// The lexer's numbers and ordinary strings, at their edges: a number may not run into a dot or a
+// name, nor start with a zero followed by digits, nor end its fraction or exponent early; a string
+// may hold any escape but a line break's, and no line break.
+func TestGraphQLNumberAndStringTokens(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want []string // nil: refused
+	}{
+		{"1.", nil}, {"1.e5", nil}, {"01", nil}, {"-01", nil}, {"1e", nil}, {"1e+", nil}, {"1E-", nil},
+		{"1.5e+", nil}, {"-", nil}, {"-a", nil}, {"1a", nil}, {"1_", nil}, {"1.5.2", nil}, {"1e2.3", nil},
+		{"0", []string{"0"}}, {"-0", []string{"-0"}}, {"-1.5e+3", []string{"-1.5e+3"}}, {"0.5E-07", []string{"0.5E-07"}},
+		{"0 12", []string{"0", "12"}},
+		{`""`, []string{`""`}}, {`"a\"b"`, []string{`"a\"b"`}}, {`"a\\"`, []string{`"a\\"`}},
+		{`"a\\\""`, []string{`"a\\\""`}}, {"\"a\xffb\"", []string{"\"a\xffb\""}}, {"\"a\\\xffb\"", []string{"\"a\\\xffb\""}},
+		{`"a\`, nil}, {"\"a\nb\"", nil}, {"\"a\rb\"", nil}, {"\"a\\\nb\"", nil}, {"\"a\\\rb\"", nil},
+	} {
+		got, ok := gqlTokens(c.src)
+		if ok != (c.want != nil) || ok && !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%q: %q %v", c.src, got, ok)
+		}
+	}
+}
+
 func FuzzParseGraphQL(f *testing.F) {
 	for _, s := range []string{
 		"query A { a } # c\rmutation B { deleteAll }",
 		"fragment F on Mutation { deleteAll } mutation { safe...F }",
 		`mutation M { safe(a: """ \""" """) deleteAll } query Q { x }`,
 		`query Q($id: ID!) { user(id: $id) { name } }`,
+		`query { a(x: 1.5e3, y: "s\"t", z: -0, w: "a\\") }`,
+		"query { a(x: 01) }", "query { a(x: 1.e5) }", "query { a(x: 1e+) }", "query { a(x: \"b\\\nc\") }",
 	} {
 		f.Add(s)
 	}
