@@ -2,7 +2,7 @@
 
 **To add a provider,** implement in `internal/llm` (`go doc ./internal/llm` has each contract): `JudgeProvider`
 (`Name`, `Model`, `Grade(ctx, rubric, bundle) verdict.Sample`, which never returns an error: a failed call is an
-undecided sample saying why; `CheckAuth`), `TextModel` (`Complete`, for pick's classifier and memory baseline, and `Session.PersonaReply`'s simulated user, from the judge's provider and model) and
+undecided sample saying why; `CheckAuth`), `TextModel` (`Complete`, for pick's classifier (its own provider and model, `-classifier-*`) and memory baseline, and `Session.PersonaReply`'s simulated user, from the judge's provider and model) and
 `ToolModel` (`Chat`, for the chat harness), then register an `llm.Provider` (internal: the provider lives in sax's module), built in from
 `internal/llm`'s `init`, or as an integration: a package with an idempotent `Register()` that a public
 `integrations/<vendor>` package calls from its `init` (`internal/llm/jev`, linked by `integrations/jev`;

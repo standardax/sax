@@ -161,7 +161,7 @@ func parseFlagsTo(fs *flag.FlagSet, args []string, w, ew io.Writer) (code int, o
 	return 2, false
 }
 
-// unlinkedFlags refuses a -store, -locks, -judge-provider, -judge-escalate or -inbox that names
+// unlinkedFlags refuses a -store, -locks, -judge-provider, -classifier-provider, -judge-escalate or -inbox that names
 // what only an unlinked integration provides (gs://, jev, mailtrap), with the import line that
 // links it.
 func unlinkedFlags(fs *flag.FlagSet) error {
@@ -174,7 +174,7 @@ func unlinkedFlags(fs *flag.FlagSet) error {
 			_, err = store.Open(v)
 		case "locks":
 			_, err = lock.Open(v)
-		case "judge-provider":
+		case "judge-provider", "classifier-provider":
 			if v != "" {
 				err = llm.CheckProvider(v)
 			}
@@ -379,9 +379,8 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	model := fs.String("model", "", "the model, or harness=model,... (Codex's memory baseline needs one, or uses the one its runs used)")
 	image := fs.String("image", "", "the agent image, or harness=image,...")
 	keyEnv := fs.String("harness-key-env", "", "the harness key variable, or harness=variable,... (also the memory baseline's key)")
-	fs.StringVar(&o.JudgeProvider, "judge-provider", "", "the classifier's model provider, one that writes text: "+strings.Join(TextProviders(), ", ")+" (default: sax.lock's judge provider, else anthropic)")
-	fs.StringVar(&o.JudgeModel, "judge-model", "", "the classifier's model (default: sax.lock's judge model, else the provider's: "+llm.DefaultJudgeModel+" for anthropic)")
-	fs.StringVar(&o.JudgeKeyEnv, "judge-key-env", "", "the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
+	var cf ClassifierFlags
+	cf.Register(fs, "the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	fs.StringVar(&o.PricesFile, "prices", "", "a JSON price table (USD per million tokens) laid over the built-in one, for "+joinAnd(tokenPricedTitles())+" runs, memory-baseline calls and the classifier")
 	fs.IntVar(&o.Parallel, "parallel", 1, "runs at once")
 	sandboxFlag(fs, &o.Sandbox)
@@ -394,6 +393,11 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	if err := cf.Resolve(fs, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "sax:", err)
+		return 2
+	}
+	o.ClassifierProvider, o.ClassifierModel, o.ClassifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
 	if limitsRefused(s, cost.EstimateOnly) {
 		return 2
 	}

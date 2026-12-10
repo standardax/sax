@@ -209,3 +209,28 @@ func TestPinClearsEscalationAndChecksJudge(t *testing.T) {
 		t.Errorf("findings:\n%s", got)
 	}
 }
+
+// sax.lock's classifier is checked as the judge's provider is, and a provider that only decides
+// can't classify; pin keeps a hand-written classifier entry, and writes none of its own.
+func TestClassifierEntry(t *testing.T) {
+	dir := t.TempDir()
+	for p, want := range map[string]string{"nope": `classifier.provider "nope"`, "openai-decisions": "only decides"} {
+		Write(dir, &File{Classifier: &Classifier{Provider: p}})
+		f, _ := Findings(dir, "modal", func(Accepted) (bool, string) { return true, "" })
+		if got := strings.Join(f, "\n"); !strings.Contains(got, want) {
+			t.Errorf("%s: findings:\n%s", p, got)
+		}
+	}
+	Write(dir, &File{Classifier: &Classifier{Provider: "openai", Model: "gpt-6.2-sol"}})
+	if f, _ := Findings(dir, "modal", func(Accepted) (bool, string) { return true, "" }); len(f) != 0 {
+		t.Errorf("a good classifier: %q", f)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, Name))
+	if !strings.Contains(string(b), `"classifier": {`) {
+		t.Errorf("written:\n%s", b)
+	}
+	Write(dir, &File{})
+	if b, _ := os.ReadFile(filepath.Join(dir, Name)); strings.Contains(string(b), "classifier") {
+		t.Errorf("an empty lock names a classifier:\n%s", b)
+	}
+}

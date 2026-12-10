@@ -214,12 +214,17 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 			return ExecResult{}, fmt.Errorf("sandbox: offline: mount %q: want a clean absolute path below /", m.Container)
 		}
 	}
+	rtArgs, err := RuntimeArgs(ctx)
+	if err != nil {
+		return ExecResult{}, err
+	}
 	name := namePrefix + "exec-" + newID()
 	env := map[string]string{"HOME": containerHome}
 	for k, v := range s.Env {
 		env[k] = v
 	}
-	args := append([]string{"create", "--name", name, "--label", labelExec + "=" + name}, ownerLabels(time.Now().Add(timeout+OfflineCopyBackTimeout+time.Hour))...)
+	args := append(append([]string{"create", "--name", name}, rtArgs...), "--label", labelExec+"="+name)
+	args = append(args, ownerLabels(time.Now().Add(timeout+OfflineCopyBackTimeout+time.Hour))...)
 	args = append(args,
 		"--network", "none",
 		"--user", user,
@@ -247,6 +252,9 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 		if rctx.Err() != nil {
 			return timedOut(ExecResult{})
 		}
+		return ExecResult{}, err
+	}
+	if err := checkRuntime(rctx, name); err != nil {
 		return ExecResult{}, err
 	}
 	// docker cp -a makes what it copies the container's user's (--user), whatever the tar says.

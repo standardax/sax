@@ -114,16 +114,17 @@ type PickOptions struct {
 	Harnesses        []string // default claude-code
 	// Per harness: the model, image and harness key variable (defaults as for run).
 	Models, Images, KeyEnvs map[string]string
-	JudgeModel, JudgeKeyEnv string // the classifier: the judge's model, and its key (default: the provider's variable, ANTHROPIC_API_KEY)
-	PricesFile              string // as run's -prices; also prices memory-baseline calls
-	Parallel                int
+	// The classifier: its provider, model and key (ResolveClassifier: flags, sax.lock's classifier,
+	// the default; never the judge's). The key defaults to the provider's variable.
+	ClassifierProvider, ClassifierModel, ClassifierKeyEnv string
+	PricesFile                                            string // as run's -prices; also prices memory-baseline calls
+	Parallel                                              int
 
-	Sandbox       string            // -sandbox: the agent runs' backend
-	Resources     sandbox.Resources // -agent-resources: the agent's container's limits
-	JudgeProvider string            // -judge-provider: the classifier's
-	History       []string          // -history: folders of saved runs, for the cost estimate
-	Cost          measure.CostCheck // -max-usd and -yes: the refusal past a spending cap
-	Reclassify    string            // with -reclassify, -run-dir: the pick run folder whose saved answers are classified again
+	Sandbox    string            // -sandbox: the agent runs' backend
+	Resources  sandbox.Resources // -agent-resources: the agent's container's limits
+	History    []string          // -history: folders of saved runs, for the cost estimate
+	Cost       measure.CostCheck // -max-usd and -yes: the refusal past a spending cap
+	Reclassify string            // with -reclassify, -run-dir: the pick run folder whose saved answers are classified again
 
 	// tests
 	Classify measure.Classifier
@@ -159,18 +160,13 @@ func RunPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOptions) (
 	if agent == nil {
 		agent = runCase
 	}
-	// The classifier is the judge's provider and model (sax.lock's and the suite's too), and must
-	// write text.
-	if _, err := saxlock.Read(o.SuiteDir); err != nil {
-		return measure.PickResult{}, err // its judge would silently fall back to the default
-	}
-	jc := ResolveJudge(s, o.SuiteDir, JudgeChoice{Provider: o.JudgeProvider, Model: o.JudgeModel})
-	if o.Classify == nil && llm.DecisionOnly(jc.Provider) {
-		return measure.PickResult{}, fmt.Errorf("the pick classifier writes text, which the %s provider doesn't: choose -judge-provider %s", jc.Provider, strings.Join(TextProviders(), ", "))
+	cc, err := pickClassifier(o)
+	if err != nil {
+		return measure.PickResult{}, err
 	}
 	return measure.RunPicks(ctx, w, measure.PickConfig{
 		RunDir: o.RunDir, Study: o.Study, Modes: o.Modes, Harnesses: harnesses, Agents: harness.Agents(), Defaults: defaults,
-		JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
+		ClassifierProvider: cc.Provider, ClassifierModel: cc.Model, ClassifierKeyEnv: o.ClassifierKeyEnv,
 		PricesFile: o.PricesFile, Parallel: o.Parallel, WebSearch: harness.WebSearch,
 		Product: s.Product, Studies: s.Picks, Budget: s.Budget, Formats: s.Formats,
 		Agent: PickAgent(s, o, agent), Classify: o.Classify, Memory: o.Memory, History: o.History, Cost: o.Cost,
@@ -185,18 +181,33 @@ func ReclassifyPicks(ctx context.Context, w io.Writer, s *suite.Suite, o PickOpt
 	if o.SuiteDir == "" {
 		o.SuiteDir = "."
 	}
-	if _, err := saxlock.Read(o.SuiteDir); err != nil {
-		return measure.PickResult{}, err // its judge would silently fall back to the default
-	}
-	jc := ResolveJudge(s, o.SuiteDir, JudgeChoice{Provider: o.JudgeProvider, Model: o.JudgeModel})
-	if o.Classify == nil && llm.DecisionOnly(jc.Provider) {
-		return measure.PickResult{}, fmt.Errorf("the pick classifier writes text, which the %s provider doesn't: choose -judge-provider %s", jc.Provider, strings.Join(TextProviders(), ", "))
+	cc, err := pickClassifier(o)
+	if err != nil {
+		return measure.PickResult{}, err
 	}
 	return measure.Reclassify(ctx, w, measure.PickConfig{
-		RunDir: o.Reclassify, Study: o.Study, JudgeProvider: jc.Provider, JudgeModel: jc.Model, JudgeKeyEnv: o.JudgeKeyEnv,
+		RunDir: o.Reclassify, Study: o.Study, ClassifierProvider: cc.Provider, ClassifierModel: cc.Model, ClassifierKeyEnv: o.ClassifierKeyEnv,
 		PricesFile: o.PricesFile, Product: s.Product, Studies: s.Picks, Budget: s.Budget, Formats: s.Formats,
 		Classify: o.Classify, Cost: o.Cost, LockDir: lockPickDir,
 	})
+}
+
+// pickClassifier is the classifier a pick or -reclassify uses (ResolveClassifier): sax.lock must
+// read (its classifier would silently fall back to the default), and the provider must write text.
+func pickClassifier(o PickOptions) (ClassifierChoice, error) {
+	if _, err := saxlock.Read(o.SuiteDir); err != nil {
+		return ClassifierChoice{}, err
+	}
+	cc := ResolveClassifier(o.SuiteDir, ClassifierChoice{Provider: o.ClassifierProvider, Model: o.ClassifierModel})
+	if l, _ := saxlock.Read(o.SuiteDir); o.ClassifierProvider == "" && o.ClassifierModel == "" && l != nil && l.Classifier == nil &&
+		(l.Judge.Provider != "" || l.Judge.Model != "" && l.Judge.Model != cc.Model) {
+		// Before the classifier had its own setting, sax.lock's judge chose it.
+		fmt.Fprintf(os.Stderr, "sax: the pick classifier is %s/%s, not sax.lock's judge (its own setting now: -classifier-model, or sax.lock's \"classifier\")\n", cc.Provider, cc.Model)
+	}
+	if o.Classify == nil && llm.DecisionOnly(cc.Provider) {
+		return cc, fmt.Errorf("the pick classifier writes text, which the %s provider doesn't: choose -classifier-provider %s", cc.Provider, strings.Join(TextProviders(), ", "))
+	}
+	return cc, nil
 }
 
 // lockPickDir claims a pick run folder for one pick or -reclassify, as a run claims its folder

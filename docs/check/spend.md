@@ -91,8 +91,8 @@ from their history expects less; the cap still counts each new run's fees.
 - Each step (a mode and harness's task runs, then the pick study) runs with what's left of `-max-usd` as its suite's
   Budget. What's left counts this invocation's runs only: runs already in a reused `-run-dir` don't count against it.
 - The pick classifier's spend counts against it before it happens. A pick run starts only when what's left is more
-  than its classifier's most (two calls, the second a retry, each the classifier's prompt with the study's catalog
-  and an answer of up to 24 KB, and with a follow-up two more with 48 KB for the answer and the follow-up, at the
+  than its classifier's most (three calls, two tries and the retry on a missed pick, each the classifier's prompt
+  with the study's catalog and an answer of up to 24 KB and up to 4,096 tokens out, and with a follow-up two more with 48 KB for the answer and the follow-up, at the
   classifier's price), and its agent may spend what's left less that. With
   `-parallel`, the last runs run fewer at once, each with a share of at least twice that where it can, rather than
   stop with money left. A classifier model with no price is refused under a cap (env-precheck refuses it first).
@@ -120,9 +120,10 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 
 - **0:** the report is written (findings are results, not failures), `-estimate-only` printed the estimate, or `-h` printed the flags.
 - **1 before the probe, no report:** without `-harness`, no default harness has its key variable set (each is named).
-- **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-judge-provider` that isn't a
-  text provider or has no default model without `-judge-model`, a `-judge-model` of another provider than the
-  classifier's (`-judge-provider`, else `sax.lock`'s judge provider, else Anthropic), a classifier model with no price
+- **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-classifier-provider` that isn't a
+  text provider or has no default model without `-classifier-model`, a `-classifier-model` of another provider than the
+  classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a deprecated `-judge-*`
+  name given beside its `-classifier-*` name with another value, a classifier model with no price
   (unless `-max-usd` is 0), `-keyed` without
   `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`). Or, the report
   written, a step that refused its flags, a key or its configuration before running (the step's own exit 2: nothing

@@ -151,6 +151,9 @@ type Record struct {
 
 	// Image is the agent image the run used; offline Exec in Check runs in it.
 	Image string `json:"image,omitempty"`
+	// SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's
+	// (such as runsc), or the daemon's default when it's unset; empty for other backends.
+	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
 }
 
 // Failure is one thing sax saw fail a run (Record.Failures).
