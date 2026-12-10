@@ -120,10 +120,18 @@ type Events = rec.Events
 
 // Session is one Cursor chat in a sandbox.
 type Session struct {
-	sb      sandbox.Execer
-	model   string
-	key     string // the run's key, on the command line (--api-key); "" leaves it to CURSOR_API_KEY
-	dir     string // "" means /work
+	sb    sandbox.Execer
+	model string
+	// key is the run's key, given to Cursor on its command line (--api-key) rather than in the
+	// environment, where every command the agent runs would see it (guarantees.md); "" leaves it
+	// to CURSOR_API_KEY.
+	key string
+	// dir runs Cursor in a folder (an absolute path in the sandbox) instead of /work ("" means
+	// /work): a folder of a cloned repository the agent is to work in. Edit paths stay relative to
+	// /work.
+	dir string
+	// prices is the price table, by model, that CostUSD is computed from. With none, CostUSD is 0
+	// and Usage carries the tokens.
 	prices  map[string]price.Price
 	id      string          // the chat, once the first turn named it
 	version common.Version  // `cursor-agent --version`: the stream doesn't carry it
@@ -131,31 +139,10 @@ type Session struct {
 	touched map[string]bool // paths the session has read or written, so an edit of one is a modify
 }
 
-// Option configures a Session.
-type Option func(*Session)
-
-// WorkDir runs Cursor in dir (an absolute path in the sandbox) instead of /work: a folder of a
-// cloned repository the agent is to work in. Edit paths stay relative to /work.
-func WorkDir(dir string) Option { return func(s *Session) { s.dir = dir } }
-
-// APIKey gives Cursor its key on its command line (--api-key) rather than in the environment,
-// where every command the agent runs would see it (guarantees.md).
-func APIKey(key string) Option { return func(s *Session) { s.key = key } }
-
-// Prices sets the price table, by model, that CostUSD is computed from. Without it CostUSD is 0
-// and Usage carries the tokens.
-func Prices(p map[string]price.Price) Option { return func(s *Session) { s.prices = p } }
-
 // New starts a session; nothing runs until the first Turn. model is a model Cursor's --model
 // takes; an empty one leaves the choice to Cursor.
-func New(sb sandbox.Execer, model string, opts ...Option) *Session {
-	s := &Session{sb: sb, model: model, touched: map[string]bool{}}
-	for _, o := range opts {
-		if o != nil {
-			o(s)
-		}
-	}
-	return s
+func New(sb sandbox.Execer, model string) *Session {
+	return &Session{sb: sb, model: model, touched: map[string]bool{}}
 }
 
 // SessionID is Cursor's chat: "" until the first turn's stream named it.
@@ -223,16 +210,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	tr.Version = s.version.Get(rctx, s.sb, []string{"cursor-agent", "--version"}, common.LastFieldNoV) // "2026.12.04-3564be9"
 	cancel()
 
-	if execErr != nil {
-		return tr, errors.Join(fmt.Errorf("cursor: running cursor-agent: %w", execErr), err) // what the parse said too
-	}
-	if errors.Is(err, ErrNoResult) {
-		return tr, fmt.Errorf("%w (exit %d): %s", err, res.ExitCode, common.Tail(res.Stderr, 2000))
-	}
-	if err == nil && res.ExitCode != 0 {
-		return tr, &common.TurnError{Harness: "cursor", Detail: fmt.Sprintf("cursor-agent exited %d: %s", res.ExitCode, common.Tail(res.Stderr, 2000))}
-	}
-	return tr, err
+	return tr, common.ExitError("cursor", "cursor-agent", res, execErr, err, ErrNoResult)
 }
 
 func encode(v any) []byte {
