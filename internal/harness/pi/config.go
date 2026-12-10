@@ -97,27 +97,15 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 	if err != nil {
 		return nil, fmt.Errorf("Pi's %s: %v", mcpFile, err)
 	}
-	for _, e := range entries {
-		if _, dup := servers[e.Name]; dup {
-			return nil, fmt.Errorf("Pi's %s already names an MCP server %s", mcpFile, e.Name)
-		}
-		switch {
-		case e.URL == "":
-			servers[e.Name] = map[string]any{"command": e.Command, "args": e.Args}
-		case e.SSE:
-			return nil, fmt.Errorf("MCP server %s: Pi speaks stdio and streamable HTTP, not SSE", e.Name)
-		default:
-			s := map[string]any{"url": e.URL}
-			if len(e.Header) > 0 {
-				s["headers"] = e.Header
-			}
-			servers[e.Name] = s
-		}
+	if err := harness.MergeMCP(servers, entries, "Pi", mcpFile, "url", false); err != nil {
+		return nil, err
 	}
 	return nil, f.WriteJSON(mcpFile, cfg)
 }
 
 // newSession is Pi's session for a run.
 func newSession(env harness.SessionEnv) harness.Session {
-	return New(env.Sandbox, env.Model, Name(env.Name), WorkDir(env.WorkDir), Prices(env.Prices))
+	s := New(env.Sandbox, env.Model)
+	s.name, s.dir, s.prices = env.Name, env.WorkDir, env.Prices
+	return s
 }

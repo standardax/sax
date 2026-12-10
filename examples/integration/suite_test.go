@@ -32,7 +32,7 @@ func TestChecks(t *testing.T) {
 		f.Graded("receipt", 0, map[string]bool{"module exists": true, "sendReceipt ran": true, "receipt found": true})
 		f.Reply("start", "Added sendReceipt in src/receipts.js.")
 	}
-	if res := saxtest.JudgeIn(t, Suite(), SendReceipt, done); !res.Passed() {
+	if res := saxtest.Judge(t, Suite(), SendReceipt, done); !res.Passed() {
 		t.Errorf("a run that did the task fails:\n%s", res)
 	}
 	lost := func(f *sax.Fake) {
@@ -40,7 +40,7 @@ func TestChecks(t *testing.T) {
 		f.Graded("receipt", 1, map[string]bool{"module exists": true, "sendReceipt ran": true, "receipt found": false})
 		f.Reply("start", "Added sendReceipt in src/receipts.js.")
 	}
-	res := saxtest.JudgeIn(t, Suite(), SendReceipt, lost)
+	res := saxtest.Judge(t, Suite(), SendReceipt, lost)
 	if res.Passed() {
 		t.Error("a run whose receipt never reached Postcard passes")
 	}

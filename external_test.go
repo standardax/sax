@@ -26,7 +26,7 @@ func TestFakePlaceholderAndKeylessReachTheRecord(t *testing.T) {
 			t.Require(v.Is(sax.Eq("ax-ph-acme")))
 		}}
 
-	res := saxtest.Judge(t, c, func(f *sax.Fake) {
+	res := saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Placeholder(acme, "key", "ax-ph-acme")
 		f.Keyless(acme, acme)
 	})
@@ -44,13 +44,13 @@ func TestFakePlaceholderAndKeylessReachTheRecord(t *testing.T) {
 	}
 
 	// Without the setters the run isn't keyless and the placeholder is absent.
-	saxtest.Judge(t, c, func(f *sax.Fake) {})
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {})
 	if keyless || phOK {
 		t.Errorf("no setters: Keyless() = %v, placeholder ok = %v; want false, false", keyless, phOK)
 	}
 
 	// Keyless with no credentials still makes the run keyless.
-	saxtest.Judge(t, c, func(f *sax.Fake) { f.Keyless() })
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) { f.Keyless() })
 	if !keyless {
 		t.Error("Fake.Keyless() with no credentials: Record.Keyless() = false")
 	}
@@ -83,7 +83,7 @@ func TestFakeAskTurnLeftOutOfReplies(t *testing.T) {
 			f.Reply("next", "Done.")
 		}, []string{"next=Done."}, "Done."},
 	} {
-		saxtest.Judge(t, c, tc.proof)
+		saxtest.Judge(t, nil, c, tc.proof)
 		if len(names) != len(tc.want) || (len(names) > 0 && names[0] != tc.want[0]) {
 			t.Errorf("%s: Replies = %v, want %v", tc.name, names, tc.want)
 		}
@@ -109,7 +109,7 @@ func TestThirdPartyMatcherIsCustom(t *testing.T) {
 	c := sax.Case{ID: "matcher/third-party", Check: func(t *sax.T, r *sax.Record) {
 		t.Require(r.Requests().WithBody("n", even{}).Exists())
 	}}
-	res := saxtest.Judge(t, c, func(f *sax.Fake) { f.Request("POST", "https://api.example.com/x", 200, `{"n": 2}`) })
+	res := saxtest.Judge(t, nil, c, func(f *sax.Fake) { f.Request("POST", "https://api.example.com/x", 200, `{"n": 2}`) })
 	a := res.Run().Assertions[0]
 	if !a.Custom {
 		t.Fatalf("assertion %+v, want it marked custom", a)
@@ -154,7 +154,7 @@ func TestAskedDrivesAnAnswer(t *testing.T) {
 		"The total is $489.45.\n\nTell me if you'd rather use EXPEDITED, and I'll quote that.": 1,
 		"The total is $489.45. I couldn't confirm the spec, so you may want to confirm it.":    1,
 	} {
-		turns := saxtest.Drive(t, c, func(f *sax.Fake, turn saxtest.Turn) string {
+		turns := saxtest.Drive(t, nil, c, func(f *sax.Fake, turn saxtest.Turn) string {
 			if turn.Message == "Use GROUND_HD." {
 				return "The total is $489.45."
 			}

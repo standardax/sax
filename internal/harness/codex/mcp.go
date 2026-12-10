@@ -93,10 +93,8 @@ func tomlKey(name string) string {
 // newSession is Codex's session for a run. Its rollout (its web reads, its model) is copied out of
 // the sandbox after each turn, read confined and removed.
 func newSession(env harness.SessionEnv) harness.Session {
-	var noSearch Option
-	if env.NoWebSearch {
-		noSearch = NoWebSearch()
-	}
-	return New(env.Sandbox, env.Model, WorkDir(env.WorkDir), Prices(env.Prices),
-		Rollouts(env.Sandbox.CopyOut, sandbox.AgentHome), noSearch)
+	s := New(env.Sandbox, env.Model)
+	s.dir, s.prices, s.noWebSearch = env.WorkDir, env.Prices, env.NoWebSearch
+	s.Rollouts(env.Sandbox.CopyOut, sandbox.AgentHome)
+	return s
 }

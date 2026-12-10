@@ -939,7 +939,8 @@ pages.
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
   and 1,048,576 entries (`sandbox.ExtractMaxBytes`, `ExtractMaxEntries`), stops the copy past them instead of reading
-  it to its end, and abandons one that stalls; a snapshot that fails makes the run incomplete (`TestExtractBudget`,
+  it to its end, and abandons one that stalls; an entry larger than what's left is refused before any of it is
+  written, and a file it would replace is kept as it was; a snapshot that fails makes the run incomplete (`TestExtractBudget`,
   `TestSnapshotTooBigIsIncomplete`). A copy into a destination that wasn't there whose stream is cut short is removed whole
   and copied again from the start, at most three tries, never joining a cut copy to the next nor leaving the last; a stall, a copy past
   the bounds, folded names, a missing path or container, or a done context isn't tried again
@@ -1329,7 +1330,9 @@ guards did, and parser-differential hardening is frozen.
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
   classified (`auth`, `error`, `partial`); an auth
   failure counts as a 401 for keyless outcomes, `auth-error-clarity` and `Reply.AskedFor`, and an error with no data
-  fails `Requests.OK()` and isn't a successful call, whatever the status (`TestClassifyGraphQLResponse`,
+  fails `Requests.OK()` and isn't a successful call, whatever the status; `OK()`, `GraphQLErrors()` and the
+  classification read the response once, so a number past float64 (`1e999`) anywhere in it changes none of them
+  (`TestClassifyGraphQLResponse`,
   `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
   `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
   status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each

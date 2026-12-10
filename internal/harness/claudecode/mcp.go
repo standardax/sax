@@ -47,13 +47,10 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 // newSession is Claude Code's session for a run: its MCP configuration named when the world has
 // servers, its own web search off when asked.
 func newSession(env harness.SessionEnv) harness.Session {
-	var mcpConfig Option
+	s := New(env.Sandbox, env.Model)
+	s.dir, s.noWebSearch = env.WorkDir, env.NoWebSearch
 	if len(env.MCP) > 0 {
-		mcpConfig = MCPConfig(MCPConfigFile)
+		s.mcpConfig = MCPConfigFile
 	}
-	var noSearch Option
-	if env.NoWebSearch {
-		noSearch = NoWebSearch()
-	}
-	return New(env.Sandbox, env.Model, WorkDir(env.WorkDir), mcpConfig, noSearch)
+	return s
 }

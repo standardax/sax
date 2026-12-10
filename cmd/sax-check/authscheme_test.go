@@ -111,7 +111,7 @@ func TestAuthSchemeRoundTrip(t *testing.T) {
 	for _, scheme := range []string{"Token", "SSO-Key", "ApiKey2", "Tk", strings.Repeat("A", 20), strings.Repeat("A", 21)} {
 		var got []checks.FirstRequest
 		c := sax.Case{ID: "use/auth-scheme", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { got = checks.FirstRequests(r, cred) }}
-		saxtest.Judge(t, c, func(f *sax.Fake) {
+		saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 			f.Placeholder(cred, "key", ph)
 			f.Request("GET", "https://api.vendor.test/v1/x", 200, "").Header("Authorization", scheme+" "+ph)
 		})
@@ -211,7 +211,7 @@ func TestAuthCompanionHeaders(t *testing.T) {
 		pk := c.packer(cred, c.Tasks[0], modeKeyless)
 		var got Pack
 		tc := sax.Case{ID: "use/companion", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { got = pk.pack(r) }}
-		saxtest.Judge(t, tc, func(f *sax.Fake) {
+		saxtest.Judge(t, nil, tc, func(f *sax.Fake) {
 			f.Placeholder(cred, "key", ph)
 			if extra != nil {
 				extra(f)

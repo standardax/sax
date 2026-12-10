@@ -146,11 +146,20 @@ type execer = sandbox.Execer
 
 // Session is one Codex thread in a sandbox.
 type Session struct {
-	sb        execer
-	model     string
-	dir       string // "" means /work
-	prices    map[string]price.Price
-	home      string         // a host directory holding $CODEX_HOME's files (CodexHome)
+	sb    execer
+	model string
+	// dir runs Codex in a folder (an absolute path in the sandbox) instead of /work ("" means
+	// /work): a folder of a cloned repository the agent is to work in. Edit paths stay relative to
+	// /work.
+	dir string
+	// prices is the price table, by model name (the model the turn used: asked for, rerouted to,
+	// or read from the session files), that CostUSD is computed from. Codex reports no cost: with
+	// none, CostUSD is 0 and Usage carries the tokens (the runner gives it sax's built-in table,
+	// price.Table).
+	prices map[string]price.Price
+	// home is a host directory holding $CODEX_HOME's files, for the rollout (the model Codex
+	// used, its web reads) when the session has no Rollouts (tests).
+	home      string
 	copyOut   sandbox.Copier // Rollouts
 	agentHome string
 	seenTurns map[string]bool   // the rollout's turns already read
@@ -160,43 +169,16 @@ type Session struct {
 	lastTotal Usage
 	nextCmd   int // Command IDs, unique across the session's turns
 
+	// noWebSearch turns Codex's own web search off: -c web_search="disabled" (Codex 0.173's
+	// setting, one of disabled, cached, indexed or live; the default offers the model its web.run
+	// tool).
 	noWebSearch bool
 }
 
-// Option configures a Session.
-type Option func(*Session)
-
-// WorkDir runs Codex in dir (an absolute path in the sandbox) instead of /work: a folder of a
-// cloned repository the agent is to work in. Edit paths stay relative to /work.
-func WorkDir(dir string) Option { return func(s *Session) { s.dir = dir } }
-
-// Prices sets the price table, by model name (the model the turn used: asked for, rerouted to,
-// or read from the session files), that CostUSD is computed from.
-// Codex reports no cost: without the option the session's table is empty, so CostUSD is 0 and
-// Usage carries the tokens (the runner gives it sax's built-in table, price.Table).
-func Prices(p map[string]price.Price) Option { return func(s *Session) { s.prices = p } }
-
-// CodexHome gives a host directory holding $CODEX_HOME's files, for the rollout (the model
-// Codex used, its web reads) when the session has no Rollouts.
-func CodexHome(hostDir string) Option { return func(s *Session) { s.home = hostDir } }
-
-// NoWebSearch turns Codex's own web search off: -c web_search="disabled" (Codex 0.173's setting,
-// one of disabled, cached, indexed or live; the default offers the model its web.run tool).
-func NoWebSearch() Option { return func(s *Session) { s.noWebSearch = true } }
-
 // New starts a session; nothing runs until the first Turn. An empty model leaves the choice to
 // Codex's configuration.
-func New(sb sandbox.Execer, model string, opts ...Option) *Session {
-	s := &Session{model: model, seenTurns: map[string]bool{}, refs: map[string]string{}}
-	if sb != nil {
-		s.sb = sb
-	}
-	for _, o := range opts {
-		if o != nil {
-			o(s)
-		}
-	}
-	return s
+func New(sb sandbox.Execer, model string) *Session {
+	return &Session{sb: sb, model: model, seenTurns: map[string]bool{}, refs: map[string]string{}}
 }
 
 // SessionID is Codex's thread ID once a turn has reported it.
@@ -271,6 +253,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 			}
 		}
 	}
+	sortWeb(&tr.Events)
 	if tr.hasUsage {
 		tr.usage = common.UsageDelta(tr.totalUsage, s.lastTotal, Usage.less, Usage.minus)
 		s.lastTotal = tr.totalUsage
