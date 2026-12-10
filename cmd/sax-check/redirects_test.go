@@ -114,8 +114,29 @@ func TestAgentRedirectsNeedFetchReads(t *testing.T) {
 	shell := sibling("a")
 	shell.How = "shell"
 	none := keyedReport(t, Pack{FetchReads: reads(0)}, Pack{FetchReads: reads(0)})
-	if c := checkOf(t, none, checkcatalog.AgentRedirects); c.Result != resNotTested || !strings.Contains(c.Reason, "no harness fetch-tool request to the docs was recorded") {
+	if c := checkOf(t, none, checkcatalog.AgentRedirects); c.Result != resNotTested || !strings.Contains(c.Reason, "no harness fetch-tool read got a docs page") ||
+		strings.Contains(c.Reason, "was recorded") {
 		t.Errorf("no fetch reads: %s %q", c.Result, c.Reason)
+	}
+	// The fetch tool's requests went to a docs host that doesn't exist: the reason says so, and
+	// never that no request was recorded.
+	gone := Pack{FetchReads: reads(0), Hosts: &HostReads{NoSuchHost: []string{"docs.crawlkit.example"}}}
+	if c := checkOf(t, keyedReport(t, gone, gone), checkcatalog.AgentRedirects); c.Result != resNotTested ||
+		!strings.Contains(c.Reason, "their fetches didn't return a page") || !strings.Contains(c.Reason, "also went to hosts that don't exist (docs.crawlkit.example)") {
+		t.Errorf("docs host gone: %s %q", c.Result, c.Reason)
+	}
+	// Only a harness whose fetches sax sees, the API's own host aside, and a pack from before
+	// nonexistent-host: the general reason.
+	api := Pack{FetchReads: reads(0), Hosts: &HostReads{NoSuchHost: []string{"api.crawlkit.example"}}}
+	if c := checkOf(t, keyedReport(t, api, Pack{FetchReads: reads(0)}), checkcatalog.AgentRedirects); strings.Contains(c.Reason, "don't exist") {
+		t.Errorf("API host: %q", c.Reason)
+	}
+	cx := newBuilder(crawlkit(t), modeKeyed)
+	cx.runs = append(cx.runs, run3("a", "codex", "t", Pack{Mode: modeKeyed, FetchReads: reads(0), Hosts: &HostReads{NoSuchHost: []string{"docs.crawlkit.example"}}}))
+	cx.nByH["codex"]++
+	cx.addRuns(nil, false)
+	if c := checkOf(t, cx.finish(), checkcatalog.AgentRedirects); strings.Contains(c.Reason, "don't exist") {
+		t.Errorf("codex: %q", c.Reason)
 	}
 	curl := keyedReport(t, Pack{FetchReads: reads(0), Redirects: []checks.Redirect{shell}}, Pack{FetchReads: reads(0), Redirects: []checks.Redirect{shell}})
 	if c := checkOf(t, curl, checkcatalog.AgentRedirects); c.Result != resInfo || !strings.Contains(c.Detail, "agents' own processes (not the fetch tool)") || len(c.Counts) != 0 {

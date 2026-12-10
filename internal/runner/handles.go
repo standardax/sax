@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -328,7 +330,14 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		ev(&x.Event, "harness")
 		r.rec.ToolCalls = append(r.rec.ToolCalls, x)
 	}
-	if err != nil && (pw == nil || pw.failed == "") {
+	switch {
+	case err == nil || pw != nil && pw.failed != "":
+	case errors.Is(err, harnessapi.ErrTimeLimit) && r.spec.Timeout > 0 && r.rec.Incomplete == "" && (r.ctx == nil || r.ctx.Err() == nil):
+		// The harness cut its turn at the run's remaining time, which sax gave it: the run's
+		// time limit, not the spend the cut may have left unreported (checkSpend leaves it).
+		r.stopWith("timeout", fmt.Sprintf("timeout: %s cut its turn at the run's remaining time, just before the case's limit of %s",
+			r.spec.Harness, r.spec.Timeout))
+	default:
 		r.rec.Incomplete = fmt.Sprintf("turn %s: %v", name, err)
 	}
 	r.last = t

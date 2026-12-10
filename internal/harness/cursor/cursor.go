@@ -63,6 +63,9 @@ type turn struct {
 	// per-model-call reports); hasUsage is false when Cursor reported none.
 	usage    rec.Usage
 	hasUsage bool
+	// requests is each model call's tokens when they add up to usage (nil otherwise: the turn's
+	// tokens are then priced as one request's).
+	requests []price.Tokens
 	// settled says Cursor wrote the turn's result: without it, the usage of the model calls so
 	// far isn't what the turn spent (a call in flight isn't in it).
 	settled bool
@@ -202,9 +205,9 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" && tr.hasUsage {
 		// Cursor bills its searches (web and X, failed ones too) on the account's plan, at no published
 		// fee: estimated at the model's own search fee, else the higher of OpenAI's and Google's published fees (price.HighestWebSearch).
-		t := price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output,
-			Searches: int64(len(tr.Events.Searches))}
-		tr.CostUSD, tr.priced = pr.SearchFeeOr(price.HighestWebSearch).Cost(t), true
+		t := requestTokens(tr.usage)
+		t.Searches = int64(len(tr.Events.Searches))
+		tr.CostUSD, tr.priced = pr.SearchFeeOr(price.HighestWebSearch).CostRequests(t, tr.requests), true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
 	tr.Version = s.version.Get(rctx, s.sb, []string{"cursor-agent", "--version"}, common.LastFieldNoV) // "2026.12.04-3564be9"
@@ -219,4 +222,9 @@ func encode(v any) []byte {
 		return nil
 	}
 	return b
+}
+
+// requestTokens is u in the price table's accounting.
+func requestTokens(u rec.Usage) price.Tokens {
+	return price.Tokens{Input: u.Input, Cached: u.Cached, CacheWrite: u.CacheWrite, Output: u.Output}
 }

@@ -55,3 +55,51 @@ func TestUsageCacheWrites(t *testing.T) {
 		t.Errorf("read back %+v (%v)", back, err)
 	}
 }
+
+// MaxInput is the largest call's input tokens: Add keeps the larger, Since keeps the later usage's
+// capped at the delta's input (an upper bound for the calls since), and JSON leaves it out at 0.
+func TestUsageMaxInput(t *testing.T) {
+	var u Usage
+	u.Add(Usage{Calls: 1, InputTokens: 100, MaxInput: 100, ByModel: map[string]Usage{"a/m": {Calls: 1, InputTokens: 100, MaxInput: 100}}})
+	before := u.Clone()
+	u.Add(Usage{Calls: 1, InputTokens: 40, MaxInput: 40, ByModel: map[string]Usage{"a/m": {Calls: 1, InputTokens: 40, MaxInput: 40}}})
+	if u.MaxInput != 100 || u.ByModel["a/m"].MaxInput != 100 {
+		t.Fatalf("added: %+v", u)
+	}
+	if d := u.Since(before); d.MaxInput != 40 || d.ByModel["a/m"].MaxInput != 40 {
+		t.Errorf("since: %+v", d)
+	}
+	if b, _ := json.Marshal(Usage{Calls: 1, InputTokens: 3}); strings.Contains(string(b), "max_input") {
+		t.Errorf("zero max_input written: %s", b)
+	}
+	b, _ := json.Marshal(Usage{Calls: 1, InputTokens: 3, MaxInput: 3})
+	var back Usage
+	if err := json.Unmarshal(b, &back); err != nil || back.MaxInput != 3 || !strings.Contains(string(b), `"max_input":3`) {
+		t.Errorf("%s read back %+v (%v)", b, back, err)
+	}
+}
+
+// An older usage (MaxInput 0) counts its sum as its largest call when added to, so a new small
+// call never hides an old long one; Since caps the delta's at its own input, and is empty with no
+// calls since.
+func TestUsageMaxInputLegacy(t *testing.T) {
+	u := Usage{Calls: 1, InputTokens: 150_000}
+	u.Add(Usage{Calls: 1, InputTokens: 20_000, MaxInput: 20_000})
+	if u.MaxInput != 150_000 {
+		t.Errorf("150K legacy + 20K call: MaxInput %d", u.MaxInput)
+	}
+	u = Usage{Calls: 1, InputTokens: 40_000}
+	u.Add(Usage{Calls: 1, InputTokens: 70_000, MaxInput: 70_000})
+	if u.MaxInput != 70_000 {
+		t.Errorf("40K legacy + 70K call: MaxInput %d", u.MaxInput)
+	}
+	big := Usage{Calls: 1, InputTokens: 150_000, MaxInput: 150_000}
+	if d := big.Since(big); d.MaxInput != 0 || d.InputTokens != 0 {
+		t.Errorf("no calls since: %+v", d)
+	}
+	after := big.Clone()
+	after.Add(Usage{Calls: 1, InputTokens: 20_000, MaxInput: 20_000})
+	if d := after.Since(big); d.MaxInput != 20_000 {
+		t.Errorf("a 20K call since a 150K one: MaxInput %d", d.MaxInput)
+	}
+}

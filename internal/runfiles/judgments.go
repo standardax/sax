@@ -53,9 +53,13 @@ type Usage struct {
 	CachedTokens int `json:"cached,omitempty"`
 	// CacheWriteTokens are the input tokens written to the provider's cache, a part of
 	// InputTokens priced at the cache-write rate.
-	CacheWriteTokens int              `json:"cache_write,omitempty"`
-	OutputTokens     int              `json:"output"`             // output tokens
-	ByModel          map[string]Usage `json:"by_model,omitempty"` // the same, per model
+	CacheWriteTokens int `json:"cache_write,omitempty"`
+	OutputTokens     int `json:"output"` // output tokens
+	// MaxInput is the largest single call's input tokens: whether any call's prompt was over a
+	// model's long-prompt price threshold. 0 in files written before sax counted it, where the sum
+	// stands in for it (priced as one call, an upper bound).
+	MaxInput int              `json:"max_input,omitempty"`
+	ByModel  map[string]Usage `json:"by_model,omitempty"` // the same, per model
 }
 
 // errOldUsage is a usage in the names a build from before sax's first release wrote.
@@ -84,6 +88,7 @@ func (u *Usage) UnmarshalJSON(b []byte) error {
 
 // Add adds o's calls and tokens to u.
 func (u *Usage) Add(o Usage) {
+	u.MaxInput = max(u.maxInput(), o.maxInput())
 	u.Calls += o.Calls
 	u.InputTokens += o.InputTokens
 	u.CachedTokens += o.CachedTokens
@@ -97,6 +102,15 @@ func (u *Usage) Add(o Usage) {
 		w.Add(v)
 		u.ByModel[k] = w
 	}
+}
+
+// maxInput is MaxInput, or InputTokens where it's 0 (a usage from before sax counted it): a bound
+// on its largest call's input either way, so adding to an older usage never drops its own calls'.
+func (u Usage) maxInput() int {
+	if u.MaxInput > 0 {
+		return u.MaxInput
+	}
+	return u.InputTokens
 }
 
 // Clone is u with its own ByModel (and theirs): Add writes ByModel in place, so a Usage kept to
@@ -118,7 +132,7 @@ func (u Usage) Since(before Usage) Usage {
 	for k, m := range u.ByModel {
 		b := before.ByModel[k]
 		if m.Calls == b.Calls && m.InputTokens == b.InputTokens && m.CachedTokens == b.CachedTokens &&
-			m.CacheWriteTokens == b.CacheWriteTokens && m.OutputTokens == b.OutputTokens {
+			m.CacheWriteTokens == b.CacheWriteTokens && m.OutputTokens == b.OutputTokens && m.MaxInput == b.MaxInput {
 			continue
 		}
 		if d.ByModel == nil {
@@ -129,10 +143,15 @@ func (u Usage) Since(before Usage) Usage {
 	return d
 }
 
-// minus is u's counts less b's, without ByModel.
+// minus is u's counts less b's, without ByModel. Its MaxInput is u's (the largest of every call u
+// counts, so at least the largest of those since b) capped at its own input, 0 without any.
 func (u Usage) minus(b Usage) Usage {
-	return Usage{Calls: u.Calls - b.Calls, InputTokens: u.InputTokens - b.InputTokens, CachedTokens: u.CachedTokens - b.CachedTokens,
+	d := Usage{Calls: u.Calls - b.Calls, InputTokens: u.InputTokens - b.InputTokens, CachedTokens: u.CachedTokens - b.CachedTokens,
 		CacheWriteTokens: u.CacheWriteTokens - b.CacheWriteTokens, OutputTokens: u.OutputTokens - b.OutputTokens}
+	if d.InputTokens > 0 && u.MaxInput > 0 {
+		d.MaxInput = min(u.MaxInput, d.InputTokens)
+	}
+	return d
 }
 
 // Tokens counts a model's tokens where it reports them by kind (Codex, the Responses API). Its

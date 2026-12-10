@@ -80,9 +80,10 @@ type turn struct {
 	usage, totalUsage Usage
 	// priced reports whether the price table had Model, so CostUSD is a cost and not just 0.
 	priced bool
-	// reported says agy reported the turn's total: a result with usage that isn't agy's own print
-	// timeout. Without it, usage is what the steps reported (a cut stream), and the step in flight
-	// isn't in it.
+	// reported says agy reported the turn's total: a result with usage. At agy's own print timeout
+	// (one sax set) it counts only when the turn's usage isn't zero: the result then sums every
+	// finished step, and only a model call in flight at the cut can be missing (printTimeoutNote).
+	// Without it, usage is what the steps reported (a cut stream), and the step in flight isn't in it.
 	reported bool
 	// finishedReason is why the turn ended early, as the result says: print_timeout,
 	// interrupted, error; "" when it finished normally.
@@ -118,8 +119,16 @@ func (t *turn) result(name string) harness.TurnResult {
 	}
 	if !t.reported {
 		out.Unreported("agy", name)
+	} else if t.finishedReason == "print_timeout" {
+		out.Notes = append(out.Notes, printTimeoutNote(name))
 	}
 	return out
+}
+
+// printTimeoutNote is the run's note about a turn agy cut at its print timeout with its spend
+// reported: a model call in flight at the cut may not be in it.
+func printTimeoutNote(turn string) string {
+	return fmt.Sprintf("agy: turn %s was cut at its print timeout: a model call in flight then may not be in its usage", turn)
 }
 
 // Usage is token usage as agy reports it. InputTokens excludes CacheReadTokens, and
@@ -248,9 +257,11 @@ func input(message string) []byte {
 	return append(b, '\n')
 }
 
-// ErrPrintTimeout means agy ended the turn at its --print-timeout (exit 3): the run's time was
+// ErrPrintTimeout means agy ended the turn at its --print-timeout (a result saying so, or exit 3
+// with agy's own message and no result): the run's time was
 // nearly up. The TurnResult holds what the turn did until then.
-var ErrPrintTimeout = errors.New("agy: the turn was cut at its print timeout, the run's remaining time")
+// It wraps harness.ErrTimeLimit.
+var ErrPrintTimeout = fmt.Errorf("agy: the turn was cut at its print timeout, the run's remaining time: %w", harness.ErrTimeLimit)
 
 // Turn sends message as the turn name and waits for the turn to end. On ErrNoResult,
 // ErrPrintTimeout or a *common.TurnError the TurnResult still holds what was parsed.
@@ -282,7 +293,6 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	if tr.Model == "" {
 		tr.Model = s.model
 	}
-	tr.reported = p.gotResult && p.gotTotal && tr.finishedReason != "print_timeout"
 	switch {
 	case p.gotResult && p.gotTotal:
 		tr.usage = common.UsageDelta(tr.totalUsage, s.lastTotal, Usage.less, Usage.minus)
@@ -290,6 +300,13 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	default:
 		tr.usage = p.steps // a cut stream: what its steps reported
 		s.lastTotal = s.lastTotal.add(p.steps)
+	}
+	tr.reported = p.gotResult && p.gotTotal
+	if tr.finishedReason == "print_timeout" {
+		// Only a print timeout sax set, with usage the turn reported: never a known $0.
+		// The result must hold every finished step's usage, as agy's do (a live run's equals the
+		// steps' sum): less than the steps reported isn't a total.
+		tr.reported = tr.reported && pt != "" && tr.usage != (Usage{}) && !tr.usage.less(p.steps)
 	}
 	if pr, ok := s.prices[tr.Model]; ok && tr.Model != "" {
 		// Each search_web step is a grounded search Google bills apart (WebSearch), a failed one
@@ -309,8 +326,21 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	if execErr != nil {
 		return tr, errors.Join(fmt.Errorf("agy: running agy: %w", execErr), err) // what the parse said too
 	}
-	if res.ExitCode == 3 && (tr.finishedReason == "print_timeout" || (!p.gotResult && pt != "")) {
-		return tr, fmt.Errorf("%w (exit 3): %s", ErrPrintTimeout, common.Tail(res.Stderr, 2000))
+	// agy's print timeout: a result saying so, whatever the exit code (agy may exit 0 with status
+	// SUCCESS), or exit 3 with no result. Only one sax set is the run's time limit.
+	if pt != "" && (tr.finishedReason == "print_timeout" ||
+		res.ExitCode == 3 && !p.gotResult && strings.Contains(strings.ToLower(string(res.Stderr)), "print timeout")) {
+		e := fmt.Errorf("%w (exit %d)", ErrPrintTimeout, res.ExitCode)
+		if detail := common.Tail(res.Stderr, 2000); detail != "" {
+			e = fmt.Errorf("%w: %s", e, detail)
+		} else if err != nil && !errors.Is(err, ErrNoResult) {
+			e = fmt.Errorf("%w: %v", e, err)
+		}
+		return tr, e
+	}
+	if tr.finishedReason == "print_timeout" && err == nil {
+		// A cut sax didn't ask for is no finished turn, whatever its status says.
+		return tr, &common.TurnError{Harness: "agy", Detail: "agy ended the turn at a print timeout sax didn't set"}
 	}
 	if errors.Is(err, ErrNoResult) {
 		return tr, fmt.Errorf("%w (exit %d): %s", err, res.ExitCode, common.Tail(res.Stderr, 2000))
