@@ -423,16 +423,17 @@ func TestEstimateFromHistory(t *testing.T) {
 	}
 	write("keyless/use_x/claude-code/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code","model":"made-up-model"},"agent_usd":0.04,"judge_usd":0.01}`)
 	write("keyless/use_x/claude-code/1", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"claude-code","model":"made-up-model"},"agent_usd":0.06,"judge_usd":0.01}`)
-	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","model":"made-up-model","mode":"search","cost_usd":0.054}`)
+	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","model":"made-up-model","mode":"search","cost_usd":0.054,"agent_usd":0.034,"judge_usd":0.02}`)
 	rs, err := walkRuns(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := historyOf(rs)
 	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02, map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"})
-	// claude-code's search pick runs (the example's mode) from history; codex's at the default.
+	// claude-code's search pick runs' agents (the example's mode) from history; codex's at the
+	// default; both classified at the classifier's 0.02.
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
-	want := 0.06 + c.limits().USD + float64(k)*0.054 + float64(k)*(pickAgentUSD("search", false)+0.02)
+	want := 0.06 + c.limits().USD + float64(k)*(0.034+0.02) + float64(k)*(pickAgentUSD("search", false)+0.02)
 	if math.Abs(e.total()-want) > 1e-9 || e.fromHistory != 1+k {
 		t.Errorf("estimate %+v (%.4f), want %.4f", e, e.total(), want)
 	}

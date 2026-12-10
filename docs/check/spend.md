@@ -14,11 +14,12 @@ is set (only whether it's set is read; [choosing harnesses](harnesses.md)), so i
 is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
 
 - **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
-  of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run by
-  harness and mode (plain, search, research), its classifier included, each only from runs of the model it will use
-  (`-model`, else `sax.lock`'s, else the harness's default, else the one it's known to choose; a date suffix or a
-  chat provider prefix such as `anthropic:` doesn't make another model, an alias such as `sonnet` does). A run's
-  judge or classifier model isn't compared. Runs whose spend is unknown, or that spent nothing, aren't history.
+  of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run's agent by
+  harness, mode (plain, search, research) and whether it had the follow-up the study now asks for, each only from
+  runs of the model it will use (`-model`, else `sax.lock`'s, else the harness's default, else the one it's known to
+  choose; a date suffix or a chat provider prefix such as `anthropic:` doesn't make another model, an alias such as
+  `sonnet` does). A pick run's classifying is always priced at the classifier it will use, as without history; a task
+  run's judge model isn't compared. Runs whose spend is unknown, or that spent nothing, aren't history.
 - **Without:** a task run counts as a typical run at its harness's model's price, never above its cap (`limits.usd`),
   and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, more
   than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
