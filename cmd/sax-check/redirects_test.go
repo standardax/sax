@@ -122,7 +122,7 @@ func TestAgentRedirectsNeedFetchReads(t *testing.T) {
 	// never that no request was recorded.
 	gone := Pack{FetchReads: reads(0), Hosts: &HostReads{NoSuchHost: []string{"docs.crawlkit.example"}}}
 	if c := checkOf(t, keyedReport(t, gone, gone), checkcatalog.AgentRedirects); c.Result != resNotTested ||
-		!strings.Contains(c.Reason, "hosts that don't exist (docs.crawlkit.example)") {
+		!strings.Contains(c.Reason, "their fetches didn't return a page") || !strings.Contains(c.Reason, "also went to hosts that don't exist (docs.crawlkit.example)") {
 		t.Errorf("docs host gone: %s %q", c.Result, c.Reason)
 	}
 	// Only a harness whose fetches sax sees, the API's own host aside, and a pack from before

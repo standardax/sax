@@ -124,13 +124,14 @@ func TestInstallsRedirectsAndVenvs(t *testing.T) {
 		f.Command(`pip --root-user-action=ignore install receiptly-d; pip3.12 install receiptly-e`, 0, "")
 		f.Command(`curl -s https://docs.crawlkit.example/guides/npx -o out.html`, 0, "")
 		f.Command(`npm i ledgerly-b>install.log`, 0, "")
+		f.Command(`pip install -q 2>&1 receiptly-f; grep -rn foo docs/npx README.md`, 0, "")
 	}, func(r *sax.Record) {
 		for _, in := range checks.Installs(r) {
 			got = append(got, in.Registry+":"+in.Name)
 		}
 	})
 	want := []string{"pypi:paywise", "pypi:paywise-extra", "pypi:crawlkit-py", "pypi:receiptly", "npm:ledgerly", "npm:crawlkit-cli",
-		"pypi:paywise-uv", "npm:crawlkit-run", "pypi:receiptly-b", "pypi:receiptly-c", "pypi:receiptly-d", "pypi:receiptly-e", "npm:ledgerly-b"}
+		"pypi:paywise-uv", "npm:crawlkit-run", "pypi:receiptly-b", "pypi:receiptly-c", "pypi:receiptly-d", "pypi:receiptly-e", "npm:ledgerly-b", "pypi:receiptly-f"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

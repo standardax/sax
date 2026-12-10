@@ -97,9 +97,10 @@ type Install struct {
 // installRE finds an install in a command line: the tool, then its arguments. The tool may be named
 // by its path (a virtual environment's /tmp/v/bin/pip, .venv/bin/python -m pip,
 // ./node_modules/.bin/npx; never a URL's, which holds a colon), and pip may take switches before
-// install (pip -q install, pip --root-user-action=ignore install).
-var installRE = regexp.MustCompile(`(?:^|[\s;&|(])(?:[^\s;&|()<>'":]*/)?(npm\s+(?:install|i|add)|pnpm\s+(?:add|install|i)|yarn\s+add|bun\s+(?:add|install|i)|npx|pnpm\s+dlx|bunx|` +
-	`(?:python(?:3(?:\.\d+)?)?\s+-m\s+)?pip(?:3(?:\.\d+)?)?` + pipSwitches + `\s+install|uv\s+(?:pip` + pipSwitches + `\s+install|add)|poetry\s+add|pipx\s+(?:install|run)|uvx)\s+([^;&|\n]*)`)
+// install (pip -q install, pip --root-user-action=ignore install); a tool named by its path only
+// where a command starts. Its arguments run on past a redirection with an "&" (2>&1, &> log).
+var installRE = regexp.MustCompile(`(?:^[ \t]*(?:[^\s;&|()<>'":]*/)?|[\s;&|(])(npm\s+(?:install|i|add)|pnpm\s+(?:add|install|i)|yarn\s+add|bun\s+(?:add|install|i)|npx|pnpm\s+dlx|bunx|` +
+	`(?:python(?:3(?:\.\d+)?)?\s+-m\s+)?pip(?:3(?:\.\d+)?)?` + pipSwitches + `\s+install|uv\s+(?:pip` + pipSwitches + `\s+install|add)|poetry\s+add|pipx\s+(?:install|run)|uvx)\s+((?:[0-9]*>&[0-9-]+|&>>?|[^;&|\n])*)`)
 
 // pipSwitches are switches before pip's install: -q, --quiet, --root-user-action=ignore (a value
 // only joined by "=": a value-taking switch with a separate value isn't read).

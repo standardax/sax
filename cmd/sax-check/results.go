@@ -445,10 +445,11 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 		case !sees:
 			return resNotTested, "no harness whose web fetches sax sees (Claude Code's WebFetch)"
 		}
+		why := "no harness fetch-tool read got a docs page (agents didn't fetch the docs over HTTP, their fetches didn't return a page, or they used their own processes such as curl)"
 		if gone := b.fetchHostsGone(); gone != "" {
-			return resNotTested, "no harness fetch-tool read got a docs page: agents' requests went to hosts that don't exist (" + gone + ")"
+			why += "; agents' requests also went to hosts that don't exist (" + gone + ")"
 		}
-		return resNotTested, "no harness fetch-tool read got a docs page (agents didn't fetch the docs over HTTP, their fetches didn't return a page, or they used their own processes such as curl)"
+		return resNotTested, why
 	},
 	checkcatalog.NonexistentHost: func(b *builder) (string, string) {
 		for _, r := range b.runs {
