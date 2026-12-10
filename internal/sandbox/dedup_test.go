@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -176,12 +177,13 @@ rm) case "$*" in *-sc-b*) [ -f `+log+`.gone ] && { echo "Error: No such containe
 	if err == nil || strings.Contains(err.Error(), "cleanup failed") {
 		t.Fatalf("partial: %v", err)
 	}
-	if has(lines, "start ") != 0 || has(lines, "rm -f -v ") != 3 || has(lines, "network rm") != 1 {
+	if has(lines, "start ") > 1 || slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "start ") && strings.HasSuffix(l, "-sc-b") }) ||
+		has(lines, "rm -f -v ") != 3 || has(lines, "network rm") != 1 {
 		t.Errorf("partial: %q", lines)
 	}
 
 	_, err, lines = start(`case "$1" in network) [ "$2" = create ] && exit 1 ;; esac`, a, b)
-	if err == nil || has(lines, "rm -f -v ") != 0 || has(lines, "run ") != 0 {
+	if err == nil || has(lines, "rm -f -v ") != 0 || has(lines, "run ") != 0 || has(lines, "create ") != 0 {
 		t.Errorf("no network: %v %q", err, lines)
 	}
 }

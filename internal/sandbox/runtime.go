@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
@@ -155,17 +156,55 @@ func proxyImage(spec string) (string, bool, error) {
 	return DefaultProxyImage, false, nil
 }
 
-// pullImage pulls image unless the daemon has it, with nothing of the run's in the docker CLI's
-// environment: a pull can run a credential helper, which inherits it. The proxy's container is
-// then created with --pull never, since its CLI's environment holds every credential's real value.
+// pullImage pulls image unless the daemon has it, its docker CLI given only what a pull needs
+// (pullEnv): a pull can run a credential helper, which inherits the CLI's environment, so nothing
+// of the run's or of sax's own (a harness key in its environment) reaches one. The proxy's
+// container is then created with --pull never, since its CLI's environment holds every
+// credential's real value.
 func pullImage(ctx context.Context, image string) error {
-	if _, err := docker(ctx, nil, "image", "inspect", "--format", "{{.Id}}", image); err == nil {
+	run := func(ctx context.Context, args ...string) error {
+		cmd := exec.CommandContext(ctx, "docker", args...)
+		cmd.Env = pullEnv()
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("docker %s: %v: %s", args[0], err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	if run(ctx, "image", "inspect", "--format", "{{.Id}}", image) == nil {
 		return nil
 	}
 	pctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	if _, err := docker(pctx, nil, "pull", "--quiet", image); err != nil {
+	if err := run(pctx, "pull", "--quiet", image); err != nil {
 		return fmt.Errorf("sandbox: pulling the proxy's image: %w", err)
 	}
 	return nil
+}
+
+// pullEnv is the docker CLI's environment for a pull: where the daemon and the CLI's config are,
+// and what a registry's credential helper reads to find its own (gcloud's), nothing else.
+func pullEnv() []string {
+	var env []string
+	for _, k := range []string{"PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",
+		"DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS"} {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
+}
+
+// digestOnly is a pinned image's reference without its tag (name@sha256:…): what the proxy's
+// container is created from, so nothing (content trust's tag lookup) asks a registry with the
+// proxy's environment.
+func digestOnly(image string) string {
+	name, digest, ok := strings.Cut(image, "@")
+	if !ok {
+		return image
+	}
+	if i := strings.LastIndexByte(name, ':'); i > strings.LastIndexByte(name, '/') {
+		name = name[:i]
+	}
+	return name + "@" + digest
 }

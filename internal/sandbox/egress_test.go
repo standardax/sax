@@ -90,7 +90,7 @@ func TestStartPointsResolverAtProxy(t *testing.T) {
 		return -1
 	}
 	find("create --name "+sb.proxy, "--cap-drop ALL --security-opt no-new-privileges --sysctl net.ipv4.ip_unprivileged_port_start=53")
-	run := find("run -d --name "+sb.agent, "--add-host proxy:172.20.0.2")
+	run := find("create --name "+sb.agent, "--add-host proxy:172.20.0.2")
 	sys := strings.Join(sysEnvArgs(), " ")
 	resolv := find("exec -u root "+sys+" "+sb.agent, "/bin/sh -c "+ResolvConf+" sh 172.20.0.2")
 	ids := find("exec -u agent "+sys+" "+sb.agent, "/bin/sh -c id -u")
