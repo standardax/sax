@@ -198,8 +198,8 @@ func (b *Bucket) once(ctx context.Context, method, u string, body []byte, hdr ma
 		}
 		_ = json.Unmarshal(rb, &e)
 		// Clipped and scrubbed as a token endpoint's message is: it names buckets, objects and
-		// principals, and nothing key-shaped should ride along.
-		return nil, nil, resp.StatusCode, resp.Header.Get("Retry-After"), fmt.Errorf("Cloud Storage: HTTP %d %s", resp.StatusCode, scrubMessage(e.Error.Message, nil))
+		// principals, and nothing key-shaped, nor the bearer token it was sent, should ride along.
+		return nil, nil, resp.StatusCode, resp.Header.Get("Retry-After"), fmt.Errorf("Cloud Storage: HTTP %d %s", resp.StatusCode, scrubMessage(e.Error.Message, []string{tok}))
 	}
 	return rb, resp.Header, resp.StatusCode, "", nil
 }
