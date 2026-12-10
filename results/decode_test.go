@@ -59,8 +59,10 @@ func TestDecoders(t *testing.T) {
 	if _, err := Load(dir); err == nil || !strings.HasPrefix(err.Error(), filepath.Join(dir, RecordFile)+": schema_version 99 is newer") || !errors.Is(err, ErrNewerSchema) {
 		t.Errorf("Load of a newer record: %v", err)
 	}
-	if _, err := DecodeJudgments([]byte(`null`)); err == nil {
-		t.Error("DecodeJudgments took null")
+	for _, doc := range []string{`null`, `[]`, `"x"`} {
+		if _, err := DecodeJudgments([]byte(doc)); err == nil {
+			t.Errorf("DecodeJudgments took %s", doc)
+		}
 	}
 }
 
@@ -96,21 +98,20 @@ func TestDecodeReport(t *testing.T) {
 	}
 }
 
-// Skipped is the stores' rule for a run's folder, plus sax-check's build module.
+// Skipped is the stores' rule for a run's folder.
 func TestSkipped(t *testing.T) {
 	for rel, want := range map[string]bool{
-		".build":                         true,
-		".build/go.mod":                  true,
 		"proxy/proxy.json":               true,
+		"proxy/out/passed-tokens.json":   true,
 		"work/main.go":                   true,
 		"home/.config/x":                 true,
+		"mcp/etc/relay.json":             true,
 		"record.tmp":                     true,
 		"snap/work/a.tmp":                false,
-		"snap/work/.build/x":             false, // the agent's own files
 		"snap/work/.git/objects/ab/cdef": true,
 		"record.json":                    false,
 		"proxy/out/requests.jsonl":       false,
-		"keyless/.build/x":               false, // relative to a run's folder, or sax-check's
+		"snap/work/.build/x":             false, // the agent's own files
 	} {
 		if got := Skipped(rel); got != want {
 			t.Errorf("Skipped(%q) = %v, want %v", rel, got, want)

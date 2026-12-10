@@ -2,7 +2,6 @@ package results
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
@@ -88,17 +87,14 @@ func DecodePick(b []byte) (*Pick, error) { return decode[Pick](b) }
 // DecodeFix decodes fix.json's bytes, versioned as record.json is.
 func DecodeFix(b []byte) (*Fix, error) { return decode[Fix](b) }
 
-// DecodeJudgments decodes judgments.json's bytes (it has no schema_version; JSON null is an
-// error).
+// DecodeJudgments decodes judgments.json's bytes as sax's judge reads them (runfiles'
+// ParseJudgments): it has no schema_version, and anything but a JSON object is an error.
 func DecodeJudgments(b []byte) (*Judgments, error) {
-	if err := verdict.CheckOptional(b); err != nil {
+	j, err := runfiles.ParseJudgments(b)
+	if err != nil {
 		return nil, err
 	}
-	v := new(Judgments)
-	if err := json.Unmarshal(b, v); err != nil {
-		return nil, err
-	}
-	return v, nil
+	return &j, nil
 }
 
 // DecodeVendorSpend decodes vendor-spend.json's bytes, versioned as record.json is.
@@ -144,23 +140,27 @@ func CommittedRuns(files []string) []string { return runfiles.CommittedRuns(file
 func StartedRuns(files []string) []string { return runfiles.StartedRuns(files) }
 
 // ReadRegular reads name inside dir as sax's own readers do: a regular file only, never through
-// a symlink nor blocking on a FIFO (ErrNotRegular), the file opened the one checked. It reads
-// the whole file: bound its size before calling it on a file you don't trust.
+// a symlink at its name nor blocking on a FIFO (ErrNotRegular; off unix, a FIFO isn't refused before
+// it's opened), the file opened the one checked, and never outside dir. It reads the whole file:
+// bound its size before calling it on a file you don't trust.
 func ReadRegular(dir, name string) ([]byte, error) { return runfiles.ReadRegular(dir, name) }
 
-// Skipped says whether a file (a clean relative slash path) is never part of a stored run: given
-// a path relative to a run's folder (one CommittedRuns names), the stores' rule (the proxy's
-// config and passed tokens, the live workspace and home, partial copies, the run's lock and run
-// folder file, git object stores, which redaction can't read); given one relative to sax-check's
-// run folder, also its build module, .build/.
-func Skipped(rel string) bool {
-	first, _, _ := strings.Cut(rel, "/")
-	return first == ".build" || runfiles.Skipped(rel)
-}
+// BuildDir is sax-check's build module, at the top of its run folder: never part of a run.
+const BuildDir = ".build"
+
+// Skipped is the stores' rule for a run's file, given its clean slash path relative to the run's
+// folder (one CommittedRuns names), never to a folder above it: true for what a stored run never
+// holds (the proxy's config and passed tokens, the live workspace and home, the MCP servers' and the
+// person's folders, partial copies, the run's lock and run folder file, git object stores, which
+// redaction can't read). False doesn't make a file safe to store: a run also withholds the files
+// its redaction couldn't read, and a run with an unrecognized secret is withheld whole.
+func Skipped(rel string) bool { return runfiles.Skipped(rel) }
 
 // RunSpend is what one agent run spent, counted once as sax's spend cap counts it: a pick run by
 // its classification.json (the agent's run or memory call, and its classifying), else a case run
-// by its record.json (the agent's run and its judging).
+// by its record.json (the agent's run and its judging). One per run's folder: a pick run's folder
+// holds both files (Walk reads it as one Run; a reader of CommittedRuns' markers groups them by
+// folder first).
 type RunSpend struct {
 	Dir     string
 	Harness string
@@ -176,7 +176,9 @@ type RunSpend struct {
 func (s RunSpend) Known() bool { return s.AgentKnown && s.JudgeKnown }
 
 // SpendOf is r's spend; false for a Run with neither a classification nor a record. It reports
-// model spend only: never the vendor's (vendor-spend.json), and the values as the files hold them.
+// model spend only, never the vendor's (vendor-spend.json), and the values as the files hold them:
+// a part is unknown only when its file says so, and nothing is checked (a reader of files it doesn't
+// trust checks that they aren't negative and that a classification's total is its parts).
 func SpendOf(r Run) (RunSpend, bool) {
 	s := RunSpend{Dir: r.Dir}
 	switch {

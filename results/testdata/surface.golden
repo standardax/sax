@@ -1,3 +1,4 @@
+const BuildDir untyped string = ".build"
 const ClaimFile untyped string = ".sax-upload"
 const ClassificationFile untyped string = "classification.json"
 const FixFile untyped string = "fix.json"
