@@ -73,7 +73,7 @@ type callback struct {
 // callback at most Timeout.
 func Authorize(ctx context.Context, o Options) (Bundle, error) {
 	if o.HTTP == nil {
-		o.HTTP = PublicClient(30 * time.Second)
+		o.HTTP = publicClient(30 * time.Second)
 	}
 	o.HTTP = noRedirects(o.HTTP)
 	if o.Timeout <= 0 {
@@ -460,11 +460,11 @@ func sameOrigin(a, b string) bool {
 	return err1 == nil && err2 == nil && strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(hostPort(ua), hostPort(ub))
 }
 
-// PublicClient is an HTTP client, with the given timeout, that connects only to public addresses
+// publicClient is an HTTP client, with the given timeout, that connects only to public addresses
 // (never loopback, private, link-local, shared or unspecified ones, checked on the address dialed,
-// redirects included), so what a server sends (its metadata, a docs page's link or redirect) can't
-// aim requests from the operator's machine at its own network or a metadata service.
-func PublicClient(timeout time.Duration) *http.Client {
+// redirects included), so what a server sends (its metadata, a link or redirect in it) can't aim
+// requests from the operator's machine at its own network or a metadata service.
+func publicClient(timeout time.Duration) *http.Client {
 	d := &net.Dialer{Timeout: 15 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
