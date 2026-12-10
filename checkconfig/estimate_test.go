@@ -125,6 +125,9 @@ func TestEstimateLines(t *testing.T) {
 			t.Errorf("an empty table priced %+v", l)
 		}
 	}
+	if e := c.Estimate(EstimateInput{Harnesses: []string{"nope"}, Runs: -1, Modes: []string{ModeKeyless}}); len(e.Lines) != 1 || e.Lines[0].TaskRuns != 0 || e.Total() != 0 {
+		t.Errorf("an unknown harness, negative runs: %+v", e)
+	}
 	c.Pick = nil
 	if e := c.Estimate(EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Modes: []string{ModeKeyless}, Pick: true}); e.PickRuns != 0 || len(e.Lines) != 1 {
 		t.Errorf("no pick study: %+v", e)

@@ -84,7 +84,7 @@ type Judge struct{ Provider, Model string }
 
 // EstimateInput is what an estimate is made for, every part given.
 type EstimateInput struct {
-	Harnesses []string          // the harnesses that run
+	Harnesses []string          // the harnesses that run (names HarnessRefusals accepts)
 	Models    map[string]string // harness to the model its runs ask for; absent or "": its default
 	Runs      int               // each task's runs per harness and mode (-n)
 	Modes     []string          // the task modes that run (TaskModes)
@@ -123,17 +123,20 @@ type EstimateLine struct {
 	Harness string `json:"harness,omitempty"`
 	// Model is the model the runs use: the harness's, as asked for or its default; the classifier's.
 	Model string `json:"model"`
-	// Provider is the provider whose API bills the model (anthropic, openai, gemini), "" when it
-	// can't be told.
-	Provider string `json:"provider,omitempty"`
+	// Provider is the provider whose API bills the line (anthropic, openai, gemini), "" when it
+	// can't be told: a caller splitting a reservation by provider handles "" (an unknown harness,
+	// a model it can't place) itself.
+	Provider string `json:"provider"`
 	TaskRuns int    `json:"task_runs"`
 	// PickRuns are the harness's pick runs; on the classifier's line, every pick run it classifies.
 	PickRuns int `json:"pick_runs"`
-	// USD is the line's figure: a harness's task runs (their judging included) and its pick runs'
-	// agents; the classifier's classifying.
+	// USD is the line's figure, expected, not a bound: a harness's task runs (a typical agent run;
+	// priced from earlier runs, their judging too) and its pick runs' agents; the classifier's
+	// classifying. A harness's runs can spend up to limits.usd each whatever the figure.
 	USD float64 `json:"usd"`
 	// Priced reports whether the price table has the model. Without it a task run counts at its cap
-	// and a pick run at the flat figure, unless earlier runs price it.
+	// and a pick run at the flat figure, unless earlier runs price it; an unpriced classifier's
+	// line is 0 (sax-check refuses to run one under a cap).
 	Priced bool `json:"priced"`
 }
 
@@ -329,19 +332,18 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 	return e
 }
 
-// harnessProvider is the provider whose API bills harness h's runs of model: the model's own
-// ("claude-…", "openai:…", "anthropic/…"), else the harness's (Codex's OpenAI), "" when neither
-// tells.
+// harnessProvider is the provider whose API bills harness h's runs of model: the harness's own
+// (Claude Code's Anthropic, Codex's OpenAI), else, for a harness that runs several providers', the
+// model's ("claude-…", "openai:…", "anthropic/…"); "" when neither tells.
 func harnessProvider(h, model string) string {
+	if p := harness.Of(h).ModelProvider; p != "" {
+		return p
+	}
 	if p, _ := llm.ProviderOf(model); p != "" {
 		return p
 	}
-	if id := harness.ModelID(model); id != "" {
-		if p, _ := llm.ProviderOf(id); p != "" {
-			return p
-		}
-	}
-	return harness.Of(h).ModelProvider
+	p, _ := llm.ProviderOf(harness.ModelID(model))
+	return p
 }
 
 // agentPrice is the price of the model harness h's runs use (measure.RunModel), as the price table
