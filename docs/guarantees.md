@@ -566,7 +566,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   after the session unrecorded, nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
   limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,
-  `TestKillProcessesFallsBackToHelper`),
+  `TestKillProcessesFallsBackToHelper`; under gVisor, where no helper can share them, an agent at its limit stops its
+  container, so none of its processes is left, and the run is incomplete saying so: "The sandbox", under gVisor),
   and the browser's pages are closed after the final
   screenshot, before the record is read (`TestBrowserLifecycle`; a close that fails is noted); every backend's
   `Instance` has `KillProcesses`; the harness's own traffic is recorded without bodies, and the bearer tokens it
@@ -965,6 +966,29 @@ pages.
   image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
   nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
   `--pull never` (`TestProxyImage`).
+- Under gVisor (`SAX_DOCKER_RUNTIME=runsc`, or a daemon whose default is runsc), what holds the sandbox above holds as on
+  runc, with these differences, each covered by the Docker suite run under runsc:
+  - The runtime must write a container's files through to the host (`--overlay2=none`, `--file-access=shared`,
+    `--file-access-mounts=shared` in its `runtimeArgs`), so `docker cp` reads what a container wrote; Start, the
+    sidecars and offline commands refuse one without them (`TestGVisorRuntime`, `TestGVisorFlagsCheckedEverywhere`).
+  - Docker's embedded DNS doesn't reach gVisor's containers. The proxy asks only the resolvers `SAX_DOCKER_DNS` names
+    (required; its `nameservers`, each answer still through the dial filter), takes none of the host's search
+    domains, and finds the run network's members in its hosts file; each sidecar gets a fixed address and every
+    sidecar's name and the proxy's in its hosts file, so names resolve from its first instant
+    (`TestGVisorNameservers`, `TestNameserverResolverAsksOnlyItsServers`, `TestSidecarAddresses`,
+    `TestGVisorStartWiring`). The agent is unchanged: its resolver is the proxy.
+  - No container can share another's PID namespace, so the kill helper isn't used: the kill runs as the agent's user,
+    each round also kills every process that user may signal (`kill -1`, as gVisor's `/proc` can leave out a live
+    thread whose group leader exited), and it refuses to run as its namespace's PID 1 on any runtime, so a helper
+    that isn't in the agent's namespace never reports a kill it couldn't see (`TestZombieLeaderSurvivesKill`,
+    `TestKillScriptRefusesItsOwnNamespace`).
+  - The process and memory limits are the host's cgroup's and count gVisor's own threads (about 30, and about 2.5 per
+    process of the agent's): an agent that reaches either stops its whole container, and the run is incomplete,
+    saying it ran out of memory or exited at its process limit (`TestResourceLimitsDocker`, under runsc); an offline
+    command that runs out of memory says so. The agent can't read its own limits inside (no `/sys/fs/cgroup`).
+  - A FIFO or socket the agent makes never reaches the host's view of its files, so a copy never sees one.
+  - The agent's interface has no IPv6 address (only loopback's), so the host bridge's link-local address below is
+    out of its reach.
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
@@ -996,9 +1020,11 @@ pages.
 offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
 the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
-network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
-turns IPv6 off in the agent's container and the agent can't turn it on, but a daemon set to another runtime isn't
-checked.
+network keeps an IPv6 link-local address; with runc the agent can't reach it, since Docker turns IPv6 off in the agent's
+container and the agent can't turn it on, and under gVisor its interface has no IPv6 address (checked by hand), but a
+daemon set to any other runtime isn't checked. Under gVisor, the grading snapshot's own check for a live process of the
+agent's can miss a thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a
+thread with `kill -1`.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where

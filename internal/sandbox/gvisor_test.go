@@ -3,8 +3,11 @@ package sandbox
 import (
 	"context"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // gVisor is told by the runtime's path, name or type; its flags are read as runsc reads them (the
@@ -106,5 +109,60 @@ func addrStrings(as []netip.Addr) []string {
 func TestKillScriptRefusesItsOwnNamespace(t *testing.T) {
 	if !strings.Contains(killScript, `"$$" = 1`) {
 		t.Fatal("killScript doesn't check it's in the agent's PID namespace")
+	}
+}
+
+// Under gVisor: the sidecars' network has an explicit subnet; each sidecar a fixed address and
+// every name in its hosts file; the proxy joins at its reserved address, finds the network's
+// members in its hosts file, takes none of the host's search domains, and asks SAX_DOCKER_DNS's
+// resolvers.
+func TestGVisorStartWiring(t *testing.T) {
+	log := fakeDocker(t)
+	t.Setenv(RuntimeEnv, "runsc")
+	t.Setenv(DNSEnv, "1.1.1.1")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	root := t.TempDir()
+	bin := filepath.Join(root, "sax-proxy")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	g, err := StartSidecars(ctx, Docker{}, SidecarSpec{RunDir: filepath.Join(root, "run"), Image: "img", Sidecars: []Sidecar{{Name: "db", Image: "img"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Stop(ctx)
+	sb, err := Start(ctx, Spec{RunDir: filepath.Join(root, "run"), Image: "img", Workspace: t.TempDir(), Home: t.TempDir(), ProxyBinary: bin,
+		ProxyConfig: []byte(`{"out_dir":"` + ProxyOutDir + `"}`), Sidecars: g})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sb.Stop(ctx)
+	calls := readCalls(t, log)
+	for _, want := range []string{
+		"network create --internal -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated --subnet 172.20.0.0/16 ",
+		" --ip 172.20.255.254 --add-host db:172.20.255.254 --add-host proxy:172.20.255.253 ",
+		"network connect --alias proxy --ip 172.20.255.253 ",
+		" --dns-search . --add-host db:172.20.255.254 --add-host dev-x-sc-db:172.20.255.254 ",
+	} {
+		if !strings.Contains(calls, want) {
+			t.Errorf("no %q in the calls:\n%s", want, calls)
+		}
+	}
+	cfg, err := os.ReadFile(filepath.Join(filepath.Dir(log), "proxy-config"))
+	if err != nil || !strings.Contains(string(cfg), `"nameservers":["1.1.1.1:53"]`) {
+		t.Errorf("the proxy's config: %s %v", cfg, err)
+	}
+
+	// Under runc none of it.
+	log = fakeDocker(t)
+	t.Setenv(RuntimeEnv, "runc")
+	g2, err := StartSidecars(ctx, Docker{}, SidecarSpec{RunDir: filepath.Join(root, "run2"), Image: "img", Sidecars: []Sidecar{{Name: "db", Image: "img"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g2.Stop(ctx)
+	if calls := readCalls(t, log); strings.Contains(calls, "--subnet") || strings.Contains(calls, "--add-host db:") || strings.Contains(calls, " --ip ") {
+		t.Errorf("gVisor's wiring under runc:\n%s", calls)
 	}
 }

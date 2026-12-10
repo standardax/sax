@@ -34,11 +34,19 @@ func fakeDocker(t *testing.T) string {
 printf '%s\n' "$*" >> "` + log + `"
 case "$1" in
 create|run)
+  case "$*" in *-config-env*) printf '%s' "$SAX_PROXY_CONFIG_0" > "` + dir + `/proxy-config" ;; esac
   n=fakeid rt=runc prev=
   for a in "$@"; do case "$prev" in --name) n=$a ;; --runtime) rt=$a ;; esac; prev=$a; done
   printf '%s\n' "$rt" > "` + dir + `/rt-$n"
   echo fakeid ;;
-network) [ "$2" = inspect ] && echo '{"internal":true,"ipam":[{"Subnet":"172.20.0.0/16"}]}' ;;
+network)
+  if [ "$2" = inspect ]; then
+    case "$*" in
+    *internal*) echo '{"internal":true,"ipam":[{"Subnet":"172.20.0.0/16"}]}' ;;
+    *Containers*) echo "fakeid" ;;
+    *) echo '[{"Subnet":"172.20.0.0/16"},{"Subnet":"fd00::/64"}]' ;;
+    esac
+  fi ;;
 info) case "$*" in *Architecture*) echo x86_64 ;; *Runtimes*) echo '{"Default":"runc","Runtimes":{"runc":{"path":"runc"},"runsc":{"path":"/usr/local/bin/runsc","runtimeArgs":["--overlay2=none","--file-access=shared","--file-access-mounts=shared"]}}}' ;; *) echo 4 ;; esac ;;
 image) [ ! -e "` + dir + `/no-image" ] || { echo "Error: No such image: $4" >&2; exit 1; } ;;
 pull) env > "` + filepath.Join(dir, "pull-env") + `" ;;
@@ -48,6 +56,7 @@ inspect)
   *HostConfig.Runtime*)
     for n; do :; done
     case "$n" in *"${FAKE_WRONG_RUNTIME:-no container}"*) echo wrong ;; *) cat "` + dir + `/rt-$n" 2>/dev/null || echo runc ;; esac ;;
+  *'json (index .NetworkSettings.Networks'*) echo '{"IPAddress":"172.20.255.254","DNSNames":["dev-x-sc-db","db"]}' ;;
   *NetworkSettings*) printf '{"%s": {"IPAddress": "172.20.0.2"}}\n' "$(grep '^network create --internal' "` + log + `" | tail -1 | awk '{print $NF}')" ;;
   *) echo "true 0" ;;
   esac ;;

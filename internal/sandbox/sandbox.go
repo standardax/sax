@@ -305,11 +305,6 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if rt.GVisor {
-		if _, err := gvisorNameservers(); err != nil {
-			return nil, err
-		}
-	}
 
 	proxyDir := filepath.Join(s.RunDir, "proxy")
 	outDir := filepath.Join(proxyDir, "out")
@@ -377,27 +372,10 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if err != nil {
 		return nil, err
 	}
-	// Under gVisor the proxy's container has no resolver (Docker's embedded DNS doesn't reach it):
-	// it asks DNSEnv's, none of the host's search domains, and finds the run network's other
-	// members (the sidecars) in its hosts file, as that DNS would answer them.
 	var gvArgs []string
 	if rt.GVisor {
-		ns, err := gvisorNameservers()
-		if err != nil {
+		if pcfg, gvArgs, err = sb.gvisorProxy(ctx, pcfg, sidecars != nil); err != nil {
 			return nil, err
-		}
-		if pcfg, err = withNameservers(pcfg, ns); err != nil {
-			return nil, err
-		}
-		gvArgs = []string{"--dns-search", "."}
-		if sidecars != nil {
-			peers, err := networkPeers(ctx, sb.internal)
-			if err != nil {
-				return nil, err
-			}
-			for _, n := range slices.Sorted(maps.Keys(peers)) {
-				gvArgs = append(gvArgs, "--add-host", n+":"+peers[n])
-			}
 		}
 	}
 	proxyEnv, err := proxyenv.Encode(pcfg)
@@ -530,6 +508,31 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		return nil, fmt.Errorf("sandbox: adding the CA to the agent's NSS database: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return sb, nil
+}
+
+// gvisorProxy is what the proxy needs under gVisor, where Docker's embedded DNS doesn't reach its
+// container: its config asks DNSEnv's resolvers, and its arguments take none of the host's search
+// domains and put the run network's members (the sidecars, with sidecars) in its hosts file, as
+// that DNS would answer them.
+func (sb *Sandbox) gvisorProxy(ctx context.Context, pcfg []byte, sidecars bool) ([]byte, []string, error) {
+	ns, err := gvisorNameservers()
+	if err != nil {
+		return nil, nil, err
+	}
+	if pcfg, err = withNameservers(pcfg, ns); err != nil {
+		return nil, nil, err
+	}
+	args := []string{"--dns-search", "."}
+	if sidecars {
+		peers, err := networkPeers(ctx, sb.internal)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, n := range slices.Sorted(maps.Keys(peers)) {
+			args = append(args, "--add-host", n+":"+peers[n])
+		}
+	}
+	return pcfg, args, nil
 }
 
 // createProxy creates the proxy's container, not started: its image (pulled first when it's
