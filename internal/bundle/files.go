@@ -371,6 +371,7 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 	for _, f := range show {
 		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.redactText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
 		var entry string
+		linesCut := false
 		content, err := ws.fs.ReadMax(f.path, fileReadMax)
 		switch {
 		case err != nil && errors.Is(err, ErrTooLarge):
@@ -389,9 +390,7 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 				// The cut is the numbered text's: a file under fileMax can pass it once numbered.
 				text, cut := numberLines(string(content), fileMax)
 				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(text, "file"))
-				if cut {
-					cuts = append(cuts, r.lbl(f.path)+" cut by lines")
-				}
+				linesCut = cut
 			}
 		}
 		if b.Len()+len(entry) > filesMax {
@@ -399,6 +398,9 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 			continue
 		}
 		b.WriteString(entry)
+		if linesCut { // only for a file shown: one left out is counted below, so the list stays bounded
+			cuts = append(cuts, r.lbl(f.path)+" cut by lines")
+		}
 	}
 	if len(left) > 0 {
 		cuts = append(cuts, fmt.Sprintf("%d files left out over the section's limit", len(left)))

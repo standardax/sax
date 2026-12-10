@@ -686,6 +686,15 @@ func TestTurnsAndFilesCuts(t *testing.T) {
 			t.Errorf("%s, cut by its numbering: cut %q", name, cut)
 		}
 	}
+	// Only a file shown is listed as cut by lines; the ones left out are counted, so the agent can't
+	// grow the list (and a Never's reason) with many small files.
+	many := newFake("")
+	for i := range 20 {
+		many.Edit(fmt.Sprintf("f%02d.txt", i), strings.Repeat("\n", 2001))
+	}
+	if _, cut := rubricFilesCut(many.record(), "The reply says hello."); strings.Count(cut, "cut by lines") > 3 || !strings.Contains(cut, "left out over the section's limit") {
+		t.Errorf("many small files cut by their numbering: %q", cut)
+	}
 	hr.judge = sectionsJudge([]string{"files"})
 	neverNamed := Case{ID: "o/files", Check: func(t *T, r *Record) { t.Never(Judge("named.txt holds an error.")) }}
 	if a := judgeCase(hr, neverNamed, nil).Assertions[0]; !a.Undecided {
