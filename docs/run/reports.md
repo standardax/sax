@@ -88,17 +88,12 @@ Sample: 3 runs per harness (6 complete, 0 errors) · detail: -v, -failures, -run
   width (✅ and ❌ take two). `NO_COLOR` or `TERM=dumb` print `ok` and `!!` (and ASCII for the dashes and
   dots) in place of ✅ and ❌.
 
-Rows show the suite's name for an assertion (`Assertion.As`, below) where it gave one. Otherwise the name is short
-and derived the same way every time (`report_names.go`): a grading or command check is its name (`stale timestamp
-rejected`); `grading "g" passed` is `g passed`; a `That` or `Custom` assertion its label; a judged rubric its first
-sentence; any other matcher its first clause, without the article, the trailing "happened" or "exists" and "by a
-guard or the spend cap", each alternative of an `Either` shortened (alternatives that shorten alike named once)
-and `Both`'s first part, a never assertion as `no …`, or `… at most N times` for one with a count. Every name fits
-the width the columns leave the labels (cut with `…`), and no two rows of a block read the same: derived names that
-would add the first clause of their description the others lack ("returning 2xx" aside; a clause that starts like
-another's from the last word they share: `POST to api.acme.example/v1/…, line_items.0.price equal…` beside `…,
-line_items.0.price prese…`), and rows that still read the same (two given the same name, too) a number. The full
-descriptions are in `-v`, `manifest -v` and `-json`, beside the name.
+Rows show the suite's name for an assertion (`Assertion.As`, below) where it gave one. Otherwise the row is the
+assertion's description, on one line (`report_names.go`), with sax's own wording of a check taken off: a grading or
+command check is its name (`stale timestamp rejected`), `grading "g" passed` is `g passed`, ``the command `c`
+passed`` is `c passed`, and a `Custom` assertion (or a `Where` or `MatchFunc` one) is its label. A never assertion
+reads `never: …`. Every name fits the width the columns leave the labels (cut with `…`), and rows of a block that
+still read the same get a number. The full descriptions are in `-v`, `manifest -v` and `-json`, beside the name.
 
 ## Naming a check
 
@@ -187,7 +182,7 @@ Lines, 0600, replacing a file already at the path, or a symlink to one, never wr
 isn't a file, such as `/dev/stdout`, is refused: use `-runs -`), in the order the report reads them, for jq, pandas (`json_normalize`) or a spreadsheet: `case`,
 `harness`, `model`, `wording`, `dir`, `started`, `suite_commit`, `suite_dirty`, `case_hash`, `passed`, `complete`,
 `incomplete`, `stopped`, `error`, `cost_usd`, `agent_usd`, `judge_usd`, `unpriced`, `judge_unpriced`; `assertions`,
-keyed by the row's name (unique in the run), each `{"id", "kind", "role", "outcome"}` (`pass`, `fail`, `undecided` or
+keyed by the row's name, never cut (unique in the run), each `{"id", "kind", "role", "outcome"}` (`pass`, `fail`, `undecided` or
 `not_applied`; `id` is the same in every run: the kind, group and description hashed, as in verdict.json); and `metrics`, keyed by name
 (`group: name` when two share it; one recorded twice is numbered, `calls (2)`), each the run's raw value. The checklist's averages come from these values.
 

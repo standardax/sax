@@ -375,7 +375,7 @@ func printRunEvidence(w io.Writer, c *caseFailures, r *runEvidence, g textfmt.Gl
 	if len(r.reqs) > 0 {
 		var names []string
 		for _, it := range r.reqs {
-			names = append(names, strings.ReplaceAll(itemName(it.f), " ", nbsp))
+			names = append(names, itemName(it.f))
 		}
 		writeWrapped(w, strings.Join(names, " "+g.Sep+" "), "    Failed reqs:  ", strings.Repeat(" ", 18))
 	}

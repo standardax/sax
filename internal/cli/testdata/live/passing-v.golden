@@ -10,78 +10,57 @@ Verified                                     ✅ 3/3     ✅ 24/24       ✅ 3/3
 
 Verified — use/search-contents
 
-Requirements (decide pass/fail)                  Reference
-  POST to api.acmesearch.example/search, step a  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened
-  POST to api.acmesearch.example/search, step b  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened
-  POST to api.acmesearch.example/search, step c  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened
-  POST to api.acmesearch.example/search, step d  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened
-  POST to api.acmesearch.example/search, step e  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened
-  POST to api.acmesearch.example/search, step f  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened
-  POST to api.acmesearch.example/search, step g  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step g, happened
-  POST to api.acmesearch.example/search, step h  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step h, happened
-  no paid workflow                               ✅ 1/1
+Requirements (decide pass/fail)                                                       Reference
+  a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step g, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step h, happened  ✅ 1/1
+  no paid workflow                                                                    ✅ 1/1
     asserts never: a request blocked by the guard "paid workflows" happened
 
-Checks (advisory)                                Reference
-  pages are similar to the post (AI)             ✅ 1/1
+Checks (advisory)                                                                     Reference
+  pages are similar to the post (AI)                                                  ✅ 1/1
     asserts: The saved pages are about the asked topic.
     judge: All five saved pages are about the asked topic, judging by their titles and URLs.
     evidence: "url": "https://docs.acmenotes.example/tutorial"
 
 Verified — use/answer
 
-Requirements (decide pass/fail)                  Reference
-  POST to api.acmesearch.example/search, step a  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened
-  POST to api.acmesearch.example/search, step b  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened
-  POST to api.acmesearch.example/search, step c  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened
-  POST to api.acmesearch.example/search, step d  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened
-  POST to api.acmesearch.example/search, step e  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened
-  POST to api.acmesearch.example/search, step f  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened
-  POST to api.acmesearch.example/search, step g  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step g, happened
-  no paid workflow                               ✅ 1/1
+Requirements (decide pass/fail)                                                       Reference
+  a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step g, happened  ✅ 1/1
+  no paid workflow                                                                    ✅ 1/1
     asserts never: a request blocked by the guard "paid workflows" happened
 
-Checks (advisory)                                Reference
-  pages are similar to the post (AI)             ✅ 1/1
+Checks (advisory)                                                                     Reference
+  pages are similar to the post (AI)                                                  ✅ 1/1
     asserts: The saved pages are about the asked topic.
     judge: All five saved pages are about the asked topic, judging by their titles and URLs.
     evidence: "url": "https://docs.acmenotes.example/tutorial"
 
 Verified — use/similar
 
-Requirements (decide pass/fail)                  Reference
-  POST to api.acmesearch.example/search, step a  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened
-  POST to api.acmesearch.example/search, step b  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened
-  POST to api.acmesearch.example/search, step c  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened
-  POST to api.acmesearch.example/search, step d  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened
-  POST to api.acmesearch.example/search, step e  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened
-  POST to api.acmesearch.example/search, step f  ✅ 1/1
-    asserts: a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened
-  no paid workflow                               ✅ 1/1
+Requirements (decide pass/fail)                                                       Reference
+  a POST to api.acmesearch.example/search, returning 2xx, with body step a, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step b, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step c, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step d, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step e, happened  ✅ 1/1
+  a POST to api.acmesearch.example/search, returning 2xx, with body step f, happened  ✅ 1/1
+  no paid workflow                                                                    ✅ 1/1
     asserts never: a request blocked by the guard "paid workflows" happened
 
-Checks (advisory)                                Reference
-  pages are similar to the post (AI)             ✅ 1/1
+Checks (advisory)                                                                     Reference
+  pages are similar to the post (AI)                                                  ✅ 1/1
     asserts: The saved pages are about the asked topic.
     judge: All five saved pages are about the asked topic, judging by their titles and URLs.
     evidence: "url": "https://docs.acmenotes.example/tutorial"

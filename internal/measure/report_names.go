@@ -4,38 +4,28 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/textfmt"
 )
 
 // The checklist's row names. A row shows the suite's name for an assertion where it gave one
-// (Assertion.As), and otherwise a name derived from its description by the rules below, the
-// same for every run:
+// (Assertion.As), and otherwise its recorded description, on one line, with sax's own wording of a
+// grading or command check taken off:
 //
 //   - a grading or command check, `grading "g" reported the check "X" ok`: X;
 //   - `grading "g" passed`: g passed; `the command `c` passed`: c passed;
-//   - a That or Custom label, `label is …` or `label (custom: review the code)`: the label;
-//   - a judged rubric: its first sentence;
-//   - any other matcher: its first clause (to the first ", "), without "a"/"an"/"the", the trailing
-//     "happened" or "exists", and the guard's wording "by a guard or the spend cap"; "either A; or B"
-//     shortens each alternative (once each: alternatives that shorten alike are named once) and
-//     "both A; and B" reads as A; a never assertion reads "no …" with the first clause that narrows
-//     it ("no request to x.com/*, response live equal to true"), or "… at most N times" for one
-//     with a count ("happened more than N times").
+//   - a Custom label, `label (custom: review the code)`: the label;
+//   - a never assertion reads "never: …", so a passing row never reads as the forbidden thing.
 //
-// A name fits the column the table gives labels, and no two rows of a block read the same: rows
-// whose derived names would add the first clause of their description that the others lack ("with"
-// dropped), and rows that still read the same, a number.
-//
-// The full description stays in report -v, the manifest and -json.
+// A name fits the column the table gives labels (cut with an ellipsis), and no two rows of a block
+// read the same: rows that do get a number. The full description stays in report -v, the manifest
+// and -json.
 
 var (
 	checkDescRE = regexp.MustCompile(`^(?:grading "(?:[^"\\]|\\.)*"|the command ` + "`[^`]*`" + `) reported the check ("(?:[^"\\]|\\.)*") ok$`)
 	gradePassRE = regexp.MustCompile(`^grading ("(?:[^"\\]|\\.)*") passed$`)
 	cmdPassRE   = regexp.MustCompile("^the command `([^`]*)` passed$")
-	moreThanRE  = regexp.MustCompile(`,? happened more than (\d+ times|twice|once)(?: within \S+)?$`)
 )
 
 // blockNames names a block's assertion rows, in order: row i's name fits widths[i] columns, and
@@ -46,24 +36,11 @@ func blockNames(as []assertionReport, widths []int, ell string) []string {
 		names[i] = a.Name
 		if names[i] == "" {
 			names[i] = shortName(a)
-			if c := neverQualifier(a); c != "" {
-				names[i] = withClause(names[i], c, widths[i], ell)
-			}
 		}
 		names[i] = clip(names[i], widths[i], ell)
 	}
-	// Derived names that read the same add the clause that tells them apart.
-	for _, set := range collisionSets(names) {
-		for _, i := range set {
-			if as[i].Name != "" {
-				continue
-			}
-			if c := distinctClause(as, i, set); c != "" {
-				names[i] = withClause(shortName(as[i]), c, widths[i], ell)
-			}
-		}
-	}
-	// Then a number (again, should a numbered name meet one that already read that way).
+	// Names that read the same get a number (again, should a numbered name meet one that already
+	// read that way).
 	for round := 0; round < 4; round++ {
 		sets := collisionSets(names)
 		if len(sets) == 0 {
@@ -98,114 +75,23 @@ func collisionSets(names []string) [][]int {
 	return out
 }
 
-// distinctClause is the first clause of as[i]'s description that none of the others in set
-// has, else the first that some other lacks; "" when there's none. A clause that starts like
-// another's ("body price equal to …", "body price present …") starts at the last word they share.
-func distinctClause(as []assertionReport, i int, set []int) string {
-	others := map[string]int{}
-	var all []string
-	for _, j := range set {
-		if j == i {
-			continue
-		}
-		seen := map[string]bool{}
-		for _, c := range clauses(as[j].Description) {
-			if !seen[c] {
-				seen[c] = true
-				others[c]++
-				all = append(all, c)
-			}
-		}
-	}
-	pick := ""
-	for _, c := range clauses(as[i].Description) {
-		if others[c] == 0 {
-			pick = c
-			break
-		}
-		if pick == "" && others[c] < len(set)-1 {
-			pick = c
-		}
-	}
-	if pick == "" {
-		return ""
-	}
-	words := strings.Fields(pick)
-	shared := 0
-	for _, o := range all {
-		ow := strings.Fields(o)
-		n := 0
-		for n < len(words) && n < len(ow) && words[n] == ow[n] {
-			n++
-		}
-		shared = max(shared, n)
-	}
-	if shared >= 2 && shared < len(words) {
-		return strings.Join(words[shared-1:], " ")
-	}
-	return pick
-}
-
-// clauses splits a description at ", " and "; ", each clause without the connectives, articles,
-// "with" and the trailing "happened" or "exists"; "returning 2xx" (which seldom tells two rows
-// apart) is left out.
-func clauses(d string) []string {
-	var out []string
-	for _, part := range strings.Split(d, "; ") {
-		for _, c := range strings.Split(part, ", ") {
-			c = strings.TrimSpace(c)
-			for _, pre := range []string{"either ", "or ", "and ", "both ", "with ", "a ", "an ", "the "} {
-				c = strings.TrimPrefix(c, pre)
-			}
-			c = strings.TrimSuffix(strings.TrimSuffix(c, " happened"), " exists")
-			if c != "" && c != "happened" && c != "exists" && c != "returning 2xx" {
-				out = append(out, c)
-			}
-		}
-	}
-	return out
-}
-
-// neverQualifier is the first clause that narrows a never assertion's matcher ("response live
-// equal to true"), "" when there's none. Without it "no request to x.com/*" would claim more than
-// the assertion checks: a require that drops a clause names something weaker, a never something
-// stronger. Counted, "either", "both" and custom assertions keep their own names.
-func neverQualifier(a assertionReport) string {
-	d := strings.TrimSpace(a.Description)
-	if a.Kind != "never" || a.Source == "judged" || moreThanRE.MatchString(d) ||
-		strings.HasPrefix(d, "either ") || strings.HasPrefix(d, "both ") ||
-		strings.HasSuffix(d, " (custom: review the code)") {
-		return ""
-	}
-	if cs := clauses(d); len(cs) > 1 {
-		return cs[1]
-	}
-	return ""
-}
-
-// withClause is base and clause c in n columns: base gives way to c, down to half of n.
-func withClause(base, c string, n int, ell string) string {
-	bw := min(width(base), max(n-2-width(c), n/2))
-	return clip(clip(base, bw, ell)+", "+c, n, ell)
-}
-
-// shortName is an assertion's name derived from its description. A never assertion reads as what
-// must not happen: "no …" for an event matcher, else "never: <name>" (a check, a custom assertion,
-// a judged rubric), so a passing row never reads as the forbidden thing.
+// shortName is an assertion's name when the suite gave none: its description on one line, a
+// grading or command check's or a Custom assertion's own name (plainName) in its place, and
+// "never: " before it for a never assertion.
 func shortName(a assertionReport) string {
-	if n, ok := plainName(a); ok {
-		if a.Kind == "never" {
-			return "never: " + n
-		}
-		return n
+	n := strings.Join(strings.Fields(a.Description), " ")
+	if p, ok := plainName(n); ok {
+		n = p
 	}
-	return matcherShortName(a)
+	if a.Kind == "never" {
+		return "never: " + n
+	}
+	return n
 }
 
-// plainName is the name of an assertion that isn't an event matcher (a check, grading, a command,
-// a custom assertion, a judged rubric), as it would read required; ok false for a matcher.
-func plainName(a assertionReport) (string, bool) {
-	d := strings.TrimSpace(a.Description)
+// plainName is the name of a grading check, a grading command, a command or a Custom assertion,
+// from its description d; ok false for any other.
+func plainName(d string) (string, bool) {
 	if m := checkDescRE.FindStringSubmatch(d); m != nil {
 		return unquote(m[1]), true
 	}
@@ -218,67 +104,7 @@ func plainName(a assertionReport) (string, bool) {
 	if l, ok := strings.CutSuffix(d, " (custom: review the code)"); ok {
 		return l, true
 	}
-	if a.Source == "judged" {
-		return firstSentence(d), true
-	}
 	return "", false
-}
-
-// matcherShortName is an event matcher's name: "no …" for a never one.
-func matcherShortName(a assertionReport) string {
-	d := strings.TrimSpace(a.Description)
-	never := a.Kind == "never"
-	if rest, ok := strings.CutPrefix(d, "either "); ok && strings.Contains(rest, "; or ") {
-		var parts []string
-		seen := map[string]bool{}
-		for _, p := range strings.Split(rest, "; or ") {
-			n := matcherName(p, false, false)
-			if !seen[n] {
-				seen[n] = true
-				parts = append(parts, n)
-			}
-		}
-		s := strings.Join(parts, " or ")
-		if a.Kind == "never" {
-			s = "no " + s
-		}
-		return s
-	}
-	return matcherName(d, never, true)
-}
-
-// matcherName shortens one matcher's description. top: the whole assertion, whose never reads
-// "no …".
-func matcherName(d string, never, top bool) string {
-	count := ""
-	if m := moreThanRE.FindStringSubmatchIndex(d); m != nil {
-		count = d[m[2]:m[3]]
-		d = d[:m[0]]
-	}
-	d = strings.TrimSuffix(strings.TrimSuffix(d, " happened"), " exists")
-	d = strings.TrimSuffix(d, ",")
-	// "both A; and B" reads as A; then its first clause.
-	if rest, ok := strings.CutPrefix(d, "both "); ok {
-		d, _, _ = strings.Cut(rest, "; and ")
-	}
-	s, _, _ := strings.Cut(d, ", ")
-	s = strings.Replace(s, " by a guard or the spend cap", "", 1)
-	for _, art := range []string{"a ", "an ", "the "} {
-		if rest, ok := strings.CutPrefix(s, art); ok {
-			s = rest
-			break
-		}
-	}
-	if !top || !never {
-		if count != "" {
-			s += " more than " + count
-		}
-		return s
-	}
-	if count != "" {
-		return s + " at most " + count
-	}
-	return "no " + s
 }
 
 func unquote(q string) string {
@@ -286,16 +112,6 @@ func unquote(q string) string {
 		return s
 	}
 	return strings.Trim(q, `"`)
-}
-
-// firstSentence is a rubric's first sentence, without its full stop.
-func firstSentence(s string) string {
-	for i := 0; i+1 < len(s); i++ {
-		if s[i] == '.' && s[i+1] == ' ' && i > 0 && unicode.IsLower(lastRune(s[:i])) {
-			return s[:i]
-		}
-	}
-	return strings.TrimSuffix(s, ".")
 }
 
 // clip shortens s to n columns, ending in ell when cut.
@@ -330,7 +146,7 @@ type NameRow struct {
 }
 
 // RowNames names a block's assertion rows as the report's checklist does (blockNames): the
-// suite's name where it gave one, else one derived from the description; row i fits widths[i]
+// suite's name where it gave one, else its description (shortName); row i fits widths[i]
 // columns, cut with an ellipsis (ASCII "..." when ascii), and no two names are the same. The
 // manifest uses it so its rows read as the report's.
 func RowNames(rows []NameRow, widths []int, ascii bool) []string {

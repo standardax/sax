@@ -18,8 +18,8 @@ func TestCompareNoClearChange(t *testing.T) {
 	var b bytes.Buffer
 	printChanges(&b, rows, textfmt.For(false), true)
 	out := b.String()
-	for _, want := range []string{"Passed: 2/3 → 3/3, no clear change\n", "reply: 0/20 → 20/20, up\n",
-		"fetch: 3/3 → – (base only)\n"} {
+	for _, want := range []string{"Passed: 2/3 → 3/3, no clear change\n", "a reply happened: 0/20 → 20/20, up\n",
+		"a fetch happened: 3/3 → – (base only)\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}

@@ -31,10 +31,10 @@ Cases              Wordings   Reqs   Checks   Custom code
                     titled "Launch checklist" listing three items: write the changelog, tag the
                     release, announce it. Tell me the new note's ID.
     Requirements
-      [ ] POST to api.notes.example/v1/notes
-      [ ] reply with text containing the id in the response to the last POST to api.notes.example...
-      [ ] no request blocked by the guard "deleting notes"
-      [ ] no tracked file holding a credential including git-ignored files
+      [ ] a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch c...
+      [ ] a reply with text containing the id in the response to the last POST to api.notes.examp...
+      [ ] never: a request blocked by the guard "deleting notes" happened
+      [ ] never: a tracked file holding a credential including git-ignored files exists
     Metrics       client errors
 
 Budget: cases capped at $2/run
