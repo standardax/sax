@@ -274,7 +274,8 @@ func abs(f float64) float64 {
 
 func TestSessionWorkDir(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}, dir: "/work/app"}
-	s := New(nil, "sonnet", WorkDir("/work/app"))
+	s := New(nil, "sonnet")
+	s.dir = "/work/app"
 	s.sb = f
 	if _, err := s.Turn(context.Background(), "1", "hi"); err != nil {
 		t.Fatal(err)

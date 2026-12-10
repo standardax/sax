@@ -1171,14 +1171,8 @@
  },
  "e_value": 1,
  "estimate": {
-  "assumed_baseline_pass_rate": 1,
-  "expected_runs_failures_halved": 9,
-  "expected_runs_no_difference": 9,
-  "expected_usd_failures_halved": 0.4076316,
-  "expected_usd_no_difference": 0.4076316,
   "max_runs": 9,
   "max_usd": 0.4076316,
-  "pass_rate_source": "3 of 3 complete runs in the history passed",
   "per_run_usd": 0.0452924,
   "source": "the median of 3 runs in the history"
  },

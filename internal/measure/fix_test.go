@@ -131,7 +131,7 @@ func TestFixAlternatesAndStopsEarly(t *testing.T) {
 	if err := json.Unmarshal(b, &saved); err != nil || len(saved.Pairs) != 8 || saved.Pairs[0].Outcome != "win" || len(saved.Manifest.Shims) != 1 {
 		t.Errorf("fix.json %v %+v", err, saved)
 	}
-	for _, s := range []string{"fix stopped early on these runs", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "client errors           0.5 "} {
+	for _, s := range []string{"fix stopped early on these runs", "E-value 28.44", "the e-value reached 28.4", "the candidate is better", "docs.example.com/new", "estimated cost per run: $3.00 (the case's Limits.USD", "maximum: $123.00 (41 runs)\n", "client errors           0.5 "} {
 		if !strings.Contains(w.String(), s) {
 			t.Errorf("output lacks %q:\n%s", s, w.String())
 		}
@@ -352,7 +352,7 @@ func TestFixSaysWhenTheFrozenCheckIsSkipped(t *testing.T) {
 }
 
 // The estimate is the median CostUSD of the case's priced runs on this harness and model in the
-// history; the maximum is that times 1 + 2n.
+// history, failed runs included; the maximum is that times 1 + 2n.
 func TestFixEstimate(t *testing.T) {
 	hist := t.TempDir()
 	for i, c := range []struct {
@@ -368,22 +368,13 @@ func TestFixEstimate(t *testing.T) {
 	cfg := fixCfg(t, 10)
 	cfg.History = []string{hist}
 	e := estimate(cfg)
-	if e.PerRunUSD == nil || math.Abs(*e.PerRunUSD-0.04) > 1e-9 || e.MaxRuns != 21 || math.Abs(*e.MaxUSD-0.84) > 1e-9 {
+	if e.PerRunUSD == nil || math.Abs(*e.PerRunUSD-0.04) > 1e-9 || e.MaxRuns != 21 || math.Abs(*e.MaxUSD-0.84) > 1e-9 ||
+		e.Source != "the median of 3 runs in the history" {
 		t.Fatalf("%+v", e)
-	}
-	if math.Abs(e.BasePass-0.75) > 1e-9 || e.NullRuns > 21 || e.HalvedRuns >= e.NullRuns {
-		t.Errorf("expected runs: %+v", e)
 	}
 	cfg.History, cfg.Case.LimitUSD = nil, 0
 	if e := estimate(cfg); e.PerRunUSD != nil || e.Source != "unknown" || e.MaxUSD != nil {
 		t.Errorf("unknown: %+v", e)
-	}
-	// With no difference fix never stops early: every pair runs.
-	if got := expectedPairs(10, 0.5, 0.5); got >= 10 || got < 9.5 {
-		t.Errorf("expected pairs, no difference: %v", got)
-	}
-	if got := expectedPairs(20, 0, 1); got != 8 {
-		t.Errorf("expected pairs, all wins: %v", got)
 	}
 }
 
@@ -489,26 +480,6 @@ func TestFixIncompleteRuns(t *testing.T) {
 	}}
 	if _, err := Fix(context.Background(), &bytes.Buffer{}, fixCfg(t, 3), f.run); err == nil || len(f.order) != 1 {
 		t.Errorf("an incomplete recording run: %v %v", err, f.order)
-	}
-}
-
-// The estimate's pass rate leaves out runs made with candidate inputs (another fix's).
-func TestFixEstimateSkipsCandidateRuns(t *testing.T) {
-	hist := t.TempDir()
-	for i, cand := range []bool{false, true, true, true} {
-		d := filepath.Join(hist, strconv.Itoa(i))
-		os.MkdirAll(d, 0o755)
-		r := rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: "m"}, CostUSD: 0.1, AgentUSD: 0.1, Wording: "task"}
-		if cand {
-			r.Candidates = []rec.Candidate{{Flag: "pages", Value: "x"}}
-		}
-		writeJSON(filepath.Join(d, "record.json"), r)
-		writeJSON(filepath.Join(d, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: cand, Holds: cand}}})
-	}
-	cfg := fixCfg(t, 10)
-	cfg.History = []string{hist}
-	if e := estimate(cfg); e.BasePass != 0 || !strings.Contains(e.PassSource, "0 of 1") {
-		t.Errorf("%+v", e)
 	}
 }
 

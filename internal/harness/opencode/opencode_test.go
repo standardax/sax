@@ -234,7 +234,10 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl"), fixture(t, "resume.jsonl")}}
 	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2, CachedInput: 0.2, CacheWrite: 2.5, Output: 10}}
-	s := New(f, "anthropic/claude-sonnet-5-5", WorkDir("/work/app"), Prices(prices), MCPServers("notes"))
+	s := New(f, "anthropic/claude-sonnet-5-5")
+	s.dir = "/work/app"
+	s.prices = prices
+	s.MCPServers("notes")
 	r1, err := s.Turn(context.Background(), "1", "Do the steps.")
 	if err != nil {
 		t.Fatal(err)
@@ -267,9 +270,10 @@ func TestSessionTurns(t *testing.T) {
 		t.Fatalf("At offsets %v %v, or Raw isn't the stream", c[0].At, c[1].At)
 	}
 	// Under another name (sax's provider/model, where the CLI names the provider otherwise), priced by it.
-	s = New(&fakeSandbox{t: t, turns: [][]byte{fixture(t, "resume.jsonl")}}, "example-ai/vendor/model-x",
-		Name("example/vendor/model-x"), WorkDir("/work/app"),
-		Prices(map[string]price.Price{"example/vendor/model-x": {Input: 3, Output: 15}}))
+	s = New(&fakeSandbox{t: t, turns: [][]byte{fixture(t, "resume.jsonl")}}, "example-ai/vendor/model-x")
+	s.name = "example/vendor/model-x"
+	s.dir = "/work/app"
+	s.prices = map[string]price.Price{"example/vendor/model-x": {Input: 3, Output: 15}}
 	r, _ := s.Turn(context.Background(), "1", "x")
 	if r.Model != "example/vendor/model-x" || r.Unpriced != "" {
 		t.Fatalf("named model %q unpriced %q", r.Model, r.Unpriced)
@@ -280,7 +284,8 @@ func TestSessionTurns(t *testing.T) {
 // their offsets, its tokens added, its text never the reply.
 func TestSessionSubagent(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "task_invalid.jsonl")}, export: append([]byte("Exporting session: ses_child1\n"), fixture(t, "child_export.json")...)}
-	s := New(f, "anthropic/claude-sonnet-5-5", WorkDir("/work/app"))
+	s := New(f, "anthropic/claude-sonnet-5-5")
+	s.dir = "/work/app"
 	r, err := s.Turn(context.Background(), "1", "Find it.")
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +308,9 @@ func TestSessionSubagent(t *testing.T) {
 	}
 	// An export that fails is noted.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "task_invalid.jsonl")}}
-	r, _ = New(f, "", WorkDir("/work/app")).Turn(context.Background(), "1", "Find it.")
+	s = New(f, "")
+	s.dir = "/work/app"
+	r, _ = s.Turn(context.Background(), "1", "Find it.")
 	// Its tokens aren't all counted: the spend is unknown.
 	if !strings.Contains(subagentNote(r), "ses_child1") || len(r.Events.Commands) != 0 || !slices.Contains(r.Notes, harness.UnreportedNote("opencode", "1")) {
 		t.Fatalf("notes %q", r.Notes)
@@ -318,7 +325,8 @@ func TestWriteWithoutMetadataAcrossTurns(t *testing.T) {
 {"type":"step_finish","sessionID":"s","part":{"type":"step-finish","reason":"stop","tokens":{"input":1,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}}
 `)
 	f := &fakeSandbox{t: t, turns: [][]byte{turn, turn}}
-	s := New(f, "anthropic/claude-sonnet-5-5", WorkDir("/work/app"))
+	s := New(f, "anthropic/claude-sonnet-5-5")
+	s.dir = "/work/app"
 	r1, err1 := s.Turn(context.Background(), "1", "a")
 	r2, err2 := s.Turn(context.Background(), "1", "b")
 	if err1 != nil || err2 != nil {
@@ -338,7 +346,9 @@ func TestSessionSlowSubagent(t *testing.T) {
 `)
 	turn := append(slow, fixture(t, "task_invalid.jsonl")...)
 	f := &fakeSandbox{t: t, turns: [][]byte{turn}, export: fixture(t, "child_export.json")}
-	r, err := New(f, "", WorkDir("/work/app")).Turn(context.Background(), "1", "Find it.")
+	s := New(f, "")
+	s.dir = "/work/app"
+	r, err := s.Turn(context.Background(), "1", "Find it.")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -71,11 +71,17 @@ type execer = sandbox.Execer
 
 // Session is one Claude Code conversation in a sandbox.
 type Session struct {
-	sb          execer
-	model       string
-	dir         string // "" means /work
-	mcpConfig   string // --mcp-config, when set
-	noWebSearch bool   // --disallowedTools=WebSearch
+	sb    execer
+	model string
+	// dir runs Claude Code in a folder (an absolute path in the sandbox) instead of /work ("" means
+	// /work): a folder of a cloned repository the agent is to work in.
+	dir string
+	// mcpConfig gives each turn --mcp-config with it, when set: the run's MCP servers.
+	mcpConfig string
+	// noWebSearch turns Claude Code's own web search off (--disallowedTools=WebSearch): it drops
+	// the WebSearch tool from the tools system/init lists. WebFetch, which goes through the proxy,
+	// stays.
+	noWebSearch bool
 	id          string
 	version     common.Version // `claude --version`, unless the stream said
 	totalCost   float64
@@ -83,30 +89,8 @@ type Session struct {
 	totalUsage  rec.Usage // the last turn's modelUsage total
 }
 
-// Option configures a Session.
-type Option func(*Session)
-
-// WorkDir runs Claude Code in dir (an absolute path in the sandbox) instead of /work: a folder
-// of a cloned repository the agent is to work in.
-func WorkDir(dir string) Option { return func(s *Session) { s.dir = dir } }
-
-// MCPConfig gives each turn --mcp-config path: the run's MCP servers.
-func MCPConfig(path string) Option { return func(s *Session) { s.mcpConfig = path } }
-
-// NoWebSearch turns Claude Code's own web search off (--disallowedTools=WebSearch): it drops the
-// WebSearch tool from the tools system/init lists. WebFetch, which goes through the proxy, stays.
-func NoWebSearch() Option { return func(s *Session) { s.noWebSearch = true } }
-
 // New starts a session; nothing runs until the first Turn.
-func New(sb sandbox.Execer, model string, opts ...Option) *Session {
-	s := &Session{sb: sb, model: model}
-	for _, o := range opts {
-		if o != nil {
-			o(s)
-		}
-	}
-	return s
-}
+func New(sb sandbox.Execer, model string) *Session { return &Session{sb: sb, model: model} }
 
 // SessionID is Claude Code's session ID once a turn has reported it.
 func (s *Session) SessionID() string { return s.id }

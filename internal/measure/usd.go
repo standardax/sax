@@ -9,9 +9,8 @@ import (
 
 // roundUSD rounds, in place, every dollar amount in v (a pointer) to the micro-dollar (rec.USD), as
 // every dollar sax writes is. A dollar field says so: its JSON name ends in _usd (cost_usd,
-// per_run_usd), or it's tagged sax:"usd" (expected_usd_no_difference; the cost's per_run
-// statistics: every float under it). Structs, pointers, slices and arrays are walked; nothing else
-// is rounded.
+// per_run_usd), or it's tagged sax:"usd" (the cost's per_run statistics: every float under it).
+// Structs, pointers, slices and arrays are walked; nothing else is rounded.
 func roundUSD(v any) { roundValue(reflect.ValueOf(v), false) }
 
 func roundValue(v reflect.Value, dollars bool) {

@@ -192,7 +192,8 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl"), fixture(t, "resume.jsonl")}}
 	prices := map[string]price.Price{"claude-sonnet-5-5": {Input: 2, CachedInput: 0.2, CacheWrite: 2.5, Output: 10}}
-	s := New(f, "anthropic/claude-sonnet-5-5", Prices(prices))
+	s := New(f, "anthropic/claude-sonnet-5-5")
+	s.prices = prices
 	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(s.SessionID()) {
 		t.Fatalf("session id %q", s.SessionID())
 	}
@@ -227,7 +228,9 @@ func TestSessionTurns(t *testing.T) {
 	}
 	// A model ID with slashes of its own goes whole to --model; Name renames it.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "resume.jsonl")}}
-	s = New(f, "example/vendor/model-x", Name("example/vendor/model-x"), SessionID("s1"))
+	s = New(f, "example/vendor/model-x")
+	s.name = "example/vendor/model-x"
+	s.id = "s1"
 	r, _ := s.Turn(context.Background(), "1", "x")
 	if !reflect.DeepEqual(f.calls[0][4:], []string{"--session-id", "s1", "--provider", "example", "--model", "vendor/model-x"}) ||
 		r.Model != "example/vendor/model-x" || r.Unpriced != "example/vendor/model-x" || !slices.Contains(r.NoteOnce, harness.PriceNote(r.Model)) {
