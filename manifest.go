@@ -391,11 +391,7 @@ func worldText(w World, given []string, where map[string]string) manifest.World 
 		}
 	}
 	for _, sk := range w.Skills {
-		from := sk.Dir
-		if sk.Page != "" {
-			from = sk.Page
-		}
-		m.Skills = append(m.Skills, sk.Name+" from "+from)
+		m.Skills = append(m.Skills, sk.Name+" from "+sk.Dir)
 	}
 	m.Env = slices.Sorted(maps.Keys(w.Env))
 	m.SetupFiles = w.SetupFiles

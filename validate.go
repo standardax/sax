@@ -258,7 +258,7 @@ func worldFindings(c Case) []string {
 	}
 	names := map[string]bool{}
 	for _, sk := range w.Skills {
-		if err := runner.CheckSkill(runner.Skill(sk)); err != nil {
+		if err := checkSkill(sk); err != nil {
 			out = append(out, c.ID+": "+err.Error())
 		}
 		if names[sk.Name] {
@@ -1235,4 +1235,13 @@ func scriptedDrive(s *Suite, c Case, reply func(f *Fake, kind, name, msg string)
 	d.persona = func(system string) string { return reply(f, "persona", "", system) }
 	d.drive(s, c, f.record)
 	return d.rec.Turns, d.rec.Incomplete
+}
+
+// checkSkill checks a World.Skills entry: a Page skill is refused (page skills were removed),
+// else its name and Dir.
+func checkSkill(sk Skill) error {
+	if sk.Page != "" {
+		return fmt.Errorf("skill %q: page skills were removed: save the page as SKILL.md in a folder of the suite and set Dir", sk.Name)
+	}
+	return runner.CheckSkill(runner.Skill{Name: sk.Name, Dir: sk.Dir})
 }

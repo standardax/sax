@@ -12,15 +12,10 @@ browser, services and a simulated person. Credentials and guards are in [credent
 `World.RepoGit` (`{URL, Ref, Folder}`, exclusive with `Repo`) is cloned on the host into the run's `work`
 (`git clone --no-checkout`, then `checkout --detach <Ref>`, with `GIT_ALLOW_PROTOCOL=file:git:http:https:ssh`); `Ref`
 must be a full lowercase 40-hex commit, and the checkout is verified. The agent works in `/work/<Folder>`; Prepare
-still runs in `/work`. `World.Skills` are installed before Reset into the run's `home/.claude/skills/<Name>/`: a
-`Dir` skill (relative to `-suite-dir`, holding `SKILL.md`) is copied whole; a `Page` skill is fetched on the host
-(GET, redirects followed, from public addresses only: a page or redirect on this machine's network is refused),
-preferring a markdown variant (a `<link rel="alternate" type="text/markdown">` on the page's own origin, else the
-URL with `.md` when it serves non-HTML), else the HTML reduced to text, and written as a `SKILL.md` with `name` and
-`description` (the page's title and URL) frontmatter; a page holding a value shaped like a key, or matching
-`Product.SecretFormats`, is refused, as `-files`' candidates are, and so, once the run's credentials are loaded and
-before the agent starts, is one holding any of the run's real values (a docs page showing your own key). `validate` checks both (names are `[a-z0-9-]`, exactly one of
-`Dir` and `Page`).
+still runs in `/work`. `World.Skills` are installed before Reset into the run's `home/.claude/skills/<Name>/`: each
+`Dir` (relative to `-suite-dir`, holding `SKILL.md`) is copied whole. `validate` checks them (names are `[a-z0-9-]`,
+`Dir` set). Page skills were removed: a skill that sets `Page` is refused by `validate` and before any run. To give
+the agent a docs page, save it as `SKILL.md` in a folder of the suite and set `Dir`.
 
 ## What the snapshots leave out
 

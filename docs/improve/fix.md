@@ -62,7 +62,7 @@ agent that installs the package again by name gets the registry's version, not t
 ## Skills
 
 `-skill <dir>`, a folder holding `SKILL.md`, named by the folder (lowercase letters, digits and `-`), is
-installed like a `World.Skills` `Dir` skill in the candidate arm's `~/.claude/skills/<name>/`, which Claude Code, OpenCode, Pi and Cursor load (fix
+installed like a `World.Skills` skill in the candidate arm's `~/.claude/skills/<name>/`, which Claude Code, OpenCode, Pi and Cursor load (fix
 refuses it on every other harness); a name `World.Skills` or another `-skill` already has is refused.
 
 ## Files
