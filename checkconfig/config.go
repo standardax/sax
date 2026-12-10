@@ -7,7 +7,9 @@ package checkconfig
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -313,8 +315,8 @@ type PeerConf struct {
 	TermsBarBenchmarking bool `json:"terms_bar_benchmarking,omitempty"`
 }
 
-// Decode reads a vendor.json from b, without validating it: unknown fields are refused, so a
-// typo isn't silently ignored, and the header name in each api.auth form is lowered
+// Decode reads a vendor.json from b, without validating it: unknown fields, and anything after the
+// object, are refused, so a typo isn't silently ignored, and the header name in each api.auth form is lowered
 // ("header:Api-Token" reads as "header:api-token"), the form Validate expects.
 func Decode(b []byte) (*Config, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -322,6 +324,9 @@ func Decode(b []byte) (*Config, error) {
 	var c Config
 	if err := dec.Decode(&c); err != nil {
 		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("more after the JSON object: vendor.json is one object")
 	}
 	c.lowerHeaderNames()
 	return &c, nil

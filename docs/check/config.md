@@ -1,8 +1,8 @@
 # vendor.json
 
-`sax-check -config vendor.json` reads one JSON object. Unknown fields are refused, so a typo isn't silently ignored,
-and every problem is reported at once. Paths are relative to the file's folder. A runnable example with every
-section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
+`sax-check -config vendor.json` reads one JSON object. Unknown fields, and anything after the object, are refused, so
+a typo isn't silently ignored, and every problem is reported at once. Paths are relative to the file's folder. A
+runnable example with every section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
 `TestExampleConfigValidates`.
 
 ## The product

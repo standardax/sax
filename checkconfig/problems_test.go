@@ -29,6 +29,14 @@ func TestProblemsByField(t *testing.T) {
 	if _, err := Decode([]byte(`{"product":"x","docz":[]}`)); err == nil || !strings.Contains(err.Error(), "unknown field") {
 		t.Errorf("an unknown field: %v", err)
 	}
+	for _, trail := range []string{` {"product":"y"}`, ` x`, `]`} {
+		if _, err := Decode(append(example(t), trail...)); err == nil {
+			t.Errorf("%q after the object: decoded", trail)
+		}
+	}
+	if _, err := Decode(append(example(t), " \n\t"...)); err != nil {
+		t.Errorf("white space after the object: %v", err)
+	}
 	c, err = Decode([]byte(`{"product":" ","domains":["a b"],"home":"http://x.example/","docs":[],
 		"api":{"base":"https://api.x.example","auth":["header:X-Key"]},
 		"pick":{"prompts":[{"id":"p","text":"t"}],"modes":["fast"]},
