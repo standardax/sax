@@ -1634,10 +1634,11 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   (`TestCrawlServiceFlags`, `TestCrawlCheck`, `TestCrawlerKeyRefusals`); it is redacted from every page, URL, error and `crawl.json` line before
   the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`), and again after the
   crawl's own decoding and cleaning (a path's percent-escapes, HTML character references, dropped control and format
-  characters), before any title, excerpt, URL, line or error is cut (a body cut at 4 MiB loses its last word); a page
+  characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
+  its last word); a page
   whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
   and sax-check crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
-  `TestCrawlKeyAcrossCuts`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
+  `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
   `TestKeyScrubbedWriter`).
 - sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
   and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never

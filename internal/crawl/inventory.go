@@ -51,6 +51,10 @@ type Entry struct {
 	Status   int      `json:"status,omitempty"`
 }
 
+// maybeCut is how far under PageMaxBody a body may end when it was cut there: the service's
+// redaction trims a partial key after its cut.
+const maybeCut = 4096
+
 // The longest title and excerpt an entry keeps, in bytes.
 const (
 	maxTitle   = 120
@@ -86,10 +90,11 @@ func Entries(kept []Kept, f Facts) []Entry {
 			title, text = htmlTitle(probe.DropHidden(page)), probe.VisibleText(page)
 		}
 		if f.key != nil {
-			// The key scrubbed from the decoded text, cleaned whole, before window's cut; a body cut
-			// at PageMaxBody may end in part of it, so its last word goes.
+			// The key scrubbed from the decoded text, cleaned whole, before window's cut; a body that
+			// may have been cut at PageMaxBody (by the filter, or by the service's redaction, which
+			// leaves no flag the filter keeps) may end in part of it, so its last word goes.
 			title, text = mcptool.CleanMax(title, -1), mcptool.CleanMax(text, -1)
-			if k.Truncated {
+			if k.Truncated || len(k.Body) >= PageMaxBody-maybeCut {
 				text = text[:max(strings.LastIndexByte(text, ' '), 0)]
 			}
 			title, text = f.key.String(title), f.key.String(text)

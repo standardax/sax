@@ -384,6 +384,9 @@ func TestKeyScrubbedWriter(t *testing.T) {
 	if n, err := keyScrubbed(failingWriter{}, "k8bytes!").Write([]byte("x")); n != 0 || err == nil {
 		t.Errorf("a failing writer: %d, %v", n, err)
 	}
+	if n, err := keyScrubbed(shortWriter{}, "k8bytes!").Write([]byte("xy")); n != 0 || !errors.Is(err, io.ErrShortWrite) {
+		t.Errorf("a short write: %d, %v", n, err)
+	}
 	var b bytes.Buffer
 	if keyScrubbed(&b, "") != io.Writer(&b) {
 		t.Error("no key: a wrapper")
@@ -393,3 +396,7 @@ func TestKeyScrubbedWriter(t *testing.T) {
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }

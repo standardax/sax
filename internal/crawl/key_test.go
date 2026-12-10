@@ -51,21 +51,45 @@ func TestCrawlUnknownStopWithoutKey(t *testing.T) {
 }
 
 // A key the crawl's own lowercasing of a host would rebuild isn't listed; one across the 4 KiB
-// window's cut, joined by a character reference, or at the end of a body cut at 4 MiB, isn't kept.
+// window's cut, joined by a character reference, isn't kept.
 func TestCrawlKeyAcrossCuts(t *testing.T) {
 	key := "fc-0123456789abcdef0123"
 	entity := "&#102;" + key[1:]
 	wide := "<html><body><main>sk-" + strings.Repeat("A", 4070) + "," + entity + " tail</main></body></html>"
-	cutBody := "<html><body><main>Acme docs " + strings.Repeat("<!-- pad -->", PageMaxBody/12) + "</main>" + entity
 	c := &fakeCrawler{res: Result{Stopped: "done", Pages: []Page{
 		{URL: "https://" + strings.ToUpper(key) + ".acme.example/x", Status: 200, Body: []byte("<html>x</html>")},
 		{URL: "https://acme.example/wide", Status: 200, Body: []byte(wide)},
-		{URL: "https://acme.example/cut", Status: 200, Body: []byte(cutBody[:PageMaxBody-6] + entity)},
 	}}}
 	inv, ev, _ := Run(context.Background(), c, Options{Crawler: "fake", Scope: testScope(t), Key: Key(key),
 		Limits: Limits{MaxPages: 10, MaxBytes: 32 << 20}})
 	b, _ := json.Marshal([]any{inv, ev})
 	if strings.Contains(string(b), key[:12]) || len(ev.OffScopeHosts) != 0 {
 		t.Errorf("%.2000s", b)
+	}
+}
+
+// A hosted job's page over 4 MiB, cut by the service's redaction 15 decoded characters into the
+// key (written with a character reference, which that redaction doesn't know), leaves none of it.
+func TestCrawlKeyAtAHostedBodysCut(t *testing.T) {
+	key := "fc-0123456789abcdef0123"
+	head := "<html><body><!--" + strings.Repeat("p", PageMaxBody) + "--><main><p>Acme docs "
+	head = head[:PageMaxBody-200] + "--><main><p>Acme docs " // the comment closed, the text near the cut
+	body := head + strings.Repeat("x", PageMaxBody-len(head)-21) + " &#102;" + key[1:] + " tail</p></main></body></html>"
+	if cut := body[:PageMaxBody]; !strings.HasSuffix(cut, "&#102;"+key[1:15]) {
+		t.Fatalf("the cut ends %q", cut[len(cut)-30:])
+	}
+	s := &Service{Price: testPrice, Budget: Micros(1), Key: Key(key), Resolve: publicResolve,
+		Run: func(context.Context, ServiceJob, func([]Line)) (JobResult, error) {
+			return JobResult{Completed: true, Returned: 1, Result: Result{Stopped: "done",
+				Pages: []Page{{URL: "https://acme.example/big", Status: 200, Body: []byte(body)}}}}, nil
+		}}
+	inv, ev, err := Run(context.Background(), s, Options{Crawler: "fake", Scope: testScope(t), Seeds: []string{"https://acme.example/"},
+		Key: Key(key), Limits: Limits{MaxPages: 10, MaxBytes: 32 << 20}})
+	if err != nil || inv == nil || len(inv.Pages) != 1 {
+		t.Fatalf("err %v, inventory %+v", err, inv)
+	}
+	b, _ := json.Marshal([]any{inv, ev})
+	if strings.Contains(string(b), key[:12]) {
+		t.Errorf("%.400s", inv.Pages[0].Excerpt)
 	}
 }
