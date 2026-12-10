@@ -453,7 +453,7 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		env[k] = v
 	}
 	// "proxy" is in its hosts file too, so the proxy variables work whatever answers DNS.
-	args := append(append([]string{"run", "-d", "--name", sb.agent}, rtArgs...), sb.labels...)
+	args := append(append([]string{"create", "--name", sb.agent}, rtArgs...), sb.labels...)
 	args = append(args,
 		"--network", sb.internal,
 		"--add-host", proxyAlias+":"+proxyIP,
@@ -470,6 +470,9 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		return nil, err
 	}
 	if err := checkRuntime(ctx, sb.agent); err != nil {
+		return nil, err
+	}
+	if _, err := docker(ctx, nil, "start", sb.agent); err != nil {
 		return nil, err
 	}
 	// Its resolver is the proxy's DNS, before anything but sleep runs in it: Docker's embedded
@@ -537,6 +540,7 @@ func (sb *Sandbox) createProxy(ctx context.Context, image string, proxyEnv map[s
 		if err := pullImage(ctx, pimage); err != nil {
 			return err
 		}
+		pimage = digestOnly(pimage)
 	}
 	// The proxy runs as nobody, its root read-only: it writes only its out_dir and the writable
 	// proxy mounts, in an anonymous volume (-v with no host path: Docker's, on the daemon's machine,
@@ -554,6 +558,9 @@ func (sb *Sandbox) createProxy(ctx context.Context, image string, proxyEnv map[s
 	pargs = append(pargs, envArgs(proxyEnv)...)
 	pargs = append(pargs, "--entrypoint", proxyBinary, pimage, "-config-env")
 	if _, err := docker(ctx, proxyEnv, pargs...); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "no such image") {
+			return fmt.Errorf("sandbox: the proxy's image %s isn't on the Docker daemon (build it with make -C <sax>/images proxy-base, or set %s to one pinned by digest): %w", pimage, ProxyImageEnv, err)
+		}
 		return err
 	}
 	return checkRuntime(ctx, sb.proxy)

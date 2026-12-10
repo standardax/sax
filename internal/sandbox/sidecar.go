@@ -280,9 +280,9 @@ func (Docker) StartSidecars(ctx context.Context, s SidecarSpec) (_ Sidecars, err
 		}
 	}()
 	d.labels = append([]string{"--label", labelRun + "=" + id}, ownerLabels(s.Deadline)...)
+	var order []string
 	for _, c := range s.Sidecars {
-		d.containers[c.Name] = d.containerName(c.Name)
-		d.order = append(d.order, c.Name)
+		order = append(order, c.Name)
 	}
 	if !d.gvisor {
 		if err := createInternalNetwork(ctx, d.labels, d.internal); err != nil {
@@ -293,15 +293,19 @@ func (Docker) StartSidecars(ctx context.Context, s SidecarSpec) (_ Sidecars, err
 		if err != nil {
 			return nil, err
 		}
-		addrs, proxy, err := planAddresses(subnet, len(d.order))
+		addrs, proxy, err := planAddresses(subnet, len(order))
 		if err != nil {
 			return nil, err
 		}
 		d.addrsOf, d.proxyIP = map[string]netip.Addr{}, proxy
-		for i, n := range d.order {
+		for i, n := range order {
 			d.addrsOf[n] = addrs[i]
 		}
 	}
+	for _, n := range order {
+		d.containers[n] = d.containerName(n)
+	}
+	d.order = order
 	// The sidecars start side by side (each is a few docker calls, its files copied in), then are
 	// waited for side by side: a run's startup is its slowest sidecar's, not their sum.
 	if err := eachSidecar(s.Sidecars, func(c Sidecar) error { return d.run(ctx, c) }); err != nil {
@@ -325,8 +329,8 @@ func eachSidecar(cs []Sidecar, f func(Sidecar) error) error {
 }
 
 // run starts one sidecar on the internal network, as an unprivileged container (CapAdd aside)
-// with no published ports. With Files it's created, filled and then started, so nothing in it runs
-// before its files are in place.
+// with no published ports. It's created, its runtime read back, its Files copied in, and only then
+// started, so nothing in it runs before its runtime is checked and its files are in place.
 func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 	for _, f := range c.Files {
 		if fi, err := os.Stat(f.Host); err != nil || !fi.Mode().IsRegular() {
@@ -338,11 +342,7 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 		return err
 	}
 	name := d.containerName(c.Name)
-	verb := []string{"run", "-d"}
-	if len(c.Files) > 0 {
-		verb = []string{"create"}
-	}
-	args := append(append(append(verb, "--name", name), rtArgs...), d.labels...)
+	args := append(append([]string{"create", "--name", name}, rtArgs...), d.labels...)
 	args = append(args, "--network", d.internal, "--network-alias", c.Name,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		// An init as PID 1 reaps what the image's process leaves (a browser's children re-parented to
@@ -370,9 +370,6 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 		}
 		if err := checkRuntime(ctx, name); err != nil {
 			return err
-		}
-		if len(c.Files) == 0 {
-			return nil
 		}
 		for _, f := range c.Files {
 			if err := cpIn(ctx, name, "/", false, func(w io.Writer) error { return writeSidecarFile(w, f) }); err != nil {

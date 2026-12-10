@@ -234,10 +234,10 @@ func TestFilterBytesSkippedAndHosts(t *testing.T) {
 	if strings.Join(f.OffScopeHosts, ",") != "blog.acme.example,help.acme.example" {
 		t.Errorf("off-scope hosts: %v", f.OffScopeHosts)
 	}
-	if l := droppedURL("ht!tp://\x7f"); l != "" {
+	if l := droppedURL("ht!tp://\x7f", nil); l != "" {
 		t.Errorf("an unparseable URL: %q", l)
 	}
-	if l := droppedURL("https://user:pw@acme.example/p?q=1#f"); l != "https://acme.example/p" {
+	if l := droppedURL("https://user:pw@acme.example/p?q=1#f", nil); l != "https://acme.example/p" {
 		t.Errorf("userinfo kept: %q", l)
 	}
 }
@@ -265,7 +265,7 @@ func TestFilterPathologicalBody(t *testing.T) {
 
 // A crawler's own lines keep only a call's method, template, job, status and bytes, cleaned.
 func TestCrawlerLinesRebuilt(t *testing.T) {
-	ls := callLines([]Line{{Kind: "page", Method: "GET\x1b[2J", Path: "/v2/crawl/{id}", Job: "j\u202e1", URL: "https://acme.example/?token=x", Reason: "anything", Status: 200, Bytes: 9}})
+	ls := callLines([]Line{{Kind: "page", Method: "GET\x1b[2J", Path: "/v2/crawl/{id}", Job: "j\u202e1", URL: "https://acme.example/?token=x", Reason: "anything", Status: 200, Bytes: 9}}, nil)
 	if len(ls) != 1 || ls[0] != (Line{Kind: "call", Method: "GET[2J", Path: "/v2/crawl/{id}", Job: "j1", Status: 200, Bytes: 9}) {
 		t.Errorf("lines: %+v", ls)
 	}

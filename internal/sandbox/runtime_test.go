@@ -64,6 +64,7 @@ func TestStartEnforcesTheRuntime(t *testing.T) {
 	t.Run("passed and checked", func(t *testing.T) {
 		log := fakeDocker(t)
 		t.Setenv(RuntimeEnv, "runsc")
+		t.Setenv(DNSEnv, "1.1.1.1")
 		sb, err := Start(ctx, newSpec(t))
 		if err != nil {
 			t.Fatal(err)
@@ -94,21 +95,31 @@ func TestStartEnforcesTheRuntime(t *testing.T) {
 			t.Errorf("the runtime was read back %d times, want one per container:\n%s", n, calls)
 		}
 	})
-	t.Run("another runtime is refused", func(t *testing.T) {
-		log := fakeDocker(t)
-		t.Setenv(RuntimeEnv, "runsc")
-		t.Setenv("FAKE_RUNTIME", "runc")
-		if _, err := Start(ctx, newSpec(t)); err == nil || !strings.Contains(err.Error(), `runs under runtime "runc", not SAX_DOCKER_RUNTIME=runsc`) {
-			t.Fatalf("Start: %v", err)
-		}
-		calls := readCalls(t, log)
-		if strings.Contains(calls, "start dev-") || strings.Contains(calls, "run -d") {
-			t.Errorf("a container ran before its runtime was checked:\n%s", calls)
-		}
-		if !strings.Contains(calls, "rm -f") && !strings.Contains(calls, "rm -fv") {
-			t.Errorf("Start didn't remove what it made:\n%s", calls)
-		}
-	})
+	// The fake answers each container's runtime as its create gave it, but for one: the agent's,
+	// then the proxy's. Neither starts.
+	for _, which := range []string{"-agent", "-proxy"} {
+		t.Run("another runtime is refused"+which, func(t *testing.T) {
+			log := fakeDocker(t)
+			t.Setenv(RuntimeEnv, "runsc")
+			t.Setenv(DNSEnv, "1.1.1.1")
+			t.Setenv("FAKE_WRONG_RUNTIME", which)
+			if _, err := Start(ctx, newSpec(t)); err == nil || !strings.Contains(err.Error(), `runs under runtime "wrong", not SAX_DOCKER_RUNTIME=runsc`) {
+				t.Fatalf("Start: %v", err)
+			}
+			calls := readCalls(t, log)
+			for _, c := range strings.Split(calls, "\n") {
+				if (strings.HasPrefix(c, "start ") || strings.HasPrefix(c, "exec ")) && strings.Contains(c, which) {
+					t.Errorf("the container ran something before its runtime was refused: %s", c)
+				}
+				if strings.HasPrefix(c, "run ") {
+					t.Errorf("a container ran without being read back first: %s", c)
+				}
+			}
+			if !strings.Contains(calls, "rm -f") {
+				t.Errorf("Start didn't remove what it made:\n%s", calls)
+			}
+		})
+	}
 	t.Run("unset passes nothing and records the default", func(t *testing.T) {
 		log := fakeDocker(t)
 		t.Setenv(RuntimeEnv, "")
@@ -154,7 +165,10 @@ func TestProxyImage(t *testing.T) {
 
 	log := fakeDocker(t)
 	t.Setenv(ProxyImageEnv, pinned)
-	t.Setenv("FAKE_NO_IMAGE", "1")
+	t.Setenv("MADE_UP_PROVIDER_API_KEY", "made-up-key-in-sax-environment")
+	if err := os.WriteFile(filepath.Join(filepath.Dir(log), "no-image"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
 	bin := filepath.Join(root, "sax-proxy")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -177,15 +191,23 @@ func TestProxyImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(env), secret) || strings.Contains(string(env), "SAX_PROXY_CONFIG") {
-		t.Error("docker pull ran with the proxy's config in its environment")
+	for _, bad := range []string{secret, "SAX_PROXY_CONFIG", "made-up-key-in-sax-environment"} {
+		if strings.Contains(string(env), bad) {
+			t.Errorf("docker pull ran with %q in its environment", bad)
+		}
 	}
+	creates := 0
 	for _, c := range strings.Split(calls, "\n") {
 		if strings.HasPrefix(c, "create --name dev-") && strings.HasSuffix(c, "-config-env") {
-			if !strings.Contains(c, " --pull never ") || !strings.Contains(c, " "+pinned+" ") {
+			creates++
+			// Created by digest alone: nothing looks its tag up with the proxy's environment.
+			if !strings.Contains(c, " --pull never ") || !strings.Contains(c, " registry.example/sax/proxy-base@"+fakeDigest+" ") {
 				t.Errorf("the proxy's create: %s", c)
 			}
 		}
+	}
+	if creates != 1 {
+		t.Errorf("%d proxy creates:\n%s", creates, calls)
 	}
 }
 
@@ -260,14 +282,36 @@ func containersWithoutRuntime(t *testing.T, name string, src []byte) []string {
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	var out []string
+	// Each function declared, and each function literal assigned at package level (var f = func…).
+	type fn struct {
+		name string
+		body *ast.BlockStmt
+	}
+	var fns []fn
 	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Body != nil {
+				fns = append(fns, fn{d.Name.Name, d.Body})
+			}
+		case *ast.GenDecl:
+			for _, sp := range d.Specs {
+				vs, ok := sp.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, v := range vs.Values {
+					if fl, ok := v.(*ast.FuncLit); ok && i < len(vs.Names) {
+						fns = append(fns, fn{vs.Names[i].Name, fl.Body})
+					}
+				}
+			}
 		}
+	}
+	var out []string
+	for _, fn := range fns {
 		docker, makes, runtime := false, false, false
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
+		ast.Inspect(fn.body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.BasicLit:
 				if s, err := strconv.Unquote(n.Value); err == nil && s == "docker" {
@@ -294,7 +338,7 @@ func containersWithoutRuntime(t *testing.T, name string, src []byte) []string {
 			return true
 		})
 		if docker && makes && !runtime {
-			out = append(out, name+": "+fn.Name.Name)
+			out = append(out, name+": "+fn.name)
 		}
 	}
 	return out
@@ -308,4 +352,20 @@ func lit(e ast.Expr) string {
 		return s
 	}
 	return ""
+}
+
+// The daemon's runtimes are asked again when DOCKER_HOST names another daemon.
+func TestRuntimesPerDaemon(t *testing.T) {
+	scriptDocker(t, `echo "{\"Default\":\"$FAKE_DEFAULT\",\"Runtimes\":{}}"`)
+	t.Setenv(RuntimeEnv, "")
+	t.Setenv("DOCKER_HOST", "unix:///a.sock")
+	t.Setenv("FAKE_DEFAULT", "runc")
+	if got := EffectiveRuntime(context.Background()); got != "runc" {
+		t.Fatalf("first daemon: %q", got)
+	}
+	t.Setenv("DOCKER_HOST", "unix:///b.sock")
+	t.Setenv("FAKE_DEFAULT", "runsc")
+	if got := EffectiveRuntime(context.Background()); got != "runsc" {
+		t.Errorf("second daemon: %q, want its own default", got)
+	}
 }

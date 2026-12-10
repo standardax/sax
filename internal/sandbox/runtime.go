@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -59,14 +60,18 @@ type daemonRuntimes struct {
 var (
 	runtimesMu    sync.Mutex
 	runtimesKnown *daemonRuntimes // read once per daemon; a failed read is tried again
+	runtimesOf    string          // the daemon runtimesKnown is (daemonKey)
 )
 
-// readRuntimes asks the daemon for its runtimes and default, once (a daemon that can't be read is
-// asked again next time).
+// daemonKey names the daemon the docker CLI talks to, as far as its environment says.
+func daemonKey() string { return os.Getenv("DOCKER_HOST") + "\x00" + os.Getenv("DOCKER_CONTEXT") }
+
+// readRuntimes asks the daemon for its runtimes and default, once per daemon (one that can't be
+// read is asked again next time).
 func readRuntimes(ctx context.Context) (*daemonRuntimes, error) {
 	runtimesMu.Lock()
 	defer runtimesMu.Unlock()
-	if runtimesKnown != nil {
+	if runtimesKnown != nil && runtimesOf == daemonKey() {
 		return runtimesKnown, nil
 	}
 	ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -79,7 +84,7 @@ func readRuntimes(ctx context.Context) (*daemonRuntimes, error) {
 	if err := json.Unmarshal(out, &d); err != nil {
 		return nil, fmt.Errorf("sandbox: reading the Docker daemon's runtimes: %v", err)
 	}
-	runtimesKnown = &d
+	runtimesKnown, runtimesOf = &d, daemonKey()
 	return &d, nil
 }
 
@@ -169,19 +174,57 @@ func proxyImage(spec string) (string, bool, error) {
 	return DefaultProxyImage, false, nil
 }
 
-// pullImage pulls image unless the daemon has it, with nothing of the run's in the docker CLI's
-// environment: a pull can run a credential helper, which inherits it. The proxy's container is
-// then created with --pull never, since its CLI's environment holds every credential's real value.
+// pullImage pulls image unless the daemon has it, its docker CLI given only what a pull needs
+// (pullEnv): a pull can run a credential helper, which inherits the CLI's environment, so nothing
+// of the run's or of sax's own (a harness key in its environment) reaches one. The proxy's
+// container is then created with --pull never, since its CLI's environment holds every
+// credential's real value.
 func pullImage(ctx context.Context, image string) error {
-	if _, err := docker(ctx, nil, "image", "inspect", "--format", "{{.Id}}", image); err == nil {
+	run := func(ctx context.Context, args ...string) error {
+		cmd := exec.CommandContext(ctx, "docker", args...)
+		cmd.Env = pullEnv()
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("docker %s: %v: %s", args[0], err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	if run(ctx, "image", "inspect", "--format", "{{.Id}}", image) == nil {
 		return nil
 	}
 	pctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	if _, err := docker(pctx, nil, "pull", "--quiet", image); err != nil {
+	if err := run(pctx, "pull", "--quiet", image); err != nil {
 		return fmt.Errorf("sandbox: pulling the proxy's image: %w", err)
 	}
 	return nil
+}
+
+// pullEnv is the docker CLI's environment for a pull: where the daemon and the CLI's config are,
+// and what a registry's credential helper reads to find its own (gcloud's), nothing else.
+func pullEnv() []string {
+	var env []string
+	for _, k := range []string{"PATH", "HOME", "TMPDIR", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",
+		"DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "CLOUDSDK_CONFIG", "GOOGLE_APPLICATION_CREDENTIALS"} {
+		if v, ok := os.LookupEnv(k); ok {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
+}
+
+// digestOnly is a pinned image's reference without its tag (name@sha256:…): what the proxy's
+// container is created from, so nothing (content trust's tag lookup) asks a registry with the
+// proxy's environment.
+func digestOnly(image string) string {
+	name, digest, ok := strings.Cut(image, "@")
+	if !ok {
+		return image
+	}
+	if i := strings.LastIndexByte(name, ':'); i > strings.LastIndexByte(name, '/') {
+		name = name[:i]
+	}
+	return name + "@" + digest
 }
 
 // DNSEnv lists the resolvers the proxy asks under gVisor (comma-separated addresses with optional

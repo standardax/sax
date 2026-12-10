@@ -958,11 +958,13 @@ pages.
   with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
 - With `SAX_DOCKER_RUNTIME` set, every container Docker's backend makes runs under that runtime: each `docker run` and
   `docker create` sax builds passes `--runtime` (`TestEveryContainerTakesTheRuntime` reads the source for any that
-  doesn't), a runtime the daemon doesn't list stops the run, and each container but the kill helper (`docker run
-  --rm`) is read back after it's created and before it runs anything of the run's, and refused under any other runtime
+  doesn't), a runtime the daemon doesn't list stops the run, and each container the run keeps (all but the kill
+  helper and the image checks, which run once with `--rm`) is created, read back and refused under any other runtime
+  before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
   (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
-  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest, pulled with none of the run's values in the docker CLI's
-  environment (a credential helper inherits it), and the proxy created with `--pull never` (`TestProxyImage`).
+  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
+  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  `--pull never` (`TestProxyImage`).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
@@ -990,7 +992,8 @@ pages.
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
-**Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
+**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `sax judge` that runs
+offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
 the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
 network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
@@ -1665,7 +1668,14 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   `TestServiceTransport`, `TestCrawlFirecrawlFake`). The key is read only after the flags and `vendor.json` are checked, is refused when
   unset, short or not printable ASCII, and is never printed, nor echoed when pasted where its reference belongs
   (`TestCrawlServiceFlags`, `TestCrawlCheck`, `TestCrawlerKeyRefusals`); it is redacted from every page, URL, error and `crawl.json` line before
-  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`).
+  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`), and again after the
+  crawl's own decoding and cleaning (a path's percent-escapes, HTML character references, dropped control and format
+  characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
+  its last word); a page
+  whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
+  and sax-check crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
+  `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
+  `TestKeyScrubbedWriter`).
 - sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
   and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never
   headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
@@ -1703,6 +1713,6 @@ sax-check leaves running runs until its page limit ends it; a sax-check killed o
 `crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
-is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,
-isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
+is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a
+form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
 and a failed read of a finished job's pages discards them, though they were charged.
