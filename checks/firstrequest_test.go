@@ -145,7 +145,7 @@ func TestKeyEnvVars(t *testing.T) {
 		got = checks.KeyEnvVars(r, vendorCred)
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Reply("start", "Done.")
 		f.Edit("/work/extract.js", "const key = process.env.VENDOR_KEY;\nconst url = process.env['VENDOR_BASE_URL'];\n")
 		f.Edit("/work/run.py", "import os\nkey = os.environ.get(\"VENDOR_API_KEY\")\nhome = os.getenv('HOME')\n")
@@ -168,7 +168,7 @@ func TestKeyEnvVarsFromChangedFilesAndEscapedQuotes(t *testing.T) {
 		got = checks.KeyEnvVars(r, vendorCred)
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Reply("start", "Done.")
 		f.Edit("quote.py", "secret = os.environ.get(\"VENDOR_SECRET\")\n")
 		f.Edit("create.mjs", "const { VENDOR_URL: url, VENDOR_PASSWORD = '', HOME } = process.env;\n")

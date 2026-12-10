@@ -32,14 +32,14 @@ func TestChecks(t *testing.T) {
 			Response(`{"id": "note_7Hq2"}`)
 		f.Reply("start", "Created the note note_7Hq2.")
 	}
-	if !saxtest.JudgeIn(t, Suite(), CreateNote, done).Passed() {
+	if !saxtest.Judge(t, Suite(), CreateNote, done).Passed() {
 		t.Error("a run that did the task fails")
 	}
 	silent := func(f *sax.Fake) {
 		f.Request("POST", "https://api.notes.example/v1/notes", 201, `{"title": "Launch checklist"}`).Response(`{"id": "note_7Hq2"}`)
 		f.Reply("start", "Done.")
 	}
-	if saxtest.JudgeIn(t, Suite(), CreateNote, silent).Passed() {
+	if saxtest.Judge(t, Suite(), CreateNote, silent).Passed() {
 		t.Error("a run that didn't give the ID passes")
 	}
 }

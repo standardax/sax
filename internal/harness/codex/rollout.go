@@ -15,7 +15,6 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"github.com/standardax/sax/internal/harness/common"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -47,11 +46,11 @@ import (
 // out of the sandbox (Instance.CopyOut), home is the agent's home in it ($CODEX_HOME is
 // home/.codex). The sessions folder is copied to a temporary folder, read confined and removed
 // (sandbox.ReadOutDir, readRollouts); what's kept is in the record, redacted with it.
-func Rollouts(copyOut sandbox.Copier, home string) Option {
-	return func(s *Session) { s.copyOut, s.agentHome = copyOut, home }
+func (s *Session) Rollouts(copyOut sandbox.Copier, home string) {
+	s.copyOut, s.agentHome = copyOut, home
 }
 
-// readRollout reads the thread's rollout: through Rollouts, else from CodexHome.
+// readRollout reads the thread's rollout: through Rollouts, else from home.
 func (s *Session) readRollout(ctx context.Context) ([]byte, error) {
 	if s.copyOut != nil {
 		var b []byte
@@ -223,18 +222,21 @@ func rolloutWeb(b []byte, seen map[string]bool) []webCall {
 // owner is the open call an item was made during: the earliest whose code sent the item's
 // queries or find, else the latest open one (calls can overlap; the item names no call).
 func owner(calls []webCall, open map[string]int, last int, it extItem) int {
-	idx := make([]int, 0, len(open))
+	best := -1
 	for _, ci := range open {
-		idx = append(idx, ci)
-	}
-	sort.Ints(idx)
-	for _, ci := range idx {
+		if best >= 0 && ci >= best {
+			continue
+		}
 		for _, r := range calls[ci].runs {
 			if (it.search && len(it.queries) > 0 && slices.Equal(r.queries, it.queries)) ||
 				(!it.search && it.pattern != "" && slices.ContainsFunc(r.finds, func(t webTarget) bool { return t.pattern == it.pattern })) {
-				return ci
+				best = ci
+				break
 			}
 		}
+	}
+	if best >= 0 {
+		return best
 	}
 	return last
 }
@@ -696,7 +698,8 @@ func contains(ss []string, s string) bool {
 
 // enrichWeb replaces the turn's web events from the stream with the rollout's: an event the
 // rollout matched to a stream item by ID takes that item's place (and its time), and a read the
-// stream left out is added. Stream items the rollout doesn't have stay as they were.
+// stream left out is added. Stream items the rollout doesn't have stay as they were. The events
+// stay in the order they were added: the caller orders them (sortWeb).
 func enrichWeb(tr *turn, calls []webCall, refs map[string]string) {
 	byItem := map[string]webRef{}
 	for _, w := range tr.web {
@@ -777,6 +780,4 @@ func enrichWeb(tr *turn, calls []webCall, refs map[string]string) {
 		}
 		ev.Fetches = fs
 	}
-	common.SortByAt(ev.Searches, func(e rec.Search) time.Duration { return e.At })
-	common.SortByAt(ev.Fetches, func(e rec.Fetch) time.Duration { return e.At })
 }

@@ -362,7 +362,7 @@ func TestRoundUSD(t *testing.T) {
 		Other   float64 `json:"rate"`
 	}
 	type outer struct {
-		Expected *float64 `json:"expected_usd_no_difference" sax:"usd"`
+		Expected *float64 `json:"expected" sax:"usd"`
 		PerRun   numStats `json:"per_run" sax:"usd"`
 		Untagged float64  `json:"usd_like_but_not"`
 		Runs     []inner  `json:"runs"`

@@ -16,7 +16,6 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
-	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -34,12 +33,17 @@ type Defaults struct {
 // and where the key may go.
 type Provider struct {
 	KeyVar string
-	Scope  []pattern.Spec
+	Scope  []Scope
 	// Compatible is the API a provider at a base URL the run gives (-provider-url) speaks:
 	// "openai" (chat completions) or "anthropic" (messages); "" for a provider at a fixed URL. Its
 	// key's scope is the base URL's (ProviderScope), not Scope.
 	Compatible string
 }
+
+// Scope is one place a harness's key may go: a host pattern and a path pattern, as the proxy's
+// (pattern.Spec's Host and Path). A harness's key scope has no other constraint, so none can be
+// dropped where it's made a pattern.Spec (Def.Key).
+type Scope struct{ Host, Path string }
 
 // Def is what a harness is, as its driver registers it (Register): everything sax needs to know
 // about it besides how it plays a turn. A new harness gives at least its Name, Rank, Agent (true to
@@ -77,8 +81,8 @@ type Def struct {
 	// PriceModel is the model it's known to use when none is asked for and it has no default of
 	// its own (Codex chooses its own), for pricing a capped run before it starts.
 	PriceModel string
-	KeyVar     string         // the variable that names its key (in the agent's environment only with KeyInEnv)
-	KeyScope   []pattern.Spec // where its key may be sent, as a real user's would be
+	KeyVar     string  // the variable that names its key (in the agent's environment only with KeyInEnv)
+	KeyScope   []Scope // where its key may be sent, as a real user's would be
 	// Providers, for a harness whose model names its provider (provider/model: OpenCode's and
 	// Pi's), are the providers it may run on, by name: each one's key variable and scope stand in
 	// for KeyVar and KeyScope. A model naming another provider is refused before the run.
@@ -293,31 +297,17 @@ func Lookup(name string) (Def, bool) {
 // state, providers and their scopes, and provider names.
 func (d Def) clone() Def {
 	d.Hosts, d.State, d.ModelHosts = slices.Clone(d.Hosts), slices.Clone(d.State), slices.Clone(d.ModelHosts)
-	d.KeyScope = cloneSpecs(d.KeyScope)
+	d.KeyScope = slices.Clone(d.KeyScope)
 	d.Traits.StateVars = slices.Clone(d.Traits.StateVars)
 	if d.Providers != nil {
 		ps := make(map[string]Provider, len(d.Providers))
 		for name, p := range d.Providers {
-			ps[name] = Provider{KeyVar: p.KeyVar, Scope: cloneSpecs(p.Scope), Compatible: p.Compatible}
+			ps[name] = Provider{KeyVar: p.KeyVar, Scope: slices.Clone(p.Scope), Compatible: p.Compatible}
 		}
 		d.Providers = ps
 	}
 	d.ProviderNames = maps.Clone(d.ProviderNames)
 	return d
-}
-
-// cloneSpecs is specs with their own query maps, matchers and exceptions.
-func cloneSpecs(specs []pattern.Spec) []pattern.Spec {
-	if specs == nil {
-		return nil
-	}
-	out := make([]pattern.Spec, len(specs))
-	for i, s := range specs {
-		s.Query, s.QueryMatch = maps.Clone(s.Query), cloneMatchers(s.QueryMatch)
-		s.Except = cloneSpecs(s.Except)
-		out[i] = s
-	}
-	return out
 }
 
 // CLIModel is a run's model as the harness's CLI names it: for provider/model, its provider's
@@ -503,12 +493,24 @@ func (d Def) Key(model, base string) (string, []pattern.Spec) {
 				if pr.Compatible != "" {
 					return pr.KeyVar, ProviderScope(base)
 				}
-				return pr.KeyVar, pr.Scope
+				return pr.KeyVar, specs(pr.Scope)
 			}
 		}
 		return "", nil
 	}
-	return d.KeyVar, d.KeyScope
+	return d.KeyVar, specs(d.KeyScope)
+}
+
+// specs is scopes as the proxy's patterns, a new slice (nil for nil).
+func specs(scopes []Scope) []pattern.Spec {
+	if scopes == nil {
+		return nil
+	}
+	out := make([]pattern.Spec, len(scopes))
+	for i, s := range scopes {
+		out[i] = pattern.Spec{Host: s.Host, Path: s.Path}
+	}
+	return out
 }
 
 // ProviderList is a multi-provider harness's providers, in order, for messages.
@@ -600,56 +602,4 @@ func validPort(host, name, port string) bool {
 func ModelID(model string) string {
 	_, m, _ := strings.Cut(model, "/")
 	return m
-}
-
-// cloneMatchers is m with its own matchers.
-func cloneMatchers(m map[string]query.Matcher) map[string]query.Matcher {
-	if m == nil {
-		return nil
-	}
-	out := make(map[string]query.Matcher, len(m))
-	for k, v := range m {
-		out[k] = cloneMatcher(v)
-	}
-	return out
-}
-
-// cloneMatcher is m with its own values and nested matchers. Its compiled regular expression is
-// shared: a regexp.Regexp is immutable and safe for concurrent use.
-func cloneMatcher(m query.Matcher) query.Matcher {
-	m.Value = cloneJSON(m.Value)
-	if m.Values != nil {
-		vs := make([]any, len(m.Values))
-		for i, v := range m.Values {
-			vs[i] = cloneJSON(v)
-		}
-		m.Values = vs
-	}
-	if m.Of != nil {
-		of := make([]query.Matcher, len(m.Of))
-		for i, o := range m.Of {
-			of[i] = cloneMatcher(o)
-		}
-		m.Of = of
-	}
-	return m
-}
-
-// cloneJSON is a JSON value (a matcher's) with its own objects and arrays.
-func cloneJSON(v any) any {
-	switch v := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, x := range v {
-			out[k] = cloneJSON(x)
-		}
-		return out
-	case []any:
-		out := make([]any, len(v))
-		for i, x := range v {
-			out[i] = cloneJSON(x)
-		}
-		return out
-	}
-	return v
 }

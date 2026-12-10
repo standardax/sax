@@ -65,8 +65,8 @@ a success), that sets a header the proxy computes (`Content-Length`, `Content-En
    95% interval), then a checklist with `Baseline` and `Candidate` columns, the difference in passes, the e-value
    and `p`, the cost, and writes `fix.json`.
 
-Before anything runs, fix prints the estimate: the per-run cost from `-history`, the most it can spend
-(`1 + 2n` runs), and the expected cost. When the most is over `-max-usd` (default: the suite's `Budget`), or unknown
+Before anything runs, fix prints the estimate: the per-run cost from `-history` and the most it can spend
+(`1 + 2n` runs). When the most is over `-max-usd` (default: the suite's `Budget`), or unknown
 under it, it exits 3 with nothing run, unless `-yes`; `-estimate-only` stops there with exit 0. It refuses to run when the suite and a candidate's folder both have
 uncommitted or branch changes (the frozen-cases rule: a candidate is measured against frozen cases).
 

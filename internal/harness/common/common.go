@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/harness"
-	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
 )
 
@@ -165,12 +164,12 @@ func Tail(b []byte, n int) string {
 // proxy swaps the real key only on the provider's API (its scope).
 func ModelProviders() map[string]harness.Provider {
 	return map[string]harness.Provider{
-		"anthropic":  {KeyVar: "ANTHROPIC_API_KEY", Scope: []pattern.Spec{{Host: "api.anthropic.com", Path: "/*"}}},
-		"openai":     {KeyVar: "OPENAI_API_KEY", Scope: []pattern.Spec{{Host: "api.openai.com", Path: "/*"}}},
-		"openrouter": {KeyVar: "OPENROUTER_API_KEY", Scope: []pattern.Spec{{Host: "openrouter.ai", Path: "/api/*"}}},
-		"fireworks":  {KeyVar: "FIREWORKS_API_KEY", Scope: []pattern.Spec{{Host: "api.fireworks.ai", Path: "/inference/*"}}},
-		"baseten":    {KeyVar: "BASETEN_API_KEY", Scope: []pattern.Spec{{Host: "inference.baseten.co", Path: "/*"}}},
-		"together":   {KeyVar: "TOGETHER_API_KEY", Scope: []pattern.Spec{{Host: "api.together.xyz", Path: "/*"}}},
+		"anthropic":  {KeyVar: "ANTHROPIC_API_KEY", Scope: []harness.Scope{{Host: "api.anthropic.com", Path: "/*"}}},
+		"openai":     {KeyVar: "OPENAI_API_KEY", Scope: []harness.Scope{{Host: "api.openai.com", Path: "/*"}}},
+		"openrouter": {KeyVar: "OPENROUTER_API_KEY", Scope: []harness.Scope{{Host: "openrouter.ai", Path: "/api/*"}}},
+		"fireworks":  {KeyVar: "FIREWORKS_API_KEY", Scope: []harness.Scope{{Host: "api.fireworks.ai", Path: "/inference/*"}}},
+		"baseten":    {KeyVar: "BASETEN_API_KEY", Scope: []harness.Scope{{Host: "inference.baseten.co", Path: "/*"}}},
+		"together":   {KeyVar: "TOGETHER_API_KEY", Scope: []harness.Scope{{Host: "api.together.xyz", Path: "/*"}}},
 		// A compatible API at the run's base URL: its key's variable is a neutral one the harness's
 		// configuration names, and its scope the URL's host and path (harness.ProviderScope).
 		"openai-compatible":    {KeyVar: "MODEL_API_KEY", Compatible: "openai"},

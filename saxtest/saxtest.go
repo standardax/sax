@@ -2,7 +2,7 @@
 // sandbox or network:
 //
 //	func TestCancelCheck(t *testing.T) {
-//		res := saxtest.Judge(t, acme.CancelPrintJob, func(f *sax.Fake) {
+//		res := saxtest.Judge(t, acme.Suite(), acme.CancelPrintJob, func(f *sax.Fake) {
 //			f.Var("order", "BS-1043")
 //			f.Request("POST", "https://api.sandbox.acmeprint.example/print-jobs/", 201,
 //				`{"external_id": "BS-1043"}`).Response(`{"id": 42}`)
@@ -28,31 +28,14 @@ import (
 	"github.com/standardax/sax/results"
 )
 
-// Judge runs c's Check (and the suite's baselines, when c came from Suite) against the record p
-// builds, and returns the verdicts. A case comes from a suite when NewSuite has been called with
-// it (cases are matched by ID). When NewSuite calls in two places made suites with a case of c's
-// ID, or one call (in a wrapper) made suites that judge it differently (another Check, product,
-// baselines or verdict roles, or baselines from the same code that may have captured other state),
-// which one c came from isn't known: Judge fails t, and JudgeIn names the suite. A case taken from
-// one of those suites is known by its Check's closure; a case built anew isn't.
+// Judge runs c's Check, in the suite s, against the record p builds, and returns the verdicts:
+// s's baselines run too, its product's secret formats are read and its verdict roles (Verdicts)
+// apply. A nil s means none: no baselines, an empty product, the default roles. Pass the suite the
+// case is in (Suite()), or nil for a case that stands alone.
 //
 // No model grades judged assertions (sax.Judge) here: they are reported not judged, which makes
 // a deciding one undecided and the result not passed, unless StubJudge supplies a grader.
-func Judge(t testing.TB, c sax.Case, p sax.Proof, opts ...Option) Result {
-	t.Helper()
-	if c.Check == nil {
-		t.Errorf("saxtest: case %q has no Check", c.ID)
-		return Result{}
-	}
-	if ambiguous(t, "Judge", c) {
-		return Result{}
-	}
-	return Result{run: saxhook.Case(c, nil).Judge(p, stubOf(opts)), judged: true}
-}
-
-// JudgeIn is Judge with the suite (its baselines and product) given explicitly; a nil suite means
-// none (no baselines), never the one the case came from.
-func JudgeIn(t testing.TB, s *sax.Suite, c sax.Case, p sax.Proof, opts ...Option) Result {
+func Judge(t testing.TB, s *sax.Suite, c sax.Case, p sax.Proof, opts ...Option) Result {
 	t.Helper()
 	if c.Check == nil {
 		t.Errorf("saxtest: case %q has no Check", c.ID)
@@ -61,18 +44,7 @@ func JudgeIn(t testing.TB, s *sax.Suite, c sax.Case, p sax.Proof, opts ...Option
 	return Result{run: saxhook.Case(c, s).Judge(p, stubOf(opts)), judged: true}
 }
 
-// ambiguous fails t, and says so, when c's ID is in suites made in two places (or that judge it
-// differently), so the one it came from isn't known: judging it against either could hide the other's baselines.
-func ambiguous(t testing.TB, fn string, c sax.Case) bool {
-	t.Helper()
-	if saxhook.Case(c, nil).Ambiguous() {
-		t.Errorf("saxtest.%s: suites made in two places, or judging it differently, have a case with the ID %q, so which one this case came from isn't known: use %sIn", fn, c.ID, fn)
-		return true
-	}
-	return false
-}
-
-// Option configures Judge and JudgeIn.
+// Option configures Judge.
 type Option func(*options)
 
 type options struct {
@@ -152,30 +124,14 @@ type Turn struct {
 	Reply   string
 }
 
-// Drive plays c's Drive with no agent: each turn it sends gets reply's answer, and returns the
-// turns it sent, so follow-up logic ("hint only if nothing was done yet") can be tested both
-// ways. reply gets the turn and the record so far, a Fake it may add to (events go in the turn
-// being played), which Session.Now reads; its result is the turn's reply text. setup, if given,
-// builds the record before Drive starts (f.State for Driver.State). Waits return at once, Grade
-// doesn't run, and the case's turn limit ends Drive as it would a run. A Drive that panics or
-// never starts the agent fails t.
-func Drive(t testing.TB, c sax.Case, reply func(f *sax.Fake, turn Turn) string, setup ...sax.Proof) []Turn {
-	t.Helper()
-	if ambiguous(t, "Drive", c) {
-		return nil
-	}
-	return drive(t, nil, true, c, reply, setup)
-}
-
-// DriveIn is Drive with the suite (what Driver's handles read of it) given explicitly; a nil
-// suite means none, never the one the case came from.
-func DriveIn(t testing.TB, s *sax.Suite, c sax.Case, reply func(f *sax.Fake, turn Turn) string, setup ...sax.Proof) []Turn {
-	t.Helper()
-	return drive(t, s, false, c, reply, setup)
-}
-
-// drive plays c's Drive in s, or (lookup) the suite c came from.
-func drive(t testing.TB, s *sax.Suite, lookup bool, c sax.Case, reply func(f *sax.Fake, turn Turn) string, setup []sax.Proof) []Turn {
+// Drive plays c's Drive, in the suite s (what Driver's handles read of it; nil for none), with no
+// agent: each turn it sends gets reply's answer, and returns the turns it sent, so follow-up logic
+// ("hint only if nothing was done yet") can be tested both ways. reply gets the turn and the record
+// so far, a Fake it may add to (events go in the turn being played), which Session.Now reads; its
+// result is the turn's reply text. setup, if given, builds the record before Drive starts (f.State
+// for Driver.State). Waits return at once, Grade doesn't run, and the case's turn limit ends Drive
+// as it would a run. A Drive that panics or never starts the agent fails t.
+func Drive(t testing.TB, s *sax.Suite, c sax.Case, reply func(f *sax.Fake, turn Turn) string, setup ...sax.Proof) []Turn {
 	t.Helper()
 	fn := func(f *sax.Fake, kind, name, msg string) string {
 		if reply == nil {
@@ -187,11 +143,7 @@ func drive(t testing.TB, s *sax.Suite, lookup bool, c sax.Case, reply func(f *sa
 	if p := proofOf(setup); p != nil {
 		pre = p
 	}
-	var suite any
-	if !lookup {
-		suite = s // a nil *sax.Suite: none
-	}
-	turns, incomplete := saxhook.Case(c, suite).Drive(fn, pre)
+	turns, incomplete := saxhook.Case(c, s).Drive(fn, pre)
 	if incomplete != "" && !strings.HasPrefix(incomplete, "turn limit") {
 		t.Errorf("saxtest.Drive: %s", incomplete)
 	}
@@ -247,12 +199,12 @@ func Findings(s *sax.Suite) []string {
 // judged, and never passes.
 type Result struct {
 	run    verdict.Run
-	judged bool // false: nothing was judged (no Check, an ambiguous ID, the zero Result)
+	judged bool // false: nothing was judged (no Check, the zero Result)
 }
 
 // Passed holds when every deciding assertion that applied passed (none undecided) and the
 // verdict decided something (it isn't incomplete); never when nothing was judged (the case has no
-// Check, its suite isn't known, or the Result is the zero one).
+// Check, or the Result is the zero one).
 func (r Result) Passed() bool { return r.judged && r.run.Passed() }
 
 // Failed says why the result doesn't pass: "not judged" for a Result nothing was judged for;
