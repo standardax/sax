@@ -310,8 +310,9 @@ func Backends() []string {
 
 func init() { Register(Docker{}) }
 
-// Docker is the default backend: the docker CLI (Docker 23 or later, OrbStack too), an internal
-// network with no route out, and the proxy in its own container. Podman isn't supported: rootless
+// Docker is the default backend: the docker CLI (Docker 28 or later, Docker Desktop 4.39 or later,
+// OrbStack too), an internal network with no route out and no address of the host's, and the
+// proxy in its own container. Podman isn't supported: rootless
 // Podman starts and isolates the agent, but real runs fail (the proxy's files can't be copied out
 // once it stops), and its socket can mount the host's home folder.
 type Docker struct{}
