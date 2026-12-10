@@ -97,7 +97,7 @@ index, a line a section.
    fake OAuth server.
 6. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
    the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
-   unrecorded, a client reaching a sidecar straight is unrecorded.
+   unrecorded, a client reaching a sidecar straight is unrecorded; a client that trusts only its own CA bundle (an SDK that ships one) can't reach any HTTPS host.
 7. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
 8. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
@@ -1114,6 +1114,8 @@ turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a da
 checked. Under gVisor, the grading snapshot's own check for a live process of the agent's can miss a
 thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
 `kill -1`.
+
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`).
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where

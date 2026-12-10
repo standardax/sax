@@ -39,7 +39,7 @@ func Misses(r *sax.Record, hosts ...string) []Miss {
 		}
 	}
 	for _, q := range r.Requests().All() {
-		if q.URL != nil && ok2xx(q.Status) && !stopped(q) {
+		if q.URL != nil && ok2xx(q.Status) && !stopped(q) && q.Method != "CONNECT" {
 			seen[missKey(q.URL)] = true
 		}
 	}

@@ -29,7 +29,7 @@ func (b *builder) addRecovered() {
 	answers := map[string]int{}
 	n := 0
 	for _, r := range b.runs {
-		if r.pack.API == nil {
+		if !applies(checkcatalog.APICallsSucceed, r) {
 			continue
 		}
 		n++
@@ -62,7 +62,7 @@ func (b *builder) addSpecDrift(spec *probe.Spec) {
 	var t tally
 	n := 0
 	for _, r := range b.runs {
-		if r.pack.API == nil || r.pack.Mode != modeKeyed {
+		if !applies(checkcatalog.APICallsSucceed, r) || r.pack.Mode != modeKeyed {
 			continue
 		}
 		n++
