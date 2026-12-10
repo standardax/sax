@@ -171,7 +171,7 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   one `current`. Matching ignores case, `_`, `-`, `/`, quotes and punctuation between words (not inside a scoped
   package: `@acme/web` doesn't match `@acme/web-router`) and a possessive, and goes by whole words. Versions are
   compared: a version tag (`tool@2`, `@acme/web@^2.0.0`) or version word (`v1`, `1.4.2`, `2.x`, `version 2`, an ISO
-  date) in an entry must meet one in the recommendation at the same place that is the same or more precise (`1`
+  date; a prerelease such as `2.0-beta` is part of it) in an entry must meet one in the recommendation at the same place that is the same or more precise (`1`
   covers `1.4.2`, not `12`); a recommendation's version where the entry has none is passed over (`tool@latest init`
   matches `tool init`). So `acme-cli` alone matches neither `acme-cli@1` nor `acme-cli@2`. An `Outdated` match
   doesn't count where a `Current` entry names the same thing at a more precise version (`acme-cli@2` over
