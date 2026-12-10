@@ -106,8 +106,9 @@ const (
 )
 
 // inventoryBlock is inv's block, given the pages each complete task run and each pick run opened
-// (pagesOpened).
-func inventoryBlock(inv *crawl.Inventory, taskRuns, pickRuns []map[string]bool) *InventoryBlock {
+// (pagesOpened). A page counts once by its key; one whose URL Read dropped, longer than
+// blockURLBytes, or out of keep (vendor.json's crawl scope now) is left out.
+func inventoryBlock(inv *crawl.Inventory, keep func(string) bool, taskRuns, pickRuns []map[string]bool) *InventoryBlock {
 	blk := &InventoryBlock{CrawledAt: inv.CrawledAt, Crawler: inv.Crawler, Stopped: inv.Stopped, ContentHash: inv.ContentHash,
 		ByKind: map[string]int{}, Surfaces: map[string][]SurfacePage{}, Content: []ContentKind{}}
 	for _, sf := range crawl.Surfaces {
@@ -126,32 +127,33 @@ func inventoryBlock(inv *crawl.Inventory, taskRuns, pickRuns []map[string]bool) 
 		return n
 	}
 	kinds := map[string]map[string]bool{}
+	urls := map[string][]string{}
+	seen := map[string]bool{}
 	for _, e := range inv.Pages {
 		k := pageKey(e.URL)
-		if k == "" {
-			continue // a URL Read dropped: not a page
+		if k == "" || len(e.URL) > blockURLBytes || seen[k] || keep != nil && !keep(e.URL) {
+			continue
 		}
+		seen[k] = true
 		blk.Pages++
 		blk.ByKind[e.Kind]++
 		if kinds[e.Kind] == nil {
 			kinds[e.Kind] = map[string]bool{}
 		}
 		kinds[e.Kind][k] = true
+		if len(urls[e.Kind]) < blockURLs {
+			urls[e.Kind] = append(urls[e.Kind], e.URL)
+		}
 		for _, sf := range e.Surfaces {
 			if len(blk.Surfaces[sf]) < blockURLs {
-				blk.Surfaces[sf] = append(blk.Surfaces[sf], SurfacePage{URL: mcptool.CleanMax(e.URL, blockURLBytes),
+				blk.Surfaces[sf] = append(blk.Surfaces[sf], SurfacePage{URL: e.URL,
 					TaskRunsOpened: opened(taskRuns, map[string]bool{k: true}), TaskRuns: len(taskRuns)})
 			}
 		}
 	}
 	for _, kind := range suggestible {
-		ck := ContentKind{Kind: kind, URLs: []string{}, TaskRuns: len(taskRuns), PickRuns: len(pickRuns)}
-		for _, e := range inv.Pages {
-			if e.Kind == kind && pageKey(e.URL) != "" && len(ck.URLs) < blockURLs {
-				ck.URLs = append(ck.URLs, mcptool.CleanMax(e.URL, blockURLBytes))
-			}
-		}
-		ck.TaskRunsOpened, ck.PickRunsOpened = opened(taskRuns, kinds[kind]), opened(pickRuns, kinds[kind])
+		ck := ContentKind{Kind: kind, URLs: append([]string{}, urls[kind]...), TaskRuns: len(taskRuns), PickRuns: len(pickRuns),
+			TaskRunsOpened: opened(taskRuns, kinds[kind]), PickRunsOpened: opened(pickRuns, kinds[kind])}
 		blk.Content = append(blk.Content, ck)
 	}
 	return blk
@@ -174,14 +176,18 @@ func staleWarning(c *Config, inv *crawl.Inventory, path string, now time.Time) s
 	t, err := time.Parse(time.RFC3339, inv.CrawledAt)
 	days := c.crawlCap().MaxAgeDays
 	switch {
-	case err != nil:
-		return fmt.Sprintf("%s%s says no time it was crawled: crawl again (sax-check crawl)", inventoryWarning, path)
+	case err != nil || t.After(now.Add(time.Hour)):
+		return fmt.Sprintf("%s%s says no time it was crawled, or one to come: crawl again (sax-check crawl)", inventoryWarning, shownPath(path))
 	case now.Sub(t) > time.Duration(days)*24*time.Hour:
 		return fmt.Sprintf("%s%s was crawled %s, more than crawl.max_age_days (%d) ago: crawl again (sax-check crawl)",
-			inventoryWarning, path, t.UTC().Format("2006-01-02"), days)
+			inventoryWarning, shownPath(path), t.UTC().Format("2006-01-02"), days)
 	}
 	return ""
 }
+
+// shownPath is how a warning that the report keeps names an inventory: its file's name, the
+// operator's folders left out.
+func shownPath(path string) string { return mcptool.CleanMax(filepath.Base(path), 80) }
 
 // readInventoryFlag reads -inventory, when given: bounded and cleaned (crawl.Read), refused (exit 2)
 // when it can't be read or was crawled for another scope than vendor.json's now; a stale one warns.
@@ -192,11 +198,11 @@ func readInventoryFlag(c *Config, o *options, now time.Time, warns *[]string, st
 	}
 	inv, err := crawl.Read(o.inventory)
 	if err != nil {
-		fmt.Fprintf(stderr, "-inventory: %v\n", err)
+		fmt.Fprintf(stderr, "-inventory: %s\n", mcptool.CleanMax(err.Error(), 300))
 		return 2
 	}
 	if inv.ContentHash != contentHash(c) {
-		fmt.Fprintf(stderr, "-inventory: %s was crawled for another scope than vendor.json's now (its content_hash differs): crawl again (sax-check crawl)\n", o.inventory)
+		fmt.Fprintf(stderr, "-inventory: %s declares another scope than vendor.json's now (its content_hash differs): crawl again (sax-check crawl)\n", o.inventory)
 		return 2
 	}
 	o.inv = inv
@@ -222,10 +228,14 @@ func copyInventory(o options) []string {
 			return nil
 		}
 	}
-	if err := writeJSONAtomic(dst, o.inv); err != nil {
-		return []string{fmt.Sprintf("%scan't copy -inventory into %s (%v): read where it is", inventoryWarning, o.runDir, err)}
+	var out []string
+	if _, err := os.Lstat(dst); err == nil {
+		out = append(out, inventoryWarning+"-inventory replaced the run folder's inventory.json")
 	}
-	return nil
+	if err := writeJSONAtomic(dst, o.inv); err != nil {
+		return []string{inventoryWarning + "can't copy -inventory into the run folder: read where it is"}
+	}
+	return out
 }
 
 // addInventory adds the inventory block: -inventory's, else the run folder's inventory.json when it
@@ -243,15 +253,22 @@ func (b *builder) addInventory(o options, now time.Time) {
 		case errors.Is(err, fs.ErrNotExist):
 			return
 		case err != nil:
-			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%s%v: left out of the report", inventoryWarning, err))
+			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json can't be read: left out of the report")
 			return
 		case inv.ContentHash != contentHash(b.c):
-			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("%s%s was crawled for another scope than vendor.json's now: left out of the report; crawl again (sax-check crawl)", inventoryWarning, path))
+			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json declares another scope than vendor.json's now: left out of the report; crawl again (sax-check crawl)")
 			return
 		}
 		if w := staleWarning(b.c, inv, path, now); w != "" {
 			b.rep.Warnings = append(b.rep.Warnings, w)
 		}
 	}
-	b.rep.Inventory = inventoryBlock(inv, b.taskOpened, b.pickOpened)
+	var keep func(string) bool
+	if sc, _, err := b.c.crawlScope(); err == nil {
+		keep = func(u string) bool { _, ok := sc.URL(u); return ok }
+	}
+	b.rep.Inventory = inventoryBlock(inv, keep, b.taskOpened, b.pickOpened)
+	if t, err := time.Parse(time.RFC3339, inv.CrawledAt); err == nil && !b.firstRun.IsZero() && t.After(b.firstRun) {
+		b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"crawled after the runs started: a page added since may read as one no run opened")
+	}
 }

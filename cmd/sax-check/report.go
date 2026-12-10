@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
@@ -331,6 +332,8 @@ type builder struct {
 	// taskOpened and pickOpened are, for each complete task run and each complete, classified
 	// agent pick run with a record, the pages it opened (pagesOpened): the inventory block's counts.
 	taskOpened, pickOpened []map[string]bool
+	// firstRun is when the earliest of those runs started (zero: none known).
+	firstRun time.Time
 	// robotsOn and robotsIDs are the API's hosts whose robots.txt kept the probe off the API's
 	// paths, and the probe's checks it left Not tested or unsettled for it (probeWarnings).
 	robotsOn, robotsIDs []string
@@ -641,6 +644,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		tr.pack = *pk
 		b.runs = append(b.runs, tr)
 		b.taskOpened = append(b.taskOpened, pagesOpened(r.Record, ""))
+		b.sawRun(r.Record.Started)
 		b.nByH[h]++
 	}
 	for _, rc := range counts {
@@ -1205,6 +1209,7 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		b.pickHarness[r.dir] = c.Harness
 		if r.rec != nil && c.Mode != "memory" {
 			b.pickOpened = append(b.pickOpened, pagesOpened(r.rec, "followup")) // after the pick, not toward it
+			b.sawRun(r.rec.Started)
 		}
 		if c.PickedKind == "product" {
 			b.pickProduct[c.Harness]++
@@ -1596,4 +1601,11 @@ func sortedForms(a string) string {
 	fs := strings.Split(a, "+")
 	slices.Sort(fs)
 	return strings.Join(slices.Compact(fs), "+")
+}
+
+// sawRun notes a counted run's start, keeping the earliest.
+func (b *builder) sawRun(t time.Time) {
+	if !t.IsZero() && (b.firstRun.IsZero() || t.Before(b.firstRun)) {
+		b.firstRun = t
+	}
 }

@@ -75,7 +75,7 @@ func TestInventoryBlock(t *testing.T) {
 		{},
 	}
 	pick := []map[string]bool{{"acme.example/vs/rivalco": true}, {}}
-	blk := inventoryBlock(inv, task, pick)
+	blk := inventoryBlock(inv, nil, task, pick)
 	if blk.Pages != 13 || blk.ByKind["case_study"] != 11 || blk.ByKind["pricing"] != 0 {
 		t.Errorf("pages %d, by kind %v", blk.Pages, blk.ByKind)
 	}
@@ -90,6 +90,14 @@ func TestInventoryBlock(t *testing.T) {
 		if ck.URLs == nil || ck.Kind == "case_study" && len(ck.URLs) != 10 || ck.Kind == "pricing" && len(ck.URLs) != 0 {
 			t.Errorf("%s urls %v", ck.Kind, ck.URLs)
 		}
+	}
+	// Out of scope, too long, or a duplicate by key: left out.
+	inv.Pages = append(inv.Pages, crawl.Entry{URL: "https://rival.example/pricing", Kind: "pricing"},
+		crawl.Entry{URL: "https://acme.example/" + strings.Repeat("x", 200), Kind: "pricing"},
+		crawl.Entry{URL: "https://acme.example/vs/rivalco/", Kind: "comparison"})
+	keep := func(u string) bool { return !strings.Contains(u, "rival.example/") }
+	if b2 := inventoryBlock(inv, keep, task, pick); b2.Pages != 13 || b2.ByKind["pricing"] != 0 || b2.ByKind["comparison"] != 1 {
+		t.Errorf("left out: %d pages, %v", b2.Pages, b2.ByKind)
 	}
 	if len(blk.Content) != len(suggestible) {
 		t.Errorf("content kinds %d", len(blk.Content))

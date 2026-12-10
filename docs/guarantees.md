@@ -1691,10 +1691,11 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
   names a fixed class of failure, never text the network or the service chose (`TestServiceClient`).
 
-- A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` crawled for another scope than
-  `vendor.json`'s now is refused, and copied into the run folder as read (0600, never through a link there); the run
-  folder's own for another scope is left out of the report. The report's `inventory` block carries the inventory's
-  URLs (at most 10 a kind and a surface, 200 bytes each) and counts, never a crawled title or excerpt
+- A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` that declares another scope than
+  `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
+  through a link there); the run folder's own for another scope is left out of the report, and so is a page out of
+  the crawl's scope now. The report's `inventory` block carries the inventory's URLs (at most 10 a kind and a surface,
+  each at most 200 bytes, a longer one left out) and counts, never a crawled title or excerpt
   (`TestInventoryBlock`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
 
 **Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
@@ -1720,7 +1721,9 @@ doesn't bind it. sax can't stop a service billing past the limit it set (it's re
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
 sax-check leaves running runs until its page limit ends it; a sax-check killed outright (not interrupted) leaves
 `crawl.json` with its jobs' IDs but not their spend. The report's opened counts see a page read by the fetch tool or the shell
-through the proxy, not one a harness's own search read, nor one read before the run; an inventory older than
+through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
+whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
+redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages; an inventory older than
 `max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
 doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
 the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
