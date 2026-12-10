@@ -145,7 +145,7 @@ soon as a job is created), never the key, a query value or a body.
 A run, or `-report`, reads `-inventory <file>` when given (refused when it can't be read or was crawled for another
 scope than `vendor.json`'s now; copied into the run folder, as read), else the run folder's `inventory.json`. One
 older than `crawl.max_age_days`, or crawled after the runs started, warns. The run folder's own, crawled for another
-scope, is left out of the report with a warning, and so is any page whose URL isn't in the crawl's scope now. `report.json` then carries:
+scope, is left out of the report with a warning (and [the echo check](config.md#the-pick-study-and-peers) skips it), and so is any page whose URL isn't in the crawl's scope now. `report.json` then carries:
 
 ```json
 "inventory": {"crawled_at": "…", "crawler": "firecrawl", "stopped": "done", "content_hash": "sha256:…", "pages": 96,

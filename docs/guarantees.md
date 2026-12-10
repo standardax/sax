@@ -118,7 +118,7 @@ index, a line a section.
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; the report's opened counts see only
     fetch-tool and shell reads; a pick prompt may paraphrase a crawled
-    page, and isn't checked against one without an inventory; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
+    page, and isn't checked against one without an inventory, or with the run folder's crawled for another scope; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
     a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
@@ -1831,10 +1831,11 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 
 - A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` that declares another scope than
   `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
-  through a link there); the run folder's own for another scope is left out of the report, and so is a page out of
-  the crawl's scope now. The report's `inventory` block carries the inventory's URLs (at most 10 a kind and a surface,
-  each at most 200 bytes; a page with a longer URL counted, not listed) and counts, never a crawled title or excerpt
-  (`TestInventoryBlock`, `TestInventoryBlockLongURLs`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
+  through a link there); the run folder's own for another scope is left out of the report, and skipped by the echo
+  check, each with a warning; and a page out of the crawl's scope now is left out of the report. The report's
+  `inventory` block carries the inventory's URLs (at most 10 a kind and a surface, each at most 200 bytes; a page with
+  a longer URL counted, not listed) and counts, never a crawled title or excerpt (`TestInventoryBlock`,
+  `TestInventoryBlockLongURLs`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
 
 **Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
 character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
@@ -1843,9 +1844,10 @@ two-label domain's label, with any spacing, punctuation inside the name or its s
 name and vendor as written, and no label), or shares six words in a row, four of them not stop words, with a home,
 case study, solution, comparison or pricing page of the run folder's inventory; the pick step refuses a prompt edited
 after the check; the echo check runs before
-any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused; and
-`report.json` records which checks ran and the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
-`TestPromptEcho`, `TestPickEchoCommands`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
+any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused, while the
+run folder's own crawled for another scope is skipped, as the report leaves it out; and
+`report.json` records which checks ran and, when the echo check ran, the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
+`TestPromptEcho`, `TestPickEchoCommands`, `TestPickEchoOtherScope`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
@@ -1869,8 +1871,8 @@ redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its
 `max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
 doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
 the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
-Thai) is never echoed; and without an inventory, or one with no page to compare, the echo check doesn't run (the
-record says so). What a setup agent does after reading crawled
+Thai) is never echoed; and without an inventory, with the run folder's crawled for another scope, or with one with no
+page to compare, the echo check doesn't run (the record says so). What a setup agent does after reading crawled
 text is its harness's and the operator's approvals' to bound, not sax's: the setup skill's labels, the one field it
 may change after reading it and the diff it shows narrow it. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
