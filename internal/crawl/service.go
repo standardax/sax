@@ -90,6 +90,11 @@ const ServiceAnswerMax = 16 << 20
 // ErrUnauthorized is a service's 401 or 403: the key was refused, and the job ends at once.
 var ErrUnauthorized = errors.New("the service refused the key (401 or 403)")
 
+// ErrNotCreated marks a plugin's error for a job the service refused to create (a key refused at
+// create): no job exists, so crawl.Service charges and counts none. A plugin wraps it only when the
+// service's answer says no job was made.
+var ErrNotCreated = errors.New("no job was created")
+
 // StatusError is a service's answer that wasn't 2xx: the method, the path's template and the
 // status, never a URL with values, a header or a body.
 type StatusError struct {

@@ -3,8 +3,8 @@ manifest - Shop
 
 Scope & safeguards
   Credentials   shop: static key -> api.shop.example/* only (use/order)
-                shop-webhooks: signing secret -> no scope (used nowhere); not given to the agent on
-                empty replies (use/order)
+                shop-webhooks: signing secret -> held by the agent, which signs with it; the proxy
+                sends it nowhere; not given to the agent on empty replies (use/order)
                 none (draft/refund)
   Blocked       live orders: POST live.shop.example/* (use/order)
                 nothing: no guards (draft/refund)

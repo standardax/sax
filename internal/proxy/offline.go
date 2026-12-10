@@ -121,13 +121,4 @@ func ownConds(cs []Cond) []Cond {
 	return out
 }
 
-func ownMatcher(m query.Matcher) query.Matcher {
-	if m.Of != nil {
-		of := make([]query.Matcher, len(m.Of))
-		for i, o := range m.Of {
-			of[i] = ownMatcher(o)
-		}
-		m.Of = of
-	}
-	return m
-}
+func ownMatcher(m query.Matcher) query.Matcher { return m.Clone() }

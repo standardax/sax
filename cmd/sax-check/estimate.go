@@ -29,7 +29,7 @@ func runModels(o options, suiteDir string) map[string]string {
 // runs will use (sax.lock, -judge-provider, -judge-model, -model).
 func estimateOf(c *Config, o options, modes []string, pick bool, prior []results.Run) checkconfig.Estimate {
 	dir := filepath.Dir(o.config)
-	provider, model := classifier(dir, o.judgeProvider, o.judgeModel)
+	provider, model := classifier(dir, o.classifierProvider, o.classifierModel)
 	return c.Estimate(checkconfig.EstimateInput{Harnesses: splitHarnesses(o.harness), Models: runModels(o, dir), Runs: o.n,
 		Modes: modes, Pick: pick, Classifier: checkconfig.Judge{Provider: provider, Model: model}, Prices: price.Default(),
 		History: checkconfig.HistoryOf(prior)})

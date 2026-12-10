@@ -158,6 +158,11 @@ type Cred struct {
 	Name  string   `json:"name"`
 	Flow  string   `json:"flow"`
 	Scope []string `json:"scope,omitempty"`
+	// TokenURL is where a client-credentials flow exchanges its parts (the proxy swaps the real
+	// secret in there); "" for another flow, and in snapshots from before it.
+	TokenURL string `json:"token_url,omitempty"`
+	// Secrets are, per part, the reference its real value is read from (never a value).
+	Secrets map[string]string `json:"secrets,omitempty"`
 	// AgentGets is what the agent holds: "placeholders", "real tokens" (PassTokens) or "the real
 	// secret" (Signing).
 	AgentGets string `json:"agent_gets"`

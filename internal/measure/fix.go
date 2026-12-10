@@ -140,6 +140,9 @@ func newcombe(k1, n1, k2, n2 int) fixDiff {
 // runs have started, a run that wasn't made (Made), a cap that stopped the runs or a file that
 // couldn't be written is a RunFailed, returned with the output (fix.json saved when it could be).
 func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutput, error) {
+	if err := budgetsRefused(Suite{Budget: cfg.Budget, VendorBudget: cfg.VendorBudget, Cases: []CaseMeta{cfg.Case}}, []int{0}); err != nil {
+		return FixOutput{}, err
+	}
 	if cfg.N < 1 {
 		return FixOutput{}, errors.New("-n must be at least 1")
 	}

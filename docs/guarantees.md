@@ -83,7 +83,8 @@ index, a line a section.
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; tool calls at another path of a remote server's host
    or over an unguarded WebSocket unread, and a message no one could read making a run incomplete whoever sent it; a
-   request posing as Claude Code's fetch tool, for a page a WebFetch asked for, labelled the harness's; a local MCP server counted as started by a call
+   request posing as Claude Code's fetch tool, for the exact URL a WebFetch asked for, labelled the harness's, and a
+   WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
@@ -91,7 +92,7 @@ index, a line a section.
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
 5. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
-   the host bridge's IPv6 link-local address is unchecked under a runtime other than runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
+   the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
    unrecorded, a client reaching a sidecar straight is unrecorded.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
@@ -115,8 +116,9 @@ index, a line a section.
 11. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
-    a failed create or cancel, a key in the environment, a TLS-inspecting proxy, and a hosted crawl's byte cap spent
-    before the filter.
+    a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
+    after a refused skip, a key in the environment, a TLS-inspecting proxy, and a hosted crawl's byte cap spent before
+    the filter.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -512,7 +514,7 @@ or from a host the world doesn't name (an `accountless` task's API with no crede
 incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
 turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
 that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
-may send such an echo to the judge's model, a forged `record.json` controls
+may send such an echo to the judge's model (the classifier's, for a pick run), a forged `record.json` controls
 the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
 check into an incomplete run (never a pass); a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
@@ -555,9 +557,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
-  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for a
-  page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
-  skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for
+  exactly the URL a WebFetch in the transcript asked for (its host lower-cased, without a trailing dot or the scheme's
+  default port; its path and query as written; its fragment dropped; or the same URL upgraded from http to https, as
+  the tool upgrades it) at most 2 minutes
+  before (5s after, for clock skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
   credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
   (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -724,6 +728,16 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
+- A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
+  judge's; the deprecated `-judge-*` names choose it with a notice, and conflict with a different new value
+  (`TestResolveClassifier`, `TestClassifierFlagAliases`, `TestClassifierProvider`, `TestClassifierEntry`). Each
+  classification and `pick.json` name the model in `classifier_model`, an unclassified run none
+  (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
+  decide its currency, an outdated entry first, and `currency_source` says whether the lists or the classifier did
+  (`TestListedCurrency`, `TestListsDecideCurrency`, `TestPickOutdatedList`). A reply that misses a pick is asked once
+  more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
+  and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
+  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlagAliases`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -770,9 +784,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
-Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
+Claude Code, a process sending its fetch tool's user agent, with no credential, for the exact URL a WebFetch asked for in
 the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
-agent's calls; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+agent's calls; a WebFetch whose URL the tool sends in another form than written (an internationalized host, a dot segment it resolves, a character it encodes) leaves its request the agent's; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
 request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
 `TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
 a long command) counts as the agent's. A remote MCP
@@ -828,8 +842,9 @@ past every run cap, uncounted. Set a spend limit for the key with the model prov
   folder, a missing 1Password field or Secret Manager secret is refused, before the browser opens (`TestMCPAuthCommandStoresTheToken`, `TestMCPAuthCommandRefusals`,
   `TestMCPAuthRefusesAMissingFolder`, `TestMCPAuthPreflightsTheStore`, `TestPreflight`, `TestFileReferences`, `TestFileFolderChecks`, `TestFileAncestorsOthersCanWrite`, `TestWritable`,
   `TestOnePasswordWrite`, `TestOnePasswordReferencesCantCarryFlags`, `TestSecretManagerWrite`). What it prints, the
-  authorization URL, a store's errors and the run's error hold no token (`TestMCPAuthCommandStoresTheToken`,
-  `TestWriteErrorsNeverQuoteTheValue`, `TestOAuthErrorIsRedacted`). File references are refused on systems other
+  authorization URL, a store's errors and the run's error hold no token, nor Secret Manager's errors the bearer token
+  sax sent it (`TestMCPAuthCommandStoresTheToken`, `TestWriteErrorsNeverQuoteTheValue`, `TestOAuthErrorIsRedacted`,
+  `TestSecretManagerErrorScrubsTheToken`). File references are refused on systems other
   than Unix, where sax can't check a file's owner and symlinks.
 - The authorization: PKCE with S256 (a server without it is refused), a 128-bit state checked in constant time, the
   issuer checked against the callback's `iss` when present or advertised, the authorization server's metadata naming
@@ -958,6 +973,15 @@ pages.
 - A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's resolver
   is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's address,
   with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
+- With `SAX_DOCKER_RUNTIME` set, every container Docker's backend makes runs under that runtime: each `docker run` and
+  `docker create` sax builds passes `--runtime` (`TestEveryContainerTakesTheRuntime` reads the source for any that
+  doesn't), a runtime the daemon doesn't list stops the run, and each container the run keeps (all but the kill
+  helper and the image checks, which run once with `--rm`) is created, read back and refused under any other runtime
+  before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
+  (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
+  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
+  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  `--pull never` (`TestProxyImage`).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
@@ -985,11 +1009,16 @@ pages.
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
-**Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
+**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `sax judge` that runs
+offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
 the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
 network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
-turns IPv6 off in the agent's container and the agent can't turn it on, but a daemon set to another runtime isn't
+turns IPv6 off in the agent's container and the agent can't turn it on. Under gVisor (`runsc`) it was checked once by
+hand, not by a test sax runs: on a Linux host, with the host's IPv6 turned on and its firewall open to IPv6, a
+container on an IPv4-only isolated `--internal` network got no IPv6 address and couldn't reach the bridge's `fe80::`
+address ("Network is unreachable"). That check didn't cover a network with IPv6 on, or a process in the container
+turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a daemon set to any other runtime isn't
 checked.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
@@ -1560,8 +1589,10 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
-  With a follow-up, the most is both calls' (the answer's and the follow-up's, each with its retry), before the
-  answer and after it, and in `pick -reclassify` (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
+  The answer's most is three calls (two tries and the retry on a missed pick, its note included), each at the
+  output limit (`TestAnswerClassifierBound`). With a follow-up, the most is both calls' (the answer's and the
+  follow-up's, each with its retry), before the answer and after it, and in `pick -reclassify`
+  (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
   The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
   cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
   `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and
@@ -1599,7 +1630,7 @@ envelope ([sax-check](check/README.md)):
   Only whether a key variable is set is read, and only its name printed.
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
-  `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before
+  `-model` and `-classifier-model` reach the steps and the gate's checks (the pick step gets `-classifier-*`, never a `-judge-*`), and a model a harness can't use is refused before
   the probe (`TestModelFlagsReachTheSteps`, `TestModelFlagsRefused`).
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
@@ -1682,19 +1713,23 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
   resolve to public addresses (`TestJobsErrorRedactsAndKeepsReservation`).
 - A hosted crawl spends within `-max-usd`, which it requires (at most $1,000, rounded down to the micro-dollar): each
-  job's page limit, sent to the service, is reserved at the plugin's price before the job is created and never
-  refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
+  job's page limit, sent to the service, is reserved at the plugin's price before the job is created and, once
+  created, never refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
   retried; a count, a count of pages returned or a count of pages the service reports completed above a job's
   reservation is charged in full (completed pages at the page price, with no credit count too), warned about, and
   ends the crawl before another job is created, as does a running job canceled past its limit; a crawl billed past
   `-max-usd` exits 3, failed or not; a failed or interrupted crawl keeps what it spent, prints it and writes it to
-  `crawl.json` (`spend_usd`, `jobs`); a budget under one page creates no job, writes no inventory and exits 3
+  `crawl.json` (`spend_usd`, `jobs`); a key refused (401 or 403) at a job's create, before any job ID, is charged
+  nothing and counts no job, a later refusal keeping the reservation (`TestJobsRefusedKeyAtCreate`,
+  `TestJobsRefusedKeyLater`, `TestFirecrawlRefusedKeyAtCreate`, `TestCrawlRefusedKey`); a budget under one page creates no job, writes no inventory and exits 3
   (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`,
   `TestJobsCompletedPastTheLimit`, `TestJobsSpendStopEndsTheCrawl`, `TestJobsErrorAfterOverbilling`,
   `TestJobsCanceledKeepsSpend`, `TestCreateNotRetried`, `TestFirecrawlOverrun`, `TestFirecrawlStatuses`,
   `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestCrawlEvidenceWriteFailureKeepsSpend`,
   `TestRunErrorNoPages`, `TestFirecrawlDeadlineAndCtrlC`).
-- A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, `2 × limit`
+- A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, each poll
+  asking for no pages unless the service refused that before it ever worked, after which the job's polls are bare
+  (`TestFirecrawlPollsSkipThePages`, `TestFirecrawlPollSkipRefused`), `2 × limit`
   pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
   70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it
   finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
@@ -1710,7 +1745,11 @@ stays in the run folder. A hosted service's own conduct is trusted, not checked:
 rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
-sax-check leaves running runs until its page limit ends it; a sax-check killed outright (not interrupted) leaves
+sax-check leaves running runs until its page limit ends it; a 401 or 403 to a create, from the service or anything on the
+path, after the service acted on it bills a job sax charged nothing for (the crawl ends there, so at most that
+job's reservation); a job whose skip the service refused polls bare, each poll downloading the pages done so far
+(within the calls times 16 MiB above); pages a service is fetching when sax cancels a job are billed, past the
+reservation when the job was canceled for running past its limit; a sax-check killed outright (not interrupted) leaves
 `crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
