@@ -301,6 +301,7 @@ func recordFields() map[string]bool {
 			}
 		}
 		walk(reflect.TypeOf(rec.Record{}))
+		walk(reflect.TypeOf(rec.Step{})) // steps.jsonl's lines
 	})
 	return fields
 }

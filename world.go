@@ -337,6 +337,12 @@ type Credential struct {
 	PlaceholderLike map[string]string
 
 	Live bool
+
+	// RequirePrefix refuses to start a run, per part, unless the real value starts with the
+	// prefix: "key": "sk_test_" keeps a live key out of a case written for test mode. It's checked
+	// where the run reads the value, from any source (a variable, op://, gcpsm://, file://), and the
+	// refusal shows neither the value nor the prefix.
+	RequirePrefix map[string]string
 }
 
 // Flow is how a credential becomes authenticated requests.

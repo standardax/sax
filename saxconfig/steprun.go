@@ -42,11 +42,19 @@ type runState struct {
 	client    func(c sax.Credential) (*http.Client, error)
 	saved     []string // values saved so far
 	partNames []string // credential/part issued so far
+	phase     string   // "setup" or "cleanup", for the step log
+	note      func(saxhook.Step)
 }
 
 func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup bool) error {
 	rs := &runState{api: api, rec: r, lists: map[string][]string{}, deadline: time.Now().Add(maxStepsRuntime),
-		secret: func(string) bool { return false }}
+		secret: func(string) bool { return false }, phase: "setup", note: func(saxhook.Step) {}}
+	if cleanup {
+		rs.phase = "cleanup"
+	}
+	if n, ok := api.(interface{ NoteStep(saxhook.Step) }); ok {
+		rs.note = n.NoteStep // this package's tests
+	}
 	// Without a sax.Setup (this package's tests), the given client, still following no redirect
 	// and, unless the tests allow loopback, dialing only public addresses.
 	rs.client = func(c sax.Credential) (*http.Client, error) {
@@ -61,6 +69,9 @@ func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup 
 	if s != nil {
 		rs.secret = func(v string) bool { return saxhook.HoldsSecret(s, v) }
 		rs.client = func(c sax.Credential) (*http.Client, error) { return saxhook.StepClient(s, c, requestTimeout) }
+		if saxhook.NoteStep != nil {
+			rs.note = func(e saxhook.Step) { saxhook.NoteStep(s, e) }
+		}
 	}
 	var errs []error
 	for _, st := range steps {
@@ -332,7 +343,7 @@ func (rs *runState) send(st *step, item string) (any, error) {
 		var parsed any
 		var status int
 		for attempt := 1; ; attempt++ {
-			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what)
+			code, b, err := rs.attempt(cl, st, u, body, ctype, item, what, attempt)
 			if err != nil {
 				return nil, err
 			}
@@ -370,7 +381,7 @@ func (rs *runState) send(st *step, item string) (any, error) {
 
 // attempt sends the step's request once and reads its response whole (at most maxResponse).
 // Its errors say what failed, never what a URL, header or body held.
-func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string) (int, []byte, error) {
+func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, ctype, item, what string, n int) (int, []byte, error) {
 	ctx, cancel := context.WithDeadline(context.Background(), rs.deadline)
 	defer cancel()
 	var rd io.Reader = http.NoBody
@@ -397,12 +408,26 @@ func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, 
 	if err := publicHost(ctx, u.Hostname()); err != nil {
 		return 0, nil, fmt.Errorf("%s: %v", what, err)
 	}
+	sent := time.Now()
 	resp, err := cl.Do(req)
+	logged := saxhook.Step{Phase: rs.phase, Name: st.name, Method: st.method, URL: st.written(), Attempt: n,
+		Millis: time.Since(sent).Milliseconds()}
 	if err != nil {
+		logged.Error = safeErr(err)
+		rs.note(logged)
 		return 0, nil, fmt.Errorf("%s: %s", what, safeErr(err))
 	}
+	logged.Status = resp.StatusCode
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
+	logged.Millis = time.Since(sent).Milliseconds()
+	switch {
+	case err != nil:
+		logged.Error = "reading the response failed"
+	case len(b) > maxResponse:
+		logged.Error = "response too large"
+	}
+	rs.note(logged)
 	if err != nil {
 		return 0, nil, fmt.Errorf("%s: reading the response failed", what)
 	}
@@ -681,3 +706,23 @@ func (rs *runState) issue(st *step, body any, item string) error {
 }
 
 var credNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
+
+// written is the step's URL as the config writes it, its templates unfilled: what the run's step
+// log shows, never a value a template took from a response, the state or an item.
+func (st *step) written() string {
+	u := st.scheme + "://" + st.host + st.pathTmpl
+	for i, kv := range st.query {
+		sep := "&"
+		if i == 0 {
+			sep = "?"
+		}
+		v := kv[1]
+		// A value the config wrote whole, on a key named like a secret, isn't logged: an author
+		// may have pasted one there that no credential declares.
+		if !strings.Contains(v, "{{") && v != "" && (secretName(kv[0]) || detect.IsSlot(detect.Query, kv[0])) {
+			v = "[redacted]"
+		}
+		u += sep + kv[0] + "=" + v
+	}
+	return u
+}

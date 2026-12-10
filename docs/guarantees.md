@@ -379,7 +379,7 @@ bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never
   (`TestRecordSpellingOfASubstitute`, `TestNoRealValueAnywhere`, `TestRunFolderKeepsNoRealValue`, `TestRecordBytesRedactedAtEveryOffset`,
   `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
 - A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
-  `tool-calls.jsonl` (and what a copy cut short left of them) and `judgments.json` are redacted again once judging is
+  `tool-calls.jsonl` (and what a copy cut short left of them), the step log `steps.jsonl` and `judgments.json` are redacted again once judging is
   done, with every value the run knows by then (a token the proxy obtained later in the run), and
   an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
   `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
@@ -1578,10 +1578,27 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
   (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).
 
+- Every request Reset or Cleanup sends through `Setup.Client`, a step's or a Go suite's own, is the run's vendor
+  spend. Reset's are charged under the run's cap (past it the meter answers 402 and nothing is sent) and come off the
+  cap the proxy then enforces on the agent, an uncounted response closing it; under a cap, a client kept past Reset
+  is refused. Cleanup's are counted and never refused, so a run's recorded total can pass its cap by what Cleanup
+  spent (the budgets across runs count it, and an uncounted Cleanup response closes them for later runs). Both are in
+  `vendor_usd` and the notes, and a Reset that fails after spending still hands its spend to the budgets across runs
+  (`TestSetupAndCleanupSpend`, `TestSetupSpendRefusedAtTheCap`, `TestSetupSpendUnderTheBudgets`,
+  `TestKeptSetupClientClosedUnderACap`, `TestFailedResetKeepsItsSpend`, `TestLateSetupSpendFolded`).
+- Each request a config step hands to its client is a line of the run folder's `steps.jsonl` (0600): phase, step
+  name, method, the URL as written (templates unfilled; a static value of a secret-named query key as
+  `[redacted]`), status (a request the run's cap refused shows sax's 402), attempt and duration; never a body, a
+  header, a filled-in URL or an error beyond its kind. A request the step's own limits refuse before sending, and a
+  Go hook's requests, get no line. It's redacted as it's written and again with every value the run knows at its
+  end (`TestStepLog`, `TestStepLogRedacted`).
+- A credential's `RequirePrefix` (`require_prefix`) is checked where the run reads the value, from any source, before
+  anything starts, and on a value Reset issues for the part; the refusal names the credential and part, never the
+  value or the prefix (`TestRequirePrefix`, `TestIssueKeepsRequirePrefixAndResetErrorRedacted`).
+
 Not covered: a step's request changes the vendor's state within its credential's scope, which is what it's for, so
-the person approving the manifest reviews the steps (`plan`); step requests aren't recorded or counted against
-vendor spend caps; and a step's error, which names its method, host and templated path, reaches the run's record as
-Reset's error does.
+the person approving the manifest reviews the steps (`plan`); and a step's error, which names its method, host and
+templated path, reaches the run's record as Reset's error does.
 
 ## The static probe (sax-check)
 

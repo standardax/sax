@@ -56,6 +56,9 @@ type CredentialSpec struct {
 	// Placement names, per part, where the proxy swaps its placeholder ("header:Authorization",
 	// "basic:user", "query:api_key", "body:api_key"), and nowhere else (proxy.Part.Placement).
 	Placement map[string][]string
+	// RequirePrefix refuses the run, per part, unless the real value starts with the prefix (a
+	// test key's "sk_test_"): checked as the value is read, from any source.
+	RequirePrefix map[string]string
 }
 
 // shieldOnly reports whether a static credential gives the agent nothing and declares no

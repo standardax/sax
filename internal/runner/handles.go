@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
@@ -171,8 +172,12 @@ func (h handle) Persona(system string, maxTokens int) (string, bool) {
 func (h handle) Inbox(name string) (string, bool)               { return h.r.inboxAddress(name) }
 func (h handle) InboxMessages(name string) ([]rec.Email, error) { return h.r.inboxMessages(name) }
 
-// setupHandle is the run's SetupHandle.
-type setupHandle struct{ r *run }
+// setupHandle is the run's SetupHandle: Reset's, or with cleanup Cleanup's (whose requests are
+// counted on their own meter, never refused at the run's cap: hostspend.go).
+type setupHandle struct {
+	r       *run
+	cleanup bool
+}
 
 func (s setupHandle) RunID() string           { return s.r.rec.RunID }
 func (s setupHandle) Set(key, value string)   { s.r.rec.State[key] = value }
@@ -189,6 +194,9 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 		return fmt.Errorf("credential %s is an MCP OAuth token from mcp-auth: Reset can't issue its parts", cred)
 	}
 	for _, k := range sortedKeys(parts) {
+		if pre, ok := cr.c.RequirePrefix[k]; ok && !strings.HasPrefix(parts[k], pre) {
+			return fmt.Errorf("credential %s part %s: the issued value doesn't start with the prefix its RequirePrefix asks for", cred, k)
+		}
 		if len(parts[k]) < redact.MinLen {
 			return fmt.Errorf("credential %s part %s is shorter than %d characters, too short to redact reliably", cred, k, redact.MinLen)
 		}
@@ -222,7 +230,9 @@ func (g gradeHandle) Run(name string, spec ExecSpec) {
 	g.r.gradeRun(name, spec)
 }
 func (g gradeHandle) Client(cred string) (http.RoundTripper, error) { return g.r.gradeClient(cred) }
-func (s setupHandle) Client(cred string) (http.RoundTripper, error) { return s.r.client(cred) }
+func (s setupHandle) Client(cred string) (http.RoundTripper, error) {
+	return s.r.hostClient(cred, s.cleanup)
+}
 
 // judgeHandle is the run's JudgeHandle: one offline Exec, and so one cache, per judging.
 type judgeHandle struct {
