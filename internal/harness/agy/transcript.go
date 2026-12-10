@@ -32,8 +32,8 @@ var conversationRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,79}$`)
 // that searched, for the searches' results: copyOut copies an agent's path out of the sandbox
 // (Instance.CopyOut), home is the agent's home in it. The copy is read confined and removed
 // (sandbox.ReadOut); what's kept is in the record, redacted with it.
-func Transcripts(copyOut sandbox.Copier, home string) Option {
-	return func(s *Session) { s.copyOut, s.home = copyOut, home }
+func (s *Session) Transcripts(copyOut sandbox.Copier, home string) {
+	s.copyOut, s.home = copyOut, home
 }
 
 // readSearches adds what agy's transcript says each of the turn's searches found. It returns why

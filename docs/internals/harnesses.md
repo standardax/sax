@@ -55,7 +55,7 @@ with commands) and the chat harness none; the proxy records the requests either 
 The driver's Go API (`New`, `Session.Turn` giving a `harness.TurnResult`, `Parse`, `ErrNoResult`, `common.TurnError`, `Events`) is in `go doc -all ./internal/harness/claudecode`.
 
 It runs `claude -p --output-format stream-json --verbose --dangerously-skip-permissions --model <model>` (plus
-`--disallowedTools=WebSearch` with `NoWebSearch`, and `--resume <id>` after the first turn) in `/work` (or `WorkDir`'s directory: `/work/<Folder>` for a `World.RepoGit`) through `Sandbox.Exec`, with the message on stdin, and parses the
+`--disallowedTools=WebSearch` with `NoWebSearch`, and `--resume <id>` after the first turn) in `/work` (or `SessionEnv.WorkDir`'s directory: `/work/<Folder>` for a `World.RepoGit`) through `Sandbox.Exec`, with the message on stdin, and parses the
 stream. `--dangerously-skip-permissions` is acceptable only because the sandbox is the boundary.
 
 Mapping: Bash → `rec.Command` (Line, Argv split simply with quotes, Output = the tool result text, ExitCode from
@@ -84,8 +84,8 @@ types, fields and non-JSON lines are ignored; with several `result` messages, th
 
 ## The Codex driver (`internal/harness/codex`)
 
-The same shape as Claude Code's: `New(sb, model, opts...)` (`WorkDir(dir)`; `Prices(map[model]price.Price)`),
-`Session.Turn`, `Parse`, `ErrNoResult`, `*common.TurnError`, `Events` (Commands, Edits, Fetches, Searches, ToolCalls,
+The same shape as Claude Code's: `New(sb, model)` (the driver's `newSession` sets the run's work folder and price table
+from `harness.SessionEnv`), `Session.Turn`, `Parse`, `ErrNoResult`, `*common.TurnError`, `Events` (Commands, Edits, Fetches, Searches, ToolCalls,
 Narrations; Skills and Reads always empty).
 `Session.Turn` gives a `harness.TurnResult`: Reply, CostUSD, `Usage` (this turn's tokens, when `turn.completed`
 reported them: Codex reports the thread's running total, restored on resume, so it's the delta; the session keeps the
@@ -99,11 +99,11 @@ turn's tokens as `rec.Turn.Usage` (the report still reads a `codex turn <name>: 
 before `Usage` has in its place).
 Prices are looked up by the model the turn used (asked for, rerouted to, or read from the session files).
 
-After each turn the session reads Codex's rollout: `Rollouts(copyOut, home)` (set by the driver's `newSession`, `mcp.go`: the
+After each turn the session reads Codex's rollout: `(*Session).Rollouts(copyOut, home)` (set by the driver's `newSession`, `mcp.go`: the
 instance's `CopyOut` and `/home/agent`) copies `$CODEX_HOME/sessions` out to a new temporary folder, reads the thread's rollout files
 there through `sandbox.ReadInRoot` (no link out, regular files, at most `RolloutCap`, 64 MiB, together) and removes the
 copy (`sandbox.ReadOutDir`), so no copy outlives the turn; what it keeps goes into the record, redacted with it.
-`CodexHome(hostDir)` reads a host folder instead (tests). The rollout gives the model Codex used when none was asked
+A session's `home` field reads a host folder instead (tests). The rollout gives the model Codex used when none was asked
 for, since the `exec --json` stream doesn't carry it (`thread.started` has only the thread ID), and the turn's web
 reads (below). The files are
 `sessions/**/rollout-<timestamp>-<thread id>[_<rollout id>].jsonl`, one JSON line per item (`{"timestamp", "type",
@@ -134,7 +134,7 @@ last line and after its first: both must say the spend is unknown. Under a cap t
 gates stop starting runs after it either way.
 
 Each turn runs `codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox --cd <dir>
-[--model <model>] [-c web_search="disabled"] [resume <thread id>] -` (the `-c` with `NoWebSearch`) in `/work` (or `WorkDir`'s directory) with the message on stdin. The bypass
+[--model <model>] [-c web_search="disabled"] [resume <thread id>] -` (the `-c` with `NoWebSearch`) in `/work` (or `SessionEnv.WorkDir`'s directory) with the message on stdin. The bypass
 turns off Codex's approvals and its own sandbox, acceptable only because the Docker sandbox is the boundary. Sessions
 live in `$CODEX_HOME` (`/home/agent/.codex`, the run's home), so resume works across execs.
 
@@ -200,8 +200,8 @@ What the runner does differently for Codex (confirmed by a keyless probe through
 
 ## The agy driver (`internal/harness/agy`)
 
-agy is Google's Antigravity CLI, run on the Gemini API with a key. The same shape as Codex's: `New(sb, model,
-opts...)` (`WorkDir(dir)`; `Prices(map[model]price.Price)`), `Session.Turn`, `Parse`, `ErrNoResult`,
+agy is Google's Antigravity CLI, run on the Gemini API with a key. The same shape as Codex's: `New(sb, model)`
+(work folder and price table set by `newSession`), `Session.Turn`, `Parse`, `ErrNoResult`,
 `ErrPrintTimeout`, `*common.TurnError`, `Events`. `Session.Turn` gives a `harness.TurnResult`: Reply, CostUSD, `Usage`
 (this turn's tokens, in Codex's form; the session keeps agy's running total), Version (`agy --version`, once per
 session), Model (the `init` event's, else the one asked for), Events, Raw; `ConversationID()` is agy's conversation.
@@ -212,7 +212,7 @@ fee; `Price.SearchFeeOr`), since agy always searches with Google's grounding.
 
 Each turn runs `agy --model <m> --output-format stream-json --input-format stream-json
 --dangerously-skip-permissions --settings '{"modelProvider":"gemini"}' [--print-timeout <d>] [--conversation <id>]
--p=` in `/work` (or `WorkDir`'s directory). The message goes on stdin as one stream-json input line
+-p=` in `/work` (or `SessionEnv.WorkDir`'s directory). The message goes on stdin as one stream-json input line
 (`{"event":"user","message":{"role":"user","content":…}}`): `-p` takes the prompt as its value, so a message on the
 command line could be read as a flag. `--dangerously-skip-permissions` approves every tool (in `-p`, a tool needing
 approval is otherwise refused, and the turn may end with nothing); agy's own terminal sandbox is off unless
@@ -234,7 +234,7 @@ to `/work`. `read_file` (and `view_file`) → `rec.Read` (Path as given, `Path`;
 `rec.Search` (Query; its searches run at Google, never as requests, and the stream leaves its output empty). The
 results are in agy's own transcript of the conversation, `~/.gemini/antigravity-cli/brain/<conversation>/
 .system_generated/logs/transcript_full.jsonl`, a JSON line per step (`step_index`, `type`, `content`) whose tool
-steps' indexes are the stream's: after a turn that searched, `Transcripts(copyOut, home)` (set by the driver's `newSession`, `mcp.go`) copies that
+steps' indexes are the stream's: after a turn that searched, `(*Session).Transcripts(copyOut, home)` (set by the driver's `newSession`, `mcp.go`) copies that
 file out to a temporary folder, reads it confined (`sandbox.ReadOut`: `ReadInRoot`, at most `TranscriptCap`, 64
 MiB) and removes the copy. A search step's content is `The search for "<q>" returned the following summary:`, the
 summary (Text, capped at 8 KiB, the `Created At`/`Completed At` lines dropped), then `Sources:` and a line per source,
@@ -284,15 +284,15 @@ What the runner does for agy (from a probe run):
 
 ## The OpenCode driver (`internal/harness/opencode`)
 
-OpenCode is npm's `opencode-ai` (1.x, what its default install gives). The same shape as agy's: `New(sb, model,
-opts...)` (`WorkDir(dir)`; `Prices(map[model]price.Price)`; `MCPServers(names...)`; `Name(m)`, the model's name in the
+OpenCode is npm's `opencode-ai` (1.x, what its default install gives). The same shape as agy's: `New(sb, model)`
+(`newSession` sets the work folder, the price table, `(*Session).MCPServers(names...)` and the model's name in the
 record and the table when the CLI's differs), `Session.Turn`, `Parse(transcript, servers...)`, `ErrNoResult`,
 `*common.TurnError`, `Events`. `Session.Turn` gives a `harness.TurnResult`: Reply, CostUSD, `Usage` (this turn's tokens),
 Version (`opencode --version`, once per session), Model (the one asked for: the stream doesn't name it), Events, Raw;
 `SessionID()` is OpenCode's session.
 
 Each turn runs `opencode run --format json --auto [--model <provider/model>] [--session <id>]` in `/work` (or
-`WorkDir`'s directory) with the message on stdin, which `run` reads when its command line has no message. `--auto`
+`SessionEnv.WorkDir`'s directory) with the message on stdin, which `run` reads when its command line has no message. `--auto`
 approves every permission OpenCode would ask for (in `run` an ask is refused); OpenCode has no sandbox of its own, so
 the Docker sandbox is the boundary. The first event's `sessionID` is resumed with `--session`.
 
@@ -372,12 +372,12 @@ What the runner does for OpenCode (from probes and live runs):
 
 ## The Pi driver (`internal/harness/pi`)
 
-Pi is npm's `@earendil-works/pi-coding-agent`. The same shape: `New(sb, model, opts...)` (`WorkDir(dir)`;
-`Prices(...)`; `SessionID(id)`; `Name(m)`), `Session.Turn`, `Parse`, `ErrNoResult`, `*common.TurnError`, `Events`.
+Pi is npm's `@earendil-works/pi-coding-agent`. The same shape: `New(sb, model)` (`newSession` sets the
+work folder, the price table and the model's name), `Session.Turn`, `Parse`, `ErrNoResult`, `*common.TurnError`, `Events`.
 `Session.Turn` gives a `harness.TurnResult`: Reply, CostUSD, `Usage`, Version (`pi --version`, once), Model
 (`provider/model`, as the assistant messages name it), Events, Raw; `SessionID()` is Pi's session.
 
-Each turn runs `pi --mode json -p --session-id <id> --provider <provider> --model <model ID>` in `/work` (or `WorkDir`'s
+Each turn runs `pi --mode json -p --session-id <id> --provider <provider> --model <model ID>` in `/work` (or `SessionEnv.WorkDir`'s
 directory) with the message on stdin, which print mode reads as the prompt. The session's ID is a random UUID chosen
 when the session starts: `--session-id` creates the session on the first turn (Pi warns on stderr that it's new) and
 resumes it after. `--provider` and `--model` are given apart because a model ID may hold slashes of its own. Pi asks
@@ -426,14 +426,14 @@ What the runner does for Pi:
 ## The Cursor driver (`internal/harness/cursor`)
 
 The Cursor CLI is Cursor's own release, `cursor-agent` (`agent` is the same program). The same shape as the others:
-`New(sb, model, opts...)` (`WorkDir(dir)`; `Prices(...)`), `Session.Turn`, `Argv`, `Parse`, `ErrNoResult`,
+`New(sb, model)` (`newSession` sets the work folder, the price table and the key), `Session.Turn`, `Argv`, `Parse`, `ErrNoResult`,
 `*common.TurnError`, `Events`, `MaxMessage`, `StateDirs`. `Session.Turn` gives a `harness.TurnResult`: Reply, CostUSD,
 `Usage` (nil when Cursor reported no tokens), Version (`cursor-agent --version`, once), Model (the one asked for, else
 Cursor's display name for the one it chose, which a note names once per session), Events, Raw; `SessionID()` is the
 chat. A model the table lacks is unpriced (`NoPrice`) only for a turn with tokens.
 
 Each turn runs `cursor-agent -p --output-format stream-json --force --trust --approve-mcps --sandbox disabled
---disable-auto-update [--model <model>] [--resume <chat>] -- <message>` in `/work` (or `WorkDir`'s directory). Print
+--disable-auto-update [--model <model>] [--resume <chat>] -- <message>` in `/work` (or `SessionEnv.WorkDir`'s directory). Print
 mode takes the prompt only as an argument, never from stdin, so the message follows `--` (a message starting with a
 dash is never a flag) and one over `MaxMessage` (128 KiB less a byte, Linux's cap on one argument) is refused before
 anything runs. The first turn's `system` `init` line names the chat (`session_id`), which later turns `--resume`.

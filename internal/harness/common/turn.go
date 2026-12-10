@@ -2,6 +2,8 @@ package common
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -17,6 +19,23 @@ type TurnError struct{ Harness, Detail string }
 
 // Error is "<Harness>: the turn failed: " and the detail.
 func (e *TurnError) Error() string { return e.Harness + ": the turn failed: " + e.Detail }
+
+// ExitError is a turn's error once its command (res, execErr) and its parser (parseErr) are done,
+// for a driver whose CLI ends a turn plainly (Pi, OpenCode, Cursor): a command that couldn't run
+// is that error with the parse's joined; a stream with no end (parseErr is noResult) adds the exit
+// code and the end of stderr; a clean parse with a non-zero exit is a *TurnError. harness is the
+// driver's name in messages, cli its command's.
+func ExitError(harness, cli string, res sandbox.ExecResult, execErr, parseErr, noResult error) error {
+	switch {
+	case execErr != nil:
+		return errors.Join(fmt.Errorf("%s: running %s: %w", harness, cli, execErr), parseErr) // what the parse said too
+	case noResult != nil && errors.Is(parseErr, noResult):
+		return fmt.Errorf("%w (exit %d): %s", parseErr, res.ExitCode, Tail(res.Stderr, 2000))
+	case parseErr == nil && res.ExitCode != 0:
+		return &TurnError{Harness: harness, Detail: fmt.Sprintf("%s exited %d: %s", cli, res.ExitCode, Tail(res.Stderr, 2000))}
+	}
+	return parseErr
+}
 
 // RunTurn runs a turn's command (argv in dir, stdin on its stdin) and gives each line of its
 // output to line as it arrives, with its offset from the turn's start. It returns the output as

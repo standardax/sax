@@ -47,11 +47,11 @@ import (
 // out of the sandbox (Instance.CopyOut), home is the agent's home in it ($CODEX_HOME is
 // home/.codex). The sessions folder is copied to a temporary folder, read confined and removed
 // (sandbox.ReadOutDir, readRollouts); what's kept is in the record, redacted with it.
-func Rollouts(copyOut sandbox.Copier, home string) Option {
-	return func(s *Session) { s.copyOut, s.agentHome = copyOut, home }
+func (s *Session) Rollouts(copyOut sandbox.Copier, home string) {
+	s.copyOut, s.agentHome = copyOut, home
 }
 
-// readRollout reads the thread's rollout: through Rollouts, else from CodexHome.
+// readRollout reads the thread's rollout: through Rollouts, else from home.
 func (s *Session) readRollout(ctx context.Context) ([]byte, error) {
 	if s.copyOut != nil {
 		var b []byte
