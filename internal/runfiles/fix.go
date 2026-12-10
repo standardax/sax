@@ -119,18 +119,11 @@ type FixManifestPage struct {
 
 // FixEstimate is the cost estimate fix printed before its runs.
 type FixEstimate struct {
-	PerRunUSD  *float64 `json:"per_run_usd"`                // nil: unknown
-	Source     string   `json:"source"`                     // where PerRunUSD comes from (the history's median, the case's Limits.USD, "unknown")
-	MaxRuns    int      `json:"max_runs"`                   // the most runs fix makes: the recording run and -n of each arm
-	MaxUSD     *float64 `json:"max_usd,omitempty"`          // MaxRuns at PerRunUSD; nil: unknown
-	BasePass   float64  `json:"assumed_baseline_pass_rate"` // the baseline's pass rate the expectations assume
-	PassSource string   `json:"pass_rate_source"`           // where BasePass comes from (the history, or assumed)
-	// Expected runs and cost under no difference, and if the candidate halves the failure rate.
-	NullRuns    float64  `json:"expected_runs_no_difference"`
-	NullUSD     *float64 `json:"expected_usd_no_difference,omitempty" sax:"usd"`   // the cost of NullRuns; nil: unknown
-	HalvedRuns  float64  `json:"expected_runs_failures_halved"`                    // the expected runs if the candidate halves the failure rate
-	HalvedUSD   *float64 `json:"expected_usd_failures_halved,omitempty" sax:"usd"` // the cost of HalvedRuns; nil: unknown
-	HistoryNote string   `json:"history_note,omitempty"`                           // why the history couldn't inform the estimate
+	PerRunUSD   *float64 `json:"per_run_usd"`            // nil: unknown
+	Source      string   `json:"source"`                 // where PerRunUSD comes from (the history's median, the case's Limits.USD, "unknown")
+	MaxRuns     int      `json:"max_runs"`               // the most runs fix makes: the recording run and -n of each arm
+	MaxUSD      *float64 `json:"max_usd,omitempty"`      // MaxRuns at PerRunUSD; nil: unknown
+	HistoryNote string   `json:"history_note,omitempty"` // why the history couldn't inform the estimate
 }
 
 // FixRun is one of fix's runs.
