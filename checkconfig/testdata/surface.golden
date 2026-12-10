@@ -181,6 +181,11 @@ type Price (comparable) struct
 	CacheWrite float64
 	Output float64
 	WebSearch float64
+	LongAbove int64
+	LongInput float64
+	LongCachedInput float64
+	LongCacheWrite float64
+	LongOutput float64
 type Problem (comparable) struct
 	Field string `json:"field"`
 	Code string `json:"code"`
