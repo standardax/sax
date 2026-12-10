@@ -398,3 +398,57 @@ func TestSnapshotTooBigIsIncomplete(t *testing.T) {
 		t.Errorf("incomplete %q, workspace %q", r.Incomplete, r.Workspace)
 	}
 }
+
+// cutSess's turn is cut at the harness's own time limit (agy's print timeout), its spend reported.
+type cutSess struct{}
+
+func (cutSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	return harnessapi.TurnResult{Reply: "", CostUSD: 0.15}, fmt.Errorf("agy: the turn was cut: %w", harnessapi.ErrTimeLimit)
+}
+
+// A turn the harness cut at the run's remaining time stops the run as a timeout, saying so, with
+// its spend counted: never a usd limit on a spend called unknown.
+func TestHarnessTimeLimitIsATimeout(t *testing.T) {
+	spec := testSpec(t, "limits/cut")
+	spec.USD, spec.Timeout = 1, 10*time.Minute
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutSess{}}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := res.Record
+	if r.Stopped != "timeout" || !strings.Contains(r.Incomplete, "cut its turn at the run's remaining time") || r.AgentUnpriced != "" || r.AgentUSD != 0.15 {
+		t.Fatalf("stopped %q incomplete %q unpriced %q usd %v", r.Stopped, r.Incomplete, r.AgentUnpriced, r.AgentUSD)
+	}
+	// A case with no time limit gave the harness none: the turn's error is the run's reason.
+	spec = testSpec(t, "limits/cut-untimed")
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutSess{}}, nil })
+	if res, err = Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies}); err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Record; r.Stopped == "timeout" || !strings.HasPrefix(r.Incomplete, "turn start:") {
+		t.Fatalf("untimed: stopped %q incomplete %q", r.Stopped, r.Incomplete)
+	}
+}
+
+// cutUnreportedSess's turn is cut at the harness's time limit before it reported its spend.
+type cutUnreportedSess struct{}
+
+func (cutUnreportedSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	return harnessapi.TurnResult{Unpriced: "gemini-x"}, fmt.Errorf("cut: %w", harnessapi.ErrTimeLimit)
+}
+
+// Cut with its spend unknown under a cap: still the timeout, the unknown spend kept for the caps
+// after it.
+func TestHarnessTimeLimitKeepsUnknownSpend(t *testing.T) {
+	spec := testSpec(t, "limits/cut-unknown")
+	spec.USD, spec.Timeout = 1, 10*time.Minute
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutUnreportedSess{}}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Record; r.Stopped != "timeout" || r.AgentUnpriced != "gemini-x" {
+		t.Fatalf("stopped %q unpriced %q", r.Stopped, r.AgentUnpriced)
+	}
+}

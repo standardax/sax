@@ -1,6 +1,7 @@
 package agy
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -357,6 +358,7 @@ func TestSessionCommandIDsAndWrites(t *testing.T) {
 func TestSessionPrintTimeout(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "print_timeout.jsonl")}, exits: []int{3}, stderr: "[agy] print timeout after 30s\n"}
 	s := New(f, "gemini-4-neon-medium")
+	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
 	now := time.Now()
 	s.now = func() time.Time { return now }
 	ctx, cancel := context.WithDeadline(context.Background(), now.Add(10*time.Minute))
@@ -374,9 +376,33 @@ func TestSessionPrintTimeout(t *testing.T) {
 	if r.usage.InputTokens != 9000 {
 		t.Fatalf("usage %+v", r.usage)
 	}
-	// agy's own print timeout isn't its reported total: the spend is unknown, its tokens kept.
-	if res := r.result("1"); r.reported || res.Unpriced == "" || !slices.Contains(res.Notes, harness.UnreportedNote("agy", "1")) || res.Usage == nil {
-		t.Fatalf("print timeout: reported %v, unpriced %q, notes %q", r.reported, res.Unpriced, res.Notes)
+	// A print timeout's result reports every finished step's usage: the spend is known (priced
+	// here), with a note that a model call in flight at the cut may not be in it. It's the
+	// harness's time limit.
+	if res := r.result("1"); !r.reported || res.Unpriced != "" || slices.Contains(res.Notes, harness.UnreportedNote("agy", "1")) ||
+		!slices.Contains(res.Notes, printTimeoutNote("1")) || res.Usage == nil || res.CostUSD == 0 {
+		t.Fatalf("print timeout: reported %v, unpriced %q, notes %q, cost %v", r.reported, res.Unpriced, res.Notes, res.CostUSD)
+	}
+	if !errors.Is(err, harness.ErrTimeLimit) {
+		t.Fatalf("not the harness's time limit: %v", err)
+	}
+}
+
+// agy can end a print timeout with exit 0 and a result whose status is SUCCESS: still the print
+// timeout, the run's time limit, never a turn that finished.
+func TestSessionPrintTimeoutExit0(t *testing.T) {
+	cut := bytes.Replace(fixture(t, "print_timeout.jsonl"), []byte(`"status":"ERROR"`), []byte(`"status":"SUCCESS"`), 1)
+	f := &fakeSandbox{t: t, turns: [][]byte{cut}, exits: []int{0}}
+	s := New(f, "gemini-4-neon-medium")
+	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	res, err := s.Turn(ctx, "start", "install it")
+	if !errors.Is(err, ErrPrintTimeout) || !errors.Is(err, harness.ErrTimeLimit) || !strings.Contains(err.Error(), "exit 0") {
+		t.Fatalf("err %v", err)
+	}
+	if res.Unpriced != "" || res.CostUSD == 0 || !slices.Contains(res.Notes, printTimeoutNote("start")) {
+		t.Fatalf("unpriced %q, cost %v, notes %q", res.Unpriced, res.CostUSD, res.Notes)
 	}
 }
 
@@ -653,5 +679,31 @@ func TestParseOnePathTwoSpellings(t *testing.T) {
 	res, _ := Parse([]byte(tr))
 	if got := edits(res); !reflect.DeepEqual(got, []edit{{"h.txt", "create"}, {"h.txt", "modify"}}) {
 		t.Fatalf("edits %v", got)
+	}
+}
+
+// A print timeout whose result reports no usage for the turn (cut during its first model call)
+// stays unreported, never a known $0; one sax didn't set (no deadline) isn't the run's time limit.
+func TestSessionPrintTimeoutUnreported(t *testing.T) {
+	zero := []byte(`{"event":"result","result":{"conversation_id":"5b1d6c0e-0000-4000-8000-000000000009","status":"SUCCESS","response":"","finished_reason":"print_timeout","usage":{"input_tokens":0,"output_tokens":0,"thinking_tokens":0,"cache_read_tokens":0,"total_tokens":0}}}` + "\n")
+	f := &fakeSandbox{t: t, turns: [][]byte{zero}, exits: []int{0}}
+	s := New(f, "gemini-4-neon-medium")
+	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	res, err := s.Turn(ctx, "start", "go")
+	if !errors.Is(err, harness.ErrTimeLimit) || strings.HasSuffix(err.Error(), ": ") {
+		t.Fatalf("err %v", err)
+	}
+	if res.Unpriced == "" || !slices.Contains(res.Notes, harness.UnreportedNote("agy", "start")) || slices.Contains(res.Notes, printTimeoutNote("start")) {
+		t.Fatalf("zero usage: unpriced %q notes %q", res.Unpriced, res.Notes)
+	}
+	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "print_timeout.jsonl")}, exits: []int{3}}
+	s = New(f, "gemini-4-neon-medium")
+	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
+	res, err = s.Turn(context.Background(), "start", "go")
+	var te *common.TurnError
+	if errors.Is(err, harness.ErrTimeLimit) || !errors.As(err, &te) || res.Unpriced == "" {
+		t.Fatalf("no deadline: err %v unpriced %q", err, res.Unpriced)
 	}
 }

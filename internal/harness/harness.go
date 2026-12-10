@@ -5,10 +5,16 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/standardax/sax/internal/rec"
 )
+
+// ErrTimeLimit is what a turn's error wraps when the harness itself cut the turn at the run's
+// remaining time, which sax gave it (agy's print timeout): the run stops as a timeout, not for what
+// the cut left unreported.
+var ErrTimeLimit = errors.New("the harness cut its turn at the run's remaining time")
 
 // Session plays a run's turns.
 type Session interface {
