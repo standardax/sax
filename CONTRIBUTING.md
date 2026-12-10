@@ -9,7 +9,8 @@ says, never in a public issue.
 - macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
 - Go 1.27 or later. The module (`go.mod`) has no dependencies, and keeps none: the Modal backend's SDK lives in its
   own nested module, `backends/modal`.
-- Docker, for the Docker-tagged tests and real runs. Build the images the tests need with
+- Docker 28 or later (Docker Desktop 4.39 or later), for the Docker-tagged tests and real runs: older
+  engines can't create the run's network in gateway mode isolated, and sax refuses them. Build the images the tests need with
   `make -C images proxy-base claude-code` (or `make -C images` for all of them).
 - `git` and `/bin/sh`: `go test ./...` uses both.
 - Docker 23 or later (BuildKit): the images' Makefile builds with `--build-context`, and `make` to run it (the
