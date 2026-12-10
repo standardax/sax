@@ -118,16 +118,17 @@ func (p Price) Cost(t Tokens) float64 {
 }
 
 // CostRequests prices a turn of several model requests: total is their sum (with the turn's
-// searches), reqs each request's tokens, which must add up to total. A request whose prompt is
-// over p's long-prompt threshold is priced at the long rates, the others at the short ones; with
-// none over it, or without reqs, it's Cost(total).
+// searches), reqs each request's tokens. A request whose prompt is over p's long-prompt threshold
+// is priced at the long rates, the others at the short ones. Without reqs, or with reqs that don't
+// add up to total exactly, it's Cost(total): the total as one request.
 func (p Price) CostRequests(total Tokens, reqs []Tokens) float64 {
 	if p.LongAbove <= 0 || len(reqs) == 0 {
 		return p.Cost(total)
 	}
-	var long Tokens
+	var sum, long Tokens
 	var largestShort int64
 	for _, r := range reqs {
+		sum.Input, sum.Cached, sum.CacheWrite, sum.Output = sum.Input+r.Input, sum.Cached+r.Cached, sum.CacheWrite+r.CacheWrite, sum.Output+r.Output
 		if r.Input <= p.LongAbove {
 			largestShort = max(largestShort, r.Input)
 			continue
@@ -135,13 +136,11 @@ func (p Price) CostRequests(total Tokens, reqs []Tokens) float64 {
 		long.Input, long.Cached, long.CacheWrite, long.Output = long.Input+r.Input, long.Cached+r.Cached, long.CacheWrite+r.CacheWrite, long.Output+r.Output
 		long.Largest = max(long.Largest, r.Input)
 	}
+	if sum.Input != total.Input || sum.Cached != total.Cached || sum.CacheWrite != total.CacheWrite || sum.Output != total.Output {
+		return p.Cost(total)
+	}
 	short := total
 	short.Input, short.Cached, short.CacheWrite, short.Output = total.Input-long.Input, total.Cached-long.Cached, total.CacheWrite-long.CacheWrite, total.Output-long.Output
-	if short.Input < 0 || short.Cached < 0 || short.CacheWrite < 0 || short.Output < 0 {
-		t := total
-		t.Largest = long.Largest // reqs that don't add up to total: total at the long rates
-		return p.Cost(t)
-	}
 	short.Largest = largestShort // 0 when every request is long: short then holds no prompt tokens
 	if long.Input == 0 {
 		return p.Cost(short)

@@ -174,9 +174,11 @@ func TestCostRequests(t *testing.T) {
 	if got, want := haiku.CostRequests(sum, nil), haiku.Cost(sum); got != want {
 		t.Errorf("no requests: %v, want %v (the sum as one request)", got, want)
 	}
-	// Requests that add up to more than the total: the total at the long rates, never less.
-	if got, want := haiku.CostRequests(Tokens{Input: 150_000, Output: 5}, []Tokens{{Input: 120_000, Output: 10}}), haiku.Cost(Tokens{Input: 150_000, Output: 5}); got != want {
-		t.Errorf("requests over the total: %v, want %v", got, want)
+	// Requests that don't add up to the total, over or under: the total as one request.
+	for _, reqs := range [][]Tokens{{{Input: 120_000, Output: 10}}, {{Input: 60_000, Output: 5}}} {
+		if got, want := haiku.CostRequests(Tokens{Input: 150_000, Output: 5}, reqs), haiku.Cost(Tokens{Input: 150_000, Output: 5}); got != want {
+			t.Errorf("requests %+v: %v, want %v (the total as one request)", reqs, got, want)
+		}
 	}
 	all := []Tokens{{Input: 120_000, Output: 10}, {Input: 130_000, Output: 10}}
 	if got, want := haiku.CostRequests(Tokens{Input: 250_000, Output: 20}, all), (250_000*0.50+20*2.50)/1e6; !near(got, want) {
