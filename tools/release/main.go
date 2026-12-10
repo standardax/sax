@@ -125,7 +125,7 @@ func tagModal(v string) error {
 		return restore(err)
 	}
 	if err := goCmd(modalDir, "mod", "tidy"); err != nil {
-		return restore(fmt.Errorf("%w (sax %s must be fetchable: pushed, and GOPRIVATE=%s while the repository is private)", err, v, saxModule))
+		return restore(fmt.Errorf("%w (sax %s must be fetchable: pushed, and GOPRIVATE=%s for a private fork)", err, v, saxModule))
 	}
 	if err := check(v, true); err != nil {
 		return restore(err)

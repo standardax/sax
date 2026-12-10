@@ -234,7 +234,7 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Pick.Repo = "starter" // the measured runs below had a starter repository
+	c.Pick.Repo = "starter" // the bound below is for runs with a starter repository
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	agents := func(model string) estimate {
 		return c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, map[string]string{"claude-code": model})
@@ -246,7 +246,7 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	if opus.pickAgents < 1.5*sonnet.pickAgents {
 		t.Errorf("Opus $%.4f, Sonnet $%.4f: Opus's price isn't counted", opus.pickAgents, sonnet.pickAgents)
 	}
-	// The retest's Opus search runs spent $0.07 to $0.24 an agent run (mean $0.165).
+	// An Opus search agent run with a starter repository is expected at $0.15 to $0.25.
 	if per := opus.pickAgents / k; per < 0.15 || per > 0.25 {
 		t.Errorf("Opus search $%.4f a run", per)
 	}

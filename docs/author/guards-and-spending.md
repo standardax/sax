@@ -105,9 +105,9 @@ strings element by element (nested arrays too), and absent, `null`, `""` or `[]`
 matchers, it matches an absent value, and a guard on `cc` passes a request without one); each address's domain is
 lowercased. A value it can't read wholly as addresses (an object such as `{"email": …}`, a number, a malformed list,
 `""` or `null` inside an array) isn't only allowed addresses, so the guard refuses it: guard `to.*.email` for APIs that
-take objects. `Includes(m)` matches an array only by its elements (`Includes(Not(Address(...)))`, the example before
-this release, matched every array, the array itself not being an address, and so blocked a valid
-`"to": ["delivered@mail.example"]`; it also let `"a@mail.example, x@gmail.com"` through, read as one address).
+take objects. `Includes(m)` matches an array only by its elements, so don't write `Includes(Not(Address(...)))`: it matches every
+array, the array itself not being an address, and so blocks a valid `"to": ["delivered@mail.example"]`, and it lets
+`"a@mail.example, x@gmail.com"` through, read as one address.
 `Address(m)` reads exactly one address (domain lowercased): a recipient list never matches it, so `Not(Address(...))`
 refuses a list rather than reading it as one address, but only `OnlyAddresses` reads every address in it. Tested in
 `TestOnlyAddressesGuard` (`internal/proxy`) and `TestMatchers`.

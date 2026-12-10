@@ -27,6 +27,10 @@ latest to have it.
   configuration or the host's files, or to escape its container; and anything in the agent's view that tells it it's
   being measured.
 - **sax-check's static probe**: a request that sends a credential, writes, or ignores robots.txt.
+- **sax-check's site crawl** (`sax-check crawl`, `internal/crawl`): a hosted crawler's key reaching anything sax-check
+  prints or writes, or sent anywhere but its service's origin; a hosted crawl reserving past `-max-usd`, or billed past
+  it without that being recorded, charged and warned about; a crawled page kept, or its text written, outside the
+  filter's rules.
 
 What each of these promises, and the test that holds it, is in [docs/guarantees.md](../docs/guarantees.md). A break of
 any promise there is in scope.
