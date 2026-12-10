@@ -209,7 +209,7 @@ pick rows read Not configured.
     `-run-dir`, it doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
   `report.json`'s `pick_prompt_checks` records which checks the prompts passed before the pick study ran, and the
   inventory's `content_hash` (kept in the run folder's `pick-checks.json`, so `-report` reads it).
-- `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `search` (the prompt as
+- `runs` is per prompt, harness and mode, at least 5 and at most 1,000. `modes` lists the modes to run: `search` (the prompt as
   written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
   `research` (the prompt plus "research the options first"). Without `modes`, search runs; on a harness with no web
   search of its own (chat, opencode, pi) that search runs as plain, and the pick step says so ("search unavailable on
@@ -217,8 +217,8 @@ pick rows read Not configured.
   `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness).
 - Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
-- `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent
-  works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
+- `repo` is an optional starter folder, relative to `vendor.json`'s folder (no `..`, as for a task's `repo`): a
+  category's typical project the agent works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
   refused: the working folder must not tell the agent which company is measured.
 - `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use
   (never why it picked); the reply and its spend are kept in the run, the pick is classified from the answer alone
@@ -270,7 +270,11 @@ pick rows read Not configured.
 
 Package `checkconfig` is this file for Go programs, such as a service that edits it. `checkconfig.Decode` reads it
 from bytes, refusing unknown fields; `Validate` returns every problem as a `checkconfig.Problems`, each with the
-field at fault (`pick.prompts[2]`), a code and the message sax-check prints. `Precheck` adds what sax-check refuses
+field at fault (`pick.prompts[2]`), a code and the message sax-check prints. It refuses every pick study the pick
+step would (two prompts with one ID, a blank prompt, an entry both `current` and `outdated`, a peer named as the
+product or as another peer…), so a refusal comes before any run spends; sax-check alone adds the checks that read
+files or crawl output (`pick.repo` and `tasks[].repo` as folders, the echo check) or depend on its flags and
+`sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax-check refuses
 before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
 harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a
 warning). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the

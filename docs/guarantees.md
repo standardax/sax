@@ -1657,7 +1657,9 @@ envelope ([sax-check](check/README.md)):
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
 - A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's validation of its
   fields (sax-check adds only the pick study's starter folder, on disk), every problem with its field and
-  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`), and its `Precheck` the refusals
+  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
+  pick step refuses, from the same rules (`TestPickStepAndValidateAgree`, `TestValidateRefusesWhatThePickStepRefuses`),
+  and its `Precheck` the refusals
   sax-check makes without the network (`TestPrecheck`). A problem never repeats a URL's user, password or query, or
   a key pasted as `credential.env` (`TestProblemsNeverEchoCredentials`). The package's own code reads no file,
   environment variable or clock, and dials or runs nothing (`TestPackageDoesNoIO`); it checks that a `vendor.json`
