@@ -183,7 +183,8 @@ paired runs with a stopping rule, use `fix`.
 ## -runs <file>
 
 **`-runs <file>`** (or `-runs -`, to stdout in place of the report) writes each case run as one line of JSON (JSON
-Lines, 0600), in the order the report reads them, for jq, pandas (`json_normalize`) or a spreadsheet: `case`,
+Lines, 0600, replacing a file already at the path, or a symlink to one, never writing into it; a path that
+isn't a file, such as `/dev/stdout`, is refused: use `-runs -`), in the order the report reads them, for jq, pandas (`json_normalize`) or a spreadsheet: `case`,
 `harness`, `model`, `wording`, `dir`, `started`, `suite_commit`, `suite_dirty`, `case_hash`, `passed`, `complete`,
 `incomplete`, `stopped`, `error`, `cost_usd`, `agent_usd`, `judge_usd`, `unpriced`, `judge_unpriced`; `assertions`,
 keyed by the row's name (unique in the run), each `{"id", "kind", "role", "outcome"}` (`pass`, `fail`, `undecided` or
