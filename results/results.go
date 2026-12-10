@@ -2,8 +2,11 @@
 // (how it was judged), selection.json (what a run or fix chose, and what didn't run or finish),
 // classification.json (a pick run's answer, classified), judgments.json (the judge's cache),
 // pick.json (a pick study's cells), fix.json (a fix's arms and outcome) and vendor-spend.json (the
-// folder's spend on the product). Load and Walk read run folders; the other files decode into
-// their types here (Judgments, Pick, Fix, VendorSpend).
+// folder's spend on the product), and sax-check's report.json (Report). Load and Walk read run
+// folders; the other files decode into their types here (Judgments, Pick, Fix, VendorSpend), and
+// every file decodes from bytes (DecodeRecord, DecodeReport…) by the same rules, for a program that
+// holds a stored run folder's files rather than a local folder. SpendOf counts a run's spend as
+// sax's spend cap does.
 //
 // Run sax as a child process and read its results afterwards: sax.Main reads the process's
 // arguments, handles its signals and returns an exit code meant for os.Exit, so a program that
@@ -27,7 +30,6 @@
 package results
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -345,11 +347,8 @@ func read[T any](dir, name string) (*T, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	// Every file of a run folder is versioned: another version is refused.
-	if err := verdict.CheckFile(path, b); err != nil {
-		return nil, err
-	}
-	v := new(T)
-	if err := json.Unmarshal(b, v); err != nil {
+	v, err := decode[T](b)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return v, nil

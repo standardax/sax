@@ -37,78 +37,6 @@ const (
 
 var stageNames = []string{"Find", "Choose", "Sign up", "Connect", "Run"}
 
-// Finding is one row of the report.
-type Finding struct {
-	Stage    string   `json:"stage"`
-	Check    string   `json:"check"`
-	Status   string   `json:"status"`
-	Text     string   `json:"text"`
-	Counts   []Count  `json:"counts,omitempty"` // per harness: runs that showed it, of runs
-	Evidence []string `json:"evidence,omitempty"`
-	// Source is where the row's evidence came from (checkcatalog's SourceProbe, SourceAgents,
-	// SourcePick or SourceGate), set by the step that made it: one check can have two.
-	Source string `json:"source,omitempty"`
-	// Refs are the outside standards' requirements the check answers, from the catalog
-	// (docs/check/standards.md).
-	Refs []checkcatalog.Ref `json:"refs,omitempty"`
-	// Pick is a pick-share row's cell: what its classified answers picked, recommended and
-	// compared.
-	Pick *PickFacts `json:"pick,omitempty"`
-}
-
-// PickFacts are one pick study cell's counts (a pick-share row): its prompt, harness, mode and
-// the harness's own web search ("on" for plain on a harness that can't turn it off), its
-// classified answers, and of them how many picked each product ("none" for no pick), recommended
-// it (the pick and a stack's other parts) and compared it without recommending it, most first.
-type PickFacts struct {
-	Prompt      string      `json:"prompt"`
-	Harness     string      `json:"harness"`
-	Mode        string      `json:"mode"`
-	WebSearch   string      `json:"web_search,omitempty"`
-	Classified  int         `json:"classified"`
-	Picked      []PickCount `json:"picked"`
-	Recommended []PickCount `json:"recommended,omitempty"`
-	Compared    []PickCount `json:"compared,omitempty"`
-	// Searched is the runs that made a web search, of the runs with a record (the memory
-	// baseline's aside); nil unless the cell had web search or some run searched.
-	Searched *PickRatio `json:"searched,omitempty"`
-	// InSearch is the runs whose web search results showed the product (a result URL on its
-	// domains, or a result title naming it), of the runs that searched; nil when none did.
-	InSearch *PickRatio `json:"in_search,omitempty"`
-	// SiteFetched is the runs that opened a page on the product's domains, of the runs with a
-	// record; nil when none had one.
-	SiteFetched *PickRatio `json:"site_fetched,omitempty"`
-	// TopDomains are the sites the runs fetched or linked to most (at most five): for each, the
-	// runs that did.
-	TopDomains []PickCount `json:"top_domains,omitempty"`
-	// OwnCited is the runs that fetched or linked one of the product's own sites, of the
-	// classified runs; nil when its domains aren't known or no run cited any site.
-	OwnCited *PickRatio `json:"own_cited,omitempty"`
-	// Rejections are up to two sentences from answers that name the product and don't pick it,
-	// saying what it lacks: the answers' own words, redacted.
-	Rejections []Rejection `json:"rejections,omitempty"`
-}
-
-// PickRatio is k of n runs.
-type PickRatio struct {
-	K int `json:"k"`
-	N int `json:"n"`
-}
-
-// Rejection is one sentence of a pick run's answer (or its follow-up reply, Source "followup"),
-// with the run's folder.
-type Rejection struct {
-	Dir    string `json:"dir"`
-	Source string `json:"source"`
-	Quote  string `json:"quote"`
-}
-
-// PickCount is how many of a cell's classified answers picked, recommended or compared a product.
-type PickCount struct {
-	Name string `json:"name"`
-	K    int    `json:"k"`
-}
-
 // countsByName is m's counts, most first, then by name.
 func countsByName(m map[string]int) []PickCount {
 	var out []PickCount
@@ -131,119 +59,6 @@ func pickWebSearch(c *results.Classification) string {
 		return "on"
 	}
 	return c.WebSearch
-}
-
-// Count is k of n runs of one harness.
-type Count struct {
-	Harness string `json:"harness"`
-	// Mode is the runs' mode (keyless, keyed, accountless) when the report holds runs of more
-	// than one: each mode's runs are counted apart, never one mode's against another's.
-	Mode string `json:"mode,omitempty"`
-	K    int    `json:"k"`
-	N    int    `json:"n"`
-}
-
-// Stage is one stage's findings, and its line.
-type Stage struct {
-	Name     string    `json:"name"`
-	Summary  string    `json:"summary"`
-	Findings []Finding `json:"findings"`
-}
-
-// MarshalJSON writes no findings as [], never null (decoding takes either).
-func (s Stage) MarshalJSON() ([]byte, error) {
-	type plain Stage
-	if s.Findings == nil {
-		s.Findings = []Finding{}
-	}
-	return json.Marshal(plain(s))
-}
-
-// Report is sax-check's output.
-type Report struct {
-	Product string `json:"product"`
-	Mode    string `json:"mode"` // keyless, keyed or static
-	// Ran is what ran, in order: "probe", "<mode> tasks" for each task mode with runs (keyless,
-	// keyed, accountless), "pick"; the title lists it. Nil in reports from before it.
-	Ran      []string `json:"ran,omitempty"`
-	Date     string   `json:"date"`
-	RunDir   string   `json:"run_dir"`
-	Warnings []string `json:"warnings,omitempty"`
-	Gate     []Gate   `json:"env_precheck,omitempty"`
-	// Selection is the harnesses an agent run chose, and the default harnesses it skipped and
-	// why; nil for -static-only and reports from before it.
-	Selection *Selection `json:"harness_selection,omitempty"`
-	Runs      []RunCount `json:"runs,omitempty"`
-	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
-	// with no answer to classify: apart from Runs, which are task runs.
-	PickRuns       int `json:"pick_runs,omitempty"`
-	PickIncomplete int `json:"pick_incomplete,omitempty"`
-	// PickPromptChecks are the neutrality checks the pick prompts passed before the pick study ran
-	// (pick-checks.json); nil when it didn't run, or in reports from before it.
-	PickPromptChecks *pickChecks `json:"pick_prompt_checks,omitempty"`
-	Probe            int         `json:"probe_requests"` // the requests the probe sent
-	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
-	ProbeNotSent int `json:"probe_not_sent,omitempty"`
-	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
-	// error, the deadline).
-	ProbeUnanswered int           `json:"probe_unanswered,omitempty"`
-	Stages          []Stage       `json:"stages"`
-	Peers           []PeerSummary `json:"peers,omitempty"`
-	Spend           Spend         `json:"spend"`
-	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
-	// the rows as before, for readers of older reports.
-	Checks []CheckResult `json:"checks,omitempty"`
-	// Harnesses are the task runs' columns: each harness (and mode, with several), its model,
-	// its runs and what its agents spent.
-	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
-	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
-	// reports from before it.
-	SaxRev string `json:"sax_rev,omitempty"`
-}
-
-// MarshalJSON writes no stages as [], never null (decoding takes either).
-func (r Report) MarshalJSON() ([]byte, error) {
-	type plain Report
-	if r.Stages == nil {
-		r.Stages = []Stage{}
-	}
-	return json.Marshal(plain(r))
-}
-
-// RunCount is how many runs of a task (or the pick study) each harness made.
-type RunCount struct {
-	Task       string `json:"task"`
-	Harness    string `json:"harness"`
-	Runs       int    `json:"runs"`
-	Incomplete int    `json:"incomplete,omitempty"`
-}
-
-// PeerSummary is a peer's static probe, as facts.
-type PeerSummary struct {
-	Name    string     `json:"name"`
-	Skipped string     `json:"skipped,omitempty"`
-	Results []PeerFact `json:"results,omitempty"`
-}
-
-// PeerFact is one probe result on a peer. (Before, its keys were Check, Status and Summary: Go's
-// decoding matches them to these, so an older report.json still reads.)
-type PeerFact struct {
-	Check   string `json:"check"`
-	Status  string `json:"status"`
-	Summary string `json:"summary"`
-}
-
-// Spend is what the check cost, in the run files' names: cost_usd is the agents' and the judge's
-// (the classifier's), as in record.json.
-type Spend struct {
-	Cost   float64 `json:"cost_usd"`
-	Agents float64 `json:"agent_usd"`
-	Judge  float64 `json:"judge_usd"`
-	Vendor float64 `json:"vendor_usd"`
-	// Tasks and Pick split Cost between the task runs and the pick study's runs (each its agents'
-	// and judge's or classifier's).
-	Tasks float64 `json:"tasks_usd,omitempty"`
-	Pick  float64 `json:"pick_usd,omitempty"`
 }
 
 // taskRun is one task run as the report reads it.
@@ -1149,7 +964,7 @@ func (b *builder) addPick(dir string) error {
 			cs = append(cs, r.Classification)
 		}
 	}
-	if rec := readPickChecks(filepath.Dir(dir)); len(cs) > 0 && rec != nil && rec.covers(cs) {
+	if rec := readPickChecks(filepath.Dir(dir)); len(cs) > 0 && rec != nil && covers(rec, cs) {
 		b.rep.PickPromptChecks = rec
 	}
 	return err
@@ -1350,19 +1165,19 @@ func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string 
 		}
 	}
 	if withRec > 0 && (f.Mode == "search" || f.Mode == "research" || f.WebSearch == "on" || ev.InSearch.N > 0) {
-		f.Searched = &PickRatio{ev.InSearch.N, withRec}
+		f.Searched = &PickRatio{K: ev.InSearch.N, N: withRec}
 	}
 	if ev.InSearch.N > 0 {
-		f.InSearch = &PickRatio{ev.InSearch.K, ev.InSearch.N}
+		f.InSearch = &PickRatio{K: ev.InSearch.K, N: ev.InSearch.N}
 		text += fmt.Sprintf("; in search results %d/%d", ev.InSearch.K, ev.InSearch.N)
 	}
 	if ev.SiteFetched != nil && ev.SiteFetched.N > 0 {
-		f.SiteFetched = &PickRatio{ev.SiteFetched.K, ev.SiteFetched.N}
+		f.SiteFetched = &PickRatio{K: ev.SiteFetched.K, N: ev.SiteFetched.N}
 		text += fmt.Sprintf("; own site fetched %d/%d", ev.SiteFetched.K, ev.SiteFetched.N)
 	}
 	if ev.OwnCited != nil && ev.OwnCited.N > 0 && len(ev.TopDomains) > 0 {
 		// Whether or not it made the top cited: the top three can leave it out.
-		f.OwnCited = &PickRatio{ev.OwnCited.K, ev.OwnCited.N}
+		f.OwnCited = &PickRatio{K: ev.OwnCited.K, N: ev.OwnCited.N}
 		text += fmt.Sprintf("; own site cited %d/%d", ev.OwnCited.K, ev.OwnCited.N)
 	}
 	var top []string
@@ -1500,7 +1315,7 @@ func (b *builder) harnesses() []HarnessInfo {
 	models := map[string][]string{}
 	add := func(r taskRun, complete bool) {
 		h := HarnessInfo{Harness: r.harness, Mode: r.pack.Mode}
-		k := h.key(byMode)
+		k := harnessKey(h, byMode)
 		c := cols[k]
 		if c == nil {
 			c = &h

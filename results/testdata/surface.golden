@@ -1,3 +1,5 @@
+const BuildDir untyped string = ".build"
+const ClaimFile untyped string = ".sax-upload"
 const ClassificationFile untyped string = "classification.json"
 const FixFile untyped string = "fix.json"
 const JudgmentsFile untyped string = "judgments.json"
@@ -6,9 +8,12 @@ const OutcomeNotApplied untyped string = "not_applied"
 const OutcomePass untyped string = "pass"
 const OutcomeUndecided untyped string = "undecided"
 const PickFile untyped string = "pick.json"
+const ProxyCAFile untyped string = "proxy/out/ca.pem"
 const RecordFile untyped string = "record.json"
+const ReportFile untyped string = "report.json"
 const RoleAdvises untyped string = "advises"
 const RoleDecides untyped string = "decides"
+const RunFolderFile untyped string = ".sax-run"
 const SchemaVersion untyped int = 4
 const SelectionFile untyped string = "selection.json"
 const SkipBudget untyped string = "budget"
@@ -20,12 +25,28 @@ const SourceJudged untyped string = "judged"
 const VendorSpendFile untyped string = "vendor-spend.json"
 const VerdictFile untyped string = "verdict.json"
 
+var ErrNewerSchema error
 var ErrNoRun error
+var ErrNotRegular error
 
 func AssertionID(Assertion) string
 func AssertionOutcome(Assertion) string
+func CommittedRuns([]string) []string
+func DecodeClassification([]byte) (*Classification, error)
+func DecodeFix([]byte) (*Fix, error)
+func DecodeJudgments([]byte) (*Judgments, error)
+func DecodePick([]byte) (*Pick, error)
+func DecodeRecord([]byte) (*Record, error)
+func DecodeReport([]byte) (*Report, error)
+func DecodeSelection([]byte) (*Selection, error)
+func DecodeVendorSpend([]byte) (*VendorSpend, error)
+func DecodeVerdict([]byte) (*Verdict, error)
 func Load(string) (Run, error)
 func LoadSelection(string) (*Selection, error)
+func ReadRegular(string, string) ([]byte, error)
+func Skipped(string) bool
+func SpendOf(Run) (RunSpend, bool)
+func StartedRuns([]string) []string
 func Walk(string) ([]Run, error)
 
 type Assertion (not comparable) struct
@@ -94,6 +115,25 @@ type Check (comparable) struct
 	Name string `json:"check"`
 	OK bool `json:"ok"`
 	Detail string `json:"detail,omitempty"`
+type CheckRef (comparable) struct
+	Standard string `json:"standard"`
+	ID string `json:"id"`
+type CheckResult (not comparable) struct
+	Check string `json:"check"`
+	Name string `json:"name"`
+	Stage string `json:"stage"`
+	Source string `json:"source"`
+	Result string `json:"result"`
+	Reason string `json:"reason,omitempty"`
+	Counts []PassCount `json:"counts,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Cause string `json:"likely_cause,omitempty"`
+	Findings []int `json:"findings,omitempty"`
+	Standard bool `json:"standard,omitempty"`
+	Observed string `json:"observed,omitempty"`
+type CheckedPrompt (comparable) struct
+	ID string `json:"id"`
+	SHA256 string `json:"text_sha256"`
 type Classification (not comparable) struct
 	SchemaVersion int `json:"schema_version,omitempty"`
 	Dir string `json:"-"`
@@ -147,6 +187,11 @@ type Command (not comparable) struct
 	EnvKeys []string `json:"env_keys,omitempty"`
 	ExitCode int `json:"exit_code"`
 	Output string `json:"output,omitempty"`
+type Count (comparable) struct
+	Harness string `json:"harness"`
+	Mode string `json:"mode,omitempty"`
+	K int `json:"k"`
+	N int `json:"n"`
 type DomainShare (comparable) struct
 	Domain string `json:"domain"`
 	embedded Proportion Proportion
@@ -178,6 +223,16 @@ type Fetch (comparable) struct
 	Status int `json:"status"`
 	Title string `json:"title,omitempty"`
 	Note string `json:"note,omitempty"`
+type Finding (not comparable) struct
+	Stage string `json:"stage"`
+	Check string `json:"check"`
+	Status string `json:"status"`
+	Text string `json:"text"`
+	Counts []Count `json:"counts,omitempty"`
+	Evidence []string `json:"evidence,omitempty"`
+	Source string `json:"source,omitempty"`
+	Refs []CheckRef `json:"refs,omitempty"`
+	Pick *PickFacts `json:"pick,omitempty"`
 type Fix (not comparable) struct
 	SchemaVersion int `json:"schema_version,omitempty"`
 	Case string `json:"case"`
@@ -282,6 +337,10 @@ type Frame (not comparable) struct
 	Binary bool `json:"binary,omitempty"`
 	Data []byte `json:"data,omitempty"`
 	Size int64 `json:"size,omitempty"`
+type Gate (comparable) struct
+	Name string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail"`
 type GradeResult (not comparable) struct
 	ExitCode int `json:"exit_code"`
 	Stdout string `json:"stdout"`
@@ -296,6 +355,17 @@ type Harness (comparable) struct
 	Name string `json:"name"`
 	Version string `json:"version"`
 	Model string `json:"model"`
+type HarnessInfo (comparable) struct
+	Harness string `json:"harness"`
+	Mode string `json:"mode,omitempty"`
+	Model string `json:"model,omitempty"`
+	Runs int `json:"runs"`
+	Incomplete int `json:"incomplete,omitempty"`
+	Agents float64 `json:"agent_usd"`
+type HarnessSelection (not comparable) struct
+	Source string `json:"source"`
+	Harnesses []string `json:"harnesses"`
+	Skipped []SkippedHarness `json:"skipped,omitempty"`
 type JudgeRun (not comparable) struct
 	Model string `json:"model"`
 	Samples []Sample `json:"samples"`
@@ -354,6 +424,20 @@ type NumStats (comparable) struct
 	Median float64 `json:"median"`
 	Min float64 `json:"min"`
 	Max float64 `json:"max"`
+type PassCount (comparable) struct
+	Harness string `json:"harness"`
+	Mode string `json:"mode,omitempty"`
+	Passed *int `json:"passed,omitempty"`
+	Seen *int `json:"seen,omitempty"`
+	Of int `json:"of"`
+type PeerFact (comparable) struct
+	Check string `json:"check"`
+	Status string `json:"status"`
+	Summary string `json:"summary"`
+type PeerSummary (not comparable) struct
+	Name string `json:"name"`
+	Skipped string `json:"skipped,omitempty"`
+	Results []PeerFact `json:"results,omitempty"`
 type PersonAction (comparable) struct
 	embedded Event Event
 	Kind string `json:"kind"`
@@ -404,6 +488,9 @@ type PickCell (not comparable) struct
 	LastStarted time.Time `json:"last_started,omitzero"`
 	SaxRevs []string `json:"sax_revs,omitempty"`
 	Evidence *PickEvidence `json:"evidence,omitempty"`
+type PickCount (comparable) struct
+	Name string `json:"name"`
+	K int `json:"k"`
 type PickEvidence (not comparable) struct
 	Product string `json:"product"`
 	InSearch Proportion `json:"in_search"`
@@ -411,6 +498,21 @@ type PickEvidence (not comparable) struct
 	TopDomains []DomainShare `json:"top_domains,omitempty"`
 	OwnCited *Proportion `json:"own_cited,omitempty"`
 	Rejections []RejectionQuote `json:"rejections,omitempty"`
+type PickFacts (not comparable) struct
+	Prompt string `json:"prompt"`
+	Harness string `json:"harness"`
+	Mode string `json:"mode"`
+	WebSearch string `json:"web_search,omitempty"`
+	Classified int `json:"classified"`
+	Picked []PickCount `json:"picked"`
+	Recommended []PickCount `json:"recommended,omitempty"`
+	Compared []PickCount `json:"compared,omitempty"`
+	Searched *PickRatio `json:"searched,omitempty"`
+	InSearch *PickRatio `json:"in_search,omitempty"`
+	SiteFetched *PickRatio `json:"site_fetched,omitempty"`
+	TopDomains []PickCount `json:"top_domains,omitempty"`
+	OwnCited *PickRatio `json:"own_cited,omitempty"`
+	Rejections []Rejection `json:"rejections,omitempty"`
 type PickJudgment (not comparable) struct
 	Picked *string `json:"picked"`
 	Named []NamedJudgment `json:"named"`
@@ -418,6 +520,16 @@ type PickJudgment (not comparable) struct
 	Outdated bool `json:"outdated"`
 	Currency *string `json:"currency,omitempty"`
 	Basis *string `json:"currency_basis,omitempty"`
+type PickPromptChecks (not comparable) struct
+	Checks []string `json:"checks"`
+	Prompts []CheckedPrompt `json:"prompts"`
+	InventoryContentHash string `json:"inventory_content_hash,omitempty"`
+	PagesCompared int `json:"pages_compared,omitempty"`
+	InventoryStopped string `json:"inventory_stopped,omitempty"`
+	EchoSkipped string `json:"echo_skipped,omitempty"`
+type PickRatio (comparable) struct
+	K int `json:"k"`
+	N int `json:"n"`
 type PickShare (not comparable) struct
 	Name string `json:"name"`
 	Kind string `json:"kind"`
@@ -502,11 +614,46 @@ type RejectedCall (not comparable) struct
 	Error string `json:"error"`
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) UnmarshalJSON([]byte) error
+type Rejection (comparable) struct
+	Dir string `json:"dir"`
+	Source string `json:"source"`
+	Quote string `json:"quote"`
 type RejectionQuote (comparable) struct
 	Run int `json:"run"`
 	Source string `json:"source"`
 	Quote string `json:"quote"`
 	Dir string `json:"-"`
+type Report (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Product string `json:"product"`
+	Mode string `json:"mode"`
+	Ran []string `json:"ran,omitempty"`
+	Date string `json:"date"`
+	RunDir string `json:"run_dir"`
+	Warnings []string `json:"warnings,omitempty"`
+	Gate []Gate `json:"env_precheck,omitempty"`
+	Selection *HarnessSelection `json:"harness_selection,omitempty"`
+	Runs []RunCount `json:"runs,omitempty"`
+	PickRuns int `json:"pick_runs,omitempty"`
+	PickIncomplete int `json:"pick_incomplete,omitempty"`
+	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
+	Probe int `json:"probe_requests"`
+	ProbeNotSent int `json:"probe_not_sent,omitempty"`
+	ProbeUnanswered int `json:"probe_unanswered,omitempty"`
+	Stages []Stage `json:"stages"`
+	Peers []PeerSummary `json:"peers,omitempty"`
+	Spend ReportSpend `json:"spend"`
+	Checks []CheckResult `json:"checks,omitempty"`
+	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
+	SaxRev string `json:"sax_rev,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+type ReportSpend (comparable) struct
+	Cost float64 `json:"cost_usd"`
+	Agents float64 `json:"agent_usd"`
+	Judge float64 `json:"judge_usd"`
+	Vendor float64 `json:"vendor_usd"`
+	Tasks float64 `json:"tasks_usd,omitempty"`
+	Pick float64 `json:"pick_usd,omitempty"`
 type Request (not comparable) struct
 	embedded Event Event
 	Method string `json:"method"`
@@ -540,6 +687,11 @@ type RunAssertion (comparable) struct
 	Role string `json:"role"`
 	Judged bool `json:"judged,omitempty"`
 	Outcome string `json:"outcome"`
+type RunCount (comparable) struct
+	Task string `json:"task"`
+	Harness string `json:"harness"`
+	Runs int `json:"runs"`
+	Incomplete int `json:"incomplete,omitempty"`
 type RunLine (not comparable) struct
 	Case string `json:"case"`
 	Harness string `json:"harness"`
@@ -562,6 +714,15 @@ type RunLine (not comparable) struct
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	Assertions map[string]RunAssertion `json:"assertions"`
 	Metrics map[string]interface{} `json:"metrics"`
+type RunSpend (comparable) struct
+	Dir string
+	Harness string
+	AgentUSD float64
+	JudgeUSD float64
+	USD float64
+	AgentKnown bool
+	JudgeKnown bool
+	method (T) Known() bool
 type Sample (not comparable) struct
 	Pass bool `json:"pass"`
 	Undecided bool `json:"undecided,omitempty"`
@@ -621,6 +782,14 @@ type Skill (comparable) struct
 type SkillShare (comparable) struct
 	Name string `json:"name"`
 	embedded Proportion Proportion
+type SkippedHarness (comparable) struct
+	Harness string `json:"harness"`
+	Why string `json:"why"`
+type Stage (not comparable) struct
+	Name string `json:"name"`
+	Summary string `json:"summary"`
+	Findings []Finding `json:"findings"`
+	method (T) MarshalJSON() ([]byte, error)
 type SuiteRev (comparable) struct
 	CaseHash string `json:"case_hash,omitempty"`
 	Commit string `json:"commit,omitempty"`

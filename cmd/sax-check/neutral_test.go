@@ -213,7 +213,7 @@ func TestPickChecksInTheReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := c.Pick.Prompts[0].Text
-	rec := pickChecks{Checks: []string{"characters", "names", "echo"}, Prompts: []checkedText{{"invoice-extraction", textSHA(text)}},
+	rec := pickChecks{Checks: []string{"characters", "names", "echo"}, Prompts: []checkedText{{ID: "invoice-extraction", SHA256: textSHA(text)}},
 		InventoryContentHash: "sha256:" + strings.Repeat("a", 64)}
 	writeJSON(filepath.Join(dir, pickChecksFile), rec)
 	if got := report(); got != nil {

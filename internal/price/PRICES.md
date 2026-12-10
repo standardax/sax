@@ -10,6 +10,7 @@ baseline calls Claude models directly and needs their prices, and a run's judgin
 |---|---|---|---|---|---|---|
 | gpt-6.2-sol | 2.00 | 0.10 | 10.00 | – | 10.00 | OpenAI's API pricing docs (developers.openai.com/api/docs/pricing), Standard tier, 2026-12-03; web search: the built-in tools table, $10.00 per 1,000 calls for the web search tool, and its web search guide (developers.openai.com/api/docs/guides/tools-web-search): search actions incur it, 2026-12-08 |
 | gpt-6.1-sol | 2.00 | 0.10 | 10.00 | – | 10.00 | priced as gpt-6.2-sol, not checked separately |
+| gpt-6.1-terra | 1.00 | 0.05 | 5.00 | – | 10.00 | OpenAI's API pricing docs (developers.openai.com/api/docs/pricing), Standard tier, short context, checked 2026-12-09; web search: the built-in tools table, $10.00 per 1,000 calls for the web search tool, as for gpt-6.2-sol, 2026-12-09 |
 | claude-sonnet-5-5 | 2.00 | 0.10 | 10.00 | 2.50 | 10.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-08; web search $10 per 1,000 searches, 2026-12-08 |
 | claude-opus-5-5 | 4.00 | 0.20 | 20.00 | 5.00 | 10.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-08; web search $10 per 1,000 searches, 2026-12-08 |
 | claude-haiku-5-5 | 0.10 | 0.01 | 0.50 | 0.125 | 10.00 | Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing): its rates for prompts up to 100,000 tokens; cache hits as cached input, 5-minute cache writes as cache write; first-party API, checked 2026-12-10; web search $10 per 1,000 searches, 2026-12-10 |
@@ -42,10 +43,10 @@ baseline calls Claude models directly and needs their prices, and a run's judgin
 | together/openai/gpt-oss-120b | 0.15 | 0.15 | 0.60 | – | – | Together's pricing page (together.ai/pricing), checked 2026-12-05; no cached-input price listed, so cached input is priced as input |
 
 Not priced by sax: `jev-latest` (Jev's price isn't published; its judging is unpriced: counted as $0 without a cap,
-and with one it stops further runs), prompts over 272K input tokens (OpenAI charges $4.00 / $0.20 / $15.00 for the whole request), Claude Haiku 5.5's prompts over 100,000
+and with one it stops further runs), prompts over 272K input tokens (OpenAI charges $4.00 / $0.20 / $15.00 for the whole request on gpt-6.2-sol, $2.00 / $0.10 / $7.50 on gpt-6.1-terra), Claude Haiku 5.5's prompts over 100,000
 tokens (Anthropic charges $0.50 input, $0.05 cached input, $0.625 a 5-minute cache write and $2.50 output for the whole request; a long
 multi-turn run on a harness that reports tokens, or a large judge bundle, can pass it),
-OpenAI's cache writes ($2.50 per million for a 30-minute write, $5.00 for 12 hours; priced as input), and Anthropic's
+OpenAI's cache writes (per million, a 30-minute write $2.50 on gpt-6.2-sol and $1.25 on gpt-6.1-terra, a 12-hour one $5.00 and $2.50; priced as input), and Anthropic's
 1-hour cache writes (twice input; sax's own calls write 5-minute ones, and a harness's count isn't split by duration, so
 all are priced as 5-minute writes). Cache write is the price of an input token written to the cache, which chat,
 OpenCode, Pi and Cursor count apart; "–" prices it as input. Recheck the prices when a model changes.

@@ -583,7 +583,7 @@ func TestPickCellSaysWhoSearched(t *testing.T) {
 	got := map[string]string{}
 	for _, r := range rows {
 		got[r.Pick.Mode] = r.Text
-		if r.Pick.Mode == "search" && (r.Pick.Searched == nil || *r.Pick.Searched != (PickRatio{0, 2})) {
+		if r.Pick.Mode == "search" && (r.Pick.Searched == nil || *r.Pick.Searched != (PickRatio{K: 0, N: 2})) {
 			t.Errorf("search facts %+v", r.Pick.Searched)
 		}
 	}

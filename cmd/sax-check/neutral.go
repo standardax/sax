@@ -21,6 +21,7 @@ import (
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/srcscan"
 	"github.com/standardax/sax/results"
 )
@@ -231,26 +232,12 @@ var stopWords = func() map[string]bool {
 	return m
 }()
 
-// pickChecks is report.json's pick_prompt_checks: which neutrality checks the pick prompts passed
-// before the pick study ran, and the inventory the echo check read (its content_hash).
-type pickChecks struct {
-	Checks               []string      `json:"checks"`
-	Prompts              []checkedText `json:"prompts"`
-	InventoryContentHash string        `json:"inventory_content_hash,omitempty"`
-	// PagesCompared is how many of the inventory's pages the echo check read (home, case study,
-	// solution, comparison and pricing pages); InventoryStopped why its crawl ended.
-	PagesCompared    int    `json:"pages_compared,omitempty"`
-	InventoryStopped string `json:"inventory_stopped,omitempty"`
-	// EchoSkipped says why the echo check didn't run, when it didn't.
-	EchoSkipped string `json:"echo_skipped,omitempty"`
-}
-
-// checkedText is a prompt the checks passed: its ID and its text's SHA-256 (trailing white space
-// trimmed), so the report attaches the record only to runs that sent that text.
-type checkedText struct {
-	ID     string `json:"id"`
-	SHA256 string `json:"text_sha256"`
-}
+// pickChecks is report.json's pick_prompt_checks (runfiles.PickPromptChecks); checkedText one of
+// its prompts.
+type (
+	pickChecks  = runfiles.PickPromptChecks
+	checkedText = runfiles.CheckedPrompt
+)
 
 func textSHA(text string) string {
 	sum := sha256.Sum256([]byte(strings.TrimRight(text, "\n\t\r ")))
@@ -259,7 +246,7 @@ func textSHA(text string) string {
 
 // covers reports whether rec's prompts include every run's (its ID and the text it sent, a
 // research run's suffix aside): a record written for other prompts never describes these runs.
-func (rec *pickChecks) covers(runs []*results.Classification) bool {
+func covers(rec *pickChecks, runs []*results.Classification) bool {
 	for _, c := range runs {
 		text := strings.TrimSuffix(strings.TrimRight(c.Text, "\n\t\r "), "\n\n"+measure.ResearchSuffix)
 		if !slices.Contains(rec.Prompts, checkedText{ID: c.Prompt, SHA256: textSHA(text)}) {

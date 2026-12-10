@@ -571,5 +571,5 @@ func selectionLine(r *Report) string {
 	if r.Selection == nil || len(r.Selection.Skipped) == 0 {
 		return ""
 	}
-	return r.Selection.line(oneLine)
+	return selLine(*r.Selection, oneLine)
 }
