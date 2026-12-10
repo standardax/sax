@@ -64,25 +64,48 @@ func (l *loader) patternList(n *node) []sax.Pattern {
 		l.bad(n.path, `a pattern object needs "url"`)
 		return nil
 	}
-	p, ok := l.hostPath(u)
-	if !ok {
+	// "url" is "host/path", or "@name": a named pattern (or each of a named list), with this
+	// object's query and except applied to it.
+	var bases []sax.Pattern
+	if u.kind == 's' && strings.HasPrefix(u.str, "@") {
+		bases = l.patternList(u)
+	} else if p, ok := l.hostPath(u); ok {
+		bases = []sax.Pattern{p}
+	}
+	if len(bases) == 0 {
 		return nil
 	}
+	type qm struct {
+		k string
+		m sax.Matcher
+	}
+	var qs []qm
 	if q := n.get("query"); q != nil {
 		if q.kind != 'o' {
 			l.bad(q.path, "want an object of query keys and matchers, not %s", q.what())
 		} else {
 			for _, k := range q.keys {
 				if m := l.matcher(q.obj[k], ctxGuard); m != nil {
-					p = p.Query(k, m(env{}))
+					qs = append(qs, qm{k, m(env{})})
 				}
 			}
 		}
 	}
+	var except []sax.Pattern
 	if e := n.get("except"); e != nil {
-		p = p.Except(l.patternList(e)...)
+		except = l.patternList(e)
 	}
-	return []sax.Pattern{p}
+	out := make([]sax.Pattern, 0, len(bases))
+	for _, p := range bases {
+		for _, q := range qs {
+			p = p.Query(q.k, q.m)
+		}
+		if len(except) > 0 {
+			p = p.Except(except...)
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // hostPath reads "host/path" as sax-check does: "host/*" or "host" is every path on the host.
@@ -148,6 +171,9 @@ func (l *loader) readCredentials(n *node) {
 		}
 		if f := cn.get("flow"); f != nil {
 			c.Flow = l.flow(f)
+			if cc, ok := c.Flow.(sax.ClientCredentials); ok {
+				l.lintTokenScope(cn, c.Scope, cc)
+			}
 		}
 		for part := range c.Secrets {
 			if !checkconfig.IsEnvName(c.Secrets[part]) && !strings.Contains(c.Secrets[part], "://") {

@@ -20,9 +20,12 @@ package saxconfig
 
 import (
 	"embed"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/standardax/sax"
@@ -101,6 +104,9 @@ type Config struct {
 	// Warnings are what validate warns about: nothing fails, but something may not be what the
 	// author meant (a text that is also a define's name).
 	Warnings Problems
+	// Findings are what validate fails on beyond loading: a grading folder or file that isn't
+	// there. Test, manifest and plan don't need them.
+	Findings Problems
 
 	tests      []testCase
 	guardTests []guardTest
@@ -127,7 +133,7 @@ func Open(path string, hooks Hooks) (*Config, error) {
 	if err != nil {
 		abs = path
 	}
-	return Parse(b[:n], abs, hooks)
+	return parseIn(b[:n], abs, hooks, filepath.Dir(abs))
 }
 
 func readFull(f *os.File, b []byte) (int, error) {
@@ -144,12 +150,16 @@ func readFull(f *os.File, b []byte) (int, error) {
 
 // Parse builds a config suite from its bytes; path names it in positions (and its folder is the
 // suite's directory).
-func Parse(b []byte, path string, hooks Hooks) (*Config, error) {
+func Parse(b []byte, path string, hooks Hooks) (*Config, error) { return parseIn(b, path, hooks, "") }
+
+// parseIn is Parse; dir is the folder vendor.json is in, read for the folders it names ("": not read).
+func parseIn(b []byte, path string, hooks Hooks, dir string) (*Config, error) {
 	root, err := parseTree(b)
 	if err != nil {
 		return nil, Problems{{Path: "", Message: err.Error()}}
 	}
 	l := newLoader(root, path, hooks)
+	l.dir = dir
 	cfg := l.load()
 	if len(l.problems) > 0 {
 		return nil, l.problems
@@ -177,6 +187,10 @@ type loader struct {
 	compiled map[string][2][]*step // each case's setup and cleanup steps
 	sc       *scope                // the defines of the case being read
 	warnings Problems              // what validate warns about
+	findings Problems              // what validate fails on, beyond loading
+	// driveVars are each case's drive start vars, for recorded runs' tests.
+	driveVars map[string]map[string]driveVar
+	dir       string // the folder vendor.json is in, when opened from a file
 }
 
 func newLoader(root *node, path string, hooks Hooks) *loader {
@@ -367,7 +381,13 @@ func (l *loader) load() *Config {
 	}
 	s := sax.NewSuite(l.product(vc, domains), opts...)
 	saxhook.FollowUps(s, followUps)
+	proofs := map[string][]any{}
+	for _, tc := range cfg.tests {
+		proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)
+	}
+	saxhook.CaseProofs(s, proofs)
 	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
+	cfg.Findings = l.findings
 	return cfg
 }
 
@@ -398,7 +418,12 @@ func (l *loader) readVendor() (*checkconfig.Config, []string) {
 	}
 	vc, err := checkconfig.Decode(vendor.raw())
 	if err != nil {
-		l.bad("", "%v", err)
+		var te *json.UnmarshalTypeError
+		if errors.As(err, &te) && te.Field != "" {
+			l.bad(pointer(te.Field), "want %s, not a JSON %s (sax-check's own field: see docs/check/config.md)", goTypeWord(te.Type), te.Value)
+		} else {
+			l.bad("", "%v", err)
+		}
 		return nil, nil
 	}
 	if err := vc.Validate(); err != nil {
@@ -415,6 +440,28 @@ func (l *loader) readVendor() (*checkconfig.Config, []string) {
 		}
 	}
 	return vc, domains
+}
+
+// goTypeWord is a Go type as a JSON one, for a decode error.
+func goTypeWord(t reflect.Type) string {
+	if t == nil {
+		return "another type"
+	}
+	switch t.Kind() {
+	case reflect.Struct, reflect.Map:
+		return "an object"
+	case reflect.Slice, reflect.Array:
+		return "a list"
+	case reflect.String:
+		return "a string"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Int, reflect.Int64, reflect.Float64, reflect.Float32, reflect.Int32:
+		return "a number"
+	case reflect.Pointer:
+		return goTypeWord(t.Elem())
+	}
+	return "another type"
 }
 
 // readShared reads what cases share: the suite's defines, then patterns, credentials and guards

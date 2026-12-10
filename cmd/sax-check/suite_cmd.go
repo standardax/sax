@@ -480,6 +480,8 @@ func runCasesCmd(configPath string, args []string, stdout, stderr io.Writer) int
 			return 1
 		}
 		return 0
+	case "samples":
+		return runSamplesCmd(c, args[1:], stdout, stderr)
 	case "plan":
 		ids := slices.Sorted(maps.Keys(c.Steps))
 		for _, id := range ids {
@@ -497,5 +499,80 @@ func runCasesCmd(configPath string, args []string, stdout, stderr io.Writer) int
 	if !slices.ContainsFunc(args[1:], func(a string) bool { return a == "-suite-dir" || strings.HasPrefix(a, "-suite-dir=") }) {
 		fwd = append(fwd, "-suite-dir", filepath.Dir(configPath))
 	}
-	return cli.Main(append(fwd, args[1:]...), saxhook.Suite(c.Suite))
+	if args[0] == "validate" {
+		// What a run needs beside vendor.json (a grading folder, its files) fails validate, not
+		// loading: test, manifest and plan work before the files exist.
+		for _, f := range c.Findings {
+			fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
+		}
+	}
+	code := cli.Main(append(fwd, args[1:]...), saxhook.Suite(c.Suite))
+	if args[0] == "validate" && len(c.Findings) > 0 {
+		fmt.Fprintf(stdout, "%d findings in the files beside vendor.json (listed first)\n", len(c.Findings))
+		if code == 0 {
+			return 1
+		}
+	}
+	return code
+}
+
+// runSamplesCmd is `samples import <record.json> [-credential recorded=config]... [-o file]`: a
+// recorded run (validate -live's record.json for a case's reference scripts) as a test record for
+// record_file, scrubbed (saxconfig.ImportRecord). It writes to -o, or prints.
+func runSamplesCmd(c *saxconfig.Config, args []string, stdout, stderr io.Writer) int {
+	usage := "usage: sax-check suite -mode cases -config vendor.json -- samples import <record.json> [-credential recorded=config]... [-o samples/case.json]"
+	if len(args) < 2 || args[0] != "import" {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	recPath, rest := args[1], args[2:]
+	rename := map[string]string{}
+	out := ""
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case "-credential", "-o":
+			if i+1 >= len(rest) {
+				fmt.Fprintln(stderr, usage)
+				return 2
+			}
+			if rest[i] == "-o" {
+				out = rest[i+1]
+			} else {
+				from, to, ok := strings.Cut(rest[i+1], "=")
+				if !ok || from == "" || to == "" {
+					fmt.Fprintln(stderr, "-credential: want recorded=config (a credential's name in the record, then in vendor.json)")
+					return 2
+				}
+				rename[from] = to
+			}
+			i++
+		default:
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+	}
+	b, err := os.ReadFile(recPath)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	res, err := saxconfig.ImportRecord(b, c, rename)
+	if err != nil {
+		fmt.Fprintln(stderr, recPath+": "+err.Error())
+		return 1
+	}
+	if out == "" {
+		stdout.Write(res)
+		return 0
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if err := os.WriteFile(out, res, 0o644); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "wrote %s: add a test with \"record_file\": %q and \"expect\": {\"passed\": true}\n", out, out)
+	return 0
 }

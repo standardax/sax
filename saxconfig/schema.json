@@ -1667,6 +1667,9 @@
         "name": {
           "type": "string"
         },
+        "run_id": {
+          "type": "string"
+        },
         "state": {
           "additionalProperties": {
             "type": "string"
@@ -4363,6 +4366,9 @@
         "record": {
           "$ref": "#/$defs/test record"
         },
+        "record_file": {
+          "type": "string"
+        },
         "wording": {
           "type": "string"
         }
@@ -4476,6 +4482,21 @@
       },
       "type": "object"
     },
+    "test placeholder": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "test record": {
       "additionalProperties": false,
       "properties": {
@@ -4509,6 +4530,12 @@
           },
           "type": "array"
         },
+        "placeholders": {
+          "items": {
+            "$ref": "#/$defs/test placeholder"
+          },
+          "type": "array"
+        },
         "replies": {
           "items": {
             "$ref": "#/$defs/test reply"
@@ -4521,6 +4548,9 @@
           },
           "type": "array"
         },
+        "run_id": {
+          "type": "string"
+        },
         "searches": {
           "items": {
             "$ref": "#/$defs/test search"
@@ -4530,6 +4560,12 @@
         "secrets": {
           "items": {
             "$ref": "#/$defs/test secret"
+          },
+          "type": "array"
+        },
+        "start_files": {
+          "items": {
+            "$ref": "#/$defs/test file"
           },
           "type": "array"
         },
@@ -4604,6 +4640,12 @@
         },
         "url": {
           "type": "string"
+        },
+        "using": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"

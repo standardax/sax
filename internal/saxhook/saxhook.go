@@ -40,6 +40,18 @@ var (
 	// Setup.Client's swap transport, dialing only public addresses, following no redirect, and
 	// giving up after timeout.
 	StepClient func(s, c any, timeout time.Duration) (*http.Client, error)
+	// FakeRunID sets f's (a *sax.Fake's) run ID, for a config test's record of a recorded run.
+	FakeRunID func(f any, id string)
+	// FakeStartFile puts a file in f's (a *sax.Fake's) starting snapshot, as the case's repo would
+	// hold it: a config test's ".gitignore", so the files it names are git-ignored as in a run.
+	FakeStartFile func(f any, path, content string)
+	// FakeUsing marks a fake request (a *sax.FakeEvent) as carrying these credentials' values, as
+	// the proxy records it: a recorded run's requests in a config test.
+	FakeUsing func(e any, names ...string)
+	// CaseProofs gives validate a config suite's test records for each case ID (s is a *sax.Suite,
+	// each value a []sax.Proof): candidate proofs for its requirements, constraints and branches,
+	// where a Go suite has ProvedBy.
+	CaseProofs func(s any, byCase map[string][]any)
 )
 
 // ToolCall is a tool call for CaseEngine.Blocks.

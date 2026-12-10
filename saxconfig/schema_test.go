@@ -112,22 +112,24 @@ var formTypes = map[string]map[string]string{
 	"for_each source": {"list": "string", "state_list": "string", "record": "#selector", "resp": "string"},
 	"save":            {"state": "string", "list": "string", "state_list": "string", "path": "string", "value": "string", "first": "true", "type": "string"},
 	"issue":           {"credential": "string", "each": "string", "parts": "stringMap", "required": "boolean"},
-	"test":            {"name": "string", "case": "string", "wording": "string", "harness": "string", "record": "#test record", "judge": "string", "expect": "#test expect"},
+	"test":            {"name": "string", "case": "string", "wording": "string", "harness": "string", "record": "#test record", "record_file": "string", "judge": "string", "expect": "#test expect"},
 	"test record": {"requests": "[]#test request", "replies": "[]#test reply", "files": "[]#test file", "fetches": "[]#test fetch",
 		"searches": "[]#test search", "commands": "[]#test command", "graded": "[]#test graded", "state": "stringMap", "vars": "object",
-		"tool_calls": "[]#test tool call", "edits": "[]#test edit", "secrets": "[]#test secret"},
-	"test request":   {"method": "string", "url": "string", "status": "integer", "body": "string", "response": "string", "headers": "stringMap", "resp_headers": "stringMap", "turn": "string", "blocked_by": "string", "refused": "string", "graded": "string"},
-	"test reply":     {"turn": "string", "text": "string"},
-	"test file":      {"path": "string", "content": "string"},
-	"test fetch":     {"url": "string", "status": "integer", "turn": "string"},
-	"test search":    {"query": "string", "results": "strings", "turn": "string"},
-	"test command":   {"line": "string", "exit": "integer", "output": "string", "turn": "string"},
-	"test graded":    {"name": "string", "exit": "integer", "checks": "object"},
-	"test tool call": {"server": "string", "tool": "string", "args": "string", "result": "string", "turn": "string"},
-	"test edit":      {"path": "string", "content": "string", "turn": "string"},
-	"test secret":    {"credential": "string", "path": "string"},
-	"test expect":    {"passed": "boolean", "fails": "strings", "holds": "strings", "not_holds": "strings"},
-	"guard test":     {"name": "string", "guard": "string", "method": "string", "url": "string", "headers": "stringMap", "body": "string", "state": "stringMap", "vars": "object", "blocks": "boolean"},
+		"tool_calls": "[]#test tool call", "edits": "[]#test edit", "secrets": "[]#test secret",
+		"run_id": "string", "placeholders": "[]#test placeholder", "start_files": "[]#test file"},
+	"test placeholder": {"credential": "string", "part": "string", "value": "string"},
+	"test request":     {"method": "string", "url": "string", "status": "integer", "body": "string", "response": "string", "headers": "stringMap", "resp_headers": "stringMap", "turn": "string", "blocked_by": "string", "refused": "string", "graded": "string", "using": "strings"},
+	"test reply":       {"turn": "string", "text": "string"},
+	"test file":        {"path": "string", "content": "string"},
+	"test fetch":       {"url": "string", "status": "integer", "turn": "string"},
+	"test search":      {"query": "string", "results": "strings", "turn": "string"},
+	"test command":     {"line": "string", "exit": "integer", "output": "string", "turn": "string"},
+	"test graded":      {"name": "string", "exit": "integer", "checks": "object"},
+	"test tool call":   {"server": "string", "tool": "string", "args": "string", "result": "string", "turn": "string"},
+	"test edit":        {"path": "string", "content": "string", "turn": "string"},
+	"test secret":      {"credential": "string", "path": "string"},
+	"test expect":      {"passed": "boolean", "fails": "strings", "holds": "strings", "not_holds": "strings"},
+	"guard test":       {"name": "string", "guard": "string", "method": "string", "url": "string", "headers": "stringMap", "body": "string", "state": "stringMap", "vars": "object", "run_id": "string", "blocks": "boolean"},
 }
 
 // requiredKeys are the keys a form must have.
@@ -368,7 +370,7 @@ func TestSchemaValidatesExamples(t *testing.T) {
 	if err := json.Unmarshal(Schema(), &schema); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{"../examples/config/vendor.json", "../examples/check/vendor.json"} {
+	for _, p := range []string{"../examples/config/vendor.json", "../examples/check/vendor.json", "../docs/check/config-suites-example.json"} {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)

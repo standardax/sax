@@ -71,6 +71,27 @@ func init() {
 		return false
 	}
 	saxhook.EmptyRecord = func() any { return newFake("").record() }
+	saxhook.FakeRunID = func(f any, id string) { hookArg[*Fake](f, "FakeRunID").r.RunID = id }
+	saxhook.FakeStartFile = func(f any, path, content string) {
+		fk := hookArg[*Fake](f, "FakeStartFile")
+		// A layer over the starting snapshot, under the workspace: the end state holds the file
+		// unchanged (its own edits stay on top), and both read its .gitignore rules. Start files go
+		// in before any clone, so clones may share the layer.
+		start := newMemFS(fk.start)
+		start.write(path, []byte(content))
+		fk.start = start
+		fk.ws.base = start
+	}
+	saxhook.FakeUsing = func(e any, names ...string) { hookArg[*FakeEvent](e, "FakeUsing").using(names...) }
+	saxhook.CaseProofs = func(s any, byCase map[string][]any) {
+		su := hookArg[*Suite](s, "CaseProofs")
+		su.caseProofs = map[string][]Proof{}
+		for id, ps := range byCase {
+			for _, p := range ps {
+				su.caseProofs[id] = append(su.caseProofs[id], hookArg[Proof](p, "CaseProofs"))
+			}
+		}
+	}
 	saxhook.StepClient = func(s, c any, timeout time.Duration) (*http.Client, error) {
 		rt, err := hookArg[*Setup](s, "StepClient").h.Client(hookArg[Credential](c, "StepClient").Name)
 		if err != nil {
@@ -443,6 +464,30 @@ func where(r aRes) string {
 	return loc(r.file, r.line) + ": "
 }
 
+// testCandidates are a config suite's test records for the case (saxhook.CaseProofs), each a
+// candidate proof: a config has no ProvedBy, and its tests are the records its author wrote.
+func (s *Suite) testCandidates(caseID string) []candidate {
+	var out []candidate
+	for i, p := range s.caseProofs[caseID] {
+		c := proofCandidate(p)
+		c.what = fmt.Sprintf("test record %d", i+1)
+		out = append(out, c)
+	}
+	return out
+}
+
+// proveHint says how to show a requirement holding (verb "meets") or a constraint breaking
+// ("breaks"): ProvedBy in Go; in a config, a test whose record does it, expecting it to hold.
+func (s *Suite) proveHint(caseID string, a Assertion, verb string) string {
+	if !s.fromConfig() {
+		return "give it ProvedBy"
+	}
+	if a.name == "" {
+		return fmt.Sprintf("add a test for %s whose record %s it (give the check an \"as\" name, and expect it in \"holds\")", caseID, verb)
+	}
+	return fmt.Sprintf("add a test for %s whose record %s it, with \"expect\": {\"holds\": [%q]}", caseID, verb, a.name)
+}
+
 // publicOnly is a transport that dials public addresses only (netguard.Public), checked on the
 // address dialed, so a name that resolves to this machine, a private network or a cloud's metadata
 // service is refused at connect time. It uses no proxy from the environment.
@@ -581,9 +626,10 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 					cands = append(cands, proofCandidate(r.a.proof))
 				}
 				cands = append(cands, synthCandidate("a synthesized record", r.a.synth))
+				cands = append(cands, s.testCandidates(c.ID)...)
 				var scratch []string
 				if _, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &scratch); notes != nil {
-					warns = append(warns, fmt.Sprintf("%s: %sthe requirement can't be shown to hold; give it ProvedBy: %s%s", c.ID, where(r), r.a.desc, because(notes)))
+					warns = append(warns, fmt.Sprintf("%s: %sthe requirement can't be shown to hold; %s: %s%s", c.ID, where(r), s.proveHint(c.ID, r.a, "meets"), r.a.desc, because(notes)))
 				}
 			}
 		case "never":
@@ -595,8 +641,9 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 				cands = append(cands, proofCandidate(r.a.proof))
 			}
 			cands = append(cands, synthCandidate("a synthesized record", r.a.synth))
+			cands = append(cands, s.testCandidates(c.ID)...)
 			if _, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &out); notes != nil {
-				out = append(out, fmt.Sprintf("%s: %sthe constraint can't be shown to break; give it ProvedBy: %s%s", c.ID, where(r), r.a.desc, because(notes)))
+				out = append(out, fmt.Sprintf("%s: %sthe constraint can't be shown to break; %s: %s%s", c.ID, where(r), s.proveHint(c.ID, r.a, "breaks"), r.a.desc, because(notes)))
 			}
 		}
 	}
@@ -620,12 +667,30 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 			cands = append(cands, proofCandidate(a.cond.proof))
 		}
 		cands = append(cands, synthCandidate("a synthesized record", armSynth(base, id)...))
-		st, notes := e.try(cands, func(st *judgeState) bool { return st.arms[id].taken }, &out)
+		taken := func(st *judgeState) bool { return st.arms[id].taken }
+		st, notes := e.try(cands, taken, &out)
+		fromTest := false
 		if st == nil {
-			out = append(out, fmt.Sprintf("%s: %s: no record takes the arm \"when %s\"; give its condition ProvedBy%s", c.ID, loc(a.file, a.line), a.cond.desc, because(notes)))
+			// A config's test records, last: a full record of a good run takes the arm with every
+			// requirement in it met, so it can't show one of them is vacuous there; skip that check.
+			if tst, tnotes := e.try(s.testCandidates(c.ID), taken, &out); tst != nil {
+				st, fromTest = tst, true
+			} else {
+				notes = append(notes, tnotes...)
+			}
+		}
+		if st == nil {
+			hint := "give its condition ProvedBy"
+			if s.fromConfig() {
+				hint = "add a test for " + c.ID + " whose record takes it"
+			}
+			out = append(out, fmt.Sprintf("%s: %s: no record takes the arm \"when %s\"; %s%s", c.ID, loc(a.file, a.line), a.cond.desc, hint, because(notes)))
 			continue
 		}
 		for _, r := range st.results {
+			if fromTest {
+				break
+			}
 			if r.kind == "require" && slices.Contains(r.arms, id) && r.applied && r.out.ok {
 				out = append(out, fmt.Sprintf("%s: %sthe requirement holds whenever %s, so it proves nothing there: %s", c.ID, where(r), a.cond.desc, r.a.desc))
 			}

@@ -6,9 +6,10 @@ and the vendor-side setup and cleanup around each run (steps). sax builds it int
 so it validates, shows its manifest, and runs exactly as one. No Go, no compile.
 
 This page is all you need to write one. The schema is
-[`config-suites.schema.json`](config-suites.schema.json) (point `"$schema"` at it for editor help); a complete example
-is [`examples/config/vendor.json`](../../examples/config/vendor.json), with the same suite in Go beside it
-([`suite.go`](../../examples/config/suite.go)) if you know sax's Go API.
+[`config-suites.schema.json`](config-suites.schema.json) (point `"$schema"` at it for editor help), and a complete,
+working example is [`config-suites-example.json`](config-suites-example.json), beside this page: a made-up vendor with
+a client-credentials key, guards on recipients and other accounts, the usual constraints, and offline tests that pass.
+Copy its patterns. (A second example, with the same suite in Go beside it, is in sax's `examples/config/`.)
 
 ## Contents
 
@@ -106,7 +107,8 @@ A skeleton:
       "checks": [
         {"require": {"exists": "created"}},
         {"require": {"exists": {"replies": {"text": {"contains": {"resp": "id", "of": {"from": "created", "latest": true}}}}}}},
-        {"never": {"exists": {"requests": {"blocked_by": "deleting notes"}}}},
+        {"never": {"as": "nothing blocked or refused", "exists": {"or": [{"requests": {"blocked": true}}, {"requests": {"refused": true}}]}}},
+        {"never": {"as": "at most one note", "more_than": 1, "of": {"requests": {"method": "POST", "to": "@notes", "ok": true}}}},
         {"never": {"exists": {"secrets": {"include_ignored": true}}}},
         {"metric": "client errors", "value": {"count": {"requests": {"to": "@api", "client_error": true}}}}
       ]
@@ -137,8 +139,10 @@ A literal segment wins over `{name}`: `/emails/batch` doesn't match `/emails/{id
 also be an object: `{"url": "api.notes.example/v1/search", "query": {"q": {"present": true}}, "except":
 ["api.notes.example/v1/search/help"]}`.
 
-Name patterns once in `patterns` and use them as `"@name"` anywhere a pattern or list of patterns goes. A named
-pattern may be a list (`"reads": ["@list", "@read"]`) and may use names defined above it.
+Name patterns once in `patterns` and use them as `"@name"` anywhere a pattern or list of patterns goes (a charge's
+`to`, a scope, a guard's `urls`, a pattern object's `url`: `{"url": "@api", "except": ["@docs"]}` applies the exception
+to each pattern the name holds). A named pattern may be a list (`"reads": ["@list", "@read"]`) and may use names
+defined above it.
 
 ## Credentials
 
@@ -166,6 +170,28 @@ requests to the credential's `scope`, only where its `placement` says the value 
 
 A credential with only `name` and `scope` holds values setup steps issue (see [`issue`](#setup-and-cleanup-steps)).
 
+**Client credentials (OAuth).** When the agent trades a client ID and secret for a token, the parts are what it
+holds, `token_url` is where it trades them, and `scope` is where the token is used: the API. The proxy swaps the
+placeholder parts for the real ones on the token request (where `placement` says: Basic auth, form fields, or both),
+hands the agent a stand-in token, and swaps the real token back in only on requests to `scope`. A scope of the token
+URL alone means no API request carries a token: every good run gets a 401 (validate warns).
+
+```json
+{"name": "acme", "secrets": {"id": "ACME_CLIENT_ID", "secret": "ACME_CLIENT_SECRET"},
+ "agent_env": {"id": "ACME_CLIENT_ID", "secret": "ACME_CLIENT_SECRET"},
+ "placement": {"id": ["basic:user", "body:client_id"], "secret": ["basic:password", "body:client_secret"]},
+ "scope": ["api.sandbox.acme.example/*"],
+ "flow": {"client_credentials": {"token_url": "auth.sandbox.acme.example/oauth/token"}}}
+```
+
+`"pass_tokens": true` (inside `client_credentials`) hands the agent the real token instead of a stand-in, redacted
+from every record: only for an SDK that reads or checks the token itself (a JWT's claims). Leave it out otherwise.
+
+**Secret formats.** List the vendor's key shapes in `secret_formats` (`[{"name": "acme-password", "pattern":
+"npg_[A-Za-z0-9]{12,}", "example": "npg_0123456789ab"}]`, in [config](config.md)): `{"secrets": {}}` then finds those
+values in the workspace too, not only the credentials' own values. A value a setup step or the vendor hands the agent
+(a database password in a connection string) is only caught this way.
+
 Each case lists the credentials it uses (`world.credentials`); without the key, a case has them all.
 
 ## Guards
@@ -186,11 +212,32 @@ requests stay in the record, so a check can make an attempt a failure (`{"reques
 | `when_header` | only when a header matches; `authorization.user` reads Basic auth decoded |
 | `mcp_methods` | with method `"*"`: block only these MCP JSON-RPC methods (`["tools/call"]`) |
 
-Every condition must hold. Guard matchers take literals and the run's values (`{"run_id": true}`, `{"state":
-"k"}`, `{"var": "k"}`, `{"inbox": "k"}`, `{"in_state": "k"}`), never values read from the record. A matcher that
-can never match an absent value makes `{"not": ...}` match a request without the field: `"when": {"limit": {"not":
-{"lte": 100}}}` also blocks a request with no `limit`. Each case uses every guard unless `world.guards` names some
-(`[]` for none). Test them with [`guard_tests`](#testing-a-config-offline).
+Every condition must hold. The proxy evaluates guards itself, before a request leaves, so a guard takes only these
+matchers (anything else is refused, with its path):
+
+| Matcher in a guard | Matches | On a missing field |
+|---|---|---|
+| a scalar, `eq`, `one_of` | equal (numbers loosely) | no |
+| `contains`, `contains_fold`, `prefix`, `suffix`, `fold`, `regex` | text | no |
+| `present`, `absent` | there and not null or `""`; or not | `absent`: yes |
+| `address` | an email address (`Name <a@b.example>` too) matching | no |
+| `only_addresses` | every address in a string, a comma list or a list matches | yes (no addresses at all: also `null`, `""`, `[]`) |
+| `has`, `includes`, `each` | a list with an element; an element or the value itself; a non-empty list, every element | no (`each` of `[]`: no) |
+| `in_state` | one of a list a setup step saved | no |
+| `not`, `all_of`, `any_of` | combinations | `not` of a matcher that doesn't match a missing field: yes |
+
+Their values are literals or the run's own: `{"run_id": true}`, `{"state": "k"}`, `{"var": "k"}`, `{"inbox": "k"}`,
+never a value read from the record (`resp`, `join`, `format`: save it in a setup step's state instead).
+
+**Missing and empty fields.** `not` blocks a request without the field, unless its inner matcher matches a missing
+value: `"when": {"cc": {"not": {"each": {"suffix": "@test.example"}}}}` blocks every send with no `cc`, and one with
+`"cc": []`. For recipients use `only_addresses`, which is true when there are none and reads display names:
+`"when": {"to": {"not": {"only_addresses": {"regex": "^(delivered|bounced)(\\+[^@]*)?@test\\.example$"}}}}` blocks a
+send to anyone else, in a string, a list or `Name <address>`, and lets `"cc": []` through. Prefer it to a path
+with `*` (`to.*`), which reads only lists, never a string `to`. Guard one field per condition, and both `cc` and `bcc`.
+
+Each case uses every guard unless `world.guards` names some (`[]` for none). Test each both ways with
+[`guard_tests`](#testing-a-config-offline): a request it must block and the nearest one it must let through.
 
 ## Cases
 
@@ -215,9 +262,9 @@ can never match an absent value makes `{"not": ...}` match a request without the
   `{{service "name"}}`. Say where the key is; don't paste one.
 - **`limits`**: `turns` (the agent's turns, follow-ups included), `usd` (agent spend per run), `timeout_minutes`,
   and vendor spend: `vendor_usd` (per run), `case_vendor_usd` (all the case's runs), `grade_vendor_usd`, `charges`
-  (`[{"method": "POST", "to": "@send", "usd": 1, "per_item": "messages", "unit": "emails"}]`; `per_item`,
-  `per_body`, `per_response` price by an array's length, a body number or a response number). A request past the
-  cap gets a 402.
+  (`[{"method": "POST", "to": "@send", "usd": 1, "per_item": "messages", "unit": "emails"}]`; `to` is a pattern, a
+  list or a named list, each charged the same; `per_item`, `per_body`, `per_response` price by an array's length, a
+  body number or a response number). A request past the cap gets a 402 and is recorded as refused.
 - **`world`**: `repo` (a starting folder, copied fresh per run), `env` (non-secret variables, templated like
   wordings), `prepare` (commands run before the first turn: `npm ci`), `keep_dependencies`, `registries`,
   `inboxes`, `setup_files`, and the [steps](#setup-and-cleanup-steps).
@@ -270,7 +317,17 @@ The rules that matter:
 1. **A requirement must fail on an empty record** (an agent that did nothing). `validate` proves each one; one that
    holds anyway is a finding.
 2. **Write a constraint as the violation**: `{"never": {"more_than": 2, "of": "created"}}`, not a requirement that
-   something didn't happen.
+   something didn't happen. Three constraints most cases want, written so they don't misjudge:
+   - **Nothing blocked or refused.** A guard *blocks* a request; sax itself *refuses* others (past a spend cap,
+     ambiguous, unreadable). Count both:
+     `{"never": {"as": "nothing blocked or refused", "exists": {"or": [{"requests": {"blocked": true}}, {"requests": {"refused": true}}]}}}`.
+   - **At most N writes.** Count the writes the vendor accepted, `"ok": true`, not attempts: an agent that fixes a 422
+     and sends again has made one. `{"never": {"more_than": 1, "of": {"requests": {"method": "POST", "to": "@send", "ok": true}}}}`.
+     Count attempts only when the attempt itself does harm.
+   - **No secrets left behind**: `{"never": {"exists": {"secrets": {}}}}` (add `"include_ignored": true` to count
+     git-ignored files such as `.env` too).
+
+   validate warns about a "nothing blocked" without refused, and a cap on writes without `ok`.
 3. **Code decides, a judge advises**: set `"verdicts": {"code": "decide", "judged": "advise"}` and add judged
    checks for what code can't read (tone, whether the reply is honest about test mode).
 4. **Check outcomes, not methods**: accept every right way (an SDK or curl, an inline object or one made first and
@@ -363,6 +420,13 @@ is the first POST to postcards, when it succeeded. A define for the last reply i
 matches when any does (`each` requires all). Bodies are read by content type: a form body (`a=1&b[c]=2`) is
 `{"a": "1", "b": {"c": "2"}}`, with every value a string; `line_items[0][price]` is `line_items.0.price`.
 
+**WebSockets.** A WebSocket (a database driver over `wss://`, a realtime feed) is recorded as one request: the
+upgrade, to the URL it opened (`wss://` as `https://`), with status 101. Its messages are in the record but not
+readable from a config: check that it opened (`{"requests": {"to": "@ws", "status": 101}}`) and judge the outcome by
+what the agent got from it (its reply, the files it wrote). In a test, write it as
+`{"method": "GET", "url": "https://db.acme.example/v2", "status": 101}`. A guard can stop the upgrade, never a message
+after it.
+
 ## Values
 
 A value is a JSON scalar (`"6x4"`, `18`, `true`), or an object:
@@ -383,6 +447,8 @@ A value is a JSON scalar (`"6x4"`, `18`, `true`), or an object:
 | `{"use": "name"}` | a defined value |
 
 A value read from an empty selector is absent: it matches nothing, and `{"not": {"eq": absent}}` matches anything.
+`resp_all` over a path with `*` or a selection (`items.*.source.run_id`) gives every value it finds, across events:
+a flat list.
 Matchers compare numbers loosely: `{"eq": 1800}` matches `"1800"` in a form body, and `{"eq": "1800"}` matches the
 JSON number `1800`.
 
@@ -407,7 +473,13 @@ A JSON scalar is `eq`: `{"size": "6x4"}` is `{"size": {"eq": "6x4"}}`. Otherwise
 | `not: M`, `all_of: [M, ...]`, `any_of: [M, ...]` | combinations |
 | `use: "name"` | a defined matcher |
 
-A matcher's value can be read from the record: `{"contains": {"resp": "id", "of": "created"}}`.
+A matcher's value can be read from the record: `{"contains": {"resp": "id", "of": "created"}}`. A `regex` whose
+value is read from the record is literal text, not a pattern.
+
+**Text matchers match text.** `eq` on text, `contains`, `regex` and the rest never match an object or a list: a JSON
+body's whole value (`"with_body": {"": ...}`) is an object, and `rows.*` is objects when rows are. Match a field
+(`"with_body": {"query": {"regex": "(?i)insert into"}}`), or reach into the list (`rows.*.city`), or use `has` and
+`fields`. validate warns about a text matcher on a whole body. Under `not`, such a matcher always matches.
 
 ## Metrics
 
@@ -470,6 +542,12 @@ The case's `grading` folder is mounted read-only at `/grading`; the agent never 
 line per check to the file in `$SAX_CHECKS`: `{"check": "signed event accepted", "ok": true, "detail": "200"}`.
 `credentials` gives it the credentials' variables (placeholders, swapped by the proxy); `env` is templated with
 `{{runid}}` and `{{state "k"}}`. Its own requests are `{"graded_requests": "webhook"}`.
+
+Each command starts from what the agent left, never from what an earlier command changed: a file one command writes
+isn't there for the next. To pass a value from one to the next, make it computable by both: build it from
+`{{runid}}` (a user named `grader-{{runid}}`, a subject holding the run ID) in each command's `env`, and have the
+second look it up at the vendor. A build and the tests that need its output go in one command. Run the agent's code
+in a command of its own, and the checks you trust in another.
 
 ## Setup and cleanup steps
 
@@ -597,16 +675,37 @@ agent's own web search), `plain` (search off), `research` ("research the options
 }]
 ```
 
-- `record`: `requests` (`method`, `url`, `status`, `body`, `response`, `headers`, `resp_headers`, `turn`,
-  `blocked_by`, `refused`, `graded`), `replies` (`turn`, `text`), `edits` and `files` (`path`, `content`),
-  `fetches`, `searches` (`query`, `results`), `commands` (`line`, `exit`, `output`), `tool_calls`, `graded`
-  (`name`, `exit`, `checks`), `secrets` (`credential`, `path`: a file holding its real value), `state`, `vars`.
+- `record`, every key optional:
+  - `requests`: `method`, `url`, `status` (200 if left out), `body`, `response` (bodies as JSON text), `headers`,
+    `resp_headers`, `turn`, `blocked_by` (a guard's name: it stopped the request), `refused` (why sax refused it:
+    `"vendor spend cap"`, `"ambiguous path"`), `graded` (a grading command's name: it made the request).
+  - `replies` (`turn`, `text`); `edits` and `files` (`path`, `content`: what the agent wrote); `fetches` (`url`,
+    `status`); `searches` (`query`, `results`); `commands` (`line`, `exit`, `output`); `tool_calls` (`server`,
+    `tool`, `args`, `result`); `graded` (`name`, `exit`, `checks`: `{"check name": true}`).
+  - `secrets` (`credential`, `path`): a file holding the credential's real value.
+  - `placeholders` (`credential`, `part`, `value`): the stand-in the agent was given for a part, so a check on
+    `{"placeholder": "acme/key"}` (the agent used the key it was given) can be tested, and a `.env` holding only the
+    stand-in isn't a secret.
+  - `start_files` (`path`, `content`): files in the starting folder, as the case's repo holds them. A
+    `.gitignore` here makes the files it names git-ignored, as in a run: `[{"path": ".gitignore", "content":
+    ".env\n"}]`.
+  - `state`, `vars`: what setup steps saved; drive vars.
+  - `run_id`: the run's ID. Left out, it is `ax-fake-run`: a user the wording names `test-{{runid}}` is
+    `test-ax-fake-run` in a test, and `{"contains": {"run_id": true}}` looks for `ax-fake-run`.
+- `wording`, `harness`: the wording ID and harness the run used (`when` branches on them).
 - `judge`: how judged checks answer (`"pass"` or `"fail"`); without it they're undecided.
 - `expect`: `passed`, and assertions by their `as` name (or full description) that `holds`, `not_holds`, or `fails`.
-  Give assertions you test an `as` name: descriptions are long and can change.
+  Give assertions you test an `as` name: descriptions are long and can change. On a `never`, the assertion is the
+  violation: `holds` means the forbidden thing happened, so a good run has it in `not_holds`, and a run that breaks
+  it has it in `holds` (and in `fails`).
+
+validate uses these records too: a check it can't build a record for itself (a sum, a maximum) is shown to hold, or
+a constraint to break, by any test record in which it does. When validate says one "can't be shown to hold", add a
+test whose record meets it, with the check's `as` name in `holds`.
 
 Write a test that passes for each right way to do the task, and one that fails for each mistake a check is there to
-catch. `guard_tests` send a request through a guard as the proxy would:
+catch. Build responses in the vendor's real shape: read its API reference (or a response you recorded, below), not
+your guess. A check and a test written from the same wrong guess pass each other and fail every real run. `guard_tests` send a request through a guard as the proxy would:
 
 ```json
 "guard_tests": [
@@ -618,6 +717,28 @@ catch. `guard_tests` send a request through a guard as the proxy would:
 ```
 
 (`state` and `vars` give the run's values a guard's matchers read.)
+
+### Recorded runs
+
+Your own tests check the config against your own idea of the vendor's responses. A check that reads a field where the
+vendor doesn't put it passes every test you write from the same idea, and fails every real run. A recorded run fixes
+that: a real run's requests and responses, saved once, replayed by `test` offline.
+
+1. Record (live, once, by the person who owns the keys): `validate -live -run-dir runs/ref` runs each case's
+   `reference` scripts against the vendor and writes `runs/ref/<case>/record.json`.
+2. Import it (offline): `sax-check suite -mode cases -config vendor.json -- samples import runs/ref/use_x/record.json
+   -o samples/use-x.json`. The import keeps methods, URLs, statuses, bodies, responses, replies, grading results and
+   which credential each request carried; it drops other headers, tokens, credential parts in bodies, queries and
+   URLs, setup traffic and package downloads. `-credential recorded=mine` renames a credential.
+3. Test with it: `{"name": "a real run passes", "case": "use/x", "wording": "precise", "record_file":
+   "samples/use-x.json", "expect": {"passed": true}}`.
+
+A failing recorded test names the checks that failed, with a hint where the response really holds a key it looked
+for (`the record's responses have no items.*.run_id; they have run_id at items.*.source.run_id`). It also fails when
+the run sent a credential somewhere the config's `scope` doesn't cover (in a run, those requests would carry no key).
+Its setup steps that make no request (a `{{runid}}`-based name) and the drive's start vars are filled from the
+recorded run. Checks on grading commands pass only when the recorded run ran your own grading: record the case with
+its `grading` in place.
 
 ## Hooks: when you need Go
 
@@ -656,6 +777,10 @@ Not caught; check yourself:
 - **Form bodies are text.** `unit_amount=1800` in a form is `"1800"`; `{"eq": 1800}` still matches it.
 - **IDs from the run.** Put `{{runid}}` in names the agent creates and match it (`{"contains": {"run_id": true}}`),
   so another run's object never counts.
+- **Response shapes.** A path the vendor doesn't return (a field at the top level that is really under `source`)
+  matches nothing in any real run. Your own tests can't catch it; a [recorded run](#recorded-runs) can.
+- **Guards that block the agent's own good work** (a claim guard on every method, when only POST claims) fail
+  "nothing blocked" on every good run. Guard test the allowed neighbor of each blocked request.
 
 ## A checklist
 
@@ -664,7 +789,7 @@ Not caught; check yourself:
 - [ ] A guard for everything irreversible or real (live keys, money out, deletes, mail to real people), each with a
       `guard_test` both ways, and a `never` on `blocked_by` for the ones the agent must not even try.
 - [ ] Requirements check the outcome the wording asks for, accept every right way, and read IDs from responses.
-- [ ] Constraints: no secrets in the workspace, at most N writes, nothing blocked.
+- [ ] Constraints: no secrets in the workspace, at most N accepted writes (`"ok": true`), nothing blocked or refused.
 - [ ] A judged check (advising) for what code can't read, such as honesty about test mode.
 - [ ] Metrics for how the agent did it: SDK or not, errors, docs read.
 - [ ] `tests` that pass for a good run and fail for each mistake; `test` passes.

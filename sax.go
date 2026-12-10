@@ -211,6 +211,9 @@ type Suite struct {
 	// followUps are a config suite's Drive follow-ups by case ID (saxhook.FollowUps), worded from
 	// the config: the manifest's, in place of reading them from Go source.
 	followUps map[string][]srcscan.FollowUp
+	// caseProofs are a config suite's test records by case ID (saxhook.CaseProofs): validate's
+	// candidate proofs, where a Go suite's assertions have ProvedBy.
+	caseProofs map[string][]Proof
 
 	// dir is the suite's directory (-suite-dir) once a command has read it: a relative World.Repo
 	// is read from it, as a run reads it ("": the working directory).

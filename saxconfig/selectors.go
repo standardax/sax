@@ -256,6 +256,7 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 	}
 	// byPath: {"path": matcher, ...}, applied in order.
 	byPath := func(apply func(x any, p string, m sax.Matcher) any) filterB {
+		l.lintWholeBody(k, v)
 		if v.kind != 'o' {
 			l.bad(v.path, "%s: want an object of paths and matchers, not %s", k, v.what())
 			return nil

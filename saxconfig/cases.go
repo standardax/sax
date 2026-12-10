@@ -16,6 +16,12 @@ import (
 
 func itoa(i int) string { return strconv.Itoa(i) }
 
+// finding is a problem validate reports (and fails on) that doesn't stop the config loading: what
+// a run needs beside vendor.json, which test, manifest and plan don't.
+func (l *loader) finding(path, format string, a ...any) {
+	l.findings = append(l.findings, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
+}
+
 func (l *loader) warn(path, format string, a ...any) {
 	l.warnings = append(l.warnings, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
 }
@@ -81,6 +87,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	var ups []srcscan.FollowUp
 	if d := n.get("drive"); d != nil {
 		c.Drive, ups = l.readDrive(d, c.World.Credentials)
+		l.noteDriveVars(c.ID, d)
 	} else {
 		creds := c.World.Credentials
 		c.Drive = func(d *sax.Driver) { d.Start(sax.Give(creds...)) }
@@ -88,7 +95,9 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	if g := n.get("grade"); g != nil {
 		c.Grade = l.readGrade(g)
 	}
+	l.lintFolders(n)
 	if ck := n.get("checks"); ck != nil {
+		l.lintChecks(ck)
 		body := l.statements(ck)
 		c.Check = func(t *sax.T, r *sax.Record) { runAll(t, env{r: r}, body) }
 	} else {
@@ -252,18 +261,22 @@ func (l *loader) charges(n *node) []sax.Charge {
 		}
 		var ch sax.Charge
 		ch.Method, _ = l.str(cn.get("method"))
-		if ps := l.patternList(cn.get("to")); len(ps) == 1 {
-			ch.To = ps[0]
-		} else {
-			l.bad(cn.path, "a charge needs one pattern in \"to\"")
-		}
 		ch.USD, _ = l.num(cn.get("usd"))
 		for key, dst := range map[string]*string{"per_item": &ch.PerItem, "per_body": &ch.PerBody, "per_response": &ch.PerResponse, "unit": &ch.Unit} {
 			if v := cn.get(key); v != nil {
 				*dst, _ = l.str(v)
 			}
 		}
-		out = append(out, ch)
+		// "to" may be a list or a named list of patterns: the same price on each.
+		ps := l.patternList(cn.get("to"))
+		if len(ps) == 0 && cn.get("to") == nil {
+			l.bad(cn.path, `a charge needs "to": a pattern, a list of them, or "@name"`)
+		}
+		for _, p := range ps {
+			c := ch
+			c.To = p
+			out = append(out, c)
+		}
 	}
 	return out
 }
