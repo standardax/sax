@@ -613,7 +613,7 @@ func (p *Proxy) mcpRequest(w http.ResponseWriter, e *entry, gr guardReq) (*mcpEx
 		}
 		// A body that isn't JSON-RPC, or a batch with an element that isn't, could still carry a
 		// call the server would run: refused with tool guards, as the proxy can't check it; without,
-		// it goes on, and the run is incomplete, as are the bodies above (D-2): any could be a call
+		// it goes on, and the run is incomplete, as are the bodies above: any could be a call
 		// the record lacks.
 		if len(guards) > 0 {
 			return refuse()
