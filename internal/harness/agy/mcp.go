@@ -40,22 +40,8 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 	if !ok {
 		return nil, fmt.Errorf("agy's %s: mcpServers isn't a JSON object", mcpConfig)
 	}
-	for _, e := range entries {
-		if _, dup := servers[e.Name]; dup {
-			return nil, fmt.Errorf("agy's %s already names an MCP server %s", mcpConfig, e.Name)
-		}
-		switch {
-		case e.URL == "":
-			servers[e.Name] = map[string]any{"command": e.Command, "args": e.Args}
-		case e.SSE:
-			return nil, fmt.Errorf("MCP server %s: agy speaks stdio and streamable HTTP, not SSE", e.Name)
-		default:
-			s := map[string]any{"serverUrl": e.URL}
-			if len(e.Header) > 0 {
-				s["headers"] = e.Header
-			}
-			servers[e.Name] = s
-		}
+	if err := harness.MergeMCP(servers, entries, "agy", mcpConfig, "serverUrl", false); err != nil {
+		return nil, err
 	}
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -70,6 +56,8 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 // newSession is agy's session for a run. Its searches' results are in its own transcript, copied
 // out after a turn that searched.
 func newSession(env harness.SessionEnv) harness.Session {
-	return New(env.Sandbox, env.Model, WorkDir(env.WorkDir), Prices(env.Prices),
-		Transcripts(env.Sandbox.CopyOut, sandbox.AgentHome))
+	s := New(env.Sandbox, env.Model)
+	s.dir, s.prices = env.WorkDir, env.Prices
+	s.Transcripts(env.Sandbox.CopyOut, sandbox.AgentHome)
+	return s
 }

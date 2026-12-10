@@ -53,7 +53,8 @@ func TestTurnPricesWebSearches(t *testing.T) {
 	}{{10, 0.010}, {0, 0.025}} {
 		f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
 		p := price.Price{Input: 2, CachedInput: 0.5, Output: 10, WebSearch: c.fee}
-		s := New(nil, "gpt-5.5", Prices(map[string]price.Price{"gpt-5.5": p}))
+		s := New(nil, "gpt-5.5")
+		s.prices = map[string]price.Price{"gpt-5.5": p}
 		s.sb = f
 		r, err := s.Turn(context.Background(), "1", "Print a book with Acme.")
 		if err != nil {

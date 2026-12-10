@@ -165,10 +165,8 @@ record; the response gets the new status, body and headers, without `Content-Enc
    repository (or, with the suite changed, a candidate's folder isn't), the check can't be made: fix says so before
    it starts (`note: the frozen-cases check was skipped: …`) and keeps it in fix.json's `notes`.
 2. **The estimate**, printed before anything runs: the per-run cost (the median `CostUSD` of priced runs of the case,
-   harness and model under `-history`, else `Limits.USD`, else "unknown"), the maximum (that times `1 + 2n`) and the
-   expected cost with no difference and if the candidate halves the failure rate (an exact computation of the stopping
-   rule, the baseline's pass rate from the same history's complete live-surface runs (runs made with candidate inputs
-   left out), else 0.5). The manifest is printed too. When the maximum is
+   harness and model under `-history`, else `Limits.USD`, else "unknown") and the maximum (that times `1 + 2n`). The
+   manifest is printed too. When the maximum is
    over `-max-usd` (default: the suite's `Budget`), or unknown under it, fix stops here, exit 3, with nothing run and no
    folder claimed (with `-estimate-only`, exit 0), unless `-yes` (or a person answers yes on a terminal): [refused for cost](../run/running.md#refused-for-cost).
 3. **The recording pass:** one baseline run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run

@@ -1542,7 +1542,7 @@ fix golden/pass on claude-code (claude-sonnet-5-5): a recording run, then up to 
 candidate pages: https://docs.golden.example/ from $TMP/pages (1 files)
 cassette: $TMP/fix/cassette
 estimated cost per run: $1.00 (the case's Limits.USD (no priced runs in the history))
-maximum: $5.00 (5 runs); expected: $5.00 (5.0 runs) with no difference, $5.00 (5.0 runs) if the candidate halves the failure rate (baseline pass rate 0.50: assumed (no history))
+maximum: $5.00 (5 runs)
 PASSED     record golden/pass #0  wording plain  $0.00  $TMP/fix/record/0
 PASSED     baseline golden/pass #0  wording plain  $0.00  $TMP/fix/baseline/0
 PASSED     candidate golden/pass #0  wording plain  $0.00  $TMP/fix/candidate/0
@@ -1791,14 +1791,8 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
   },
   "e_value": 1,
   "estimate": {
-    "assumed_baseline_pass_rate": 0.5,
-    "expected_runs_failures_halved": 5,
-    "expected_runs_no_difference": 5,
-    "expected_usd_failures_halved": 5,
-    "expected_usd_no_difference": 5,
     "max_runs": 5,
     "max_usd": 5,
-    "pass_rate_source": "assumed (no history)",
     "per_run_usd": 1,
     "source": "the case's Limits.USD (no priced runs in the history)"
   },

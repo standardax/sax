@@ -127,6 +127,32 @@ func Object(cfg map[string]any, key string) (map[string]any, error) {
 	return nil, fmt.Errorf("%q isn't an object", key)
 }
 
+// MergeMCP adds entries, in order, to servers, a harness's mcpServers object: a local server as
+// {"command", "args"}, a remote one as {urlKey, "headers"} (headers only when it has any). A name
+// servers already holds is refused (who's file, in the message), as is an SSE server for a harness
+// that doesn't speak it (!sse). On an error, servers may hold the entries before it: the caller
+// writes nothing.
+func MergeMCP(servers map[string]any, entries []MCPServer, who, file, urlKey string, sse bool) error {
+	for _, e := range entries {
+		if _, dup := servers[e.Name]; dup {
+			return fmt.Errorf("%s's %s already names an MCP server %s", who, file, e.Name)
+		}
+		switch {
+		case e.URL == "":
+			servers[e.Name] = map[string]any{"command": e.Command, "args": e.Args}
+		case e.SSE && !sse:
+			return fmt.Errorf("MCP server %s: %s speaks stdio and streamable HTTP, not SSE", e.Name, who)
+		default:
+			s := map[string]any{urlKey: e.URL}
+			if len(e.Header) > 0 {
+				s["headers"] = e.Header
+			}
+			servers[e.Name] = s
+		}
+	}
+	return nil
+}
+
 // MCPServer is one of the world's MCP servers as a harness's configuration names it: a remote URL
 // (SSE when it speaks the older transport), its headers rendered with the credential's
 // placeholders, or the tap's command line wrapping a local server.
