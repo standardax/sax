@@ -75,7 +75,10 @@ them), then restart the daemon:
 Then set `SAX_DOCKER_RUNTIME=runsc`, and `SAX_DOCKER_DNS` to resolvers the Docker host's bridges reach, such as
 `1.1.1.1,8.8.8.8`: gVisor's containers don't see Docker's embedded DNS, so the proxy asks these alone (it's required
 under gVisor). Prefer public resolvers to a cloud's metadata server (`169.254.169.254`), which also answers the cloud
-network's private names. What differs under gVisor (the process and memory limits stop the whole container, among
+network's private names. On a host whose isolation rests on its firewall (a VM that runs other people's checks), set
+`SAX_DOCKER_SELFTEST=1` too: each run then first checks, from the agent's container and the proxy's, that nothing but
+the proxy is reachable from the agent and that the metadata server, and each `ip:port` in
+`SAX_DOCKER_SELFTEST_PRIVATE`, can't be reached from the proxy, and refuses to run otherwise. What differs under gVisor (the process and memory limits stop the whole container, among
 others) is in the [guarantees](../guarantees.md#the-sandbox).
 
 ## Keep the socket from coding agents

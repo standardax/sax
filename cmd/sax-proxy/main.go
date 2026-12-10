@@ -32,7 +32,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/hostnet"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/proxyenv"
 )
@@ -109,7 +109,7 @@ func runSelfTest(args []string) int {
 		}
 		targets = append(targets, ap)
 	}
-	if r := netguard.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
+	if r := hostnet.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
 		fmt.Println("reached " + strings.Join(r, ", "))
 		return 1
 	}

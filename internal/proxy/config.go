@@ -17,8 +17,8 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/hostnet"
 	"github.com/standardax/sax/internal/mcpauth"
-	"github.com/standardax/sax/internal/netguard"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -84,7 +84,7 @@ type Config struct {
 	// settings (dns.go, transparent.go).
 	Transparent *Transparent `json:"transparent,omitempty"`
 	// Nameservers, if set, are the only resolvers the proxy asks for its upstreams' addresses
-	// ("ip" or "ip:port", port 53 by default; netguard.Resolver), in turn, in place of its
+	// ("ip" or "ip:port", port 53 by default; hostnet.Resolver), in turn, in place of its
 	// system's: a sandbox whose proxy container has none (Docker under gVisor) sets them. Every
 	// address they answer still passes the dial filter.
 	Nameservers []string `json:"nameservers,omitempty"`
@@ -210,7 +210,7 @@ func (c *Config) Validate() error {
 		c.MaxBody = DefaultMaxBody
 	}
 	for _, ns := range c.Nameservers {
-		if _, err := netguard.Resolver(ns); err != nil {
+		if _, err := hostnet.Resolver(ns); err != nil {
 			return fmt.Errorf("config: nameservers: %w", err)
 		}
 	}

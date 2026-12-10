@@ -1,0 +1,71 @@
+// Package hostnet is what sax reads about the network its containers' host gives them: a
+// resolver's address as sax's settings name one, and which addresses a connection reaches (the
+// start self-test's probe). It never imports sax.
+package hostnet
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Resolver parses a DNS resolver's address as sax's settings give it (SAX_DOCKER_DNS, the proxy's
+// nameservers): an IP address with an optional port (53 by default; an IPv6 address with a port
+// in brackets). Never a name, nor a loopback, unspecified, multicast or zoned address, in any
+// spelling (an IPv4-mapped one is read as the IPv4 address it maps).
+func Resolver(s string) (netip.AddrPort, error) {
+	ap, err := netip.ParseAddrPort(s)
+	if err != nil {
+		a, aerr := netip.ParseAddr(s)
+		if aerr != nil {
+			return netip.AddrPort{}, fmt.Errorf("resolver %q isn't an IP address with an optional port", s)
+		}
+		ap = netip.AddrPortFrom(a, 53)
+	}
+	a := ap.Addr()
+	if a.Zone() != "" {
+		return netip.AddrPort{}, fmt.Errorf("resolver %q has a zone", s)
+	}
+	a = a.Unmap()
+	if a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || ap.Port() == 0 {
+		return netip.AddrPort{}, fmt.Errorf("resolver %q isn't a unicast address and port another machine answers on", s)
+	}
+	return netip.AddrPortFrom(a, ap.Port()), nil
+}
+
+// Reached are the targets ("ip:port") a TCP connection reaches within timeout, each tried at
+// once, with how: connected, or refused (a refusal comes back, so the address has a route). A
+// target that times out or has no route isn't reached. It dials raw, past any filter: it checks
+// what the network itself lets through.
+func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duration) []string {
+	out := make([]string, len(targets))
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Go(func() {
+			dctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			var d net.Dialer
+			c, err := d.DialContext(dctx, "tcp", t.String())
+			switch {
+			case err == nil:
+				c.Close()
+				out[i] = t.String() + " (connected)"
+			case errors.Is(err, syscall.ECONNREFUSED):
+				out[i] = t.String() + " (refused, so it has a route)"
+			}
+		})
+	}
+	wg.Wait()
+	var reached []string
+	for _, r := range out {
+		if r != "" {
+			reached = append(reached, r)
+		}
+	}
+	return reached
+}

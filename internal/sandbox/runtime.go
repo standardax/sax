@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/hostnet"
 )
 
 // RuntimeEnv names the Docker runtime (a name in the daemon's `runtimes`, such as runsc) that every
@@ -346,7 +346,7 @@ func gvisorNameservers() ([]string, error) {
 	}
 	var out []string
 	for _, f := range strings.Split(v, ",") {
-		ap, err := netguard.Resolver(strings.TrimSpace(f))
+		ap, err := hostnet.Resolver(strings.TrimSpace(f))
 		if err != nil {
 			return nil, fmt.Errorf("sandbox: %s: %v", DNSEnv, err)
 		}

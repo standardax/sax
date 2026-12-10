@@ -27,7 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/hostnet"
 	"github.com/standardax/sax/internal/proxyenv"
 )
 
@@ -41,7 +41,7 @@ func main() {
 		for _, a := range flag.Args() {
 			targets = append(targets, netip.MustParseAddrPort(a))
 		}
-		if r := netguard.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
+		if r := hostnet.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
 			fmt.Println("reached", r)
 			os.Exit(1)
 		}

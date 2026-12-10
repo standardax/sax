@@ -989,6 +989,14 @@ pages.
   - A FIFO or socket the agent makes never reaches the host's view of its files, so a copy never sees one.
   - The agent's interface has no IPv6 address (only loopback's), so the host bridge's link-local address below is
     out of its reach.
+- With `SAX_DOCKER_SELFTEST=1` (off by default; any value but `1` or `0` is refused), Start checks the isolation it
+  relies on as the host gives it, before anything is copied into the agent's container: from the agent's, as its user,
+  that no TCP connection reaches a public address or the cloud's metadata server, that no public resolver answers over
+  UDP, and that the proxy answers on its port; from the proxy's, with `sax-proxy -selftest`, that the metadata server
+  (`169.254.169.254:80`) and each address `SAX_DOCKER_SELFTEST_PRIVATE` lists can't be reached. A refused connection
+  counts as reached (a route), and an agent image without python3 fails it. Any failure refuses the run, naming what
+  was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`; `TestSelfTestDocker`, which has the
+  proxy's probe reach a listener on the Docker host).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
