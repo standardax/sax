@@ -98,7 +98,7 @@ func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 var envelopes = map[string]bool{"status": true, "response": true, "meta": true, "error": true, "body": true, "payload": true}
 
 // authMessageRE is an auth failure's wording in a message.
-var authMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|(authentication|authorization) failed|` +
+var authMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|not authenticated|authentication required|(authentication|authorization) failed|` +
 	`invalid (api[ _-]?)?(key|token|credentials)|missing (api[ _-]?)?(key|token)|` +
 	`(api[ _-]?)?(key|token) (is )?(invalid|missing|required|expired))\b`)
 
@@ -156,6 +156,102 @@ func lowerKeys(m map[string]json.RawMessage) map[string]json.RawMessage {
 		}
 	}
 	return out
+}
+
+// rejectionEnvelopes are the keys whose object authRejectionShaped also reads, one level down:
+// where APIs nest their status. Not body or payload, which keyed APIs fill with their data (a
+// webhook's, a fetched page's).
+var rejectionEnvelopes = map[string]bool{"status": true, "response": true, "meta": true, "error": true}
+
+// authRejectionShaped reports whether body is a JSON object that turns the key down, in the object
+// or in a rejectionEnvelopes key's object one level down, an object that says it succeeded aside
+// (success or ok true, error false or "no"/"ok", status "ok", "success" or "succeeded"):
+//   - a message (messageKeys) of at most 200 bytes in an auth failure's words (authMessageRE);
+//   - status, code, statuscode or status_code 401 or 403 (a number or a string), beside a message.
+//
+// It's authErrorShaped's auth-only part, read in keyed runs too (KeylessOutcome): a JSON-RPC answer
+// never is, and a body cut by the record's cap doesn't parse.
+func authRejectionShaped(body []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(body, &top) != nil {
+		return false
+	}
+	obj := lowerKeys(top)
+	if _, ok := obj["jsonrpc"]; ok || succeeded(obj) {
+		return false
+	}
+	if rejectionKeys(obj) {
+		return true
+	}
+	for k, v := range obj {
+		var inner map[string]json.RawMessage
+		if rejectionEnvelopes[k] && json.Unmarshal(v, &inner) == nil {
+			if in := lowerKeys(inner); !succeeded(in) && rejectionKeys(in) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// succeeded reports whether an object, its keys lower-cased, says it succeeded.
+func succeeded(obj map[string]json.RawMessage) bool {
+	for _, k := range []string{"success", "ok"} {
+		var b bool
+		if v, ok := obj[k]; ok && json.Unmarshal(v, &b) == nil && b {
+			return true
+		}
+	}
+	if v, ok := obj["error"]; ok {
+		var b bool
+		var s string
+		if json.Unmarshal(v, &b) == nil && !b || json.Unmarshal(v, &s) == nil && (strings.EqualFold(s, "no") || strings.EqualFold(s, "ok")) {
+			return true
+		}
+	}
+	var st string
+	if v, ok := obj["status"]; ok && json.Unmarshal(v, &st) == nil {
+		switch strings.ToLower(strings.TrimSpace(st)) {
+		case "ok", "success", "succeeded":
+			return true
+		}
+	}
+	return false
+}
+
+// rejectionKeys is authRejectionShaped's test of one object, its keys lower-cased.
+func rejectionKeys(obj map[string]json.RawMessage) bool {
+	message := false
+	for k, v := range obj {
+		var s string
+		if !messageKeys[k] || json.Unmarshal(v, &s) != nil {
+			continue
+		}
+		message = true
+		if len(s) <= 200 && authMessageRE.MatchString(s) {
+			return true
+		}
+	}
+	if !message {
+		return false
+	}
+	for _, k := range []string{"status", "code", "statuscode", "status_code"} {
+		var s string
+		var n float64
+		v, ok := obj[k]
+		switch {
+		case !ok:
+		case json.Unmarshal(v, &s) == nil:
+			if s = strings.TrimSpace(s); s == "401" || s == "403" {
+				return true
+			}
+		case json.Unmarshal(v, &n) == nil:
+			if n == 401 || n == 403 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // errorKeys is authErrorShaped's test of one object, its keys lower-cased.
