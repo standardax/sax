@@ -1404,7 +1404,14 @@ guards did, and parser-differential hardening is frozen.
 - A verdict that decided nothing (verdict.json's `incomplete`) never reads as a pass, whatever its assertions say
   (`TestIncompleteVerdictsDontPass`). Every reader reads schema version 4 alone: a file without a version or with an
   older one (a build from before sax's first release wrote it) is refused, and so is a newer one
-  (`TestCheckFileVersions`, `TestSchemaVersion`).
+  (`TestCheckFileVersions`, `TestSchemaVersion`), from bytes as from a file (`TestDecoders`). sax-check's
+  `report.json` and probe report (`probe.json`, and each `peers.json` entry, which is written, never read back) carry
+  it too; a `report.json` or `probe.json` written before they were versioned still reads, and a newer one is refused,
+  by `results.DecodeReport` and by `-report` (`TestDecodeReport`, `TestReportReadsSchemaVersions`). A newer file's
+  error is `results.ErrNewerSchema`.
+- `results.SpendOf` counts a run's spend as sax-check's spend cap does, once per run's folder (its
+  `classification.json` when it has one, else its `record.json`), and keeps a part its file marks unknown apart
+  rather than reading it as $0 (`TestSpendOf`). It trusts the files' values as written.
 
 **Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
 doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the

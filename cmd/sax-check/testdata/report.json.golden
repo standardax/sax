@@ -1,4 +1,5 @@
 {
+  "schema_version": 4,
   "product": "Crawlkit",
   "mode": "keyless",
   "ran": [
