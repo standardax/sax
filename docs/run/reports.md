@@ -240,8 +240,8 @@ the suite for a person to approve. By default it prints a summary (`internal/man
 - **The header:** `manifest — <suite>`, then its cases and pick studies, `suite rev <commit>[-dirty]` (the suite
   directory's git commit), `lock <harness> <version>, …` (what `sax.lock` pins) or `unpinned`, `accepted <rev>`
   (the revision `sax.manifest.json` was written at) or `not accepted`, and `sax <rev>` (the sax that printed it).
-- **Scope & safeguards:** credentials (name, flow, `→` its scope `only`, the one the run uses: as declared, else
-  for a credential only remote MCP servers name, each server's host, or for an MCP OAuth token its server's URL;
+- **Scope & safeguards:** credentials (name, flow, `→` its scope `only` (the one the run uses: as declared, else
+  for a credential only remote MCP servers name, each server's host, or for an MCP OAuth token its server's URL),
   when Drive doesn't give it at the start; then what the agent sees: placeholders, real tokens or the real secret), Blocked (each guard in a line:
   its name, method and patterns, `except` its exceptions, written as paths when on the blocked host, and its
   conditions), Caps per run (turns, agent spend, time, vendor spend per run and per run folder, or `no vendor

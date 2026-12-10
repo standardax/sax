@@ -750,7 +750,7 @@ func TestManifestShowsAServersOnlyCredential(t *testing.T) {
 	if err := Manifest(&out, NewSuite(Product{Name: "P"}, Cases(k)), []Case{k}, ManifestOptions{SuiteDir: t.TempDir(), JSON: true}); err != nil {
 		t.Fatal(err)
 	}
-	if spec := worldCredSpecs(k.World); len(spec) != 1 || len(spec[0].Scope) != 1 {
+	if spec := worldCredSpecs(k.World); len(spec) != 1 || len(spec[0].Scope) != 1 || spec[0].Scope[0].Host != "mcp.ledger.example" || spec[0].Scope[0].Path != "/*" {
 		t.Fatalf("the run's scope: %+v", spec)
 	}
 	if !strings.Contains(compactJSON(t, out.Bytes()), `"scope":["mcp.ledger.example/*"]`) {
