@@ -30,6 +30,11 @@ func TestKeylessOutcomeAuthErrorIn200(t *testing.T) {
 		{"keyed long prose", `{"message":"` + strings.Repeat("a log line, ", 30) + `then authentication failed for user 7"}`, false, checks.OutcomeWorked},
 		{"not about the key", `{"success":false,"error":"quota exceeded"}`, true, checks.OutcomeWorked},
 		{"keyed data", `{"id":"job_1","status":"failed"}`, false, checks.OutcomeWorked},
+		{"keyed record of a 403", `{"id":"d1","status":403,"message":"Forbidden"}`, false, checks.OutcomeWorked},
+		{"keyed null detail", `{"code":401,"detail":null}`, false, checks.OutcomeWorked},
+		{"error null is no success", `{"error":null,"code":401,"message":"Unauthorized"}`, false, checks.OutcomeKeyRequired},
+		{"keyless data beside wording", `{"results":[1],"message":"API key missing: demo limits apply"}`, true, checks.OutcomeWorked},
+		{"status_code", `{"status_code":"403","message":"denied"}`, true, checks.OutcomeKeyRequired},
 		{"JSON-RPC", `{"jsonrpc":"2.0","id":1,"error":{"code":401,"message":"Unauthorized"}}`, true, checks.OutcomeWorked},
 		{"cut body", `{"message":"Invalid API key`, true, checks.OutcomeWorked},
 	} {

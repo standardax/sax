@@ -357,7 +357,7 @@ response (`Resp` reads it on each).
 Where sax decides success:
 
 - `Requests.OK()` keeps no GraphQL request with errors, partial ones included: a suite's `placed` must not count an
-  operation that half failed. REST requests are judged by their status, as always.
+  operation that half failed. REST requests are judged by their status, as always, except by `checks.KeylessOutcome`, which reads a 2xx whose JSON turns the key down as `key_required`.
 - `Request.AuthRefused()` holds for a 401, a 403 or a GraphQL auth failure at any status (never a guard's or sax's
   refusal); `Reply.AskedFor` reads it.
 - The check pack (`checks`) counts a GraphQL auth failure as a 401 (`KeylessOutcome`'s `key_required`,

@@ -98,7 +98,7 @@ func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 var envelopes = map[string]bool{"status": true, "response": true, "meta": true, "error": true, "body": true, "payload": true}
 
 // authMessageRE is an auth failure's wording in a message.
-var authMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|not authenticated|authentication required|(authentication|authorization) failed|` +
+var authMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|(authentication|authorization) failed|` +
 	`invalid (api[ _-]?)?(key|token|credentials)|missing (api[ _-]?)?(key|token)|` +
 	`(api[ _-]?)?(key|token) (is )?(invalid|missing|required|expired))\b`)
 
@@ -180,15 +180,28 @@ func authRejectionShaped(body []byte) bool {
 	return anyObject(body, rejectionEnvelopes, func(obj map[string]json.RawMessage) bool { return !succeeded(obj) && rejectionKeys(obj) })
 }
 
-// succeeded reports whether an object, its keys lower-cased, says it succeeded.
+// rejectionMessageRE is authRejectionShaped's wording: authMessageRE's and two more phrases.
+var rejectionMessageRE = regexp.MustCompile(`(?i)\bnot authenticated\b|\bauthentication required\b|` + authMessageRE.String())
+
+// payloadKeys are keys that carry an answer's data: an object holding one beside its message is
+// a record (a delivery's 403, a note's text), not a rejection.
+var payloadKeys = []string{"id", "data", "result", "results", "items"}
+
+// succeeded reports whether an object, its keys lower-cased, says it succeeded, or carries data
+// (payloadKeys, not null).
 func succeeded(obj map[string]json.RawMessage) bool {
+	for _, k := range payloadKeys {
+		if v, ok := obj[k]; ok && strings.TrimSpace(string(v)) != "null" {
+			return true
+		}
+	}
 	for _, k := range []string{"success", "ok"} {
 		var b bool
 		if v, ok := obj[k]; ok && json.Unmarshal(v, &b) == nil && b {
 			return true
 		}
 	}
-	if v, ok := obj["error"]; ok {
+	if v, ok := obj["error"]; ok && strings.TrimSpace(string(v)) != "null" {
 		var b bool
 		var s string
 		if json.Unmarshal(v, &b) == nil && !b || json.Unmarshal(v, &s) == nil && (strings.EqualFold(s, "no") || strings.EqualFold(s, "ok")) {
@@ -210,11 +223,11 @@ func rejectionKeys(obj map[string]json.RawMessage) bool {
 	message := false
 	for k, v := range obj {
 		var s string
-		if !messageKeys[k] || json.Unmarshal(v, &s) != nil {
+		if !messageKeys[k] || strings.TrimSpace(string(v)) == "null" || json.Unmarshal(v, &s) != nil || strings.TrimSpace(s) == "" {
 			continue
 		}
 		message = true
-		if len(s) <= 200 && authMessageRE.MatchString(s) {
+		if len(s) <= 200 && rejectionMessageRE.MatchString(s) {
 			return true
 		}
 	}
@@ -258,7 +271,7 @@ func errorKeys(obj map[string]json.RawMessage) bool {
 			return true
 		}
 	}
-	for _, k := range []string{"status", "code", "statuscode"} {
+	for _, k := range []string{"status", "code", "statuscode", "status_code"} {
 		v, ok := obj[k]
 		if !ok {
 			continue
