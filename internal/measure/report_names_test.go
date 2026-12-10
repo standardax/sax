@@ -268,6 +268,43 @@ func TestReportRunsLines(t *testing.T) {
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("-runs file mode: %v %v", fi.Mode(), err)
 	}
+	// A file already there, readable by others, is replaced owner-only.
+	if err := os.WriteFile(path, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunReport(&b, Suite{}, dirs, ReportOptions{Runs: path}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != out {
+		t.Errorf("-runs over an old file: %v", err)
+	}
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("-runs over a 0644 file: mode %v %v", fi.Mode(), err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".runs.jsonl.*")); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+	// A symlink there is replaced, never written through: its target keeps its bytes.
+	target := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.WriteFile(target, []byte("keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "runs.jsonl")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunReport(&b, Suite{}, dirs, ReportOptions{Runs: link}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "keep\n" {
+		t.Errorf("-runs wrote through a symlink: %q", got)
+	}
+	if fi, err := os.Lstat(link); err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o600 {
+		t.Errorf("-runs over a symlink: %v %v", fi.Mode(), err)
+	}
 }
 
 // The text report speaks of requirements, checks and metrics, never of deciding or advising.
