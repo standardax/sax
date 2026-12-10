@@ -197,9 +197,6 @@ type CaseEngine interface {
 	// Blocks reports whether guard (an sax.Guard), its refs resolved against the record proof
 	// builds, blocks req: an *http.Request, or a saxhook.ToolCall for a tool guard.
 	Blocks(guard, req, proof any) (bool, error)
-	// Ambiguous reports whether suites made in two places, or that judge it differently, have a
-	// case with this case's ID.
-	Ambiguous() bool
 }
 
 // LimitErrors are the suite's spend limits that aren't a number of dollars zero or more: the

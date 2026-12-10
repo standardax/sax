@@ -45,7 +45,7 @@ which caps the agent. Bound them with the loop's count and `Limits.Turns`.
 
 ```go
 dana := []string{"Can you handle accents?", "DONE"}
-turns := saxtest.Drive(t, Slugify, func(f *sax.Fake, turn saxtest.Turn) string {
+turns := saxtest.Drive(t, Suite(), Slugify, func(f *sax.Fake, turn saxtest.Turn) string {
 	if turn.Kind == "persona" {
 		msg := dana[0]
 		dana = dana[1:]

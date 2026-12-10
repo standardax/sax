@@ -16,7 +16,7 @@ func TestHoldsPrefersApplied(t *testing.T) {
 			sax.Otherwise(func(t *sax.T) { t.Require(r.Replies().Exists().As("ran")) }),
 		)
 	}}
-	res := saxtest.Judge(t, c, func(f *sax.Fake) { f.Wording("b"); f.Reply("start", "Done.") })
+	res := saxtest.Judge(t, nil, c, func(f *sax.Fake) { f.Wording("b"); f.Reply("start", "Done.") })
 	if !res.HoldsNamed("ran") {
 		t.Errorf("HoldsNamed read the arm not taken: %s", res)
 	}
@@ -26,7 +26,7 @@ func TestHoldsPrefersApplied(t *testing.T) {
 			sax.Otherwise(func(t *sax.T) { t.Require(r.Commands().Exists()) }),
 		)
 	}}
-	res = saxtest.Judge(t, same, func(f *sax.Fake) { f.Wording("b"); f.Command("make", 0, "") })
+	res = saxtest.Judge(t, nil, same, func(f *sax.Fake) { f.Wording("b"); f.Command("make", 0, "") })
 	if desc := res.Run().Assertions[0].Description; !res.Holds(desc) {
 		t.Errorf("Holds(%q) read the arm not taken: %s", desc, res)
 	}

@@ -38,11 +38,8 @@ func init() {
 		if c != nil {
 			ce.c = hookArg[Case](c, "Case")
 		}
-		// No suite given (Judge, Drive): the one c came from. A nil *Suite given (JudgeIn,
-		// DriveIn): none.
-		if s == nil {
-			ce.s, ce.ambiguous = suiteOf(ce.c)
-		} else {
+		// nil, or a nil *Suite: none (no baselines, product or verdict roles).
+		if s != nil {
 			ce.s = hookArg[*Suite](s, "Case")
 		}
 		return ce
@@ -51,9 +48,8 @@ func init() {
 
 // caseEngine is suite.CaseEngine: one case and the suite it's judged with.
 type caseEngine struct {
-	c         Case
-	s         *Suite
-	ambiguous bool
+	c Case
+	s *Suite
 }
 
 func (ce caseEngine) Judge(p, stub any) verdict.Run {
@@ -93,8 +89,6 @@ func (ce caseEngine) Blocks(g, req, p any) (bool, error) {
 	}
 	return guardBlocks(gd, req, f.record())
 }
-
-func (ce caseEngine) Ambiguous() bool { return ce.ambiguous }
 
 // offlineFindings are validate's offline proofs on s and the determinism analyzer's findings and
 // warnings over dir, the suite's package directory (World.Repo relative to it, as with

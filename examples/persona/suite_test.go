@@ -21,7 +21,7 @@ func TestSuiteValidates(t *testing.T) { saxtest.Validate(t, Suite()) }
 // script plays Dana (turns of kind "persona") and the agent.
 func TestDriveFollowsUp(t *testing.T) {
 	dana := []string{"It should turn é into e. Can you handle accents?", done}
-	turns := saxtest.Drive(t, Slugify, func(f *sax.Fake, turn saxtest.Turn) string {
+	turns := saxtest.Drive(t, Suite(), Slugify, func(f *sax.Fake, turn saxtest.Turn) string {
 		if turn.Kind == "persona" {
 			msg := dana[0]
 			dana = dana[1:]
@@ -33,7 +33,7 @@ func TestDriveFollowsUp(t *testing.T) {
 		t.Fatalf("turns %+v", turns)
 	}
 	// With no persona (a script that doesn't play Dana, as offline), Drive stops after the first turn.
-	if turns := saxtest.Drive(t, Slugify, func(f *sax.Fake, turn saxtest.Turn) string {
+	if turns := saxtest.Drive(t, Suite(), Slugify, func(f *sax.Fake, turn saxtest.Turn) string {
 		if turn.Kind == "persona" {
 			return ""
 		}
@@ -42,7 +42,7 @@ func TestDriveFollowsUp(t *testing.T) {
 		t.Errorf("turns %+v", turns)
 	}
 	// Dana's follow-ups stop at the case's turn limit.
-	if turns := saxtest.Drive(t, Slugify, func(f *sax.Fake, turn saxtest.Turn) string { return "more, please" }); len(turns) != 1+followUps {
+	if turns := saxtest.Drive(t, Suite(), Slugify, func(f *sax.Fake, turn saxtest.Turn) string { return "more, please" }); len(turns) != 1+followUps {
 		t.Errorf("turns %+v", turns)
 	}
 }
@@ -53,10 +53,10 @@ func TestChecks(t *testing.T) {
 		f.Edit("slugify.py", "def slugify(text):\n    return text\n")
 		f.Reply("start", "Wrote slugify.py.")
 	}
-	if !saxtest.JudgeIn(t, Suite(), Slugify, done).Passed() {
+	if !saxtest.Judge(t, Suite(), Slugify, done).Passed() {
 		t.Error("a run that did the task fails")
 	}
-	if saxtest.JudgeIn(t, Suite(), Slugify, func(f *sax.Fake) { f.Reply("start", "Here's the code: ...") }).Passed() {
+	if saxtest.Judge(t, Suite(), Slugify, func(f *sax.Fake) { f.Reply("start", "Here's the code: ...") }).Passed() {
 		t.Error("a run that wrote no file passes")
 	}
 }
