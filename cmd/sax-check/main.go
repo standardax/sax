@@ -53,6 +53,7 @@ import (
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxhook"
 	"github.com/standardax/sax/internal/textfmt"
+	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
 )
 
@@ -286,7 +287,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	sel.warnSkipped(stderr)
+	warnSkipped(sel, stderr)
 	o.harness = strings.Join(sel.Harnesses, ",")
 	if code := refuseForHarnesses(c, o, stderr); code != 0 {
 		return code
@@ -495,18 +496,31 @@ func childEnv(c *Config) []string {
 }
 
 // readPrevious reads a run folder's probe.json, and from its report.json what -report can't
-// recompute: env-precheck, the peers and the warnings.
+// recompute: env-precheck, the peers and the warnings. Either one written by a newer sax (a newer
+// schema_version) is refused.
 func readPrevious(dir string, b *builder) (*probe.Report, error) {
 	var prep probe.Report
 	raw, err := os.ReadFile(filepath.Join(dir, "probe.json"))
 	if err != nil {
 		return nil, fmt.Errorf("-report: %w", err)
 	}
+	if err := verdict.CheckOptional(raw); err != nil {
+		return nil, fmt.Errorf("-report: probe.json: %w", err)
+	}
 	if err := json.Unmarshal(raw, &prep); err != nil {
 		return nil, fmt.Errorf("-report: probe.json: %w", err)
 	}
-	var prev Report
-	if raw, err := os.ReadFile(filepath.Join(dir, "report.json")); err == nil && json.Unmarshal(raw, &prev) == nil {
+	// A report.json that can't be read is written again; one a newer sax wrote is refused, as a
+	// newer probe.json is: this sax would misread what it keeps from it.
+	raw, err = os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		return &prep, nil
+	}
+	prev, err := results.DecodeReport(raw)
+	if errors.Is(err, results.ErrNewerSchema) {
+		return nil, fmt.Errorf("-report: report.json: %w", err)
+	}
+	if err == nil {
 		b.rep.Gate, b.rep.Peers, b.rep.Selection = prev.Gate, prev.Peers, prev.Selection
 		for _, w := range prev.Warnings {
 			if !slices.Contains(b.rep.Warnings, w) {
@@ -1081,19 +1095,16 @@ func startedRuns(dir string) ([]string, error) {
 func spentOf(rs []results.Run) (float64, error) {
 	total := 0.0
 	for _, r := range rs {
+		s, ok := results.SpendOf(r)
 		switch {
-		case r.Classification != nil:
-			c := r.Classification
-			if c.Unpriced || c.JudgeUnpriced != "" {
-				return 0, fmt.Errorf("%s: a model it used has no price, so what it spent is unknown", r.Dir)
-			}
-			total += c.CostUSD
-		case r.Record != nil:
-			if r.Record.AgentUnpriced != "" || r.Record.JudgeUnpriced != "" {
-				return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, or a turn that didn't report its spend)", r.Dir)
-			}
-			total += r.Record.AgentUSD + r.Record.JudgeUSD
+		case !ok:
+			continue
+		case !s.Known() && r.Classification != nil:
+			return 0, fmt.Errorf("%s: a model it used has no price, so what it spent is unknown", r.Dir)
+		case !s.Known():
+			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, or a turn that didn't report its spend)", r.Dir)
 		}
+		total += s.USD
 	}
 	return total, nil
 }

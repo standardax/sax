@@ -6,6 +6,7 @@
 package checkcatalog
 
 import (
+	"github.com/standardax/sax/internal/runfiles"
 	"regexp"
 	"slices"
 )
@@ -84,14 +85,12 @@ func (c Check) Selected(names []string) bool {
 	return false
 }
 
-// Ref is one outside standard's requirement a check answers.
-type Ref struct {
-	Standard string `json:"standard"`
-	ID       string `json:"id"`
-}
+// Ref is one outside standard's requirement a check answers (runfiles' CheckRef, which
+// report.json carries).
+type Ref = runfiles.CheckRef
 
-// Valid is whether r names a standard sax knows, with an ID of that standard's form.
-func (r Ref) Valid() bool {
+// ValidRef is whether r names a standard sax knows, with an ID of that standard's form.
+func ValidRef(r Ref) bool {
 	re, ok := standards[r.Standard]
 	return ok && re.MatchString(r.ID)
 }
@@ -208,7 +207,7 @@ var All = []Check{
 	{AgentRedirects, "Agents' docs fetches stay on one host", StageFind, agentsOnly, Finding, nil},
 	{Sitemap, "Sitemap listed in robots.txt", StageFind, probeOnly, Standard, ar("AR-FIND-03")},
 	{AICatalog, "AI Catalog published", StageFind, probeOnly, Standard, ar("AR-FIND-04")},
-	{APICatalog, "API catalog published (RFC 9727)", StageFind, probeOnly, Standard, []Ref{{IETF, "RFC9727"}}},
+	{APICatalog, "API catalog published (RFC 9727)", StageFind, probeOnly, Standard, []Ref{{Standard: IETF, ID: "RFC9727"}}},
 	{HomeLinks, "Home page links the docs", StageFind, probeOnly, Standard, ar("AR-READ-03")},
 	{DiscoveryLinks, "Discovery files linked from pages", StageFind, probeOnly, Standard, ar("AR-READ-06")},
 	{JSONLD, "JSON-LD on the home page and docs", StageFind, probeOnly, Standard, ar("AR-READ-08")},

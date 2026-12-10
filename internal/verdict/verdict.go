@@ -41,7 +41,9 @@ type Run struct {
 // the only one it reads: a file without one, or with an older one, was written by a build from
 // before sax's first release, and one with a newer one by a newer sax; CheckFile refuses both. It
 // goes up when a field changes meaning or a reader of an older version would misread a newer
-// file; a field added alongside the old ones doesn't change it.
+// file; a field added alongside the old ones doesn't change it. sax-check's report.json and its
+// probe report (probe.json, each peers.json entry) carry it too, read by CheckOptional: they were
+// versioned later, so one without it still reads.
 const SchemaVersion = 4
 
 // MarshalJSON writes r in the current version: schema_version is always this sax's, whatever

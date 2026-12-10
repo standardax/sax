@@ -102,6 +102,15 @@ provider's cache, a part of `input` priced at the table's cache-write rate; and 
 `agent_usd`, `judge_usd`, `vendor_usd`), rounded to the micro-dollar. judgments.json has no `schema_version`: one whose
 usage has the names `input_tokens`, `cached_tokens`, `output_tokens` is unreadable: the judge sets it aside as
 `judgments.json.unreadable`, a report doesn't count its spend, and decoding it into `results.Judgments` is an error.
+
+A program that holds a run folder's files as bytes (from a store, say) reads them with the same rules: `DecodeRecord`,
+`DecodeVerdict`, `DecodeClassification`, `DecodeSelection`, `DecodePick`, `DecodeFix`, `DecodeVendorSpend` and
+`DecodeJudgments` refuse what `Load` refuses, a newer version as `ErrNewerSchema` (`errors.Is`). `CommittedRuns` and
+`StartedRuns` find the runs among a folder's paths as `Walk` does, `Skipped` says which paths a stored run never holds
+(relative to a run's folder, or `.build/` at the top of sax-check's), and `ReadRegular` reads a file as sax's readers
+do. `SpendOf(run)` is a run's spend as the spend cap counts it: the agent's part (`AgentUSD`) and the judge's or
+classifier's (`JudgeUSD`), each known or not. sax-check's `report.json` is `results.Report` (`DecodeReport`): it carries
+`schema_version` too, and one from before it did still reads.
 verdict.json's `passed` is whether the run passed (complete, and every deciding assertion passed; left out where a
 verdict is written without its record), each assertion carries its `id` (the same in every run of the case) and
 `outcome` (`pass`, `fail`, `undecided`, `not_applied`), and `incomplete` says the verdict decided nothing (the run
