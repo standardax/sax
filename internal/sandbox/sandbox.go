@@ -126,6 +126,28 @@ type Mount struct {
 	ReadOnly        bool
 }
 
+// Staged is one thing a backend copies into the agent's environment before it starts: Host at
+// Container, owned as Own says.
+type Staged struct {
+	Host, Container string
+	Own             CopyOwner
+}
+
+// Stage is what a backend copies in, in order: the workspace at AgentWork and the home at
+// AgentHome, both the agent's, then each mount, root's when it's read-only and the agent's
+// otherwise.
+func Stage(work, home string, mounts []Mount) []Staged {
+	out := []Staged{{work, AgentWork, OwnedByAgent}, {home, AgentHome, OwnedByAgent}}
+	for _, m := range mounts {
+		own := OwnedByAgent
+		if m.ReadOnly {
+			own = OwnedByRoot
+		}
+		out = append(out, Staged{m.Host, m.Container, own})
+	}
+	return out
+}
+
 // ExecOptions are one command's options.
 type ExecOptions struct {
 	Env   map[string]string
@@ -160,13 +182,27 @@ const ExecOutputCap = 64 << 20
 type CapBuffer struct {
 	b       bytes.Buffer
 	dropped bool
+	limit   int    // NewCapBuffer's; 0: ExecOutputCap
+	full    func() // NewCapBuffer's, run at the first byte dropped
 }
+
+// NewCapBuffer is a CapBuffer that keeps limit bytes and runs full (if it isn't nil) once, when
+// a write first goes past them (a reader to stop).
+func NewCapBuffer(limit int, full func()) *CapBuffer { return &CapBuffer{limit: limit, full: full} }
 
 // Write keeps what of p fits and reports all of it written.
 func (c *CapBuffer) Write(p []byte) (int, error) {
-	if room := ExecOutputCap - c.b.Len(); len(p) > room {
+	limit := c.limit
+	if limit <= 0 {
+		limit = ExecOutputCap
+	}
+	if room := limit - c.b.Len(); len(p) > room {
 		c.b.Write(p[:max(room, 0)])
+		first := !c.dropped
 		c.dropped = true
+		if first && c.full != nil {
+			c.full()
+		}
 		return len(p), nil
 	}
 	return c.b.Write(p)
@@ -429,18 +465,8 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: the agent's user's ids: %w", err)
 	}
-	if err := sb.copyInto(ctx, s.Workspace, containerWork, OwnedByAgent); err != nil {
-		return nil, err
-	}
-	if err := sb.copyInto(ctx, s.Home, containerHome, OwnedByAgent); err != nil {
-		return nil, err
-	}
-	for _, m := range s.Mounts {
-		own := OwnedByAgent
-		if m.ReadOnly {
-			own = OwnedByRoot
-		}
-		if err := sb.copyInto(ctx, m.Host, m.Container, own); err != nil {
+	for _, st := range Stage(s.Workspace, s.Home, s.Mounts) {
+		if err := sb.copyInto(ctx, st.Host, st.Container, st.Own); err != nil {
 			return nil, err
 		}
 	}
@@ -553,22 +579,7 @@ func (sb *Sandbox) waitForCA(ctx context.Context, caPath string, timeout time.Du
 // ExitCode, not as an error; the error is for failures to run the command at all.
 // Canceling ctx stops the docker CLI; the process in the container lives until Stop.
 func (s *Sandbox) Exec(ctx context.Context, argv []string, opt ExecOptions) (ExecResult, error) {
-	if len(argv) == 0 {
-		return ExecResult{}, errors.New("sandbox: empty argv")
-	}
-	dir := opt.Dir
-	if dir == "" {
-		dir = containerWork
-	}
-	args := []string{"exec", "-u", "agent", "-w", dir}
-	if opt.Stdin != nil || opt.StdinStream != nil {
-		args = append(args, "-i")
-	}
-	args = append(args, envArgs(opt.Env)...)
-	args = append(args, s.agent)
-	args = append(args, argv...)
-
-	return runExec(ctx, args, opt)
+	return dockerExec(ctx, s.agent, "agent", containerWork, argv, opt)
 }
 
 // Stop saves the proxy's files to RunDir/proxy/out (never the SecretFiles, which hold real tokens)

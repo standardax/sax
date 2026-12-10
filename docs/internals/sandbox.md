@@ -111,8 +111,8 @@ the proxy's files, 15 minutes (a requests.jsonl of tens of megabytes through a r
 Stop that failed, and notes lines of requests.jsonl that aren't whole JSON; a requests.jsonl the record can't read at
 all leaves the run incomplete. So no container takes a host path, and the daemon may be on another machine
 ([running on a remote Docker host](../run/remote-docker.md)). It
-builds the proxy itself when `ProxyBinary` is empty (`docker info` for the architecture; one build per directory and
-architecture per process, into sax's build cache, `sandbox.BuildGo`: the user cache directory's `sax/build`, a folder per
+builds the proxy itself when `ProxyBinary` is empty (`docker info` for the architecture; one build per directory,
+architecture and command per process, `sandbox.BuildLinuxFor`, which Modal's linux/amd64 builds share, into sax's build cache, `sandbox.BuildGo`: the user cache directory's `sax/build`, a folder per
 build's content, never a run folder), and `cmd/sax-mcp-tap` the same way when `MCPTap` is set, copied in at
 `/usr/local/libexec/mcp-relay` (the runner builds it too, `sandbox.BuildLinux`, as a local MCP server's sidecar's
 `mcp-host`). A candidate's files (`-files`, `runner.candidateMounts`) are `Mounts` too, staged

@@ -2,7 +2,6 @@ package sandbox
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"strconv"
@@ -127,23 +126,9 @@ func (s *Sandbox) CopySkipped() int { return int(s.skipped.Swap(0)) }
 // SystemEnv over it: the container's PATH and loader variables (World.Env's, which may name a
 // folder something else wrote) never choose or change what runs as root.
 func (s *Sandbox) ExecRoot(ctx context.Context, argv []string, opt ExecOptions) (ExecResult, error) {
-	if len(argv) == 0 {
-		return ExecResult{}, errors.New("sandbox: empty argv")
-	}
 	env := make(map[string]string, len(opt.Env)+4)
 	maps.Copy(env, opt.Env)
 	maps.Copy(env, SystemEnv())
 	opt.Env = env
-	dir := opt.Dir
-	if dir == "" {
-		dir = "/"
-	}
-	args := []string{"exec", "-u", "root", "-w", dir}
-	if opt.Stdin != nil || opt.StdinStream != nil {
-		args = append(args, "-i")
-	}
-	args = append(args, envArgs(opt.Env)...)
-	args = append(args, s.agent)
-	args = append(args, argv...)
-	return runExec(ctx, args, opt)
+	return dockerExec(ctx, s.agent, "root", "/", argv, opt)
 }
