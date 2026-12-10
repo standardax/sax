@@ -170,8 +170,9 @@ harness hosts (overlapping world) ["api.openai.com" "api.github.com/repos/openai
 harness hosts (near misses world) ["api.openai.com" "chatgpt.com" "github.com/openai/plugins.git/*" "api.github.com/repos/openai/plugins/*"], refused false
 world scopes refused ["api.openai.com" "*.openai.com" "chatgpt.com"]
 == codex fetches false false false false false false
-== codex state []
+== codex state [".codex/.tmp"]
 left ["kept/f"]
+.codex/.tmp through a symlink: failed ["/.codex/.tmp"], outside kept 1
 == agy ""
 key "GEMINI_API_KEY" scope ["generativelanguage.googleapis.com/*"]
 key env "GEMINI_API_KEY"
