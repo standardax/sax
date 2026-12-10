@@ -154,6 +154,14 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 			}
 		})
 		redactJob(red, &jr)
+		if errors.Is(err, ErrUnauthorized) && jr.ID == "" && jr.Returned == 0 && jr.CompletedPages == 0 && jr.Credits == nil && len(jr.Pages) == 0 {
+			// The key was refused before any job existed: nothing to charge or count, only the
+			// call kept, in the evidence.
+			left += reserved
+			out.Evidence = append(out.Evidence, jr.Evidence...)
+			runErr = redacted(red, err)
+			break
+		}
 		charge := s.charge(jr, reserved)
 		if charge > reserved && s.Warn != nil {
 			s.Warn(fmt.Sprintf("the job for %s was billed $%.4f, more than the $%.4f reserved for its %d pages: charged in full",
@@ -178,7 +186,7 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		merge(&out, jr.Result)
 		out.Jobs++
 		if err != nil {
-			runErr = errors.New(red.String(err.Error()))
+			runErr = redacted(red, err)
 			break
 		}
 		if stop != "" {
@@ -295,3 +303,21 @@ func redactLines(r *redact.Redactor, ls []Line) []Line {
 	}
 	return out
 }
+
+// redacted is err's text with the key redacted. It still matches ErrUnauthorized (errors.Is) when
+// err does, and unwraps to nothing else, so no wrapped error's text can carry the key out.
+func redacted(red *redact.Redactor, err error) error {
+	e := redactedErr{msg: red.String(err.Error())}
+	if errors.Is(err, ErrUnauthorized) {
+		e.cause = ErrUnauthorized
+	}
+	return e
+}
+
+type redactedErr struct {
+	msg   string
+	cause error
+}
+
+func (e redactedErr) Error() string { return e.msg }
+func (e redactedErr) Unwrap() error { return e.cause }

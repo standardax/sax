@@ -27,6 +27,8 @@ type fakeFirecrawl struct {
 	auths []string
 	posts int
 	extra []any // more pages the job returns
+	// refuse answers the create 401, as a refused key is.
+	refuse bool
 }
 
 func (f *fakeFirecrawl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,6 +40,11 @@ func (f *fakeFirecrawl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.posts++
 		f.mu.Unlock()
+		if f.refuse {
+			w.WriteHeader(401)
+			fmt.Fprint(w, `{"success": false, "error": "Unauthorized"}`)
+			return
+		}
 		fmt.Fprint(w, `{"success": true, "id": "0199a213-81c0-7000-8000-000000000001"}`)
 		return
 	}
@@ -213,5 +220,28 @@ func TestCrawlCheck(t *testing.T) {
 	}
 	if code, _, _ := runCrawl(t, "crawl", "-check", "-crawler-secret", "X_KEY"); code != 2 {
 		t.Errorf("-check with -crawler-secret: exit %d", code)
+	}
+}
+
+// A key Firecrawl refuses made no job: exit 1, no spend line, crawl.json's spend 0 and jobs 0, no
+// "may be running", and "1 seed", not "1 seeds".
+func TestCrawlRefusedKey(t *testing.T) {
+	f := useFakeFirecrawl(t)
+	f.refuse = true
+	t.Setenv("FIRECRAWL_API_KEY", fakeFirecrawlKey)
+	cfg := writeConfig(t, func(m map[string]any) { m["docs"] = []any{m["home"]}; delete(m, "pages"); delete(m, "pricing") })
+	dir := t.TempDir()
+	code, out, errs := runCrawl(t, "crawl", "-config", cfg, "-run-dir", dir, "-crawler", "firecrawl", "-max-usd", "1")
+	if code != 1 || strings.Contains(errs, "spent") || strings.Contains(errs, "may be running") || !strings.Contains(errs, "refused the key") ||
+		!strings.Contains(errs, "from 1 seed with") {
+		t.Errorf("exit %d: %s%s", code, out, errs)
+	}
+	var ev struct {
+		SpendUSD *float64 `json:"spend_usd"`
+		Jobs     *int     `json:"jobs"`
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "crawl.json"))
+	if err := json.Unmarshal(b, &ev); err != nil || ev.SpendUSD != nil && *ev.SpendUSD != 0 || ev.Jobs != nil && *ev.Jobs != 0 {
+		t.Errorf("crawl.json: %s", b)
 	}
 }

@@ -161,7 +161,8 @@ func anyCase(s string) string {
 // jobIDRE is a Firecrawl job ID: a UUID.
 var jobIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// statusAnswer is what a poll reads of GET /v2/crawl/{id}: its data and next are ignored.
+// statusAnswer is what a poll reads of GET /v2/crawl/{id}?skip=<past every page>: its data and
+// next, if any come, are ignored.
 type statusAnswer struct {
 	Status      string   `json:"status"`
 	CreditsUsed *float64 `json:"creditsUsed"`
@@ -191,6 +192,9 @@ type job struct {
 	sj           crawl.ServiceJob
 	jr           crawl.JobResult
 	reads, polls int
+	// bare: polls send no skip, after Firecrawl refused one past the pages (400 or 422): a poll
+	// then downloads the pages done so far, as before, and ignores them.
+	bare bool
 }
 
 // maxPolls is the most status polls of one job: more than max_minutes' ceiling allows at pollEvery.
@@ -201,10 +205,8 @@ var errCallCap = errors.New("the job's call cap was reached")
 // call sends one call within the job's cap, and records it as crawl.json's line.
 func (j *job) call(ctx context.Context, method, tmpl, path string, q url.Values, body, out any) (int, error) {
 	n, max := &j.reads, j.sj.Limit+100
-	if method == http.MethodGet && q == nil && out != nil {
-		if _, ok := out.(*statusAnswer); ok {
-			n, max = &j.polls, maxPolls
-		}
+	if _, ok := out.(*statusAnswer); ok {
+		n, max = &j.polls, maxPolls
 	}
 	if *n >= max {
 		return 0, errCallCap
@@ -239,6 +241,10 @@ func (r *runner) run(ctx context.Context, sj crawl.ServiceJob, evidence func([]c
 		ID string `json:"id"`
 	}
 	_, err := j.call(ctx, http.MethodPost, "/v2/crawl", "/v2/crawl", nil, body(sj), &created)
+	if errors.Is(err, crawl.ErrUnauthorized) {
+		// The key was refused: no job was made (crawl.Service charges it nothing).
+		return j.jr, fmt.Errorf("creating the crawl job for %s: %w", mcptool.CleanMax(sj.Seed, 200), err)
+	}
 	if err != nil || !jobIDRE.MatchString(created.ID) {
 		why := "an ID that isn't Firecrawl's"
 		if err != nil {
@@ -279,13 +285,21 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 			// A poll in flight ends at the job's deadline, so the cancel and final read keep their time.
 			pctx, done = context.WithTimeout(ctx, j.sj.Deadline.Sub(j.r.now()))
 		}
-		code, err := j.call(pctx, http.MethodGet, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, nil, nil, &st)
+		// Past every page the job can return (2 × Limit, read's cap), so a poll downloads none.
+		q := url.Values{"skip": {strconv.Itoa(2*j.sj.Limit + 1)}}
+		if j.bare {
+			q = nil
+		}
+		code, err := j.call(pctx, http.MethodGet, "/v2/crawl/{id}", "/v2/crawl/"+j.jr.ID, q, nil, &st)
 		late := pctx.Err() != nil && ctx.Err() == nil
 		done()
 		if late {
 			continue // the deadline: cancel and read at the loop's top
 		}
 		switch {
+		case (code == 400 || code == 422) && !j.bare:
+			j.bare = true // its skip refused: poll without one from now on
+			continue
 		case err == nil:
 			wait, failures = pollEvery, 0
 		case errors.Is(err, crawl.ErrUnauthorized):
