@@ -156,7 +156,7 @@ func TestProxyImage(t *testing.T) {
 	if img, _, _ := proxyImage("spec/img:1"); img != "spec/img:1" {
 		t.Errorf("the spec's doesn't win: %q", img)
 	}
-	for _, bad := range []string{"sax/proxy-base:3", "@" + fakeDigest, "-x@" + fakeDigest, "a b@" + fakeDigest, "x@sha256:abc", "x@sha256:" + strings.ToUpper(fakeDigest[7:])} {
+	for _, bad := range []string{"sax/proxy-base:3", "@" + fakeDigest, "-x@" + fakeDigest, "a b@" + fakeDigest, "x@sha256:abc", "x@sha256:" + strings.ToUpper(fakeDigest[7:]), "x/@" + fakeDigest, "x:tag:extra@" + fakeDigest} {
 		t.Setenv(ProxyImageEnv, bad)
 		if _, _, err := proxyImage(""); err == nil {
 			t.Errorf("%q taken", bad)

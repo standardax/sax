@@ -27,9 +27,10 @@ const ProxyImageEnv = "SAX_PROXY_IMAGE"
 
 var (
 	runtimeNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-	// pinnedImageRE is an image reference pinned by digest: a name (registry, path and optional
-	// tag) with no space or "@", then @sha256: and 64 lowercase hex digits.
-	pinnedImageRE = regexp.MustCompile(`^[^\s@-][^\s@]*@sha256:[0-9a-f]{64}$`)
+	// pinnedImageRE is an image reference pinned by digest, in Docker's reference grammar: a
+	// registry host (optional port) or first path component, more path components, an optional
+	// tag, then @sha256: and 64 lowercase hex digits.
+	pinnedImageRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}$`)
 )
 
 // runtimeSetting is RuntimeEnv's value, "" when it's unset or empty; an invalid name is an error.
