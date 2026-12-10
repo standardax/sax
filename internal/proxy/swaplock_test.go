@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"net/url"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -14,8 +15,14 @@ import (
 // from never hangs the proxy: swapItems reads the issuers under the read lock it holds, so a writer
 // queued behind it (noteIssued, issue) can't block a second read lock inside it.
 func TestSwapItemsUnderQueuedWriters(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
+	tokenURL := pattern.Spec{Host: "login.example", Path: "/oauth/token"}
+	if err := tokenURL.Compile(); err != nil {
+		t.Fatal(err)
+	}
 	s := &secrets{}
-	c := &cred{sub2real: map[string]string{"sub-rt": "real-rt"}, subField: map[string]string{"sub-rt": "refresh_token"}, issuers: map[string]bool{"auth.example/token": true}}
+	c := &cred{Credential: Credential{TokenURL: &tokenURL}, sub2real: map[string]string{"sub-rt": "real-rt"},
+		subField: map[string]string{"sub-rt": "refresh_token"}, issuers: map[string]bool{"auth.example/token": true}}
 	done := make(chan struct{})
 	go func() {
 		var wg sync.WaitGroup
@@ -23,8 +30,10 @@ func TestSwapItemsUnderQueuedWriters(t *testing.T) {
 			wg.Add(2)
 			go func() {
 				defer wg.Done()
-				for range 20000 {
-					s.swapItems([]*cred{c}, "https", "auth.example", "/token", nil)
+				for i := range 20000 {
+					// The issuer, the token URL and an endpoint neither names, in turn.
+					host, path := [3]string{"auth.example", "login.example", "api.example"}[i%3], [3]string{"/token", "/oauth/token", "/v1"}[i%3]
+					s.swapItems([]*cred{c}, "https", host, path, nil)
 				}
 			}()
 			go func() {
@@ -68,9 +77,11 @@ func TestSwapItemsRefreshPlace(t *testing.T) {
 		{"the issuing endpoint, a dot segment", "https", "auth.example", "/x/../token", true},
 		{"the token URL", "https", "login.example", "/oauth/token", true},
 		{"another endpoint", "https", "api.example", "/v1/items", false},
-		{"no host", "", "", "", false},
+		{"no host, though an empty endpoint is an issuer's", "", "", "", false},
 	} {
-		items := (&secrets{}).swapItems([]*cred{newCred()}, c.scheme, c.host, c.pth, url.Values{})
+		cr := newCred()
+		cr.issuers[pattern.Clean("")] = true
+		items := (&secrets{}).swapItems([]*cred{cr}, c.scheme, c.host, c.pth, url.Values{})
 		for _, it := range items {
 			got := it.placedIn(refreshPlace)
 			if want := c.want && it.ph == "sub-rt"; got != want {
