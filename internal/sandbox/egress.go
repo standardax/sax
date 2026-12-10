@@ -39,6 +39,21 @@ func TransparentConfig(config []byte, hosts map[string]string) ([]byte, error) {
 	return json.Marshal(c)
 }
 
+// withNameservers is the proxy's config with its upstream resolvers set (the proxy's
+// nameservers): under gVisor, where its container has no resolver of its own.
+func withNameservers(config []byte, ns []string) ([]byte, error) {
+	var c map[string]json.RawMessage
+	if err := json.Unmarshal(config, &c); err != nil {
+		return nil, fmt.Errorf("sandbox: proxy config: %w", err)
+	}
+	raw, err := json.Marshal(ns)
+	if err != nil {
+		return nil, err
+	}
+	c["nameservers"] = raw
+	return json.Marshal(c)
+}
+
 // OpaqueConfig is the proxy's config with its transparent side off (no "transparent", World.Ports
 // with it), for a backend that can't point the agent's resolver at the proxy (Modal's): there the
 // proxy listens on its one port. The other fields are kept byte for byte.

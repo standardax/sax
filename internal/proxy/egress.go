@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -106,4 +107,15 @@ func (p *Proxy) dial(ctx context.Context, network, addr string) (net.Conn, error
 		},
 	}
 	return d.DialContext(ctx, network, addr)
+}
+
+// nameserverResolver asks only addrs ("ip:port", Config.Nameservers as netguard.Resolver reads
+// them), each query's connection to the next in turn, over the network the resolver asks for
+// (UDP, then TCP for a truncated answer): the proxy's system resolver is never asked.
+func nameserverResolver(addrs []string) *net.Resolver {
+	var next atomic.Uint32
+	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, network, addrs[int(next.Add(1)-1)%len(addrs)])
+	}}
 }

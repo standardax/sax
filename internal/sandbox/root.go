@@ -2,10 +2,12 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // RootExecer is an Instance that can run a command as root in the agent's environment, with the
@@ -25,7 +27,20 @@ type RootExecer interface {
 // only one that may signal the agent's processes with every capability dropped (or, from
 // KillProcesses' helper container, as root with only CAP_KILL), and uses shell builtins only (but
 // /bin/sleep, between scans), so it has no child of its own to spare.
+//
+// Run as the agent's user (never root), each round also stops and kills every process that user
+// may signal (kill -1: all of the agent's but the script itself, nothing of root's), and it ends
+// only after three clean rounds in a row: gVisor's /proc can leave out a live thread whose group
+// leader exited, which no scan then finds. A script that can't read its own uid fails. As PID 1 it refuses to
+// run: it isn't in the agent's PID namespace then (a helper whose runtime can't share it), and
+// finding none of the agent's processes would say nothing about them.
 const killScript = `U=$1 self=$$
+if [ "$$" = 1 ]; then echo "the kill runs as PID 1: it isn't in the agent's PID namespace" >&2; exit 3; fi
+me=
+while read -r k v rest; do case $k in Uid:) me=$v ;; esac; done </proc/$$/status
+if [ -z "$me" ]; then echo "the kill can't read its own uid" >&2; exit 4; fi
+sweep=
+if [ "$me" = "$U" ] && [ "$U" != 0 ]; then sweep=1; fi
 scan() {
 	n=0
 	for d in /proc/[0-9]*; do
@@ -45,10 +60,19 @@ scan() {
 		kill -"$1" "$p" 2>/dev/null
 	done
 }
-i=0
+i=0 clean=0
 while [ $i -lt 50 ]; do
+	if [ -n "$sweep" ]; then kill -STOP -1 2>/dev/null; kill -KILL -1 2>/dev/null; fi
 	scan STOP
-	if [ $n = 0 ]; then break; fi
+	if [ $n = 0 ]; then
+		clean=$((clean + 1))
+		# With the sweep, three clean rounds in a row: a scan can miss what the sweep must catch.
+		if [ -z "$sweep" ] || [ $clean -ge 3 ]; then break; fi
+		/bin/sleep 0.1
+		i=$((i + 1))
+		continue
+	fi
+	clean=0
 	scan KILL
 	/bin/sleep 0.1
 	i=$((i + 1))
@@ -75,6 +99,11 @@ func SystemEnv() map[string]string {
 // start in its container (runc's init joins the container's cgroup before it forks: "unable to
 // spawn stage-1"), so the same script then runs from a helper container that shares the agent's
 // PID namespace but has a cgroup of its own.
+//
+// A container that has stopped has no process left: KillProcesses then returns
+// ErrContainerStopped, saying why (out of memory, or its exit code). Under gVisor no helper can
+// share the agent's PID namespace (each container is its own sandbox), and an agent at its
+// process or memory limit stops its container as a whole, so there is no helper path there.
 func (s *Sandbox) KillProcesses(ctx context.Context) error {
 	res, err := s.Exec(ctx, []string{"/bin/sh", "-c", killScript, "sh", strconv.Itoa(s.agentUID)}, ExecOptions{Dir: "/", Env: SystemEnv()})
 	if err == nil && res.ExitCode == 0 {
@@ -84,10 +113,43 @@ func (s *Sandbox) KillProcesses(ctx context.Context) error {
 	if err != nil {
 		first = err.Error()
 	}
+	if why := s.stoppedWhy(ctx); why != "" {
+		return fmt.Errorf("%w: %s", ErrContainerStopped, why)
+	}
+	if s.gvisor {
+		return fmt.Errorf("sandbox: stopping the agent's processes: %s", first)
+	}
 	if herr := s.killFromHelper(ctx); herr != nil {
 		return fmt.Errorf("sandbox: stopping the agent's processes: %s; from a helper container: %w", first, herr)
 	}
 	return nil
+}
+
+// ErrContainerStopped is KillProcesses' error when the agent's container is no longer running:
+// none of its processes is left, but the agent's environment ended under it.
+var ErrContainerStopped = errors.New("sandbox: the agent's container stopped")
+
+// stoppedWhy says why the agent's container is no longer running, "" while it runs (or is paused,
+// its processes frozen, not gone) or when Docker can't say.
+func (s *Sandbox) stoppedWhy(ctx context.Context) string {
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	out, err := docker(ictx, nil, "inspect", "-f", "{{.State.Running}} {{.State.Paused}} {{.State.OOMKilled}} {{.State.ExitCode}}", s.agent)
+	if err != nil {
+		return ""
+	}
+	f := strings.Fields(string(out))
+	if len(f) != 4 || f[0] != "false" || f[1] != "false" {
+		return ""
+	}
+	if f[2] == "true" {
+		return fmt.Sprintf("it ran out of memory (its limit is %s; raise it with -agent-resources)", s.resources.MemoryLimit())
+	}
+	why := "it exited with code " + f[3]
+	if s.gvisor {
+		why += fmt.Sprintf(" (under gVisor, reaching its process limit, %d counting gVisor's own threads, stops the whole container)", s.resources.WithDefaults().PIDs)
+	}
+	return why
 }
 
 // killFromHelper runs killScript in a container of the agent's image (by ID, as the agent's
@@ -109,7 +171,8 @@ func (s *Sandbox) killFromHelper(ctx context.Context) error {
 	name := strings.TrimSuffix(s.agent, "-agent") + "-kill-" + newID()
 	args := append(append([]string{"run", "--rm", "--name", name, "--pid", "container:" + s.agent}, rtArgs...), s.labels...)
 	args = append(args,
-		"--network", "none", "--user", "0:0",
+		// No init: the script must be its namespace's PID 1 when it isn't the agent's, which it refuses.
+		"--init=false", "--network", "none", "--user", "0:0",
 		"--cap-drop", "ALL", "--cap-add", "KILL", "--security-opt", "no-new-privileges",
 		"--read-only", "--pids-limit", strconv.Itoa(killHelperPIDs), "--memory", "128m", "--cpus", "1",
 		"--entrypoint", "/bin/sh")
