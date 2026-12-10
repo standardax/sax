@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -555,9 +556,9 @@ func (p *parser) finish() (turn, error) {
 	case len(p.errs) > 0:
 		return res, &common.TurnError{Harness: "cursor", Detail: strings.Join(p.errs, "; ")}
 	case !p.done:
-		return res, &noEndError{"Cursor wrote no result"}
+		return res, fmt.Errorf("%w: Cursor wrote no result", ErrNoResult)
 	case strings.TrimSpace(res.Reply) == "" && p.empty():
-		return res, &noEndError{"it finished with no reply and no action"}
+		return res, fmt.Errorf("%w: it finished with no reply and no action", ErrNoResult)
 	}
 	return res, nil
 }
@@ -568,11 +569,6 @@ func (p *parser) empty() bool {
 	e := p.ev
 	return len(e.Commands)+len(e.Edits)+len(e.Skills)+len(e.Reads)+len(e.ToolCalls)+len(e.Fetches)+len(e.Searches) == 0
 }
-
-type noEndError struct{ why string }
-
-func (e *noEndError) Error() string { return ErrNoResult.Error() + ": " + e.why }
-func (e *noEndError) Unwrap() error { return ErrNoResult }
 
 // Parse parses a saved transcript of one turn (the stream-json lines), with no notes. Every
 // event's At is zero: arrival times exist only while the turn runs (Session.Turn). CostUSD is 0.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -473,7 +474,7 @@ func (p *parser) finish() (turn, error) {
 	}
 	if p.res.Reply == "" && p.lastText < 0 && p.empty() {
 		// A turn that did nothing and said nothing: agy refused something without saying so.
-		return p.res, &noReplyError{}
+		return p.res, fmt.Errorf("%w: the result has no reply and the turn did nothing", ErrNoResult)
 	}
 	return p.res, nil
 }
@@ -491,14 +492,6 @@ func (p *parser) empty() bool {
 	e := p.res.Events
 	return len(e.Commands)+len(e.Edits)+len(e.Fetches)+len(e.Searches)+len(e.ToolCalls)+len(e.Reads) == 0
 }
-
-// noReplyError is ErrNoResult for a result with no reply after a turn that did nothing.
-type noReplyError struct{}
-
-func (e *noReplyError) Error() string {
-	return ErrNoResult.Error() + ": the result has no reply and the turn did nothing"
-}
-func (e *noReplyError) Unwrap() error { return ErrNoResult }
 
 // Parse parses a saved stream-json transcript of one turn, with no notes. Every event's At is zero: arrival
 // times exist only while the turn runs (Session.Turn). Usage is the reported total (a resumed

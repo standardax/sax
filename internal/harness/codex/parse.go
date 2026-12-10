@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path"
 	"regexp"
 	"sort"
@@ -429,7 +430,7 @@ func (p *parser) finish() (turn, error) {
 
 	if !p.gotEnd {
 		if p.lastError != "" {
-			return p.res, &noEndError{p.lastError}
+			return p.res, fmt.Errorf("%w: %s", ErrNoResult, p.lastError)
 		}
 		return p.res, ErrNoResult
 	}
@@ -438,12 +439,6 @@ func (p *parser) finish() (turn, error) {
 	}
 	return p.res, nil
 }
-
-// noEndError is ErrNoResult with the last error the stream reported.
-type noEndError struct{ last string }
-
-func (e *noEndError) Error() string { return ErrNoResult.Error() + ": " + e.last }
-func (e *noEndError) Unwrap() error { return ErrNoResult }
 
 // sortByAtPerm sorts s by At, stably, and returns where each element went: perm[old] = new.
 func sortByAtPerm[T any](s []T, at func(T) time.Duration) []int {
