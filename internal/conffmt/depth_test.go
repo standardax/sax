@@ -44,6 +44,26 @@ func TestNestingLimit(t *testing.T) {
 	}
 }
 
+// The limit is exact: a list or map maxDepth deep (counting from 0) holding a scalar reads; one
+// more level doesn't.
+func TestNestingBoundary(t *testing.T) {
+	list := func(n int) string { return strings.Repeat("[", n) + "1" + strings.Repeat("]", n) }
+	obj := func(n int) string { return strings.Repeat(`{"a":`, n) + "1" + strings.Repeat("}", n) }
+	for _, c := range []struct {
+		name, src string
+		ok        bool
+	}{
+		{"lists at the limit", list(maxDepth + 1), true},
+		{"lists past it", list(maxDepth + 2), false},
+		{"maps at the limit", obj(maxDepth + 1), true},
+		{"maps past it", obj(maxDepth + 2), false},
+	} {
+		if _, ok := ParseFile("a.json", []byte(c.src)); ok != c.ok {
+			t.Errorf("%s: ok %v", c.name, !c.ok)
+		}
+	}
+}
+
 // TOML's dotted keys and headers nest tables in a loop, not by recursion, so they need their own
 // limit; so does a header and a dotted key that are each within it but together past it.
 func TestDottedNestingLimit(t *testing.T) {
