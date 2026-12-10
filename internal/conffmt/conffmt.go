@@ -52,7 +52,7 @@ func ParseFile(name string, b []byte) (any, bool) {
 }
 
 // tooDeep reports whether v nests maps and lists more than maxDepth deep, v being at depth d. It
-// returns at the first map or list past the limit, so it recurses at most maxDepth+1 times.
+// returns at the first map or list past the limit, so its calls go at most maxDepth+2 deep.
 func tooDeep(v any, d int) bool {
 	switch x := v.(type) {
 	case map[string]any:

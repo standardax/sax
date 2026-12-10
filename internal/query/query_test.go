@@ -382,8 +382,6 @@ func TestObjectKeys(t *testing.T) {
 	}
 }
 
-// The GraphQL reader neither panics nor depends on anything but the document, and what it reads
-// survives the spec's insignificant commas in place of spaces.
 // The lexer's numbers and ordinary strings, at their edges: a number may not run into a dot or a
 // name, nor start with a zero followed by digits, nor end its fraction or exponent early; a string
 // may hold any escape but a line break's, and no line break.
@@ -407,6 +405,8 @@ func TestGraphQLNumberAndStringTokens(t *testing.T) {
 	}
 }
 
+// The GraphQL reader neither panics nor depends on anything but the document, and what it reads
+// survives the spec's insignificant commas in place of spaces.
 func FuzzParseGraphQL(f *testing.F) {
 	for _, s := range []string{
 		"query A { a } # c\rmutation B { deleteAll }",

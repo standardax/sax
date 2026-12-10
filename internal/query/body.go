@@ -530,12 +530,6 @@ func isGqlName(t string) bool {
 	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-// gqlTokens splits a GraphQL document into names, punctuators and literals, as the GraphQL
-// spec's lexer does: strings are kept as single tokens, comments (ending at a line feed or a
-// carriage return) and ignored characters dropped, names are [_A-Za-z][_0-9A-Za-z]* and "..." is
-// its own punctuator wherever it stands. ok is false for anything the spec's lexer refuses (an
-// unterminated string, a character outside the grammar, a number running into a name or a dot),
-// so a document a server would read differently is never read at all.
 // gqlNumberRE and gqlStringRE are a GraphQL IntValue or FloatValue and an ordinary (not block)
 // StringValue at the start of a document's rest.
 var (
@@ -543,6 +537,12 @@ var (
 	gqlStringRE = regexp.MustCompile(`^"(?:[^"\\\r\n]|\\[^\r\n])*"`)
 )
 
+// gqlTokens splits a GraphQL document into names, punctuators and literals, as the GraphQL
+// spec's lexer does: strings are kept as single tokens, comments (ending at a line feed or a
+// carriage return) and ignored characters dropped, names are [_A-Za-z][_0-9A-Za-z]* and "..." is
+// its own punctuator wherever it stands. ok is false for anything the spec's lexer refuses (an
+// unterminated string, a character outside the grammar, a number running into a name or a dot),
+// so a document a server would read differently is never read at all.
 func gqlTokens(s string) (out []string, ok bool) {
 	s = strings.TrimPrefix(s, "\ufeff")
 	isName := func(c byte, first bool) bool {
