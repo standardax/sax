@@ -443,7 +443,7 @@ needs its row in the table, by hand.
 
 - `internal/pattern`: 470 lines; imports query.
 
-- `internal/price`: 180 lines; imports nothing from the module.
+- `internal/price`: 300 lines; imports nothing from the module.
 
 - `internal/probe`: 5.3k lines; imports checkcatalog, mcptool, netguard, pattern, query, sse, verdict.
 
