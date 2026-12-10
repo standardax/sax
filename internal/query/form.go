@@ -32,7 +32,7 @@ func FormText(b []byte, contentType string) (string, bool) {
 	case mt == "application/x-www-form-urlencoded":
 		return string(b), true
 	case strings.HasPrefix(mt, "multipart/"):
-		if _, ok := parseMultipart(b, params["boundary"]); ok {
+		if _, _, ok := parseMultipart(b, params["boundary"]); ok {
 			return "", false
 		}
 	case mt == "application/graphql":
@@ -77,7 +77,10 @@ func FormProblem(b []byte, contentType string) bool {
 	if !ok {
 		return false
 	}
-	decoded := LenientUnescape(text)
+	decoded, err := url.QueryUnescape(text)
+	if err != nil {
+		return true // a "%" not followed by two hex digits
+	}
 	if mt == "application/x-www-form-urlencoded" {
 		switch cs := strings.ToLower(params["charset"]); {
 		case cs == "" || utf8Names[cs]:
@@ -89,7 +92,7 @@ func FormProblem(b []byte, contentType string) bool {
 			return true
 		}
 	}
-	return strings.Contains(text, ";") || badEscape(text) || !utf8.ValidString(decoded)
+	return strings.Contains(text, ";") || !utf8.ValidString(decoded)
 }
 
 // NonUTF8Charset reports whether any of a request's Content-Type values names a charset other than
@@ -188,7 +191,7 @@ func sniffsMultipart(b []byte, t string) bool {
 	}
 	line := t[2:]
 	if i := strings.IndexAny(line, "\r\n"); i > 0 {
-		_, ok := parseMultipart(b, strings.TrimSpace(line[:i]))
+		_, _, ok := parseMultipart(b, strings.TrimSpace(line[:i]))
 		return ok
 	}
 	return false
@@ -203,18 +206,25 @@ func ascii(s string) bool {
 	return true
 }
 
-// badEscape reports whether s has a "%" not followed by two hex digits.
-func badEscape(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] == '%' && (i+2 >= len(s) || !isHex(s[i+1]) || !isHex(s[i+2])) {
-			return true
-		}
-	}
-	return false
-}
-
 func isHex(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+}
+
+// PairKeys are a query's or form's keys (raw split at "&", each key what comes before its first
+// "="), in order, decoded where they can be and kept as written where they can't.
+func PairKeys(raw string) []string {
+	var keys []string
+	for _, pair := range strings.Split(raw, "&") {
+		if pair == "" {
+			continue
+		}
+		k, _, _ := strings.Cut(pair, "=")
+		if d, err := url.QueryUnescape(k); err == nil {
+			k = d
+		}
+		keys = append(keys, k)
+	}
+	return keys
 }
 
 // FormKeys are a body's field names as ParseForm and parseMultipart read them: a form's keys,
@@ -222,23 +232,13 @@ func isHex(c byte) bool {
 // for any other body.
 func FormKeys(b []byte, contentType string) (keys []string, ok bool) {
 	if text, ok := FormText(b, contentType); ok {
-		for _, pair := range strings.Split(text, "&") {
-			if pair == "" {
-				continue
-			}
-			k, _, _ := strings.Cut(pair, "=")
-			if d, err := url.QueryUnescape(k); err == nil {
-				k = d
-			}
-			keys = append(keys, k)
-		}
-		return keys, true
+		return PairKeys(text), true
 	}
 	mt, params, _ := mime.ParseMediaType(contentType)
 	if !strings.HasPrefix(mt, "multipart/") {
 		return nil, false
 	}
-	names, ok := multipartNames(b, params["boundary"])
+	_, names, ok := parseMultipart(b, params["boundary"])
 	return names, ok
 }
 
@@ -481,24 +481,6 @@ func dispositionOK(cd string) bool {
 		return false
 	}
 	return disp != "form-data" || params["name"] != ""
-}
-
-// multipartNames are a multipart body's field names, in order, as parseMultipart reads them.
-func multipartNames(b []byte, boundary string) ([]string, bool) {
-	if _, ok := parseMultipart(b, boundary); !ok {
-		return nil, false
-	}
-	r := multipart.NewReader(bytes.NewReader(b), boundary)
-	var names []string
-	for {
-		p, err := r.NextPart()
-		if err != nil {
-			return names, true
-		}
-		if n := p.FormName(); n != "" {
-			names = append(names, n)
-		}
-	}
 }
 
 // TopKeyProblem reports whether a request's top-level field names (a query's keys or a body's: a

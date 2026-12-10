@@ -385,27 +385,11 @@ func (ps *placedSwap) query(u *url.URL) {
 	if len(named) == 0 || u.RawQuery == "" {
 		return
 	}
-	if _, err := url.ParseQuery(u.RawQuery); err != nil || strings.Contains(u.RawQuery, ";") || query.TopKeyProblem(pairKeys(u.RawQuery), named, named) {
+	if _, err := url.ParseQuery(u.RawQuery); err != nil || strings.Contains(u.RawQuery, ";") || query.TopKeyProblem(query.PairKeys(u.RawQuery), named, named) {
 		ps.ambiguous(placeQuery, []byte(u.RawQuery), rec.UnswappedAmbiguous)
 		return
 	}
 	u.RawQuery = ps.pairs(u.RawQuery, placeQuery, named)
-}
-
-// pairKeys are a query's or form's keys, decoded where they can be.
-func pairKeys(raw string) []string {
-	var keys []string
-	for _, pair := range strings.Split(raw, "&") {
-		if pair == "" {
-			continue
-		}
-		k, _, _ := strings.Cut(pair, "=")
-		if d, err := url.QueryUnescape(k); err == nil {
-			k = d
-		}
-		keys = append(keys, k)
-	}
-	return keys
 }
 
 // pairs swaps the values of the named keys in a query or form (split at "&" only; each other
@@ -460,7 +444,7 @@ func (ps *placedSwap) body(h http.Header, body []byte) []byte {
 	}
 	switch {
 	case mt == "application/x-www-form-urlencoded":
-		if !utf8.Valid(body) || query.FormProblem(body, cts[0]) || query.TopKeyProblem(pairKeys(string(body)), named, named) {
+		if !utf8.Valid(body) || query.FormProblem(body, cts[0]) || query.TopKeyProblem(query.PairKeys(string(body)), named, named) {
 			ps.ambiguous(placeBody, body, rec.UnswappedAmbiguous)
 			return body
 		}

@@ -4,6 +4,7 @@
 package conffmt
 
 import (
+	"bytes"
 	"encoding/json"
 	"path"
 	"strings"
@@ -44,37 +45,32 @@ func ParseFile(name string, b []byte) (any, bool) {
 	}
 	// Whatever the parser counted, the value it built must not nest past the limit either: a
 	// TOML header or dotted key nests tables in a loop, and every reader of the value recurses.
-	if !ok || tooDeep(v) {
+	if !ok || tooDeep(v, 0) {
 		return nil, false
 	}
 	return v, true
 }
 
-// tooDeep reports whether v nests maps and lists more than maxDepth deep. It walks without
-// recursion, so it is safe on any value.
-func tooDeep(v any) bool {
-	type item struct {
-		v any
-		d int
-	}
-	stack := []item{{v, 0}}
-	for len(stack) > 0 {
-		it := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		switch x := it.v.(type) {
-		case map[string]any:
-			if it.d > maxDepth {
+// tooDeep reports whether v nests maps and lists more than maxDepth deep, v being at depth d. It
+// returns at the first map or list past the limit, so its calls go at most maxDepth+2 deep.
+func tooDeep(v any, d int) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		if d > maxDepth {
+			return true
+		}
+		for _, e := range x {
+			if tooDeep(e, d+1) {
 				return true
 			}
-			for _, e := range x {
-				stack = append(stack, item{e, it.d + 1})
-			}
-		case []any:
-			if it.d > maxDepth {
+		}
+	case []any:
+		if d > maxDepth {
+			return true
+		}
+		for _, e := range x {
+			if tooDeep(e, d+1) {
 				return true
-			}
-			for _, e := range x {
-				stack = append(stack, item{e, it.d + 1})
 			}
 		}
 	}
@@ -86,84 +82,51 @@ func parseJSONC(b []byte) (any, bool) {
 	if json.Unmarshal(b, &v) == nil {
 		return v, true
 	}
-	// Strip comments outside strings, then trailing commas.
-	var sb strings.Builder
-	s := string(b)
-	inStr := false
+	// One pass over a copy: outside strings, a comment becomes spaces (a block comment keeps its
+	// line breaks), so it never joins the tokens either side of it, and a comma that only
+	// whitespace and comments separate from a closing } or ] becomes a space.
+	s := bytes.Clone(b)
+	lastComma := -1 // the last comma outside a string, while only whitespace and comments follow it
 	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if inStr {
-			sb.WriteByte(c)
-			if c == '\\' && i+1 < len(s) {
-				i++
-				sb.WriteByte(s[i])
-			} else if c == '"' {
-				inStr = false
+		switch c := s[i]; {
+		case c == '"':
+			lastComma = -1
+			for i++; i < len(s) && s[i] != '"'; i++ {
+				if s[i] == '\\' {
+					i++
+				}
 			}
-			continue
-		}
-		if c == '"' {
-			inStr = true
-			sb.WriteByte(c)
-			continue
-		}
-		if c == '/' && i+1 < len(s) && s[i+1] == '/' {
-			for i < len(s) && s[i] != '\n' {
-				i++
+		case c == '/' && i+1 < len(s) && s[i+1] == '/':
+			for ; i < len(s) && s[i] != '\n'; i++ {
+				s[i] = ' '
 			}
-			sb.WriteByte('\n')
-			continue
-		}
-		if c == '/' && i+1 < len(s) && s[i+1] == '*' {
-			j := strings.Index(s[i+2:], "*/")
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			j := bytes.Index(s[i+2:], []byte("*/"))
 			if j < 0 {
 				return nil, false
 			}
-			// The comment reads as whitespace (keeping its line breaks), so it never joins the
-			// tokens on either side of it.
-			sb.WriteByte(' ')
-			sb.WriteString(strings.Repeat("\n", strings.Count(s[i+2:i+2+j], "\n")))
-			i += j + 3
-			continue
+			for end := i + j + 4; i < end; i++ {
+				if s[i] != '\n' {
+					s[i] = ' '
+				}
+			}
+			i--
+		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+		case c == ',':
+			lastComma = i
+		case c == ']' || c == '}':
+			if lastComma >= 0 {
+				s[lastComma] = ' '
+			}
+			lastComma = -1
+		default:
+			lastComma = -1
 		}
-		sb.WriteByte(c)
 	}
-	if json.Unmarshal([]byte(dropTrailingCommas(sb.String())), &v) == nil {
+	if json.Unmarshal(s, &v) == nil {
 		return v, true
 	}
 	return nil, false
-}
-
-// dropTrailingCommas removes each comma, outside strings, that only whitespace separates from a
-// closing } or ].
-func dropTrailingCommas(s string) string {
-	var sb strings.Builder
-	inStr := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case inStr:
-			if c == '\\' && i+1 < len(s) {
-				sb.WriteByte(c)
-				i++
-				c = s[i]
-			} else if c == '"' {
-				inStr = false
-			}
-		case c == '"':
-			inStr = true
-		case c == ',':
-			j := i + 1
-			for j < len(s) && strings.IndexByte(" \t\r\n", s[j]) >= 0 {
-				j++
-			}
-			if j < len(s) && (s[j] == '}' || s[j] == ']') {
-				continue
-			}
-		}
-		sb.WriteByte(c)
-	}
-	return sb.String()
 }
 
 // ---- .env ----
