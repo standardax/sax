@@ -107,7 +107,7 @@ const pipSwitches = `(?:\s+--?[A-Za-z][\w-]*(?:=[^\s;&|()<>'"]*)?)*`
 
 // redirectRE is a shell redirection at a word's start, with its target: "2>", "2> err.log",
 // ">/dev/null", ">> out.txt", `2>"err.log"`, "<< EOF", "<<< yes".
-var redirectRE = regexp.MustCompile(`^[0-9]*(?:&>>?|>>?\|?|>&|<<<|<<-?|<>|<)[ \t]*(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"]+)?`)
+var redirectRE = regexp.MustCompile(`^[0-9]*(?:&>>?|>&|>>?\|?|<<<|<<-?|<>|<)[ \t]*(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"]+)?`)
 
 // dropRedirects is args without its unquoted redirections (redirectRE): they name no package
 // (pip install -q x 2>&1 named a package "2"). One inside quotes ("pay >= 2") is an argument.
