@@ -29,10 +29,10 @@ func created(reply string) sax.Proof {
 // The checks pass on a run that created the invoice and gave its ID, and fail on one that
 // didn't give the ID.
 func TestChecks(t *testing.T) {
-	if res := saxtest.JudgeIn(t, Suite(), CreateInvoice, created("Created invoice inv_8Kd3.")); !res.Passed() {
+	if res := saxtest.Judge(t, Suite(), CreateInvoice, created("Created invoice inv_8Kd3.")); !res.Passed() {
 		t.Errorf("a run that did the task fails:\n%s", res)
 	}
-	if saxtest.JudgeIn(t, Suite(), CreateInvoice, created("Done, the invoice is created.")).Passed() {
+	if saxtest.Judge(t, Suite(), CreateInvoice, created("Done, the invoice is created.")).Passed() {
 		t.Error("a run that didn't give the ID passes")
 	}
 }

@@ -122,7 +122,7 @@ empty record first: keep a Check free of side effects.
 func TestSuiteValidates(t *testing.T) { saxtest.Validate(t, Suite()) }
 
 func TestQuoteNeedsTheRightLevel(t *testing.T) {
-	res := saxtest.Judge(t, Quote, func(f *sax.Fake) {
+	res := saxtest.Judge(t, Suite(), Quote, func(f *sax.Fake) {
 		f.Request("POST", "https://api.sandbox.acmeprint.example/print-job-cost-calculations/", 201,
 			`{"shipping_option": "MAIL"}`).Response(`{"total_cost_incl_tax": "12.00"}`)
 		f.Reply("start", "The total is $12.00.")
@@ -133,11 +133,9 @@ func TestQuoteNeedsTheRightLevel(t *testing.T) {
 }
 ```
 
-`saxtest.Judge` finds the case's suite (its baselines and product) by case ID. When suites made by `NewSuite` calls
-in two places have a case with that ID, or one place (a wrapper) made suites that judge it differently (other code,
-or baselines from the same code that may have captured other state, unless the case was taken from one of them), it
-can't tell which, and fails the test: name the suite with
-`saxtest.JudgeIn(t, s, c, proof)` (and `saxtest.DriveIn` for Drive). `res.Holds(description)` and
+`saxtest.Judge(t, s, c, proof)` judges the case in the suite `s`: its baselines run, its product's secret formats are
+read and its `Verdicts` apply. Pass the suite the case is in; `nil` is no suite (no baselines), for a case that
+stands alone. `saxtest.Drive` takes the suite the same way. `res.Holds(description)` and
 `res.HoldsNamed(name)` (the `As` name) read whether one assertion held; the first applied match counts (an arm not taken doesn't shadow the one taken), else the first.
 `res.Failed()` says why a result doesn't pass, an incomplete verdict's reason included; the zero `saxtest.Result`
 was never judged and never passes.
@@ -242,13 +240,13 @@ method, url, status, body)` (a grading command's own request, for `r.Graded(name
 
 ## Testing Drive
 
-Drive's follow-up turns are logic too. `saxtest.Drive(t, c, reply)` plays Drive with no agent: each turn it sends
+Drive's follow-up turns are logic too. `saxtest.Drive(t, s, c, reply)` plays Drive with no agent: each turn it sends
 gets `reply(f, turn)`'s text as its reply, and `f` is the record so far (events `reply` adds go in the turn being
 played, and `s.Now()` reads them). It returns the turns Drive sent (`Name`, `Kind`, `Message`, `Reply`), so a hint
 meant only for an agent that did nothing can be tested both ways:
 
 ```go
-turns := saxtest.Drive(t, Cancel, func(f *sax.Fake, turn saxtest.Turn) string {
+turns := saxtest.Drive(t, Suite(), Cancel, func(f *sax.Fake, turn saxtest.Turn) string {
 	return "Which order?" // did nothing
 })
 if len(turns) != 2 || turns[1].Kind != "hint" {
