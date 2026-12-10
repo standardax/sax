@@ -88,32 +88,35 @@ index, a line a section.
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
-4. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
+4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
+   a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
+   deep), what a spared value hides, and substitutes forged with the public marker.
+5. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
-5. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
+6. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
    the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
    unrecorded, a client reaching a sidecar straight is unrecorded.
-6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
+7. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
-7. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
+8. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
    guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), a body's charset for charges and
    grant detection, compatibility
    forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
    miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; a `fix` cassette's miss drops
    headers after the guards; the request-reading gaps an
    informed attacker could use against a particular server family, each pinned by a test.
-8. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
+9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
    ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
-9. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+10. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
-10. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn
+11. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn
     and the cap misses calls with a harness's key outside its CLI (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
-11. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
+12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
     a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
@@ -828,6 +831,48 @@ placeholder, the proxy swaps in the real key, and the call is recorded as the ha
 no guard reaches it, since a world's patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
+
+## Scanning a run folder (scan)
+
+The `scan` package checks a run folder's files, as bytes, for secrets of a known shape sax should have redacted: for a
+program that reads run folders sax wrote (an indexer, an archive) and wants to know, before it parses or shows a file,
+whether it still holds one. It finds shapes, not values: a run's real values are found only by a search for them. It
+catches what sax's redaction missed and a writer's mistakes; against a writer that means to hide a secret, it is best
+effort (below).
+
+- It finds the built-in formats and the declared ones (`secret_formats`) raw, escaped (JSON and JavaScript escapes,
+  HTML references, percent-escapes) and inside base64 runs, in the text or behind an escape, decoded, twice deep: the
+  base64 bodies, frames, tool calls' arguments and results and tools/list pages of `record.json` and `requests.jsonl`
+  are read decoded, wherever the record nests them (`TestScanFindsRaw`, `TestScanFindsEscaped`, `TestScanFindsBase64`,
+  `TestScanBase64BehindEscapesAndPaths`, `TestScanRecordBodies`, `TestScanRequestsJSONL`). A `.json` file is read
+  string by string, keys and numbers too, a `.jsonl` file line by line whatever a line's length, and anything that
+  doesn't parse as text (`TestScanInvalidJSONIsText`).
+- A finding names the file as given, the line, JSON path or offset and the format, never a byte of the match: a path
+  shows only the member names sax writes records with, any other key as `<key>` (`TestFindingsHoldNoSecret`).
+- A file is read in time linear in its size, and gives at most `MaxFindings` findings, each path at most 256 bytes
+  (`TestScanBounds`).
+- It spares only what it's given (a run's placeholders and substitutes, in their escaped spellings, 8 bytes or more),
+  each declared format's own example, and what `not_secrets` spares of the built-in formats: a match holding a spared
+  value and more is still found (`TestScanSpared`, `TestScanSparesDeclaredExamples`, `TestScanNotSecrets`). Markers sax
+  writes are never findings, and the run files sax's tests keep scan clean (`TestScanMarkersAreClean`,
+  `TestScanSaxFixturesClean`). `Substitute` says whether a value is shaped like a substitute carrying sax's marker
+  (`TestSubstitute`). A declared format is refused as `vendor.json`'s validation refuses it
+  (`TestNewRefusesBadFormat`).
+- `Scanner.Redact` replaces raw matches and returns what a scan still finds in its result, so a caller can withhold
+  the file; a JSON file stays valid JSON, and Scan and Redact apply the same formats (`TestRedactSetupNotes`,
+  `TestScopedFormatsAgree`).
+- It reads only the bytes it's given: no network, environment, file or process, in it or the packages it links, and
+  a Scanner is safe to share (`TestScanIsPure`, `TestScannerConcurrent`).
+
+**Not covered:** a secret with no known shape (a run's real values need a search by value); a format matched only at
+a slot or a URL path (`in`), which free text doesn't have; a prefixed format glued after a letter, digit, `_` or `-`
+(as sax's redaction reads it); a match split across JSON strings, keys or lines; a secret in a file's name; encodings
+other than the three (hex, base64 wrapped across lines, base64 nested three times or more, a base64 run glued to a
+longer run of its alphabet, which may decode misaligned). A spared value hides any match within it, and `Substitute`
+tests shape, not origin: the marker is public, so whoever writes a record can make a value it accepts, a real token
+with the marker glued on included; spare only values something else vouches for. A finding's line, index and offset
+are numbers a writer can choose. Two matches of one format in one JSON string are one finding, and past
+`MaxFindings` a file's findings aren't kept.
 
 ## MCP OAuth (mcp-auth)
 
