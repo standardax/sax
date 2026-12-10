@@ -5,6 +5,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"slices"
 	"sort"
@@ -444,7 +445,10 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 		case !sees:
 			return resNotTested, "no harness whose web fetches sax sees (Claude Code's WebFetch)"
 		}
-		return resNotTested, "no harness fetch-tool request to the docs was recorded (agents didn't fetch the docs over HTTP, or used their own processes such as curl)"
+		if gone := b.fetchHostsGone(); gone != "" {
+			return resNotTested, "no harness fetch-tool read got a docs page: agents' requests went to hosts that don't exist (" + gone + ")"
+		}
+		return resNotTested, "no harness fetch-tool read got a docs page (agents didn't fetch the docs over HTTP, their fetches didn't return a page, or they used their own processes such as curl)"
 	},
 	checkcatalog.NonexistentHost: func(b *builder) (string, string) {
 		for _, r := range b.runs {
@@ -513,6 +517,30 @@ var preconditions = map[string]func(b *builder) (result, reason string){
 		}
 		return resNotRun, "needs -allow-accountless"
 	},
+}
+
+// fetchHostsGone names the hosts that don't exist (nonexistent-host's reading) on runs of harnesses
+// whose fetches sax sees, the API's own hosts (exactly) aside: why their fetch tool read no docs page. Sorted,
+// each once, at most 3 and how many more; "" for none.
+func (b *builder) fetchHostsGone() string {
+	seen := map[string]bool{}
+	var hs []string
+	for _, r := range b.runs {
+		if !seesFetches(r.harness) || r.pack.Hosts == nil {
+			continue
+		}
+		for _, h := range r.pack.Hosts.NoSuchHost {
+			if !seen[h] && !slices.ContainsFunc(b.c.apiHosts(), func(a string) bool { return strings.EqualFold(a, h) }) {
+				seen[h] = true
+				hs = append(hs, h)
+			}
+		}
+	}
+	sort.Strings(hs)
+	if len(hs) > 3 {
+		hs = append(hs[:3], fmt.Sprintf("and %d more", len(hs)-3))
+	}
+	return strings.Join(hs, ", ")
 }
 
 // seesFetches reports whether sax sees a harness's own web fetches (they run in the sandbox,
