@@ -71,7 +71,7 @@ func TestGVisorNameservers(t *testing.T) {
 	if err != nil || strings.Join(ns, " ") != "1.1.1.1:53 8.8.8.8:5353 [2606:4700:4700::1111]:53" {
 		t.Errorf("%q %v", ns, err)
 	}
-	for _, bad := range []string{"dns.example", "127.0.0.1", "::1", "0.0.0.0", "224.0.0.1", "::ffff:127.0.0.1", "fe80::1%eth0", "1.1.1.1:0", "1.1.1.1,"} {
+	for _, bad := range []string{"dns.example", "127.0.0.1", "::1", "0.0.0.0", "224.0.0.1", "::ffff:127.0.0.1", "fe80::1%eth0", "1.1.1.1:0", "1.1.1.1,", "255.255.255.255"} {
 		t.Setenv(DNSEnv, bad)
 		if _, err := gvisorNameservers(); err == nil {
 			t.Errorf("%q taken", bad)
@@ -103,12 +103,25 @@ func addrStrings(as []netip.Addr) []string {
 	return out
 }
 
-// The kill script refuses to run as PID 1: then it isn't in the agent's PID namespace (a helper
-// whose runtime can't share it, as gVisor can't), and finding none of the agent's processes would
-// say nothing about them.
-func TestKillScriptRefusesItsOwnNamespace(t *testing.T) {
-	if !strings.Contains(killScript, `"$$" = 1`) {
-		t.Fatal("killScript doesn't check it's in the agent's PID namespace")
+// Under gVisor KillProcesses never uses the helper (it couldn't share the agent's PID namespace),
+// and on runc the helper runs without an init, so the script is PID 1 exactly when it isn't in the
+// agent's namespace, which it refuses (TestKillScriptRefusesItsOwnNamespaceDocker).
+func TestKillHelperByRuntime(t *testing.T) {
+	for _, gv := range []bool{false, true} {
+		dir := t.TempDir()
+		log := filepath.Join(dir, "log")
+		scriptDocker(t, `echo "$*" >> `+log+`
+case "$1" in exec) echo "unable to spawn stage-1" >&2; exit 1 ;; inspect) echo "true false false 0" ;; esac`)
+		sb := &Sandbox{agent: "dev-x-agent", agentUID: 1000, gvisor: gv}
+		_ = sb.KillProcesses(context.Background())
+		b, _ := os.ReadFile(log)
+		helper := strings.Contains(string(b), "run --rm --name dev-x-kill-")
+		if helper == gv {
+			t.Errorf("gVisor %v: helper used %v:\n%s", gv, helper, b)
+		}
+		if helper && !strings.Contains(string(b), " --init=false ") {
+			t.Errorf("the helper has an init:\n%s", b)
+		}
 	}
 }
 

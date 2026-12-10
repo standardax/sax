@@ -975,13 +975,13 @@ pages.
     (required; its `nameservers`, each answer still through the dial filter), takes none of the host's search
     domains, and finds the run network's members in its hosts file; each sidecar gets a fixed address and every
     sidecar's name and the proxy's in its hosts file, so names resolve from its first instant
-    (`TestGVisorNameservers`, `TestNameserverResolverAsksOnlyItsServers`, `TestSidecarAddresses`,
+    (`TestGVisorNameservers`, `TestNameserverResolverAsksOnlyItsServers`, `TestNameserverAnswersPassTheDialFilter`, `TestSidecarAddresses`,
     `TestGVisorStartWiring`). The agent is unchanged: its resolver is the proxy.
   - No container can share another's PID namespace, so the kill helper isn't used: the kill runs as the agent's user,
     each round also kills every process that user may signal (`kill -1`, as gVisor's `/proc` can leave out a live
     thread whose group leader exited), and it refuses to run as its namespace's PID 1 on any runtime, so a helper
     that isn't in the agent's namespace never reports a kill it couldn't see (`TestZombieLeaderSurvivesKill`,
-    `TestKillScriptRefusesItsOwnNamespace`).
+    `TestKillScriptRefusesItsOwnNamespaceDocker`, `TestKillHelperByRuntime`).
   - The process and memory limits are the host's cgroup's and count gVisor's own threads (about 30, and about 2.5 per
     process of the agent's): an agent that reaches either stops its whole container, and the run is incomplete,
     saying it ran out of memory or exited at its process limit (`TestResourceLimitsDocker`, under runsc); an offline
