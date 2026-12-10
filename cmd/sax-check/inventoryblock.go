@@ -76,15 +76,18 @@ type (
 // suggestible are the kinds the block's content lists, in order.
 var suggestible = []string{"case_study", "comparison", "pricing", "quickstart", "changelog", "solution", "integration"}
 
-// blockURLs is the most URLs the block lists per kind and per surface; blockURLBytes each one's.
+// blockURLs is the most URLs the block lists per kind and per surface; blockURLBytes the longest
+// it lists (a page with a longer URL still counts).
 const (
 	blockURLs     = 10
 	blockURLBytes = 200
 )
 
 // inventoryBlock is inv's block, given the pages each complete task run and each pick run opened
-// (pagesOpened). A page counts once by its key; one whose URL Read dropped, longer than
-// blockURLBytes, or out of keep (vendor.json's crawl scope now) is left out.
+// (pagesOpened). A page counts once by its key; one whose URL Read dropped, or out of keep
+// (vendor.json's crawl scope now), is left out. One whose URL is longer than blockURLBytes counts
+// (pages, by kind, its kind's opens) but isn't listed, as a kind's or a surface's, unless a later
+// entry gives the page a URL short enough. The kind of a page's first entry is its kind.
 func inventoryBlock(inv *crawl.Inventory, keep func(string) bool, taskRuns, pickRuns []map[string]bool) *InventoryBlock {
 	blk := &InventoryBlock{CrawledAt: inv.CrawledAt, Crawler: inv.Crawler, Stopped: inv.Stopped, ContentHash: inv.ContentHash,
 		ByKind: map[string]int{}, Surfaces: map[string][]SurfacePage{}, Content: []ContentKind{}}
@@ -105,21 +108,27 @@ func inventoryBlock(inv *crawl.Inventory, keep func(string) bool, taskRuns, pick
 	}
 	kinds := map[string]map[string]bool{}
 	urls := map[string][]string{}
-	seen := map[string]bool{}
+	kindOf, listed := map[string]string{}, map[string]bool{}
 	for _, e := range inv.Pages {
 		k := pageKey(e.URL)
-		if k == "" || len(e.URL) > blockURLBytes || seen[k] || keep != nil && !keep(e.URL) {
+		if k == "" || listed[k] || keep != nil && !keep(e.URL) {
 			continue
 		}
-		seen[k] = true
-		blk.Pages++
-		blk.ByKind[e.Kind]++
-		if kinds[e.Kind] == nil {
-			kinds[e.Kind] = map[string]bool{}
+		if _, seen := kindOf[k]; !seen {
+			kindOf[k] = e.Kind
+			blk.Pages++
+			blk.ByKind[e.Kind]++
+			if kinds[e.Kind] == nil {
+				kinds[e.Kind] = map[string]bool{}
+			}
+			kinds[e.Kind][k] = true
 		}
-		kinds[e.Kind][k] = true
-		if len(urls[e.Kind]) < blockURLs {
-			urls[e.Kind] = append(urls[e.Kind], e.URL)
+		if len(e.URL) > blockURLBytes {
+			continue // counted; a later, shorter URL of the page may be listed
+		}
+		listed[k] = true
+		if kind := kindOf[k]; len(urls[kind]) < blockURLs {
+			urls[kind] = append(urls[kind], e.URL)
 		}
 		for _, sf := range e.Surfaces {
 			if len(blk.Surfaces[sf]) < blockURLs {
@@ -208,6 +217,37 @@ func copyInventory(o options) []string {
 	return out
 }
 
+// The run folder's inventory.json as its readers admit it (runFolderInventory).
+type inventoryState int
+
+const (
+	inventoryOK         inventoryState = iota
+	inventoryNone                      // no file
+	inventoryUnreadable                // crawl.Read refused it
+	inventoryOtherScope                // crawled for another scope than vendor.json's now
+)
+
+// runFolderInventory reads runDir's inventory.json, bounded and cleaned (crawl.Read), and says
+// whether its readers may use it: the one rule the report and the echo check share. Only an
+// inventoryOK inventory is returned; err is crawl.Read's, for inventoryUnreadable. No run folder
+// is no inventory: the working folder is never read.
+func runFolderInventory(c *Config, runDir string) (*crawl.Inventory, string, inventoryState, error) {
+	if runDir == "" {
+		return nil, "", inventoryNone, nil // never the working folder's
+	}
+	path := filepath.Join(runDir, "inventory.json")
+	inv, err := crawl.Read(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, path, inventoryNone, nil
+	case err != nil:
+		return nil, path, inventoryUnreadable, err
+	case inv.ContentHash != contentHash(c):
+		return nil, path, inventoryOtherScope, nil
+	}
+	return inv, path, inventoryOK, nil
+}
+
 // addInventory adds the inventory block: -inventory's, else the run folder's inventory.json when it
 // was crawled for vendor.json's scope now. One crawled for another scope, or one that can't be
 // read, is left out, with a warning; a stale one warns.
@@ -217,15 +257,15 @@ func (b *builder) addInventory(o options, now time.Time) {
 	}
 	inv, path := o.inv, o.inventory
 	if inv == nil {
-		path = filepath.Join(o.runDir, "inventory.json")
-		var err error
-		switch inv, err = crawl.Read(path); {
-		case errors.Is(err, fs.ErrNotExist):
+		var state inventoryState
+		inv, path, state, _ = runFolderInventory(b.c, o.runDir)
+		switch state {
+		case inventoryNone:
 			return
-		case err != nil:
+		case inventoryUnreadable:
 			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json can't be read: left out of the report")
 			return
-		case inv.ContentHash != contentHash(b.c):
+		case inventoryOtherScope:
 			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json declares another scope than vendor.json's now: left out of the report; crawl again (sax-check crawl)")
 			return
 		}

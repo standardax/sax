@@ -205,8 +205,9 @@ pick rows read Not configured.
     `current` and `outdated` aren't checked.
   - **Echo:** six words in a row, four of them not stop words, shared with the title or excerpt of a home, case
     study, solution, comparison or pricing page in the run folder's `inventory.json` ([the crawl](crawl.md)). It runs
-    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, or without
-    `-run-dir`, it doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
+    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, with one
+    crawled for another scope than `vendor.json`'s now (left out of the report too), or without `-run-dir`, it
+    doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
   `report.json`'s `pick_prompt_checks` records which checks the prompts passed before the pick study ran, and the
   inventory's `content_hash` (kept in the run folder's `pick-checks.json`, so `-report` reads it).
 - `runs` is per prompt, harness and mode, at least 5 and at most 1,000. `modes` lists the modes to run: `search` (the prompt as

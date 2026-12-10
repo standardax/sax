@@ -11,7 +11,9 @@
 //
 // It catches what sax's redaction missed, and a writer's mistakes; against a writer that means to hide a secret it is
 // best effort (docs/guarantees.md lists the forms it doesn't read), and what it spares is whatever the caller gives
-// it. A file's findings are at most MaxFindings, and a file is read in time linear in its size.
+// it. A file's findings are at most MaxFindings, and a file is read in time linear in its size (to a logarithm),
+// unless a declared format's pattern matches "+", "=" or "~": such a format can take time quadratic in a crafted
+// file's size, so bound the size of what you scan with one.
 //
 // The package is pure: it reads only the bytes it's given, and uses no network, environment, file or process. A
 // Scanner never changes after New, so one is safe to use from many goroutines.

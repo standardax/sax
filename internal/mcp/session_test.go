@@ -8,7 +8,9 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -67,12 +69,13 @@ func TestSessionRecordSaysHowItEnded(t *testing.T) {
 	t.Run("client gave up", func(t *testing.T) {
 		e := startHost(t)
 		cfg := e.config()
-		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; while :; do sleep 1; done`} // never answers
+		ready := filepath.Join(t.TempDir(), "ready")
+		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; : > "$0"; while :; do sleep 1; done`, ready} // never answers
 		if err := e.init(cfg); err != nil {
 			t.Fatal(err)
 		}
-		closeConn, _ := e.openSession(initLine)
-		time.Sleep(500 * time.Millisecond)
+		closeConn, done := e.openSession(initLine)
+		waitReady(t, ready, done)
 		closeConn()
 		deadline := time.Now().Add(15 * time.Second)
 		for len(e.h.running()) > 0 && time.Now().Before(deadline) {
@@ -133,13 +136,14 @@ func TestSessionRecordSaysHowItEnded(t *testing.T) {
 	t.Run("stopped", func(t *testing.T) {
 		e := startHost(t)
 		cfg := e.config()
-		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; while :; do sleep 1; done`}
+		ready := filepath.Join(t.TempDir(), "ready")
+		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; : > "$0"; while :; do sleep 1; done`, ready}
 		if err := e.init(cfg); err != nil {
 			t.Fatal(err)
 		}
-		closeConn, _ := e.openSession(initLine)
+		closeConn, done := e.openSession(initLine)
 		defer closeConn()
-		time.Sleep(500 * time.Millisecond)
+		waitReady(t, ready, done)
 		if err := HostStop(e.ctl); err != nil {
 			t.Fatal(err)
 		}
@@ -173,30 +177,70 @@ func onlyRecord(t *testing.T, dir string) string {
 // stop fails, a host fault, when it can't end a session (here a child that left the server's
 // process group still holds its stdout, and the test's servers run as its own user, with no other
 // user to kill), and ends that session's record for it, saying the kill failed, rather than leave
-// it without an end.
+// it without an end. The child says when it has left the group (its pid in ready), and the server
+// ignores SIGTERM from before the fork, so stop never comes while either could still die of it.
 func TestHostStopFailsOnASessionItCantEnd(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/perl"); err != nil {
 		t.Skip("needs perl for setsid")
 	}
 	e := startHost(t)
+	ready := filepath.Join(t.TempDir(), "ready")
+	// Registered after startHost's, so it runs first: the orphan holding the pipe goes before the
+	// host's cleanup waits on the session.
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(ready); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
+				syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
 	cfg := e.config()
-	cfg.Cmd = []string{"perl", "-e", `use POSIX; if (fork() == 0) { POSIX::setsid(); sleep 9; exit 0 } $SIG{TERM}="IGNORE"; sleep 9`}
+	cfg.Cmd = []string{"perl", "-e", `use POSIX;
+$SIG{TERM} = "IGNORE";
+my $p = fork(); die "fork: $!" unless defined $p;
+if ($p == 0) {
+  POSIX::setsid() >= 0 or die "setsid: $!";
+  open(my $f, ">", "$ARGV[0].tmp") or die $!; print $f $$; close($f);
+  rename("$ARGV[0].tmp", $ARGV[0]) or die $!;
+  sleep 60; exit 0;
+}
+sleep 60;`, ready}
 	if err := e.init(cfg); err != nil {
 		t.Fatal(err)
 	}
-	closeConn, _ := e.openSession(initLine)
+	closeConn, done := e.openSession(initLine)
 	defer closeConn()
-	time.Sleep(500 * time.Millisecond)
+	waitReady(t, ready, done)
 	err := HostStop(e.ctl)
 	if err == nil || !strings.Contains(err.Error(), "didn't end") {
 		t.Errorf("stop: %v", err)
 	}
 	ss := e.sessions()
-	if len(ss) != 1 || ss[0].End == nil || ss[0].End.How != EndKillFailed || !ss[0].End.HostFault() || ss[0].End.Error == "" {
-		t.Errorf("sessions: %+v", ss)
+	if len(ss) != 1 || ss[0].End == nil {
+		t.Fatalf("sessions: %+v", ss)
 	}
-	// The orphan holding the pipe goes on its own before the host's cleanup waits on the session.
-	time.Sleep(3 * time.Second)
+	if end := ss[0].End; end.How != EndKillFailed || !end.HostFault() || end.Error == "" {
+		t.Errorf("end: %+v", *end)
+	}
+}
+
+// waitReady waits for a server to write the file ready, failing if its session ends first or it
+// takes 15 seconds.
+func waitReady(t *testing.T, ready string, done <-chan error) {
+	t.Helper()
+	deadline := time.After(15 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			return
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("the session ended before its server was ready: %v", err)
+		case <-deadline:
+			t.Fatal("the server wasn't ready within 15s")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }
 
 // A session canceled before its server ran ended by its cause, never as a start failure (which
