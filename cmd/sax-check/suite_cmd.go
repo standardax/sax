@@ -44,6 +44,10 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return code
 	}
 	subArgs := fs.Args()
+	if mode == modeCases && len(subArgs) == 1 && subArgs[0] == "schema" {
+		stdout.Write(saxconfig.Schema())
+		return 0
+	}
 	if configPath == "" || len(subArgs) == 0 {
 		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <sax command> [args...]")
 		return 2

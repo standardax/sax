@@ -115,3 +115,11 @@ func processOutput(t *testing.T, f func(out, errOut *bytes.Buffer) int) (int, st
 	w.Close()
 	return code, out.String() + errOut.String() + <-done
 }
+
+// The JSON Schema needs no config: an editor or an agent fetches it before there is one.
+func TestCasesSchemaNeedsNoConfig(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runSuiteCmd(context.Background(), []string{"-mode", "cases", "--", "schema"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), `"$schema"`) {
+		t.Errorf("exit %d: %s", code, errOut.String())
+	}
+}
