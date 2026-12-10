@@ -181,7 +181,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/standardax/sax/internal/cli"
@@ -236,11 +235,6 @@ func NewSuite(p Product, opts ...Option) *Suite {
 	for _, o := range opts {
 		o(s)
 	}
-	at := "?"
-	if _, file, line, ok := runtime.Caller(1); ok {
-		at = fmt.Sprintf("%s:%d", file, line)
-	}
-	s.register(at)
 	return s
 }
 

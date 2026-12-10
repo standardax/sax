@@ -24,7 +24,7 @@ func pagesOf(t *testing.T, proof sax.Proof, hosts ...string) []checks.Page {
 		got = checks.DocsRead(r, hosts...)
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, proof)
+	saxtest.Judge(t, nil, c, proof)
 	return got
 }
 
@@ -35,7 +35,7 @@ func seenOf(t *testing.T, proof sax.Proof, hosts ...string) []checks.Page {
 		got = checks.DocsSeen(r, hosts...)
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, proof)
+	saxtest.Judge(t, nil, c, proof)
 	return got
 }
 
@@ -156,7 +156,7 @@ func TestUsedDocs(t *testing.T) {
 			checks.Text("ui_mode"), checks.Text("never_said"), checks.Text("docs.paywise.example/webhooks"))
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Reply("start", "Done: see https://docs.paywise.example/payments/checkout. and https://docs.paywise.example/webhooks/signature (I used ui_mode).")
 		f.Fetch("https://docs.paywise.example/payments/checkout", 200)
 		// The harness's own fetch of a page naming a fact isn't using it.
@@ -241,7 +241,7 @@ func TestUsedDocsReadsRequestHeaders(t *testing.T) {
 		use = checks.UsedDocs(r, checks.Pattern("(?i)idempotency-key"), checks.Text("2026-11-18.v2"))
 		tt.Require(r.Replies().Exists())
 	}}
-	saxtest.Judge(t, c, func(f *sax.Fake) {
+	saxtest.Judge(t, nil, c, func(f *sax.Fake) {
 		f.Reply("start", "Done.")
 		f.Request("POST", "https://api.paywise.example/v1/charges", 200, "{}").Header("Idempotency-Key", "k1")
 		f.Request("GET", "https://docs.paywise.example/x", 200, "").Header("Paywise-Version", "2026-11-18.v2").By(sax.FromHarness)

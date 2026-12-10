@@ -20,7 +20,7 @@ Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax`. Eve
    `worlds.md`, `checks.md` (read it before writing Check), `grading.md`, `judged.md`, `references.md`,
    `pick-studies.md`, and `adapting.md` when the vendor already has evals.
 4. Test the suite's logic offline with `go test` and `saxtest`: each check against hand-built records
-   (`saxtest.Judge`), each guard's conditions and exemptions in both directions (`saxtest.Blocks(t, guard,
+   (`saxtest.Judge(t, Suite(), c, proof)`), each guard's conditions and exemptions in both directions (`saxtest.Blocks(t, guard,
    httptest.NewRequest(...))`, `saxtest.BlocksCall` for a tool guard; `examples/quote/suite_test.go`), and Drive's
    follow-up turns against scripted replies (`saxtest.Drive`). A follow-up that depends on the agent's reply comes
    from a simulated user, `s.PersonaReply(prompt)` then `s.Say` (`docs/author/personas.md`, `examples/persona`).
