@@ -217,6 +217,37 @@ func copyInventory(o options) []string {
 	return out
 }
 
+// The run folder's inventory.json as its readers admit it (runFolderInventory).
+type inventoryState int
+
+const (
+	inventoryOK         inventoryState = iota
+	inventoryNone                      // no file
+	inventoryUnreadable                // crawl.Read refused it
+	inventoryOtherScope                // crawled for another scope than vendor.json's now
+)
+
+// runFolderInventory reads runDir's inventory.json, bounded and cleaned (crawl.Read), and says
+// whether its readers may use it: the one rule the report and the echo check share. Only an
+// inventoryOK inventory is returned; err is crawl.Read's, for inventoryUnreadable. No run folder
+// is no inventory: the working folder is never read.
+func runFolderInventory(c *Config, runDir string) (*crawl.Inventory, string, inventoryState, error) {
+	if runDir == "" {
+		return nil, "", inventoryNone, nil // never the working folder's
+	}
+	path := filepath.Join(runDir, "inventory.json")
+	inv, err := crawl.Read(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, path, inventoryNone, nil
+	case err != nil:
+		return nil, path, inventoryUnreadable, err
+	case inv.ContentHash != contentHash(c):
+		return nil, path, inventoryOtherScope, nil
+	}
+	return inv, path, inventoryOK, nil
+}
+
 // addInventory adds the inventory block: -inventory's, else the run folder's inventory.json when it
 // was crawled for vendor.json's scope now. One crawled for another scope, or one that can't be
 // read, is left out, with a warning; a stale one warns.
@@ -226,15 +257,15 @@ func (b *builder) addInventory(o options, now time.Time) {
 	}
 	inv, path := o.inv, o.inventory
 	if inv == nil {
-		path = filepath.Join(o.runDir, "inventory.json")
-		var err error
-		switch inv, err = crawl.Read(path); {
-		case errors.Is(err, fs.ErrNotExist):
+		var state inventoryState
+		inv, path, state, _ = runFolderInventory(b.c, o.runDir)
+		switch state {
+		case inventoryNone:
 			return
-		case err != nil:
+		case inventoryUnreadable:
 			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json can't be read: left out of the report")
 			return
-		case inv.ContentHash != contentHash(b.c):
+		case inventoryOtherScope:
 			b.rep.Warnings = append(b.rep.Warnings, inventoryWarning+"the run folder's inventory.json declares another scope than vendor.json's now: left out of the report; crawl again (sax-check crawl)")
 			return
 		}
