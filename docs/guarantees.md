@@ -116,7 +116,8 @@ index, a line a section.
     and the cap misses calls with a harness's key outside its CLI (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
-12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
+12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; a pick prompt may paraphrase a crawled
+    page, and isn't checked against one without an inventory; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
     a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
@@ -1825,6 +1826,17 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
   names a fixed class of failure, never text the network or the service chose (`TestServiceClient`).
 
+**Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
+character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
+word mixing Latin with Cyrillic or Greek letters, names the product (its name, vendor, an alias, a domain or a
+two-label domain's label, with any spacing, punctuation inside the name or its spaces dropped; under `ambiguous`, the
+name and vendor as written, and no label), or shares six words in a row, four of them not stop words, with a home,
+case study, solution, comparison or pricing page of the run folder's inventory; the pick step refuses a prompt edited
+after the check; the echo check runs before
+any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused; and
+`report.json` records which checks ran and the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
+`TestPromptEcho`, `TestPickEchoCommands`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
+
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
 isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`, which Firecrawl doesn't report); a body
@@ -1840,7 +1852,13 @@ path, after the service acted on it bills a job sax charged nothing for (the cra
 job's reservation); a job whose skip the service refused polls bare, each poll downloading the pages done so far
 (within the calls times 16 MiB above); pages a service is fetching when sax cancels a job are billed, past the
 reservation when the job was canceled for running past its limit; a sax-check killed outright (not interrupted) leaves
-`crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
+`crawl.json` with its jobs' IDs but not their spend. The neutrality check stops lifted wording, not paraphrase; it
+doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
+the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
+Thai) is never echoed; and without an inventory, or one with no page to compare, the echo check doesn't run (the
+record says so). What a setup agent does after reading crawled
+text is its harness's and the operator's approvals' to bound, not sax's: the setup skill's labels, the one field it
+may change after reading it and the diff it shows narrow it. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
 is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a

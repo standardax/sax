@@ -952,9 +952,21 @@ func (b *builder) hasCred() bool {
 }
 
 // addPick reads the pick study's runs: those Walk read when it fails too, with its error.
+// addPick adds the pick runs under dir (the run folder's pick/), and, when there are any, the record
+// of the neutrality checks their prompts passed (pick-checks.json beside dir), only when it names
+// every prompt text they sent.
 func (b *builder) addPick(dir string) error {
 	rs, err := results.Walk(dir)
 	b.addPickRuns(dir, rs)
+	var cs []*results.Classification
+	for _, r := range rs {
+		if r.Classification != nil {
+			cs = append(cs, r.Classification)
+		}
+	}
+	if rec := readPickChecks(filepath.Dir(dir)); len(cs) > 0 && rec != nil && covers(rec, cs) {
+		b.rep.PickPromptChecks = rec
+	}
 	return err
 }
 
@@ -1138,7 +1150,7 @@ func countPick(picks, recommended, compared map[string]int, c *results.Classific
 // pickEvidence fills a pick-share row's evidence for the product from its runs' records and
 // answers, and returns what the row's text adds: each part only when it has something.
 func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string {
-	p := measure.Product{Name: b.c.Product, Vendor: b.c.Vendor, Aliases: b.c.Aliases, Domains: b.c.Domains}
+	p := measure.Product{Name: b.c.Product, Vendor: b.c.Vendor, Aliases: b.c.Aliases, Domains: b.c.Domains, Ambiguous: b.c.Ambiguous}
 	var st measure.Study
 	for _, pc := range b.c.Peers {
 		st.Peers = append(st.Peers, measure.Peer{Name: pc.Name, Domains: pc.Domains, Aliases: pc.Aliases, Ambiguous: pc.Ambiguous})

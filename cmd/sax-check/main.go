@@ -92,6 +92,11 @@ func runSuite(configPath, mode string, args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	shas, set := os.LookupEnv(checkedTextsVar)
+	if err := checkedTextsHold(c, mode, shas, set); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	os.Args = append([]string{"sax-check " + mode}, args...)
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
 	// the mcp server's tools (keyedlist.go).
@@ -134,6 +139,7 @@ type options struct {
 	classifierProvider, classifierModel         string
 	standards                                   standardsFlag
 	probeTimeout                                time.Duration // each probe run's deadline (the vendor's, each peer's)
+	pickChecks                                  *pickChecks   // the pick prompts' neutrality checks, when the pick study may run
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -278,6 +284,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	now := time.Now()
 	warns := append(c.DropExpired(now), c.KeyShapeWarnings()...)
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
+		return code
+	}
+	if code := checkPickPrompts(c, &o, &warns, stderr); code != 0 {
 		return code
 	}
 	if w := pickWarning(c, o); w != "" {
@@ -695,7 +704,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
 		cmd := childCommand(ctx, exe, full...)
 		cmd.Stdout, cmd.Stderr = stderr, stderr
-		cmd.Env = childEnv(c)
+		cmd.Env = append(childEnv(c), checkedTextsEnv(o, m)...)
 		err := cmd.Run()
 		rs, werr := walkRuns(o.runDir)
 		started, lerr := startedRuns(o.runDir) // a run listing that fails: whether it started one is unknown
@@ -738,6 +747,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 	}
 	if pick {
+		writePickChecks(o, stopped, warn)
 		child(modePick, modePick, pickStepArgs(o, harnesses, c.Pick)...)
 	}
 	if ctx.Err() != nil && !stopped {

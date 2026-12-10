@@ -11,6 +11,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
 |---|---|---|
 | `product` | yes | its name, as agents would say it |
 | `vendor`, `aliases` | | the company's name when it differs; other names agents use |
+| `ambiguous` | | `true` when the product's name is an everyday word ("Render"): a pick prompt may use the word, and the pick study counts the product only beside a product cue, as it counts an ambiguous peer |
 | `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages, and [`nonexistent-host`](checks.md#connect) looks under them: list every domain of yours agents might guess a host on |
 | `home` | yes | the home page (https) |
 | `docs` | yes | the docs roots |
@@ -191,9 +192,23 @@ pick rows read Not configured.
 ```
 
 - `segment` labels who the prompts speak for; the report titles the study's results with it.
-- A prompt names the job, never your product: a prompt that names it is refused. Write it from one buyer's specific
-  situation (their stack, a constraint, a price point), never a broad category question: that mostly returns the
-  category's best-known products, whoever is measured.
+- A prompt names the job, never your product. Write it from one buyer's specific situation (their stack, a
+  constraint, a price point), never a broad category question: that mostly returns the category's best-known
+  products, whoever is measured. Three checks refuse a prompt (exit 2):
+  - **Characters:** a control, format or invisible character (zero-width, bidi, a variation selector), a styled
+    look-alike of a letter or digit (fullwidth, mathematical, enclosed, a ligature), or a word mixing Latin with
+    Cyrillic or Greek letters. Fullwidth punctuation, as in Chinese or Japanese text, passes.
+  - **Names:** the product, `vendor`, an alias, a `domains` host, or a two-label domain's first label (`acme` of
+    `acme.example`; `acme.github.io` gives none), as whole words in any case and with any spacing, and a name of
+    three or more letters spelled with punctuation inside it or without its spaces ("Ac-me", "AtlasPay"). With
+    `ambiguous`, the name and vendor count only as written (case kept, "Ren-der" too), and no label is checked.
+    `current` and `outdated` aren't checked.
+  - **Echo:** six words in a row, four of them not stop words, shared with the title or excerpt of a home, case
+    study, solution, comparison or pricing page in the run folder's `inventory.json` ([the crawl](crawl.md)). It runs
+    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, or without
+    `-run-dir`, it doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
+  `report.json`'s `pick_prompt_checks` records which checks the prompts passed before the pick study ran, and the
+  inventory's `content_hash` (kept in the run folder's `pick-checks.json`, so `-report` reads it).
 - `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `search` (the prompt as
   written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
   `research` (the prompt plus "research the options first"). Without `modes`, search runs; on a harness with no web

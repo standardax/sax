@@ -30,7 +30,10 @@ type Report struct {
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
-	Probe          int `json:"probe_requests"` // the requests the probe sent
+	// PickPromptChecks are the neutrality checks the pick prompts passed before the pick study ran;
+	// nil when it didn't run, or in reports from before it.
+	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
+	Probe            int               `json:"probe_requests"` // the requests the probe sent
 	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
@@ -58,6 +61,29 @@ func (r Report) MarshalJSON() ([]byte, error) {
 		r.Stages = []Stage{}
 	}
 	return json.Marshal(plain(r))
+}
+
+// PickPromptChecks are which neutrality checks the pick prompts passed before the pick study ran
+// ("characters", "names", "echo"), the prompts they were run on, and the inventory the echo check
+// read.
+type PickPromptChecks struct {
+	Checks  []string        `json:"checks"`
+	Prompts []CheckedPrompt `json:"prompts"`
+	// InventoryContentHash is the inventory's content_hash (its scope); PagesCompared how many of
+	// its pages the echo check read (home, case study, solution, comparison and pricing pages);
+	// InventoryStopped why its crawl ended.
+	InventoryContentHash string `json:"inventory_content_hash,omitempty"`
+	PagesCompared        int    `json:"pages_compared,omitempty"`
+	InventoryStopped     string `json:"inventory_stopped,omitempty"`
+	// EchoSkipped says why the echo check didn't run, when it didn't.
+	EchoSkipped string `json:"echo_skipped,omitempty"`
+}
+
+// CheckedPrompt is a prompt the checks passed: its ID and its text's SHA-256 (trailing white space
+// trimmed), so the report describes only runs that sent that text.
+type CheckedPrompt struct {
+	ID     string `json:"id"`
+	SHA256 string `json:"text_sha256"`
 }
 
 // Stage is one stage's findings, and its line.

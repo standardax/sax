@@ -34,6 +34,10 @@ type (
 	PeerSummary = runfiles.PeerSummary
 	// PeerFact is one probe result on a peer.
 	PeerFact = runfiles.PeerFact
+	// PickPromptChecks are the neutrality checks the pick prompts passed (Report.PickPromptChecks).
+	PickPromptChecks = runfiles.PickPromptChecks
+	// CheckedPrompt is a prompt the checks passed (PickPromptChecks.Prompts).
+	CheckedPrompt = runfiles.CheckedPrompt
 	// ReportSpend is what the check cost (Report.Spend).
 	ReportSpend = runfiles.ReportSpend
 	// Gate is one item of env-precheck (Report.Gate).

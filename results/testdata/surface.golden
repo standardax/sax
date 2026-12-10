@@ -131,6 +131,9 @@ type CheckResult (not comparable) struct
 	Findings []int `json:"findings,omitempty"`
 	Standard bool `json:"standard,omitempty"`
 	Observed string `json:"observed,omitempty"`
+type CheckedPrompt (comparable) struct
+	ID string `json:"id"`
+	SHA256 string `json:"text_sha256"`
 type Classification (not comparable) struct
 	SchemaVersion int `json:"schema_version,omitempty"`
 	Dir string `json:"-"`
@@ -517,6 +520,13 @@ type PickJudgment (not comparable) struct
 	Outdated bool `json:"outdated"`
 	Currency *string `json:"currency,omitempty"`
 	Basis *string `json:"currency_basis,omitempty"`
+type PickPromptChecks (not comparable) struct
+	Checks []string `json:"checks"`
+	Prompts []CheckedPrompt `json:"prompts"`
+	InventoryContentHash string `json:"inventory_content_hash,omitempty"`
+	PagesCompared int `json:"pages_compared,omitempty"`
+	InventoryStopped string `json:"inventory_stopped,omitempty"`
+	EchoSkipped string `json:"echo_skipped,omitempty"`
 type PickRatio (comparable) struct
 	K int `json:"k"`
 	N int `json:"n"`
@@ -626,6 +636,7 @@ type Report (not comparable) struct
 	Runs []RunCount `json:"runs,omitempty"`
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
+	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
 	Probe int `json:"probe_requests"`
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	ProbeUnanswered int `json:"probe_unanswered,omitempty"`

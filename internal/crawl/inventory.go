@@ -207,6 +207,12 @@ func markdownTitle(doc string) string {
 // the config's secret_formats aren't known here), a kind or surface sax doesn't know dropped (a kind becomes
 // other), skipped's keys kept only for the reasons sax knows. Only schema version 1 is read.
 func Read(path string) (*Inventory, error) {
+	// A regular file only: a FIFO or a device would block or never end.
+	if fi, err := os.Stat(path); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: not a regular file", path)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

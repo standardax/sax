@@ -31,6 +31,7 @@ import (
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/harness"
 	_ "github.com/standardax/sax/internal/harness/builtin" // the harnesses the precheck looks up
+	"github.com/standardax/sax/internal/mcptool"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/secrets"
@@ -48,6 +49,10 @@ type Config struct {
 	Product string   `json:"product"`
 	Vendor  string   `json:"vendor,omitempty"`
 	Aliases []string `json:"aliases,omitempty"`
+	// Ambiguous marks a product whose name is an everyday word ("Render"): a pick prompt may use the
+	// word, the name and vendor are matched only as written, and the pick study counts the product
+	// as it counts an ambiguous peer (sax.Product.Ambiguous).
+	Ambiguous bool `json:"ambiguous,omitempty"`
 	// Domains are the vendor's own domains: agents' reads on them count as the vendor's pages, and
 	// nonexistent-host looks under them (with the configured hosts).
 	Domains []string `json:"domains"`
@@ -359,8 +364,10 @@ func (c *Config) validatePick(bad badFunc) {
 		if !idRE.MatchString(pr.ID) || pr.Text == "" {
 			bad(at, "%s: id (lower case) and text required", at)
 		}
-		if namesProduct(pr.Text, c.Product) {
-			bad(at, "%s (%s): names the product; a pick prompt names the job, not the answer", at, pr.ID)
+		if why := promptCharacters(pr.Text); why != "" {
+			bad(at, "%s (%s): holds %s; write it in plain characters", at, pr.ID, why)
+		} else if hit := promptNames(pr.Text, c); hit != "" {
+			bad(at, "%s (%s): names the product (%q); a pick prompt names the job, not the answer", at, pr.ID, mcptool.CleanMax(hit, 80))
 		}
 	}
 	if p.Modes != nil && len(p.Modes) == 0 {
@@ -863,14 +870,6 @@ func SplitEndpoint(e string) (method, hostPath string, err error) {
 		return "", "", fmt.Errorf("%q must be \"METHOD host/path\"", e)
 	}
 	return m, hp, nil
-}
-
-// namesProduct reports whether text names the product as a word of its own, without case: "Arc"
-// isn't in "search", nor "Post" in "PostgreSQL" (letters and digits bound a name, so "C++"
-// still matches).
-func namesProduct(text, product string) bool {
-	re, err := regexp.Compile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(strings.TrimSpace(product)) + `($|[^\pL\pN])`)
-	return err == nil && re.MatchString(text)
 }
 
 // validate checks peers[i]'s name, domains and ambiguity (Validate checks its URLs).

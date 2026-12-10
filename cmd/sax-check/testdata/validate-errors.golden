@@ -42,7 +42,7 @@ limits: usd, turns and timeout_minutes can't be negative (leave one out for its 
 guards[0]: name, method (or *) and urls required
 guards[0].urls: "https://x/y" must be host/path (no scheme)
 guards[1]: a guard with mcp_methods takes method *
-pick.prompts[0] (p): names the product; a pick prompt names the job, not the answer
+pick.prompts[0] (p): names the product ("Quillmark"); a pick prompt names the job, not the answer
 pick.modes: memory isn't run by sax-check (a suite's pick study runs it)
 pick.modes: "fast": want plain, search or research
 pick.modes: plain twice
