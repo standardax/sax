@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/secrets"
 )
 
@@ -277,7 +278,12 @@ func gateFailed(gs []Gate) bool {
 // dockerRun runs script in image with no network and no implicit registry pull, as the sandbox's
 // user would see its tools.
 func dockerRun(ctx context.Context, image, script string) (string, error) {
-	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "sh", image, "-c", script).CombinedOutput()
+	rt, err := sandbox.RuntimeArgs(ctx)
+	if err != nil {
+		return "", err
+	}
+	args := append(append([]string{"run", "--rm", "--pull", "never"}, rt...), "--network", "none", "--entrypoint", "sh", image, "-c", script)
+	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	return string(out), err
 }
 

@@ -956,6 +956,13 @@ pages.
 - A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's resolver
   is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's address,
   with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
+- With `SAX_DOCKER_RUNTIME` set, every container Docker's backend makes runs under that runtime: each `docker run` and
+  `docker create` sax builds passes `--runtime` (`TestEveryContainerTakesTheRuntime` reads the source for any that
+  doesn't), a runtime the daemon doesn't list stops the run, and each container but the kill helper (`docker run
+  --rm`) is read back after it's created and before it runs anything of the run's, and refused under any other runtime
+  (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
+  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest, pulled with none of the run's values in the docker CLI's
+  environment (a credential helper inherits it), and the proxy created with `--pull never` (`TestProxyImage`).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)

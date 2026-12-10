@@ -35,10 +35,13 @@ printf '%s\n' "$*" >> "` + log + `"
 case "$1" in
 create|run) echo fakeid ;;
 network) [ "$2" = inspect ] && echo '{"internal":true,"ipam":[{"Subnet":"172.20.0.0/16"}]}' ;;
-info) case "$*" in *Architecture*) echo x86_64 ;; *) echo 4 ;; esac ;;
+info) case "$*" in *Architecture*) echo x86_64 ;; *Runtimes*) echo '{"Default":"runc","Runtimes":{"runc":{"path":"runc"},"runsc":{"path":"/usr/local/bin/runsc"}}}' ;; *) echo 4 ;; esac ;;
+image) [ -z "$FAKE_NO_IMAGE" ] || { echo "Error: No such image: $4" >&2; exit 1; } ;;
+pull) env > "` + filepath.Join(dir, "pull-env") + `" ;;
 exec) case "$*" in *resolv.conf*) echo "0:0 644" ;; *"id -u; id -g"*) printf '1000\n1000\n' ;; *) echo 1000 ;; esac ;;
 inspect)
   case "$*" in
+  *HostConfig.Runtime*) echo "${FAKE_RUNTIME:-${SAX_DOCKER_RUNTIME:-runc}}" ;;
   *NetworkSettings*) printf '{"%s": {"IPAddress": "172.20.0.2"}}\n' "$(grep '^network create --internal' "` + log + `" | tail -1 | awk '{print $NF}')" ;;
   *) echo "true 0" ;;
   esac ;;

@@ -307,12 +307,16 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 			return fmt.Errorf("sandbox: sidecar %s: file %s: the host's %s isn't a regular file", c.Name, f.Path, filepath.Base(f.Host))
 		}
 	}
+	rtArgs, err := RuntimeArgs(ctx)
+	if err != nil {
+		return err
+	}
 	name := d.containerName(c.Name)
 	verb := []string{"run", "-d"}
 	if len(c.Files) > 0 {
 		verb = []string{"create"}
 	}
-	args := append(append(verb, "--name", name), d.labels...)
+	args := append(append(append(verb, "--name", name), rtArgs...), d.labels...)
 	args = append(args, "--network", d.internal, "--network-alias", c.Name,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		// An init as PID 1 reaps what the image's process leaves (a browser's children re-parented to
@@ -333,8 +337,11 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 	args = append(args, envArgs(c.Env)...)
 	args = append(args, c.Image)
 	args = append(args, c.Args...)
-	err := func() error {
+	err = func() error {
 		if _, err := docker(ctx, c.Env, args...); err != nil {
+			return err
+		}
+		if err := checkRuntime(ctx, name); err != nil {
 			return err
 		}
 		if len(c.Files) == 0 {

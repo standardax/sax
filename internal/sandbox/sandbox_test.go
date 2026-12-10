@@ -326,6 +326,9 @@ func forgetDaemon() {
 	storageMu.Lock()
 	storageKnown, storageTaken = false, false
 	storageMu.Unlock()
+	runtimesMu.Lock()
+	runtimesKnown = nil
+	runtimesMu.Unlock()
 }
 
 // The embedded-DNS check passes an image without python3 unchecked, but a failed exec (the

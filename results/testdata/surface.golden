@@ -484,6 +484,7 @@ type Record (not comparable) struct
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
 	Image string `json:"image,omitempty"`
+	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 type RegistryCheck (comparable) struct
 	Registry string `json:"registry"`

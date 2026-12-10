@@ -64,6 +64,7 @@ Record is one run of one case.
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks (JudgeUSD above) |
 | `agent_unpriced`, omitempty | string | AgentUnpriced names the agent model ("(unknown)" when the harness didn't say) whose spend isn't all in AgentUSD or CostUSD: the price table lacks it, or a turn ended before the harness reported what it spent (the run's notes say which). What the run spent is more by an unknown amount. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
+| `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
 
 ### `results.Harness`
 

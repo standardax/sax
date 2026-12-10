@@ -528,7 +528,11 @@ func ThresholdProblem(t float64) string {
 var ImageVersion = func(ctx context.Context, image, cli string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", image, cli, "--version")
+	rt, err := sandbox.RuntimeArgs(ctx)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(append([]string{"run", "--rm"}, rt...), "--network", "none", image, cli, "--version")...)
 	cmd.Env = minimalEnv() // the docker CLI gets no keys
 	out, err := cmd.Output()
 	if err != nil {
