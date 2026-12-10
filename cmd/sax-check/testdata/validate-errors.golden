@@ -1,0 +1,59 @@
+domains: "quill mark.example" is not a host name
+domains: "" is not a host name
+standards: "agentready" named twice
+home: "http://quillmark.example/" must be an https URL (without a user or password)
+docs[0]: "https://…@docs.quillmark.example/" must be an https URL (without a user or password)
+pages[0]: required
+pricing: "ftp://quillmark.example/pricing" must be an https URL (without a user or password)
+api.base: required
+api.probe: "http://api.quillmark.example" must be an https URL (without a user or password)
+api.hosts: "api/x" is not a host name
+api.auth: "none" is what a request carrying no key records, not a way to send one
+api.auth: "header" needs a name: header:<name>
+api.auth: "Bearer" isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)
+api.auth: "bogus!" (in "token+bogus!") isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)
+credential.env: (a value of 5 characters, not shown) must be an upper-case variable name
+credential.example "<example>" doesn't start with key_prefix "zz_"
+credential.example: at least 16 characters, shaped like a real key
+secret_formats[0]: secret format name "": lower-case letters, digits, _ and - only, 1 to 64 characters
+current_version: header and value are both required
+recommended[0]: at most one of field, header and query
+recommended[0]: checks: rule {Endpoint: Host: Field:a Header:b Query: Value: Why:}: at most one of Field, Header and Query
+recommended[1]: names a field, header or query parameter
+recommended[1].endpoint: "POST" must be "METHOD /path" (METHOD or *)
+recommended[1]: checks: rule {Endpoint:POST Host: Field: Header: Query: Value: Why:}: Endpoint "POST" must be "/path" or "METHOD /path" (METHOD or *)
+recommended[2].host: "bad/host" is not a host name
+recommended[2]: phrase is for deprecated rules
+deprecated[0]: names nothing (endpoint, host, field, header, query or phrase)
+packages.official: "cargo:quill" must be npm:<name> or pypi:<name>
+packages.deprecated: "quill" must be npm:<name> or pypi:<name>
+facts[0]: exactly one of text and pattern
+facts[1].pattern: error parsing regexp: missing closing ): `(`
+tasks[0].id: "Bad Id" must be unique, lower case, letters, digits and -
+tasks[0] (Bad Id): prompt required
+tasks[1].repo: relative to vendor.json's folder, without ..
+tasks[2].id: "dup" must be unique, lower case, letters, digits and -
+tasks[2].expect.status: 700 isn't an HTTP status (100 to 599)
+tasks[2].expect.endpoints["get /x"]: must be "METHOD /path" (METHOD or *; {id} for one segment, a trailing /* for the rest)
+tasks[2].expect.endpoints["get /x"]: at least one status
+accountless: name and endpoints required
+accountless.endpoints: "GET api.quillmark.example" must be "METHOD host/path"
+limits: usd, turns and timeout_minutes can't be negative (leave one out for its default)
+guards[0]: name, method (or *) and urls required
+guards[0].urls: "https://x/y" must be host/path (no scheme)
+guards[1]: a guard with mcp_methods takes method *
+pick.prompts[0] (p): names the product ("Quillmark"); a pick prompt names the job, not the answer
+pick.modes: memory isn't run by sax-check (a suite's pick study runs it)
+pick.modes: "fast": want plain, search or research
+pick.modes: plain twice
+pick.repo: relative to vendor.json's folder, without ..
+pick.runs: at least 5 per cell (fewer can't settle a pick share)
+crawl.max_pages: 5000 must be between 1 and 1000 (0 or absent: the default)
+crawl.exclude[0]: "careers" must be a path prefix such as /careers: plain segments, no wildcard, percent-escape or ;
+crawl: no seed is on domains: nothing to crawl
+peers[0]: name required
+peers[0].domains: "https://x.example" is not a host name, or a host and a path (shop.example/tax)
+peers[0].home: "http://p.example/" must be an https URL (without a user or password)
+peers[0].docs[0]: required
+recommended[0].expires: parsing time "2026-13-01": month out of range
+facts[0].expires: "soon" must be YYYY-MM-DD

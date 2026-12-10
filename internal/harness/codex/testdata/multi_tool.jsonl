@@ -1,0 +1,23 @@
+{"type":"thread.started","thread_id":"0199a213-81c0-7000-8000-000000000001"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Exploring the repo**\n\nLooking at the files first."}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'ls -la && cat package.json | jq .dependencies'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'ls -la && cat package.json | jq .dependencies'","aggregated_output":"total 8\ndrwxr-xr-x 2 agent agent 4096 Dec  3 10:00 .\n-rw-r--r-- 1 agent agent  120 Dec  3 10:00 package.json\n{}\n","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"web_search","id":"ws_68e0","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_2","type":"web_search","id":"ws_68e0","query":"acme print api sandbox client credentials","action":{"type":"search","query":"acme print api sandbox client credentials"},"results":[{"title":"Acme API","url":"https://api.acmeprint.example/docs/"},{"title":"Sandbox","url":"https://developers.sandbox.acmeprint.example/","extra":{"url":"https://developers.sandbox.acmeprint.example/"}}]}}
+{"type":"item.started","item":{"id":"item_3","type":"web_search","id":"ws_68e1","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_3","type":"web_search","id":"ws_68e1","query":"","action":{"type":"open_page","url":"https://developers.acmeprint.example/docs"}}}
+{"type":"item.started","item":{"id":"item_4","type":"todo_list","items":[{"text":"Write the client","completed":false}]}}
+{"type":"item.started","item":{"id":"item_5","type":"file_change","changes":[{"path":"/work/acme.js","kind":"add"},{"path":"/work/README.md","kind":"update"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_5","type":"file_change","changes":[{"path":"/work/acme.js","kind":"add"},{"path":"/work/README.md","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_6","type":"file_change","changes":[{"path":"/work/old.js","kind":"delete"},{"path":"/tmp/scratch.txt","kind":"add"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_7","type":"file_change","changes":[{"path":"/work/missing.js","kind":"update"}],"status":"failed"}}
+{"type":"item.started","item":{"id":"item_8","type":"mcp_tool_call","server":"acme","tool":"create_print_job","arguments":{"title":"Demo","quantity":1},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_8","type":"mcp_tool_call","server":"acme","tool":"create_print_job","arguments":{"title":"Demo","quantity":1},"result":{"content":[{"type":"text","text":"{\"id\":4242}"}],"structured_content":{"id":4242,"status":"CREATED"}},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_9","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{"q":"print"},"result":{"content":[{"type":"text","text":"first"},{"type":"image","data":"AAAA","mimeType":"image/png"},{"type":"text","text":"second"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_10","type":"mcp_tool_call","server":"acme","tool":"cancel_job","arguments":null,"result":null,"error":{"message":"tool call failed: unknown job"},"status":"failed"}}
+{"type":"item.updated","item":{"id":"item_4","type":"todo_list","items":[{"text":"Write the client","completed":true}]}}
+{"type":"item.completed","item":{"id":"item_11","type":"agent_message","text":"Checking the job."}}
+{"type":"item.completed","item":{"id":"item_4","type":"todo_list","items":[{"text":"Write the client","completed":true}]}}
+{"type":"item.completed","item":{"id":"item_12","type":"agent_message","text":"Done: print job 4242 is created."}}
+{"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24448,"cache_write_input_tokens":0,"output_tokens":122,"reasoning_output_tokens":64}}

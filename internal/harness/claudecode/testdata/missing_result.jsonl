@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","cwd":"/work","session_id":"9e9e9e9e-2222-4c1d-9a2b-000000000002","tools":["Bash","Write"],"model":"claude-opus-4-1","claude_code_version":"2.1.336"}
+{"type":"assistant","message":{"id":"msg_30","content":[{"type":"text","text":"Starting the build."}]},"parent_tool_use_id":null,"session_id":"9e9e9e9e-2222-4c1d-9a2b-000000000002"}
+{"type":"assistant","message":{"id":"msg_30","content":[{"type":"tool_use","id":"toolu_bash30","name":"Bash","input":{"command":"npm install"}}]},"parent_tool_use_id":null,"session_id":"9e9e9e9e-2222-4c1d-9a2b-000000000002"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_bash30","type":"tool_result","content":"added 12 packages"}]},"parent_tool_use_id":null,"session_id":"9e9e9e9e-2222-4c1d-9a2b-000000000002"}
+{"type":"assistant","message":{"id":"msg_31","content":[{"type":"tool_use","id":"toolu_write30","name":"Write","input":{"file_path":"/work/index.js","content":"x"}},{"type":"tool_use","id":"toolu_bash31","name":"Bash","input":{"command":"npm run build"}}]},"parent_tool_use_id":null,"session_id":"9e9e9e9e-2222-4c1d-9a2b-000000000002"}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_wr

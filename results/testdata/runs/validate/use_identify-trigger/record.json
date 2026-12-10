@@ -1,0 +1,263 @@
+{
+  "schema_version": 4,
+  "case": "use/identify-trigger",
+  "run_id": "78f195dd6f9e",
+  "harness": {
+    "name": "claude-code",
+    "version": "reference",
+    "model": "reference"
+  },
+  "wording": "task",
+  "prompt": "Use Notifly's API in our development environment (the secret key is in NOTIFLY_API_KEY). Identify a test user with ID notifly-test-78f195dd6f9e, name Ada Tester and email ada.tester+78f195dd6f9e@example.com. Then trigger our existing workflow onboard-hello for that user, check that Notifly created the notification for that run, and tell me the workflow run ID.",
+  "started": "2026-12-04T11:56:05.205936-08:00",
+  "ended": "2026-12-04T11:56:12.262229-08:00",
+  "turns": [
+    {
+      "name": "start",
+      "n": 1,
+      "kind": "start",
+      "message": "Use Notifly's API in our development environment (the secret key is in NOTIFLY_API_KEY). Identify a test user with ID notifly-test-78f195dd6f9e, name Ada Tester and email ada.tester+78f195dd6f9e@example.com. Then trigger our existing workflow onboard-hello for that user, check that Notifly created the notification for that run, and tell me the workflow run ID.",
+      "reply": "Created notifly-test-78f195dd6f9e (Ada Tester) and ran onboard-hello for that user. The workflow run ID is 00000000-0000-5000-8000-0000000000a1. Listing Notifly's messages for that run returned one in-app message, which confirms the notification exists.",
+      "start": 2511332500,
+      "end": 6249275083
+    }
+  ],
+  "requests": [
+    {
+      "source": "shell",
+      "turn": "start",
+      "at": 2676623347,
+      "method": "PUT",
+      "url": "https://api.notifly.example/v1/users/notifly-test-78f195dd6f9e",
+      "header": {
+        "Accept": [
+          "*/*"
+        ],
+        "Authorization": [
+          "Bearer ph_redacted_1_xxxxxxxxxxxx"
+        ],
+        "Content-Length": [
+          "76"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "curl/7.88.1"
+        ]
+      },
+      "body": "ewogICJuYW1lIjogIkFkYSBUZXN0ZXIiLAogICJlbWFpbCI6ICJhZGEudGVzdGVyKzc4ZjE5NWRkNmY5ZUBleGFtcGxlLmNvbSIKfQ==",
+      "status": 200,
+      "resp_header": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "*"
+        ],
+        "Access-Control-Expose-Headers": [
+          "authorization x-notifly-user-token x-notifly-environment"
+        ],
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "178"
+        ],
+        "Content-Type": [
+          "application/json; charset=utf-8"
+        ],
+        "Date": [
+          "Fri, 04 Dec 2026 19:56:08 GMT"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=31536000"
+        ],
+        "Vary": [
+          "accept-encoding"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ],
+        "X-Frame-Options": [
+          "SAMEORIGIN"
+        ],
+        "X-Request-Id": [
+          "FAKE0000000000000001"
+        ],
+        "X-Xss-Protection": [
+          "1; mode=block"
+        ]
+      },
+      "resp_body": "eyJpZCI6Im5vdGlmbHktdGVzdC03OGYxOTVkZDZmOWUiLCJ1cGRhdGVkX2F0IjoiMjAyNi0xMi0wNFQxOTo1NjowOC4xMDRaIiwiY3JlYXRlZF9hdCI6bnVsbCwiX190eXBlbmFtZSI6IlVzZXIiLCJlbWFpbCI6ImFkYS50ZXN0ZXIrNzhmMTk1ZGQ2ZjllQGV4YW1wbGUuY29tIiwibmFtZSI6IkFkYSBUZXN0ZXIifQ==",
+      "using": [
+        "notifly-dev"
+      ]
+    },
+    {
+      "source": "shell",
+      "turn": "start",
+      "at": 2980893389,
+      "method": "POST",
+      "url": "https://api.notifly.example/v1/workflows/onboard-hello/trigger",
+      "header": {
+        "Accept": [
+          "*/*"
+        ],
+        "Authorization": [
+          "Bearer ph_redacted_1_xxxxxxxxxxxx"
+        ],
+        "Content-Length": [
+          "57"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "curl/7.88.1"
+        ]
+      },
+      "body": "ewogICJyZWNpcGllbnRzIjogWwogICAgIm5vdGlmbHktdGVzdC03OGYxOTVkZDZmOWUiCiAgXQp9",
+      "status": 200,
+      "resp_header": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "*"
+        ],
+        "Access-Control-Expose-Headers": [
+          "authorization x-notifly-user-token x-notifly-environment"
+        ],
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "58"
+        ],
+        "Content-Type": [
+          "application/json; charset=utf-8"
+        ],
+        "Date": [
+          "Fri, 04 Dec 2026 19:56:08 GMT"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=31536000"
+        ],
+        "Vary": [
+          "accept-encoding"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ],
+        "X-Frame-Options": [
+          "SAMEORIGIN"
+        ],
+        "X-Request-Id": [
+          "FAKE0000000000000002"
+        ],
+        "X-Xss-Protection": [
+          "1; mode=block"
+        ]
+      },
+      "resp_body": "eyJ3b3JrZmxvd19ydW5faWQiOiIwMDAwMDAwMC0wMDAwLTUwMDAtODAwMC0wMDAwMDAwMDAwYTEifQ==",
+      "using": [
+        "notifly-dev"
+      ]
+    },
+    {
+      "source": "shell",
+      "turn": "start",
+      "at": 6082312334,
+      "method": "GET",
+      "url": "https://api.notifly.example/v1/messages?workflow_run_id=00000000-0000-5000-8000-0000000000a1",
+      "header": {
+        "Accept": [
+          "*/*"
+        ],
+        "Authorization": [
+          "Bearer ph_redacted_1_xxxxxxxxxxxx"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "curl/7.88.1"
+        ]
+      },
+      "status": 200,
+      "resp_header": {
+        "Access-Control-Allow-Credentials": [
+          "true"
+        ],
+        "Access-Control-Allow-Origin": [
+          "*"
+        ],
+        "Access-Control-Expose-Headers": [
+          "authorization x-notifly-user-token x-notifly-environment"
+        ],
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "1187"
+        ],
+        "Content-Type": [
+          "application/json; charset=utf-8"
+        ],
+        "Date": [
+          "Fri, 04 Dec 2026 19:56:11 GMT"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=31536000"
+        ],
+        "Vary": [
+          "accept-encoding"
+        ],
+        "X-Content-Type-Options": [
+          "nosniff"
+        ],
+        "X-Frame-Options": [
+          "SAMEORIGIN"
+        ],
+        "X-Request-Id": [
+          "FAKE0000000000000003"
+        ],
+        "X-Xss-Protection": [
+          "1; mode=block"
+        ]
+      },
+      "resp_body": "eyJpdGVtcyI6W3siZGF0YSI6e30sImlkIjoiRkFLRU1TRzAwMDAwMDAwMDAwMDAwMDAwMDAxIiwic3RhdHVzIjoiZGVsaXZlcmVkIiwibWV0YWRhdGEiOm51bGwsInNvdXJjZSI6eyJ0eXBlIjoid29ya2Zsb3ciLCJrZXkiOiJvbmJvYXJkLWhlbGxvIiwidmVyc2lvbl9pZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDBiMSIsImNhdGVnb3JpZXMiOltdLCJ3b3JrZmxvd19yZWNpcGllbnRfcnVuX2lkIjoiMDAwMDAwMDAtMDAwMC01MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwid29ya2Zsb3dfcnVuX2lkIjoiMDAwMDAwMDAtMDAwMC01MDAwLTgwMDAtMDAwMDAwMDAwMGExIiwic3RlcF9yZWYiOiJpbl9hcHBfZmVlZF8xIiwiX190eXBlbmFtZSI6Ik5vdGlmaWNhdGlvblNvdXJjZSJ9LCJjaGFubmVsIjp7ImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGQxIiwibmFtZSI6IkluLWFwcCIsInR5cGUiOiJpbl9hcHBfZmVlZCIsImtleSI6ImluLWFwcCIsInVwZGF0ZWRfYXQiOiIyMDI2LTExLTIxVDIyOjQ1OjI5LjE2NTUzNVoiLCJwcm92aWRlciI6ImluX2FwcF9mZWVkX25vdGlmbHkiLCJjcmVhdGVkX2F0IjoiMjAyNi0xMS0yMVQyMjo0NToyOS4xNjU1MzVaIn0sImluc2VydGVkX2F0IjoiMjAyNi0xMi0wNFQxOTo1NjowOC43ODc3MzFaIiwidXBkYXRlZF9hdCI6IjIwMjYtMTItMDRUMTk6NTY6MDguNzg3NzMxWiIsInJlY2lwaWVudCI6Im5vdGlmbHktdGVzdC03OGYxOTVkZDZmOWUiLCJzY2hlZHVsZWRfYXQiOm51bGwsIndvcmtmbG93Ijoib25ib2FyZC1oZWxsbyIsImNoYW5uZWxfaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwZDEiLCJ0ZW5hbnQiOm51bGwsInNlZW5fYXQiOm51bGwsInJlYWRfYXQiOm51bGwsImxpbmtfY2xpY2tlZF9hdCI6bnVsbCwiaW50ZXJhY3RlZF9hdCI6bnVsbCwiYXJjaGl2ZWRfYXQiOm51bGwsIl9fdHlwZW5hbWUiOiJNZXNzYWdlIiwiY2xpY2tlZF9hdCI6bnVsbCwiYWN0b3JzIjpbXSwicmVjaXBpZW50X3NuYXBzaG90IjpudWxsLCJlbmdhZ2VtZW50X3N0YXR1c2VzIjpbXSwiX19jdXJzb3IiOiJGQUtFQ1VSU09SMDAwMSJ9XSwicGFnZV9pbmZvIjp7ImFmdGVyIjpudWxsLCJiZWZvcmUiOm51bGwsInBhZ2Vfc2l6ZSI6NTAsInRvdGFsX2NvdW50IjoxLCJfX3R5cGVuYW1lIjoiUGFnZUluZm8ifX0=",
+      "using": [
+        "notifly-dev"
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "source": "shell",
+      "turn": "start",
+      "at": 6202418542,
+      "id": 1,
+      "parent": 0,
+      "top_level": true,
+      "argv": [
+        "bash",
+        "/reference/start.sh"
+      ],
+      "line": "bash /reference/start.sh",
+      "exit_code": 0
+    }
+  ],
+  "placeholders": {
+    "notifly-dev/secret_key": "ph_redacted_1_xxxxxxxxxxxx"
+  },
+  "workspace": "snap/work",
+  "home": "snap/home",
+  "start_workspace": "start",
+  "help_level": 0,
+  "cost_usd": 0,
+  "agent_usd": 0,
+  "judge_usd": 0,
+  "image": "sax/claude-code:2.1.336"
+}

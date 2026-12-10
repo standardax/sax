@@ -1,0 +1,11 @@
+{
+  "URLBlocklist": ["file://*", "chrome://*"],
+  "ComponentUpdatesEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "MetricsReportingEnabled": false,
+  "SafeBrowsingProtectionLevel": 0,
+  "SearchSuggestEnabled": false,
+  "NetworkPredictionOptions": 2,
+  "TranslateEnabled": false
+}

@@ -1,0 +1,124 @@
+package main
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/srcscan"
+)
+
+// Config is vendor.json (checkconfig.Config) with what sax-check builds from it: its suites, its
+// probe's target, its report.
+type Config struct{ checkconfig.Config }
+
+// vendor.json's parts, as checkconfig defines them.
+type (
+	API         = checkconfig.API
+	Cred        = checkconfig.Cred
+	Version     = checkconfig.Version
+	RuleConf    = checkconfig.RuleConf
+	Packages    = checkconfig.Packages
+	PackageDep  = checkconfig.PackageDep
+	FactConf    = checkconfig.FactConf
+	Task        = checkconfig.Task
+	Expect      = checkconfig.Expect
+	Accountless = checkconfig.Accountless
+	GuardConf   = checkconfig.GuardConf
+	LimitsConf  = checkconfig.LimitsConf
+	Pick        = checkconfig.Pick
+	PromptID    = checkconfig.PromptID
+	PeerConf    = checkconfig.PeerConf
+	CrawlConf   = checkconfig.CrawlConf
+)
+
+// LoadConfig reads and validates vendor.json (checkconfig.Decode and Validate), and its pick
+// study's starter folder (validatePickRepo).
+func LoadConfig(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	cc, err := checkconfig.Decode(b)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	c := &Config{*cc}
+	if err := c.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := c.validatePickRepo(filepath.Dir(path)); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
+}
+
+// validatePickRepo refuses a pick.repo that isn't a folder in dir (vendor.json's), or that tells
+// the agent which product is measured: a file or folder naming it, or a .git (srcscan.RepoLeaks).
+func (c *Config) validatePickRepo(dir string) error {
+	if c.Pick == nil || c.Pick.Repo == "" {
+		return nil
+	}
+	path := filepath.Join(dir, c.Pick.Repo)
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		return fmt.Errorf("pick.repo: %s isn't a folder", c.Pick.Repo)
+	}
+	leaks := srcscan.RepoLeaks(path, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous})
+	if len(leaks) > 0 {
+		return fmt.Errorf("pick.repo: the starter folder would tell the agent what's measured: %s", strings.Join(leaks, "; "))
+	}
+	return nil
+}
+
+// formats is secret_formats and not_secrets as internal/detect reads them.
+func (c *Config) formats() detect.Config {
+	return detect.Config{Formats: c.SecretFormats, NotSecrets: c.NotSecrets}
+}
+
+func (c *Config) credName() string {
+	if c.Credential == nil || c.Credential.Name == "" {
+		return "key"
+	}
+	return c.Credential.Name
+}
+
+// apiHosts are the API's hosts: api.hosts, or api.base's host.
+func (c *Config) apiHosts() []string {
+	if c.API == nil {
+		return nil
+	}
+	if len(c.API.Hosts) > 0 {
+		return c.API.Hosts
+	}
+	u, _ := url.Parse(c.API.Base)
+	return []string{u.Hostname()}
+}
+
+// hostDomains are the peer's domains that are whole hosts: a host and a path (shop.example/tax)
+// names a part of a host the peer shares, so its host isn't the peer's.
+func hostDomains(p PeerConf) []string {
+	var out []string
+	for _, d := range p.Domains {
+		if d = strings.TrimSuffix(d, "/"); d != "" && !strings.Contains(d, "/") {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// probeHome is the page -with-peers starts a peer from: its home, else its first domain's
+// ("https://shop.example/", "https://shop.example/tax"), else "" (a peer known only by name).
+func probeHome(p PeerConf) string {
+	if p.Home != "" || len(p.Domains) == 0 {
+		return p.Home
+	}
+	d := strings.TrimSuffix(p.Domains[0], "/")
+	if strings.Contains(d, "/") {
+		return "https://" + d
+	}
+	return "https://" + d + "/"
+}

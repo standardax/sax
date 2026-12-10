@@ -1,0 +1,290 @@
+# sax's CI: on every pull request and push to main, nightly on main, and called by release-images on the
+# release tag's commit before anything is built (workflow_call). Two tiers:
+#
+# - fast (required; it finishes in about two minutes): `fast-lint` (gofmt, the Modal module's vet, internal
+#   packages not importing sax, the public API golden, actionlint), `fast-vet` (with and without the docker tag),
+#   and `fast-test`, the offline tests with -short in parallel shards. A test
+#   skips under -short only for waiting out real time, with its reason; no test docs/guarantees.md names skips
+#   (TestGuaranteeTestsDontSkipShort). The `fast` job is the one to require: it fails unless every fast job passed.
+# - full (not required, run on every pull request and push too): `full-test` (every test under the race
+#   detector, govulncheck for both modules, the Modal module's tests), `full-docker` (every image built, the
+#   Docker-tagged tests one package at a time; a test that skips because an image or Docker is missing fails
+#   the job, since the isolation promises are held by those tests) and `full-docker-runsc` (the sandbox's and the
+#   runner's Docker-tagged tests again under gVisor: runsc from a pinned release checked by its sha512, registered
+#   beside runc, which stays the daemon's default, so a container the run keeps that sax made without --runtime
+#   would run under runc and fail its read-back). A failure here is a bug to fix all the same.
+#   Neither carries an `if:`, so release-images' call runs them before a release.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_call:
+permissions:
+  contents: read
+# A pull request's new push cancels its run in progress; main's runs, the nightly and a release's call each get
+# their own group, so none is cancelled or dropped.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  fast-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # actions/cache below: a rolling key per job, so each job keeps its own build cache
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-fast-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-fast-lint-${{ runner.os }}-
+      - name: gofmt
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
+      - name: vet the Modal module
+        working-directory: backends/modal
+        env:
+          # Only until sax's first release: backends/modal/go.mod requires the v0.0.0 placeholder.
+          SAX_MODAL_UNRELEASED: "1"
+        run: go vet ./... && go vet -tags modal,blindprobe ./...
+      - name: internal packages don't import sax
+        run: |
+          if go list -deps ./internal/... | grep -qx 'github.com/standardax/sax'; then echo "internal imports sax"; exit 1; fi
+      - name: the public API as recorded (testdata/cli-golden/api.txt)
+        run: go doc -all . | diff testdata/cli-golden/api.txt -
+      - name: actionlint (pinned; with ShellCheck, which the runner has)
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+  fast-vet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        tags: ["", docker]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-fast-vet-${{ matrix.tags }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-fast-vet-${{ matrix.tags }}-${{ runner.os }}-
+      - name: vet
+        env:
+          TAGS: ${{ matrix.tags }}
+        run: go vet -tags "$TAGS" ./...
+
+  fast-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The heaviest packages each get a shard; "rest" is every other package, so a new one is never left out.
+        shard: [proxy, sandbox, runner, root, rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-fast-test-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-fast-test-${{ matrix.shard }}-${{ runner.os }}-
+      - name: test (-short)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          m=github.com/standardax/sax
+          case "$SHARD" in
+            proxy) pkgs="$m/internal/proxy" ;;
+            sandbox) pkgs="$m/internal/sandbox" ;;
+            runner) pkgs="$m/internal/runner" ;;
+            root) pkgs="$m $(go list ./cmd/...)" ;;
+            rest) pkgs="$(go list ./... | grep -v -x -e "$m" -e "$m/internal/proxy" -e "$m/internal/sandbox" -e "$m/internal/runner" | grep -v "^$m/cmd/")" ;;
+          esac
+          # shellcheck disable=SC2086 # a list of packages
+          go test -short -count=1 $pkgs
+
+  fast:
+    # The job to require: it passes only when every fast job did.
+    needs: [fast-lint, fast-vet, fast-test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: every fast job passed
+        env:
+          LINT: ${{ needs.fast-lint.result }}
+          VET: ${{ needs.fast-vet.result }}
+          TEST: ${{ needs.fast-test.result }}
+        run: |
+          echo "fast-lint: $LINT, fast-vet: $VET, fast-test: $TEST"
+          [ "$LINT" = success ] && [ "$VET" = success ] && [ "$TEST" = success ]
+
+  full-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-full-test-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-full-test-${{ runner.os }}-
+      - name: every test, under the race detector
+        run: go test -race -count=1 ./...
+      - name: govulncheck
+        # Pinned. No finding is accepted: an accepted one would be listed here, with its reason.
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+          cd backends/modal && go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Modal backend's tests (its live tests need -tags modal and a token)
+        working-directory: backends/modal
+        env:
+          # Only until sax's first release: backends/modal/go.mod requires the v0.0.0 placeholder.
+          # Drop it once the first release's second commit is on main (docs/run/modal.md, "Releasing").
+          SAX_MODAL_UNRELEASED: "1"
+        run: go test -count=1 ./...
+
+  full-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # The images and the tests' files fill a runner's disk otherwise: remove preinstalled
+      # toolchains this job never uses, and the runner's cached images, before anything else.
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/lib/jvm /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-full-docker-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-full-docker-${{ runner.os }}-
+      - name: Build the images
+        run: make -C images
+      - name: Drop the build cache (the images stay)
+        run: |
+          docker builder prune -af >/dev/null
+          docker system df
+          df -h /
+      - name: Docker tests
+        run: |
+          set -o pipefail
+          go test -tags docker -p 1 -count=1 -timeout 60m -v ./... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
+      - name: No Docker test skipped for a missing image or daemon
+        run: |
+          if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
+            echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
+            exit 1
+          fi
+
+  full-docker-runsc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # gVisor's release, its tarball's sha512 for x86_64 (storage.googleapis.com/gvisor/releases/release/<release>/x86_64/gvisor.tar.bz2.sha512).
+      GVISOR_RELEASE: "20261130.0"
+      GVISOR_SHA512: 8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a55e5bef9835841840f173725c3a8f029c33d786f6902225dbd05edeb5984fa2c2a55
+    steps:
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/lib/jvm /opt/hostedtoolcache/CodeQL
+          docker image prune -af >/dev/null
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-full-docker-runsc-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-full-docker-runsc-${{ runner.os }}-
+      - name: Install gVisor (runsc), checked by its sha512, as a runtime beside runc
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          curl -fsSL -o "$d/gvisor.tar.bz2" "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $d/gvisor.tar.bz2" | sha512sum -c -
+          sudo mkdir -p /opt/gvisor
+          sudo tar xjf "$d/gvisor.tar.bz2" -C /opt/gvisor
+          /opt/gvisor/runsc --version
+          cfg=/etc/docker/daemon.json
+          [ -s "$cfg" ] || echo '{}' | sudo tee "$cfg" >/dev/null
+          jq '.runtimes.runsc = {"path": "/opt/gvisor/runsc", "runtimeArgs": ["--overlay2=none", "--file-access=shared", "--file-access-mounts=shared"]}' "$cfg" | sudo tee "$cfg.new" >/dev/null
+          sudo mv "$cfg.new" "$cfg"
+          sudo systemctl restart docker
+          docker info --format '{{.ServerVersion}} default={{.DefaultRuntime}} {{range $k, $v := .Runtimes}}{{$k}} {{end}}'
+          [ "$(docker info --format '{{.DefaultRuntime}}')" = runc ]
+          [ "$(docker info --format '{{(index .Runtimes "runsc").Path}}')" = /opt/gvisor/runsc ]
+      - name: Build the images
+        run: make -C images
+      - name: Drop the build cache (the images stay)
+        run: |
+          docker builder prune -af >/dev/null
+          docker system df
+          df -h /
+      - name: Docker tests under runsc
+        env:
+          SAX_DOCKER_RUNTIME: runsc
+          SAX_DOCKER_DNS: 1.1.1.1,8.8.8.8
+        run: |
+          set -o pipefail
+          go test -tags docker -p 1 -count=1 -timeout 60m -v ./internal/sandbox/... ./internal/runner/... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
+      - name: No Docker test skipped for a missing image or daemon
+        run: |
+          if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
+            echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
+            exit 1
+          fi

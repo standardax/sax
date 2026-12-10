@@ -1,0 +1,8 @@
+// Development only: builds this module against the sax checkout around it. A module that
+// requires backends/modal ignores this file and gets the sax version go.mod requires
+// (docs/run/modal.md, "Versions").
+go 1.27
+
+use .
+
+replace github.com/standardax/sax => ../..

@@ -1,0 +1,132 @@
+package measure
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/standardax/sax/internal/store"
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// fixFile is a fix's own report, in its run folder.
+const fixFile = "fix.json"
+
+// fixFolderReport is a fix folder report reads: fix.json as it is, and decoded.
+type fixFolderReport struct {
+	dir string
+	raw []byte
+	out FixOutput
+}
+
+// fixFolder is the fix report's input when report's one folder holds fix.json, nil when no folder
+// given holds a fix. A fix folder given with others, inside one given, or holding a fix's arms
+// without fix.json (a fix still running, or killed) is refused, saying what to run instead: its arms
+// pooled in one checklist would read as one set of runs. -v and a -group other than case are
+// refused on a fix folder (its report is fix's).
+func fixFolder(ctx context.Context, st store.Store, dirs []string, o ReportOptions) (*fixFolderReport, error) {
+	for _, d := range dirs {
+		b, err := st.ReadFile(ctx, d, fixFile)
+		switch {
+		case errors.Is(err, store.ErrNotFound), errors.Is(err, os.ErrNotExist):
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("%s: %w", path.Join(d, fixFile), err)
+		}
+		if len(dirs) > 1 {
+			return nil, fmt.Errorf("%s is a fix folder: report it alone (report %s), or compare its arms (report -compare %s/baseline %s/candidate)", d, d, d, d)
+		}
+		if o.Verbose || (o.GroupBy != "" && o.GroupBy != "case") {
+			return nil, fmt.Errorf("%s is a fix folder: report prints fix's report for it; for an arm's runs in detail: report -v %s/baseline (or %s/candidate)", d, d, d)
+		}
+		if err := verdict.CheckFile(path.Join(d, fixFile), b); err != nil {
+			return nil, err
+		}
+		f := &fixFolderReport{dir: d, raw: b}
+		if err := json.Unmarshal(b, &f.out); err != nil {
+			return nil, fmt.Errorf("%s: %w", path.Join(d, fixFile), err)
+		}
+		return f, nil
+	}
+	for _, d := range dirs {
+		files, err := st.RunFiles(ctx, d)
+		if err != nil {
+			continue // loadRunsFrom already read them; nothing more to say here
+		}
+		if fix := fixLayout(files); fix != "" {
+			if fix == path.Clean(filepath.ToSlash(d)) {
+				return nil, fmt.Errorf("%s holds a fix's arms but no fix.json (the fix is running, or was stopped): report %s/baseline or %s/candidate, or report -compare %s/baseline %s/candidate", d, fix, fix, fix, fix)
+			}
+			return nil, fmt.Errorf("%s holds a fix folder, %s: report it alone (report %s), or its arms (report %s/baseline)", d, fix, fix, fix)
+		}
+	}
+	return nil, nil
+}
+
+// fixLayout is the first folder among run files laid out as a fix's (<dir>/baseline/<n>/ and
+// <dir>/candidate/<n>/), "" for none.
+func fixLayout(files []string) string {
+	arms := map[string]map[string]bool{}
+	for _, f := range files {
+		parts := strings.Split(path.Clean(filepath.ToSlash(f)), "/")
+		for i := 0; i+2 < len(parts); i++ { // from 0: report . in a fix folder lists baseline/0/record.json
+			if a := parts[i]; a == "baseline" || a == "candidate" {
+				dir := path.Clean(strings.Join(parts[:i], "/")) // "" (the folder given) is "."
+				if arms[dir] == nil {
+					arms[dir] = map[string]bool{}
+				}
+				arms[dir][a] = true
+			}
+		}
+	}
+	var dirs []string
+	for d, a := range arms {
+		if a["baseline"] && a["candidate"] {
+			dirs = append(dirs, d)
+		}
+	}
+	sort.Strings(dirs)
+	if len(dirs) == 0 {
+		return ""
+	}
+	return dirs[0]
+}
+
+// printFixFolder prints a fix folder's report: fix's (printFixReport), or with -json fix.json as
+// fix wrote it.
+func printFixFolder(w io.Writer, f *fixFolderReport, o ReportOptions) error {
+	if o.JSON {
+		b := f.raw
+		if len(b) == 0 || b[len(b)-1] != '\n' {
+			b = append(b, '\n')
+		}
+		_, err := w.Write(b)
+		return err
+	}
+	var b bytes.Buffer
+	printFixReport(&b, f.out, o.ASCII)
+	_, err := w.Write(bytes.TrimPrefix(b.Bytes(), []byte("\n"))) // fix's blank line after its runs' lines
+	return err
+}
+
+// noteCheckFolders says, on o.Err, which folders given are sax-check's (they hold probe.json):
+// sax-check -report prints their report; report reads only their runs.
+func noteCheckFolders(ctx context.Context, st store.Store, dirs []string, o ReportOptions) {
+	ew := o.Err
+	if ew == nil {
+		ew = os.Stderr
+	}
+	for _, d := range dirs {
+		if _, err := st.ReadFile(ctx, d, "probe.json"); err == nil {
+			fmt.Fprintf(ew, "note: %s is a sax-check folder; sax-check -report -run-dir %s prints its report\n", d, d)
+		}
+	}
+}

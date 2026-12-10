@@ -1,0 +1,94 @@
+package repocheck
+
+import (
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The public packages a suite's program imports beside sax link no more of sax than they say:
+// checks imports no internal package itself (its questions read only the public Record),
+// results, which reads a run folder, links only the run folder's types (rec, verdict and
+// runfiles, leaves that link nothing else of sax) whatever sax's implementation needs, and
+// checkconfig imports only the packages listed.
+func TestPublicPackagesImportNoInternals(t *testing.T) {
+	chdirRoot(t)
+	const module = "github.com/standardax/sax"
+	list := func(args ...string) []string {
+		t.Helper()
+		out, err := exec.Command("go", append([]string{"list"}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("go list %s: %v", strings.Join(args, " "), err)
+		}
+		return strings.Fields(strings.NewReplacer("[", " ", "]", " ").Replace(string(out)))
+	}
+	for _, p := range list("-f", "{{.Imports}}", "./checks") {
+		if strings.HasPrefix(p, module+"/internal/") {
+			t.Errorf("checks imports %s", p)
+		}
+	}
+	var got []string
+	for _, p := range list("-deps", "-f", "{{.ImportPath}}", "./results") {
+		if p == module || strings.HasPrefix(p, module+"/") {
+			got = append(got, strings.TrimPrefix(p, module+"/"))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"internal/rec", "internal/runfiles", "internal/verdict", "results"}; !slices.Equal(got, want) {
+		t.Errorf("results links %v, want %v", got, want)
+	}
+	// checkconfig validates and estimates with the engine's own rules (the pick study's, the
+	// harnesses', the proxy's guards, the crawl's scope), so it imports them rather than copying
+	// them; through checks it links sax itself. Its own imports are pinned, so a new one is a
+	// reviewed change to what the package rests on.
+	got = nil
+	for _, p := range list("-f", "{{.Imports}}", "./checkconfig") {
+		if p == module || strings.HasPrefix(p, module+"/") {
+			got = append(got, strings.TrimPrefix(p, module+"/"))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"checks", "internal/checkcatalog", "internal/crawl", "internal/detect", "internal/harness",
+		"internal/harness/builtin", "internal/llm", "internal/mcptool", "internal/measure", "internal/pattern",
+		"internal/price", "internal/proxy", "internal/secrets", "internal/srcscan", "internal/textfmt", "results"}; !slices.Equal(got, want) {
+		t.Errorf("checkconfig imports %v, want %v", got, want)
+	}
+}
+
+// scan is pure: it links only the detectors, the redactor, the record's types and the substitute marker of sax,
+// nothing that reaches the network or runs a process, and neither it nor those packages import anything that reads
+// files or the environment.
+func TestScanIsPure(t *testing.T) {
+	chdirRoot(t)
+	const module = "github.com/standardax/sax"
+	list := func(args ...string) []string {
+		t.Helper()
+		out, err := exec.Command("go", append([]string{"list"}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("go list %s: %v", strings.Join(args, " "), err)
+		}
+		return strings.Fields(strings.NewReplacer("[", " ", "]", " ").Replace(string(out)))
+	}
+	var got []string
+	for _, p := range list("-deps", "-f", "{{.ImportPath}}", "./scan") {
+		switch {
+		case p == module || strings.HasPrefix(p, module+"/"):
+			got = append(got, strings.TrimPrefix(p, module+"/"))
+		case p == "net" || p == "net/http" || p == "os/exec" || p == "syscall/js":
+			t.Errorf("scan links %s", p)
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"internal/detect", "internal/rec", "internal/redact", "internal/standin", "scan"}; !slices.Equal(got, want) {
+		t.Errorf("scan links %v, want %v", got, want)
+	}
+	for _, pkg := range []string{"./scan", "./internal/detect", "./internal/rec", "./internal/redact", "./internal/standin"} {
+		for _, p := range list("-f", "{{.Imports}}", pkg) {
+			switch p {
+			case "os", "io/fs", "path/filepath", "net", "net/http", "os/exec", "syscall", "unsafe":
+				t.Errorf("%s imports %s", pkg, p)
+			}
+		}
+	}
+}

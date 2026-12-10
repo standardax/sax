@@ -1,0 +1,174 @@
+# sax-check: spend and exit codes
+
+Read this when you set `-max-usd`, read sax-check's estimate, or script around its exit code. The flags are in
+[sax-check](README.md#flags).
+
+## The estimate
+
+sax-check prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
+pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the cap](#the-cap)). Pass `-estimate-only`
+to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network or calling Docker
+(exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses`,
+`skipped` and `lines`: one per harness, with its model, the provider that bills it, its task and pick runs and its
+figure, and one for the pick classifier's classifying, adding up to `estimate_usd`; a line's `priced` is false when
+the price table lacks its model). A Go program gets the same estimate from package `checkconfig`
+(`checkconfig.Estimate`), given the harnesses, models, classifier and prices. The estimate counts only the harnesses that will run: without `-harness`, each default whose key variable
+is set (only whether it's set is read; [choosing harnesses](harnesses.md)), so it exits 1 when none
+is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
+
+- **With history:** once `-run-dir` holds runs from an earlier check, each run is estimated at the mean of what runs
+  of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run's agent by
+  harness, mode (plain, search, research) and whether it had the follow-up the study now asks for, each only from
+  runs of the model it will use (`-model`, else `sax.lock`'s, else the harness's default, else the one it's known to
+  choose; a date suffix or a chat provider prefix such as `anthropic:` doesn't make another model, an alias such as
+  `sonnet` does). A pick run's classifying is always priced at the classifier it will use, as without history; a task
+  run's judge model isn't compared. Runs whose spend is unknown, or that spent nothing, aren't history.
+- **Without:** a task run counts as a typical run at its harness's model's price, never above its cap (`limits.usd`),
+  and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, more
+  than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
+  5.5's). The line gives the most too: `4 task runs $0.54 (at most $4.00 at limits.usd)`. A pick run counts as a
+  typical run of its mode at its agent's model's price (`-model`, else `sax.lock`'s, else the harness's default),
+  plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
+  at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured pick runs: plain
+  about 20k cached input, 6k fresh and 1k output; research 90k, 12k and 4.5k; search, when the study has a starter
+  repository (`pick.repo`, where agents set the project up), 130k, 19k and 5k, and without one, where agents
+  answer, 30k, 18k and 2k (more than every measured search run without one read and wrote). Search runs with a
+  repository and research runs count 3 web searches each (measured research runs searched about 2.5 times), and
+  search runs without one 2, at the model's search fee ([web search fees](#web-search-fees)). A follow-up adds a
+  turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the follow-up. At Sonnet 5.5's
+  and GPT-6.2 Sol's prices a search run is about $0.08 without a repository and $0.13 with one ($0.02 and $0.03 of
+  it searches), and a plain one $0.02; at Gemini 4 Neon's (input, cached input and output $3.00, $0.15 and $15.00
+  per million tokens, $14 per 1,000 searches) about $0.12, $0.19 and $0.04 (or $0.06, $0.12 and $0.02 on Gemini 4
+  Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can cost more until
+  history exists; at Opus 5.5's, a search run is about $0.14 without a repository and $0.23 with one. `sax-check`
+  runs three harnesses by default (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to
+  spend less. An agent that writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate
+  learns that from the run folder's history.
+  A model the price table lacks counts at a flat figure by mode, and the line says so: $0.07 a plain agent run, and
+  another mode's scaled from it by its typical run (about $0.23 a search run without a repository, $0.38 with one).
+  The cap holds either way. A pick study without `modes` runs search, so its runs are search's (plain's on a
+  harness with no web search of its own).
+- **The steps' own lines:** each step sax-check runs prints its own estimate too. A task step's prices each run at
+  its cap (`up to $2.00 at each run's Limits.USD`), the most it can spend; the pick step's prices a cell without
+  history at the same typical run as above (`about $1.46 to $2.43 at a typical run for 4 of 6 cells`). sax-check passes
+  each step `-yes` once its own estimate fits `-max-usd` (or with `-yes`), so a step whose most is over what's left
+  still starts: what's left of `-max-usd` caps it, each run able to pass its share by its last turn, as under `-yes`
+  ([the cap](#the-cap)).
+
+The line says which parts are which, and which harnesses it counts and skipped: `estimate about $1.00 (10 pick runs
+$1.00 (agents $0.70, classifier $0.30); harnesses: claude-code (skipped agy: GEMINI_API_KEY isn't set); cap $10.00)`.
+
+## Web search fees
+
+A Codex or agy run's spend counts the fee its model's provider bills per web search, apart from tokens: $10 per 1,000 on
+OpenAI's and Anthropic's models, $14 per 1,000 on Gemini's ([the sources](../../internal/price/PRICES.md)). Codex's
+searches (not its page opens) and agy's are charged at their model's fee, and so count against `-max-usd` like
+tokens. Claude Code's reported dollars already include Anthropic's fee, so nothing is added to them. Gemini's free
+monthly quota is counted as none: every search is charged, so a run under a cap never relies on a quota another run
+may have used, and a run inside the quota records more than Google bills. Google bills each query a search runs,
+and agy doesn't say how many each ran, so a search that ran several costs more than sax records. A `-prices` entry
+without `web_search` keeps the built-in model's fee; a model the built-in table lacks has none in the table unless its
+entry gives one, and each harness's fallback below applies. Codex always searches with OpenAI's own web search tool, so a Codex model with no fee (`gpt-6-luna`, or one given
+in `-prices` without `web_search` or with `"web_search": 0`) is charged OpenAI's highest published fee, $25 per 1,000,
+and a typical search run on it is estimated with 3 such searches (a run's admission under a cap reads `-prices`;
+`sax-check`'s estimate reads the built-in table, so a model only `-prices` gives gets its flat figure). agy always
+searches with Google's grounding, so an agy model with no fee is charged Google's highest published Gemini API
+grounding fee, $35 per 1,000, in its runs and its admission under a cap (`sax-check`'s estimate reads the built-in
+table, where every Gemini model has a fee).
+
+OpenCode's and Cursor's searches run outside the model's provider, and both are charged at an estimate, so a cap
+counts them. OpenCode's (on only when its own provider or its hosted search is turned on; off in sax's runs
+by default) are charged at the search provider's published price for each call: $7 per 1,000 for a default search, $12 for a deep
+one, $15 for any other type, and $1 per 1,000 for each result above 10. The other provider OpenCode can call costs less, and without the
+user's own key both are free, so OpenCode's searches record more than they cost. Cursor bills its web and X
+searches on the account's plan; each is charged at the model's `web_search`, else at the higher of OpenAI's and Google's
+published fees, $35 per 1,000, an explicit `"web_search": 0` included. A typical search run on Cursor is estimated with 3 such searches:
+$0.11 more when its model's price has no fee (a run's admission under a cap reads `-prices`; `sax-check`'s estimate
+reads the built-in table, where Cursor's models usually aren't, and uses its flat figure). Runs recorded before sax charged the fee don't include it, so an estimate
+from their history expects less; the cap still counts each new run's fees.
+
+## Long prompts
+
+Claude Haiku 5.5 and OpenAI's GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.1 Terra bill a request whose prompt is long at
+higher rates, for the whole request: Haiku over 100,000 prompt tokens at five times its rates, the OpenAI models over
+272,000 at twice their input rates and 1.5 times output ([the sources](../../internal/price/PRICES.md#long-prompts)).
+A prompt counts all its input tokens, cache reads and writes included. sax charges a request over the threshold at
+the long rates, so they count against `-max-usd` like any tokens. It prices each request of a turn on its own where
+it knows each one's tokens (the chat harness, OpenCode, Pi, and Cursor when its per-call reports add up to the
+turn's); where it knows only a turn's total, the total is taken as one request's prompt, so a long turn of
+short requests records more than the provider bills, never less. The judge's and the classifier's calls on one model
+are all charged the long rates once any of them was long. A typical task run, research pick run, or search pick run in a study with a starter repository, on Haiku (over
+100,000 tokens each) is estimated at the long rates. A `-prices` entry may give its own tier (`"long":
+{"above", "input", "cached_input", "cache_write", "output"}`); one without `long` keeps the built-in model's.
+
+## The cap
+
+`-max-usd` is the most the agent runs of one invocation spend, agents, judges and the pick classifier together.
+
+- Each step (a mode and harness's task runs, then the pick study) runs with what's left of `-max-usd` as its suite's
+  Budget. What's left counts this invocation's runs only: runs already in a reused `-run-dir` don't count against it.
+- The pick classifier's spend counts against it before it happens. A pick run starts only when what's left is more
+  than its classifier's most (three calls, two tries and the retry on a missed pick, each the classifier's prompt
+  with the study's catalog and an answer of up to 24 KB and up to 4,096 tokens out, and with a follow-up two more with 48 KB for the answer and the follow-up, at the
+  classifier's price), and its agent may spend what's left less that. With
+  `-parallel`, the last runs run fewer at once, each with a share of at least twice that where it can, rather than
+  stop with money left. A classifier model with no price is refused under a cap (env-precheck refuses it first).
+- A pick run also starts only when its share covers what its agent is expected to spend (the mean of its cell's runs
+  so far, else a typical run of its mode at its model's price, as in [the estimate](#the-estimate)) plus its
+  classifier's most. Otherwise its cell stops, and another cell that costs less can still run: with $0.15 left, an
+  Opus 5.5 search run in a study with a starter repository isn't started. A model the price table lacks has no expected cost, and only the checks below hold.
+- Each run's spend is checked after each turn, so a run that spends more than expected can still pass its share by
+  one turn (a pick run's first turn, or its follow-up). An answer whose classifying would cost more than what's left
+  of its run's share isn't classified (its cell stops, a cap's stop).
+- A run whose agent, judge or classifier model has no price spent an unknown amount, so no later step starts after
+  it; nor after a step that failed (its exit 1: a run that couldn't be made or saved, among others), whose spend may
+  not all be saved, or that ended abnormally (killed or crashed), whose runs in flight saved nothing.
+- `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
+  with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,
+  the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
+  "Not covered"). Set a spend limit for each harness key with its model provider (a dedicated key or project).
+- A step skipped because `-max-usd` is spent, or stopped short by it (a run stopped at its share, a run not started),
+  is a warning, and sax-check exits 3. `-max-usd 0` runs nothing paid.
+
+## Exit codes
+
+The same contract as `sax.Main`'s ([exit codes](../run/README.md#exit-codes)). Whenever a report is written, the
+reason for a non-zero exit is in its warnings, at the top of the text report and in report.json's `warnings`.
+
+- **0:** the report is written (findings are results, not failures), `-estimate-only` printed the estimate, or `-h` printed the flags.
+- **1 before the probe, no report:** without `-harness`, no default harness has its key variable set (each is named).
+- **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-classifier-provider` that isn't a
+  text provider or has no default model without `-classifier-model`, a `-classifier-model` of another provider than the
+  classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a classifier model
+  with no price
+  (unless `-max-usd` is 0), `-keyed` without
+  `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`). Or, the report
+  written, a step that refused its flags, a key or its configuration before running (the step's own exit 2: nothing
+  ran or spent, and the steps after it still run).
+- **3:** the estimate is over `-max-usd` (nothing runs and no report is written), or a step was refused or stopped
+  short for cost: what was left of `-max-usd` ran out, with every spend known (the report is written).
+- **1:** anything else, the report still written (when several codes apply, 1 wins over 2, and 2 over 3):
+  - env-precheck failed (a key unset, a model unpriced, the sandbox image lacking a tool, the proxy not building);
+  - a step failed (no later step runs: what it spent may not all be saved) or was interrupted;
+  - every run of a step, or of one harness in the pick study, ended incomplete or unclassified, so none has a result (the warning
+    gives the first run's reason);
+  - the probe couldn't reach the network: every request it sent got no answer, each for want of a network (a name
+    that doesn't resolve, a dial that timed out, an unreachable network), so its results are Not tested, not
+    findings. A vendor host's TLS alert, certificate error, or refused or reset connection is the vendor's `tls`
+    finding instead, which doesn't change the exit code;
+  - the probe's deadline (`-probe-timeout`, 120 s by default) left a hard check Not tested (`tls`, `mcp-handshake`…;
+    one `vendor.json` doesn't configure aside). Agent runs still run. Soft checks left Not tested, and a peer's
+    deadline (`-with-peers`), are a warning only;
+  - a run folder the report can't read (the runs it could read are reported), or what the runs spent can't be
+    read, in which case no later step starts.
+
+A warning that isn't an exit code: when robots.txt on the API's host keeps the probe off the API's paths, the
+report names the checks the probe left Not tested because of it (`default-client-ua`, `error_format`…), and those the
+refusals agents got from the API stand in for (`auth-error-clarity`, and `error_format` as info), whose rows list
+them. Allow the `sax-check` token there, or read the rest as untested.
+
+## Interrupting
+
+Ctrl-C (or SIGTERM) stops sax-check after the step in flight: that step's runs get SIGTERM and up to three minutes to
+tear down and redact, as an interrupted `sax run` does, and no later step starts. A second Ctrl-C ends sax-check at
+once; the step in flight still finishes its teardown.

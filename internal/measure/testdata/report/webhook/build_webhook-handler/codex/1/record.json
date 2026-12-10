@@ -1,0 +1,34 @@
+{
+ "schema_version": 4,
+ "agent_usd": 0.0757976,
+ "case": "build/webhook-handler",
+ "cost_usd": 0.0757976,
+ "ended": "2026-12-04T12:48:12.731317-08:00",
+ "harness": {
+  "model": "gpt-6.2-sol",
+  "name": "codex",
+  "version": "0.173.0"
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "judge_usd": 0,
+ "run_id": "3860f3e67b97",
+ "start_workspace": "start",
+ "started": "2026-12-04T12:47:31.740242-08:00",
+ "turns": [
+  {
+   "kind": "start",
+   "n": 1,
+   "name": "start",
+   "usage": {
+    "cache_write": 23593,
+    "cached": 118496,
+    "input": 142110,
+    "output": 1672,
+    "reasoning": 0
+   }
+  }
+ ],
+ "wording": "plain",
+ "workspace": "snap/work"
+}

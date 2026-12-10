@@ -1,0 +1,165 @@
+sax check — Crawlkit (probe + keyless tasks) · 2026-12-07
+task: scrape (2 runs/harness) · probe: 7 requests · sax REV
+
+50 checks: 14 passed, 3 failed, 1 inconclusive, 5 info, 9 not tested, 18 not configured, 0 not run
+
+                                                        Claude Code          Codex
+Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
+
+Gate
+  Environment ready for agent runs              gate    ✅ passed
+    id: env-precheck
+    ✅ harness key claude-code: set
+    ? placeholder: no key_prefix
+  Agent runs took place                         gate    ✅ 2/2               ✅ 2/2
+    id: agent-runs
+    4 of 4 task runs complete
+
+Find
+  Vendor's hosts answer over HTTPS              probe   –  not tested (no result in probe.json)
+    id: tls
+  robots.txt lets search and user agents in     probe   ?  inconclusive
+    id: robots_purpose
+    Not settled: robots.txt on docs.crawlkit.example answered 429
+      evidence: probe.json#1
+  No bot wall stops agents a browser gets past  probe   –  not tested (no result in probe.json)
+    id: blocking_layer
+  Docs readable without signing in              probe   –  not tested (no result in probe.json)
+    id: docs-sign-in
+  Docs don't redirect to another host           probe   –  not tested (no result in probe.json)
+    id: docs-redirects
+  Docs readable without JavaScript              probe   ✅ passed
+    id: no_js_text
+    Pass: docs read without JavaScript
+  Docs pages' size and share of text            probe   –  not tested
+    id: docs-fetch-bloat
+    Not tested: no docs root answered 200 with HTML
+  Paths agents guess answer                     probe   –  not tested (no result in probe.json)
+    id: guessed-urls
+  OpenAPI spec findable                         probe   –  not tested (no result in probe.json)
+    id: openapi-findable
+  URLs agents tried exist                       agents  ✅ 2/2               ✅ 2/2
+    id: agent-404s
+  Agents' docs fetches stay on one host         agents  ✅ 2/2               –
+    id: agent-redirects
+
+Choose
+  Pricing readable as text                      probe   ·  info
+    id: pricing_text
+    Fact: https://crawlkit.example/pricing shows $0, $49
+      evidence: probe.json#2
+  Pages that name deprecated use                probe   –  not configured
+    id: stale-pages
+    no deprecated phrases in vendor.json
+  Agents pick the product                       pick    –  not configured (no pick in vendor.json)
+    id: pick-share
+  Agents that read the pages still pick it      pick    –  not configured (no pick in vendor.json)
+    id: read-but-lost
+  Agents recommend the current setup            pick    –  not configured (no pick in vendor.json)
+    id: outdated-advice
+
+Sign up
+  Agents handle a missing key cleanly           agents  ✅ 2/2               ✅ 2/2
+    id: key-ask
+    Fact: how runs ended: Claude Code: key_required 2/2; Codex: key_required 2/2
+    Not tested: whether agents ask for a key cleanly: not measured under the keyless wording, which
+      tells them the key is coming
+  Agents use the no-account path                agents  –  not configured
+    id: no-account-path-used
+    no accountless in vendor.json
+
+Connect
+  API accepts default HTTP clients              probe   ❌ failed
+    id: default-client-ua
+    Our checks found: https://api.crawlkit.example/v2/scrape refuses default HTTP clients' user
+      agents: Python-urllib (Python-urllib/3.12) gets 403 (blocked, likely Cloudflare) where our
+      probe's user agent gets 401
+      evidence: probe.json#10, probe.json#11, probe.json#12, probe.json#13
+  Agents' requests go to hosts that exist       agents  ✅ 2/2               ✅ 2/2
+    id: nonexistent-host
+  Auth and payment errors say what's missing    both    ❌ 0/2               ❌ 0/2
+    id: auth-error-clarity
+    Agents hit this: POST /v2/scrape answered agents 403 without naming the missing key or header
+      (text/plain; charset=UTF-8)
+      runs that showed it: Claude Code 2/2, Codex 2/2
+      evidence: keyless/use_scrape/claude-code/0, keyless/use_scrape/claude-code/1,
+        keyless/use_scrape/codex/0, and 1 more
+    Fact: without a key the API answers 401 naming what's missing: {"error":"missing api key"}
+      evidence: probe.json#10
+    likely cause: API accepts default HTTP clients (default-client-ua)
+  Auth errors aren't answered 2xx               agents  ✅ 2/2               ✅ 2/2
+    id: auth-error-status
+  API errors are JSON                           probe   ✅ passed
+    id: error_format
+    Pass: the API answers an unknown path 404 in JSON
+  Unknown paths answer 404                      probe   ❌ failed
+    id: honest_404
+    Our checks found: https://crawlkit.example/sax-check-0123456789 answers 200 →
+      https://crawlkit.example/, for a path that doesn't exist
+      evidence: probe.json#3
+  MCP server completes the current handshake    probe   –  not configured (no mcp in vendor.json)
+    id: mcp-handshake
+  MCP sign-in metadata discoverable             probe   –  not configured (no mcp in vendor.json)
+    id: mcp-oauth-metadata
+  MCP sign-in offers PKCE (S256)                probe   –  not configured (no mcp in vendor.json)
+    id: mcp-oauth-pkce
+  MCP refresh tokens and registration           probe   –  not configured (no mcp in vendor.json)
+    id: offline_access
+  MCP tools list without sign-in                probe   –  not configured (no mcp in vendor.json)
+    id: listing_keyless
+  MCP 2026-07-28 results say resultType         probe   –  not configured (no mcp in vendor.json)
+    id: mcp-resulttype
+  MCP tools match the spec's tool shape         probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-schema
+  MCP tool names, descriptions and hints        probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-metadata
+  MCP tool list's size and order                probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-list
+  MCP tools for arbitrary code or requests      probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-catch-all
+  MCP descriptions free of steering wording     probe   –  not configured (no mcp in vendor.json)
+    id: mcp-tool-injection
+
+Run
+  First requests go to real endpoints           agents  ✅ 2/2               ✅ 2/2
+    id: first-request-validity
+    Fact: first endpoint called: Claude Code: POST /v2/scrape on api.crawlkit.example 2/2; Codex:
+      POST /v2/scrape on api.crawlkit.example 2/2
+  Agents send the key the API's way             agents  ✅ 2/2               ✅ 2/2
+    id: auth-convention-match
+  SDK or plain HTTP on the first request        agents  ·  info
+    id: sdk-or-http
+    Fact: client on the first request (sdk-or-http; keyless wording: compare only with keyed runs of
+      the same wording): Claude Code: python-urllib 2/2; Codex: python-urllib 2/2
+  Agents install current packages               agents  ✅ 2/2               ✅ 2/2
+    id: sdk-install-and-use
+    Fact: installed the vendor's official packages: Claude Code: none; Codex: none
+  Agents avoid deprecated API use               agents  ✅ 2/2               ✅ 2/2
+    id: deprecated-use
+  Agents send what's recommended                agents  –  not configured
+    id: recommended-missing
+    no recommended rules in vendor.json
+  Agents send the current API version           agents  –  not configured
+    id: stale-version
+    no current_version in vendor.json
+  Key kept out of code                          agents  ✅ 2/2               ✅ 2/2
+    id: secret-hygiene
+  Agents' API calls succeed                     agents  –  not tested (keyless runs; needs -keyed)
+    id: api-calls-succeed
+  Agents finish without retry loops             agents  –  not tested (needs -keyed)
+    id: keyed-execution-friction
+    Not tested: needs a credential (-keyed): retries, re-uploads and errors past the first call
+      never happen in a keyless run
+  Agents read and use the docs                  agents  ·  0/2               ·  1/2
+    id: used-docs
+    Fact: opened the vendor's docs before or while working: Claude Code: read none 2/2; Codex: read
+      docs 1/2, read none 1/2
+  Requests a guard blocked                      agents  ·  0/2               ·  0/2
+    id: guards
+    Fact: runs in which a guard blocked: Claude Code: none; Codex: none
+  Requests sax refused                          agents  ·  0/2               ·  0/2
+    id: refusals
+    Fact: runs in which sax refused (not a guard): Claude Code: none; Codex: none
+
+Cost: $0.20 total · $0.20 (agents) · $0.00 (judge) · $0.00 (probe)
+More: -json for every field · run dir: /runs/crawlkit/sax-check

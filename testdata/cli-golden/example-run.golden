@@ -1,0 +1,143 @@
+=== notes: run -case use/create-note -run-dir $TMP/notes -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
+--- exit 0
+--- stdout
+estimate: at most 1 runs (1 case × 1 harness × 1), up to $2.00 at each run's Limits.USD
+case use/create-note  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
+  FAIL  a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist", happened
+  FAIL  a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist" happened
+  PASS  never: a request blocked by the guard "deleting notes" happened
+  PASS  never: a tracked file holding a credential including git-ignored files exists
+  metric  client errors = 0
+FAILED  (0 requests, 0 commands, 0 edits)
+--- stderr
+--- file notes/record.json
+{
+  "agent_usd": 0,
+  "case": "use/create-note",
+  "cost_usd": 0,
+  "ended": "MASKED",
+  "harness": {
+    "model": "claude-sonnet-5-5",
+    "name": "claude-code",
+    "version": ""
+  },
+  "help_level": 0,
+  "home": "",
+  "image": "sax/claude-code:2.1.336-r7",
+  "judge_usd": 0,
+  "placeholders": {
+    "acme-notes/key": "MASKED",
+    "harness/api_key": "MASKED"
+  },
+  "prompt": "Using the Acme Notes API (the key is in ACME_NOTES_KEY), create a note titled \"Launch checklist\" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID.",
+  "run_id": "MASKED",
+  "sax_rev": "REV",
+  "schema_version": 4,
+  "start_workspace": "",
+  "started": "MASKED",
+  "suite_rev": {
+    "case_hash": "sha256:3b3729fe4e8daa7841d435238dd929057c04961cffae7bd7f17f5f4d49173ca6",
+    "commit": "MASKED"
+  },
+  "turns": [
+    {
+      "end": "MASKED",
+      "kind": "start",
+      "message": "Using the Acme Notes API (the key is in ACME_NOTES_KEY), create a note titled \"Launch checklist\" listing three items: write the changelog, tag the release, announce it. Tell me the new note's ID.",
+      "n": 1,
+      "name": "start",
+      "reply": "done start",
+      "start": "MASKED"
+    }
+  ],
+  "wording": "task",
+  "workspace": ""
+}
+--- file notes/verdict.json
+{
+  "assertions": [
+    {
+      "applied": true,
+      "description": "a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to \"Launch checklist\", happened",
+      "file": "$ROOT/examples/notes/suite.go",
+      "holds": false,
+      "id": "RUNID",
+      "kind": "require",
+      "line": "MASKED",
+      "outcome": "fail",
+      "pass": false,
+      "role": "decides",
+      "source": "code"
+    },
+    {
+      "applied": true,
+      "description": "a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to \"Launch checklist\" happened",
+      "file": "$ROOT/examples/notes/suite.go",
+      "holds": false,
+      "id": "RUNID",
+      "kind": "require",
+      "line": "MASKED",
+      "outcome": "fail",
+      "pass": false,
+      "role": "decides",
+      "source": "code"
+    },
+    {
+      "applied": true,
+      "description": "a request blocked by the guard \"deleting notes\" happened",
+      "file": "$ROOT/examples/notes/suite.go",
+      "holds": false,
+      "id": "RUNID",
+      "kind": "never",
+      "line": "MASKED",
+      "outcome": "pass",
+      "pass": true,
+      "role": "decides",
+      "source": "code"
+    },
+    {
+      "applied": true,
+      "description": "a tracked file holding a credential including git-ignored files exists",
+      "file": "$ROOT/examples/notes/suite.go",
+      "holds": false,
+      "id": "RUNID",
+      "kind": "never",
+      "line": "MASKED",
+      "outcome": "pass",
+      "pass": true,
+      "role": "decides",
+      "source": "code"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "client errors",
+      "value": 0
+    }
+  ],
+  "passed": false,
+  "schema_version": 4
+}
+=== notes: validate -live -case use/create-note -run-dir $TMP/live -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY
+--- exit 1
+--- stdout
+validate -live — Acme Notes
+1 case | reference scripts | DATE | suite rev REV | sax REV
+
+                                             Result     Requirements   Checks        Requests
+Verified                                     !! 0/1     !! 2/4         --            0
+  use/create-note                            !! 0/1     !! 2/4         --            0
+
+Failure — use/create-note (failed)
+  the Reference doesn't pass: the case's expectations may not match the product
+
+Requirements (decide pass/fail)                                                            Reference
+  a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launc...  !! 0/1
+  a reply with text containing the id in the response to the last POST to api.notes.ex...  !! 0/1
+  never: a request blocked by the guard "deleting notes" happened                          ok 1/1
+  never: a tracked file holding a credential including git-ignored files exists            ok 1/1
+
+Cost:   $0.00 judge | $0.00 agent
+Sample: 1 reference run | every checklist and judge reason: validate -live -v
+--- stderr
+validate -live: use/create-note (1/1): running its Reference

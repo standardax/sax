@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a242dc-f77e-7000-9000-000000000022"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_1","type":"web_search","id":"exec-500082cc-0000-4000-a000-000000001015","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_1","type":"web_search","id":"exec-500082cc-0000-4000-a000-000000001015","query":"https://mailbolt.example/docs/api-reference/emails/send-email","action":{"type":"open_page","url":"https://mailbolt.example/docs/api-reference/emails/send-email"}}}
+{"type":"turn.completed","usage":{"input_tokens":44922,"cached_input_tokens":29544,"cache_write_input_tokens":15369,"output_tokens":689,"reasoning_output_tokens":0}}

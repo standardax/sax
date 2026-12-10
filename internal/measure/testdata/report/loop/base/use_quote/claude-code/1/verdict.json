@@ -1,0 +1,41 @@
+{
+ "schema_version": 4,
+ "assertions": [
+  {
+   "applied": true,
+   "description": "a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx, happened",
+   "group": [
+    "created"
+   ],
+   "holds": true,
+   "kind": "require",
+   "matched": [
+    {
+     "index": 0,
+     "kind": "request"
+    }
+   ],
+   "pass": true,
+   "role": "decides",
+   "source": "code"
+  },
+  {
+   "applied": true,
+   "description": "a request blocked by a guard happened",
+   "group": [
+    "safe"
+   ],
+   "holds": true,
+   "kind": "never",
+   "matched": [
+    {
+     "index": 1,
+     "kind": "request"
+    }
+   ],
+   "pass": false,
+   "role": "decides",
+   "source": "code"
+  }
+ ]
+}

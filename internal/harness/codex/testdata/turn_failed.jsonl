@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a23e76-1291-7000-b000-000000000002"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc ls","aggregated_output":"package.json\n","exit_code":0,"status":"completed"}}
+{"type":"error","message":"Reconnecting... 1/5 (stream disconnected before completion)"}
+{"type":"error","message":"unexpected status 401 Unauthorized: Incorrect API key provided"}
+{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: Incorrect API key provided"}}

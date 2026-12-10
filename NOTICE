@@ -1,0 +1,71 @@
+sax
+Copyright 2026 the sax authors
+Licensed under the Apache License, Version 2.0 (LICENSE).
+
+sax includes material from the following third-party projects, under their own licenses.
+
+-------------------------------------------------------------------------------
+docker-node: images/common/docker-entrypoint.sh
+
+The entrypoint's condition for running a command with node, and its comment on the ash/dash
+workaround, are from docker-node's docker-entrypoint.sh
+(https://github.com/nodejs/docker-node/blob/main/docker-entrypoint.sh), under the MIT License:
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Joyent, Inc.
+Copyright (c) 2015 Node.js contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+MCPJam Inspector: internal/harness/chat/prompt.go
+
+The chat harness's system prompt is modeled on MCPJam Inspector's host templates, and its first
+line ("You are a helpful assistant with access to MCP tools.") is MCPJam's DEFAULT_SYSTEM_PROMPT
+(client/src/components/chat-v2/shared/chat-helpers.ts), at commit
+b47157df4e64ce415bbac9e43f5d58a3266f9b19 of https://github.com/MCPJam/inspector.
+sax's version adds lines of its own; prompt.go says what changed.
+
+Copyright (c) 2025-present MCPJam Inc
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-------------------------------------------------------------------------------
+AgentReady: internal/checkcatalog/catalog.go, docs/check/standards.md, docs/check/checks.md and
+sax-check's report footer
+
+The requirement IDs (AR-FIND-01, AR-READ-01 and the rest) that sax-check's checks map to, and the
+short summaries of those requirements in docs/check/standards.md, are from the AgentReady standard,
+spec version 2.0.1 (https://github.com/agentready-org/standard, spec/spec.md and
+spec/practices.json). sax's summaries are shortened from the original wording, and which sax check
+answers which requirement is sax's own judgment, not AgentReady's.
+
+The AgentReady standard's data is licensed under the Creative Commons Attribution 4.0
+International License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/

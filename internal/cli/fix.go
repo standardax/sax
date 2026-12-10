@@ -1,0 +1,342 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/suite"
+)
+
+// This file wires sax fix (the Improve loop): flags, the candidate's pages and shims checked
+// against the case, and each arm's replay settings for the runner. The loop itself is
+// internal/measure's Fix; the cassette, overlays and shims are internal/proxy's.
+
+// FixArgs is sax fix's command line.
+type FixArgs struct {
+	O        RunOptions
+	N        int
+	Cand     CandidateArgs
+	History  StringList
+	Cost     CostFlags
+	Strict   bool
+	Cassette string
+	Base     string
+}
+
+// StringList is a repeatable string flag.
+type StringList []string
+
+// String is the values, comma-separated.
+func (l *StringList) String() string { return strings.Join(*l, ",") }
+
+// Set adds a value.
+func (l *StringList) Set(v string) error { *l = append(*l, v); return nil }
+
+// fixMain is `sax fix`: it returns the process's exit code.
+func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) int {
+	fs := flag.NewFlagSet("fix", flag.ContinueOnError)
+	var a FixArgs
+	fs.StringVar(&a.O.Case, "case", "", "case ID")
+	fs.StringVar(&a.O.RunDir, "run-dir", "", "the case's fix folder (created): record/0, baseline/<i>, candidate/<i>, the cassette and fix.json")
+	a.Cand.Flags(fs, "in the candidate arm")
+	a.Cost.Flags(fs)
+	fs.IntVar(&a.N, "n", 20, "the most runs per arm")
+	fs.Var(&a.History, "history", "a folder of saved runs, for the cost estimate (repeatable)")
+	fs.BoolVar(&a.Strict, "strict-replay", false, "after the recording run, answer reads the cassette doesn't have with 504 rather than fetch them live")
+	fs.StringVar(&a.Cassette, "cassette", "", "the cassette's folder (default <run-dir>/cassette; another fix's to share its recording)")
+	fs.StringVar(&a.Base, "base", "", "the revision branch changes are counted from, for the refusal when both the suite and -pages changed (default main, else master)")
+	fs.StringVar(&a.O.Wording, "wording", "", "the wording every run uses (default: rotated by the pair's index)")
+	fs.StringVar(&a.O.Harness, "harness", harness.Default, "the agent: "+harness.AgentList())
+	fs.StringVar(&a.O.Model, "model", "", "the harness's model (default: sax.lock's, else the harness's)")
+	fs.StringVar(&a.O.Image, "image", "", "the agent image (default: sax.lock's, else the harness's built-in image)")
+	fs.StringVar(&a.O.HarnessKeyEnv, "harness-key-env", "", "variable holding the harness's API key (default: the harness's: "+keyEnvDefaults()+")")
+	fs.StringVar(&a.O.JudgeModel, "judge-model", "", "the judge's model (default: sax.lock's, else the provider's)")
+	fs.StringVar(&a.O.JudgeKeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference")
+	jsel := judgeFlags(fs)
+	fs.StringVar(&a.O.SuiteDir, "suite-dir", ".", "the suite's package directory (paths in cases are relative to it)")
+	fs.StringVar(&a.O.PricesFile, "prices", "", "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model")
+	runFlags(fs, &a.O)
+	if code, ok := parseFlagsTo(fs, args, w, os.Stderr); !ok {
+		return code
+	}
+	if limitsRefused(s, a.Cost.EstimateOnly) {
+		return 2
+	}
+	a.O.JudgeSel = jsel.choice()
+	if _, err := RunFix(ctx, w, s, a, RunSuiteCase); err != nil {
+		code := ExitCode(err)
+		if code != 0 {
+			fmt.Fprintln(os.Stderr, "sax:", err)
+		}
+		return code
+	}
+	return 0
+}
+
+// RunFix checks the candidate against the case, then runs measure.Fix with run (runSuiteCase, or a
+// test's stand-in) making each arm's runs.
+func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run runFunc) (measure.FixOutput, error) {
+	if a.O.RunDir == "" && !a.Cost.EstimateOnly { // an estimate alone needs no folder
+		return measure.FixOutput{}, errors.New("a run folder is required (-run-dir)")
+	}
+	if a.O.Case == "" {
+		return measure.FixOutput{}, errors.New("give -case")
+	}
+	c := s.Case(a.O.Case)
+	if c == nil {
+		return measure.FixOutput{}, fmt.Errorf("no case %q", a.O.Case)
+	}
+	if !a.Cost.EstimateOnly { // an estimate runs nothing, so there's nothing to sweep for
+		if err := SweepStale(os.Stderr, a.O.RunDir); err != nil { // diagnostics: stderr
+			return measure.FixOutput{}, err
+		}
+	}
+	if a.O.SuiteDir == "" {
+		a.O.SuiteDir = "."
+	}
+	a.O = a.O.WithHarnessDefaults()
+	dir := ""
+	if a.O.RunDir != "" {
+		var err error
+		if dir, err = filepath.Abs(a.O.RunDir); err != nil {
+			return measure.FixOutput{}, err
+		}
+	}
+	cands, err := a.Cand.ResolveCandidates(ctx, c, []string{a.O.Harness}, s.Formats)
+	if err != nil {
+		return measure.FixOutput{}, err
+	}
+	pages, shims, raw, pkgs, skills := cands.pages, cands.shims, cands.raw, cands.pkgs, cands.skills
+	cas := a.Cassette
+	if cas == "" {
+		cas = filepath.Join(dir, "cassette")
+	}
+	if cas, err = filepath.Abs(cas); err != nil {
+		return measure.FixOutput{}, err
+	}
+	backend, err := sandbox.Lookup(resolveSandbox(s, a.O.SuiteDir, a.O.Sandbox))
+	if err != nil {
+		return measure.FixOutput{}, err
+	}
+	if !backend.Capabilities().ProxyMounts {
+		return measure.FixOutput{}, fmt.Errorf("the %s sandbox backend has no proxy mounts, which fix's cassette needs", backend.Name())
+	}
+	arms := map[string]*runner.Replay{
+		"record":    {Cassette: cas},
+		"baseline":  {Cassette: cas, Strict: a.Strict},
+		"candidate": {Cassette: cas, Strict: a.Strict, Pages: pages, PageURLs: cands.urls, Shims: shims, Packages: pkgs, Skills: skills, Files: cands.files},
+	}
+	var mp []measure.FixPage
+	for _, p := range pages {
+		mp = append(mp, measure.FixPage{Prefix: p.Prefix, Dir: p.Dir})
+	}
+	var mpk []measure.FixPackage
+	for _, p := range pkgs {
+		mpk = append(mpk, measure.FixPackage{Manager: p.Manager, Name: p.Name, Version: p.Version, File: p.File})
+	}
+	var msk []measure.FixSkill
+	for _, sk := range skills {
+		msk = append(msk, measure.FixSkill{Name: sk.Name, Dir: sk.Dir})
+	}
+	var mpu []measure.FixPageURL
+	for _, u := range cands.urls {
+		mpu = append(mpu, measure.FixPageURL{Origin: u.Origin, Preview: u.Preview})
+	}
+	var mf []measure.FixFile
+	for _, f := range cands.files {
+		mf = append(mf, measure.FixFile{Host: f.Host, Dest: f.Dest})
+	}
+	suiteDir, _ := filepath.Abs(a.O.SuiteDir)
+	cfg := measure.FixConfig{Dir: dir, N: a.N, Harness: a.O.Harness, Model: a.O.Model, Image: a.O.Image, KeyEnv: a.O.HarnessKeyEnv,
+		Wording: a.O.Wording, History: a.History, Budget: s.Budget, VendorBudget: s.VendorBudget, Strict: a.Strict, Cassette: cas, SuiteDir: suiteDir,
+		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: a.Cost.Check(s.Budget)}
+	for _, m := range Measured(s).Cases {
+		if m.ID == c.ID {
+			cfg.Case = m
+		}
+	}
+	// The cassette is made only once the checks in Fix pass; it's the proxy's alone, so owner-only.
+	inner := FixRuns(s, a.O, arms, cands.record, run)
+	made := false
+	runs := func(ctx context.Context, q measure.RunReq) (measure.Result, error) {
+		if !made {
+			if err := os.MkdirAll(cas, 0o700); err != nil {
+				return measure.Result{}, err
+			}
+			made = true
+		}
+		return inner(ctx, q)
+	}
+	return measure.Fix(ctx, w, cfg, runs)
+}
+
+// FixRuns makes fix's runs: caseRuns with each arm's replay settings; the candidate arm's
+// records list the candidates.
+func FixRuns(s *suite.Suite, o RunOptions, arms map[string]*runner.Replay, cands []rec.Candidate, run runFunc) measure.RunFunc {
+	return func(ctx context.Context, q measure.RunReq) (measure.Result, error) {
+		co := o
+		co.Replay = arms[q.Arm]
+		if co.Replay == nil {
+			return measure.Result{}, fmt.Errorf("fix: unknown arm %q", q.Arm)
+		}
+		if q.Arm == "candidate" {
+			co.Candidates = cands
+		}
+		return CaseRuns(s, co, run)(ctx, q)
+	}
+}
+
+// fixPages reads -pages: <url-prefix>=<dir>, an http(s) URL with no query, and a folder.
+func fixPages(specs []string) ([]runner.Page, error) {
+	var out []runner.Page
+	for _, sp := range specs {
+		i := strings.LastIndex(sp, "=")
+		if i <= 0 {
+			return nil, fmt.Errorf("-pages wants <url-prefix>=<dir>, not %q", sp)
+		}
+		prefix, dir := sp[:i], sp[i+1:]
+		u, err := url.Parse(prefix)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("-pages %q: the prefix must be an http(s) URL with no query", sp)
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return nil, err
+		}
+		if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
+			return nil, fmt.Errorf("-pages %q: %s is not a folder", sp, dir)
+		}
+		out = append(out, runner.Page{Prefix: prefix, Dir: abs})
+	}
+	return out, nil
+}
+
+// FixShims reads -shim files and checks every rule against the case's credentials: inside a
+// declared scope, never changing a 2xx or making one.
+func FixShims(files []string, c *suite.CaseInfo) ([]proxy.Shim, []json.RawMessage, error) {
+	scopes := c.CredScopes
+	var shims []proxy.Shim
+	var raw []json.RawMessage
+	for _, f := range files {
+		ss, err := proxy.LoadShims(f)
+		if err != nil {
+			return nil, nil, fmt.Errorf("-shim: %w", err)
+		}
+		if err := proxy.CheckShims(ss, scopes); err != nil {
+			return nil, nil, fmt.Errorf("-shim %s: %w", f, err)
+		}
+		for _, sh := range ss {
+			b, err := json.Marshal(sh)
+			if err != nil {
+				return nil, nil, err
+			}
+			raw = append(raw, b)
+		}
+		shims = append(shims, ss...)
+	}
+	return shims, raw, nil
+}
+
+// Package names and versions -package accepts: npm's (scoped or not) and PyPI's names, and a
+// version or tag of letters, digits and . _ + -.
+var (
+	npmName    = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$`)
+	pipName    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	pkgVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
+)
+
+// fixPackages reads -package: npm:<name>@<version or tarball>, pip:<name>@<version or wheel or
+// sdist>. What follows the last @ is a file when it names a path (a / or a known archive
+// extension), else a version.
+func fixPackages(specs []string) ([]runner.Package, error) {
+	var out []runner.Package
+	for _, sp := range specs {
+		mgr, rest, ok := strings.Cut(sp, ":")
+		if !ok || (mgr != "npm" && mgr != "pip") {
+			return nil, fmt.Errorf("-package %q: want npm:<name>@<version or tarball> or pip:<name>@<version or file>", sp)
+		}
+		i := strings.LastIndex(rest, "@")
+		if i <= 0 || i == len(rest)-1 {
+			return nil, fmt.Errorf("-package %q: want %s:<name>@<version or file>", sp, mgr)
+		}
+		p := runner.Package{Manager: mgr, Name: rest[:i]}
+		if re := map[string]*regexp.Regexp{"npm": npmName, "pip": pipName}[mgr]; !re.MatchString(p.Name) {
+			return nil, fmt.Errorf("-package %q: %q isn't a %s package name", sp, p.Name, mgr)
+		}
+		v := rest[i+1:]
+		if strings.ContainsAny(v, `/\`) || packageFile(v) {
+			abs, err := filepath.Abs(v)
+			if err != nil {
+				return nil, err
+			}
+			if fi, err := os.Stat(abs); err != nil || !fi.Mode().IsRegular() {
+				return nil, fmt.Errorf("-package %q: %s is not a file", sp, v)
+			}
+			p.File = abs
+		} else if pkgVersion.MatchString(v) {
+			p.Version = v
+		} else {
+			return nil, fmt.Errorf("-package %q: %q is neither a version nor a file", sp, v)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// packageFile reports whether v names an archive a package manager installs from.
+func packageFile(v string) bool {
+	for _, ext := range []string{".tgz", ".tar.gz", ".whl", ".zip", ".tar.bz2"} {
+		if strings.HasSuffix(strings.ToLower(v), ext) {
+			return true
+		}
+	}
+	return false
+}
+
+// FixSkills reads -skill: a folder holding SKILL.md, the skill named by the folder, which the
+// case's World.Skills mustn't name. Skills reach Claude Code, OpenCode, Pi and Cursor, which load
+// ~/.claude/skills.
+func FixSkills(dirs []string, c *suite.CaseInfo, name string) ([]runner.Skill, error) {
+	if len(dirs) > 0 && !harness.Of(name).ClaudeSkills {
+		return nil, fmt.Errorf("-skill: skills are installed in ~/.claude/skills, which Claude Code, OpenCode, Pi and Cursor load, not %s", name)
+	}
+	var out []runner.Skill
+	seen := map[string]bool{}
+	for _, name := range c.Skills {
+		seen[name] = true
+	}
+	for _, d := range dirs {
+		abs, err := filepath.Abs(d)
+		if err != nil {
+			return nil, err
+		}
+		sk := runner.Skill{Name: filepath.Base(abs), Dir: abs}
+		if err := runner.CheckSkill(sk); err != nil {
+			return nil, fmt.Errorf("-skill %s: %w (the folder's name is the skill's)", d, err)
+		}
+		if fi, err := os.Stat(filepath.Join(abs, "SKILL.md")); err != nil || !fi.Mode().IsRegular() {
+			return nil, fmt.Errorf("-skill %s: the folder has no SKILL.md", d)
+		}
+		if seen[sk.Name] {
+			return nil, fmt.Errorf("-skill %s: a skill named %s is already installed (World.Skills or another -skill)", d, sk.Name)
+		}
+		seen[sk.Name] = true
+		out = append(out, sk)
+	}
+	return out, nil
+}

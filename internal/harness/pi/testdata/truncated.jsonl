@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"11111111-0000-4000-8000-000000000032","timestamp":"2026-12-05T06:38:46.764Z","cwd":"/work"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-6.2-sol","stopReason":"pending"}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Installing the SDK."},{"type":"toolCall","id":"call_1","name":"bash","arguments":{"command":"npm install acme-notes"}}],"provider":"openai","model":"gpt-6.2-sol","usage":{"input":900,"output":40,"cacheRead":100,"cacheWrite":0,"reasoning":12},"stopReason":"toolUse"}}
+{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":{"command":"npm install acme-notes"}}
+{"type":"tool_execution_start","toolCallId":"call_2","toolName":"write","args":{"path":"/work/app.js","content":"x"}}

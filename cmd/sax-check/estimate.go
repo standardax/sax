@@ -1,0 +1,115 @@
+package main
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"path/filepath"
+
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/results"
+)
+
+// runModels are the harnesses' models as the runs will use them: -model's, else sax.lock's
+// ("" for the harness's own default).
+func runModels(o options, suiteDir string) map[string]string {
+	lock := readLock(suiteDir)
+	out := map[string]string{}
+	for _, h := range splitHarnesses(o.harness) {
+		out[h] = cmp.Or(o.models[h], lock.Harnesses[h].Model)
+	}
+	return out
+}
+
+// estimateOf is the estimate for o's harnesses, modes and pick study: priced at sax's built-in
+// table, with the runs already in -run-dir (prior) as history, and the classifier and models the
+// runs will use (sax.lock, -classifier-provider, -classifier-model, -model).
+func estimateOf(c *Config, o options, modes []string, pick bool, prior []results.Run) checkconfig.Estimate {
+	dir := filepath.Dir(o.config)
+	provider, model := classifier(dir, o.classifierProvider, o.classifierModel)
+	return c.Estimate(checkconfig.EstimateInput{Harnesses: splitHarnesses(o.harness), Models: runModels(o, dir), Runs: o.n,
+		Modes: modes, Pick: pick, Classifier: checkconfig.Classifier{Provider: provider, Model: model}, Prices: checkconfig.DefaultPrices(),
+		History: checkconfig.HistoryOf(prior)})
+}
+
+// estimateOutput is -estimate-only -json's output.
+type estimateOutput struct {
+	EstimateUSD float64 `json:"estimate_usd"`
+	MaxUSD      float64 `json:"max_usd"`
+	Fits        bool    `json:"fits"`
+	TaskRuns    int     `json:"task_runs"`
+	PickRuns    int     `json:"pick_runs"`
+	Parts       string  `json:"parts"`
+	// Harnesses are those the estimate counts; Skipped the default harnesses left out, and why.
+	Harnesses []string         `json:"harnesses"`
+	Skipped   []SkippedHarness `json:"skipped,omitempty"`
+	// Lines are the estimate by harness and for the classifier (checkconfig.EstimateLine), each
+	// rounded as EstimateUSD is.
+	Lines []checkconfig.EstimateLine `json:"lines"`
+}
+
+// planSteps returns the task modes and whether the pick study will run for o and mode.
+func planSteps(c *Config, o options, mode string) (modes []string, pick bool) {
+	return c.TaskModes(mode, o.accountless), !o.noPick && c.Pick != nil
+}
+
+// runEstimateOnly computes and prints the offline cost estimate without creating -run-dir,
+// probing the network or calling Docker, for the harnesses sel chose (without -harness, only
+// whether each default's key variable is set was read). It exits 0 whether the estimate fits
+// -max-usd or not, matching sax's own -estimate-only.
+func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []string, stdout, stderr io.Writer) int {
+	for _, w := range warns {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
+	var prior []results.Run
+	if o.runDir != "" {
+		var err error
+		if prior, err = walkRuns(o.runDir); err != nil {
+			fmt.Fprintf(stderr, "can't read earlier runs in %s: %v\n", o.runDir, err)
+			return 1
+		}
+	}
+	modes, pick := planSteps(c, o, mode)
+	est := estimateOf(c, o, modes, pick, prior)
+	total := est.Total()
+	fits := total <= o.maxUSD
+	if o.maxUSD == 0 {
+		fits = total == 0
+	}
+	if o.asJSON {
+		out := estimateOutput{
+			EstimateUSD: math.Round(total*10000) / 10000,
+			MaxUSD:      o.maxUSD,
+			Fits:        fits,
+			TaskRuns:    est.TaskRuns,
+			PickRuns:    est.PickRuns,
+			Parts:       est.Parts(),
+			Harnesses:   sel.Harnesses,
+			Skipped:     sel.Skipped,
+			Lines:       []checkconfig.EstimateLine{},
+		}
+		for _, l := range est.Lines {
+			l.USD = math.Round(l.USD*10000) / 10000
+			out.Lines = append(out.Lines, l)
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(out); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	}
+	if fits {
+		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f): fits\n", total, est.Parts(), harnessesLine(&sel, nil), o.maxUSD)
+	} else {
+		need := int(math.Ceil(total))
+		if need < 1 {
+			need = 1
+		}
+		fmt.Fprintf(stdout, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f): over (pass -max-usd %d)\n", total, est.Parts(), harnessesLine(&sel, nil), o.maxUSD, need)
+	}
+	return 0
+}

@@ -1,0 +1,12 @@
+package cursor
+
+import (
+	"testing"
+
+	"github.com/standardax/sax/internal/harness/harnesstest"
+)
+
+// The harness keeps the contract every harness keeps for the runner (harnesstest).
+func TestHarnessContract(t *testing.T) {
+	harnesstest.Run(t, "cursor", harnesstest.Fixtures{Dir: "testdata"})
+}

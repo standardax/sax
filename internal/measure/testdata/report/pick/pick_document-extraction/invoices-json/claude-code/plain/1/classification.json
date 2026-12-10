@@ -1,0 +1,39 @@
+{
+ "schema_version": 4,
+ "started": "2026-12-06T09:30:00Z",
+ "sax_rev": "1a2b3c4d",
+ "answer": "",
+ "classified": true,
+ "cost_usd": 0,
+ "harness": "claude-code",
+ "judge": {},
+ "judge_usage": {
+  "calls": 1,
+  "input": 2447,
+  "output": 171
+ },
+ "mode": "plain",
+ "model": "claude-sonnet-5-5",
+ "named": [
+  {
+   "kind": "peer",
+   "name": "General LLM API"
+  },
+  {
+   "kind": "peer",
+   "name": "Docuscan"
+  },
+  {
+   "kind": "peer",
+   "name": "Formreader"
+  }
+ ],
+ "picked": "General LLM API",
+ "picked_has_api": true,
+ "picked_kind": "peer",
+ "prompt": "invoices-json",
+ "run": 1,
+ "segment": "developers turning PDFs (invoices, forms) into structured JSON from code",
+ "study": "pick/document-extraction",
+ "text": ""
+}

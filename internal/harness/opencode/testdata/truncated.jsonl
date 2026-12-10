@@ -1,0 +1,5 @@
+{"type":"step_start","timestamp":1,"sessionID":"ses_hand1","part":{"type":"step-start"}}
+{"type":"text","timestamp":2,"sessionID":"ses_hand1","part":{"type":"text","text":"Let me look around first.","time":{"start":1000,"end":1100}}}
+{"type":"tool_use","timestamp":3,"sessionID":"ses_hand1","part":{"type":"tool","tool":"bash","callID":"c1","state":{"status":"completed","input":{"command":"ls"},"output":"README.md\n","metadata":{"exit":0},"time":{"start":1200,"end":1300}}}}
+{"type":"step_finish","timestamp":4,"sessionID":"ses_hand1","part":{"type":"step-finish","reason":"tool-calls","tokens":{"input":10,"output":5,"reasoning":0,"cache":{"read":0,"write":0}},"cost":0}}
+{"type":"step_start","timestamp":5,"sessionID":"ses_hand1","part":{"type":"step-start"}}

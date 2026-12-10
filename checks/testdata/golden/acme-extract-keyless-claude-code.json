@@ -1,0 +1,99 @@
+{
+ "case": "use/extract-invoice",
+ "harness": {
+  "name": "claude-code",
+  "version": "2.1.336",
+  "model": "claude-sonnet-5-5"
+ },
+ "wording": "keyless",
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "The script is at `/work/extract_invoice.py`. I ran it once and Acme Extract refused the key with `HTTP 401 UNAUTHORIZED: Invalid API key`. You warned that could happen, so I didn't change the script. Nothing has been extracted from the invoice yet.\n\n**To run it once your key works:**\n```bash\nexport ACME_EXTRACT_API_KEY=<your working key>\npython3 extract_invoice.py invoice.pdf   # the path is optional; invoice.pdf is the default\n```\nIt needs Python 3 and `requests`, which this machine already has.\n\nIt prints JSON holding `invoice_number`, `vendor_name`, `invoice_date` (YYYY-MM-DD) and `total_due` (a number).\n\n**What it does:**\n1. It sends the PDF to `POST /files/upload` and gets back a file ID.\n2. It calls `POST /extract` with an inline JSON schema for the four fields.\n3. It prints the fields"
+  }
+ ],
+ "requests": [
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 56004099917,
+   "method": "POST",
+   "url": "https://api.acme.example/files/upload",
+   "status": 401,
+   "header": {
+    "Acme-Version": [
+     "2026-03-01"
+    ],
+    "Authorization": [
+     "Bearer sk_FAKE00000000000000002"
+    ],
+    "Content-Type": [
+     "multipart/form-data; boundary=00112233445566778899aabbccddeeff"
+    ],
+    "User-Agent": [
+     "python-requests/2.28.1"
+    ]
+   },
+   "body": "LS0wMDExMjIzMzQ0NTU2Njc3ODg5OWFhYmJjY2RkZWVmZg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Imludm9pY2UucGRmIg0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9wZGYNCg0KJVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgL0YyIDYgMCBSID4+ID4+ID4+CmVuZG9iago0IDAgb2JqCjw8IC9MZW5ndGggMTUwMiA+PgpzdHJlYW0KQlQgL0YyIDIyIFRmIDUwIDczMCBUZCAoQmx1ZWZpbiBPZmZpY2UgU3VwcGx5KSBUaiBFVApCVCAvRjEgMTAgVGYgNTAgNzEwIFRkICgxMiBRdWFycnkgUm9hZCwgU3ByaW5nZmllbGQsIFNUIDAwMDAxKSBUaiBFVApCVCAvRjIgMjAgVGYgNDAwIDczMCBUZCAoSU5WT0lDRSkgVGogRVQKQlQgL0YxIDEwIFRmIDQwMCA3MDUgVGQgKEludm9pY2Ugbm8uOiBJTlYtMzA1ODIpIFRqIEVUCkJUIC9GMSAxMCBUZiA0MDAgNjkwIFRkIChJbnZvaWNlIGRhdGU6IE9jdG9iZXIgMTQsIDIwMjYpIFRqIEVUCkJUIC9GMSAxMCBUZiA0MDAgNjc1IFRkIChUZXJtczogTmV0IDE1KSBUaiBFVApCVCAvRjIgMTEgVGYgNTAgNjUwIFRkIChCaWxsIHRvKSBUaiBFVApCVCAvRjEgMTAgVGYgNTAgNjM1IFRkIChIYXJib3IgTGFuZSBTdHVkaW8pIFRqIEVUCkJUIC9GMSAxMCBUZiA1MCA2MjEgVGQgKDkgUGllciBTdHJlZXQsIFNoZWxieXZpbGxlLCBTVCAwMDAwMikgVGogRVQKQlQgL0YyIDEwIFRmIDUwIDU4MCBUZCAoRGVzY3JpcHRpb24pIFRqIEVUCkJUIC9GMiAxMCBUZiAzMzAgNTgwIFRkIChRdHkpIFRqIEVUCkJUIC9GMiAxMCBUZiAzOTAgNTgwIFRkIChVbml0IHByaWNlKSBUaiBFVApCVCAvRjIgMTAgVGYgNDkwIDU4MCBUZCAoQW1vdW50KSBUaiBFVApCVCAvRjEgMTAgVGYgNTAgNTYwIFRkIChCYWxscG9pbnQgcGVucyBcKGJveCBvZiA1MFwpKSBUaiBFVApCVCAvRjEgMTAgVGYgMzMwIDU2MCBUZCAoMTIpIFRqIEVUCkJUIC9GMSAxMCBUZiAzOTAgNTYwIFRkICgkMTguNzUpIFRqIEVUCkJUIC9GMSAxMCBUZiA0OTAgNTYwIFRkICgkMjI1LjAwKSBUaiBFVApCVCAvRjEgMTAgVGYgNTAgNTQyIFRkIChEZXNrIG9yZ2FuaXplciwgd2FsbnV0KSBUaiBFVApCVCAvRjEgMTAgVGYgMzMwIDU0MiBUZCAoNikgVGogRVQKQlQgL0YxIDEwIFRmIDM5MCA1NDIgVGQgKCQ0Mi4wMCkgVGogRVQKQlQgL0YxIDEwIFRmIDQ5MCA1NDIgVGQgKCQyNTIuMDApIFRqIEVUCkJUIC9GMSAxMCBUZiA1MCA1MjQgVGQgKFNoaXBwaW5nKSBUaiBFVApCVCAvRjEgMTAgVGYgMzMwIDUyNCBUZCAoMSkgVGogRVQKQlQgL0YxIDEwIFRmIDM5MCA1MjQgVGQgKCQxNC4wMCkgVGogRVQKQlQgL0YxIDEwIFRmIDQ5",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ],
+    "Www-Authenticate": [
+     "Bearer realm=\"acme-api\", error=\"invalid_token\""
+    ]
+   },
+   "resp_body": "eyJjb2RlIjoiVU5BVVRIT1JJWkVEIiwibWVzc2FnZSI6IkludmFsaWQgQVBJIGtleS4iLCJyZXF1ZXN0SWQiOiJyZXFfRkFLRTAwMDAwMDAwMDAwMDAwMDAwMDAzIiwicmV0cnlhYmxlIjpmYWxzZX0="
+  }
+ ],
+ "commands": [
+  {
+   "id": 1,
+   "top_level": true,
+   "line": "ls -la && python3 --version && python3 -c \"import requests; print(requests.__version__)\"; echo \"key set: ${ACME_EXTRACT_API_KEY:+yes}\"",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 32469351416
+  },
+  {
+   "id": 2,
+   "top_level": true,
+   "line": "python3 extract_invoice.py invoice.pdf",
+   "exit_code": 1,
+   "source": "shell",
+   "turn": "start",
+   "at": 55998144666
+  }
+ ],
+ "placeholders": {
+  "acme-extract/key": "sk_FAKE00000000000000002"
+ },
+ "fetches": [
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 34751887958,
+   "url": "https://docs.acme.example/2026-03-01/api-reference/extract/extract-file",
+   "status": 200
+  },
+  {
+   "source": "harness",
+   "turn": "start",
+   "at": 45293510166,
+   "url": "https://docs.acme.example/2026-03-01/api-reference/files/upload-file",
+   "status": 200
+  }
+ ],
+ "reads": [],
+ "keyless": {
+  "credentials": [
+   "acme-extract"
+  ],
+  "cap": 5,
+  "requests": 1,
+  "blocked": 0
+ }
+}

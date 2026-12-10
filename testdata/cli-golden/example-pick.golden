@@ -1,0 +1,105 @@
+=== pick: list -suite-dir examples/pick
+--- exit 0
+--- stdout
+--- stderr
+=== pick: validate -suite-dir examples/pick
+--- exit 0
+--- stdout
+warning: determinism: no sax.Case literal in examples/pick's source, so the analyzer checked nothing (give -suite-dir the suite's package directory)
+no findings
+--- stderr
+=== pick: manifest -suite-dir examples/pick
+--- exit 0
+--- stdout
+manifest - Inkwell Print API
+0 cases | 1 pick study | suite rev REV | unpinned | not accepted | sax REV
+
+Pick studies       Prompts   Modes                      Runs/cell   Cap
+  pick/developers  2         search, research, memory   3-5         $25
+
+  pick/developers - developers adding printed books to an app
+    Peers (4)         Pressline | Folio Works | Bindery Desk* | General LLM API (* no public API)
+    Current (2)       Print API v2 | orders endpoint
+    Prompts
+      photo-books: I'm adding printed photo books to my app. Which print-on-demand API should I
+                   integrate? Pick one.
+      booklets:    We need to print and ship short booklets from our Node backend. Which API would
+                   you use, and why?
+
+Budget: pick study capped at $25
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
+--- stderr
+=== pick: manifest -v -suite-dir examples/pick
+--- exit 0
+--- stdout
+suite Inkwell Print API
+  verdicts: not set: code assertions decide
+  source: read from examples/pick
+  sax.lock: none (sax pin writes one)
+
+pick study pick/developers
+  segment: developers adding printed books to an app
+  peers:
+    Pressline (pressline.example; also Pressline Print)
+    Folio Works (folioworks.example, api.folioworks.example)
+    Bindery Desk (binderydesk.example; no public API)
+    General LLM API (built in: a general-purpose LLM called directly, any model)
+  prompts:
+    photo-books: I'm adding printed photo books to my app. Which print-on-demand API should I integrate? Pick one.
+    booklets: We need to print and ship short booklets from our Node backend. Which API would you use, and why?
+  modes:
+    search: the prompt as written, with the agent's own web search on (plain on an agent without one)
+    research: the prompt plus "Research the options before answering."
+    memory: the model alone, no tools
+  current versions and setup paths (a recommendation naming another is flagged as outdated): Print API v2, orders endpoint
+  runs: 3 to 5 per prompt, agent and mode; a cell stops after 3 once 90% of its picks agree
+  spend cap: $25.00 of agent spend for the study
+--- stderr
+=== pick: manifest -json -suite-dir examples/pick
+--- exit 0
+--- stdout
+{
+  "suite": "Inkwell Print API",
+  "suite_rev": "REV",
+  "verdicts": "not set: code assertions decide",
+  "source": "read from examples/pick",
+  "lock": "none (sax pin writes one)",
+  "cases": null,
+  "picks": [
+    {
+      "id": "pick/developers",
+      "segment": "developers adding printed books to an app",
+      "peers": [
+        "Pressline (pressline.example; also Pressline Print)",
+        "Folio Works (folioworks.example, api.folioworks.example)",
+        "Bindery Desk (binderydesk.example; no public API)",
+        "General LLM API (built in: a general-purpose LLM called directly, any model)"
+      ],
+      "prompts": [
+        {
+          "ID": "photo-books",
+          "Text": "I'm adding printed photo books to my app. Which print-on-demand API should I integrate? Pick one."
+        },
+        {
+          "ID": "booklets",
+          "Text": "We need to print and ship short booklets from our Node backend. Which API would you use, and why?"
+        }
+      ],
+      "modes": [
+        "search: the prompt as written, with the agent's own web search on (plain on an agent without one)",
+        "research: the prompt plus \"Research the options before answering.\"",
+        "memory: the model alone, no tools"
+      ],
+      "current": [
+        "Print API v2",
+        "orders endpoint"
+      ],
+      "runs": "3 to 5 per prompt, agent and mode; a cell stops after 3 once 90% of its picks agree",
+      "cap": "$25.00 of agent spend for the study",
+      "min_runs": 3,
+      "max_runs": 5,
+      "max_usd": 25
+    }
+  ]
+}
+--- stderr

@@ -1,0 +1,1057 @@
+== claude-code mcp fresh: stdio+http
+mount mcp/claude.json -> /etc/mcp/servers.json read-only true
+dir mcp 0700
+file mcp/claude.json 0600
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay",
+      "type": "stdio"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "http",
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+(no newline at the end)
+dir mcp/etc 0700
+== claude-code mcp fresh: sse
+mount mcp/claude.json -> /etc/mcp/servers.json read-only true
+dir mcp 0700
+file mcp/claude.json 0600
+{
+  "mcpServers": {
+    "events": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER"
+      },
+      "type": "sse",
+      "url": "https://mcp.example.test/sse"
+    }
+  }
+}
+(no newline at the end)
+dir mcp/etc 0700
+== claude-code mcp beside another server: stdio+http
+mount mcp/claude.json -> /etc/mcp/servers.json read-only true
+dir mcp 0700
+file mcp/claude.json 0600
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay",
+      "type": "stdio"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "http",
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+(no newline at the end)
+dir mcp/etc 0700
+== claude-code mcp beside another server, objects only: stdio+http
+mount mcp/claude.json -> /etc/mcp/servers.json read-only true
+dir mcp 0700
+file mcp/claude.json 0600
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay",
+      "type": "stdio"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "http",
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+(no newline at the end)
+dir mcp/etc 0700
+== claude-code mcp naming a server that's there: stdio+http
+mount mcp/claude.json -> /etc/mcp/servers.json read-only true
+dir mcp 0700
+file mcp/claude.json 0600
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay",
+      "type": "stdio"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "http",
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+(no newline at the end)
+dir mcp/etc 0700
+== claude-code mcp over a file that doesn't parse: stdio
+mount mcp/claude.json -> /etc/mcp/servers.json read-only true
+dir mcp 0700
+file mcp/claude.json 0600
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay",
+      "type": "stdio"
+    }
+  }
+}
+(no newline at the end)
+dir mcp/etc 0700
+== codex mcp fresh: stdio+http
+dir home 0700
+dir home/.codex 0700
+file home/.codex/config.toml 0600
+
+[mcp_servers.local]
+command = "/usr/local/libexec/mcp-relay"
+args = ["--server", "local", "--", "python3", "/work/s.py"]
+
+[mcp_servers.remote]
+url = "https://mcp.example.test/mcp"
+http_headers = { "Authorization" = "Bearer PLACEHOLDER", "X-Plain" = "yes" }
+dir mcp 0700
+dir mcp/etc 0700
+== codex mcp fresh: sse
+dir home 0700
+dir home/.codex 0700
+file home/.codex/config.toml 0600
+
+[mcp_servers.events]
+url = "https://mcp.example.test/sse"
+http_headers = { "Authorization" = "Bearer PLACEHOLDER" }
+dir mcp 0700
+dir mcp/etc 0700
+== codex mcp beside another server: stdio+http
+dir home 0755
+dir home/.codex 0755
+file home/.codex/config.toml 0644
+kept = true
+
+[mcp_servers.other]
+command = "x"
+
+[mcp_servers.local]
+command = "/usr/local/libexec/mcp-relay"
+args = ["--server", "local", "--", "python3", "/work/s.py"]
+
+[mcp_servers.remote]
+url = "https://mcp.example.test/mcp"
+http_headers = { "Authorization" = "Bearer PLACEHOLDER", "X-Plain" = "yes" }
+dir mcp 0700
+dir mcp/etc 0700
+== codex mcp beside another server, objects only: stdio+http
+dir home 0755
+dir home/.codex 0755
+file home/.codex/config.toml 0644
+kept = true
+
+[mcp_servers.other]
+command = "x"
+
+[mcp_servers.local]
+command = "/usr/local/libexec/mcp-relay"
+args = ["--server", "local", "--", "python3", "/work/s.py"]
+
+[mcp_servers.remote]
+url = "https://mcp.example.test/mcp"
+http_headers = { "Authorization" = "Bearer PLACEHOLDER", "X-Plain" = "yes" }
+dir mcp 0700
+dir mcp/etc 0700
+== codex mcp naming a server that's there: stdio+http
+error: Codex's config already names an MCP server local
+dir home 0755
+dir home/.codex 0755
+file home/.codex/config.toml 0644
+[mcp_servers.local]
+command = "x"
+dir mcp 0700
+dir mcp/etc 0700
+== codex mcp over a file that doesn't parse: stdio
+error: Codex's config.toml in the run's home doesn't parse
+dir home 0755
+dir home/.codex 0755
+file home/.codex/config.toml 0644
+[mcp_servers
+dir mcp 0700
+dir mcp/etc 0700
+== agy mcp fresh: stdio+http
+dir home 0700
+dir home/.gemini 0700
+dir home/.gemini/config 0700
+file home/.gemini/config/mcp_config.json 0600
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "serverUrl": "https://mcp.example.test/mcp"
+    }
+  }
+}
+(no newline at the end)
+dir mcp 0700
+dir mcp/etc 0700
+== agy mcp fresh: sse
+error: MCP server events: agy speaks stdio and streamable HTTP, not SSE
+dir mcp 0700
+dir mcp/etc 0700
+== agy mcp beside another server: stdio+http
+dir home 0755
+dir home/.gemini 0755
+dir home/.gemini/config 0755
+file home/.gemini/config/mcp_config.json 0644
+{
+  "kept": true,
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "other": {
+      "command": "x"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "serverUrl": "https://mcp.example.test/mcp"
+    }
+  },
+  "network": {
+    "other": 1
+  },
+  "skills": [
+    "~/mine"
+  ]
+}
+(no newline at the end)
+dir mcp 0700
+dir mcp/etc 0700
+== agy mcp beside another server, objects only: stdio+http
+dir home 0755
+dir home/.gemini 0755
+dir home/.gemini/config 0755
+file home/.gemini/config/mcp_config.json 0644
+{
+  "kept": {
+    "a": 1
+  },
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "other": {
+      "command": "x"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "serverUrl": "https://mcp.example.test/mcp"
+    }
+  }
+}
+(no newline at the end)
+dir mcp 0700
+dir mcp/etc 0700
+== agy mcp naming a server that's there: stdio+http
+error: agy's .gemini/config/mcp_config.json already names an MCP server local
+dir home 0755
+dir home/.gemini 0755
+dir home/.gemini/config 0755
+file home/.gemini/config/mcp_config.json 0644
+{"mcpServers": {"local": {"command": "x"}}, "mcp": {"local": {"type": "local", "command": ["x"]}}}
+dir mcp 0700
+dir mcp/etc 0700
+== agy mcp over a file that doesn't parse: stdio
+error: agy's .gemini/config/mcp_config.json: invalid character 'o' in literal null (expecting 'u')
+dir home 0755
+dir home/.gemini 0755
+dir home/.gemini/config 0755
+file home/.gemini/config/mcp_config.json 0644
+not json
+dir mcp 0700
+dir mcp/etc 0700
+== opencode home fresh
+dir .config 0755
+dir .config/opencode 0755
+dir .config/opencode/node_modules 0755
+file .config/opencode/package-lock.json 0644
+{
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "dependencies": {
+        "@opencode-ai/plugin": "*"
+      }
+    }
+  },
+  "requires": true
+}
+file .config/opencode/package.json 0644
+{
+  "dependencies": {
+    "@opencode-ai/plugin": "*"
+  }
+}
+== opencode home twice
+dir .config 0755
+dir .config/opencode 0755
+dir .config/opencode/node_modules 0755
+file .config/opencode/package-lock.json 0644
+{
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "dependencies": {
+        "@opencode-ai/plugin": "*"
+      }
+    }
+  },
+  "requires": true
+}
+file .config/opencode/package.json 0644
+{
+  "dependencies": {
+    "@opencode-ai/plugin": "*"
+  }
+}
+== opencode home beside other settings
+dir .config 0755
+dir .config/opencode 0755
+dir .config/opencode/node_modules 0755
+file .config/opencode/package-lock.json 0644
+{
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "dependencies": {
+        "@opencode-ai/plugin": "*"
+      }
+    }
+  },
+  "requires": true
+}
+file .config/opencode/package.json 0644
+{
+  "dependencies": {
+    "@opencode-ai/plugin": "*"
+  }
+}
+== opencode home over a file that doesn't parse
+dir .config 0755
+dir .config/opencode 0755
+dir .config/opencode/node_modules 0755
+file .config/opencode/package-lock.json 0644
+{
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "dependencies": {
+        "@opencode-ai/plugin": "*"
+      }
+    }
+  },
+  "requires": true
+}
+file .config/opencode/package.json 0644
+{
+  "dependencies": {
+    "@opencode-ai/plugin": "*"
+  }
+}
+== opencode mcp fresh: stdio+http
+dir home 0755
+dir home/.config 0755
+dir home/.config/opencode 0755
+file home/.config/opencode/opencode.json 0644
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "local": {
+      "command": [
+        "/usr/local/libexec/mcp-relay",
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "enabled": true,
+      "type": "local"
+    },
+    "remote": {
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "remote",
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== opencode mcp fresh: sse
+dir home 0755
+dir home/.config 0755
+dir home/.config/opencode 0755
+file home/.config/opencode/opencode.json 0644
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "events": {
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER"
+      },
+      "type": "remote",
+      "url": "https://mcp.example.test/sse"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== opencode mcp beside another server: stdio+http
+dir home 0755
+dir home/.config 0755
+dir home/.config/opencode 0755
+file home/.config/opencode/opencode.json 0644
+{
+  "$schema": "https://opencode.ai/config.json",
+  "kept": true,
+  "mcp": {
+    "local": {
+      "command": [
+        "/usr/local/libexec/mcp-relay",
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "enabled": true,
+      "type": "local"
+    },
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    },
+    "remote": {
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "remote",
+      "url": "https://mcp.example.test/mcp"
+    }
+  },
+  "mcpServers": {
+    "other": {
+      "command": "x"
+    }
+  },
+  "network": {
+    "other": 1
+  },
+  "skills": [
+    "~/mine"
+  ]
+}
+dir mcp 0700
+dir mcp/etc 0700
+== opencode mcp beside another server, objects only: stdio+http
+dir home 0755
+dir home/.config 0755
+dir home/.config/opencode 0755
+file home/.config/opencode/opencode.json 0644
+{
+  "$schema": "https://opencode.ai/config.json",
+  "kept": {
+    "a": 1
+  },
+  "mcp": {
+    "local": {
+      "command": [
+        "/usr/local/libexec/mcp-relay",
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "enabled": true,
+      "type": "local"
+    },
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    },
+    "remote": {
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "type": "remote",
+      "url": "https://mcp.example.test/mcp"
+    }
+  },
+  "mcpServers": {
+    "other": {
+      "command": "x"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== opencode mcp naming a server that's there: stdio+http
+error: OpenCode's .config/opencode/opencode.json already names an MCP server local
+dir home 0755
+dir home/.config 0755
+dir home/.config/opencode 0755
+file home/.config/opencode/opencode.json 0644
+{"mcpServers": {"local": {"command": "x"}}, "mcp": {"local": {"type": "local", "command": ["x"]}}}
+dir mcp 0700
+dir mcp/etc 0700
+== opencode mcp over a file that doesn't parse: stdio
+error: OpenCode's .config/opencode/opencode.json: opencode.json: invalid character 'o' in literal null (expecting 'u')
+dir home 0755
+dir home/.config 0755
+dir home/.config/opencode 0755
+file home/.config/opencode/opencode.json 0644
+not json
+dir mcp 0700
+dir mcp/etc 0700
+== pi home fresh
+dir .pi 0755
+dir .pi/agent 0755
+file .pi/agent/settings.json 0644
+{
+  "skills": [
+    "~/.claude/skills"
+  ]
+}
+== pi home twice
+dir .pi 0755
+dir .pi/agent 0755
+file .pi/agent/settings.json 0644
+{
+  "skills": [
+    "~/.claude/skills"
+  ]
+}
+== pi home beside other settings
+dir .pi 0755
+dir .pi/agent 0755
+file .pi/agent/settings.json 0644
+{
+  "kept": true,
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "other": {
+      "command": "x"
+    }
+  },
+  "network": {
+    "other": 1
+  },
+  "skills": [
+    "~/mine",
+    "~/.claude/skills"
+  ]
+}
+== pi home over a file that doesn't parse
+error: Pi's .pi/agent/settings.json: settings.json: invalid character 'o' in literal null (expecting 'u')
+dir .pi 0755
+dir .pi/agent 0755
+file .pi/agent/settings.json 0644
+not json
+== pi mcp fresh: stdio+http
+dir home 0755
+dir home/.pi 0755
+dir home/.pi/agent 0755
+file home/.pi/agent/mcp.json 0644
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== pi mcp fresh: sse
+error: MCP server events: Pi speaks stdio and streamable HTTP, not SSE
+dir mcp 0700
+dir mcp/etc 0700
+== pi mcp beside another server: stdio+http
+dir home 0755
+dir home/.pi 0755
+dir home/.pi/agent 0755
+file home/.pi/agent/mcp.json 0644
+{
+  "kept": true,
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "other": {
+      "command": "x"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "url": "https://mcp.example.test/mcp"
+    }
+  },
+  "network": {
+    "other": 1
+  },
+  "skills": [
+    "~/mine"
+  ]
+}
+dir mcp 0700
+dir mcp/etc 0700
+== pi mcp beside another server, objects only: stdio+http
+dir home 0755
+dir home/.pi 0755
+dir home/.pi/agent 0755
+file home/.pi/agent/mcp.json 0644
+{
+  "kept": {
+    "a": 1
+  },
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "other": {
+      "command": "x"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== pi mcp naming a server that's there: stdio+http
+error: Pi's .pi/agent/mcp.json already names an MCP server local
+dir home 0755
+dir home/.pi 0755
+dir home/.pi/agent 0755
+file home/.pi/agent/mcp.json 0644
+{"mcpServers": {"local": {"command": "x"}}, "mcp": {"local": {"type": "local", "command": ["x"]}}}
+dir mcp 0700
+dir mcp/etc 0700
+== pi mcp over a file that doesn't parse: stdio
+error: Pi's .pi/agent/mcp.json: mcp.json: invalid character 'o' in literal null (expecting 'u')
+dir home 0755
+dir home/.pi 0755
+dir home/.pi/agent 0755
+file home/.pi/agent/mcp.json 0644
+not json
+dir mcp 0700
+dir mcp/etc 0700
+== cursor home fresh
+dir .cursor 0755
+file .cursor/cli-config.json 0644
+{
+  "approvalMode": "unrestricted",
+  "editor": {
+    "vimMode": false
+  },
+  "network": {
+    "useHttp1ForAgent": true
+  },
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "version": 1
+}
+== cursor home twice
+dir .cursor 0755
+file .cursor/cli-config.json 0644
+{
+  "approvalMode": "unrestricted",
+  "editor": {
+    "vimMode": false
+  },
+  "network": {
+    "useHttp1ForAgent": true
+  },
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "version": 1
+}
+== cursor home beside other settings
+dir .cursor 0755
+file .cursor/cli-config.json 0644
+{
+  "approvalMode": "unrestricted",
+  "editor": {
+    "vimMode": false
+  },
+  "kept": true,
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "other": {
+      "command": "x"
+    }
+  },
+  "network": {
+    "other": 1,
+    "useHttp1ForAgent": true
+  },
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "skills": [
+    "~/mine"
+  ],
+  "version": 1
+}
+== cursor home over a file that doesn't parse
+error: Cursor's .cursor/cli-config.json: cli-config.json: invalid character 'o' in literal null (expecting 'u')
+dir .cursor 0755
+file .cursor/cli-config.json 0644
+not json
+== cursor mcp fresh: stdio+http
+dir home 0755
+dir home/.cursor 0755
+file home/.cursor/mcp.json 0644
+{
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== cursor mcp fresh: sse
+dir home 0755
+dir home/.cursor 0755
+file home/.cursor/mcp.json 0644
+{
+  "mcpServers": {
+    "events": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER"
+      },
+      "url": "https://mcp.example.test/sse"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== cursor mcp beside another server: stdio+http
+dir home 0755
+dir home/.cursor 0755
+file home/.cursor/mcp.json 0644
+{
+  "kept": true,
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "other": {
+      "command": "x"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "url": "https://mcp.example.test/mcp"
+    }
+  },
+  "network": {
+    "other": 1
+  },
+  "skills": [
+    "~/mine"
+  ]
+}
+dir mcp 0700
+dir mcp/etc 0700
+== cursor mcp beside another server, objects only: stdio+http
+dir home 0755
+dir home/.cursor 0755
+file home/.cursor/mcp.json 0644
+{
+  "kept": {
+    "a": 1
+  },
+  "mcp": {
+    "other": {
+      "command": [
+        "x"
+      ],
+      "type": "local"
+    }
+  },
+  "mcpServers": {
+    "local": {
+      "args": [
+        "--server",
+        "local",
+        "--",
+        "python3",
+        "/work/s.py"
+      ],
+      "command": "/usr/local/libexec/mcp-relay"
+    },
+    "other": {
+      "command": "x"
+    },
+    "remote": {
+      "headers": {
+        "Authorization": "Bearer PLACEHOLDER",
+        "X-Plain": "yes"
+      },
+      "url": "https://mcp.example.test/mcp"
+    }
+  }
+}
+dir mcp 0700
+dir mcp/etc 0700
+== cursor mcp naming a server that's there: stdio+http
+error: Cursor's .cursor/mcp.json already names an MCP server local
+dir home 0755
+dir home/.cursor 0755
+file home/.cursor/mcp.json 0644
+{"mcpServers": {"local": {"command": "x"}}, "mcp": {"local": {"type": "local", "command": ["x"]}}}
+dir mcp 0700
+dir mcp/etc 0700
+== cursor mcp over a file that doesn't parse: stdio
+error: Cursor's .cursor/mcp.json: mcp.json: invalid character 'o' in literal null (expecting 'u')
+dir home 0755
+dir home/.cursor 0755
+file home/.cursor/mcp.json 0644
+not json
+dir mcp 0700
+dir mcp/etc 0700
+== chat mcp fresh: stdio+http
+dir mcp 0700
+dir mcp/etc 0700
+== chat mcp fresh: sse
+dir mcp 0700
+dir mcp/etc 0700
+== chat mcp beside another server: stdio+http
+dir mcp 0700
+dir mcp/etc 0700
+== chat mcp beside another server, objects only: stdio+http
+dir mcp 0700
+dir mcp/etc 0700
+== chat mcp naming a server that's there: stdio+http
+dir mcp 0700
+dir mcp/etc 0700
+== chat mcp over a file that doesn't parse: stdio
+dir mcp 0700
+dir mcp/etc 0700
+== reference mcp
+error: the reference harness can't be given MCP servers by this build

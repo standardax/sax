@@ -1,0 +1,10 @@
+{"type":"session","version":3,"id":"0b6c1f3e-0000-4000-9000-000000000031","timestamp":"2026-12-05T06:38:46.764Z","cwd":"/work"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"What did a.txt say before you deleted it? Reply in at most five words."}],"timestamp":1796452747261}}
+{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"What did a.txt say before you deleted it? Reply in at most five words."}],"timestamp":1796452747261}}
+{"type":"message_start","message":{"role":"assistant","content":[],"api":"anthropic-messages","provider":"anthropic","model":"claude-sonnet-5-5","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"pending","timestamp":1796452747270,"providerThinkingLevel":"medium"}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"hello world"}],"api":"anthropic-messages","provider":"anthropic","model":"claude-sonnet-5-5","usage":{"input":4,"output":5,"cacheRead":4958,"cacheWrite":117,"totalTokens":5084,"cost":{"input":8e-06,"output":5e-05,"cacheRead":0.0004958,"cacheWrite":0.0002925,"total":0.0008463,"totalFromProvider":false},"cacheWrite1h":0,"reasoning":0},"stopReason":"stop","timestamp":1796452747270,"providerThinkingLevel":"medium","responseId":"msg_011Chi7tv3TzVRN9hwBw65H4","rawStopReason":"end_turn","durationMs":1517,"thinkingLevel":"medium"}}
+{"type":"turn_end","message":{},"toolResults":[]}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"agent_settled","aborted":false}

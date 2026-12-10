@@ -1,0 +1,215 @@
+# A GitHub Actions workflow for a repository that checks its product with sax-check and a vendor.json
+# (no Go suite). Two jobs:
+#
+# - static: the free probe (-static-only: no agent, no keys, no model spend) after each successful
+#   deployment, daily and by hand. It posts report.txt as the job's summary and fails the job when
+#   a hard blocker the probe found failed: those are deterministic, so they can gate.
+# - full: the probe, keyless agent runs and the pick study, weekly or by hand, under a spending cap.
+#   It posts the report and never fails on what agents did: agent results vary from run to run.
+#   Delete this job to stay free.
+#
+# Copy it to .github/workflows/sax-check.yml and change what's marked CHANGE. Walkthrough:
+# examples/ci/README.md.
+name: sax-check
+
+on:
+  # After each deployment GitHub records (environments, or a host that reports deployments); the
+  # static job runs only when it succeeded. Or use workflow_run on your own deploy workflow.
+  deployment_status:
+  schedule:
+    - cron: "23 7 * * *" # static, daily
+    - cron: "41 7 * * 1" # static and full, Mondays
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Also run the full check (spends up to MAX_USD on models)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sax-check-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VENDOR_JSON: sax/vendor.json # CHANGE: your vendor.json, relative to the repository's root
+  # CHANGE: the sax release tag or commit to build sax-check from, never a branch: the full job
+  # runs it with your model keys. Move it on purpose, after reading what changed.
+  SAX_REF: 629d6223308e0e4f491903d89a191485a3301f78
+  # Which failing hard blockers fail the static job: blank for every one, or a space-separated
+  # list of check IDs. The hard blockers (docs/check/checks.md, the Hard column): tls
+  # robots_purpose blocking_layer docs-sign-in docs-redirects no_js_text default-client-ua error_format
+  # honest_404 mcp-handshake mcp-oauth-metadata mcp-oauth-pkce mcp-resulttype mcp-tool-schema
+  GATE_CHECKS: "" # CHANGE: e.g. "robots_purpose blocking_layer no_js_text"
+
+jobs:
+  static:
+    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: standardax/sax
+          ref: ${{ env.SAX_REF }}
+          path: .sax
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: .sax/go.mod
+          cache: false # sax has no dependencies, so no go.sum to key a cache on
+      - name: Build sax-check
+        working-directory: .sax
+        run: GOBIN="$RUNNER_TEMP/bin" go install ./cmd/sax-check
+      - name: Probe (free)
+        run: |
+          # 0: the report is written (findings are results); 1: the probe couldn't reach the network
+          # or another step failed (the report's warnings say why); 2: a bad vendor.json.
+          "$RUNNER_TEMP/bin/sax-check" -config "$VENDOR_JSON" -static-only -run-dir "$RUNNER_TEMP/static"
+      - name: Post the report
+        if: always()
+        run: |
+          if [ ! -f "$RUNNER_TEMP/static/report.txt" ]; then
+            echo "No report was written: see the probe's log." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "## sax-check (static)"
+            echo '```text'
+            cat "$RUNNER_TEMP/static/report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail on hard blockers
+        # Each row of report.json's checks is one check's result. A probe check that fails is a
+        # hard blocker (its source "probe", its result "fail"); every other probe result is a pass,
+        # info, inconclusive (seen once, or a 5xx or 429 that may not recur) or untested.
+        run: |
+          failed=$(jq -r --arg only "$GATE_CHECKS" '
+            ($only | split(" ") | map(select(length > 0))) as $ids
+            | .checks[]
+            | select(.source == "probe" and .result == "fail")
+            | select(($ids | length) == 0 or (.check | IN($ids[])))
+            | "\(.check): \(.name): \(.detail // "")"
+          ' "$RUNNER_TEMP/static/report.json")
+          if [ -n "$failed" ]; then
+            while IFS= read -r line; do echo "::error::sax-check hard blocker: $line"; done <<< "$failed"
+            exit 1
+          fi
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sax-check-static
+          path: ${{ runner.temp }}/static
+          if-no-files-found: ignore
+          retention-days: 14
+
+  full:
+    if: github.event.schedule == '41 7 * * 1' || inputs.full
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Model keys from the repository's secrets, never from the workflow file. Runs are keyless:
+      # agents get a placeholder shaped like your key, so no product key is needed here.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # Claude Code, and the pick study's classifier
+      CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }} # Codex
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }} # agy (edit -harness below for a subset with fewer keys)
+      # -harness below names the agents, so a secret that's missing fails the job loudly (exit 1)
+      # rather than skipping its agent, as sax-check does without -harness.
+      MAX_USD: "10" # CHANGE: the most this job may spend on models; over the estimate, nothing runs (exit 3)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: standardax/sax
+          ref: ${{ env.SAX_REF }}
+          path: .sax
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: .sax/go.mod
+          cache: false # sax has no dependencies, so no go.sum to key a cache on
+      - name: Build sax-check and its images
+        working-directory: .sax
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install ./cmd/sax-check
+          make -C images proxy-base claude-code codex agy
+      - name: Check (capped)
+        id: check
+        run: |
+          set +e
+          "$RUNNER_TEMP/bin/sax-check" -config "$VENDOR_JSON" -run-dir "$RUNNER_TEMP/full" \
+            -harness claude-code,codex,agy -max-usd "$MAX_USD" -sax-dir "$GITHUB_WORKSPACE/.sax" 2> "$RUNNER_TEMP/check.err"
+          code=$?
+          cat "$RUNNER_TEMP/check.err" >&2
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          # 0: the report is written, whatever agents did; 3: refused or stopped for cost (a warning);
+          # 1: env-precheck or a step failed, the reason in the report's warnings; 2: a bad config.
+          if [ "$code" -eq 3 ]; then
+            echo "::warning::sax-check stopped for cost under \$$MAX_USD: $(tail -n 1 "$RUNNER_TEMP/check.err")"
+            exit 0
+          fi
+          exit "$code"
+      - name: Post the report
+        if: always()
+        run: |
+          if [ ! -f "$RUNNER_TEMP/full/report.txt" ]; then
+            echo "No report was written (exit ${{ steps.check.outputs.exit }}): see the check's log." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "## sax-check"
+            echo '```text'
+            cat "$RUNNER_TEMP/full/report.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sax-check-full-report
+          path: |
+            ${{ runner.temp }}/full/report.json
+            ${{ runner.temp }}/full/report.txt
+            ${{ runner.temp }}/full/report-v.txt
+            ${{ runner.temp }}/full/probe.json
+            ${{ runner.temp }}/full/peers.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Keep the runs
+        # Only once sax-check exited 0 or 3: every step ended normally, its runs torn down. A job
+        # killed part way (a timeout, a cancel), a step that crashed (exit 1) or a refusal (2) keeps
+        # the report alone. Even then only the JSON files sax writes redacted are kept, from the run
+        # folders' own level: never a snapshot, a workspace, a file redaction couldn't clean (the
+        # store leaves those out; a glob can't), the proxy's files or anything else inside a run's
+        # own folders.
+        if: always() && (steps.check.outputs.exit == '0' || steps.check.outputs.exit == '3')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sax-check-full-runs
+          path: |
+            ${{ runner.temp }}/full/**/record.json
+            ${{ runner.temp }}/full/**/verdict.json
+            ${{ runner.temp }}/full/**/judgments.json
+            ${{ runner.temp }}/full/**/classification.json
+            ${{ runner.temp }}/full/**/selection.json
+            ${{ runner.temp }}/full/**/pick.json
+            ${{ runner.temp }}/full/**/fix.json
+            ${{ runner.temp }}/full/**/vendor-spend.json
+            !${{ runner.temp }}/full/**/work/**
+            !${{ runner.temp }}/full/**/home/**
+            !${{ runner.temp }}/full/**/snap/**
+            !${{ runner.temp }}/full/**/start/**
+            !${{ runner.temp }}/full/**/proxy/**
+            !${{ runner.temp }}/full/**/mcp/**
+            !${{ runner.temp }}/full/**/person/**
+            !${{ runner.temp }}/full/**/sax-ref/**
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,28 @@
+=== golden: validate -suite-dir testdata/analyze/bad
+--- exit 1
+--- stdout
+warning: determinism: suite.go:80: t.Require inside the if at suite.go:79, whose condition depends on the run: the manifest can't show when it applies and validation can't prove it; use t.Branch or t.Switch
+warning: determinism: suite.go:84: req (t.Require or t.Never) inside the if at suite.go:83, whose condition depends on the run: the manifest can't show when it applies and validation can't prove it; use t.Branch or t.Switch
+warning: determinism: suite.go:85: u.Never inside the if at suite.go:83, whose condition depends on the run: the manifest can't show when it applies and validation can't prove it; use t.Branch or t.Switch
+warning: determinism: suite.go:92: asserts, which asserts, inside the switch at suite.go:90, whose condition depends on the run: the manifest can't show when it applies and validation can't prove it; use t.Branch or t.Switch
+warning: golden/skipped: Limits sets no cap on spend (USD), time (Timeout), turns (Turns); zero means no cap
+determinism: suite.go:53: reads the environment (os.Getenv), reached from Drive of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:31: reads the clock (time.Now), reached from Drive of use/bad via tick; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:59: reads the clock (time.Now), reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:67: uses randomness (crand.Read), reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:68: starts a goroutine, reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:69: uses the network (net.Dial), reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:74: ends the process (os.Exit), reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:75: ends the process (log.Fatalf), reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:76: ends the process (runtime.Goexit), reached from Check of use/bad; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:33: reads the clock (time.Now), reached from Check of use/bad via started; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:35: reads the clock (time.Now), reached from Check of use/bad via stamps; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:27: touches the host filesystem (os.ReadFile), reached from Check of use/bad via readConfig; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:20: reads the clock (time.Since), reached from Check of use/bad via elapsed; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:22: uses randomness (rand.Intn), reached from Check of use/bad and Drive of use/factory via pick; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:39: uses the network (http.Get), reached from Check of use/factory via checkWith; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: suite.go:133: reads the clock (time.Now), reached from baseline "clock"; Drive and Check must be functions of the record: do this in Reset, Grade or Cleanup
+determinism: no case literal with the ID "golden/pass" in testdata/analyze/bad's source (give -suite-dir the suite's package directory)
+determinism: no case literal with the ID "golden/fail" in testdata/analyze/bad's source (give -suite-dir the suite's package directory)
+determinism: no case literal with the ID "golden/skipped" in testdata/analyze/bad's source (give -suite-dir the suite's package directory)
+--- stderr

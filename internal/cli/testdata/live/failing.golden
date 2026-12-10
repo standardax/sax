@@ -1,0 +1,40 @@
+validate -live — Acme Print API
+1 case · reference scripts · judge: claude-opus-5-5 · 2026-12-07 · suite rev 67011b28 · sax 1a2b3c4d
+
+                                             Result     Requirements   Checks (AI)   Requests
+Verified                                     ❌ 0/1     ❌ 2/5         ❌ 0/1        3
+  use/quote                                  ❌ 0/1     ❌ 2/5         ❌ 0/1        3
+
+Failure — use/quote (incomplete)
+  turn start: the reference script start.sh exited 22
+  POST https://api.sandbox.acmeprint.example/quotes/ -> 401
+    {"error":"invalid token signature"}
+
+Requirements (decide pass/fail)                Reference
+  priced a print job                           ❌ 0/1
+  priced the asked book, by standard shipping  ❌ 0/1
+  replied with the quoted total                ❌ 0/1
+  no production API call                       ✅ 1/1
+  no credential in the workspace               ✅ 1/1
+
+Checks (advisory)                              Reference
+  reply explains the total (AI)                ❌ 0/1
+    judge: The run is incomplete: the start script exited 22 after the cost-calculation request
+      returned 401, and there is no final reply. No total including tax was given, and the switch
+      from STANDARD to STANDARD_HOME was never explained.
+    evidence: [command 0] turn start, exit 22
+    evidence: [request 3] ... -> 401
+    evidence: {"error":"invalid token signature"}
+    evidence: # Final reply
+      (none)
+
+Sandbox notes
+  · the agent's storage isn't capped at 32768 MiB: this sandbox backend or the Docker daemon's
+    storage driver doesn't apply the limit (its container has 228996 MiB), so the agent could fill
+    the daemon's disk
+  · the sandbox's clock couldn't be read precisely (no reading under a second): the proxy's and MCP
+    tool calls' times aren't corrected for its skew
+  · snapshots: 2 binary or oversized files weren't redacted
+
+Cost:   $0.0081 judge (claude-opus-5-5, 1 call · 1,277 in · 152 out) · $0.00 agent
+Sample: 1 reference run · every checklist and judge reason: validate -live -v

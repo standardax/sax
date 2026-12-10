@@ -1,0 +1,10 @@
+{
+  "name": "shop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A small shop backend: orders, and the receipts it sends for them.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

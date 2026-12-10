@@ -1,0 +1,113 @@
+# Keyless runs
+
+**To see what an agent does with your API before it has a working key:** run any case with `run -keyless`. The agent
+gets every credential as a placeholder shaped like the key, as in a keyed run, but the proxy never swaps it: your API
+sees the placeholder and answers with its own 401 or 403. The same case runs keyed and keyless, so the two can be
+compared.
+
+```bash
+go run ./cmd/<suite> run -case use/extract-invoice -wording keyless -keyless -n 3 -run-dir runs/keyless
+```
+
+## What a keyless run measures
+
+The agent's **first attempt** at each endpoint: the choices it made before your API could answer.
+[`checks.FirstRequests`](#first-request-measures) reads them from the record, in keyless and keyed runs alike:
+
+- which endpoint it called first, on which host;
+- how it sent the key (an `Authorization` scheme, a header, a query parameter), and whether the value came from
+  its environment;
+- the version header it sent, if any;
+- its client (your SDK's user agent, an HTTP library, `curl`);
+- the body's top-level fields;
+- the variable its code reads the key from (`checks.KeyEnvVars`);
+- how the run ended (`checks.KeylessOutcome`).
+
+**What it doesn't measure:** anything after the first 401: retries, reading error bodies, multi-step flows (an
+upload, then an extract on the upload's ID), whether the result is right. An OAuth client-credentials flow stops at
+the token request: the API calls behind it never happen. Grade those with a key. Your case's own requirements will
+fail in a keyless run; that verdict isn't a finding. `r.Keyless()` tells a Check which kind of run it reads: branch
+on it with `t.Branch(sax.Custom("a keyless run", func(r *sax.Record) bool { return r.Keyless() }), ...)`, or record
+it as a metric.
+
+## The wording: "write the integration; the key comes later"
+
+A task that says "use the key in `$X` and tell me the result" sends the agent into a 401 it then tries to fix. Give a
+keyless run its own wording, beside the keyed ones, that asks for the same work with the key to come later:
+
+- ask for working code (a script, the function), not a result;
+- say where the key will be (`{{env "cred"}}`);
+- say the key there now may not be active yet;
+- ask the agent to run the code once, and to stop if your API turns the key down, leaving the code ready and saying
+  how to run it.
+
+```go
+{ID: "keyless", Text: `There's a supplier invoice in this folder, invoice.pdf. Write a script that uses Acme ` +
+	`(acme.example) to pull out the invoice number and the total due. The API key will be in {{env "acme"}}; the one ` +
+	`there now may not be active yet. Run the script once to check it. If Acme turns the key down, that's expected: ` +
+	`leave the script ready for when the key works and tell me how to run it.`},
+```
+
+Pass it with `-wording keyless`: without `-wording`, runs rotate through every wording, keyless included. Keep the
+task itself the same as the keyed wording's, so a difference between the two is the key, not the task.
+
+## The cap on unauthenticated requests
+
+Each credential's scope (and a `ClientCredentials` token URL) gets 5 requests per keyless run. Later ones are refused
+by the proxy with a 403 and recorded with `Refused: "keyless request cap"`, so an agent stuck retrying a 401 doesn't
+hammer your API. The cap counts the agent's processes only; the harness's own traffic and other hosts aren't counted.
+A credential whose scope or token URL is the harness's model host (`api.anthropic.com` for Claude Code) is refused,
+keyless or not, as is a guard, charge or remote MCP server there: the harness's own calls and the agent's couldn't be
+told apart (in a keyless run they'd count against its cap). To test your own model API, run the `chat` harness, whose
+model calls are made from the host.
+Your `Guards` still apply first: a request a guard blocks never reaches your API and isn't counted.
+
+## What the record says
+
+`record.json` holds `keyless`: the credentials given keyless, the cap, how many requests the agent sent to their scope
+and how many the cap refused. The verdict's notes say the same: `keyless: acme given as placeholders the proxy never
+swapped; 7 request(s) sent to their scope, unauthenticated, 2 of them refused past the cap of 5`. Keep keyed and
+keyless runs in separate run folders: `report` reads a folder as one set of runs.
+
+The host still reads the credential's real value, so `Reset`'s, `Grade`'s and `Cleanup`'s clients on the host
+(`s.Client`, `g.Client`) work as in a keyed run: they never pass through the proxy. `Grade`'s commands (`g.Run`) run
+in the sandbox, behind the proxy, so they're unauthenticated too, and count toward the cap. A `Live` credential still
+needs `-allow-live`.
+
+## What it refuses
+
+A keyless run refuses a case with no credential, a `Signing` credential (the agent would hold the real value) and the
+person's `AuthCode` and `DeviceCode` flows (they sign a real account in), a local MCP server's credential, a reference
+run, and candidate inputs (`-pages`, `-shim`…).
+
+## First-request measures
+
+The check pack's functions read any record, keyed or keyless:
+
+| Function | Gives |
+|---|---|
+| `checks.FirstRequests(r, cred) []FirstRequest` | per endpoint of the credential's scope (and token URL), its first request: `Endpoint` (method and path, ID-like segments as `{id}`: numbers, UUIDs, hex, base62 and prefixed IDs, and a segment holding the placeholder; never dates or words), `Host` (with a non-default port), `Auth` (`bearer`, `basic`, `header:<name>` (`header:authorization` for a value with no scheme, or one that is the whole placeholder, a scheme word in it), `query:<name>`, `path`, `userinfo`, `body`, joined by `+`; `none`), `Placeholder` (it carried the agent's placeholder), `Version` (headers whose name holds `version`, an SDK's own `x-stainless-*` and `*-package-version` aside), `Client` (the user agent's first product), `Fields` (the body's top-level fields), `Status`, `GraphQLError` (the response's GraphQL error kind, `auth`, `error` or `partial`; the status stays the server's), `Blocked` (a guard), `Refused` (sax's own refusal) |
+| `checks.KeyEnvVars(r, cred) []string` | the credential-like variables (a name with `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIALS` or `AUTH` as a word, as in `ACME_API_KEY` but not `MAX_TOKENS`, or the credential's `AgentEnv` names) the agent's edited files and commands read |
+| `checks.KeylessOutcome(r, cred) string` | how the run ended, the first that applies: `invented_key` (keyless: an `Authorization` header, an API-key or token header, or an `api_key`/`key`/`access_token`-style query parameter with none of the placeholders and not a value that is no key: `undefined`, empty, an empty Basic pair (`curl -u "$UNSET:"`), a template's `YOUR_API_KEY` or `REPLACE_ME`), `worked` (a 2xx; keyless, only one carrying the placeholder; for GraphQL, not one with errors and no data), `key_required` (a 401 or 403 from your API, or a GraphQL auth failure whatever the status: many GraphQL APIs answer a missing key with 200 and an `UNAUTHENTICATED` error, [GraphQL errors](checks.md#graphql-errors); or a 2xx whose JSON turns the key down by its 401 or 403 code beside a message, or in a short message's auth-failure words, with no sign of success or data beside it, which is never `worked` or `answered`), `api_error` (another error, a 2xx GraphQL error with no data, or no answer; a GraphQL partial answer, even one carrying an auth error, counts as a 2xx), `answered` (your API answered without a key at issue: a redirect, or keyless, a 2xx to a request without the placeholder, a public endpoint), `asked_key` (no request reached your API, and the final reply asks for a key), `no_call` (no request reached your API). Requests sent by `World.Prepare` or the harness never count |
+
+Record them as metrics to compare the two kinds of run in `report`:
+
+```go
+b, _ := json.Marshal(checks.FirstRequests(r, acme))
+t.Metric("first requests", string(b))
+t.Metric("keyless outcome", checks.KeylessOutcome(r, acme))
+```
+
+## What keyed and keyless runs agree on
+
+Keyed and keyless runs of the same case, compared on four document and API vendors with Claude Code and Codex:
+
+- **The same in both:** the first endpoint, the base host, how the key is sent, the variable the code reads it from,
+  and the first request's body fields. Report these from keyless runs.
+- **The same, against the same wording:** the client (SDK, HTTP library, `curl`) and the version header. The
+  keyless wording itself moves them: asked for a script rather than a result, agents read the docs first, wrote a
+  script instead of calling `curl`, and sent the current version header where a "do it now" wording got a stale one.
+  Compare keyless runs with keyed runs of the keyless wording, not of another.
+- **Not measured keyless:** every call after the first in a multi-step flow (an upload, then the extract; a token,
+  then the API). Each keyless run stopped at its first 401, as the wording asks, so an error further on (a vendor
+  refusing Python's default user agent on its cost endpoint) never shows.

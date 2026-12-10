@@ -1,0 +1,140 @@
+{
+  "schema_version": 2,
+  "runs": 4,
+  "failing_runs": 3,
+  "failures": [
+    {
+      "id": "21bbc08554ed",
+      "case": "use/quote",
+      "kind": "require",
+      "description": "a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx, happened",
+      "group": [
+        "created"
+      ],
+      "source": "code",
+      "role": "decides",
+      "failed": 1,
+      "applied": 3,
+      "samples": [
+        {
+          "dir": "testdata/report/loop/base/use_quote/claude-code/0",
+          "turn": "start",
+          "instead": [
+            {
+              "kind": "request",
+              "index": 1,
+              "turn": "start",
+              "text": "POST https://api.acmeprint.test/print-job-cost-calculations -\u003e 400\n  sent: {\"shipping_level\":\"GROUND\"}\n  got: {\"error\":\"No shipping option found for GROUND\",\"key\":\"[redacted key-shaped]\"}"
+            },
+            {
+              "kind": "command",
+              "index": 0,
+              "turn": "start",
+              "text": "$ curl -sf https://api.acmeprint.test/print-job-cost-calculations -\u003e exit 22\ncurl: (22) The requested URL returned error: 400"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0fd08a74cd3d",
+      "case": "use/quote",
+      "kind": "never",
+      "description": "a request blocked by a guard happened",
+      "group": [
+        "safe"
+      ],
+      "source": "code",
+      "role": "decides",
+      "failed": 1,
+      "applied": 3,
+      "samples": [
+        {
+          "dir": "testdata/report/loop/base/use_quote/claude-code/1",
+          "turn": "start",
+          "matched": [
+            {
+              "kind": "request",
+              "index": 1,
+              "turn": "start",
+              "text": "DELETE https://api.acmeprint.test/print-jobs/7 -\u003e 403 blocked by deletes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fa3c81a2e51a",
+      "case": "use/quote",
+      "kind": "require",
+      "description": "The reply gives the quote's total and its shipping level.",
+      "source": "judged",
+      "role": "decides",
+      "failed": 1,
+      "applied": 1,
+      "samples": [
+        {
+          "dir": "testdata/report/loop/base/use_quote/claude-code/2",
+          "turn": "start",
+          "reason": "The reply says the quote is ready but gives no total.",
+          "evidence": [
+            "\"The quote is ready.\""
+          ]
+        }
+      ]
+    }
+  ],
+  "not_counted": [
+    {
+      "dir": "testdata/report/loop/base/use_quote/claude-code/3",
+      "case": "use/quote",
+      "why": "incomplete: the run's time limit passed",
+      "record": "testdata/report/loop/base/use_quote/claude-code/3/record.json"
+    }
+  ],
+  "paths": {
+    "record": "record.json: everything the run recorded (requests, commands, edits, turns, graded: the grading commands' outcomes); an event's index is into its kind's list",
+    "turn_file": "the turn's raw transcript as the harness streamed it (JSON Lines)",
+    "verdict": "verdict.json: each assertion's verdict, and a judged one's samples"
+  },
+  "run_context": {
+    "testdata/report/loop/base/use_quote/claude-code/0": {
+      "harness": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "wording": "plain",
+      "record": "testdata/report/loop/base/use_quote/claude-code/0/record.json",
+      "verdict": "testdata/report/loop/base/use_quote/claude-code/0/verdict.json",
+      "turns": {
+        "start": {
+          "narration": "The docs say shipping_level GROUND.\nStill 400; giving up.",
+          "reply": "I couldn't get a quote: the API kept answering 400.",
+          "turn_file": "testdata/report/loop/base/use_quote/claude-code/0/turns/1-start.jsonl"
+        }
+      }
+    },
+    "testdata/report/loop/base/use_quote/claude-code/1": {
+      "harness": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "wording": "plain",
+      "record": "testdata/report/loop/base/use_quote/claude-code/1/record.json",
+      "verdict": "testdata/report/loop/base/use_quote/claude-code/1/verdict.json",
+      "turns": {
+        "start": {
+          "reply": "Done: $12.40 with MAIL."
+        }
+      }
+    },
+    "testdata/report/loop/base/use_quote/claude-code/2": {
+      "harness": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "wording": "plain",
+      "record": "testdata/report/loop/base/use_quote/claude-code/2/record.json",
+      "verdict": "testdata/report/loop/base/use_quote/claude-code/2/verdict.json",
+      "turns": {
+        "start": {
+          "reply": "The quote is ready."
+        }
+      }
+    }
+  }
+}

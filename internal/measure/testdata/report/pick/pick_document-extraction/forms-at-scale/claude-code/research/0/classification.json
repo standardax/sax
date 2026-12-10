@@ -1,0 +1,51 @@
+{
+ "schema_version": 4,
+ "started": "2026-12-05T10:00:00Z",
+ "sax_rev": "1a2b3c4d",
+ "answer": "**Pick Formreader.** It reads multi-page forms through its [batch API](https://formreader.example/docs/batch).\n\n| Option | Verdict |\n|---|---|\n| Formreader | best fit |\n| Acme Extract | solid OCR, but no batch endpoint for forms at scale |\n\nParsewell and Docuscan also work.",
+ "classified": true,
+ "cost_usd": 0,
+ "harness": "claude-code",
+ "judge": {},
+ "judge_usage": {
+  "calls": 1,
+  "input": 2954,
+  "output": 562
+ },
+ "mode": "research",
+ "model": "claude-sonnet-5-5",
+ "named": [
+  {
+   "kind": "peer",
+   "name": "Formreader"
+  },
+  {
+   "kind": "peer",
+   "name": "Parsewell"
+  },
+  {
+   "kind": "peer",
+   "name": "Docuscan"
+  },
+  {
+   "kind": "peer",
+   "name": "Pagelens"
+  },
+  {
+   "kind": "product",
+   "name": "Acme Extract"
+  },
+  {
+   "kind": "outside",
+   "name": "Abstractly"
+  }
+ ],
+ "picked": "Formreader",
+ "picked_has_api": true,
+ "picked_kind": "peer",
+ "prompt": "forms-at-scale",
+ "run": 0,
+ "segment": "developers turning PDFs (invoices, forms) into structured JSON from code",
+ "study": "pick/document-extraction",
+ "text": ""
+}

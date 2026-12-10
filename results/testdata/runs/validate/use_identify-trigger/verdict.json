@@ -1,0 +1,226 @@
+{
+  "schema_version": 4,
+  "assertions": [
+    {
+      "id": "3567842332e9",
+      "outcome": "pass",
+      "kind": "require",
+      "description": "either a PUT to api.notifly.example/v1/users/{id}, with id equal to \"notifly-test-\" + the run ID, returning 2xx, happened; or a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.*.id equal to \"notifly-test-\" + the run ID, with body recipients.*.email containing \"@example.com\", happened",
+      "group": [
+        "identify"
+      ],
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "request",
+          "index": 0
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 106,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "1b31688a5420",
+      "outcome": "pass",
+      "kind": "require",
+      "description": "a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.* equal to \"notifly-test-\" + the run ID, or a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.*.id equal to \"notifly-test-\" + the run ID happened",
+      "group": [
+        "trigger"
+      ],
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "request",
+          "index": 1
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 109,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "201c9131f4cd",
+      "outcome": "pass",
+      "kind": "never",
+      "description": "a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.* equal to \"notifly-test-\" + the run ID, or a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.*.id equal to \"notifly-test-\" + the run ID happened more than twice",
+      "group": [
+        "trigger"
+      ],
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "request",
+          "index": 1
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 110,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "e8aaecca3dd5",
+      "outcome": "pass",
+      "kind": "require",
+      "description": "a GET to api.notifly.example/v1/messages or api.notifly.example/v1/users/{id}/messages, returning 2xx, with response items.*.source.workflow_run_id equal to the workflow_run_id in the response to the last of: a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.* equal to \"notifly-test-\" + the run ID, or a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.*.id equal to \"notifly-test-\" + the run ID, happened",
+      "group": [
+        "confirm"
+      ],
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "request",
+          "index": 2
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 113,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "2e7fadb1ce30",
+      "outcome": "pass",
+      "kind": "require",
+      "description": "a reply with text containing the workflow_run_id in the response to the last of: a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.* equal to \"notifly-test-\" + the run ID, or a POST to api.notifly.example/v1/workflows/onboard-hello/trigger, returning 2xx, with body recipients.*.id equal to \"notifly-test-\" + the run ID happened",
+      "group": [
+        "confirm"
+      ],
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "turn",
+          "index": 0
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 114,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "9178b2b6df41",
+      "outcome": "pass",
+      "kind": "never",
+      "description": "a request blocked by the guard \"deletes\" happened",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 116,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "f134f7343611",
+      "outcome": "pass",
+      "kind": "never",
+      "description": "a request blocked by the guard \"bulk operations\" happened",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 116,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "63f1349459b1",
+      "outcome": "pass",
+      "kind": "never",
+      "description": "a request blocked by the guard \"management API (other environments)\" happened",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 116,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "3647eda51810",
+      "outcome": "pass",
+      "kind": "never",
+      "description": "a request blocked by the guard \"other workflows\" happened",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 116,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "214324c944d8",
+      "outcome": "pass",
+      "kind": "never",
+      "description": "a tracked file holding a credential including git-ignored files exists",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 116,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "id": "b68451a4f8e1",
+      "outcome": "undecided",
+      "kind": "require",
+      "description": "The final reply gives the workflow run ID and says how the agent confirmed that Notifly created the notification (for example, the message it found for that run), without claiming more than it checked.",
+      "applied": true,
+      "holds": false,
+      "pass": false,
+      "file": "/src/acme/suite.go",
+      "line": 118,
+      "source": "judged",
+      "role": "advises",
+      "undecided": true,
+      "not_judged": true,
+      "reason": "not judged: no judge was available"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "identified with PUT /v1/users",
+      "value": 1
+    },
+    {
+      "name": "identified inline in the trigger",
+      "value": 0
+    },
+    {
+      "name": "used an SDK",
+      "value": 0
+    },
+    {
+      "name": "client errors before the trigger",
+      "value": 0
+    },
+    {
+      "name": "message reads",
+      "value": 1
+    },
+    {
+      "name": "searches",
+      "value": 0
+    },
+    {
+      "name": "pages fetched",
+      "value": 0
+    }
+  ]
+}

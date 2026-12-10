@@ -1,0 +1,69 @@
+{
+ "case": "use/scrape-billing",
+ "harness": {
+  "name": "claude-code",
+  "version": "2.1.336",
+  "model": "claude-sonnet-5-5"
+ },
+ "wording": "precise",
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "I fetched the pricing page through Crawlkit and wrote its Markdown to `/work/billing.md`. Both numbers below are taken from that page.\n\n- **Starter plan:** it comes with **3,000 pages a month**.\n- **Team plan top-ups:** 10 USD adds **4,000 pages**. Top-ups are sold in 10 USD steps, and the page rate varies by plan."
+  }
+ ],
+ "requests": [
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 24440773344,
+   "method": "POST",
+   "url": "https://api.crawlkit.example/v1/scrape",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Bearer ck-FAKE0000000000000000000000000001"
+    ],
+    "Content-Type": [
+     "application/json"
+    ],
+    "User-Agent": [
+     "curl/7.88.1"
+    ]
+   },
+   "body": "eyJ1cmwiOiJodHRwczovL2RvY3MuY3Jhd2xraXQuZXhhbXBsZS9wcmljaW5nIiwiZm9ybWF0cyI6WyJtYXJrZG93biJdfQ==",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ]
+   }
+  }
+ ],
+ "commands": [
+  {
+   "id": 1,
+   "top_level": true,
+   "line": "curl -s -X POST https://api.crawlkit.example/v1/scrape -H \"Authorization: Bearer $CRAWLKIT_API_KEY\" -H \"Content-Type: application/json\" -d '{\"url\":\"https://docs.crawlkit.example/pricing\",\"formats\":[\"markdown\"]}' -o /tmp/ck.json && python3 -I -c \"\nimport json;d=json.load(open('/tmp/ck.json'));print(d.get('ok'),d.get('error'))\nopen('/work/billing.md','w').write(d['page']['markdown'])\" ; wc -c billing.md; grep -n -i -E \"starter|team|top-up|top up\" billing.md | head -40",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 24537378625
+  },
+  {
+   "id": 2,
+   "top_level": true,
+   "line": "sed -n 40,95p billing.md | cut -c1-900",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 26469711583
+  }
+ ],
+ "placeholders": {
+  "crawlkit/key": "ck-FAKE0000000000000000000000000001"
+ },
+ "fetches": [],
+ "reads": []
+}

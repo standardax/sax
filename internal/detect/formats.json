@@ -1,0 +1,185 @@
+{
+  "comment": "Built-in secret formats (internal/detect). Ids name shapes, never companies or products. Examples are made-up values split into parts joined at load, so secret scanners don't flag this file.",
+  "rules": [
+    {
+      "id": "dash-sk-key",
+      "pattern": "(?:sk|pk|rk)-(?:[a-z_-]{5,}[A-Z0-9][A-Za-z0-9_-]*|[a-z_-]{4}[A-Z0-9][A-Za-z0-9_-]+|[a-z_-]{3}[A-Z0-9][A-Za-z0-9_-]{2,}|[a-z_-]{2}[A-Z0-9][A-Za-z0-9_-]{3,}|[a-z_-][A-Z0-9][A-Za-z0-9_-]{4,}|[A-Z0-9][A-Za-z0-9_-]{5,}|[A-Za-z0-9_-]*[a-z]{16,}[A-Za-z0-9_-]*)",
+      "example": [
+        "sk-",
+        "EXAMPLE0example1EXAMPLE2"
+      ],
+      "counter": "pip install sk-learn-docs",
+      "note": "sk-, pk- or rk-, then a key-like run: a digit or capital within the first six characters, or a 16-letter run longer than words are"
+    },
+    {
+      "id": "underscore-live-test-key",
+      "pattern": "(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}",
+      "example": [
+        "sk_",
+        "test_",
+        "EXAMPLE0000example"
+      ],
+      "counter": "sk_test_short",
+      "note": "sk_, pk_ or rk_, live_ or test_, then 8 or more letters or digits"
+    },
+    {
+      "id": "xox-dash-token",
+      "pattern": "xox[abposr]-[A-Za-z0-9-]{10,}",
+      "example": [
+        "xox",
+        "b-",
+        "0000000000-EXAMPLEexample"
+      ],
+      "counter": "xoxb-short",
+      "note": "xox and one of a b p o s r, a dash, then 10 or more letters, digits or dashes"
+    },
+    {
+      "id": "gh-underscore-token-36",
+      "pattern": "gh[pousr]_[A-Za-z0-9]{36,255}",
+      "example": [
+        "gh",
+        "p_",
+        "EXAMPLE0example1EXAMPLE2example3EXAM"
+      ],
+      "counter": "ghp_tooshort0",
+      "note": "gh and one of p o u s r, an underscore, then 36 to 255 letters or digits"
+    },
+    {
+      "id": "akia-asia-key-id",
+      "pattern": "(?:AKIA|ASIA)[A-Z0-9]{16}\\b",
+      "example": [
+        "AKIA",
+        "EXAMPLE0EXAMPLE1"
+      ],
+      "counter": "AKIAEXAMPLE",
+      "note": "AKIA or ASIA, then 16 capitals or digits, ending on a word boundary"
+    },
+    {
+      "id": "aiza-key-39",
+      "pattern": "AIza[A-Za-z0-9_-]{35}",
+      "example": [
+        "AIza",
+        "EXAMPLE0example1EXAMPLE2example3EXA"
+      ],
+      "counter": "AIzaShort",
+      "note": "AIza, then 35 letters, digits, _ or -"
+    },
+    {
+      "id": "glpat-dash-token",
+      "pattern": "glpat-[A-Za-z0-9_-]{20,}",
+      "example": [
+        "glpat-",
+        "EXAMPLE0example1EXAM"
+      ],
+      "counter": "glpat-short",
+      "note": "glpat-, then 20 or more letters, digits, _ or -"
+    },
+    {
+      "id": "hf-underscore-token",
+      "pattern": "hf_[A-Za-z]{34,}",
+      "example": [
+        "hf_",
+        "EXAMPLEexampleEXAMPLEexampleEXAMPL"
+      ],
+      "counter": "hf_short",
+      "note": "hf_, then 34 or more letters"
+    },
+    {
+      "id": "jwt",
+      "pattern": "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]*",
+      "example": [
+        "eyJ",
+        "hbGciOiJub25lIn0",
+        ".eyJ",
+        "zdWIiOiJleGFtcGxlIn0",
+        "."
+      ],
+      "counter": "eyJa.eyJb.c",
+      "note": "eyJ and 10 or more base64url, a dot, eyJ and 10 or more base64url, a dot, then base64url or nothing (the dots are single literals)"
+    },
+    {
+      "id": "pem-private-key",
+      "pattern": "-----BEGIN [A-Z ]{0,32}PRIVATE KEY-----(?:\\n|\\\\n)(?:Proc-Type: [0-9]+,[A-Z-]+(?:\\n|\\\\n)DEK-Info: [A-Z0-9-]+,[0-9A-F]+(?:\\n|\\\\n){1,2})?(?:(?:[A-Za-z0-9+/]{40,80}(?:\\n|\\\\n))+[A-Za-z0-9+/]{1,80}={0,2}|[A-Za-z0-9+/]{40,78}={0,2}|[A-Za-z0-9+/]{79,80})(?:\\n|\\\\n)-----END [A-Z ]{0,32}PRIVATE KEY-----",
+      "example": [
+        "-----BEGIN ",
+        "PRIVATE KEY-----\n",
+        "EXAMPLE0example1EXAMPLE2example3EXAMPLE4example5EXAMPLE6example7",
+        "\n",
+        "EXAMPLE==",
+        "\n-----END ",
+        "PRIVATE KEY-----"
+      ],
+      "counter": "-----BEGIN CERTIFICATE-----",
+      "note": "PEM armor lines around base64 lines of 40 to 80 characters (the last may be shorter), with optional Proc-Type and DEK-Info headers; newlines raw or escaped",
+      "exempt": "multi-line: its armor holds spaces and its lines newlines; every line between the armor lines must be key-length base64"
+    },
+    {
+      "id": "uri-password",
+      "pattern": "(?i)[a-z][a-z0-9+.\\-]*:(?:\\\\?/){2}[^\\s:@/\\\\\\\"'<>]*:([A-Za-z0-9_+=~.%-]+)@",
+      "example": [
+        "postgres://app:",
+        "examplePassw0rd",
+        "@db.example.test/app"
+      ],
+      "counter": "postgres://app:$PASSWORD@db.example.test",
+      "note": "the password of scheme://user:password@host (group 1 only), of letters, digits and _-+=~.% only, ending at @",
+      "exempt": "its scheme, user and @ are literal delimiters; only the password, of the token alphabet with . and %, is redacted"
+    }
+  ],
+  "slots": {
+    "comment": "Secret slots: names (normalized: lower case, - as _, camelCase as snake_case) whose value is a secret's position. exact: the name is one; suffix: the name ends in one, or is one without its leading _; exclude: a name that is one or ends in _ and one is never a slot from this list (a credential's placement or a format's in still makes it one).",
+    "header": {
+      "exact": [
+        "authorization",
+        "proxy_authorization"
+      ],
+      "suffix": [
+        "_key",
+        "_apikey",
+        "_token",
+        "_secret",
+        "_password"
+      ]
+    },
+    "field": {
+      "exact": [],
+      "suffix": [
+        "_token",
+        "_secret",
+        "_password",
+        "_passwd",
+        "_passphrase",
+        "_api_key",
+        "_apikey",
+        "_access_key",
+        "_secret_key",
+        "_private_key",
+        "_signing_key",
+        "_authorization"
+      ]
+    },
+    "exclude": [
+      "public_key",
+      "publishable_key",
+      "page_token",
+      "next_token",
+      "continuation_token",
+      "pagination_token",
+      "sync_token",
+      "cursor_token",
+      "delta_token",
+      "skip_token",
+      "resume_token",
+      "csrf_token",
+      "xsrf_token",
+      "captcha_token",
+      "recaptcha_token",
+      "turnstile_token",
+      "device_token",
+      "push_token",
+      "idempotency_key",
+      "websocket_key",
+      "web_socket_key"
+    ]
+  }
+}

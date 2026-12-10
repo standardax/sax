@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","apiKeySource":"env","cwd":"/work","session_id":"5d1c7e2a-0000-4000-8000-00000000003b","model":"Sonnet 5.5","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Which note did you save?"}]},"session_id":"5d1c7e2a-0000-4000-8000-00000000003b"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The note n_1, titled first."}]},"session_id":"5d1c7e2a-0000-4000-8000-00000000003b","model_call_id":"mc4","timestamp_ms":1796520005000}
+{"type":"usage","subtype":"model_call","model_call_id":"mc4","usage":{"inputTokens":300,"outputTokens":20,"cacheReadTokens":9000,"cacheWriteTokens":0},"session_id":"5d1c7e2a-0000-4000-8000-00000000003b","timestamp_ms":1796520005100}
+{"type":"result","subtype":"success","duration_ms":900,"duration_api_ms":900,"is_error":false,"result":"The note n_1, titled first.","session_id":"5d1c7e2a-0000-4000-8000-00000000003b","request_id":"req-2"}

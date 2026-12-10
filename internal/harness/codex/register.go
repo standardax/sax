@@ -1,0 +1,24 @@
+package codex
+
+import (
+	"github.com/standardax/sax/internal/harness"
+)
+
+func init() {
+	harness.Register(harness.Def{
+		Name: "codex", Rank: 2, Agent: true, CLI: "codex", SearchOff: true,
+		// What Codex 0.173.0 chooses with no model asked for, as its session files record.
+		PriceModel: "gpt-6.2-sol",
+		Defaults:   harness.Defaults{Image: "sax/codex:0.173.0-r7", KeyEnv: "CODEX_API_KEY"},
+		KeyVar:     "CODEX_API_KEY",
+		// Codex sends its key to the API and to its model catalog, as it does for a real user.
+		KeyScope: []harness.Scope{{Host: "api.openai.com", Path: "/*"}, {Host: "chatgpt.com", Path: "/backend-api/codex/*"}},
+		// Codex's plugin sync is matched by path, so the agent's own GitHub use stays the agent's.
+		Hosts: []string{"api.openai.com", "chatgpt.com", "github.com/openai/plugins.git/*", "api.github.com/repos/openai/plugins/*"},
+		Traits: harness.Traits{Title: "Codex", FetchStatusUnknown: true, ModelProvider: "openai", ChoosesModel: true,
+			StateVars: []string{"CODEX_HOME"}, PlainSearchedUnrecorded: true},
+		WriteKey:   writeKey,
+		WriteMCP:   writeMCP,
+		NewSession: newSession,
+	})
+}

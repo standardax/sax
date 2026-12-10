@@ -1,0 +1,275 @@
+// CONNECT: tunnels, their decrypted connections and the listener handing them to the inner server.
+
+package proxy
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/standardax/sax/internal/rec"
+)
+
+func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
+	arrived := time.Now().UTC() // the line's time, however long the lookup or the tunnel takes
+	target := r.Host
+	if _, _, err := net.SplitHostPort(target); err != nil {
+		target = net.JoinHostPort(strings.Trim(target, "[]"), "443")
+	}
+	if oddPort(target) {
+		// "host:0443": the dialer would read 443 while the patterns read the text (oddPort).
+		http.Error(w, "bad request", http.StatusBadRequest)
+		p.connectLine(arrived, target, p.source(r), http.StatusBadRequest)
+		return
+	}
+	if p.rec.broken() {
+		// The record has lost a line: nothing more leaves, not even the target's DNS lookup.
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+		return
+	}
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "can't tunnel", http.StatusInternalServerError)
+		return
+	}
+	c, brw, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	if !p.pend.add(c) {
+		return
+	}
+	source := p.source(r)
+	// A host that doesn't exist fails here, as it would behind any forward proxy, rather than as
+	// an HTTP error inside an accepted tunnel: an agent should see its own typo, not a proxy. A
+	// host whose every address is one the proxy never dials (dialAllowed) is refused here too, with
+	// a plain 502, so the answer doesn't tell a private name from a public one.
+	if status, lookup := p.connectRefusal(p.stopped, target); status != "" {
+		c.Write([]byte("HTTP/1.1 " + statusLine(status) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+		c.Close()
+		p.pend.done(c)
+		refused := ""
+		if status == connectFiltered {
+			refused = rec.RefusedAddress // not a lookup's failure: the egress filter's
+		}
+		p.connectLineRefused(arrived, target, source, http.StatusBadGateway, refused, lookup)
+		return
+	}
+	if _, err := c.Write([]byte("HTTP/1.1 200 Connection established\r\n\r\n")); err != nil {
+		c.Close()
+		p.pend.done(c)
+		return
+	}
+	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source)
+}
+
+// connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
+// or "", and, for connectUnreachable, why the lookup failed (a rec.Lookup* kind, for the record
+// only). A host the harness uses or a guard names isn't looked up: its requests are refused or
+// dialed (through dialAllowed) inside the tunnel.
+func (p *Proxy) connectRefusal(ctx context.Context, target string) (status, lookup string) {
+	host, _, _ := net.SplitHostPort(target)
+	if p.isHarness(host) || p.policy().guardsHost(host) {
+		return "", ""
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if p.dialAllowed(host, ip) != nil {
+			return connectFiltered, ""
+		}
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resolve := p.LookupHost
+	if resolve == nil {
+		r := p.resolver // the upstream dialer's, so the check and the dial agree
+		if r == nil {
+			r = net.DefaultResolver
+		}
+		resolve = r.LookupHost
+	}
+	addrs, err := resolve(ctx, host)
+	if err != nil {
+		// A name that doesn't resolve, or whose lookup failed, is answered as a host the egress
+		// filter refuses is: one status line, so the agent can't tell which names resolve to an
+		// address it may not reach. The record still tells them apart (Refused, the filter's only),
+		// and says why the lookup failed (Lookup).
+		return connectUnreachable, lookupKind(err)
+	}
+	filtered := false
+	for _, a := range addrs {
+		ip, err := netip.ParseAddr(a)
+		if err != nil {
+			continue
+		}
+		if p.dialAllowed(host, ip) == nil {
+			return "", ""
+		}
+		filtered = true
+	}
+	if !filtered {
+		// No address at all: the lookup's failure, not the filter's. An answer with no address is
+		// a name without one; one with only strings that aren't addresses, a failed lookup.
+		if len(addrs) == 0 {
+			return connectUnreachable, rec.LookupNoSuchHost
+		}
+		return connectUnreachable, rec.LookupFailed
+	}
+	return connectFiltered, ""
+}
+
+// lookupKind is why a lookup failed, as the record says it (Request.Lookup): a name that doesn't
+// exist, or any other failure (a timeout, a resolver's error, the proxy shutting down). Never the
+// error's text.
+func lookupKind(err error) string {
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return rec.LookupNoSuchHost
+	}
+	return rec.LookupFailed
+}
+
+// connectLine records a CONNECT that carried no request (refused, or closed before one came) at
+// the time it arrived, as every line is stamped.
+func (p *Proxy) connectLine(arrived time.Time, target, source string, status int) {
+	p.connectLineRefused(arrived, target, source, status, "", "")
+}
+
+// connectLineRefused is connectLine with the Refused kind of a CONNECT the egress filter refused,
+// or the Lookup kind of one whose host couldn't be looked up.
+func (p *Proxy) connectLineRefused(arrived time.Time, target, source string, status int, refused, lookup string) {
+	_ = p.rec.line(Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source, Refused: refused, Lookup: lookup}})
+}
+
+// connectFiltered is connectRefusal's status for a host whose every address the egress filter
+// refuses (dialAllowed).
+const connectFiltered = "502 Bad Gateway"
+
+// connectUnreachable is connectRefusal's answer for a host whose lookup failed or found nothing:
+// written as connectFiltered's status line (statusLine), but not the filter's refusal in the
+// record (connectLineRefused).
+const connectUnreachable = "502 unreachable"
+
+// statusLine is the status line a CONNECT refusal is answered with: a host that doesn't resolve
+// gets the egress filter's.
+func statusLine(status string) string {
+	if status == connectUnreachable {
+		return connectFiltered
+	}
+	return status
+}
+
+// tunnel serves one CONNECT: TLS if the client starts a handshake, plain HTTP otherwise.
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source string) {
+	defer p.pend.done(c.Conn)
+	c.SetReadDeadline(time.Now().Add(time.Minute))
+	first, err := c.r.Peek(1)
+	if err != nil {
+		c.Close()
+		p.connectLine(arrived, target, source, http.StatusOK)
+		return
+	}
+	if first[0] != 0x16 { // not a TLS handshake: plain HTTP through the tunnel
+		c.SetReadDeadline(time.Time{})
+		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived})
+		return
+	}
+	certHost, _, _ := net.SplitHostPort(target)
+	tc := tls.Server(c, &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		NextProtos: []string{"http/1.1"},
+		GetCertificate: func(hi *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			name := hi.ServerName
+			if name == "" {
+				name = certHost
+			}
+			return p.ca.leaf(name)
+		},
+	})
+	c.SetDeadline(time.Now().Add(30 * time.Second))
+	if err := tc.Handshake(); err != nil {
+		tc.Close()
+		p.connectLine(arrived, target, source, http.StatusOK)
+		return
+	}
+	c.SetDeadline(time.Time{})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived})
+}
+
+// peekConn reads through a buffered reader (bytes the client sent with or right after CONNECT).
+type peekConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c *peekConn) Read(b []byte) (int, error) { return c.r.Read(b) }
+
+// tunnelConn is a CONNECT tunnel's connection, decrypted, handed to the inner server; or a
+// transparent one (port set: the port the client dialed; target its TLS server name, if any).
+type tunnelConn struct {
+	net.Conn
+	scheme, target, source string
+	port                   int
+
+	// p, set on a CONNECT tunnel's, records the CONNECT when the tunnel closes having carried no
+	// request (served false), so the lookup accepting it is in the record, at arrived.
+	p       *Proxy
+	arrived time.Time
+	served  atomic.Bool
+	once    sync.Once
+}
+
+func (c *tunnelConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(func() {
+		if c.p != nil && !c.served.Load() {
+			c.p.connectLine(c.arrived, c.target, c.source, http.StatusOK)
+		}
+	})
+	return err
+}
+
+type tunnelKey struct{}
+
+// chanListener hands tunnels to the inner server.
+type chanListener struct {
+	ch   chan net.Conn
+	done chan struct{}
+	once sync.Once
+}
+
+func newChanListener() *chanListener {
+	return &chanListener{ch: make(chan net.Conn), done: make(chan struct{})}
+}
+
+func (l *chanListener) push(c net.Conn) {
+	select {
+	case l.ch <- c:
+	case <-l.done:
+		c.Close()
+	}
+}
+
+func (l *chanListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.done:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *chanListener) Close() error {
+	l.once.Do(func() { close(l.done) })
+	return nil
+}
+
+func (l *chanListener) Addr() net.Addr { return &net.TCPAddr{} }

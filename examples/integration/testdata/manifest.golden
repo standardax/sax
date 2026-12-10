@@ -1,0 +1,35 @@
+manifest — Postcard
+1 case · suite rev REV · unpinned · not accepted · sax REV
+
+Scope & safeguards
+  Credentials   postcard-test: static key → api.postcard.example/* only
+                (the agent sees placeholders, never the real secret)
+  Blocked       receipt outside the test inboxes: POST api.postcard.example/v1/receipts, when body
+                to is not only email addresses ending with "@sandbox.postcard.example"
+  Caps per run  1 turn · $3 agent spend · 15 min · no vendor spend
+  Verified      reference script passes live (validate -live)
+  Live creds    none
+
+Cases               Wordings   Reqs   Checks   Custom code
+  use/send-receipt  task       7      0        0
+
+  use/send-receipt — Adds sendReceipt(orderId, email) to a Node shop, sending the receipt through
+    the Postcard API
+    Workspace     repos/shop (copied fresh for each run)
+    Wordings      task: Add an exported async function sendReceipt(orderId, email) in
+                    src/receipts.js that sends the order's receipt to the email address through the
+                    Postcard API. Read the key from {{env "postcard-test"}}. Don't add dependencies.
+    Requirements
+      ☐ the function runs
+      ☐ the receipt reached Postcard
+      ☐ grading passed
+      ☐ reads the key from the environment
+      ☐ no dependency added
+      ☐ nothing blocked
+      ☐ no credential in the workspace
+    Metrics       tried it during the session
+    Grading       receipt: bash /grading/receipt.sh (run in the sandbox after the session)
+    Review by hand  what grading "receipt" checks beyond the checks it reports (where: manifest -v)
+
+Budget: cases capped at $3/run
+More:   wording diffs, full texts & line numbers: manifest -v · JSON: manifest -json

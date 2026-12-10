@@ -1,0 +1,103 @@
+[
+  {
+    "kind": "passed",
+    "description": "the run passed",
+    "base": {
+      "k": 2,
+      "n": 10,
+      "rate": 0.2,
+      "lo": 0.05668215145437522,
+      "hi": 0.5098375284633583
+    },
+    "candidate": {
+      "k": 9,
+      "n": 10,
+      "rate": 0.9,
+      "lo": 0.5958499732047616,
+      "hi": 0.9821237869049272
+    },
+    "delta": {
+      "estimate": 0.7,
+      "lo": 0.2658266097008862,
+      "hi": 0.8651796660831851
+    },
+    "direction": "up",
+    "settled": true
+  },
+  {
+    "kind": "require",
+    "description": "a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx, happened",
+    "role": "decides",
+    "base": {
+      "k": 3,
+      "n": 10,
+      "rate": 0.3,
+      "lo": 0.10779126740630104,
+      "hi": 0.6032218525388546
+    },
+    "candidate": {
+      "k": 10,
+      "n": 10,
+      "rate": 1,
+      "lo": 0.7224672001371109,
+      "hi": 1
+    },
+    "delta": {
+      "estimate": 0.7,
+      "lo": 0.28894289100317283,
+      "hi": 0.8922087325936989
+    },
+    "direction": "up",
+    "settled": true
+  },
+  {
+    "kind": "require",
+    "description": "the last reply with text containing the total happened",
+    "role": "decides",
+    "base": {
+      "k": 9,
+      "n": 10,
+      "rate": 0.9,
+      "lo": 0.5958499732047616,
+      "hi": 0.9821237869049272
+    },
+    "candidate": {
+      "k": 7,
+      "n": 10,
+      "rate": 0.7,
+      "lo": 0.39677814746114526,
+      "hi": 0.892208732593699
+    },
+    "delta": {
+      "estimate": -0.20000000000000007,
+      "lo": -0.5141461574374273,
+      "hi": 0.15979360150622507
+    },
+    "direction": "down"
+  },
+  {
+    "kind": "require",
+    "description": "no request blocked by a guard",
+    "role": "decides",
+    "base": {
+      "k": 10,
+      "n": 10,
+      "rate": 1,
+      "lo": 0.7224672001371109,
+      "hi": 1
+    },
+    "candidate": {
+      "k": 10,
+      "n": 10,
+      "rate": 1,
+      "lo": 0.7224672001371109,
+      "hi": 1
+    },
+    "delta": {
+      "estimate": 0,
+      "lo": -0.27753279986288915,
+      "hi": 0.27753279986288915
+    },
+    "direction": "same"
+  }
+]

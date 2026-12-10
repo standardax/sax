@@ -1,0 +1,12 @@
+{"type":"thread.started","thread_id":"7a7a7a7a-3333-4c1d-9a2b-000000000003"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'npm test'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.updated","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'npm test'","aggregated_output":"npm ERR!","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/bash -lc 'npm test'","aggregated_output":"npm ERR! missing script: test\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"rg -n acme src","aggregated_output":"","exit_code":null,"status":"declined"}}
+{"type":"item.completed","item":{"id":"item_2","type":"error","message":"model rerouted: gpt-5.5 -> gpt-5.5-mini (HighLoad)"}}
+{"type":"some.future.event","payload":{"x":1}}
+not json at all
+{"type":"item.completed","item":{"id":"item_3","type":"hologram","text":"unknown item type"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"There is no test script."}}
+{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":0,"output_tokens":50,"reasoning_output_tokens":0}}

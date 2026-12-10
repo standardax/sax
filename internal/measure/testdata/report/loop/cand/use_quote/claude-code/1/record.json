@@ -1,0 +1,42 @@
+{
+ "schema_version": 4,
+ "agent_usd": 0.5,
+ "case": "use/quote",
+ "cost_usd": 0.5,
+ "ended": "2026-12-04T10:01:00Z",
+ "harness": {
+  "model": "claude-sonnet-5-5",
+  "name": "claude-code",
+  "version": "2.1"
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "judge_usd": 0,
+ "prompt": "Get a quote.",
+ "requests": [
+  {
+   "at": 2000000000,
+   "method": "POST",
+   "source": "harness",
+   "status": 201,
+   "turn": "start",
+   "url": "https://api.acmeprint.test/print-job-cost-calculations"
+  }
+ ],
+ "run_id": "c1",
+ "start_workspace": "start",
+ "started": "2026-12-04T10:00:00Z",
+ "turns": [
+  {
+   "end": 9000000000,
+   "kind": "start",
+   "message": "Get a quote.",
+   "n": 1,
+   "name": "start",
+   "reply": "Done: $12.40 with GROUND_HD.",
+   "start": 1000000000
+  }
+ ],
+ "wording": "plain",
+ "workspace": "snap/work"
+}

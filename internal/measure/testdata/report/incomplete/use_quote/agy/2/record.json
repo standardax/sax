@@ -1,0 +1,27 @@
+{
+ "schema_version": 4,
+ "case": "use/quote",
+ "agent_usd": 0.08229675,
+ "cost_usd": 0.08229675,
+ "ended": "2026-12-04T00:36:41.812947-08:00",
+ "harness": {
+  "model": "gemini-4-neon-medium",
+  "name": "agy",
+  "version": ""
+ },
+ "help_level": 0,
+ "home": "snap/home",
+ "incomplete": "turn start: agy: the stream ended without the turn's result (exit 137): ",
+ "run_id": "2fd5b15b296e",
+ "start_workspace": "start",
+ "started": "2026-12-04T00:35:18.751801-08:00",
+ "turns": [
+  {
+   "kind": "start",
+   "n": 1,
+   "name": "start"
+  }
+ ],
+ "wording": "task",
+ "workspace": "snap/work"
+}

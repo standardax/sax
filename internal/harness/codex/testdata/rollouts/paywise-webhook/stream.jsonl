@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a242cf-534a-7000-a000-000000000010"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_3","type":"web_search","id":"exec-ad2483ad-0000-4000-8000-00000000101d","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"item_3","type":"web_search","id":"exec-ad2483ad-0000-4000-8000-00000000101d","query":"site:docs.paywise.example webhook express raw body verifyEvent signature header","action":{"type":"search","query":"site:docs.paywise.example webhook express raw body verifyEvent signature header"}}}
+{"type":"turn.completed","usage":{"input_tokens":137883,"cached_input_tokens":113855,"cache_write_input_tokens":24007,"output_tokens":1333,"reasoning_output_tokens":11}}

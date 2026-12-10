@@ -1,0 +1,962 @@
+package sax
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// evMeta is what every event has, kept beside the typed event.
+type evMeta struct {
+	ref     verdict.Event
+	at      time.Duration
+	turn    string
+	src     Source
+	x       any  // per-kind extras (*reqX for requests)
+	ignored bool // a deleted file (Set.gone) that's git-ignored
+}
+
+func refKey(e verdict.Event) string {
+	return fmt.Sprintf("%s|%s|%d|%d|%s", e.Kind, e.Of, e.Index, e.Op, e.Path)
+}
+
+func refLess(a, b verdict.Event) bool {
+	if a.Index != b.Index {
+		return a.Index < b.Index
+	}
+	if a.Op != b.Op {
+		return a.Op < b.Op
+	}
+	return a.Path < b.Path
+}
+
+// Where a filter's words go in a set's phrase.
+const (
+	slotQual  = iota // ", with ...", after the head
+	slotHead         // replaces the noun: "PUT"
+	slotNear         // right after the head, no comma: "to api.example.com/x"
+	slotFirst        // Earliest
+	slotLast         // Latest
+	slotOr           // Or
+	slotBase         // the set's own base, like Emails(inbox)
+)
+
+// phrase is a filter's words and where they go in the set's phrase.
+type phrase struct {
+	text    string
+	slot    int
+	custom  bool
+	invalid string   // invalidOf its matchers, or why the filter can't work as written
+	params  []string // the {name} segments a To binds (Param and WithParam read them)
+	gone    bool     // Changed or Deleted: the filter keeps deleted files (setSpec.keepsGone)
+}
+
+// keeping marks ph as a filter that keeps deleted files.
+func (ph phrase) keeping() phrase {
+	ph.gone = true
+	return ph
+}
+
+// orInvalid is ph with why as its invalid reason, unless it has one.
+func (ph phrase) orInvalid(why string) phrase {
+	if ph.invalid == "" {
+		ph.invalid = why
+	}
+	return ph
+}
+
+// noneGiven is the invalid reason of a filter given an empty list ("" when the list isn't).
+func noneGiven(n int, call, what string) string {
+	if n > 0 {
+		return ""
+	}
+	return call + " with no " + what + " keeps nothing"
+}
+
+func words(slot int, text string, ms ...Matcher) phrase {
+	return phrase{text: text, slot: slot, custom: anyCustom(ms), invalid: anyInvalid(ms)}
+}
+
+// node is one entry of a set's spec: a filter (its words and how to synthesize it), or an Or of
+// two specs.
+type node struct {
+	phrase
+	synth func(s *synth, d eventDraft) bool // nil for an Or
+	or    *orNode
+}
+
+type orNode struct{ left, right *setSpec }
+
+// setSpec is how a set was built: its kind and its filters, in order. An Or starts a new spec
+// whose first node holds both sides, so the spec is a small tree.
+type setSpec struct {
+	kind  string // "requests", "tool_calls", ...
+	noun  string
+	draft func() eventDraft // a new draft of the kind's event
+	nodes []node
+	// noStart, for files, says their directory has no starting snapshot (the home directory), so
+	// Changed and Deleted can't work on them (noStartWhy).
+	noStart bool
+}
+
+func (sp *setSpec) add(n node) *setSpec {
+	if sp == nil {
+		sp = &setSpec{kind: "unknown", noun: "event"}
+	}
+	cp := *sp
+	cp.nodes = append(append([]node(nil), sp.nodes...), n)
+	return &cp
+}
+
+// orWith is the spec of sp.Or(o).
+func (sp *setSpec) orWith(o *setSpec) *setSpec {
+	out := &setSpec{kind: "unknown", noun: "event"}
+	if sp != nil {
+		out.kind, out.noun, out.draft = sp.kind, sp.noun, sp.draft
+	}
+	out.nodes = []node{{phrase: phrase{slot: slotOr}, or: &orNode{left: sp, right: o}}}
+	out.noStart = sp.startless() || o.startless()
+	return out
+}
+
+func (sp *setSpec) custom() bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.custom || (n.or != nil && (n.or.left.custom() || n.or.right.custom())) {
+			return true
+		}
+	}
+	return false
+}
+
+// invalid is why one of the spec's matchers matches nothing (or everything), or "".
+func (sp *setSpec) invalid() string {
+	if sp == nil {
+		return ""
+	}
+	for _, n := range sp.nodes {
+		if n.invalid != "" {
+			return n.invalid
+		}
+		if n.or != nil {
+			if why := cmp.Or(n.or.left.invalid(), n.or.right.invalid()); why != "" {
+				return why
+			}
+		}
+	}
+	return ""
+}
+
+func (sp *setSpec) startless() bool { return sp != nil && sp.noStart }
+
+// keepsGone reports whether a filter of the spec, on either side of an Or, keeps deleted files
+// (Changed or Deleted).
+func (sp *setSpec) keepsGone() bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if n.gone || (n.or != nil && (n.or.left.keepsGone() || n.or.right.keepsGone())) {
+			return true
+		}
+	}
+	return false
+}
+
+// noStartWhy is why filter (Changed, Added, Edited or Deleted) can't work on the spec's files,
+// or "".
+func (sp *setSpec) noStartWhy(filter string) string {
+	if !sp.startless() {
+		return ""
+	}
+	switch filter {
+	case "Deleted":
+		return "Deleted on the home directory: it has no starting snapshot, so no file in it counts as deleted"
+	case "Edited":
+		return "Edited on the home directory: it has no starting snapshot, so no file in it counts as edited"
+	case "Added":
+		return "Added on the home directory: it has no starting snapshot, so every file in it counts as added"
+	}
+	return filter + " on the home directory: it has no starting snapshot, so every file in it counts as changed"
+}
+
+// binds reports whether the spec has a To before now that binds the {name} segment name, on
+// every side of an Or.
+func (sp *setSpec) binds(name string) bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if slices.Contains(n.params, name) || (n.or != nil && n.or.left.binds(name) && n.or.right.binds(name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// paramWhy says why reading the {name} segment from sets built by sp can't work: no To before it
+// binds name.
+func (sp *setSpec) paramWhy(call, name string) string {
+	if sp.binds(name) {
+		return ""
+	}
+	return fmt.Sprintf("%s(%q) reads the {%s} segment of a To pattern, and no To before it has one", call, name, name)
+}
+
+// flat is the spec's nodes in the order they were added: an Or's left side, then the Or.
+func (sp *setSpec) flat() []node {
+	if sp == nil {
+		return nil
+	}
+	var out []node
+	for _, n := range sp.nodes {
+		if n.or != nil {
+			out = append(out, n.or.left.flat()...)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// alternatives are the ways to build an event of the set: each a list of filters, an Or's left
+// side before its right.
+func (sp *setSpec) alternatives() [][]node {
+	if sp == nil {
+		return nil
+	}
+	paths := [][]node{nil}
+	for _, n := range sp.nodes {
+		var next [][]node
+		for _, p := range paths {
+			if n.or == nil {
+				next = append(next, append(append([]node(nil), p...), n))
+				continue
+			}
+			for _, sub := range append(n.or.left.alternatives(), n.or.right.alternatives()...) {
+				next = append(next, append(append([]node(nil), p...), sub...))
+			}
+		}
+		paths = next
+	}
+	return paths
+}
+
+func article(word string) string {
+	if word == "" {
+		return "a"
+	}
+	switch word[0] {
+	case 'a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U':
+		return "an"
+	}
+	return "a"
+}
+
+// phrase renders the set as a noun phrase: art is "" for "a"/"an", or "the first", "each"...
+func (sp *setSpec) phrase(art string) string {
+	p, _ := sp.phraseC(art)
+	return p
+}
+
+// phraseC also reports whether the phrase ends in a comma-separated list, so a verb after it
+// takes a comma.
+func (sp *setSpec) phraseC(art string) (string, bool) {
+	if sp == nil {
+		return "nothing", false
+	}
+	head := sp.noun
+	var near, quals []string
+	pick := ""
+	composite := ""
+	commas := false
+	render := func(a string) string {
+		s := head
+		if a == "" {
+			a = article(head)
+		}
+		s = a + " " + s
+		if len(near) > 0 {
+			s += " " + strings.Join(near, " ")
+		}
+		for i, q := range quals {
+			if i == 0 && len(near) == 0 {
+				s += " " + q
+			} else {
+				s += ", " + q
+				commas = true
+			}
+		}
+		return s
+	}
+	for _, st := range sp.flat() {
+		switch st.slot {
+		case slotHead:
+			head = st.text
+		case slotNear, slotBase:
+			near = append(near, st.text)
+		case slotQual:
+			quals = append(quals, st.text)
+		case slotFirst:
+			pick = "the first"
+		case slotLast:
+			pick = "the last"
+		case slotOr:
+			left := render("")
+			if composite != "" {
+				left = composite
+				if len(quals) > 0 {
+					left += ", " + strings.Join(quals, ", ")
+				}
+			}
+			composite = left + ", or " + st.or.right.phrase("")
+			head, near, quals = "", nil, nil
+		}
+	}
+	a := art
+	if pick != "" {
+		a = pick
+	}
+	if composite != "" {
+		s := composite
+		if len(quals) > 0 {
+			s = "(" + s + "), " + strings.Join(quals, ", ")
+		}
+		if a != "" {
+			return a + " of: " + s, len(quals) > 0
+		}
+		return s, len(quals) > 0
+	}
+	return render(a), commas
+}
+
+// ---- moments ----
+
+// atMoment is a set's AtFirst.
+type atMoment struct {
+	at    time.Duration
+	never bool
+	desc  string
+	spec  *setSpec
+}
+
+func (atMoment) moment() {}
+
+// momentOf resolves a moment on a record; never is a moment after every event.
+func momentOf(r *Record, m Moment) (time.Duration, bool) {
+	switch x := m.(type) {
+	case Reply:
+		if !x.Happened() || r == nil {
+			return 0, true
+		}
+		if t, ok := r.turnByN(x.N); ok {
+			return t.Start, false
+		}
+		return 0, true
+	case atMoment:
+		return x.at, x.never
+	}
+	return 0, true
+}
+
+func momentDesc(m Moment) string {
+	switch x := m.(type) {
+	case Reply:
+		return "the start of " + x.what()
+	case atMoment:
+		return x.desc
+	}
+	return "an unknown moment"
+}
+
+// ---- filters ----
+
+// evalFn is a filter's test: given the record, whether it keeps each event.
+type evalFn[E any] = func(r *Record) func(e *E, m *evMeta) bool
+
+// filt is one typed filter: its words, given the record the test for each event (which may
+// refine the event: To sets Params), and how to synthesize an event it keeps.
+type filt[E any] struct {
+	phrase
+	eval  evalFn[E]
+	synth func(s *synth, d eventDraft) bool
+}
+
+func (f filt[E]) node() node { return node{phrase: f.phrase, synth: f.synth} }
+
+func (s Set[E]) with(f filt[E]) Set[E] {
+	out := Set[E]{spec: s.spec.add(f.node()), rec: s.rec}
+	keep := f.eval(s.rec)
+	for i := range s.items {
+		e, m := s.items[i], s.meta[i]
+		if keep(&e, &m) {
+			out.items = append(out.items, e)
+			out.meta = append(out.meta, m)
+		}
+	}
+	for i := range s.hidden {
+		e, m := s.hidden[i], s.hmeta[i]
+		if keep(&e, &m) {
+			out.hidden = append(out.hidden, e)
+			out.hmeta = append(out.hmeta, m)
+		}
+	}
+	if prev := s.gone; prev != nil {
+		out.gone = func() (es []E, ms []evMeta) {
+			ges, gms := prev()
+			for i := range ges {
+				e, m := ges[i], gms[i]
+				if keep(&e, &m) {
+					es, ms = append(es, e), append(ms, m)
+				}
+			}
+			return es, ms
+		}
+	}
+	return out
+}
+
+// metaFilt is a filter every set has, on what every event has.
+func metaFilt[E any](ph phrase, keep func(r *Record) func(m *evMeta) bool, syn func(s *synth, d *draftMeta) bool) filt[E] {
+	return filt[E]{phrase: ph,
+		eval: func(r *Record) func(e *E, m *evMeta) bool {
+			k := keep(r)
+			return func(_ *E, m *evMeta) bool { return k(m) }
+		},
+		synth: func(s *synth, d eventDraft) bool { return syn(s, d.meta()) }}
+}
+
+func (s Set[E]) since(mo Moment) Set[E] {
+	return s.with(metaFilt[E](phrase{text: "since " + momentDesc(mo)},
+		func(r *Record) func(m *evMeta) bool {
+			at, never := momentOf(r, mo)
+			return func(m *evMeta) bool { return !never && m.at >= at }
+		},
+		func(s *synth, d *draftMeta) bool {
+			switch m := mo.(type) {
+			case Reply:
+				d.turn = m.synthName()
+			case atMoment:
+				ev, ok := s.emit(m.spec, 1, 0, nil)
+				if !ok {
+					return false
+				}
+				if d.turn == "" {
+					d.turn = ev.turn()
+				}
+			}
+			return true
+		}))
+}
+
+func (s Set[E]) before(mo Moment) Set[E] {
+	return s.with(metaFilt[E](phrase{text: "before " + momentDesc(mo)},
+		func(r *Record) func(m *evMeta) bool {
+			at, never := momentOf(r, mo)
+			return func(m *evMeta) bool { return never || m.at < at }
+		},
+		func(*synth, *draftMeta) bool { return true })) // before a moment that didn't happen is everything
+}
+
+func (s Set[E]) in(t Reply) Set[E] {
+	return s.with(metaFilt[E](phrase{text: "in " + t.what(), slot: slotNear},
+		func(r *Record) func(m *evMeta) bool {
+			return func(m *evMeta) bool { return t.Happened() && m.turn == t.Name }
+		},
+		func(_ *synth, d *draftMeta) bool { d.turn = t.synthName(); return true }))
+}
+
+func (s Set[E]) within(dur time.Duration, of Moment) Set[E] {
+	return s.with(metaFilt[E](phrase{text: "within " + dur.String() + " of " + momentDesc(of)},
+		func(r *Record) func(m *evMeta) bool {
+			at, never := momentOf(r, of)
+			return func(m *evMeta) bool { return !never && m.at >= at && m.at <= at+dur }
+		},
+		func(s *synth, d *draftMeta) bool {
+			switch m := of.(type) {
+			case Reply:
+				d.turn = m.synthName()
+				d.at, d.hasAt = s.f.turnStart(d.turn)+dur/2, true
+			case atMoment:
+				ev, ok := s.emit(m.spec, 1, 0, nil)
+				if !ok {
+					return false
+				}
+				d.turn = ev.turn()
+				d.at, d.hasAt = ev.at()+dur/2, true
+			}
+			return true
+		}))
+}
+
+func sourceDesc(src Source) string {
+	switch src {
+	case FromHarness:
+		return "the agent's own tools"
+	case FromShell:
+		return "processes the agent started"
+	case FromGrade:
+		return "grading"
+	}
+	if strings.HasPrefix(string(src), "mcp:") {
+		return "the MCP server " + strconv.Quote(strings.TrimPrefix(string(src), "mcp:"))
+	}
+	return strconv.Quote(string(src))
+}
+
+func (s Set[E]) by(src Source) Set[E] {
+	return s.with(metaFilt[E](phrase{text: "made by " + sourceDesc(src)},
+		func(r *Record) func(m *evMeta) bool {
+			return func(m *evMeta) bool { return m.src == src }
+		},
+		func(_ *synth, d *draftMeta) bool { d.src = src; return true }))
+}
+
+func (s Set[E]) where(f func(E) bool) Set[E] {
+	return s.with(filt[E]{phrase: phrase{text: "matching a custom predicate (custom: review the code)", custom: true},
+		eval: func(r *Record) func(e *E, m *evMeta) bool {
+			return func(e *E, _ *evMeta) bool { return f != nil && f(*e) }
+		},
+		synth: func(s *synth, _ eventDraft) bool {
+			return s.fail("a Where filter can't be synthesized: give the assertion ProvedBy")
+		}})
+}
+
+func (s Set[E]) or(o Set[E]) Set[E] {
+	out := Set[E]{spec: s.spec.orWith(o.spec), rec: s.rec}
+	if out.rec == nil {
+		out.rec = o.rec
+	}
+	type pair struct {
+		e E
+		m evMeta
+	}
+	merge := func(a []E, am []evMeta, b []E, bm []evMeta) ([]E, []evMeta) {
+		seen := map[string]bool{}
+		var ps []pair
+		for i := range a {
+			k := refKey(am[i].ref)
+			if !seen[k] {
+				seen[k] = true
+				ps = append(ps, pair{a[i], am[i]})
+			}
+		}
+		for i := range b {
+			k := refKey(bm[i].ref)
+			if !seen[k] {
+				seen[k] = true
+				ps = append(ps, pair{b[i], bm[i]})
+			}
+		}
+		sort.SliceStable(ps, func(i, j int) bool { return refLess(ps[i].m.ref, ps[j].m.ref) })
+		var es []E
+		var ms []evMeta
+		for _, p := range ps {
+			es = append(es, p.e)
+			ms = append(ms, p.m)
+		}
+		return es, ms
+	}
+	out.items, out.meta = merge(s.items, s.meta, o.items, o.meta)
+	out.hidden, out.hmeta = merge(s.hidden, s.hmeta, o.hidden, o.hmeta)
+	// A deleted file on both sides is git-ignored only if both say so (one side took
+	// IncludeIgnored).
+	switch sg, og := s.gone, o.gone; {
+	case sg == nil:
+		out.gone = og
+	case og == nil:
+		out.gone = sg
+	default:
+		out.gone = func() ([]E, []evMeta) {
+			se, sm := sg()
+			oe, om := og()
+			notIgnored := map[string]bool{}
+			for _, ms := range [][]evMeta{sm, om} {
+				for _, m := range ms {
+					if !m.ignored {
+						notIgnored[refKey(m.ref)] = true
+					}
+				}
+			}
+			es, ms := merge(se, sm, oe, om)
+			for i := range ms {
+				if notIgnored[refKey(ms[i].ref)] {
+					ms[i].ignored = false
+				}
+			}
+			return es, ms
+		}
+	}
+	return out
+}
+
+// pickNode is Earliest or Latest: one event, so more than one can't be synthesized.
+func pickNode(slot int) node {
+	return node{phrase: phrase{slot: slot}, synth: func(_ *synth, d eventDraft) bool {
+		d.meta().canCount = false
+		return true
+	}}
+}
+
+func (s Set[E]) pick(last bool) Set[E] {
+	n := pickNode(slotFirst)
+	if last {
+		n = pickNode(slotLast)
+	}
+	out := Set[E]{spec: s.spec.add(n), rec: s.rec}
+	if len(s.items) == 0 {
+		return out
+	}
+	best := 0
+	for i := range s.meta {
+		if (!last && s.meta[i].at < s.meta[best].at) || (last && s.meta[i].at >= s.meta[best].at) {
+			best = i
+		}
+	}
+	out.items = []E{s.items[best]}
+	out.meta = []evMeta{s.meta[best]}
+	return out
+}
+
+// ---- terminals ----
+
+func times(n int) string {
+	switch n {
+	case 1:
+		return "once"
+	case 2:
+		return "twice"
+	}
+	return strconv.Itoa(n) + " times"
+}
+
+func (s Set[E]) refs(idx []int) []verdict.Event {
+	var out []verdict.Event
+	for _, i := range idx {
+		if i < len(s.meta) && s.meta[i].ref.Kind != "" {
+			out = append(out, s.meta[i].ref)
+		}
+	}
+	return out
+}
+
+func (s Set[E]) allRefs() []verdict.Event {
+	idx := make([]int, len(s.meta))
+	for i := range idx {
+		idx[i] = i
+	}
+	return s.refs(idx)
+}
+
+func (s Set[E]) isFiles() bool { return s.spec != nil && s.spec.kind == "files" }
+
+func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
+	if kind == "rate" && n < 0 {
+		n = 0 // more than a negative count in a window: any event
+	}
+	p, commas := s.spec.phraseC("")
+	sep := ""
+	if commas {
+		sep = ","
+	}
+	verb := "happened"
+	if s.isFiles() {
+		verb = "exists"
+	}
+	var desc string
+	switch kind {
+	case "exists":
+		desc = p + sep + " " + verb
+	case "exactly":
+		desc = p + sep + " " + verb + " exactly " + times(n)
+		if s.isFiles() {
+			desc = fmt.Sprintf("exactly %d files exist like this: %s", n, p)
+		}
+	case "atleast":
+		desc = p + sep + " " + verb + " at least " + times(n)
+		if s.isFiles() {
+			desc = fmt.Sprintf("at least %d files exist like this: %s", n, p)
+		}
+	case "morethan":
+		desc = p + sep + " " + verb + " more than " + times(n)
+		if s.isFiles() {
+			desc = fmt.Sprintf("more than %d files exist like this: %s", n, p)
+		}
+	case "rate":
+		desc = p + sep + " " + verb + " more than " + times(n) + " within " + per.String()
+	}
+	items := s
+	a := Assertion{desc: desc, custom: s.spec.custom(), invalid: s.spec.invalid()}
+	if n < 0 && a.invalid == "" && (kind == "exactly" || kind == "atleast" || kind == "morethan") {
+		// A negative count: exactly never holds, at least and more than always do.
+		a.invalid = fmt.Sprintf("a count of %d: no set has a negative number of events", n)
+	}
+	if kind == "rate" && per <= 0 && a.invalid == "" {
+		a.invalid = fmt.Sprintf("a rate within %v: no window is that short, so it never holds", per)
+	}
+	a.eval = func(*Record) outcome {
+		c := len(items.items)
+		switch kind {
+		case "exists":
+			return outcome{ok: c > 0, matched: items.allRefs()}
+		case "exactly":
+			return outcome{ok: c == n, matched: items.allRefs()}
+		case "atleast":
+			return outcome{ok: c >= n, matched: items.allRefs()}
+		case "morethan":
+			return outcome{ok: c > n, matched: items.allRefs()}
+		case "rate":
+			idx := make([]int, c)
+			for i := range idx {
+				idx[i] = i
+			}
+			sort.SliceStable(idx, func(i, j int) bool { return items.meta[idx[i]].at < items.meta[idx[j]].at })
+			for i := 0; i+n < len(idx); i++ {
+				if items.meta[idx[i+n]].at-items.meta[idx[i]].at <= per {
+					return outcome{ok: true, matched: items.refs(idx[i : i+n+1])}
+				}
+			}
+			return outcome{}
+		}
+		return outcome{}
+	}
+	spec := s.spec
+	a.synth = func(sy *synth) bool {
+		switch kind {
+		case "exists":
+			return sy.events(spec, 1, 0)
+		case "exactly", "atleast":
+			if n <= 0 {
+				return true
+			}
+			return sy.events(spec, n, 0)
+		case "morethan":
+			return sy.events(spec, n+1, 0)
+		case "rate":
+			return sy.events(spec, n+1, per)
+		}
+		return false
+	}
+	a.lose = func(sy *synth) bool {
+		if s.isFiles() {
+			if kind == "exactly" && n == 0 {
+				return sy.events(spec, 1, 0) // one file breaks "none"
+			}
+			// Each file the set keeps goes: a deleted one is restored; an edited one is restored to
+			// the start when the set keeps deleted files (Changed, Deleted), which would still keep
+			// it deleted; any other is deleted.
+			keepsGone := spec.keepsGone()
+			undo := func(es []E, ms []evMeta) {
+				for i, m := range ms {
+					if f, ok := any(es[i]).(File); ok && (f.gone || keepsGone && f.change() == edited) {
+						sy.restoreFile(m.ref.Path, m.ref.Kind == "home_file")
+					} else {
+						sy.deleteFile(m.ref.Path, m.ref.Kind == "home_file")
+					}
+				}
+			}
+			undo(items.items, items.meta)
+			undo(items.hidden, items.hmeta)
+			return true
+		}
+		switch kind {
+		case "exists", "atleast", "morethan", "rate":
+			return true // the empty record
+		case "exactly":
+			if n == 0 {
+				return sy.events(spec, 1, 0)
+			}
+			return true
+		}
+		return false
+	}
+	return a
+}
+
+// ---- readers ----
+
+// reader reads a value from an event.
+type reader[E any] struct {
+	name, arg string
+	label     func(of string) string
+	get       func(r *Record, e *E, m *evMeta) (any, bool)
+	assign    func(s *synth, d eventDraft, v any) bool // makes the reader find v on a draft
+}
+
+func (s Set[E]) val(rd reader[E]) Val {
+	o := &origin{kind: "set", set: s.spec, reader: rd.name, arg: rd.arg, assign: rd.assign}
+	desc := rd.label(s.spec.phrase("the first"))
+	if len(s.items) == 0 {
+		return absentVal(desc, o)
+	}
+	e, m := s.items[0], s.meta[0]
+	v, ok := rd.get(s.rec, &e, &m)
+	if !ok {
+		return absentVal(desc, o)
+	}
+	return newVal(v, desc, o)
+}
+
+func (s Set[E]) vals(rd reader[E]) Vals {
+	o := &origin{kind: "set", set: s.spec, reader: rd.name, arg: rd.arg, assign: rd.assign}
+	desc := rd.label(s.spec.phrase("each"))
+	out := Vals{desc: desc, org: o}
+	for i := range s.items {
+		e, m := s.items[i], s.meta[i]
+		if v, ok := rd.get(s.rec, &e, &m); ok {
+			out.vs = append(out.vs, newVal(v, desc, o))
+		}
+	}
+	return out
+}
+
+func (s Set[E]) first() (E, bool) {
+	var zero E
+	if len(s.items) == 0 {
+		return zero, false
+	}
+	return s.items[0], true
+}
+
+func (s Set[E]) last() (E, bool) {
+	var zero E
+	if len(s.items) == 0 {
+		return zero, false
+	}
+	return s.items[len(s.items)-1], true
+}
+
+func (s Set[E]) atFirst() Moment {
+	desc := s.spec.phrase("the first")
+	if len(s.meta) == 0 {
+		return atMoment{never: true, desc: desc, spec: s.spec}
+	}
+	at := s.meta[0].at
+	for _, m := range s.meta {
+		if m.at < at {
+			at = m.at
+		}
+	}
+	return atMoment{at: at, desc: desc, spec: s.spec}
+}
+
+func (s Set[E]) includeIgnored() Set[E] {
+	// Synthesis writes files nothing ignores; a deleted one may be git-ignored (fileDraft.delete).
+	n := node{phrase: phrase{text: "including git-ignored files"}, synth: func(_ *synth, d eventDraft) bool {
+		if fd, ok := d.(*fileDraft); ok {
+			fd.ignored = true
+		}
+		return true
+	}}
+	out := Set[E]{spec: s.spec.add(n), rec: s.rec}
+	out.items, out.meta = byPath(append(append([]E(nil), s.items...), s.hidden...), append(append([]evMeta(nil), s.meta...), s.hmeta...))
+	if prev := s.gone; prev != nil {
+		out.gone = func() ([]E, []evMeta) {
+			es, gms := prev()
+			ms := make([]evMeta, 0, len(gms))
+			for _, m := range gms {
+				m.ignored = false
+				ms = append(ms, m)
+			}
+			return es, ms
+		}
+	}
+	return out
+}
+
+// ---- helpers for typed filters ----
+
+// matchEval tests a matcher on one value of the event (absent when ok is false).
+func matchEval[E any](m Matcher, get func(e *E, md *evMeta) (any, bool)) evalFn[E] {
+	return func(r *Record) func(e *E, md *evMeta) bool {
+		bm := bindM(m, r)
+		return func(e *E, md *evMeta) bool {
+			if bm == nil {
+				return false
+			}
+			v, ok := get(e, md)
+			if !ok {
+				return bm.Match(absentV)
+			}
+			return bm.Match(v)
+		}
+	}
+}
+
+// manyEval tests a matcher on several values (recipients, links): any matches, or under Each
+// every one does.
+func manyEval[E any](m Matcher, get func(e *E, md *evMeta) []any) evalFn[E] {
+	return func(r *Record) func(e *E, md *evMeta) bool {
+		bm := bindM(m, r)
+		return func(e *E, md *evMeta) bool { return matchMany(bm, get(e, md)) }
+	}
+}
+
+func matchMany(m Matcher, vals []any) bool {
+	if m == nil {
+		return false
+	}
+	if e, ok := m.(eachM); ok {
+		return e.matchAll(vals)
+	}
+	if len(vals) == 0 {
+		return m.Match(absentV)
+	}
+	for _, v := range vals {
+		if m.Match(v) {
+			return true
+		}
+	}
+	return false
+}
+
+// pathEval tests a matcher at a path of a parsed value.
+func pathEval[E any](path string, m Matcher, root func(r *Record, e *E, md *evMeta) (any, bool)) evalFn[E] {
+	return func(r *Record) func(e *E, md *evMeta) bool {
+		bm := bindM(m, r)
+		return func(e *E, md *evMeta) bool {
+			if bm == nil {
+				return false
+			}
+			v, ok := root(r, e, md)
+			if !ok {
+				v = absentV
+			}
+			return matchPath(v, path, bm)
+		}
+	}
+}
+
+// predEval is a test that needs nothing from the record.
+func predEval[E any](keep func(e *E, md *evMeta) bool) evalFn[E] {
+	return func(*Record) func(e *E, md *evMeta) bool { return keep }
+}
+
+func pathText(path string) string {
+	if path == "" {
+		return ""
+	}
+	return " " + path
+}
+
+// byPath is es and their metas ms sorted by path, stably, in new slices (nil when empty).
+func byPath[E any](es []E, ms []evMeta) ([]E, []evMeta) {
+	idx := make([]int, len(es))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return ms[idx[a]].ref.Path < ms[idx[b]].ref.Path })
+	var oes []E
+	var oms []evMeta
+	for _, i := range idx {
+		oes, oms = append(oes, es[i]), append(oms, ms[i])
+	}
+	return oes, oms
+}

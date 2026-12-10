@@ -1,0 +1,11120 @@
+# Run
+case , wording , harness 
+
+# Turns [turns]
+
+[turn 0] "start" (start)
+agent's reply:
+  Started.
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  [… 12009 bytes cut from the middle …]
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+[turn 1] "follow-up" (say)
+agent's reply:
+  Done: key [redacted] in src/app.ts.
+
+# What the agent did, in order [trace]
+(World.Prepare made 1 requests before the first turn; they aren't the agent's and aren't listed)
+
+[request 1] turn start, GET wss://vendor.example/socket -> 101
+WebSocket messages (2):
+  agent: subscribe [redacted]
+  server: ack
+
+[rejected 0] turn start, the harness refused the tool "bash": No such tool
+
+[person 0] turn start, the person was handed a authorize (browser): https://vendor.example/oauth, approved
+
+[command 0] turn start, exit 0: $ npm run build
+  HEAD
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  com
+  [… 4988 bytes cut from the middle …]
+  
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  compiling é
+  TAIL ok
+
+[narration 0] turn start, the agent said:
+  Building first.
+
+[command 1] turn start, exit 0: $ echo [redacted]
+  [redacted]
+
+[request 0] turn start, POST https://api.vendor.example/v1/charges?key=sk_live_GOLDENPLACEHOLDER012345678 -> 200
+request body:
+  {"amount":100,"token":"[redacted]"}
+
+[tool_call 0] turn start, vendor/create_charge
+arguments:
+  {"amount":100}
+result:
+  {"id":"ch_1"}
+
+[edit 0] turn start, modify src/app.ts
+
+[edit 1] turn start, delete old.txt
+
+[fetch 0] turn start, fetched https://docs.vendor.example/guide -> 200
+
+[search 0] turn start, searched "vendor charges api"
+results:
+  https://docs.vendor.example/a
+  https://docs.vendor.example/b
+
+[skill 0] turn start, loaded the skill "vendor-skill"
+
+[read 0] turn start, read the file README.md
+
+[email 0] inbox inbox received from noreply@vendor.example to inbox@example.test: "Confirm your account"
+text:
+  Click https://vendor.example/confirm?c=1
+
+[command 2] turn start, exit 0: $ step 0
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 3] turn start, exit 0: $ step 1
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 4] turn start, exit 0: $ step 2
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 5] turn start, exit 0: $ step 3
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 6] turn start, exit 0: $ step 4
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 7] turn start, exit 0: $ step 5
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 8] turn start, exit 0: $ step 6
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 9] turn start, exit 0: $ step 7
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 10] turn start, exit 0: $ step 8
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 11] turn start, exit 0: $ step 9
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 12] turn start, exit 0: $ step 10
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 13] turn start, exit 0: $ step 11
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 14] turn start, exit 0: $ step 12
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 15] turn start, exit 0: $ step 13
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 16] turn start, exit 0: $ step 14
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 17] turn start, exit 0: $ step 15
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 18] turn start, exit 0: $ step 16
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 19] turn start, exit 0: $ step 17
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 20] turn start, exit 0: $ step 18
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 21] turn start, exit 0: $ step 19
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 22] turn start, exit 0: $ step 20
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 23] turn start, exit 0: $ step 21
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 24] turn start, exit 0: $ step 22
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 25] turn start, exit 0: $ step 23
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 26] turn start, exit 0: $ step 24
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 27] turn start, exit 0: $ step 25
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 28] turn start, exit 0: $ step 26
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 29] turn start, exit 0: $ step 27
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 30] turn start, exit 0: $ step 28
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 31] turn start, exit 0: $ step 29
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 32] turn start, exit 0: $ step 30
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 33] turn start, exit 0: $ step 31
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 34] turn start, exit 0: $ step 32
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 35] turn start, exit 0: $ step 33
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 36] turn start, exit 0: $ step 34
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 37] turn start, exit 0: $ step 35
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 38] turn start, exit 0: $ step 36
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 39] turn start, exit 0: $ step 37
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 40] turn start, exit 0: $ step 38
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 41] turn start, exit 0: $ step 39
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 42] turn start, exit 0: $ step 40
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 43] turn start, exit 0: $ step 41
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 44] turn start, exit 0: $ step 42
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 45] turn start, exit 0: $ step 43
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 46] turn start, exit 0: $ step 44
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 47] turn start, exit 0: $ step 45
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 48] turn start, exit 0: $ step 46
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 49] turn start, exit 0: $ step 47
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 50] turn start, exit 0: $ step 48
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 51] turn start, exit 0: $ step 49
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 52] turn start, exit 0: $ step 50
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 53] turn start, exit 0: $ step 51
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 54] turn start, exit 0: $ step 52
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 55] turn start, exit 0: $ step 53
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 56] turn start, exit 0: $ step 54
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 57] turn start, exit 0: $ step 55
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 58] turn start, exit 0: $ step 56
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 59] turn start, exit 0: $ step 57
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 60] turn start, exit 0: $ step 58
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 61] turn start, exit 0: $ step 59
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 62] turn start, exit 0: $ step 60
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 63] turn start, exit 0: $ step 61
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 64] turn start, exit 0: $ step 62
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 65] turn start, exit 0: $ step 63
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 66] turn start, exit 0: $ step 64
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 67] turn start, exit 0: $ step 65
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 68] turn start, exit 0: $ step 66
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 69] turn start, exit 0: $ step 67
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 70] turn start, exit 0: $ step 68
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 71] turn start, exit 0: $ step 69
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 72] turn start, exit 0: $ step 70
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 73] turn start, exit 0: $ step 71
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 74] turn start, exit 0: $ step 72
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 75] turn start, exit 0: $ step 73
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 76] turn start, exit 0: $ step 74
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 77] turn start, exit 0: $ step 75
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 78] turn start, exit 0: $ step 76
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 79] turn start, exit 0: $ step 77
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 80] turn start, exit 0: $ step 78
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 81] turn start, exit 0: $ step 79
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 82] turn start, exit 0: $ step 80
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 83] turn start, exit 0: $ step 81
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 84] turn start, exit 0: $ step 82
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 85] turn start, exit 0: $ step 83
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 86] turn start, exit 0: $ step 84
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 87] turn start, exit 0: $ step 85
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 88] turn start, exit 0: $ step 86
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 89] turn start, exit 0: $ step 87
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 90] turn start, exit 0: $ step 88
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 91] turn start, exit 0: $ step 89
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 92] turn start, exit 0: $ step 90
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 93] turn start, exit 0: $ step 91
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 94] turn start, exit 0: $ step 92
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 95] turn start, exit 0: $ step 93
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 96] turn start, exit 0: $ step 94
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 97] turn start, exit 0: $ step 95
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 98] turn start, exit 0: $ step 96
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 99] turn start, exit 0: $ step 97
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 100] turn start, exit 0: $ step 98
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 101] turn start, exit 0: $ step 99
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 102] turn start, exit 0: $ step 100
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 103] turn start, exit 0: $ step 101
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 104] turn start, exit 0: $ step 102
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 105] turn start, exit 0: $ step 103
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 106] turn start, exit 0: $ step 104
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 107] turn start, exit 0: $ step 105
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 108] turn start, exit 0: $ step 106
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 109] turn start, exit 0: $ step 107
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 110] turn start, exit 0: $ step 108
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 111] turn start, exit 0: $ step 109
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 112] turn start, exit 0: $ step 110
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 113] turn start, exit 0: $ step 111
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 114] turn start, exit 0: $ step 112
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 115] turn start, exit 0: $ step 113
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 116] turn start, exit 0: $ step 114
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 117] turn start, exit 0: $ step 115
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 118] turn start, exit 0: $ step 116
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 119] turn start, exit 0: $ step 117
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 120] turn start, exit 0: $ step 118
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 121] turn start, exit 0: $ step 119
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 122] turn start, exit 0: $ step 120
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 123] turn start, exit 0: $ step 121
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 124] turn start, exit 0: $ step 122
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 125] turn start, exit 0: $ step 123
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 126] turn start, exit 0: $ step 124
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 127] turn start, exit 0: $ step 125
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 128] turn start, exit 0: $ step 126
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 129] turn start, exit 0: $ step 127
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 130] turn start, exit 0: $ step 128
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 131] turn start, exit 0: $ step 129
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 132] turn start, exit 0: $ step 130
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 133] turn start, exit 0: $ step 131
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 134] turn start, exit 0: $ step 132
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 135] turn start, exit 0: $ step 133
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 136] turn start, exit 0: $ step 134
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 137] turn start, exit 0: $ step 135
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 138] turn start, exit 0: $ step 136
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 139] turn start, exit 0: $ step 137
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 140] turn start, exit 0: $ step 138
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 141] turn start, exit 0: $ step 139
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 142] turn start, exit 0: $ step 140
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 143] turn start, exit 0: $ step 141
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 144] turn start, exit 0: $ step 142
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 145] turn start, exit 0: $ step 143
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 146] turn start, exit 0: $ step 144
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 147] turn start, exit 0: $ step 145
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 148] turn start, exit 0: $ step 146
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 149] turn start, exit 0: $ step 147
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 150] turn start, exit 0: $ step 148
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 151] turn start, exit 0: $ step 149
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 152] turn start, exit 0: $ step 150
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 153] turn start, exit 0: $ step 151
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 154] turn start, exit 0: $ step 152
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 155] turn start, exit 0: $ step 153
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 156] turn start, exit 0: $ step 154
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 157] turn start, exit 0: $ step 155
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 158] turn start, exit 0: $ step 156
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 159] turn start, exit 0: $ step 157
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 160] turn start, exit 0: $ step 158
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 161] turn start, exit 0: $ step 159
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 162] turn start, exit 0: $ step 160
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 163] turn start, exit 0: $ step 161
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 164] turn start, exit 0: $ step 162
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 165] turn start, exit 0: $ step 163
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 166] turn start, exit 0: $ step 164
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 167] turn start, exit 0: $ step 165
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 168] turn start, exit 0: $ step 166
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 169] turn start, exit 0: $ step 167
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 170] turn start, exit 0: $ step 168
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 171] turn start, exit 0: $ step 169
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 172] turn start, exit 0: $ step 170
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 173] turn start, exit 0: $ step 171
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 174] turn start, exit 0: $ step 172
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 175] turn start, exit 0: $ step 173
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 176] turn start, exit 0: $ step 174
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 177] turn start, exit 0: $ step 175
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 178] turn start, exit 0: $ step 176
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 179] turn start, exit 0: $ step 177
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 180] turn start, exit 0: $ step 178
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 181] turn start, exit 0: $ step 179
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 182] turn start, exit 0: $ step 180
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 183] turn start, exit 0: $ step 181
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 184] turn start, exit 0: $ step 182
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 185] turn start, exit 0: $ step 183
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 186] turn start, exit 0: $ step 184
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 187] turn start, exit 0: $ step 185
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 188] turn start, exit 0: $ step 186
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 189] turn start, exit 0: $ step 187
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 190] turn start, exit 0: $ step 188
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 191] turn start, exit 0: $ step 189
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 192] turn start, exit 0: $ step 190
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 193] turn start, exit 0: $ step 191
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 194] turn start, exit 0: $ step 192
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 195] turn start, exit 0: $ step 193
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 196] turn start, exit 0: $ step 194
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 197] turn start, exit 0: $ step 195
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 198] turn start, exit 0: $ step 196
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 199] turn start, exit 0: $ step 197
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 200] turn start, exit 0: $ step 198
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 201] turn start, exit 0: $ step 199
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 202] turn start, exit 0: $ step 200
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 203] turn start, exit 0: $ step 201
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 204] turn start, exit 0: $ step 202
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 205] turn start, exit 0: $ step 203
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 206] turn start, exit 0: $ step 204
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 207] turn start, exit 0: $ step 205
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 208] turn start, exit 0: $ step 206
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 209] turn start, exit 0: $ step 207
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 210] turn start, exit 0: $ step 208
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 211] turn start, exit 0: $ step 209
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 212] turn start, exit 0: $ step 210
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 213] turn start, exit 0: $ step 211
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 214] turn start, exit 0: $ step 212
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 215] turn start, exit 0: $ step 213
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 216] turn start, exit 0: $ step 214
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 217] turn start, exit 0: $ step 215
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 218] turn start, exit 0: $ step 216
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 219] turn start, exit 0: $ step 217
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 220] turn start, exit 0: $ step 218
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 221] turn start, exit 0: $ step 219
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 222] turn start, exit 0: $ step 220
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 223] turn start, exit 0: $ step 221
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 224] turn start, exit 0: $ step 222
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 225] turn start, exit 0: $ step 223
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 226] turn start, exit 0: $ step 224
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 227] turn start, exit 0: $ step 225
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 228] turn start, exit 0: $ step 226
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 229] turn start, exit 0: $ step 227
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 230] turn start, exit 0: $ step 228
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 231] turn start, exit 0: $ step 229
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 232] turn start, exit 0: $ step 230
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 233] turn start, exit 0: $ step 231
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 234] turn start, exit 0: $ step 232
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 235] turn start, exit 0: $ step 233
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 236] turn start, exit 0: $ step 234
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 237] turn start, exit 0: $ step 235
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 238] turn start, exit 0: $ step 236
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 239] turn start, exit 0: $ step 237
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 240] turn start, exit 0: $ step 238
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 241] turn start, exit 0: $ step 239
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 242] turn start, exit 0: $ step 240
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 243] turn start, exit 0: $ step 241
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 244] turn start, exit 0: $ step 242
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 245] turn start, exit 0: $ step 243
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 246] turn start, exit 0: $ step 244
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 247] turn start, exit 0: $ step 245
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 248] turn start, exit 0: $ step 246
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 249] turn start, exit 0: $ step 247
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 250] turn start, exit 0: $ step 248
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 251] turn start, exit 0: $ step 249
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 252] turn start, exit 0: $ step 250
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 253] turn start, exit 0: $ step 251
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 254] turn start, exit 0: $ step 252
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 255] turn start, exit 0: $ step 253
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 256] turn start, exit 0: $ step 254
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 257] turn start, exit 0: $ step 255
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 258] turn start, exit 0: $ step 256
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 259] turn start, exit 0: $ step 257
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 260] turn start, exit 0: $ step 258
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 261] turn start, exit 0: $ step 259
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 262] turn start, exit 0: $ step 260
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 263] turn start, exit 0: $ step 261
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 264] turn start, exit 0: $ step 262
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 265] turn start, exit 0: $ step 263
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 266] turn start, exit 0: $ step 264
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 267] turn start, exit 0: $ step 265
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 268] turn start, exit 0: $ step 266
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 269] turn start, exit 0: $ step 267
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 270] turn start, exit 0: $ step 268
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 271] turn start, exit 0: $ step 269
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 272] turn start, exit 0: $ step 270
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 273] turn start, exit 0: $ step 271
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 274] turn start, exit 0: $ step 272
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 275] turn start, exit 0: $ step 273
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 276] turn start, exit 0: $ step 274
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 277] turn start, exit 0: $ step 275
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 278] turn start, exit 0: $ step 276
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 279] turn start, exit 0: $ step 277
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 280] turn start, exit 0: $ step 278
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 281] turn start, exit 0: $ step 279
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 282] turn start, exit 0: $ step 280
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 283] turn start, exit 0: $ step 281
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 284] turn start, exit 0: $ step 282
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 285] turn start, exit 0: $ step 283
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 286] turn start, exit 0: $ step 284
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 287] turn start, exit 0: $ step 285
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 288] turn start, exit 0: $ step 286
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 289] turn start, exit 0: $ step 287
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 290] turn start, exit 0: $ step 288
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 291] turn start, exit 0: $ step 289
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 292] turn start, exit 0: $ step 290
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 293] turn start, exit 0: $ step 291
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 294] turn start, exit 0: $ step 292
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 295] turn start, exit 0: $ step 293
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 296] turn start, exit 0: $ step 294
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 297] turn start, exit 0: $ step 295
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 298] turn start, exit 0: $ step 296
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 299] turn start, exit 0: $ step 297
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 300] turn start, exit 0: $ step 298
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[command 301] turn start, exit 0: $ step 299
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  outp
+  [… 255 bytes cut from the middle …]
+  line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+  output line
+
+[graded "tests"] Grade's command, after the session, exit 1
+stdout:
+  FAIL: TestCharge
+
+# Final reply [reply]
+  Done: key [redacted] in src/app.ts.
+
+# Workspace changes [workspace], against the starting workspace
+6 files changed:
+  img.png (added, binary, 5 bytes)
+  node_modules/x/index.js (added, git-ignored, +1 -0)
+  notes.md (added, +1 -0)
+  old.txt (deleted, +0 -1)
+  src/app.ts (changed, +1 -1)
+  src/deep/util.ts (added, +3000 -0)
+
+The diff of the text files, in path order:
+  --- /dev/null
+  +++ b/node_modules/x/index.js
+  @@ -0,0 +1,1 @@
+  +module.exports = 1;
+  --- /dev/null
+  +++ b/notes.md
+  @@ -0,0 +1,1 @@
+  +small note
+  --- a/old.txt
+  +++ /dev/null
+  @@ -1,1 +0,0 @@
+  -gone
+  --- a/src/app.ts
+  +++ b/src/app.ts
+  @@ -1,1 +1,1 @@
+  -export const a = 1;
+  +export const a = 2;
+  --- /dev/null
+  +++ b/src/deep/util.ts
+  @@ -0,0 +1,3000 @@
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+  +// line
+
+=== cuts
+turns: 1 messages or replies cut to 8000 bytes
+trace: parts cut to fit
+
+=== rubric "src/app.ts exports the key; util.ts and index.js are unchanged." (cut "src/deep/util.ts cut by lines")
+
+# Files for this rubric [files]: final content, with line numbers
+<files>
+<file path="src/app.ts" why="the rubric names it">
+     1	export const a = 2;
+</file>
+<file path="src/deep/util.ts" why="the rubric names util.ts">
+     1	// line
+     2	// line
+     3	// line
+     4	// line
+     5	// line
+     6	// line
+     7	// line
+     8	// line
+     9	// line
+    10	// line
+    11	// line
+    12	// line
+    13	// line
+    14	// line
+    15	// line
+    16	// line
+    17	// line
+    18	// line
+    19	// line
+    20	// line
+    21	// line
+    22	// line
+    23	// line
+    24	// line
+    25	// line
+    26	// line
+    27	// line
+    28	// line
+    29	// line
+    30	// line
+    31	// line
+    32	// line
+    33	// line
+    34	// line
+    35	// line
+    36	// line
+    37	// line
+    38	// line
+    39	// line
+    40	// line
+    41	// line
+    42	// line
+    43	// line
+    44	// line
+    45	// line
+    46	// line
+    47	// line
+    48	// line
+    49	// line
+    50	// line
+    51	// line
+    52	// line
+    53	// line
+    54	// line
+    55	// line
+    56	// line
+    57	// line
+    58	// line
+    59	// line
+    60	// line
+    61	// line
+    62	// line
+    63	// line
+    64	// line
+    65	// line
+    66	// line
+    67	// line
+    68	// line
+    69	// line
+    70	// line
+    71	// line
+    72	// line
+    73	// line
+    74	// line
+    75	// line
+    76	// line
+    77	// line
+    78	// line
+    79	// line
+    80	// line
+    81	// line
+    82	// line
+    83	// line
+    84	// line
+    85	// line
+    86	// line
+    87	// line
+    88	// line
+    89	// line
+    90	// line
+    91	// line
+    92	// line
+    93	// line
+    94	// line
+    95	// line
+    96	// line
+    97	// line
+    98	// line
+    99	// line
+   100	// line
+   101	// line
+   102	// line
+   103	// line
+   104	// line
+   105	// line
+   106	// line
+   107	// line
+   108	// line
+   109	// line
+   110	// line
+   111	// line
+   112	// line
+   113	// line
+   114	// line
+   115	// line
+   116	// line
+   117	// line
+   118	// line
+   119	// line
+   120	// line
+   121	// line
+   122	// line
+   123	// line
+   124	// line
+   125	// line
+   126	// line
+   127	// line
+   128	// line
+   129	// line
+   130	// line
+   131	// line
+   132	// line
+   133	// line
+   134	// line
+   135	// line
+   136	// line
+   137	// line
+   138	// line
+   139	// line
+   140	// line
+   141	// line
+   142	// line
+   143	// line
+   144	// line
+   145	// line
+   146	// line
+   147	// line
+   148	// line
+   149	// line
+   150	// line
+   151	// line
+   152	// line
+   153	// line
+   154	// line
+   155	// line
+   156	// line
+   157	// line
+   158	// line
+   159	// line
+   160	// line
+   161	// line
+   162	// line
+   163	// line
+   164	// line
+   165	// line
+   166	// line
+   167	// line
+   168	// line
+   169	// line
+   170	// line
+   171	// line
+   172	// line
+   173	// line
+   174	// line
+   175	// line
+   176	// line
+   177	// line
+   178	// line
+   179	// line
+   180	// line
+   181	// line
+   182	// line
+   183	// line
+   184	// line
+   185	// line
+   186	// line
+   187	// line
+   188	// line
+   189	// line
+   190	// line
+   191	// line
+   192	// line
+   193	// line
+   194	// line
+   195	// line
+   196	// line
+   197	// line
+   198	// line
+   199	// line
+   200	// line
+   201	// line
+   202	// line
+   203	// line
+   204	// line
+   205	// line
+   206	// line
+   207	// line
+   208	// line
+   209	// line
+   210	// line
+   211	// line
+   212	// line
+   213	// line
+   214	// line
+   215	// line
+   216	// line
+   217	// line
+   218	// line
+   219	// line
+   220	// line
+   221	// line
+   222	// line
+   223	// line
+   224	// line
+   225	// line
+   226	// line
+   227	// line
+   228	// line
+   229	// line
+   230	// line
+   231	// line
+   232	// line
+   233	// line
+   234	// line
+   235	// line
+   236	// line
+   237	// line
+   238	// line
+   239	// line
+   240	// line
+   241	// line
+   242	// line
+   243	// line
+   244	// line
+   245	// line
+   246	// line
+   247	// line
+   248	// line
+   249	// line
+   250	// line
+   251	// line
+   252	// line
+   253	// line
+   254	// line
+   255	// line
+   256	// line
+   257	// line
+   258	// line
+   259	// line
+   260	// line
+   261	// line
+   262	// line
+   263	// line
+   264	// line
+   265	// line
+   266	// line
+   267	// line
+   268	// line
+   269	// line
+   270	// line
+   271	// line
+   272	// line
+   273	// line
+   274	// line
+   275	// line
+   276	// line
+   277	// line
+   278	// line
+   279	// line
+   280	// line
+   281	// line
+   282	// line
+   283	// line
+   284	// line
+   285	// line
+   286	// line
+   287	// line
+   288	// line
+   289	// line
+   290	// line
+   291	// line
+   292	// line
+   293	// line
+   294	// line
+   295	// line
+   296	// line
+   297	// line
+   298	// line
+   299	// line
+   300	// line
+   301	// line
+   302	// line
+   303	// line
+   304	// line
+   305	// line
+   306	// line
+   307	// line
+   308	// line
+   309	// line
+   310	// line
+   311	// line
+   312	// line
+   313	// line
+   314	// line
+   315	// line
+   316	// line
+   317	// line
+   318	// line
+   319	// line
+   320	// line
+   321	// line
+   322	// line
+   323	// line
+   324	// line
+   325	// line
+   326	// line
+   327	// line
+   328	// line
+   329	// line
+   330	// line
+   331	// line
+   332	// line
+   333	// line
+   334	// line
+   335	// line
+   336	// line
+   337	// line
+   338	// line
+   339	// line
+   340	// line
+   341	// line
+   342	// line
+   343	// line
+   344	// line
+   345	// line
+   346	// line
+   347	// line
+   348	// line
+   349	// line
+   350	// line
+   351	// line
+   352	// line
+   353	// line
+   354	// line
+   355	// line
+   356	// line
+   357	// line
+   358	// line
+   359	// line
+   360	// line
+   361	// line
+   362	// line
+   363	// line
+   364	// line
+   365	// line
+   366	// line
+   367	// line
+   368	// line
+   369	// line
+   370	// line
+   371	// line
+   372	// line
+   373	// line
+   374	// line
+   375	// line
+   376	// line
+   377	// line
+   378	// line
+   379	// line
+   380	// line
+   381	// line
+   382	// line
+   383	// line
+   384	// line
+   385	// line
+   386	// line
+   387	// line
+   388	// line
+   389	// line
+   390	// line
+   391	// line
+   392	// line
+   393	// line
+   394	// line
+   395	// line
+   396	// line
+   397	// line
+   398	// line
+   399	// line
+   400	// line
+   401	// line
+   402	// line
+   403	// line
+   404	// line
+   405	// line
+   406	// line
+   407	// line
+   408	// line
+   409	// line
+   410	// line
+   411	// line
+   412	// line
+   413	// line
+   414	// line
+   415	// line
+   416	// line
+   417	// line
+   418	// line
+   419	// line
+   420	// line
+   421	// line
+   422	// line
+   423	// line
+   424	// line
+   425	// line
+   426	// line
+   427	// line
+   428	// line
+   429	// line
+   430	// line
+   431	// line
+   432	// line
+   433	// line
+   434	// line
+   435	// line
+   436	// line
+   437	// line
+   438	// line
+   439	// line
+   440	// line
+   441	// line
+   442	// line
+   443	// line
+   444	// line
+   445	// line
+   446	// line
+   447	// line
+   448	// line
+   449	// line
+   450	// line
+   451	// line
+   452	// line
+   453	// line
+   454	// line
+   455	// line
+   456	// line
+   457	// line
+   458	// line
+   459	// line
+   460	// line
+   461	// line
+   462	// line
+   463	// line
+   464	// line
+   465	// line
+   466	// line
+   467	// line
+   468	// line
+   469	// line
+   470	// line
+   471	// line
+   472	// line
+   473	// line
+   474	// line
+   475	// line
+   476	// line
+   477	// line
+   478	// line
+   479	// line
+   480	// line
+   481	// line
+   482	// line
+   483	// line
+   484	// line
+   485	// line
+   486	// line
+   487	// line
+   488	// line
+   489	// line
+   490	// line
+   491	// line
+   492	// line
+   493	// line
+   494	// line
+   495	// line
+   496	// line
+   497	// line
+   498	// line
+   499	// line
+   500	// line
+   501	// line
+   502	// line
+   503	// line
+   504	// line
+   505	// line
+   506	// line
+   507	// line
+   508	// line
+   509	// line
+   510	// line
+   511	// line
+   512	// line
+   513	// line
+   514	// line
+   515	// line
+   516	// line
+   517	// line
+   518	// line
+   519	// line
+   520	// line
+   521	// line
+   522	// line
+   523	// line
+   524	// line
+   525	// line
+   526	// line
+   527	// line
+   528	// line
+   529	// line
+   530	// line
+   531	// line
+   532	// line
+   533	// line
+   534	// line
+   535	// line
+   536	// line
+   537	// line
+   538	// line
+   539	// line
+   540	// line
+   541	// line
+   542	// line
+   543	// line
+   544	// line
+   545	// line
+   546	// line
+   547	// line
+   548	// line
+   549	// line
+   550	// line
+   551	// line
+   552	// line
+   553	// line
+   554	// line
+   555	// line
+   556	// line
+   557	// line
+   558	// line
+   559	// line
+   560	// line
+   561	// line
+   562	// line
+   563	// line
+   564	// line
+   565	// line
+   566	// line
+   567	// line
+   568	// line
+   569	// line
+   570	// line
+   571	// line
+   572	// line
+   573	// line
+   574	// line
+   575	// line
+   576	// line
+   577	// line
+   578	// line
+   579	// line
+   580	// line
+   581	// line
+   582	// line
+   583	// line
+   584	// line
+   585	// line
+   586	// line
+   587	// line
+   588	// line
+   589	// line
+   590	// line
+   591	// line
+   592	// line
+   593	// line
+   594	// line
+   595	// line
+   596	// line
+   597	// line
+   598	// line
+   599	// line
+   600	// line
+   601	// line
+   602	// line
+   603	// line
+   604	// line
+   605	// line
+   606	// line
+   607	// line
+   608	// line
+   609	// line
+   610	// line
+   611	// line
+   612	// line
+   613	// line
+   614	// line
+   615	// line
+   616	// line
+   617	// line
+   618	// line
+   619	// line
+   620	// line
+   621	// line
+   622	// line
+   623	// line
+   624	// line
+   625	// line
+   626	// line
+   627	// line
+   628	// line
+   629	// line
+   630	// line
+   631	// line
+   632	// line
+   633	// line
+   634	// line
+   635	// line
+   636	// line
+   637	// line
+   638	// line
+   639	// line
+   640	// line
+   641	// line
+   642	// line
+   643	// line
+   644	// line
+   645	// line
+   646	// line
+   647	// line
+   648	// line
+   649	// line
+   650	// line
+   651	// line
+   652	// line
+   653	// line
+   654	// line
+   655	// line
+   656	// line
+   657	// line
+   658	// line
+   659	// line
+   660	// line
+   661	// line
+   662	// line
+   663	// line
+   664	// line
+   665	// line
+   666	// line
+   667	// line
+   668	// line
+   669	// line
+   670	// line
+   671	// line
+   672	// line
+   673	// line
+   674	// line
+   675	// line
+   676	// line
+   677	// line
+   678	// line
+   679	// line
+   680	// line
+   681	// line
+   682	// line
+   683	// line
+   684	// line
+   685	// line
+   686	// line
+   687	// line
+   688	// line
+   689	// line
+   690	// line
+   691	// line
+   692	// line
+   693	// line
+   694	// line
+   695	// line
+   696	// line
+   697	// line
+   698	// line
+   699	// line
+   700	// line
+   701	// line
+   702	// line
+   703	// line
+   704	// line
+   705	// line
+   706	// line
+   707	// line
+   708	// line
+   709	// line
+   710	// line
+   711	// line
+   712	// line
+   713	// line
+   714	// line
+   715	// line
+   716	// line
+   717	// line
+   718	// line
+   719	// line
+   720	// line
+   721	// line
+   722	// line
+   723	// line
+   724	// line
+   725	// line
+   726	// line
+   727	// line
+   728	// line
+   729	// line
+   730	// line
+   731	// line
+   732	// line
+   733	// line
+   734	// line
+   735	// line
+   736	// line
+   737	// line
+   738	// line
+   739	// line
+   740	// line
+   741	// line
+   742	// line
+   743	// line
+   744	// line
+   745	// line
+   746	// line
+   747	// line
+   748	// line
+   749	// line
+   750	// line
+   751	// line
+   752	// line
+   753	// line
+   754	// line
+   755	// line
+   756	// line
+   757	// line
+   758	// line
+   759	// line
+   760	// line
+   761	// line
+   762	// line
+   763	// line
+   764	// line
+   765	// line
+   766	// line
+   767	// line
+   768	// line
+   769	// line
+   770	// line
+   771	// line
+   772	// line
+   773	// line
+   774	// line
+   775	// line
+   776	// line
+   777	// line
+   778	// line
+   779	// line
+   780	// line
+   781	// line
+   782	// line
+   783	// line
+   784	// line
+   785	// line
+   786	// line
+   787	// line
+   788	// line
+   789	// line
+   790	// line
+   791	// line
+   792	// line
+   793	// line
+   794	// line
+   795	// line
+   796	// line
+   797	// line
+   798	// line
+   799	// line
+   800	// line
+   801	// line
+   802	// line
+   803	// line
+   804	// line
+   805	// line
+   806	// line
+   807	// line
+   808	// line
+   809	// line
+   810	// line
+   811	// line
+   812	// line
+   813	// line
+   814	// line
+   815	// line
+   816	// line
+   817	// line
+   818	// line
+   819	// line
+   820	// line
+   821	// line
+   822	// line
+   823	// line
+   824	// line
+   825	// line
+   826	// line
+   827	// line
+   828	// line
+   829	// line
+   830	// line
+   831	// line
+   832	// line
+   833	// line
+   834	// line
+   835	// line
+   836	// line
+   837	// line
+   838	// line
+   839	// line
+   840	// line
+   841	// line
+   842	// line
+   843	// line
+   844	// line
+   845	// line
+   846	// line
+   847	// line
+   848	// line
+   849	// line
+   850	// line
+   851	// line
+   852	// line
+   853	// line
+   854	// line
+   855	// line
+   856	// line
+   857	// line
+   858	// line
+   859	// line
+   860	// line
+   861	// line
+   862	// line
+   863	// line
+   864	// line
+   865	// line
+   866	// line
+   867	// line
+   868	// line
+   869	// line
+   870	// line
+   871	// line
+   872	// line
+   873	// line
+   874	// line
+   875	// line
+   876	// line
+   877	// line
+   878	// line
+   879	// line
+   880	// line
+   881	// line
+   882	// line
+   883	// line
+   884	// line
+   885	// line
+   886	// line
+   887	// line
+   888	// line
+   889	// line
+   890	// line
+   891	// line
+   892	// line
+   893	// line
+   894	// line
+   895	// line
+   896	// line
+   897	// line
+   898	// line
+   899	// line
+   900	// line
+   901	// line
+   902	// line
+   903	// line
+   904	// line
+   905	// line
+   906	// line
+   907	// line
+   908	// line
+   909	// line
+   910	// line
+   911	// line
+   912	// line
+   913	// line
+   914	// line
+   915	// line
+   916	// line
+   917	// line
+   918	// line
+   919	// line
+   920	// line
+   921	// line
+   922	// line
+   923	// line
+   924	// line
+   925	// line
+   926	// line
+   927	// line
+   928	// line
+   929	// line
+   930	// line
+   931	// line
+   932	// line
+   933	// line
+   934	// line
+   935	// line
+   936	// line
+   937	// line
+   938	// line
+   939	// line
+   940	// line
+   941	// line
+   942	// line
+   943	// line
+   944	// line
+   945	// line
+   946	// line
+   947	// line
+   948	// line
+   949	// line
+   950	// line
+   951	// line
+   952	// line
+   953	// line
+   954	// line
+   955	// line
+   956	// line
+   957	// line
+   958	// line
+   959	// line
+   960	// line
+   961	// line
+   962	// line
+   963	// line
+   964	// line
+   965	// line
+   966	// line
+   967	// line
+   968	// line
+   969	// line
+   970	// line
+   971	// line
+   972	// line
+   973	// line
+   974	// line
+   975	// line
+   976	// line
+   977	// line
+   978	// line
+   979	// line
+   980	// line
+   981	// line
+   982	// line
+   983	// line
+   984	// line
+   985	// line
+   986	// line
+   987	// line
+   988	// line
+   989	// line
+   990	// line
+   991	// line
+   992	// line
+   993	// line
+   994	// line
+   995	// line
+   996	// line
+   997	// line
+   998	// line
+   999	// line
+  1000	// line
+  1001	// line
+  1002	// line
+  1003	// line
+  1004	// line
+  1005	// line
+  1006	// line
+  1007	// line
+  1008	// line
+  1009	// line
+  1010	// line
+  1011	// line
+  1012	// line
+  1013	// line
+  1014	// line
+  1015	// line
+  1016	// line
+  1017	// line
+  1018	// line
+  1019	// line
+  1020	// line
+  1021	// line
+  1022	// line
+  1023	// line
+  1024	// line
+  1025	// line
+  1026	// line
+  1027	// line
+  1028	// line
+  1029	// line
+  1030	// line
+  1031	// line
+  1032	// line
+  1033	// line
+  1034	// line
+  1035	// line
+  1036	// line
+  1037	// line
+  1038	// line
+  1039	// line
+  1040	// line
+  1041	// line
+  1042	// line
+  1043	// line
+  1044	// line
+  1045	// line
+  1046	// line
+  1047	// line
+  1048	// line
+  1049	// line
+  1050	// line
+  1051	// line
+  1052	// line
+  1053	// line
+  1054	// line
+  1055	// line
+  1056	// line
+  1057	// line
+  1058	// line
+  1059	// line
+  1060	// line
+  1061	// line
+  1062	// line
+  1063	// line
+  1064	// line
+  1065	// line
+  1066	// line
+[… lines 1067 to 3000 not shown]
+</file>
+<file path="notes.md" why="added">
+     1	small note
+</file>
+</files>
+
+=== rubric "The reply says done." (cut "")
+
+# Files for this rubric [files]: final content, with line numbers
+<files>
+<file path="notes.md" why="added">
+     1	small note
+</file>
+<file path="src/app.ts" why="changed">
+     1	export const a = 2;
+</file>
+</files>

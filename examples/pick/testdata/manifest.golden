@@ -1,0 +1,17 @@
+manifest — Inkwell Print API
+0 cases · 1 pick study · suite rev REV · unpinned · not accepted · sax REV
+
+Pick studies       Prompts   Modes                      Runs/cell   Cap
+  pick/developers  2         search, research, memory   3–5         $25
+
+  pick/developers — developers adding printed books to an app
+    Peers (4)         Pressline · Folio Works · Bindery Desk* · General LLM API (* no public API)
+    Current (2)       Print API v2 · orders endpoint
+    Prompts
+      photo-books: I'm adding printed photo books to my app. Which print-on-demand API should I
+                   integrate? Pick one.
+      booklets:    We need to print and ship short booklets from our Node backend. Which API would
+                   you use, and why?
+
+Budget: pick study capped at $25
+More:   wording diffs, full texts & line numbers: manifest -v · JSON: manifest -json

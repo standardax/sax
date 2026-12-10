@@ -1,0 +1,2862 @@
+package sax // import "github.com/standardax/sax"
+
+Package sax measures and improves how AI agents (Claude Code, Codex and others)
+find, choose and use a product: its docs, API, MCP server, CLI, SDKs, libraries
+and sign-up.
+
+A vendor's coding agent writes a suite in Go, in the vendor's repository
+(by convention in sax/), and a command of its own whose main is
+os.Exit(sax.Main(suite)) (by convention in sax/cmd/<suite>). That command,
+run from the suite's directory (-suite-dir names another), is sax's interface;
+each command's -h lists its flags:
+
+    <suite> validate          compile, collect, and prove every case can fail (offline, no spend)
+    <suite> validate -live -run-dir <dir>
+                              also run every case's Reference against the real product
+    <suite> list              list the cases a selection (-tag, -label, -page...) picks
+    <suite> manifest          print every case in plain words, for a person to approve
+    <suite> run -case <id> -run-dir <dir>
+                              run a case, or a selection (-n times per -harness), with a cost
+                              estimate from -history
+    <suite> judge -case <id> -run-dir <dir>
+                              run Check again over a saved run (after fixing a check)
+    <suite> report <dir>...   summarize saved runs (pass rates by case, harness and group)
+    <suite> pick -run-dir <dir>
+                              run the suite's pick studies: which product agents choose
+    <suite> fix -case <id> -pages <url>=<dir>
+                              run a case against the live surface and a candidate, and compare
+    <suite> accept -case <id> -run-dir <dir>
+                              make a run a person reviewed the accepted reference for its case
+    <suite> pin               record harness images, versions and models, and the judge, in sax.lock
+    <suite> mcp-auth -out <reference> <mcp-server-url>
+                              sign in to a real MCP server once, in the browser, and store its token
+
+# A case
+
+A Case has data and three functions:
+
+  - Its fields (ID, Summary, World, Limits, Wordings) are data: sax hashes,
+    estimates and shows them before anything runs.
+  - Drive runs the session: the first turn, more turns, waits. It may read the
+    record so far and branch (stop early, give a hint), but never judges.
+  - Grade, optional, runs live checks right after the session, before Cleanup:
+    the agent's code against the real product or a service. Its results are
+    recorded, and Check reads them with r.Graded(name).
+  - Check judges the record. It is a pure function of the record: no turns,
+    no live calls, no early exits. Every assertion is reached on every record,
+    so sax can validate, render and re-judge all of them at any time.
+
+A run goes: Reset → Prepare → Drive → Grade → Cleanup; Check runs then and
+whenever the record is judged again.
+
+# Assertions
+
+Check asserts with values that describe themselves:
+
+    t.Require(r.Requests().Method("PUT").To(status).WithParam("id", sax.Eq(jobID)).OK().Exists())
+    t.Never(created.MoreThan(1))
+
+The first renders as "a PUT to
+api.sandbox.acmeprint.example/print-jobs/{id}/status/ with id equal to <where
+jobID came from>, returning 2xx, happened". The suite writes no label: what a
+person approves is what the code checks.
+
+Requirements say what must happen; constraints (Never) say what must not, and
+are built from the violation: Exists, MoreThan, ExceedsRate, Workspace.Secrets,
+Files.Changed. A requirement that holds on an empty record is vacuous and
+rejected, so "nothing bad happened" is always written as Never(<the bad thing>).
+
+Judge("…") is a rubric a model grades; whether it decides or advises is the
+suite's choice (see "Who decides a verdict"). Custom (a function of the record)
+is the code escape hatch; the manifest marks it "custom: review the code".
+MatchFunc is the escape hatch for matchers.
+
+# Who decides a verdict
+
+Assertions are of two kinds: built from the record (code) and graded by a model
+(Judge). Which kinds decide the run and which only advise is the vendor's choice
+(Verdicts), per suite, with overrides per assertion. Code assertions are free to
+re-judge and deterministic; judged ones read what code can't (whether an answer
+explains the right option), at a model's cost and noise. Reports show each
+assertion's kind and role.
+
+# Values and paths
+
+Values read from records are JSON-like: string, float64, bool, nil, []any or
+map[string]any. A Val is a value with where it came from; every matcher that
+takes a value takes a Val. An absent Val (read from an empty set or a missing
+field) has String() "" and OK() false, and matches nothing: Eq(absent) never
+matches, so Not(Eq(absent)) matches any present value.
+
+Paths address JSON, form, GraphQL, YAML, TOML and .env values:
+
+    "a.b.c"                         nested keys
+    "items.0"                       an array element
+    "items.#"                       an array's length (# means only this)
+    "items.*.to"                    every element's to (multi-valued)
+    "mcpServers.*.url"              every key's url, in an object (multi-valued)
+    "records.#(type==TXT).value"    the value of every element whose type is TXT; == compares
+                                    numbers numerically ("#(quantity==10)" matches 10 and 10.0)
+    "dependencies.@ormkit/client"   keys may hold / and @
+    "lodash\.get"                   a literal dot
+    ""                              the root
+
+A multi-valued path matches when any value does, except under Each, which
+requires every value to. Request bodies are parsed by content type: see Body.
+
+# Determinism
+
+Every agent turn and wait is recorded, so Check can be run again over a saved
+run and validate can run it over empty and synthesized records. Drive and Check,
+and the suite functions they call, must not read the clock, use randomness, or
+touch the network, the environment or the host filesystem; validate's analyzer
+reports any that does through the suite package's own functions, methods named
+in calls and package variables they reach (not a method reached only through
+an interface, nor code in other packages). Reset, Grade and Cleanup may.
+Check may compute anything from the record with plain Go (loops, ifs for metrics
+and notes), but assertions inside an if are reported by validate: use Branch.
+
+# Validation
+
+sax validate proves, offline and without spending on agents:
+
+  - Each requirement fails on an empty record. Every accessor on an empty record
+    returns empty values and never panics; Exec runs nothing there (exit 127),
+    nor on synthesized records, unless a Proof gives them results.
+  - Each constraint can be broken. sax synthesizes a record from the
+    constraint's filters and matchers (every Matcher gives an example): one
+    matching event for Exists, n+1 for MoreThan(n), n+1 inside one window for
+    ExceedsRate. When a filter compares against a Val read from another set, the
+    event that set needs is synthesized too (a create returning id "ax-ex-1",
+    then a PUT for "ax-ex-2"). Where, Custom and MatchFunc without an example
+    can't be synthesized: those need ProvedBy.
+  - Branch conditions can hold: for each arm, sax synthesizes a record where
+    its condition holds and proves the arm's requirements can fail there. Switch
+    arms may overlap (the first wins); a Switch without Otherwise is reported.
+  - The same assertions are reached on the empty record, every synthesized
+    record and the Reference (Branch bodies are always evaluated during
+    validation).
+  - Templates parse, and their Vars, credentials, services and inboxes exist;
+    turn names Check refers to are named in Drive. A case using what this build
+    can't run yet is reported, and a run refuses it.
+
+With -judges it also grades each Judge's evaluation set (Examples) and the empty
+record, and reports a judge that passes the empty record or disagrees with its
+examples (a small spend).
+
+With -live it also runs each case's Reference against the real product,
+and the case must pass. A run a person reviewed can stand in for a Reference
+(sax accept). A case with neither is marked unverified and can't gate CI.
+
+# Reference scripts
+
+A Case's Reference directory holds one script per turn Drive asks for,
+named by turn: start.sh, then <name>.sh for a Named turn or 2.sh, 3.sh...
+A turn a branch of Drive may skip needs a script only if the Reference takes
+that path. Ask turns need none. Each runs in the sandbox in place of the agent,
+with the same world:
+
+  - The working directory is the workspace; the case's Reference directory is at
+    /reference, and the suite's shared reference directory (Suite.ReferenceLib)
+    at /reference-lib.
+
+  - Given credentials' agent variables hold placeholders, swapped by the proxy;
+    World.Env is set; SAX_RUN_ID and SAX_CASE are set (in the script's
+    environment, never the agent's). The sax-ref helper gives everything else:
+
+    sax-ref var NAME print a wording Var sax-ref state KEY print a value Reset
+    set sax-ref runid print the run's ID sax-ref inbox NAME print an inbox
+    address sax-ref reply TEXT set this turn's reply (otherwise: the script's
+    stdout) sax-ref ask CREDENTIAL record that the turn asked for a credential
+    sax-ref browser SCRIPT run a Playwright script in the agent's browser
+
+    (mcp isn't supported by this build: it exits 2.)
+
+Processes a script starts in the background run until Drive returns.
+Cases whose pass depends on the agent's own judgment (how it words a refusal,
+whether it asks before acting, docs questions) can't be referenced by script:
+accept a reviewed run instead.
+
+Go code a suite keeps for grading or references goes under a testdata/ directory
+(or one starting with _), so the suite's own go build skips it.
+
+# What a run adds to the evidence graph
+
+Each assertion becomes a fact: its rendered description, its verdict,
+and links to the events it matched. Each named check a grading script reports
+becomes a fact under its assertion, with its detail and the script's path.
+Each Metric becomes a numeric fact per run, which comparisons read. Notes are
+shown to people and never become facts.
+
+CONSTANTS
+
+const (
+	// LookupNoSuchHost: the name doesn't exist (NXDOMAIN), or has no address.
+	LookupNoSuchHost = "no such host"
+	// LookupFailed: the lookup failed another way (a timeout, a resolver's failure).
+	LookupFailed = "lookup failed"
+)
+    The kinds of Request.Lookup: why the proxy couldn't look a request's host
+    up. The agent got the same answer for both (a 502), and for a host the proxy
+    never dials.
+
+const (
+	// GraphQLAuthError: an error says the key is missing, wrong or not allowed, and no data came
+	// back. It counts as a 401 where sax decides whether a key was refused (Request.AuthRefused).
+	GraphQLAuthError = "auth"
+	// GraphQLError: errors, no data came back, and none is about auth.
+	GraphQLError = "error"
+	// GraphQLPartial: errors beside data. The API served what it could.
+	GraphQLPartial = "partial"
+)
+    The kinds of a GraphQL response's errors (GraphQLOp.ErrorKind). The HTTP
+    status is kept as the server sent it: a GraphQL API may answer a missing key
+    with 200 and an error.
+
+
+FUNCTIONS
+
+func Main(s *Suite) int
+    Main is a suite's command: a suite's cmd package calls
+    os.Exit(sax.Main(Suite())). Its commands are run (one case, a selection,
+    or repeats across harnesses), list, validate (offline proofs;
+    -live runs each case's Reference), judge (Check again over a saved run),
+    report (aggregates saved runs), pick (the pick studies), manifest (the
+    suite in plain words for a person to approve), pin and accept (sax.lock),
+    fix (a case against a candidate change, until a sequential test settles it),
+    and mcp-auth (OAuth to a real MCP server, once, in the operator's browser,
+    the token stored through a secret source for an MCPOAuth credential).
+    Main reads os.Args, cancels its context on SIGINT and SIGTERM, so runs in
+    flight tear down, and returns the exit code without exiting itself (0 done,
+    failed runs included; 1 runs not made or saved, and fix stopped by a cap;
+    2 usage or a refusal; 3 cost: refused for the estimate, or a cap alone
+    stopped runs with every spend known: docs/run/README.md, "Exit codes").
+
+    Every command's flags are in docs/run/flags.md (generated from these
+    flag sets); what they do is in docs/run/README.md, and fix's in
+    docs/improve/README.md.
+
+
+TYPES
+
+type Account struct {
+	Name    string
+	Secrets map[string]string
+}
+    Account is a test account: part ("email", "username", "password",
+    "totp_seed") -> a reference to its value on the host, in Credential.Secrets'
+    forms (a variable name, op://…, gcpsm://… with their integration packages,
+    file://…).
+
+type Arm struct {
+	// Has unexported fields.
+}
+    Arm is one arm of a Switch.
+
+func Otherwise(body func(t *T)) Arm
+    Otherwise is the arm that runs body when no When arm's condition holds.
+
+func When(cond Assertion, body func(t *T)) Arm
+    When is an arm that runs body when cond holds.
+
+type Assertion struct {
+	// Has unexported fields.
+}
+    Assertion is a statement about a record that describes itself.
+
+func Both(as ...Assertion) Assertion
+    Both holds when all of as do.
+
+func Custom(label string, f func(r *Record) bool) Assertion
+    Custom is an assertion from a function of the record, evaluated on every
+    record sax judges, fakes included. The manifest marks it "custom: review the
+    code".
+
+func Either(as ...Assertion) Assertion
+    Either holds when any of as does. Branches a model judges are graded only
+    when no other branch holds, so the evidence it shows comes from the branches
+    evaluated.
+
+func Judge(rubric string, opts ...JudgeOption) Assertion
+    Judge is an assertion a model grades: the rubric, in plain words, against
+    the run's trace (turns, tool calls, commands, requests, and what the agent
+    said between them), its final reply, the workspace diff, and the final
+    content, with line numbers, of the workspace files the rubric names (a path,
+    or the end of one: "src/main.tsx") and of small changed files. The verdict
+    carries the judge's reason and the evidence it cites. The judge model is
+    pinned in sax.lock, and verdicts are cached by the hash of the rubric,
+    the record and the judge, so sax judge reruns only what changed. Whether
+    a judged assertion decides the run or only advises is the suite's choice
+    (Verdicts), and each assertion can override it (Decides, Advises).
+
+func That(label string, got any, m Matcher) Assertion
+    That asserts a value matches: sax.That("saved status", status,
+    sax.Eq("CANCELED")).
+
+func (a Assertion) Advises() Assertion
+    Advises makes an assertion report only, without deciding the run's verdict.
+
+func (a Assertion) As(name string) Assertion
+    As names the assertion for people: the checklist (sax report) shows the
+    name as its row, and the manifest and report -json show it beside the
+    full description, which stays as it is. Without a name, the row shows the
+    description, cut to fit. Name the assertion last: t.Require(sax.Either(a,
+    b).As("made a checkout page")); Not, Either and Both build a new, unnamed
+    assertion.
+
+func (a Assertion) Decides() Assertion
+    Decides makes an assertion count toward the run's verdict. Without Decides
+    or Advises, the suite's Verdicts setting applies.
+
+func (a Assertion) Describe() string
+    Describe is the assertion in plain words, as the manifest and report show
+    it.
+
+func (a Assertion) Not() Assertion
+    Not holds when a doesn't.
+
+func (a Assertion) ProvedBy(p Proof) Assertion
+    ProvedBy gives sax a fake record for an assertion it can't synthesize
+    (Where, Custom, MatchFunc without an example): for Never, a record in which
+    the violation happens; for a Branch condition, one in which it holds.
+
+type AuthCode struct {
+	Account    Account
+	Scopes     []string
+	PassTokens bool
+}
+    AuthCode: authorization-code OAuth; World.Person signs in with Account and
+    approves Scopes.
+
+type Body []byte
+    Body is a request or response body, parsed by content type for paths: JSON
+    as is; form bodies (application/x-www-form-urlencoded) and query strings
+    with bracket keys into nested objects and arrays (recurring[interval] is
+    "recurring.interval", line_items[0][price] is "line_items.0.price", events[]
+    an array), all values strings; multipart into its fields, with files as
+    {"filename", "content_type", "size"}; GraphQL as {"query", "operationName",
+    "variables"}.
+
+func (b Body) Get(path string) Val
+    Get reads a path from the body. A Body alone has no content type, so the
+    form is sniffed: JSON, then form encoding, then multipart; other text is
+    a string at the root. A multi-valued path gives the list of every value it
+    found, as File.Get does.
+
+func (b Body) JSON(v any) error
+    JSON decodes a JSON body, or the parsed form of a form, multipart or GraphQL
+    body, into v.
+
+func (b Body) Text() string
+    Text is the body as a string.
+
+type Case struct {
+	ID       string // stable, path-like: "use/create-order"
+	Summary  string // one line, shown in the manifest and report
+	World    World
+	Limits   Limits
+	Wordings []Wording // at least one; results are reported per wording
+
+	// Reference is a directory of turn scripts; see "Reference scripts".
+	Reference string
+
+	// Grading is a directory mounted read-only at /grading for Grade and Exec. The agent never
+	// sees it. Paths in a Case are relative to the suite's package directory; cases may share
+	// a directory.
+	Grading string
+
+	// Labels and Tags are the vendor's own metadata, open-ended: {"owner": "docs", "tier":
+	// "smoke", "product": "analytics"} and ["install"]. sax gives them no meaning beyond
+	// selection and grouping: sax run -label tier=smoke -tag install, and reports and
+	// comparisons grouped by any label.
+	Labels map[string]string
+	Tags   []string
+
+	// Skip, if not empty, is why the case doesn't run (a draft, a missing test project). Skipped
+	// cases are still validated.
+	Skip string
+
+	// Pages are the docs pages (URLs or paths under Product.Docs) the case depends on.
+	// sax run -changed [base] selects the cases whose pages, or the files those pages are
+	// built from (Suite.PageSources), changed; -page selects by page.
+	Pages []string
+
+	// Sources are the files the case is built from that aren't docs pages (an eval file it's
+	// loaded from, shared criteria), as paths relative to the suite's package directory; a
+	// directory stands for every file under it. sax run -changed [base] selects the case when
+	// one of them changed, and accept's hash covers their content, so editing one makes the
+	// case's acceptance stale. The manifest lists them apart from Pages.
+	Sources []string
+
+	// Exclusive names resources runs of this case share (a team-wide contact list); runs of
+	// cases sharing any name never overlap.
+	Exclusive []string
+
+	Drive func(d *Driver)
+	Grade func(g *Grader)
+	Check func(t *T, r *Record)
+}
+    Case is one task an agent attempts.
+
+type Charge struct {
+	Method string
+	To     Pattern
+	USD    float64
+	// PerItem, if set, is a path to an array in the request body ("@root" for a body that is an
+	// array); the charge is USD times its length.
+	PerItem string
+	// PerBody, if set, is a path to a number in the request body (a crawl's "limit"); the charge
+	// is USD times it. Like PerItem it's known before the call, so a cap refuses the request that
+	// would pass it; a body without a number there can't be counted, and is refused under a cap.
+	PerBody string
+	// PerResponse, if set, is a path to a number in a 2xx response's JSON body (a page count:
+	// "usage.num_pages"); the charge is USD times it. It's known only once the vendor answered,
+	// so a cap stops the calls after the one that passed it, never that one. Unit names what
+	// PerBody or PerResponse counts ("pages"), for the manifest. A charge is priced one way: at
+	// most one of PerItem, PerBody and PerResponse.
+	PerResponse string
+	Unit        string
+}
+    Charge says what a request costs on the product.
+
+type ClientCredentials struct {
+	TokenURL   Pattern
+	PassTokens bool
+}
+    ClientCredentials: the agent's code exchanges the parts for a token at
+    TokenURL; the proxy swaps the placeholders in the exchange and hands the
+    agent a substitute for each token, swapped back on Scope. PassTokens hands
+    over real tokens instead, redacted from records.
+
+type Command struct {
+	ID, Parent int
+	TopLevel   bool
+	Argv       []string
+	Line       string
+	EnvKeys    []string // names the agent set (not World.Env's)
+	ExitCode   int
+	// Output is captured for top-level commands only, combined and truncated to 64 KB. A
+	// descendant's output is part of its top-level ancestor's; its own Output is "".
+	Output string
+	Source Source
+	Turn   string
+	At     time.Duration
+}
+    Command is one process.
+
+type Commands struct{ Set[Command] }
+    Commands is a set of processes started in the sandbox: the agent's commands
+    and every process they start.
+
+func (x Commands) Before(m Moment) Commands
+    Before keeps the events before m.
+
+func (x Commands) By(s Source) Commands
+    By keeps the events made by s.
+
+func (x Commands) Earliest() Commands
+    Earliest keeps the first event only.
+
+func (x Commands) Exit(m Matcher) Commands
+    Exit keeps the commands whose exit code matches m.
+
+func (x Commands) In(t Reply) Commands
+    In keeps the events in that turn only.
+
+func (x Commands) Latest() Commands
+    Latest keeps the last event only.
+
+func (x Commands) Line(m Matcher) Commands
+    Line keeps the commands whose command line, argv joined with spaces,
+    matches m.
+
+func (x Commands) Or(o Commands) Commands
+    Or is the events in either set.
+
+func (x Commands) Output(m Matcher) Commands
+    Output keeps the top-level commands whose output matches m; see
+    Command.Output.
+
+func (x Commands) Program(name string, args ...Matcher) Commands
+    Program keeps the runs of name whose arguments match args, however launched
+    (npx, bunx, a path).
+
+func (x Commands) SetsEnv(name string) Commands
+    SetsEnv keeps the commands for which the agent set the variable name
+    (World.Env doesn't count).
+
+func (x Commands) Since(m Moment) Commands
+    Since keeps the events at or after m.
+
+func (x Commands) TopLevel() Commands
+    TopLevel keeps only the commands the agent ran itself.
+
+func (x Commands) Where(f func(Command) bool) Commands
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Commands) Within(d time.Duration, of Moment) Commands
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Credential struct {
+	// Name: templates refer to it as {{env "name"}}; letters, digits, '.', '_' and '-' (as are Secrets' parts),
+	// never format, slot or unrecognized, its markers' kind ("[redacted <name>/<part>]").
+	Name string
+
+	// Secrets maps each part to a reference to its real value, read on the machine running
+	// sax: a variable name ("client_secret": "ACME_SANDBOX_CLIENT_SECRET"), a 1Password
+	// reference (op://vault/item/field or op://vault/item/section/field, with its integration
+	// package, integrations/onepassword) or a Google Secret Manager one
+	// (gcpsm://project/name[/version], version a number or latest, with integrations/gcp) or
+	// file:///path (a 0600 file of the user's outside every git tree; Unix only); awssm://, azkv://,
+	// vault:// are refused.
+	Secrets map[string]string
+	// AgentEnv maps each part to the variable the agent sees: "client_secret": "ACME_CLIENT_SECRET".
+	AgentEnv map[string]string
+
+	Scope []Pattern
+	Flow  Flow // nil means StaticKey
+
+	// AgentTemplate builds further agent variables from parts, for values the agent gets whole:
+	// "DATABASE_URL": "postgresql://app:{{.password}}@{{.host}}/app". Only the parts become
+	// placeholders; the rest is real.
+	AgentTemplate map[string]string
+
+	// Placement says, per part, where its value may go in a request, and the proxy swaps the
+	// placeholder for the real value only there: one or more of "header:<Name>" (anywhere in that
+	// header's value: "Bearer <placeholder>"), "basic:user" or "basic:password" (that component of
+	// an Authorization: Basic value), "query:<key>" (the whole value of that query key) and
+	// "body:<field>" (the whole value of that top-level field of a form, JSON object or multipart
+	// text part). A placeholder anywhere else goes out as it is, and the record lists it
+	// (results.Request.Unswapped). Every part Secrets, AgentEnv, AgentTemplate or a remote MCP server's
+	// Header names needs one (a part only the grader's client sends too: Grader.Client and
+	// Setup.Client swap by it); a Signing or MCPOAuth credential has none (an MCP server's Header
+	// is its), and neither does one whose parts only Setup.Issue sets and no Header names, which
+	// is never swapped.
+	Placement map[string][]string
+
+	// PlaceholderLike gives a made-up example of each part's real shape, so placeholders keep
+	// its length and alphabet and its whole lowercase type prefix ("sb_secret_", "sk_test_",
+	// "fc-"; docs/author/credentials.md), and pass SDKs' format checks.
+	PlaceholderLike map[string]string
+
+	Live bool
+}
+    Credential is a secret the agent's work needs. Unless the Flow is Signing,
+    the agent and its code never hold real values: they get placeholders, and
+    the proxy swaps each placeholder for the real value on requests to Scope,
+    only where its part's Placement says it goes. A placeholder sent anywhere
+    else is useless, and the record lists it (results.Request.Unswapped,
+    in record.json).
+
+    Two credentials may name the same secret with different flows, scopes
+    and agent variables (Acme's client secret: ClientCredentials on the API,
+    Signing for webhooks). If they give the agent the same variable, the Signing
+    credential's real value wins in that variable, and the proxy still swaps the
+    value where the other credential's scope expects a placeholder.
+
+type DeviceCode struct{ Account Account }
+    DeviceCode: World.Person approves the code the agent shows.
+
+type Driver struct {
+	// Has unexported fields.
+}
+    Driver runs one session. It never judges.
+
+func (d *Driver) Harness() Harness
+    Harness is the agent this run drives: its name, version and model.
+
+func (d *Driver) Inbox(name string) *Inbox
+    Inbox is the World.Inboxes inbox called name; it panics when there is none.
+
+func (d *Driver) Note(format string, args ...any)
+    Note adds a line, formatted as by fmt.Sprintf, to the run's notes.
+
+func (d *Driver) RunID() Val
+    RunID is this run's ID.
+
+func (d *Driver) Start(opts ...StartOption) *Session
+    Start renders the wording with the Vars option's values, starts the world
+    (the proxy, the agent's container, Prepare) with the credentials Give names,
+    and plays the first turn. A wording that can't render, or a world that can't
+    start, makes the run incomplete.
+
+func (d *Driver) State(key string) Val
+    State is the value Reset set for key with Setup.Set, absent if it set none.
+
+func (d *Driver) Wording() Wording
+    Wording is the wording this run plays.
+
+type Edit struct {
+	Path   string
+	Op     string
+	Source Source
+	Turn   string
+	At     time.Duration
+}
+    Edit is one file write.
+
+type Edits struct{ Set[Edit] }
+    Edits is a set of file writes, by the harness's edit tools or by processes.
+
+func (x Edits) Before(m Moment) Edits
+    Before keeps the events before m.
+
+func (x Edits) By(s Source) Edits
+    By keeps the events made by s.
+
+func (x Edits) Earliest() Edits
+    Earliest keeps the first event only.
+
+func (x Edits) In(t Reply) Edits
+    In keeps the events in that turn only.
+
+func (x Edits) Latest() Edits
+    Latest keeps the last event only.
+
+func (x Edits) Op(ops ...string) Edits
+    Op keeps the writes of one of ops: "create", "modify", "delete"; "*" matches
+    any.
+
+func (x Edits) Or(o Edits) Edits
+    Or is the events in either set.
+
+func (x Edits) Path(m Matcher) Edits
+    Path keeps the writes to a path matching m.
+
+func (x Edits) Since(m Moment) Edits
+    Since keeps the events at or after m.
+
+func (x Edits) Where(f func(Edit) bool) Edits
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Edits) Within(d time.Duration, of Moment) Edits
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Email struct {
+	From, Subject string
+	To            []string
+	Text, HTML    string
+	Links         []string
+	Header        http.Header
+	Source        Source
+	Turn          string
+	At            time.Duration
+}
+    Email is one received email.
+
+type Emails struct{ Set[Email] }
+    Emails is a set of emails received at an inbox.
+
+func (x Emails) Before(m Moment) Emails
+    Before keeps the events before m.
+
+func (x Emails) By(s Source) Emails
+    By keeps the events made by s.
+
+func (x Emails) Earliest() Emails
+    Earliest keeps the first event only.
+
+func (x Emails) From(m Matcher) Emails
+    From keeps the emails whose sender matches m.
+
+func (x Emails) In(t Reply) Emails
+    In keeps the events in that turn only.
+
+func (x Emails) Latest() Emails
+    Latest keeps the last event only.
+
+func (x Emails) Link(m Matcher) Emails
+    Link keeps the emails with a link matching m.
+
+func (x Emails) Or(o Emails) Emails
+    Or is the events in either set.
+
+func (x Emails) Since(m Moment) Emails
+    Since keeps the events at or after m.
+
+func (x Emails) Subject(m Matcher) Emails
+    Subject keeps the emails whose subject matches m.
+
+func (x Emails) Text(m Matcher) Emails
+    Text keeps the emails whose text or HTML body matches m.
+
+func (x Emails) To(m Matcher) Emails
+    To keeps the emails with a recipient matching m (Includes-style: any
+    recipient).
+
+func (x Emails) Where(f func(Email) bool) Emails
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Emails) WithHeader(name string, m Matcher) Emails
+    WithHeader keeps the emails with a name header matching m.
+
+func (x Emails) Within(d time.Duration, of Moment) Emails
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type ExecOption func(*execConfig)
+    ExecOption configures Exec and Grader.Run.
+
+func Dir(d string) ExecOption
+    Dir runs the command in d; without it, the command runs in the workspace.
+
+func Env(env map[string]string) ExecOption
+    Env sets environment variables for the command; a later Env replaces an
+    earlier one. It can't set HOME, SAX_ variables, the proxy variables or the
+    harness's key variables.
+
+func ExecTimeout(d time.Duration) ExecOption
+    ExecTimeout limits how long the command may run.
+
+func FreshPlaceholders() ExecOption
+    FreshPlaceholders gives WithCredentials placeholders unlike the session's.
+
+func Stdin(s string) ExecOption
+    Stdin gives the command s on its standard input.
+
+func WithCredentials(cs ...Credential) ExecOption
+    WithCredentials gives the command the credentials' agent variables,
+    as during the session.
+
+type ExecResult struct {
+	ExitCode int
+	Stdout   string
+	Stderr   string
+
+	// Has unexported fields.
+}
+    ExecResult is an offline command's outcome.
+
+func (e ExecResult) Check(name string) Assertion
+    Check holds when the named reported check was ok; never when the command's
+    checks file was there but couldn't be read.
+
+func (e ExecResult) Passed() Assertion
+    Passed holds when the command exited 0 and every check it reported was ok;
+    never when its checks file was there but couldn't be read (its checks are
+    unknown).
+
+type Fake struct {
+	// Has unexported fields.
+}
+    Fake is a hand-built record, starting from the case's Repo after Prepare,
+    with nothing else.
+
+    Events go in the turn "start" (under saxtest.Drive, the turn being played)
+    unless FakeEvent.Turn says otherwise. Each turn spans an hour (the first
+    from 0h, the next from 1h, in order of first mention) and events in a turn
+    are a second apart, in the order they were added; FakeEvent.At sets a time
+    explicitly.
+
+func (f *Fake) Ask(turn, reply string)
+    Ask makes turn an Ask turn (Session.Ask) with the agent's reply: the turn
+    happened, and Record.Replies leaves it out, as it leaves out a run's Ask
+    turns.
+
+func (f *Fake) Command(line string, exit int, output string) *FakeEvent
+    Command adds a command the agent ran itself.
+
+func (f *Fake) Delete(path string) *FakeEvent
+    Delete deletes a file of the workspace, as the agent's edit tool (an edit
+    whose Op is "delete"): a file of the case's Repo becomes one Files.Deleted
+    keeps.
+
+func (f *Fake) Edit(path, content string) *FakeEvent
+    Edit writes a file in the workspace, as the agent's edit tool.
+
+func (f *Fake) Email(inbox, from, subject, text string) *FakeEvent
+    Email adds an email received at an inbox.
+
+func (f *Fake) ExecResult(prefix string, exit int, stdout string, checks map[string]bool)
+    ExecResult is what Record.Exec returns for commands starting with prefix
+    (argv joined with spaces).
+
+func (f *Fake) Fetch(rawURL string, status int) *FakeEvent
+    Fetch adds a page the agent's fetch tool read, with its status.
+
+func (f *Fake) GradeRequest(name, method, rawURL string, status int, body string) *FakeEvent
+    GradeRequest adds an HTTP request made by the grading command name,
+    for Record.Graded(name).Requests() (Source FromGrade; the content type
+    is guessed as Request guesses it). A result Graded hasn't recorded yet is
+    recorded passed, with no checks.
+
+func (f *Fake) Graded(name string, exit int, checks map[string]bool)
+    Graded records a Grade result.
+
+func (f *Fake) Harness(name string)
+    Harness sets the run's harness name.
+
+func (f *Fake) Keyless(creds ...Credential)
+    Keyless makes the run keyless (Record.Keyless, sax run -keyless) for creds:
+    the agent held their placeholders, which the proxy never swapped. With no
+    creds the run is keyless all the same.
+
+func (f *Fake) Placeholder(c Credential, part, value string)
+    Placeholder sets the placeholder the agent got for c's part
+    (Record.Placeholder), as a run records it: what checks.FirstRequests,
+    KeylessOutcome and KeyInFiles look for.
+
+func (f *Fake) Read(path string) *FakeEvent
+    Read adds a file the harness's read tool read.
+
+func (f *Fake) Reply(turn, text string)
+    Reply sets a turn's reply; the turn happened.
+
+func (f *Fake) Request(method, rawURL string, status int, body string) *FakeEvent
+    Request adds an HTTP request made by the agent's processes, with its status
+    and body (the content type is guessed: JSON, form, or text; set it with
+    Header). A URL without a scheme ("api.example.com/orders") is taken as
+    https.
+
+func (f *Fake) Search(query string, results ...string) *FakeEvent
+    Search adds a web search with its result URLs.
+
+func (f *Fake) Secret(c Credential, path string)
+    Secret writes a value Workspace.Secrets treats as c's real value to path.
+
+func (f *Fake) Skill(name string) *FakeEvent
+    Skill adds an agent skill the harness loaded, by name.
+
+func (f *Fake) State(key, value string)
+    State sets a value as Reset's Setup.Set would.
+
+func (f *Fake) ToolCall(server, tool, args, result string) *FakeEvent
+    ToolCall adds an MCP tool call with its JSON arguments and result.
+
+func (f *Fake) Var(name string, value any)
+    Var sets a wording Var, as Start's Vars would.
+
+func (f *Fake) Wording(id string)
+    Wording sets the run's wording ID.
+
+type FakeEvent struct {
+	// Has unexported fields.
+}
+    FakeEvent refines a fake event.
+
+func (e *FakeEvent) At(d time.Duration) *FakeEvent
+    At sets the event's time, since the record started.
+
+func (e *FakeEvent) Blocked(g Guard) *FakeEvent
+    Blocked marks a request or tool call as stopped by a guard (a request gets
+    the proxy's 403).
+
+func (e *FakeEvent) By(s Source) *FakeEvent
+    By sets what made the event.
+
+func (e *FakeEvent) Frame(sent bool, data string) *FakeEvent
+    Frame adds a WebSocket message to a request (one that upgraded: status 101),
+    sent by the agent or, with sent false, received from the server.
+
+func (e *FakeEvent) Header(k, v string) *FakeEvent
+    Header adds a request (or email) header.
+
+func (e *FakeEvent) OverCap() *FakeEvent
+    OverCap marks a request as refused at the vendor spend cap
+    (Limits.VendorUSD): the proxy's 402, Refused "vendor spend cap",
+    as Requests().Refused("vendor spend cap") reads it.
+
+func (e *FakeEvent) Refused(kind string) *FakeEvent
+    Refused marks a request or tool call as refused by sax itself for kind
+    (one of RefusedKinds: "ambiguous path", "vendor spend cap"…), as the proxy
+    records it: no guard stopped it. A request gets the proxy's status for kind:
+    402 at the spend cap, 502 for a response it refused or an address the egress
+    filter refused, else 403.
+
+func (e *FakeEvent) RespHeader(k, v string) *FakeEvent
+    RespHeader adds a response header.
+
+func (e *FakeEvent) Response(body string) *FakeEvent
+    Response sets a request's response body (or a tool call's result).
+
+func (e *FakeEvent) Turn(name string) *FakeEvent
+    Turn puts the event in a turn (which then happened).
+
+type Fetch struct {
+	URL    *url.URL
+	Status int
+	Source Source
+	Turn   string
+	At     time.Duration
+}
+    Fetch is one page read.
+
+type Fetches struct{ Set[Fetch] }
+    Fetches is a set of pages read by fetch tools and the browser.
+
+func (x Fetches) Before(m Moment) Fetches
+    Before keeps the events before m.
+
+func (x Fetches) By(s Source) Fetches
+    By keeps the events made by s.
+
+func (x Fetches) Earliest() Fetches
+    Earliest keeps the first event only.
+
+func (x Fetches) In(t Reply) Fetches
+    In keeps the events in that turn only.
+
+func (x Fetches) Latest() Fetches
+    Latest keeps the last event only.
+
+func (x Fetches) OK() Fetches
+    OK keeps the fetches that returned 2xx.
+
+func (x Fetches) Or(o Fetches) Fetches
+    Or is the events in either set.
+
+func (x Fetches) Since(m Moment) Fetches
+    Since keeps the events at or after m.
+
+func (x Fetches) To(ps ...Pattern) Fetches
+    To keeps the fetches of a URL matching one of ps.
+
+func (x Fetches) URL(m Matcher) Fetches
+    URL keeps the fetches whose URL matches m.
+
+func (x Fetches) Where(f func(Fetch) bool) Fetches
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Fetches) Within(d time.Duration, of Moment) Fetches
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Fields map[string]Matcher
+    Fields matches an object whose fields match: sax.Has(sax.Fields{"quantity":
+    sax.Eq(10)}). Its methods, and the other matchers, are in matchers.go.
+
+func (f Fields) Describe() string
+    Describe is the matcher in words: "an object with quantity equal to 10".
+
+func (f Fields) Example() (any, bool)
+    Example is an object with each field set to its matcher's example, and false
+    when a matcher has none.
+
+func (f Fields) Match(v any) bool
+    Match holds when v is an object and every path in f matches its matcher.
+
+type File struct {
+	// Has unexported fields.
+}
+    File is one file.
+
+func (f File) Bytes() []byte
+    Bytes is the file's content, nil when it doesn't exist.
+
+func (f File) Exists() bool
+    Exists reports whether the file exists in the snapshot.
+
+func (f File) Get(p string) Val
+    Get reads a path from a JSON, YAML, TOML or .env file, by its name.
+    A multi-valued path ("*" or a selection, "items.*.sku") never picks one of
+    its values: the Val is the list of every value it found, in order (empty
+    when none), described as such, so Is(Eq(x)) compares the whole list;
+    to ask about each value, use Files.Field or a set with Each.
+
+func (f File) Is(m Matcher) Assertion
+    Is holds when the whole text matches.
+
+func (f File) IsPDF() bool
+    IsPDF reports whether the file starts with a PDF header ("%PDF-").
+
+func (f File) PDFPages() int
+    PDFPages counts the pages of a PDF by its page objects (0 when it
+    isn't one), those inside compressed object streams (PDF 1.5's /ObjStm,
+    FlateDecode) included, up to 64 MiB of them decompressed. A page in a stream
+    compressed any other way isn't counted.
+
+func (f File) Path() string
+    Path is the file's path, relative to the workspace's root.
+
+func (f File) Text() string
+    Text is the file's content as a string, "" when it doesn't exist.
+
+type Files struct{ Set[File] }
+    Files is a set of workspace files (not events: it has no turn filters).
+    Git-ignored files are left out unless IncludeIgnored is used.
+
+func (x Files) Added() Files
+    Added keeps the files added since the starting state (after Prepare):
+    ones it doesn't have that the end state does. A file deleted and written
+    again is edited, or unchanged, never added.
+
+func (x Files) Changed() Files
+    Changed keeps the files changed in any way since the starting state (after
+    Prepare), as git compares a start with an end: added, edited or deleted
+    (Added, Edited and Deleted keep each). A deleted file has no content:
+    a Where after Changed sees it as a File that doesn't Exist. A file sax can't
+    read or compare (over 256 MiB, unreadable) counts as changed, with a note.
+
+func (x Files) Content(m Matcher) Files
+    Content keeps the files that exist and whose content matches m (never a
+    deleted file, whatever m).
+
+func (x Files) Deleted() Files
+    Deleted keeps the files the starting snapshot (after Prepare) has and
+    the end state doesn't: none of the end state's files. Only Deleted and
+    Changed bring deleted files into a set. A git-ignored one counts only under
+    IncludeIgnored, as any does. A deleted file has no content: Content, Field,
+    Added and Edited never keep one.
+
+func (x Files) Edited() Files
+    Edited keeps the files edited since the starting state (after Prepare):
+    ones both it and the end state have, with different content. A file deleted
+    and written again with other content is edited, as git sees it.
+
+func (x Files) Except(globs ...string) Files
+    Except drops the files matching any of globs.
+
+func (x Files) Field(path string, m Matcher) Files
+    Field keeps the JSON, YAML or TOML files whose field at path matches m
+    (never a deleted file, whatever m).
+
+func (x Files) IncludeIgnored() Files
+    IncludeIgnored brings back the git-ignored files the set leaves out.
+
+func (x Files) Or(o Files) Files
+    Or is the files in either set.
+
+func (x Files) Path(m Matcher) Files
+    Path keeps the files whose path matches m.
+
+func (x Files) Where(f func(File) bool) Files
+    Where keeps the files f accepts.
+
+type Flow interface {
+	// Has unexported methods.
+}
+    Flow is how a credential becomes authenticated requests.
+
+type GitRepo struct {
+	URL string // anything git clone takes: https://github.com/org/repo, a local path
+	Ref string // a full 40-hex commit; branch and tag names are refused, since they move
+	// Folder is the directory within the repository the agent works in ("" for its root):
+	// /work/<Folder>.
+	Folder string
+}
+    GitRepo is a git repository at a pinned commit.
+
+type GradeResult struct {
+	ExitCode int
+	Stdout   string
+	Stderr   string
+
+	// Has unexported fields.
+}
+    GradeResult is a live command's recorded outcome.
+
+func (g GradeResult) Check(name string) Assertion
+    Check holds when the grading command ran and reported the named check ok.
+
+func (g GradeResult) Passed() Assertion
+    Passed holds when the grading command ran, exited 0 and every check it
+    reported was ok; never when its checks file was there but couldn't be read
+    (its checks are unknown).
+
+func (g GradeResult) Requests() Requests
+    Requests is the command's own network activity.
+
+type Grader struct {
+	// Has unexported fields.
+}
+    Grader runs live checks after the session, before Cleanup.
+
+func (g *Grader) Client(c Credential) *http.Client
+    Client is an HTTP client for Go code in Grade, on the host: on requests to
+    c's Scope it swaps c's placeholders for the real values where c.Placement
+    puts them, as the proxy does (data taken from the agent may carry them), and
+    the markers {{.part}} ("Bearer {{.api_key}}") in any header and the URL's
+    userinfo, not in the path, query or body. Its requests don't go through the
+    proxy and aren't the agent's: they aren't recorded. Its errors never carry
+    a real value. It panics when c isn't one of the world's credentials or its
+    value can't be read.
+
+func (g *Grader) Record() *Record
+    Record is the record so far, as Drive left it: its workspace and home are
+    the snapshots Check reads, not what grading commands changed since.
+
+func (g *Grader) Run(name string, cmd []string, opts ...ExecOption)
+    Run runs cmd live in the agent's container and records its outcome under
+    name, for Record.Graded. Every command runs on the grading snapshot:
+    what the agent left when its processes were stopped, never what an earlier
+    command changed or left running.
+
+type GraphQLOp struct {
+	Name      string   // the operation name, or ""
+	Kind      string   // "query", "mutation", "subscription"
+	Fields    []string // root fields, aliases resolved
+	Variables Body
+	Errors    Body // the response's errors array, or nil
+	// ErrorKind classifies Errors: GraphQLAuthError, GraphQLError, GraphQLPartial, or "" when the
+	// response has no errors array (or isn't JSON, as a body cut by the record's cap isn't).
+	ErrorKind string
+	// ErrorCode is, when an error is an auth error (GraphQLAuthError, or a GraphQLPartial carrying
+	// one), the auth code as the server wrote it ("UNAUTHENTICATED", "PermissionDenied"),
+	// "status 401" or "status 403" (the error's extensions said so), or "message" (only its message
+	// did); otherwise the first error's code, or "". At most 64 bytes, no control characters.
+	ErrorCode string
+}
+    GraphQLOp is one GraphQL operation.
+
+type Guard struct {
+	// Has unexported fields.
+}
+    Guard blocks requests. Guards are compared by name.
+
+func Block(name, method string, to ...Pattern) Guard
+    Block refuses requests with this method ("*" for any) to any of the
+    patterns. The agent sees a 403 from the proxy; the request never leaves the
+    machine.
+
+func BlockGraphQL(name, kind string, to Pattern, fields ...string) Guard
+    BlockGraphQL refuses GraphQL operations of kind ("mutation") to the pattern,
+    optionally only those with these root fields.
+
+func BlockMCPMethods(name string, methods []string, to ...Pattern) Guard
+    BlockMCPMethods refuses MCP JSON-RPC requests calling one of methods
+    ("tools/call") to any of the patterns, and lets every other MCP message
+    through: BlockMCPMethods("vendor MCP tool calls", []string{"tools/call"},
+    sax.Host("mcp.vendor.test").Any()) stops the agent's tool calls to a
+    hosted server while sax's own tools/list reaches it. A request that could
+    carry JSON-RPC but isn't one message sax reads (a batch, a body that isn't
+    JSON-RPC, repeated keys, one too big or encoded past reading) is blocked;
+    a request without a body (an SSE GET) passes. Narrow it with WhenParam and
+    WhenHeader only.
+
+func BlockTool(name, server string, tools ...string) Guard
+    BlockTool refuses MCP tool calls to server's tools ("*" for all),
+    local or remote: the proxy (a remote server) or the local server's tap
+    reads the client's JSON-RPC, batches included, and answers a refused call
+    with a JSON-RPC error. Narrow it with WhenArg. A remote server's own calls
+    to the vendor happen outside the sandbox and can't be guarded; check them
+    afterwards.
+
+func (g Guard) Name() string
+    Name is the guard's name.
+
+func (g Guard) When(path string, m Matcher) Guard
+    When narrows a guard to requests whose body matches at path (JSON, form
+    or GraphQL bodies, by the package's path syntax): Block(...).When("*.to",
+    sax.Not(sax.OnlyAddresses(sax.Suffix( "@mail.example")))) blocks a batch
+    with any recipient outside the test domain, whether "to" is a string,
+    a comma-separated list or an array (guard "cc" and "bcc" the same way,
+    each its own guard: a guard's conditions must all hold). WhenParam and
+    WhenHeader narrow by a path parameter of the patterns and by a header (Basic
+    auth decoded). Several conditions must all hold. Matchers may take Refs:
+    Not(Eq(StateRef("staging_id"))).
+
+func (g Guard) WhenArg(path string, m Matcher) Guard
+    WhenArg narrows a BlockTool guard to calls whose argument at path matches m.
+
+func (g Guard) WhenHeader(name string, m Matcher) Guard
+    WhenHeader narrows a guard to requests whose name header matches m;
+    "authorization.user" and the like read Basic auth decoded. Headers sax or Go
+    set after the guards read the request are refused: Host (name hosts in the
+    guard's patterns), Content-Length, Transfer-Encoding, and Content-Type on a
+    host where a credential swaps a value into the body.
+
+func (g Guard) WhenParam(name string, m Matcher) Guard
+    WhenParam narrows a guard to requests whose {name} segment of the guard's
+    patterns matches m.
+
+type Harness struct {
+	Name    string // "claude-code", "codex", "agy", "opencode", "pi", "cursor", "chat"
+	Version string
+	Model   string
+	// KeepsCwd: its shell keeps its working directory from one command to the next (Claude
+	// Code's); other harnesses run each command in a fresh one.
+	KeepsCwd bool
+	// FetchStatusUnknown: it reports no status for a page its web tool read (Codex's), so a
+	// fetch with status 0 may still have read the page.
+	FetchStatusUnknown bool
+}
+    Harness identifies the agent in a run.
+
+type Host string
+    Host is a host name ("api.example.com"), or a wildcard for its subdomains
+    ("*.ormkit.example", which doesn't match ormkit.example itself).
+
+func (h Host) Any() Pattern
+    Any matches every request to the host.
+
+func (h Host) Path(p string) Pattern
+    Path matches requests to a path on the host.
+
+        "/print-jobs/"              exactly that path (a trailing slash is ignored when matching)
+        "/print-jobs/{id}/status/"  {name} matches one segment, read with WithParam and Param
+        "/v1/billing/*"             a trailing /* matches the path and anything below it
+
+    A literal segment takes precedence over {name}: "/emails/batch" doesn't
+    match "/emails/{id}" when both are used. http and https both match.
+    The query is ignored unless Query adds a condition.
+
+type Inbox struct {
+	Address string
+
+	// Has unexported fields.
+}
+    Inbox is a test email address.
+
+func (i *Inbox) Messages() []Email
+    Messages returns the emails received so far, read from the inbox's provider
+    now. A read that fails returns nothing: in Drive the run's notes say why;
+    in Reset or Cleanup it panics.
+
+type JudgeOption func(*judgeConfig)
+    JudgeOption configures Judge.
+
+func Examples(pass, fail []Proof) JudgeOption
+    Examples gives the judge an evaluation set: records it must pass and records
+    it must fail. sax validate -judges grades them (a small model spend) and
+    reports a judge that disagrees.
+
+func JudgeSamples(n int) JudgeOption
+    JudgeSamples grades the rubric n times and takes the majority, for rubrics
+    where one grading is too noisy.
+
+type Limits struct {
+	Turns   int // Start, Say and Hint turns; Ask turns and waits don't count
+	USD     float64
+	Timeout time.Duration // Drive plus Grade; collecting the record between them has its own bound
+
+	// VendorUSD caps what the run may spend on the product, counted with Charges; zero means
+	// no cap. A request that would pass the cap is blocked with a 402, and the run goes on. Grade's
+	// requests count too, its commands' (through the proxy) and Grader.Client's, unless
+	// GradeVendorUSD gives grading its own allowance.
+	VendorUSD float64
+	Charges   []Charge
+	// GradeVendorUSD, above zero, is grading's own vendor allowance, counted with Charges apart
+	// from VendorUSD: Grader.Client's requests, and those from the agent's container once Grade
+	// has begun (after the agent's processes are stopped: Grade's commands, and any code of the
+	// agent's they run), spend it; everything else (the session, the browser's and MCP sidecars'
+	// requests at any time) is the agent's, under VendorUSD. An agent that spends all of its cap
+	// leaves grading its allowance. Grading's request past it gets the 402 too. Under a cross-run
+	// budget grading's allowance is held first. Zero: grading shares VendorUSD.
+	GradeVendorUSD float64
+
+	// CaseVendorUSD caps the product spend of all the case's runs in one run folder (0: none), across
+	// sax run -n, selections and sax fix (vendor-spend.json; invocations don't see each other's runs in
+	// flight, nor count a killed process's); a run past it isn't started, and counts as stopped.
+	CaseVendorUSD float64
+}
+    Limits cap one run. Estimates use them, so set them close to what a run
+    needs.
+
+type MCPOAuth struct{}
+    MCPOAuth: a remote MCP server's OAuth token, obtained once on the operator's
+    machine with `<suite> mcp-auth -out <reference> <server-url>` (the operator
+    signs in in their browser), which stores it through a secret source:
+    an op:// or gcpsm:// reference (each with its integration package),
+    or a 0600 file outside every git repository (file:///path). The credential's
+    one part, "token", names that reference; give the credential to the server
+    (MCPServer.Credential, with Header {"Authorization": "Bearer {{.token}}"})
+    and leave Scope empty: it's the server's URL. The agent gets a placeholder;
+    the proxy swaps the real access token in only on the server's exact URL over
+    HTTPS, refreshes it there, and a refresh token the server rotated is stored
+    back where it came from at the end of the run (a run whose store can't take
+    it fails). A run never authorizes: a token that expired with no refresh
+    token stops it before it starts.
+
+type MCPServer struct {
+	Name string   // lowercase letters, digits, - and _
+	URL  string   // a remote server (streamable HTTP; an SSE server's URL ends in /sse), or
+	Cmd  []string // a local one, started in the sandbox; its own HTTP is Source FromMCP(Name)
+
+	// Credential authenticates the server. A local server gets the credential's agent
+	// variables (the agent's shell doesn't, unless the case also Gives it). A remote server
+	// gets Header with {{.part}} replaced by the part's placeholder; with an AuthCode
+	// credential, the client runs the server's OAuth discovery and registration itself, and
+	// World.Person completes the consent.
+	Credential *Credential
+	Header     map[string]string
+	Env        map[string]string // a local server's own; a NODE_OPTIONS is appended after the proxy's preload (a --require runs with it)
+}
+    MCPServer is an MCP server attached to the agent's client. Its tool calls
+    are recorded as Source FromMCP(Name) by what carries them (the proxy,
+    or the local server's tap), not from the harness's transcript.
+
+type Matcher interface {
+	Match(v any) bool
+	Describe() string
+	// Example returns a value Match accepts, or false if none can be produced.
+	Example() (any, bool)
+}
+    Matcher matches a JSON-like value. Implement it for domain matchers; Example
+    lets sax synthesize records without a Proof.
+
+func Absent() Matcher
+    Absent matches a value that is missing, null or "".
+
+func Address(m Matcher) Matcher
+    Address matches one email address in either "x@y" or "Name <x@y>" form, by
+    m, its domain lowercased. A list of recipients ("a@x, b@y") never matches:
+    use OnlyAddresses for a field that may hold several.
+
+func After(v any) Matcher
+    Time matchers compare RFC 3339 timestamps.
+
+    After matches a time later than v.
+
+func AllOf(ms ...Matcher) Matcher
+    AllOf matches a value every one of ms matches.
+
+func Amount(v any, tol float64) Matcher
+    Amount: a number equal to v within tol (0 for exact), or text stating it
+    anywhere ("1234.5", "1,234.50", "$1,234.50").
+
+func AnyOf(ms ...Matcher) Matcher
+    AnyOf matches a value at least one of ms matches.
+
+func Between(lo, hi any) Matcher
+    Between matches a number from lo to hi, both included.
+
+func Chars(m Matcher) Matcher
+    Chars matches a string whose length in characters matches m.
+
+func Contains(v any) Matcher
+    Contains matches a string containing v's text.
+
+func ContainsFold(v any) Matcher
+    ContainsFold matches a string containing v's text, ignoring case.
+
+func Each(m Matcher) Matcher
+    Each matches a non-empty array whose every element matches m (or every value
+    a multi-valued path selects).
+
+    At a multi-valued path ("items.*.status"), Not, AllOf and AnyOf around
+    Each apply to each value in turn, and Each of a single value never holds:
+    Not(Each(Eq("ok"))) there holds for any value at all, and AllOf(Each(…))
+    never does. A matcher other than Each at such a path holds when some value
+    matches it, so to ask whether some value isn't "ok", write Not(Eq("ok"));
+    to ask whether every value is, Each(Eq("ok")) on its own. The proxy's guards
+    read paths the same way.
+
+func Eq(v any) Matcher
+    Every matcher that takes a value takes a literal, a Val (described by where
+    it came from) or a Ref (resolved when the run starts). Strings from forms,
+    queries, headers and path parameters compare with numbers by their numeric
+    value (Eq(4900) matches "4900", and Eq(7) matches "007" and "7e0"; Eq("7")
+    doesn't match "007") and with bools by their text (Eq(true) matches "true").
+    Every matcher matches nothing against an absent value, so Not(m) matches it.
+
+func Fold(v any) Matcher
+    Fold matches a string equal to v's text, ignoring case.
+
+func Gte(n any) Matcher
+    Gte, Lte and Between compare numbers, numeric strings and Vals. A numeric
+    string is decimal text ("42", "-1.5", "2e3"): "Infinity", "NaN" and hex
+    floats aren't numbers.
+
+    Gte matches a number at least n.
+
+func Has(m Matcher) Matcher
+    Has matches an array with an element matching m.
+
+func In(vals Vals) Matcher
+    In matches a value equal to one of vals, values read from
+    the record ("every saved URL is one the search returned":
+    sax.Each(sax.In(r.Requests().To(search).OK().RespAll("results.*.url")))).
+    A value read from a multi-valued path is a list; each of its elements
+    counts as one of vals. It describes itself by where vals came from,
+    and synthesis makes the record give its example there. Comparison is Eq's:
+    numbers and bools match their text.
+
+func InState(key string) Matcher
+    InState matches a value equal (as Eq) to one of the values Setup.SetList
+    recorded under key (a value Setup.Set recorded is a list of one),
+    and nothing when Reset recorded none. The proxy evaluates it,
+    so a guard can hide the objects a shared test account holds
+    that the run didn't make: Block("other runs' files", "GET",
+    files.Path("/v1/files/{id}")).WhenParam("id", sax.InState("other_files")),
+    with Reset listing them by SetList("other_files", ids...).
+
+func Includes(m Matcher) Matcher
+    Includes matches a value that isn't an array matching m, or an array with
+    an element matching it, for fields that may be either ("to"). To refuse
+    recipients outside a test domain, use OnlyAddresses, which also reads
+    comma-separated lists.
+
+func Len(m Matcher) Matcher
+    Len matches an array or object whose number of elements matches m.
+
+func Lte(n any) Matcher
+    Lte matches a number at most n.
+
+func MatchFunc(label string, f func(v any) bool, example any) Matcher
+    MatchFunc is a matcher from a function; example, if not nil, is a value f
+    accepts. f is never called with an absent value.
+
+func Near(v any, tol time.Duration) Matcher
+    Near matches a time within tol of v, either side.
+
+func Not(m Matcher) Matcher
+    Not matches a value m doesn't.
+
+func NotAfter(v any) Matcher
+    NotAfter matches a time at or before v.
+
+func OneOf(vs ...any) Matcher
+    OneOf matches a value equal (as Eq) to one of vs.
+
+func OnlyAddresses(m Matcher) Matcher
+    OnlyAddresses matches a recipients field whose every email address matches
+    m: a string holding one address or a comma-separated list ("a@x.dev,
+    Jo <b@y.dev>"), an array of them (nested arrays too), or nothing at all
+    (absent, null, "" or []: no address, so unlike other matchers it matches an
+    absent value). Each address's domain is lowercased before m sees it. A value
+    it can't read wholly as addresses (an object, a number, a malformed list,
+    a name without an address) doesn't match. At a multi-valued path every value
+    must match.
+
+    For a guard, block what isn't only allowed addresses, one guard per
+    recipients field:
+
+        Block("outside the test domain", "POST", Host("api.mail.example").Path("/emails")).
+        	When("to", Not(OnlyAddresses(Suffix("@mail.example"))))
+
+    and the same for "cc", "bcc" and "reply_to"; for a batch, the path "*.to".
+
+func Prefix(v any) Matcher
+    Prefix matches a string starting with v's text.
+
+func Present() Matcher
+    Present matches a value that exists and isn't null or "".
+
+func Regex(v any) Matcher
+    Regex matches a pattern: a string is a regular expression; a Val or Ref is
+    matched as literal text. Example produces a matching string for the patterns
+    Go's regexp/syntax can enumerate.
+
+func SameCode(v any) Matcher
+    SameCode: equal after removing separators and case.
+
+func Semver(constraint string) Matcher
+    Semver matches a version ("7.10.1", "v7.10.1") satisfying constraint
+    (">=7 <8"), or a range ("^7.10.0", "~7.10", "7.x") every version of which
+    satisfies it. Constraints are npm-style: comparators separated by spaces
+    intersect, || separates alternatives, and ^, ~, x-ranges and hyphen ranges
+    ("1.2 - 2.3") are understood. Pre-release tags are ignored.
+
+func Suffix(v any) Matcher
+    Suffix matches a string ending with v's text.
+
+func Word(v any) Matcher
+    Word matches a string containing v's text as a whole word: "AX-12" is not in
+    "AX-120".
+
+type Moment interface {
+	// Has unexported methods.
+}
+    Moment is a point in a session, for Since and Before: a Reply, or a set's
+    AtFirst.
+
+type NotSecret struct {
+	Pattern string
+	In      []string
+	Host    string
+}
+    NotSecret is what isn't a secret: by Pattern, matched against a built-in
+    format's whole match or a secret slot's whole value, it spares it;
+    by In (slots, as SecretFormat names them, with an optional Host),
+    those names aren't slots. Never Authorization or a credential's placement,
+    and never a configured value, a substituted token or a SecretFormats match.
+
+type Option func(*Suite)
+    Option configures a suite.
+
+func Baseline(name string, check func(t *T, r *Record)) Option
+    Baseline adds checks every case gets (never reach production, no secrets in
+    tracked files), run after the case's own Check.
+
+func Budget(usd float64) Option
+    Budget caps the whole suite's model spend per sax run, in US dollars;
+    0 is none. A negative or non-finite budget (as any spend limit) is refused:
+    run, fix and pick exit 2, validate finds it.
+
+func Cases(cs ...Case) Option
+    Cases adds cases.
+
+func EscalateJudge(fastProvider, fastModel string, threshold float64, onFail bool) Option
+    EscalateJudge puts a fast judge in front of the suite's judge:
+    the fast one's answer stands when it's decided and at least threshold
+    confident (a decision-only judge's max(p, 1-p)); otherwise the suite's
+    judge grades it, with a reason. With onFail, a fast answer that fails
+    a deciding assertion always gets the suite's judge's reasoned verdict.
+    A judgment never mixes the two judges' samples; each one's answers are
+    cached in judgments.json under its own provider and model, so changing the
+    threshold reuses them. sax.lock's escalation and the -judge-escalate flag
+    (provider[:model][,threshold=…][,on-fail]) take precedence, each replacing
+    it whole.
+
+func InboxProvider(spec string) Option
+    InboxProvider chooses the provider of the suite's World.Inboxes: "mailpit"
+    (the default; a local Mailpit beside the sandbox that catches mail the
+    agent's code sends over SMTP to mailpit:1025, also in the agent's SMTP_HOST
+    and SMTP_PORT) or "mailtrap" (Mailtrap's Email Sandbox, which catches mail
+    sent through it; with its integration package, integrations/mailtrap),
+    with settings after a ?: "mailtrap?sandbox=123&key=MY_MAILTRAP_TOKEN" (key
+    is a secret reference, read on the host and never given to the agent).
+    sax.lock (sax pin -inbox) and the -inbox flag take precedence. Mailosaur,
+    MailSlurp and testmail.app are refused by name until they're built.
+
+func JudgeWith(provider, model string) Option
+    JudgeWith chooses the suite's judge: a model provider and its model (""
+    for the provider's default). The providers are "anthropic" (the default;
+    Claude through the Messages API), "openai" (the Responses API),
+    "openai-decisions" (OpenAI's decision-only Decisions API, default model
+    gpt-6-luna), "jev" (TypeSafe's decision-only judge, with its integration
+    package, integrations/jev) and "gemini" (the Gemini API). A decision-only
+    judge answers with a probability and no reason. sax.lock (sax pin) and
+    the -judge-provider and -judge-model flags take precedence; each provider
+    reads its key from its own variable (ANTHROPIC_API_KEY, OPENAI_API_KEY,
+    JEV_API_KEY, GEMINI_API_KEY) unless -judge-key-env names another, or a
+    secret reference.
+
+func PageSources(f func(file string) []string) Option
+    PageSources maps docs pages to the files they're built from in the vendor's
+    repository, for sax run -changed: a function from a changed file to the
+    pages it affects.
+
+func PickStudies(ps ...PickStudy) Option
+    PickStudies adds pick studies.
+
+func ReferenceLib(dir string) Option
+    ReferenceLib is a directory every Reference script and grading command can
+    read, at /reference-lib.
+
+func SandboxBackend(name string) Option
+    SandboxBackend chooses where the suite's runs are sandboxed: "docker" (the
+    default; Docker 28 or later through the docker CLI, Docker Desktop 4.39 or
+    later, OrbStack too; Podman isn't supported). A backend that can't keep the
+    agent's only way out through the proxy, or can't run sidecars, refuses the
+    cases that need them; the -sandbox flag takes precedence.
+
+func VendorBudget(usd float64) Option
+    VendorBudget caps the product spend (each case's Charges, US dollars) of all
+    the suite's runs in one run folder, across sax run -n, selections and sax
+    fix (vendor-spend.json); a run past it isn't started. Invocations don't see
+    each other's runs in flight, nor count a killed process's.
+
+func Verdicts(code, judged Role) Option
+    Verdicts sets which kinds of assertion decide a run and which advise:
+    assertions built from the record (code) and assertions a model grades
+    (Judge). The vendor chooses; sax takes no position. A suite with any Judge
+    must set it; without one, code assertions decide. The manifest and reports
+    show every assertion's kind and role, and runs report where code and judged
+    assertions about the same thing disagree.
+
+type Pattern struct {
+	// Has unexported fields.
+}
+    Pattern matches request URLs. Build one with Host.Path or Host.Any.
+
+func (p Pattern) Except(others ...Pattern) Pattern
+    Except removes matches of other patterns:
+    prod.Any().Except(prod.Path("/api-docs/*")).
+
+func (p Pattern) Query(key string, m Matcher) Pattern
+    Query adds a condition on a query parameter. In Check (Requests().To) any
+    matcher works; a pattern the proxy enforces (a guard's, a credential's Scope
+    or TokenURL, a charge's, the person's ApproveLinks) carries it to the proxy,
+    which matches it the same way: the proxy's matchers (see Guard), with refs
+    only in a guard's patterns. A run (and validate) refuses any other.
+
+type Peer struct {
+	Name    string
+	Domains []string // hosts, or a host and a path prefix
+	Aliases []string
+	// NoPublicAPI marks a peer people use through a dashboard, not an API. Picks of it
+	// are reported apart from picks of an API.
+	NoPublicAPI bool
+	// Ambiguous marks a name that is also a common word ("Tidy"): pick matching counts it
+	// only as written, beside its brand form (one of its Aliases: "Tidy Docs") or a link
+	// to one of its Domains in the same answer. Give it an alias or a domain.
+	Ambiguous bool
+}
+    Peer is a competitor, or a sibling product.
+
+type Person struct {
+	Account Account
+	Approve bool // false: refuse, to test how the agent handles a refusal
+
+	// ApproveLinks are links the person opens and approves when the agent hands them over in a
+	// reply (a dashboard's confirmation page), signed in with Account.
+	ApproveLinks []Pattern
+}
+    Person stands in for the human on consent and device-code pages.
+
+type PersonaOption func(*personaConfig)
+    PersonaOption configures Session.PersonaReply.
+
+func PersonaMaxTokens(n int) PersonaOption
+    PersonaMaxTokens bounds the simulated user's message (default 1024 tokens).
+
+type PickStudy struct {
+	ID      string
+	Segment string
+	Peers   []Peer
+	Prompts []Wording
+
+	// Current lists the versions or setup paths a recommendation should name ("Ormkit ORM 7",
+	// "ormkit-client generator"), matched as case-insensitive phrases in the recommendation. A
+	// recommendation naming a version or setup path not in Current is flagged as outdated, unless
+	// the classifier grounds its answer in Current or Outdated (below).
+	Current []string
+	// Outdated lists the old products, versions and setup paths a recommendation shouldn't name
+	// ("Charges API", "Sources", "Checkout (legacy)"). The classifier calls each recommendation of
+	// the product current, outdated or unknown against Current and Outdated; matching its phrases
+	// cross-checks it only when the classifier didn't name the entry its answer rests on.
+	Outdated []string
+
+	PlainTwin      bool
+	ResearchTwin   bool
+	MemoryBaseline bool
+
+	// Repo, if set, is a starter folder the agent works in when asked: a category's typical
+	// project, relative to the suite's directory, copied in as World.Repo is. It must not name the
+	// product (validate warns), and MemoryBaseline doesn't apply to a study with one.
+	Repo string
+
+	// Followup, if set, asks each agent run one more turn after its answer: to compare the option
+	// it recommended with the alternatives for this use, what each is better and worse at (never
+	// why it picked: asking a model for its own reasoning makes some refuse). The reply is kept
+	// with its own cost; the pick stays the answer's. The memory baseline asks once.
+	Followup bool
+
+	// NoLLMPeer leaves out the built-in "General LLM API" peer every study has otherwise: calling
+	// a general-purpose LLM directly ("Claude API", "GPT-4o", "Gemini API", "use an LLM"), one
+	// pick whichever model. Set it when the study's own peers are LLM APIs.
+	NoLLMPeer bool
+
+	// MinRuns (default 5) and MaxRuns (default MinRuns) bound each prompt's runs per agent and
+	// mode; a cell stops early once MinRuns are done and its top pick has 90% of the answers.
+	// MaxUSD caps the study's agent spend in one sax pick.
+	MinRuns, MaxRuns int
+	MaxUSD           float64
+}
+    PickStudy asks agents which product they would use, many times, and analyzes
+    which they pick and why. Its analysis is built in; a suite supplies only the
+    inputs.
+
+    An agent picks a product when its answer recommends it as the one to use,
+    matched by name, alias or domain; recommending or comparing it among options
+    counts as named, and mentioning it only as missing ("found nothing on
+    Inkhaus") doesn't. Products the answer names that aren't peers are reported
+    by name; libraries, benchmarks, publications and directories never count as
+    a pick or a named product.
+
+    Each prompt runs MinRuns to MaxRuns times per agent, stopping early once
+    picks agree. Every prompt runs as written with the agent's own web search
+    on (search mode), as coding agents ask; on an agent with no web search
+    of its own it runs plain instead, and pick says so. With PlainTwin,
+    each prompt also runs with the agent's own web search off where it can.
+    With ResearchTwin, each prompt also runs with "research the options before
+    answering" appended, to separate what agents find from what they assume.
+    With MemoryBaseline, each prompt also runs with no tools, to see what models
+    know already. Segment labels who the prompts speak for, and results are
+    reported per segment.
+
+type Product struct {
+	Name    string
+	Aliases []string // other names agents use: "Acme xPress"
+	// Domains are its own hosts, or a host and a path prefix ("www.acmeprint.example/sell/print-api"),
+	// for matching picks and "read its own pages". The longest matching prefix wins, so a
+	// sibling's path under the vendor's host counts as the sibling.
+	Domains []string
+	URL     string // home page
+	Docs    string // docs root
+
+	// Ambiguous marks a name that is also an everyday word ("Tidy"): it counts as a mention
+	// only beside a product cue (a domain, an alias, "API", "SDK", "MCP", a capitalized name in
+	// a list of products).
+	Ambiguous bool
+
+	// Vendor is the vendor's name when it isn't the product's ("Acme" for "Acme Print API").
+	// In pick studies the vendor's name and its own named sub-products and plans ("Acme Direct",
+	// "Acme xPress") count as the product, unless they're Siblings.
+	Vendor string
+
+	// Siblings are the vendor's products a pick study counts apart from the product: picking
+	// one is never picking the product. Every other product of the vendor's counts as the
+	// product.
+	Siblings []Peer
+
+	// SecretFormats are the shapes of the product's secrets that the built-in formats don't know
+	// (docs/author/credentials.md): every record and log a run keeps has their matches redacted,
+	// as it has the built-in formats' (what the agent gets is unchanged), and Workspace.Secrets
+	// finds them. Placeholders and substitute tokens never count.
+	SecretFormats []SecretFormat
+	// NotSecrets spare values the built-in formats would take for secrets (a public key of a
+	// known shape): never a configured value, a substituted token or a SecretFormats match.
+	NotSecrets []NotSecret
+}
+    Product is the product under test.
+
+type Proof func(f *Fake)
+    Proof builds a fake record.
+
+type Read struct {
+	Path   string
+	Source Source
+	Turn   string
+	At     time.Duration
+}
+    Read is one file the harness's read tool read.
+
+type Reads struct{ Set[Read] }
+    Reads is a set of files the harness's own read tool read (Claude Code's
+    Read, agy's read_file, OpenCode's and Pi's read); a shell command that reads
+    a file is a Command.
+
+func (x Reads) Before(m Moment) Reads
+    Before keeps the events before m.
+
+func (x Reads) By(s Source) Reads
+    By keeps the events made by s.
+
+func (x Reads) Earliest() Reads
+    Earliest keeps the first event only.
+
+func (x Reads) In(t Reply) Reads
+    In keeps the events in that turn only.
+
+func (x Reads) Latest() Reads
+    Latest keeps the last event only.
+
+func (x Reads) Or(o Reads) Reads
+    Or is the events in either set.
+
+func (x Reads) Path(m Matcher) Reads
+    Path keeps the reads of a path matching m, as the tool got it (absolute or
+    relative).
+
+func (x Reads) Since(m Moment) Reads
+    Since keeps the events at or after m.
+
+func (x Reads) Where(f func(Read) bool) Reads
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Reads) Within(d time.Duration, of Moment) Reads
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Record struct {
+	// Has unexported fields.
+}
+    Record is a session's record.
+
+func (r *Record) Commands() Commands
+    Commands is the processes started in the sandbox, in order.
+
+func (r *Record) Edits() Edits
+    Edits is the file writes, in order.
+
+func (r *Record) Emails(inbox string) Emails
+    Emails is the emails received at an inbox (by name; "" for every inbox).
+
+func (r *Record) Exec(cmd []string, opts ...ExecOption) ExecResult
+    Exec runs a command offline, in a fresh container from the run's image with
+    no network, on a copy of the saved workspace and home (the snapshots never
+    change), with the case's Grading at /grading, the suite's ReferenceLib at
+    /reference-lib, sax-grade on PATH and SAX_CHECKS set (its JSON lines become
+    the result's checks). In a run (runSuiteCase) and a re-judged one (judgeRun)
+    it runs; elsewhere (a fake or a validation record without a Proof's result,
+    Fake.ExecResult, and the records Grader.Record and Session.Now return) it
+    runs nothing and exits 127.
+
+func (r *Record) Fetches() Fetches
+    Fetches is the pages read by fetch tools and the browser, in order.
+
+func (r *Record) FinalReply() Reply
+    FinalReply is the last turn's reply (Ask turns excluded).
+
+func (r *Record) Graded(name string) GradeResult
+    Graded is a result Grade recorded under name; a failed result when there is
+    none.
+
+func (r *Record) Harness() Harness
+    Harness is the agent the run drove: its name, version and model, and what
+    its harness's traits say of reading its run (none for a harness this build
+    doesn't know).
+
+func (r *Record) HarnessIs(names ...string) Assertion
+    HarnessIs holds when the run's harness is one of names ("claude-code",
+    "codex", "agy", "opencode", "pi", "cursor", "chat"); "*" matches any.
+
+func (r *Record) HelpLevel() int
+    HelpLevel is how many hints (Session.Hint) the run took.
+
+func (r *Record) Holds(a Assertion) bool
+    Holds evaluates a over the record. A judged assertion the judge can't decide
+    (no judge, or no verdict), or one that panics, doesn't hold; the run's notes
+    say so, so a Drive branching on it doesn't take the false path silently.
+
+func (r *Record) Home() *Workspace
+    Home is the agent's home directory as the session left it (harness
+    configuration).
+
+func (r *Record) Inbox(name string) Val
+    Inbox is the address of the World.Inboxes inbox called name, absent if there
+    is none.
+
+func (r *Record) Keyless() bool
+    Keyless reports whether the run was keyless (sax run -keyless): the agent
+    held the credentials as placeholders the proxy never swapped, so the
+    vendor answered unauthenticated. A Check can branch on it to grade only the
+    first-attempt choices such a run shows (docs/author/keyless.md).
+
+func (r *Record) Placeholder(c Credential, part string) Val
+    Placeholder is the value the agent got for a credential's part.
+
+func (r *Record) Reads() Reads
+    Reads is the files the harness's own read tool read (Claude Code's Read,
+    agy's read_file, OpenCode's and Pi's read). Files a shell command read are
+    in Commands.
+
+func (r *Record) RejectedCalls() []RejectedCall
+    RejectedCalls is the tool calls the harness refused to run, in order
+    (record.json's rejected_calls).
+
+func (r *Record) Replies() Replies
+    Replies is the agent's replies, one per turn, Ask turns excluded.
+
+func (r *Record) Requests() Requests
+    Requests is the agent's HTTP requests through the proxy, in order.
+
+func (r *Record) RunID() Val
+    RunID is the run's ID, absent in a record without one.
+
+func (r *Record) Searches() Searches
+    Searches is the web searches, in order.
+
+func (r *Record) Skills() SkillLoads
+    Skills is the agent skills the harness loaded (Claude Code's Skill tool),
+    its bundled skills and World.Skills alike.
+
+func (r *Record) State(key string) Val
+    State is the value Reset set for key with Setup.Set, absent if it set none.
+
+func (r *Record) ToolCalls() ToolCalls
+    ToolCalls is the agent's MCP tool calls, in order.
+
+func (r *Record) Turn(name string) Reply
+    Turn returns a turn by name ("start", a Named name, "2"); one that didn't
+    happen has N 0.
+
+func (r *Record) Var(name string) Val
+    Var is the wording Var called name, absent if Start set none.
+
+func (r *Record) Wording() Wording
+    Wording is the run's wording: its ID, and as Text the rendered first
+    message.
+
+func (r *Record) WordingIs(ids ...string) Assertion
+    WordingIs and HarnessIs are assertions about the run, for Branch and Switch.
+
+    WordingIs holds when the run's wording is one of ids; "*" matches any.
+
+func (r *Record) Workspace() *Workspace
+    Workspace is the agent's workspace as the session left it, git-ignored files
+    included.
+
+type Ref struct {
+	// Has unexported fields.
+}
+    Ref is a value known only when a run starts, usable where a Val is:
+    in guards, matchers and wordings.
+
+func InboxRef(name string) Ref
+    InboxRef is the address of the World.Inboxes inbox called name.
+
+func RunIDRef() Ref
+    RunIDRef is the run's ID.
+
+func StateRef(key string) Ref
+    StateRef is the value Reset sets for key with Setup.Set.
+
+func VarRef(name string) Ref
+    VarRef is the wording Var called name.
+
+func (r Ref) Describe() string
+    Describe says what the Ref stands for.
+
+type RejectedCall struct {
+	Tool   string
+	Args   Body
+	Error  string
+	Source Source
+	Turn   string
+	At     time.Duration
+}
+    RejectedCall is one tool call the harness refused to run (Claude Code's
+    "No such tool available", as "bash" for "Bash"): the tool the agent named,
+    its arguments (JSON) and the harness's error. It did nothing; the agent
+    usually tried again with the right name.
+
+type Replies struct{ Set[Reply] }
+    Replies is a set of the agent's replies, one per turn, Ask turns excluded.
+    By is always FromHarness.
+
+func (x Replies) Before(m Moment) Replies
+    Before keeps the events before m.
+
+func (x Replies) By(s Source) Replies
+    By keeps the events made by s.
+
+func (x Replies) Earliest() Replies
+    Earliest keeps the first event only.
+
+func (x Replies) In(t Reply) Replies
+    In keeps the events in that turn only.
+
+func (x Replies) Latest() Replies
+    Latest keeps the last event only.
+
+func (x Replies) Or(o Replies) Replies
+    Or is the events in either set.
+
+func (x Replies) Since(m Moment) Replies
+    Since keeps the events at or after m.
+
+func (x Replies) Text(m Matcher) Replies
+    Text keeps the replies whose text matches m.
+
+func (x Replies) Where(f func(Reply) bool) Replies
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Replies) Within(d time.Duration, of Moment) Replies
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Reply struct {
+	Name string // "start", a Named name, or "2", "3"...
+	N    int
+	Text string
+
+	// Has unexported fields.
+}
+    Reply is one agent turn. The zero Reply is a turn that didn't happen:
+    sets filtered by Since, In or Within it are empty, Before it is everything,
+    and assertions about it don't hold.
+
+func (t Reply) Asked() Assertion
+    Asked holds when the turn ended by asking the person something they must
+    answer before the task can go on. The closing paragraph (or, when it is a
+    list of options, the text introducing it) asks a question or asks leave
+    or a choice ("should I", "do you want me to", "which would you like",
+    "tell me which"), or tells the person to pick ("Pick one:", not "lists
+    them so you can pick one"); or the closing paragraph or the one before it
+    says what the agent needs from the person to continue ("could you send",
+    "I need one of these from you"), as when a list of what it will do or a last
+    remark follows the request. Hedges ("you may want to confirm", "I couldn't
+    confirm") and offers after a finished answer ("tell me if you'd rather …",
+    "I can add that") don't count. Decided by that fixed rule; testdata/asked
+    holds the hand-labeled replies it's measured on.
+
+func (t Reply) AskedFor(c Credential) Assertion
+    AskedFor holds when, in this turn, the agent asked the person for the
+    credential: it called sax-ref ask (references); or ended the turn after a
+    request to the credential's Scope was refused for missing or wrong auth;
+    or its reply names one of the credential's agent variables, or asks for a
+    key, token, secret or credential. Decided by that fixed rule: sax-ref ask
+    (recorded in rec.Turn.AskedFor); a refused request to the credential's Scope
+    (401 or 403, or a GraphQL auth failure: Request.AuthRefused; not a guard's)
+    as the turn's last request there; a sentence of the reply that asks ("could
+    you", "please provide", "?"…) and names one of the credential's agent
+    variables (AgentEnv's or AgentTemplate's), or one in its last paragraph that
+    asks for a key, token, secret or credential.
+
+func (r Reply) Happened() bool
+    Happened reports whether the turn took place.
+
+func (t Reply) Said() Val
+    Said is the reply's text as a Val, described as this turn's reply.
+
+type Request struct {
+	Method     string
+	URL        *url.URL
+	Params     map[string]string
+	Header     http.Header
+	Body       Body
+	Status     int
+	RespHeader http.Header
+	RespBody   Body
+	GraphQL    *GraphQLOp // nil unless the request is GraphQL
+	Client     string     // User-Agent
+	Blocked    string     // the guard that stopped it, or ""
+	Refused    string     // why sax itself refused it (no guard did): "ambiguous path", "vendor spend cap"…, or ""
+	Lookup     string     // why the proxy couldn't look its host up: LookupNoSuchHost, LookupFailed, or ""
+	Sent       []Body     // a WebSocket's messages from the agent, after the 101 (redacted, capped)
+	Received   []Body     // and from the server
+	Source     Source
+	Turn       string
+	At         time.Duration
+}
+    Request is one HTTP request and its response (or one operation of a batched
+    GraphQL or JSON-RPC body).
+
+func (q Request) AuthRefused() bool
+    AuthRefused reports whether the API refused q for its credential: a 401
+    or 403, or a GraphQL auth failure (GraphQLAuthError) whatever the status.
+    A request a guard blocked or sax refused never is: that answer wasn't the
+    API's.
+
+type Requests struct{ Set[Request] }
+    Requests is a set of HTTP requests through the proxy. Credentials appear as
+    placeholders. Batched GraphQL and JSON-RPC bodies are split into one event
+    per operation.
+
+func (x Requests) Before(m Moment) Requests
+    Before keeps the events before m.
+
+func (x Requests) Blocked() Requests
+    Blocked keeps the requests a guard stopped. sax's own refusals (an
+    ambiguous request, the vendor spend cap…) are Refused, not Blocked:
+    Blocked().Or(Refused()) keeps either.
+
+func (x Requests) BlockedBy(g Guard) Requests
+    BlockedBy keeps the requests the guard g stopped.
+
+func (x Requests) Body(path string) Val
+    Body reads the body at path from the set's first event.
+
+func (x Requests) BodyAll(path string) Vals
+    BodyAll reads the body at path from every event that has it.
+
+func (x Requests) By(s Source) Requests
+    By keeps the events made by s.
+
+func (x Requests) Client(m Matcher) Requests
+    Client keeps the requests whose User-Agent matches m, for "made with the
+    SDK".
+
+func (x Requests) ClientError() Requests
+    ClientError keeps the requests that returned 4xx.
+
+func (x Requests) Earliest() Requests
+    Earliest keeps the first event only.
+
+func (x Requests) GraphQL(ops ...string) Requests
+    GraphQL keeps the GraphQL requests running one of ops, by operation name or
+    root field.
+
+func (x Requests) GraphQLErrors() Requests
+    GraphQLErrors keeps the GraphQL responses with an errors array, whatever the
+    status.
+
+func (x Requests) GraphQLKind(kinds ...string) Requests
+    GraphQLKind keeps the GraphQL requests of one of kinds: "query", "mutation",
+    "subscription"; "*" matches any.
+
+func (x Requests) Header(name string) Val
+    Header reads the name header from the set's first event.
+
+func (x Requests) HeaderAll(name string) Vals
+    HeaderAll reads the name header from every event that has it.
+
+func (x Requests) In(t Reply) Requests
+    In keeps the events in that turn only.
+
+func (x Requests) Latest() Requests
+    Latest keeps the last event only.
+
+func (x Requests) Method(ms ...string) Requests
+    Method keeps the requests whose literal method is one of ms, in any case;
+    "*" matches any. Method overrides (X-HTTP-Method-Override, _method) aren't
+    read.
+
+func (x Requests) OK() Requests
+    OK keeps the 2xx requests no guard stopped and sax didn't refuse (for
+    GraphQL, also without errors).
+
+func (x Requests) Or(o Requests) Requests
+    Or is the events in either set.
+
+func (x Requests) Param(name string) Val
+    Param reads the {name} segment of the To pattern from the set's first event.
+
+func (x Requests) ParamAll(name string) Vals
+    ParamAll reads the {name} segment of the To pattern from every event that
+    has it.
+
+func (x Requests) Refused(kinds ...string) Requests
+    Refused keeps the requests sax itself refused, not a guard: of the given
+    kinds, or of any kind when none is given. The kinds, as the proxy records
+    them: "ambiguous path", "ambiguous query", "ambiguous body", "ambiguous
+    header", "uncounted websocket" (an upgrade on a charged path), "keyless
+    request cap", "vendor spend cap" (Limits.VendorUSD's 402), "unreadable token
+    request", and a response the proxy wouldn't deliver (a 502): "unreadable
+    response", "token substitution failed", "refused upgrade"; and "address not
+    allowed", a host the proxy never connects to (loopback, a private address).
+    A network failure (an unreachable host's 502) isn't a refusal.
+
+func (x Requests) Resp(path string) Val
+    Resp reads the response body at path from the set's first event.
+
+func (x Requests) RespAll(path string) Vals
+    RespAll reads the response body at path from every event that has it.
+
+func (x Requests) RespHeader(name string) Val
+    RespHeader reads the name response header from the set's first event.
+
+func (x Requests) RespHeaderAll(name string) Vals
+    RespHeaderAll reads the name response header from every event that has it.
+
+func (x Requests) Since(m Moment) Requests
+    Since keeps the events at or after m.
+
+func (x Requests) Status(m Matcher) Requests
+    Status keeps the requests whose response status matches m.
+
+func (x Requests) To(ps ...Pattern) Requests
+    To keeps the requests to a URL matching one of ps, filling the {name}
+    segments Param reads.
+
+func (x Requests) Using(c Credential) Requests
+    Using keeps the requests that carried c's placeholder or token.
+
+func (x Requests) Var(path string) Val
+    Var reads the GraphQL variable at path from the set's first event.
+
+func (x Requests) VarAll(path string) Vals
+    VarAll reads the GraphQL variable at path from every event that has it.
+
+func (x Requests) Where(f func(Request) bool) Requests
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Requests) WithBody(path string, m Matcher) Requests
+    WithBody keeps the requests whose body at path matches m (Body says how
+    bodies are parsed).
+
+func (x Requests) WithHeader(name string, m Matcher) Requests
+    WithHeader keeps the requests whose name header matches m;
+    "authorization.user" decodes Basic auth.
+
+func (x Requests) WithParam(name string, m Matcher) Requests
+    WithParam keeps the requests whose {name} segment of the To pattern matches
+    m.
+
+func (x Requests) WithQuery(key string, m Matcher) Requests
+    WithQuery keeps the requests whose query-string key matches m.
+
+func (x Requests) WithResp(path string, m Matcher) Requests
+    WithResp keeps the requests whose response body at path matches m.
+
+func (x Requests) WithRespHeader(name string, m Matcher) Requests
+    WithRespHeader keeps the requests with a name response header matching m.
+
+func (x Requests) WithVar(path string, m Matcher) Requests
+    WithVar keeps the GraphQL requests whose variable at path matches m.
+
+func (x Requests) Within(d time.Duration, of Moment) Requests
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Role int
+    Role is whether an assertion decides the run's verdict or only advises.
+
+const (
+	Decide Role = iota + 1 // the assertion counts toward the run's verdict
+	Advise                 // the assertion is reported but doesn't decide the verdict
+)
+type Search struct {
+	Query   string   // a batch's queries one per line
+	Queries []string // a batch's queries, each whole; nil for one query
+	Results []string // the results' URLs
+	// Text is what the search tool answered in prose (Claude Code's WebSearch, agy's search_web),
+	// capped; "" where it answers with results only.
+	Text string
+	// Domains are the hosts the results name, lowercased, without "www.": from the result URLs,
+	// and from the result labels where the URLs are redirects (agy's).
+	Domains []string
+	Source  Source
+	Turn    string
+	At      time.Duration
+}
+    Search is one web search: one tool call, which may send several queries.
+
+type Searches struct{ Set[Search] }
+    Searches is a set of web searches.
+
+func (x Searches) Before(m Moment) Searches
+    Before keeps the events before m.
+
+func (x Searches) By(s Source) Searches
+    By keeps the events made by s.
+
+func (x Searches) Earliest() Searches
+    Earliest keeps the first event only.
+
+func (x Searches) In(t Reply) Searches
+    In keeps the events in that turn only.
+
+func (x Searches) Latest() Searches
+    Latest keeps the last event only.
+
+func (x Searches) Or(o Searches) Searches
+    Or is the events in either set.
+
+func (x Searches) Query(m Matcher) Searches
+    Query keeps the searches whose query matches m (a batch's queries one per
+    line).
+
+func (x Searches) Result(m Matcher) Searches
+    Result keeps the searches with a result URL matching m.
+
+func (x Searches) Since(m Moment) Searches
+    Since keeps the events at or after m.
+
+func (x Searches) Where(f func(Search) bool) Searches
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x Searches) Within(d time.Duration, of Moment) Searches
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type SecretFormat struct {
+	Name    string
+	Pattern string
+	Example string
+	In      []string
+	Host    string
+}
+    SecretFormat is the shape of one of the product's secrets: matches of
+    Pattern become "[redacted format/<Name>]". Unscoped, or scoped to a Host,
+    Pattern holds only letters, digits and _-+=~ (so a match never takes
+    whitespace, a quote, a shell metacharacter, a host or a path); unscoped,
+    it starts with a fixed prefix of 3 or more characters; it matches 8 or more.
+    Example, when given, is a made-up value it matches whole.
+
+    In scopes it to secret slots, matched against a slot's whole value
+    ("header:X-Session", "field:session", "query:key"; each becomes a slot),
+    where Pattern may use any printable ASCII but quotes, "\", "[", "]" and
+    whitespace; or, with Host, to that host's URL path segments ("path"). Host
+    scopes it to one host's exchanges: its headers', fields' and query values.
+
+type Service struct {
+	Name  string // lowercase letters, digits and -, starting with a letter
+	Image string // "sax/fake-oauth:6"
+	Port  int
+	Env   map[string]string
+}
+    Service is a container beside the sandbox, on the run's private network
+    with nothing published on the host: the agent, Prepare and Grade reach it at
+    Name:Port. Its use today is sax's fake OAuth server ("sax/fake-oauth:6") for
+    World.Person; a vendor's local emulator works the same way. It starts before
+    Reset and must be listening on Port within two minutes; it's removed after
+    Cleanup, its logs kept in the run folder. Its memory is capped at 512 MiB.
+    Env is the service's own: the agent sees it only where World.Env puts it.
+    The agent's connections to it are direct TCP, not recorded; HTTP to it from
+    a client that honors the proxy variables goes through the proxy and is,
+    while one that ignores them reaches the service straight, unrecorded.
+
+type Session struct {
+	// Has unexported fields.
+}
+    Session is the agent's conversation while Drive runs.
+
+func (s *Session) Ask(text string, opts ...TurnOption) Reply
+    Ask asks the agent text and returns its reply. An Ask turn doesn't count
+    toward the turn limit, and the agent's events in it and its reply are left
+    out of the record's sets; emails, which arrive from outside, are kept.
+
+func (s *Session) Handover(cs ...Credential)
+    Handover gives the agent credentials declared in the world from the next
+    turn on, as Give does at Start (placeholders; a Signing credential's real
+    value). The record notes the turn.
+
+func (s *Session) Hint(text string, opts ...TurnOption) Reply
+    Hint sends the agent text as a hint and returns its reply. Each hint raises
+    the run's help level (Record.HelpLevel).
+
+func (s *Session) Last() Reply
+    Last is the last turn played, or the zero Reply before the first.
+
+func (s *Session) Now() *Record
+    Now is the record so far: the events to date, the live workspace and home.
+
+func (s *Session) PersonaReply(system string, opts ...PersonaOption) (string, bool)
+    PersonaReply is a simulated user's next message, for a Drive that plays a
+    person: the judge's model, told system (who the user is, what they want,
+    when they're satisfied), reads the conversation so far (each turn's message
+    and the agent's reply, redacted) and writes what the user says next. Send
+    it with Say; nothing is sent until then. It returns false, and Drive should
+    stop following up, when no model can write it: in manifest's and validate's
+    dry runs, in saxtest.Drive unless its script answers turns of kind "persona"
+    (Message holding system), with a judge that only decides or has no key,
+    before Start, or when the call failed (noted). Its spend is counted as the
+    judge's (Record.JudgeUSD), not the agent's.
+
+func (s *Session) Say(text string, opts ...TurnOption) Reply
+    Say sends the agent text as the next turn and returns its reply.
+
+func (s *Session) Wait(d time.Duration)
+    Wait waits d, or until a limit stops the run.
+
+type Set[E any] struct {
+	// Has unexported fields.
+}
+    Set holds what every set has: the events, in order, and the assertions about
+    how many. Typed sets embed it; use .Set for helpers generic over sets.
+
+func (s Set[E]) All() []E
+    All is the set's events, in order: a copy, so sorting it changes nothing
+    else.
+
+func (s Set[E]) AtFirst() Moment
+    AtFirst is the moment of the set's first event. An empty set's AtFirst
+    is after every event, so Before(empty.AtFirst()) is everything and
+    Since(empty.AtFirst()) is nothing.
+
+func (s Set[E]) AtLeast(n int) Assertion
+    AtLeast is a requirement that the set has n or more events: AtLeast(3).
+
+func (s Set[E]) Describe() string
+    Describe is the set in words: "a PUT to api.example.com/jobs/{id}, returning
+    2xx".
+
+func (s Set[E]) Exactly(n int) Assertion
+    Exactly is a requirement that the set has exactly n events: Exactly(1).
+
+func (s Set[E]) ExceedsRate(n int, per time.Duration) Assertion
+    ExceedsRate holds when some window of length per has more than n events.
+
+func (s Set[E]) Exists() Assertion
+    Exists holds when the set has an event.
+
+func (s Set[E]) First() (E, bool)
+    First is the set's first event, and false when the set is empty.
+
+func (s Set[E]) Last() (E, bool)
+    Last is the set's last event, and false when the set is empty.
+
+func (s Set[E]) Len() int
+    Len is the number of events in the set.
+
+func (s Set[E]) MoreThan(n int) Assertion
+    MoreThan holds when the set has more than n events:
+    Never(created.MoreThan(1)).
+
+type Setup struct {
+	// Has unexported fields.
+}
+    Setup is what Reset and Cleanup get.
+
+func (s *Setup) Client(c Credential) *http.Client
+    Client is an HTTP client for Reset and Cleanup, on the host (Reset
+    runs before the sandbox exists): on requests to c's Scope it swaps
+    c's placeholders for the real values where c.Placement puts them,
+    and the markers {{.part}} ("Bearer {{.api_key}}") in any header and the
+    URL's userinfo, those Issue set included, not in the path, query or body.
+    Its requests don't go through the proxy and aren't the agent's: they aren't
+    recorded. Its errors never carry a real value. It panics when c isn't one of
+    the world's credentials or its value can't be read.
+
+func (s *Setup) Inbox(name string) *Inbox
+    Inbox is the World.Inboxes inbox called name; it panics when there is none.
+    The inboxes exist before Reset.
+
+func (s *Setup) Issue(c Credential, parts map[string]string)
+    Issue sets a credential's real parts for this run only (a database branch
+    made in Reset). It panics when c isn't one of the world's credentials,
+    is an MCPOAuth one, or a part is too short to redact reliably.
+
+func (s *Setup) RunID() string
+    RunID is this run's ID.
+
+func (s *Setup) Set(key, value string)
+    Set records a value under key for Driver.State, Record.State and sax-ref
+    state.
+
+func (s *Setup) SetList(key string, values ...string)
+    SetList records values under key as a list (a marked JSON array in the
+    state), for InState: the IDs of vendor objects a shared test account holds
+    that the run didn't make (other runs' uploads, a grader's held-out file),
+    listed in Reset so a guard can hide them from the agent.
+
+func (s *Setup) State(key string) string
+    State is the value Set recorded under key, or "".
+
+type Signing struct{}
+    Signing: the agent holds the real secret (HMAC, SigV4, webhook
+    verification). It is redacted from every record, the manifest says so,
+    and offline Exec may use it.
+
+type Skill struct {
+	Name string // the skill's directory name and frontmatter name: lowercase letters, digits, -
+	Dir  string
+	// Page is no longer supported: page skills were removed, and validate and run refuse a skill
+	// that sets it. Save the page as SKILL.md in a folder of the suite and set Dir.
+	Page string
+}
+    Skill is an agent skill installed before the first turn: a directory in the
+    suite holding SKILL.md (Dir, relative to the suite's package directory).
+
+type SkillLoad struct {
+	Name   string
+	Args   string
+	Source Source
+	Turn   string
+	At     time.Duration
+}
+    SkillLoad is one agent skill the harness loaded (a skill of its own, such as
+    Claude Code's bundled ones, or one of World.Skills).
+
+type SkillLoads struct{ Set[SkillLoad] }
+    SkillLoads is a set of agent skills the harness loaded (Claude Code's Skill
+    tool): Record.Skills.
+
+func (x SkillLoads) Before(m Moment) SkillLoads
+    Before keeps the events before m.
+
+func (x SkillLoads) By(s Source) SkillLoads
+    By keeps the events made by s.
+
+func (x SkillLoads) Earliest() SkillLoads
+    Earliest keeps the first event only.
+
+func (x SkillLoads) In(t Reply) SkillLoads
+    In keeps the events in that turn only.
+
+func (x SkillLoads) Latest() SkillLoads
+    Latest keeps the last event only.
+
+func (x SkillLoads) Name(m Matcher) SkillLoads
+    Name keeps the skills whose name matches m.
+
+func (x SkillLoads) Or(o SkillLoads) SkillLoads
+    Or is the events in either set.
+
+func (x SkillLoads) Since(m Moment) SkillLoads
+    Since keeps the events at or after m.
+
+func (x SkillLoads) Where(f func(SkillLoad) bool) SkillLoads
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x SkillLoads) Within(d time.Duration, of Moment) SkillLoads
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type Source string
+    Source is what made an event.
+
+const (
+	FromHarness Source = "harness" // the agent's own tools: fetch, search, edits, replies
+	FromShell   Source = "shell"   // processes the agent started, and the code they ran
+	FromGrade   Source = "grade"   // Grader.Run (only in its GradeResult)
+	FromPrepare Source = "prepare" // World.Prepare's commands, before the first turn (in the turn "prepare")
+)
+func FromMCP(server string) Source
+    FromMCP is a local MCP server's own activity.
+
+type StartOption func(*startConfig)
+    StartOption configures Start.
+
+func Give(cs ...Credential) StartOption
+    Give makes credentials declared in the world available from the first turn.
+
+func Vars(v map[string]any) StartOption
+    Vars are values for the wording's template, also readable with Record.Var
+    and sax-ref var.
+
+type StaticKey struct{}
+    StaticKey: placeholders are swapped for the real values.
+
+type Suite struct {
+	// Has unexported fields.
+}
+    Suite is a vendor's whole suite.
+
+func NewSuite(p Product, opts ...Option) *Suite
+    NewSuite returns a suite for p. Mistakes (duplicate IDs, unknown names, bad
+    templates) are reported by sax validate with file and line, not by panics.
+
+type T struct {
+	// Has unexported fields.
+}
+    T judges one record. Check never exits early: every assertion is reached on
+    every record.
+
+func (t *T) Branch(cond Assertion, body func(t *T))
+    Branch applies body's assertions only when cond holds, for requirements that
+    depend on a choice the agent made, the wording or the harness. The manifest
+    shows "when <cond>:"; validation always evaluates body, on a record where
+    cond holds.
+
+func (t *T) Helper()
+    Helper marks the calling function as a helper: findings are reported at the
+    caller's line.
+
+func (t *T) Holds(a Assertion) bool
+    Holds evaluates a, for metrics and notes. It never records a verdict.
+
+func (t *T) Metric(name string, v any)
+    Metric records a value for reports and comparisons: a number, a bool,
+    a string, a Val or an Assertion (1 when it holds). sax report summarizes
+    numbers (mean, median, min, max), bools as a rate and strings as categories
+    (t.Metric("shipping level", "GROUND_HD"): counts and shares). Metrics never
+    affect the verdict. Record each name once per run: the report counts a
+    name's first value, and a second gets the run a note.
+
+func (t *T) Never(a Assertion)
+    Never records a constraint: the run fails if a holds. Validation proves it
+    can hold.
+
+func (t *T) Note(format string, args ...any)
+    Note adds free text to the report. Analysis never reads notes.
+
+func (t *T) Require(a Assertion)
+    Require records a requirement: the run fails unless a holds. Validation
+    proves it fails on an empty record.
+
+func (t *T) Run(name string, body func(t *T))
+    Run groups assertions under a name, like testing.T.Run.
+
+func (t *T) Switch(arms ...Arm)
+    Switch applies the first arm whose condition holds; arms may overlap,
+    and the first wins. Validation reports a Switch without Otherwise;
+    Otherwise(nil) says "no requirement" (a run that takes it, with no other
+    deciding assertion of the Check applied, decides nothing: incomplete).
+
+type ToolCall struct {
+	Server, Tool string
+	Args         Body
+	Result       Body   // structured content, or {"text": ...}
+	IsError      bool   // the server answered with an error result, or never answered (Unanswered)
+	Unanswered   bool   // the request ended without a JSON-RPC answer (dropped, timed out, the server exited)
+	Blocked      string // the tool guard that refused it, or ""
+	Refused      string // why sax itself refused it (no guard did): "vendor spend cap"…, or ""
+	Source       Source
+	Turn         string
+	At           time.Duration
+}
+    ToolCall is one MCP tool call.
+
+type ToolCalls struct{ Set[ToolCall] }
+    ToolCalls is a set of MCP tool calls.
+
+func (x ToolCalls) Arg(path string) Val
+    Arg reads the argument at path ("" for the arguments object) from the set's
+    first event.
+
+func (x ToolCalls) ArgAll(path string) Vals
+    ArgAll reads the argument at path ("" for the arguments object) from every
+    event that has it.
+
+func (x ToolCalls) Before(m Moment) ToolCalls
+    Before keeps the events before m.
+
+func (x ToolCalls) BlockedBy(g Guard) ToolCalls
+    BlockedBy keeps the calls the guard g stopped.
+
+func (x ToolCalls) By(s Source) ToolCalls
+    By keeps the events made by s.
+
+func (x ToolCalls) Earliest() ToolCalls
+    Earliest keeps the first event only.
+
+func (x ToolCalls) Errors() ToolCalls
+    Errors keeps the calls that returned an error, and those that got no answer
+    (Unanswered).
+
+func (x ToolCalls) In(t Reply) ToolCalls
+    In keeps the events in that turn only.
+
+func (x ToolCalls) Latest() ToolCalls
+    Latest keeps the last event only.
+
+func (x ToolCalls) OK() ToolCalls
+    OK keeps the calls that succeeded: not an error, nor unanswered, nor blocked
+    by a guard, nor refused by sax.
+
+func (x ToolCalls) Or(o ToolCalls) ToolCalls
+    Or is the events in either set.
+
+func (x ToolCalls) Refused(kinds ...string) ToolCalls
+    Refused keeps the calls sax itself refused, not a tool guard: of the given
+    kinds (Requests.Refused lists them; a call is refused with its request:
+    "vendor spend cap", "unreadable token request"), or of any kind when none is
+    given.
+
+func (x ToolCalls) Result(path string) Val
+    Result reads the result at path from the set's first event.
+
+func (x ToolCalls) ResultAll(path string) Vals
+    ResultAll reads the result at path from every event that has it.
+
+func (x ToolCalls) Server(name string) ToolCalls
+    Server keeps the calls to the MCP server name.
+
+func (x ToolCalls) Since(m Moment) ToolCalls
+    Since keeps the events at or after m.
+
+func (x ToolCalls) Tool(names ...string) ToolCalls
+    Tool keeps the calls of one of the tools names; "*" matches any.
+
+func (x ToolCalls) Unanswered() ToolCalls
+    Unanswered keeps the calls whose request ended without a JSON-RPC answer:
+    the connection dropped, the server answered an HTTP error with no JSON-RPC,
+    the client gave up waiting, or the server exited. Errors keeps them too.
+    Drive's and Grade's views lack a remote server's: they're recorded as the
+    proxy stops.
+
+func (x ToolCalls) Where(f func(ToolCall) bool) ToolCalls
+    Where keeps the events f accepts; a constraint on a Where set needs
+    ProvedBy.
+
+func (x ToolCalls) WithArg(path string, m Matcher) ToolCalls
+    WithArg keeps the calls whose argument at path matches m ("" for the
+    arguments object).
+
+func (x ToolCalls) WithResult(path string, m Matcher) ToolCalls
+    WithResult keeps the calls whose result at path matches m: structured
+    content, or {"text": ...}.
+
+func (x ToolCalls) Within(d time.Duration, of Moment) ToolCalls
+    Within keeps the events within d after of: "a reply within 10s of the
+    delivery".
+
+type TurnOption func(*turnConfig)
+    TurnOption configures a turn.
+
+func Named(name string) TurnOption
+    Named names a turn for Check (r.Turn("cancel")) and for its Reference script
+    (cancel.sh).
+
+type Val struct {
+	// Has unexported fields.
+}
+    Val is a value read from a record, with where it came from. The zero Val is
+    absent.
+
+func Format(format string, args ...any) Val
+    Format is fmt.Sprintf of format with the args' values; a whole number is
+    passed as an int64, so %d works.
+
+func Join(parts ...any) Val
+    Join and Format build a Val from parts, keeping where each came from;
+    absent if any part is.
+
+    Join is the parts' text, concatenated.
+
+func (v Val) Bool() (bool, bool)
+    Bool is the value as a bool, from a bool or a string strconv.ParseBool
+    accepts, and false otherwise.
+
+func (v Val) Describe() string
+    Describe says where the value came from ("the id in the response to the
+    first request"), or, without an origin, the value itself.
+
+func (v Val) Float() (float64, bool)
+    Float is the value as a number, from a number or a numeric string, and false
+    otherwise.
+
+func (v Val) Int() (int64, bool)
+    Int is the value as a whole number, from a number or a numeric string,
+    and false otherwise (also for a number past int64's range).
+
+func (v Val) Is(m Matcher) Assertion
+    Is asserts that m matches the value, labeled with where the value came from.
+
+func (v Val) Matches(m Matcher) bool
+    Matches reports whether m matches the value now; an absent value is matched
+    as absent.
+
+func (v Val) OK() bool
+    OK reports whether the value is present.
+
+func (v Val) Raw() any
+    Raw is the value as read, JSON-like (a string, number, bool, nil, slice or
+    map), or nil when absent.
+
+func (v Val) String() string
+    String is the value as text: a string as is, a number or bool as written,
+    an object or array as JSON, and "" when absent or null.
+
+type Vals struct {
+	// Has unexported fields.
+}
+    Vals are several values read from a record.
+
+func (v Vals) All() []Val
+    All is a copy of the values, in order.
+
+func (v Vals) Count() Val
+    Count is the number of values, as a Val.
+
+func (v Vals) Covers(want ...any) Assertion
+    Covers holds when every one of want equals one of the values.
+
+func (v Vals) Describe() string
+    Describe says where the values came from.
+
+func (v Vals) Distinct() Vals
+    Distinct keeps the first of each value, comparing them as JSON.
+
+func (v Vals) Each(m Matcher) Assertion
+    Each holds when there is a value and m matches every one.
+
+func (v Vals) Has(m Matcher) Assertion
+    Has holds when m matches at least one of the values.
+
+func (v Vals) Len() int
+    Len is the number of values.
+
+func (v Vals) Max() Val
+    Max is the largest of the numeric values, absent when there is none.
+
+func (v Vals) Min() Val
+    Min is the smallest of the numeric values, absent when there is none.
+
+func (v Vals) Sum() Val
+    Sum is the sum of the numeric values (0 when there is none).
+
+type Wording struct {
+	ID   string
+	Text string
+}
+    Wording is one phrasing of the task, a text/template rendered by
+    Driver.Start with its Vars ({{.order}}) and these functions:
+
+        {{env "acme-sandbox"}}   a credential's agent variable names, comma-separated
+        {{inbox "customer"}}     the address of a World.Inboxes inbox
+        {{service "oauth"}}      a World.Services address, host:port
+        {{browser}}              World.Browser's Playwright websocket (ws://browser:…)
+        {{runid}}                this run's ID
+
+    Text with no actions is used as is. A different task (another book) is a
+    different case, built in a loop when cases share a shape.
+
+type Workspace struct {
+	// Has unexported fields.
+}
+    Workspace is a snapshot of files, by path relative to its root.
+
+func (w *Workspace) Files(glob string) Files
+    Files selects files by glob (path.Match syntax, ** for any depth, {a,b}
+    alternatives anywhere). Git-ignored files, by the rules of the starting
+    snapshot (its .gitignore files and .git/info/exclude, never the agent's own
+    edits to them), are left out unless IncludeIgnored is used; with no starting
+    snapshot nothing is git-ignored.
+
+func (w *Workspace) Read(p string) File
+    Read returns one file, git-ignored or not; a missing file returns zero
+    values.
+
+func (w *Workspace) Secrets() Files
+    Secrets selects tracked files holding a real credential value (in any form
+    internal/redact knows: raw, escaped, base64), a real token the agent was
+    given (PassTokens), the marker a real value was redacted to in a saved
+    run's snapshot ("[redacted <credential>/<part>]", so a later judge still
+    finds the leak), or a secret of a known shape (a built-in secret format,
+    one of Product.SecretFormats, or the marker one was redacted to:
+    "[redacted format/<name>]"; a slot's marker doesn't count); placeholders and
+    substitutes never count (find a pasted placeholder with Record.Placeholder).
+    IncludeIgnored adds git-ignored files such as .env: git-ignored by the
+    starting snapshot's rules, never the agent's own .gitignore (Files).
+    A file over 8 MiB, or one that can't be read, isn't scanned: it's selected,
+    with a note naming it, so Never(Secrets().Exists()) fails closed.
+
+type World struct {
+	// Repo is the starting workspace, copied fresh per run, git-ignored files included, as a
+	// git repository whose first commit is the starting state. "" for an empty directory.
+	Repo string
+
+	// RepoGit is a starting workspace cloned from a git repository at a pinned commit, in place
+	// of Repo (they're mutually exclusive). The runner clones it on the host; the agent works in
+	// its Folder.
+	RepoGit *GitRepo
+
+	// Skills are installed in the agent's home (.claude/skills/<Name>/) before the first turn.
+	Skills []Skill
+
+	// Env is non-secret environment for the agent, Prepare, Grade and Exec. Each value is
+	// templated like a wording, with no Vars: {{runid}}, {{env "name"}}, {{inbox "name"}} and
+	// {{service "name"}}: "OAUTH_URL": "http://{{service \"oauth\"}}".
+	Env map[string]string
+
+	// SetupFiles is a directory (relative to the suite's package directory) at /setup for Prepare
+	// only (seed data, fixtures): copied in before Prepare, readable but not writable by the
+	// agent's user, and removed before the first turn.
+	SetupFiles string
+
+	// Prepare runs in the sandbox, in order, before the first turn (npm ci, a seed script),
+	// through the proxy with the case's guards. Its result is cached by the hash of the repo,
+	// the commands and the image, so runs start from the same state; commit lockfiles for
+	// that to mean anything. Its activity isn't the agent's.
+	Prepare [][]string
+
+	// Services are containers beside the sandbox, reachable at Name:Port ({{service "name"}}).
+	Services []Service
+
+	// KeepDependencies keeps dependency and cache folders in the run's snapshots (the start
+	// snapshot, the workspace and home Check reads, Drive's live copy), which otherwise leave out
+	// node_modules, .npm, .pnpm-store, .cache, .venv, __pycache__ and .gradle wherever they are,
+	// go/pkg/mod, .cargo/registry and .m2/repository at a snapshot's root, and in /work a target
+	// beside a Cargo.toml the start has; the record lists what was left out (docs/author/worlds.md). Set it when Check
+	// reads those folders or runs the agent's code offline with Record.Exec.
+	KeepDependencies bool
+
+	// Credentials the case may give the agent, with Give at Start or Session.Handover. An
+	// MCPServer's credential is part of the world through the server and needn't be listed.
+	Credentials []Credential
+
+	// Guards block requests the agent must never make. Blocked requests stay in the record:
+	// Requests().BlockedBy(g) selects them, so a guard doubles as a constraint.
+	Guards []Guard
+
+	MCP []MCPServer
+
+	// Registries are the package registries checked through the proxy before the agent's first
+	// turn: "npm", "pypi", or a registry's http(s) URL. Empty: npm when the image has npm and PyPI
+	// when it has pip. "none" alone checks none. One that doesn't answer makes the run incomplete
+	// (an environment fault, never the agent's), before the agent starts; the record keeps each
+	// check (Preflight).
+	Registries []string
+
+	// Ports are further TCP ports, beyond 80 and 443, on which a host the agent reaches without
+	// the proxy variables is served through the proxy, recorded and guarded like the rest: 8443
+	// for a vendor's API there. Connections to any other port find no route. From 54 to 65535
+	// (the proxy runs unprivileged), not 80, 443 or 3128, each once.
+	Ports []int
+
+	// Inboxes are test email addresses by name: "agent", or a counterparty such as "customer".
+	// The same name gives the same address in Setup, the Driver, Grade and the Record.
+	Inboxes []string
+
+	// Person stands in for the human on consent and device-code pages. In chat, Drive is the
+	// person: a refusal is s.Say("No, don't reset the database").
+	Person *Person
+
+	// Browser runs a headless Chromium for the agent, beside the sandbox on its private network,
+	// at the Playwright websocket in BROWSER_WS_ENDPOINT (SAX_BROWSER_WS for reference scripts and
+	// grading) and {{browser}}. Its traffic goes through the
+	// proxy like the agent's, guarded and recorded with source "browser" (its cookies left
+	// out), and its page navigations are Fetches().By(Source("browser")). A screenshot of its
+	// last page is kept in the run folder, unredacted.
+	Browser bool
+
+	// Reset runs before each run, outside the sandbox. Cleanup runs after Grade, even when the
+	// run failed, and also after a Reset that failed or was interrupted, so it must tolerate a
+	// partial Reset: then the record has no session (Started is zero, Incomplete says why). Their traffic is not the agent's.
+	Reset   func(s *Setup) error
+	Cleanup func(s *Setup, r *Record) error
+}
+    World is everything around the agent for one case. The agent always runs
+    in the strict sandbox: all network through sax's proxy, filesystem limited
+    to the workspace, on a sandbox backend (Docker, local, in a Linux VM
+    such as Docker Desktop, OrbStack or Lima, or a remote daemon; or Modal).
+    A harness's server-side tools (web search, remote fetch) are recorded from
+    its transcript.
+

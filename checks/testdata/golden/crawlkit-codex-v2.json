@@ -1,0 +1,60 @@
+{
+ "case": "use/scrape-billing",
+ "harness": {
+  "name": "codex",
+  "version": "0.173.0",
+  "model": "gpt-6.2-sol"
+ },
+ "wording": "precise",
+ "turns": [
+  {
+   "name": "start",
+   "n": 1,
+   "kind": "start",
+   "reply": "Wrote the Markdown from Crawlkit\u2019s scrape to [billing.md](/work/billing.md).\n\n- **Starter** comes with **3,000 pages a month**. [Crawlkit pricing](https://docs.crawlkit.example/pricing)\n- A **Team** top-up adds **4,000 pages for $10 USD**. [Crawlkit top-ups](https://docs.crawlkit.example/pricing#top-ups)"
+  }
+ ],
+ "requests": [
+  {
+   "source": "shell",
+   "turn": "start",
+   "at": 14325109635,
+   "method": "POST",
+   "url": "https://api.crawlkit.example/v2/scrape",
+   "status": 200,
+   "header": {
+    "Authorization": [
+     "Bearer ck-FAKE0000000000000000000000000002"
+    ],
+    "Content-Type": [
+     "application/json"
+    ],
+    "User-Agent": [
+     "Python-urllib/3.11"
+    ]
+   },
+   "body": "eyJ1cmwiOiAiaHR0cHM6Ly9kb2NzLmNyYXdsa2l0LmV4YW1wbGUvcHJpY2luZyIsICJmb3JtYXRzIjogWyJtYXJrZG93biJdfQ==",
+   "resp_header": {
+    "Content-Type": [
+     "application/json; charset=utf-8"
+    ]
+   }
+  }
+ ],
+ "commands": [
+  {
+   "id": 1,
+   "top_level": true,
+   "line": "python - <<'PY'\nimport os,json,urllib.request,pathlib\nreq=urllib.request.Request('https://api.crawlkit.example/v2/scrape',data=json.dumps({'url':'https://docs.crawlkit.example/pricing','formats':['markdown']}).encode(),headers={'Authorization':'Bearer '+os.environ['CRAWLKIT_API_KEY'],'Content-Type':'application/json'})\nwith urllib.request.urlopen(req,timeout=60) as resp:\n    out=json.load(resp)\nmd=out['page']['markdown']\nassert md.strip()\npathlib.Path('billing.md').write_text(md)\nPY\nrg -in 'starter|top-up|\\$10|team' billing.md",
+   "exit_code": 0,
+   "source": "shell",
+   "turn": "start",
+   "at": 14494447583
+  }
+ ],
+ "placeholders": {
+  "crawlkit/key": "ck-FAKE0000000000000000000000000002"
+ },
+ "fetches": [],
+ "reads": []
+}

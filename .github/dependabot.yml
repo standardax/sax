@@ -1,0 +1,49 @@
+# Keeps the workflows' actions (pinned by commit SHA) and the images' base images (pinned by digest)
+# current. A base image's move changes the images, so its tag must move too, which Dependabot can't
+# do: a person adds to its pull request the bump of IMAGE_REV (or CHAT_TAG, PROXY_BASE_TAG,
+# BROWSER_TAG or FAKE_OAUTH_TAG for those images) in images/Makefile, with the runner's defaults, and
+# reruns `go test ./images -run TestImageInputsMoveTheTag -update`. Until then that test fails
+# the pull request. Each base image's update is one pull request across the images that share it
+# (groups). Node's majors are ignored: the images stay on Node 22 and get its digest updates; a new
+# major moves by hand, every image together, after a re-pin and a live check. The Modal backend's
+# module (backends/modal) is the only one with third-party Go dependencies: its updates are one
+# grouped pull request, never one for sax itself, which moves with sax's releases. The images'
+# npm lockfiles pin their harness CLIs exactly and move by hand (make -C images lock-<image>), so
+# they get no version updates here; security updates, a repository setting, still cover them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /backends/modal
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: github.com/standardax/sax
+    groups:
+      modal:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directories:
+      - /images/agy
+      - /images/browser
+      - /images/chat
+      - /images/claude-code
+      - /images/codex
+      - /images/cursor
+      - /images/fake-oauth
+      - /images/opencode
+      - /images/pi
+      - /images/proxy
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    groups:
+      node:
+        patterns: [node]
+      debian:
+        patterns: [debian]

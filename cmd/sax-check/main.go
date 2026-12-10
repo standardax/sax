@@ -1,0 +1,1190 @@
+// Command sax-check runs sax's check pack on a vendor's product from a vendor.json, with no Go to
+// write: a static probe of its public surfaces (docs, robots.txt, the API's unauthenticated
+// answers, its OpenAPI spec and MCP server), then keyless agent runs of its tasks and its pick
+// study through sax's own run and pick machinery, and a report by stage (Find, Choose, Sign up,
+// Connect, Run) whose every row has a status and its evidence (docs/check/README.md).
+//
+//	sax-check -config vendor.json [-static-only] [-with-peers] [-keyed] [-model m] [-json] [-v] [-run-dir dir]
+//
+// Exit codes: 0 done (findings are results, not failures); 2 a bad config or flag, sax-check's own
+// or a step's (a step refused its flags, a key or its configuration before running: the steps
+// after it still run); 3 refused because the estimate is over -max-usd (pass -yes or raise it), or
+// a step refused or stopped short for cost (what was left of -max-usd ran out); 1 anything else:
+// env-precheck failed, a step failed or was interrupted (no later step runs then: what it spent may
+// not all be saved), every run of a step ended incomplete, the probe couldn't reach the network, or
+// its deadline left a hard check Not tested.
+// When several apply, 1 wins over 2, and 2 over 3.
+package main
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
+
+	// vendor.json's Secret is a variable name, op:// or gcpsm:// (config.go): sax-check links
+	// the integrations those references need.
+	_ "github.com/standardax/sax/integrations/gcp"
+	_ "github.com/standardax/sax/integrations/onepassword"
+	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/crawl"
+	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/sandbox"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/textfmt"
+	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/results"
+)
+
+// suiteArg is the first argument of sax-check's own child processes: the suite vendor.json
+// describes, for one mode, run through sax.Main (sax's run and pick commands, unchanged).
+const suiteArg = "_suite"
+
+func main() {
+	if len(os.Args) >= 4 && os.Args[1] == suiteArg {
+		runSuite(os.Args[2], os.Args[3], os.Args[4:])
+		return
+	}
+	// The first Ctrl-C or SIGTERM cancels ctx: a child sax in flight gets SIGTERM and tears its
+	// runs down (childCommand), and no later child starts. A second signal kills sax-check as
+	// usual; the child, in its own process group, still finishes its teardown.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// runSuite is a child process: vendor.json's suite for mode, under sax.Main.
+func runSuite(configPath, mode string, args []string) {
+	c, err := LoadConfig(configPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	c.DropExpired(time.Now())
+	suiteDir, opts, err := stepOptions(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	shas, set := os.LookupEnv(checkedTextsVar)
+	if err := checkedTextsHold(c, mode, shas, set); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	os.Args = append([]string{"sax-check " + mode}, args...)
+	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
+	// the mcp server's tools (keyedlist.go).
+	os.Exit(cli.Main(os.Args[1:], withKeyedToolsList(c, mode, saxhook.Suite(buildSuite(c, filepath.Dir(configPath), suiteDir, mode, opts...)))))
+}
+
+// stepOptions reads a step's arguments for what sax-check itself adds to the suite: its folder
+// (-suite-dir), and what's left of sax-check's -max-usd as the suite's Budget, so it caps what the
+// step's runs spend rather than only gating their estimate.
+func stepOptions(args []string) (suiteDir string, opts []sax.Option, err error) {
+	suiteDir = "."
+	for i := 0; i+1 < len(args); i++ {
+		switch args[i] {
+		case "-suite-dir", "--suite-dir":
+			suiteDir = args[i+1]
+		case "-max-usd", "--max-usd":
+			v, err := strconv.ParseFloat(args[i+1], 64)
+			if err != nil || !(v > 0) || math.IsInf(v, 1) {
+				return "", nil, fmt.Errorf("-max-usd %q: a step needs a positive cap", args[i+1])
+			}
+			opts = append(opts, sax.Budget(v))
+		}
+	}
+	return suiteDir, opts, nil
+}
+
+// options are sax-check's flags.
+type options struct {
+	config, runDir, harness                     string
+	staticOnly, estimateOnly, withPeers, barred bool
+	keyed, live                                 bool
+	accountless, noPick, yes, asJSON            bool
+	reportOnly, rejudge, verbose                bool
+	harnessSet                                  bool // -harness was given: exactly those run
+	n, parallel                                 int
+	maxUSD                                      float64
+	harnessKeys                                 map[string]string // harness -> its key's variable
+	classifierKeyEnv, saxDir                    string
+	models                                      map[string]string // harness -> -model's
+	classifierProvider, classifierModel         string
+	standards                                   standardsFlag
+	probeTimeout                                time.Duration    // each probe run's deadline (the vendor's, each peer's)
+	pickChecks                                  *pickChecks      // the pick prompts' neutrality checks, when the pick study may run
+	inventory                                   string           // -inventory
+	inv                                         *crawl.Inventory // -inventory, read
+}
+
+// parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
+// stdout; 2 for a flag it doesn't take, why and the flags printed to stderr (as sax.Main's
+// commands do: internal/cli's parseFlagsTo).
+func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) (code int, ok bool) {
+	var b bytes.Buffer
+	prev := fs.Output()
+	fs.SetOutput(&b)
+	err := fs.Parse(args)
+	fs.SetOutput(prev)
+	switch {
+	case err == nil:
+		return 0, true
+	case errors.Is(err, flag.ErrHelp):
+		stdout.Write(b.Bytes())
+		return 0, false
+	}
+	stderr.Write(b.Bytes())
+	return 2, false
+}
+
+// parseOptions parses and validates sax-check's CLI flags before loading vendor.json.
+func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int, ok bool) {
+	fs := flag.NewFlagSet("sax-check", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
+	fs.StringVar(&o.runDir, "run-dir", "", "folder for the probe's evidence, the runs and the report (default sax-check-<product>-<date>)")
+	fs.StringVar(&o.inventory, "inventory", "", "a site inventory (sax-check crawl's inventory.json) crawled for vendor.json's scope: copied into -run-dir, read by the pick prompts' echo check and the report (default: -run-dir's own)")
+	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
+	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0; 1 when -harness isn't given and no default harness has its key)")
+	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
+	fs.DurationVar(&o.probeTimeout, "probe-timeout", defaultProbeTimeout, "the static probe's deadline, for the vendor and again for each peer: what's still pending then is canceled and its checks are Not tested (exit 1 when one of the vendor's is a hard check)")
+	fs.BoolVar(&o.barred, "allow-barred-peers", false, "with -with-peers, also probe peers whose terms bar benchmarking (terms_bar_benchmarking)")
+	fs.BoolVar(&o.keyed, "keyed", false, "run tasks with the real key (credential.secret) instead of keyless (the default: the agent holds a placeholder the vendor answers 401 to): adds what happens past the first call")
+	fs.BoolVar(&o.live, "allow-live", false, "with -keyed, allow a credential marked live (real money or data)")
+	fs.BoolVar(&o.accountless, "allow-accountless", false, "run accountless tasks: agents use the vendor's accountless flow, making real resources on its own hosts")
+	fs.BoolVar(&o.noPick, "no-pick", false, "skip the pick study")
+	fs.StringVar(&o.harness, "harness", defaultHarnessList, "the agents, comma-separated; not given, each of the default harnesses whose key is set runs, and the others are skipped with a warning")
+	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
+	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider")
+	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
+	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
+	fs.BoolVar(&o.verbose, "v", false, "print each check's ID, every finding's text and its evidence (report-v.txt has it too)")
+	fs.BoolVar(&o.reportOnly, "report", false, "write the report again from -run-dir's probe.json and runs: no request, no run, no spend")
+	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code only: free)")
+	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
+	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY)")
+	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
+	var cf cli.ClassifierFlags
+	cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
+	fs.Var(&o.standards, "standards", "the outside standards whose published documents the probe also reads, comma-separated ("+knownStandards()+"), all or none (default: vendor.json's standards, else all; docs/check/standards.md)")
+	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
+	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
+		return o, code, false
+	}
+	fs.Visit(func(f *flag.Flag) { o.harnessSet = o.harnessSet || f.Name == "harness" })
+	if err := cf.Check(); err != nil {
+		fmt.Fprintln(stderr, err)
+		return o, 2, false
+	}
+	o.classifierProvider, o.classifierModel, o.classifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
+	if o.config == "" || fs.NArg() > 0 {
+		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them")
+		return o, 2, false
+	}
+	if code := checkFlags(&o, stderr); code != 0 {
+		return o, code, false
+	}
+	o.harnessKeys = map[string]string{}
+	for _, kv := range strings.Split(*keys, ",") {
+		if kv = strings.TrimSpace(kv); kv == "" {
+			continue
+		}
+		h, v, ok := strings.Cut(kv, "=")
+		h, v = strings.TrimSpace(h), strings.TrimSpace(v)
+		if !ok || !checkconfig.IsEnvName(v) {
+			// Never the entry itself: it's most often the key, pasted where its variable belongs.
+			who := "an entry"
+			if _, known := harness.CLI(h); ok && known {
+				who = "the entry for " + h
+			}
+			fmt.Fprintf(stderr, "-harness-key-env: %s (%d characters, not shown) must be harness=VARIABLE, naming the variable that holds the key\n", who, len(kv))
+			return o, 2, false
+		}
+		if _, dup := o.harnessKeys[h]; dup {
+			fmt.Fprintf(stderr, "-harness-key-env: %s has two entries: give each harness one\n", shownName(h))
+			return o, 2, false
+		}
+		o.harnessKeys[h] = v
+	}
+	if err := checkKeyEntries(o); err != nil {
+		fmt.Fprintln(stderr, err)
+		return o, 2, false
+	}
+	if o.classifierKeyEnv != "" && !checkconfig.IsEnvName(o.classifierKeyEnv) {
+		fmt.Fprintln(stderr, "-classifier-key-env must be a variable name")
+		return o, 2, false
+	}
+	var err error
+	if o.models, err = checkModels(*model, o.harness, o.classifierModel); err != nil {
+		fmt.Fprintln(stderr, err)
+		return o, 2, false
+	}
+	if o.rejudge && !o.reportOnly {
+		fmt.Fprintln(stderr, "-rejudge goes with -report")
+		return o, 2, false
+	}
+	if o.n < 1 {
+		fmt.Fprintln(stderr, "-n must be at least 1")
+		return o, 2, false
+	}
+	if !(o.maxUSD >= 0) || math.IsInf(o.maxUSD, 1) {
+		fmt.Fprintln(stderr, "-max-usd must be 0 (nothing paid runs) or a positive number of US dollars")
+		return o, 2, false
+	}
+	return o, 0, true
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "suite":
+			return runSuiteCmd(ctx, args[1:], stdout, stderr)
+		case "crawl":
+			return runCrawlCmd(ctx, args[1:], stdout, stderr)
+		case "inventory":
+			return runInventoryCmd(args[1:], stdout, stderr)
+		}
+	}
+	o, code, ok := parseOptions(args, stdout, stderr)
+	if !ok {
+		return code
+	}
+	if abs, err := filepath.Abs(o.config); err == nil {
+		o.config = abs
+	}
+	c, err := LoadConfig(o.config)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	now := time.Now()
+	warns := append(c.DropExpired(now), c.KeyShapeWarnings()...)
+	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
+		return code
+	}
+	if code := checkPickPrompts(c, &o, now, &warns, stderr); code != 0 {
+		return code
+	}
+	if w := pickWarning(c, o); w != "" {
+		warns = append(warns, w)
+		if !o.estimateOnly { // -estimate-only prints every warning itself
+			fmt.Fprintln(stderr, "warning:", w)
+		}
+	}
+	// The harnesses, chosen once every refusal a flag or the config decides is said (exit 2):
+	// without -harness, each default whose key is set.
+	sel, err := selectHarnesses(o, filepath.Dir(o.config), os.Getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	warnSkipped(sel, stderr)
+	o.harness = strings.Join(sel.Harnesses, ",")
+	if code := refuseForHarnesses(c, o, stderr); code != 0 {
+		return code
+	}
+	mode := modeKeyless
+	if o.keyed {
+		mode = modeKeyed
+	}
+	if o.keyed || o.estimateOnly {
+		warns = append(warns, c.KeyedMCPWarnings()...)
+	}
+	if o.estimateOnly {
+		return runEstimateOnly(c, o, sel, mode, warns, stdout, stderr)
+	}
+	if o.runDir == "" {
+		o.runDir = fmt.Sprintf("sax-check-%s-%s", slug(c.Product), now.Format("20060102-150405"))
+	}
+	if !o.reportOnly { // -report reads a run folder, never makes one
+		if err := os.MkdirAll(o.runDir, 0o700); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		warns = append(warns, copyInventory(o)...)
+	}
+	reportMode := mode
+	if o.staticOnly {
+		reportMode = "static"
+	}
+	b := newBuilder(c, reportMode)
+	b.rep.Date, b.rep.RunDir, b.rep.Warnings = now.Format("2006-01-02"), o.runDir, warns
+	if !o.staticOnly && !o.reportOnly {
+		b.rep.Selection = &sel
+		for _, sk := range sel.Skipped {
+			b.rep.Warnings = append(b.rep.Warnings, fmt.Sprintf("skipped %s: %s (pass -harness to choose harnesses)", sk.Harness, sk.Why))
+		}
+	}
+
+	var prep *probe.Report
+	if o.reportOnly {
+		if prep, err = readPrevious(o.runDir, b); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	} else {
+		// 1. The static probe.
+		fmt.Fprintf(stderr, "sax-check: reading %s's public surfaces (1 request a second per host)…\n", c.Product)
+		var pc *probe.Client
+		prep, pc = staticProbe(ctx, c, o)
+		if err := writeJSON(filepath.Join(o.runDir, "probe.json"), prep); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if o.withPeers {
+			var reports []PeerProbe
+			b.rep.Peers, reports, b.rep.Warnings = probePeers(ctx, pc, c, o.barred, o.probeTimeout, b.rep.Warnings, stderr)
+			// Every request to a peer, refused ones included, is evidence, as probe.json's are.
+			if err := writeJSON(filepath.Join(o.runDir, "peers.json"), reports); err != nil {
+				fmt.Fprintln(stderr, err)
+				return 1
+			}
+		}
+	}
+	b.addProbe(prep, "probe.json")
+	if ctx.Err() != nil {
+		// Interrupted during the probe: what it read is reported, nothing more runs.
+		b.interrupted(stderr)
+	}
+
+	if o.rejudge {
+		if err := rejudge(ctx, c, o, stderr); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+	}
+	if !o.staticOnly {
+		if !o.reportOnly && ctx.Err() == nil {
+			if code := agentRuns(ctx, c, o, mode, b, stderr); code != 0 {
+				return code
+			}
+		}
+		for _, m := range []string{modeKeyless, modeKeyed, modeAccountless} {
+			if err := b.loadRuns(filepath.Join(o.runDir, m)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				b.readFailed(stderr, fmt.Sprintf("reading the %s runs: %v; the report covers the runs read", m, err))
+			}
+		}
+		b.addKeyedTools()
+		b.addRuns(prep.Spec, prep.SpecConfigured)
+		if o.noPick {
+			b.pickSkipped = noPickReason
+		}
+		if !o.noPick && c.Pick != nil {
+			if err := b.addPick(filepath.Join(o.runDir, modePick)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				b.readFailed(stderr, fmt.Sprintf("reading the pick runs: %v; the report covers the runs read", err))
+			}
+		}
+	} else {
+		b.noAgents(checkcatalog.AgentRuns, "-static-only", "-static-only: no agent ran")
+	}
+	b.addInventory(o, now)
+	rep := b.finish()
+	if !writeReports(o, rep, stdout, stderr) {
+		return 1
+	}
+	return b.exitCode()
+}
+
+// noPickWarning is the warning of a run that spends money without a pick study (pickWarning).
+const noPickWarning = "no pick in vendor.json: the Choose stage isn't measured (agents' competitor picks and stale beliefs). Add pick with peers, or pass -no-pick to skip it on purpose"
+
+// noPickReason is the pick checks' reason under -no-pick, whether or not pick is configured.
+const noPickReason = "skipped on purpose with -no-pick"
+
+// pickWarning is noPickWarning for a run that spends money (not -static-only) with no pick block
+// and no -no-pick, else "". -report doesn't warn: the run's own report.json carries it, and
+// readPrevious keeps it. A warning never changes the exit code.
+func pickWarning(c *Config, o options) string {
+	if o.staticOnly || o.reportOnly || o.noPick || c.Pick != nil {
+		return ""
+	}
+	return noPickWarning
+}
+
+// exitCode is sax-check's exit once the report is written: 1 for a failure, 2 for a step that
+// refused its flags, a key or its configuration, 3 for a cost stop, in that order of precedence.
+func (b *builder) exitCode() int {
+	switch {
+	case b.failed:
+		return 1
+	case b.badConfig:
+		return 2
+	case b.refused:
+		return 3
+	}
+	return 0
+}
+
+// writeReports writes report.json, report.txt and report-v.txt into the run folder and prints the
+// report (JSON, or text: -v's when asked); false when one couldn't be written (said on stderr).
+func writeReports(o options, rep *Report, stdout, stderr io.Writer) bool {
+	if err := writeJSON(filepath.Join(o.runDir, "report.json"), rep); err != nil {
+		fmt.Fprintln(stderr, err)
+		return false
+	}
+	for _, f := range []struct {
+		name    string
+		verbose bool
+	}{{"report.txt", false}, {"report-v.txt", true}} {
+		if err := writeTextFile(filepath.Join(o.runDir, f.name), rep, f.verbose); err != nil {
+			fmt.Fprintln(stderr, err)
+			return false
+		}
+	}
+	if o.asJSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
+			fmt.Fprintln(stderr, err)
+			return false
+		}
+	} else if err := writeReport(stdout, rep, textfmt.Plain(), o.verbose); err != nil {
+		fmt.Fprintln(stderr, err)
+		return false
+	}
+	return true
+}
+
+// rejudge runs sax's judge over every saved task run, so their packs are this version's. Judging
+// builds no proxy: the child reads only sax.lock from its suite folder, so no checkout is needed.
+func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error {
+	exe, err := childExe()
+	if err != nil {
+		return err
+	}
+	buildDir, err := lockedDir(o.runDir, filepath.Dir(o.config))
+	if err != nil {
+		return err
+	}
+	for _, m := range []string{modeKeyless, modeKeyed, modeAccountless} {
+		rs, err := results.Walk(filepath.Join(o.runDir, m))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("-rejudge: reading the %s runs: %w", m, err)
+		}
+		for _, r := range rs {
+			if r.Record == nil || r.Classification != nil || r.Record.Incomplete != "" {
+				continue
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			cmd := childCommand(ctx, exe, suiteArg, o.config, m, "judge", "-case", r.Record.Case, "-run-dir", r.Dir, "-suite-dir", buildDir)
+			cmd.Stdout, cmd.Stderr = io.Discard, stderr
+			cmd.Env = childEnv(c)
+			if err := cmd.Run(); err != nil {
+				return fmt.Errorf("judging %s again: %w", r.Dir, err)
+			}
+		}
+	}
+	return nil
+}
+
+// childEnv is a child sax's environment: this one's, and the keyless stand-in key, which a
+// keyless case's credential names (a judge reads it to redact, as a run does).
+func childEnv(c *Config) []string {
+	return append(os.Environ(), standInEnv+"="+c.StandIn())
+}
+
+// readPrevious reads a run folder's probe.json, and from its report.json what -report can't
+// recompute: env-precheck, the peers and the warnings. Either one written by a newer sax (a newer
+// schema_version) is refused.
+func readPrevious(dir string, b *builder) (*probe.Report, error) {
+	var prep probe.Report
+	raw, err := os.ReadFile(filepath.Join(dir, "probe.json"))
+	if err != nil {
+		return nil, fmt.Errorf("-report: %w", err)
+	}
+	if err := verdict.CheckOptional(raw); err != nil {
+		return nil, fmt.Errorf("-report: probe.json: %w", err)
+	}
+	if err := json.Unmarshal(raw, &prep); err != nil {
+		return nil, fmt.Errorf("-report: probe.json: %w", err)
+	}
+	// A report.json that can't be read is written again; one a newer sax wrote is refused, as a
+	// newer probe.json is: this sax would misread what it keeps from it.
+	raw, err = os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		return &prep, nil
+	}
+	prev, err := results.DecodeReport(raw)
+	if errors.Is(err, results.ErrNewerSchema) {
+		return nil, fmt.Errorf("-report: report.json: %w", err)
+	}
+	if err == nil {
+		b.rep.Gate, b.rep.Peers, b.rep.Selection = prev.Gate, prev.Peers, prev.Selection
+		for _, w := range prev.Warnings {
+			if strings.HasPrefix(w, inventoryWarning) {
+				continue // this -report says its own
+			}
+			if !slices.Contains(b.rep.Warnings, w) {
+				b.rep.Warnings = append(b.rep.Warnings, w)
+			}
+		}
+	}
+	return &prep, nil
+}
+
+// target is what the static probe reads, with the standards selected.
+func (c *Config) target(standards []string) probe.Target {
+	t := probe.Target{Main: c.Home, Docs: c.Docs, Domains: c.Domains, Pages: c.Pages, Pricing: c.Pricing, OpenAPI: c.OpenAPI, MCP: c.MCP,
+		Standards: standards}
+	if c.API != nil {
+		t.API, t.APIProbe = c.API.Base, c.API.Probe
+	}
+	for _, d := range c.Deprecated {
+		if d.Phrase != "" {
+			t.Stale = append(t.Stale, probe.Phrase{Text: d.Phrase, Why: d.Why})
+		}
+	}
+	return t
+}
+
+// PeerProbe is one peer's probe report, as peers.json keeps it: its requests are the evidence.
+type PeerProbe struct {
+	Name   string        `json:"name"`
+	Report *probe.Report `json:"report"`
+}
+
+// probePeers reads each peer's public pages, Find and Choose only, as facts, on the vendor's
+// probe client, so the vendor and its peers share one request cap. It returns the summaries and
+// each probed peer's report.
+func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, timeout time.Duration, warns []string, stderr io.Writer) ([]PeerSummary, []PeerProbe, []string) {
+	var out []PeerSummary
+	reports := []PeerProbe{}
+	for _, p := range c.Peers {
+		ps := PeerSummary{Name: p.Name}
+		if p.TermsBarBenchmarking && !barred {
+			ps.Skipped = "its terms bar benchmarking (pass -allow-barred-peers to probe it anyway)"
+			warns = append(warns, p.Name+": "+ps.Skipped)
+			out = append(out, ps)
+			continue
+		}
+		home := probeHome(p)
+		if home == "" && len(p.Docs) == 0 {
+			ps.Skipped = "no home, docs or domains to read"
+			out = append(out, ps)
+			continue
+		}
+		fmt.Fprintf(stderr, "sax-check: reading peer %s's public pages…\n", p.Name)
+		if ctx.Err() != nil {
+			break // interrupted: no more peers
+		}
+		pctx, cancel := context.WithTimeout(ctx, probeTimeout(timeout))
+		rep := probe.Run(pctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: hostDomains(p), FindChooseOnly: true})
+		cancel()
+		if deadlineCut(rep) > 0 {
+			warns = append(warns, fmt.Sprintf("%s: the probe's deadline passed before it finished; raise -probe-timeout", p.Name))
+		}
+		reports = append(reports, PeerProbe{Name: p.Name, Report: rep})
+		for _, r := range rep.Results {
+			if r.Stage == "Find" || r.Stage == "Choose" {
+				ps.Results = append(ps.Results, PeerFact{Check: r.ID, Status: r.Status, Summary: r.Summary})
+			}
+		}
+		out = append(out, ps)
+	}
+	return out, reports, warns
+}
+
+// agentRuns runs the gate, the estimate, then each mode's runs and the pick study, as child
+// processes through sax.Main.
+func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builder, stderr io.Writer) int {
+	harnesses := splitHarnesses(o.harness)
+	cfgDir := filepath.Dir(o.config)
+	modes, pick := planSteps(c, o, mode)
+	// The module the runs build their proxy from, then the gate builds the proxy itself.
+	bctx, bcancel := context.WithTimeout(ctx, proxyTimeout)
+	buildDir, buildErr := buildModule(bctx, o.runDir, o.saxDir, cfgDir)
+	bcancel()
+	proxy := func(ctx context.Context) error {
+		if buildErr != nil {
+			return buildErr
+		}
+		return gateProxy(ctx, buildDir)
+	}
+	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
+		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, classifierKey: o.classifierKeyEnv, explicit: o.harnessSet,
+		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy})
+	b.rep.Gate = gate
+	if ctx.Err() != nil {
+		// Interrupted during the gate (a canceled docker call fails it): not the environment's fault.
+		b.interrupted(stderr)
+		return 0
+	}
+	if gateFailed(gate) {
+		// No agent ran, though agent runs were asked for: exit 1 once the report is written.
+		b.failed = true
+		b.noAgents(checkcatalog.EnvPrecheck, "env-precheck failed", "env-precheck failed: no agent ran (see env-precheck above)")
+		return 0
+	}
+	if o.maxUSD == 0 {
+		// -max-usd 0: nothing paid may run, -yes or not.
+		msg := "-max-usd 0: nothing paid may run, so no agent ran"
+		fmt.Fprintln(stderr, "sax-check: "+msg)
+		b.rep.Warnings = append(b.rep.Warnings, msg)
+		b.noAgents(checkcatalog.AgentRuns, "-max-usd 0", msg)
+		b.refused = true
+		return 0
+	}
+	// What runs already in -run-dir spent (a folder used before) isn't this invocation's, but what
+	// they cost a run is the estimate's history.
+	prior, walkErr := walkRuns(o.runDir)
+	priorStarted, startErr := startedRuns(o.runDir)
+	before, err := spentOf(prior)
+	if walkErr != nil || err != nil || startErr != nil {
+		b.failed = true
+		msg := fmt.Sprintf("can't read what the runs already in %s spent (%v): no agent ran", o.runDir, cmp.Or(walkErr, err, startErr))
+		fmt.Fprintln(stderr, "sax-check: "+msg)
+		b.rep.Warnings = append(b.rep.Warnings, msg)
+		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
+		return 0
+	}
+	est := estimateOf(c, o, modes, pick, prior)
+	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.Total(), est.Parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
+	if est.Total() > o.maxUSD && !o.yes {
+		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.Total(), o.maxUSD)
+		return 3
+	}
+	exe, err := childExe()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	seen := runsSeen{committed: map[string]bool{}, started: map[string]bool{}}
+	seen.add(prior, priorStarted)
+	spent := 0.0
+	stopped := false // a step failed in a way that makes what's spent unknown, or ctx ended
+	warn := func(msg string) {
+		fmt.Fprintln(stderr, "sax-check: "+msg)
+		b.rep.Warnings = append(b.rep.Warnings, msg)
+	}
+	// child runs one step; label names it in warnings ("keyless claude-code", "pick").
+	child := func(m, label string, args ...string) {
+		if ctx.Err() != nil && !stopped {
+			stopped, b.failed = true, true
+			warn("interrupted: no later step ran; the report covers what ran")
+		}
+		if stopped {
+			fmt.Fprintf(stderr, "sax-check: %s not run\n", label)
+			return
+		}
+		left := o.maxUSD - spent
+		left = math.Floor(left*100) / 100 // whole cents, never rounded up past -max-usd
+		if left <= 0 {
+			warn(fmt.Sprintf("-max-usd reached ($%.2f spent): %s not run", spent, label))
+			b.refused = true
+			return
+		}
+		full := append([]string{suiteArg, o.config, m}, args...)
+		// -yes: sax-check's own estimate (an expected figure) passed its gate above, or -yes did; a
+		// step's own estimate prices task runs at their cap, so it would refuse a step that fits.
+		// The step stays capped at what's left (-max-usd, its suite's Budget: stepOptions).
+		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
+		cmd := childCommand(ctx, exe, full...)
+		cmd.Stdout, cmd.Stderr = stderr, stderr
+		cmd.Env = append(childEnv(c), checkedTextsEnv(o, m)...)
+		err := cmd.Run()
+		rs, werr := walkRuns(o.runDir)
+		started, lerr := startedRuns(o.runDir) // a run listing that fails: whether it started one is unknown
+		s, serr := spentOf(rs)
+		werr = cmp.Or(werr, lerr, serr)
+		if werr != nil {
+			// What's spent is unknown: running on could spend past -max-usd.
+			stopped, b.failed = true, true
+			warn(fmt.Sprintf("can't read what the runs spent (%v): no later step ran", werr))
+		} else {
+			spent = s - before
+		}
+		if ctx.Err() == nil {
+			// Runs that all ended incomplete are a failure, not a result (a proxy that didn't build).
+			for _, msg := range allIncomplete(rs, seen.committed, label, m == modePick) {
+				warn(msg)
+				b.failed = true
+			}
+		}
+		madeRuns := seen.add(rs, started) // the step left a run folder this invocation hadn't seen
+		if ctx.Err() == nil {
+			out := stepExit(err, label, left)
+			if out.badConfig && (madeRuns || lerr != nil) {
+				// A refusal starts no run. Exit 2 after a run started (its proxy's CA or its
+				// record.json appeared) is Go's own exit for a crash (a panic off the main
+				// goroutine, a fatal runtime error): what runs in flight spent is unknown. So is
+				// an exit 2 when the runs couldn't be listed.
+				out = stepOutcome{msg: fmt.Sprintf("%s runs ended abnormally (%v) after runs started: what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
+			}
+			if out.msg != "" {
+				warn(out.msg)
+			}
+			b.refused, b.badConfig, b.failed = b.refused || out.refused, b.badConfig || out.badConfig, b.failed || out.failed
+			stopped = stopped || out.stop
+		}
+	}
+	for _, m := range modes {
+		for _, h := range harnesses {
+			child(m, m+" "+h, runStepArgs(o, m, h)...)
+		}
+	}
+	if pick {
+		writePickChecks(o, stopped, warn)
+		child(modePick, modePick, pickStepArgs(o, harnesses, c.Pick)...)
+	}
+	if ctx.Err() != nil && !stopped {
+		b.failed = true
+		warn("interrupted: the report covers what ran")
+	}
+	return 0
+}
+
+// runsSeen is the run folders an invocation has seen: committed runs by their Dir, and the folders
+// of runs that started, finished or not (startedRuns: a run's proxy CA is there before its
+// record.json).
+type runsSeen struct{ committed, started map[string]bool }
+
+// add notes runs and started folders, and reports whether any is new: a run a step started.
+func (s runsSeen) add(rs []results.Run, started []string) (made bool) {
+	for _, r := range rs {
+		made = made || !s.committed[r.Dir]
+		s.committed[r.Dir] = true
+	}
+	for _, d := range started {
+		made = made || !s.started[d]
+		s.started[d] = true
+	}
+	return made
+}
+
+// stepOutcome is how a step ended, for sax-check's exit and the steps after it.
+type stepOutcome struct {
+	msg       string // the warning, "" for none
+	refused   bool   // refused or stopped for cost (exit 3 once the report is written)
+	badConfig bool   // refused its arguments or configuration before running (exit 2)
+	failed    bool   // failed or ended abnormally (exit 1)
+	stop      bool   // no later step may run: what this one spent may not all be saved
+}
+
+// stepExit reads a step's exit (its context not ended: the next step reports an interruption).
+// Exit 0 and 3 promise every run saved and its spend known, and exit 2 spent nothing, so the steps
+// after them run; after exit 1 (a run that couldn't be made or saved, among other failures) or an
+// abnormal end, what the step spent may not all be on disk, so no later step runs: it could spend
+// past -max-usd.
+func stepExit(err error, label string, left float64) stepOutcome {
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return stepOutcome{}
+	case errors.As(err, &ee) && ee.ExitCode() == 2:
+		// A bad flag, a key that isn't set, a folder that holds a run (sax said why above):
+		// refused before any run started, so nothing was spent. Not a cost stop.
+		return stepOutcome{msg: fmt.Sprintf("%s runs refused before running: a flag, key or configuration sax couldn't use (see above); the report covers what ran", label), badConfig: true}
+	case errors.As(err, &ee) && ee.ExitCode() == 3:
+		// Refused before running, or stopped short by the cap (sax said which above), every
+		// spend known.
+		return stepOutcome{msg: fmt.Sprintf("%s runs refused or stopped for cost at what was left of -max-usd ($%.2f) (see above); the report covers what ran", label, left), refused: true}
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		// Failed runs are results (exit 0): exit 1 is a run that couldn't be made or saved, a cap
+		// closed by a spend that isn't known, or a file that couldn't be written.
+		return stepOutcome{msg: fmt.Sprintf("%s runs failed (%v): what they spent may not all be saved, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
+	}
+	// Killed, crashed or never started: runs in flight saved nothing.
+	return stepOutcome{msg: fmt.Sprintf("%s runs ended abnormally (%v): what runs in flight spent is unknown, so no later step ran; the report covers what ran", label, err), failed: true, stop: true}
+}
+
+// runStepArgs are a run step's arguments: mode m's tasks on harness h.
+func runStepArgs(o options, m, h string) []string {
+	args := []string{"run", "-label", "sax-check=" + m, "-n", strconv.Itoa(o.n), "-harness", h, "-run-dir", filepath.Join(o.runDir, m),
+		"-parallel", strconv.Itoa(max(o.parallel, 1))}
+	if v := o.harnessKeys[h]; v != "" {
+		args = append(args, "-harness-key-env", v)
+	}
+	if v := o.models[h]; v != "" {
+		args = append(args, "-model", v)
+	}
+	if m == modeKeyless {
+		args = append(args, "-keyless")
+	}
+	if m == modeKeyed && o.live {
+		args = append(args, "-allow-live")
+	}
+	return args
+}
+
+// pickStepArgs are the pick step's arguments: every harness, their keys' variables and models as
+// harness=value lists, and the classifier's.
+func pickStepArgs(o options, harnesses []string, p *Pick) []string {
+	args := []string{"pick", "-harness", strings.Join(harnesses, ","), "-run-dir", filepath.Join(o.runDir, modePick), "-parallel", strconv.Itoa(max(o.parallel, 1))}
+	if p.Modes != nil {
+		// Explicit modes only: without them the study's own run, so search falls back to plain on a
+		// harness without web search of its own.
+		args = append(args, "-mode", strings.Join(p.Modes, ","))
+	}
+	var hk, hm []string
+	for _, h := range harnesses {
+		if v := o.harnessKeys[h]; v != "" {
+			hk = append(hk, h+"="+v)
+		}
+		if v := o.models[h]; v != "" {
+			hm = append(hm, h+"="+v)
+		}
+	}
+	if len(hk) > 0 {
+		args = append(args, "-harness-key-env", strings.Join(hk, ","))
+	}
+	if len(hm) > 0 {
+		args = append(args, "-model", strings.Join(hm, ","))
+	}
+	if o.classifierKeyEnv != "" {
+		args = append(args, "-classifier-key-env", o.classifierKeyEnv)
+	}
+	if o.classifierProvider != "" {
+		args = append(args, "-classifier-provider", o.classifierProvider)
+	}
+	if o.classifierModel != "" {
+		args = append(args, "-classifier-model", o.classifierModel)
+	}
+	return args
+}
+
+// capStopped reports whether a run's record says a spend cap stopped it (the suite's budget, which
+// is -max-usd's remainder, or the vendor budget) with its spend known.
+func capStopped(r *results.Record) bool {
+	return (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && r.AgentUnpriced == "" && r.JudgeUnpriced == ""
+}
+
+// allIncomplete says, for a step's runs (those under runs not in seen), each harness whose every
+// run ended incomplete (or, a pick run, wasn't classified): none of them has a result. A task step is one harness; the pick step's
+// runs are grouped by harness.
+func allIncomplete(runs []results.Run, seen map[string]bool, label string, pick bool) []string {
+	type tally struct {
+		n, incomplete int
+		why           string
+	}
+	var order []string
+	by := map[string]*tally{}
+	for _, r := range runs {
+		if seen[r.Dir] {
+			continue
+		}
+		h, why := "", ""
+		switch {
+		case r.Record != nil && capStopped(r.Record):
+			continue // -max-usd's remainder stopped it: a cap's stop, said as such (stepExit), not a failure
+		case pick && r.Classification != nil:
+			h, why = r.Classification.Harness, r.Classification.Incomplete
+			if why == "" && !r.Classification.Classified {
+				why = "the classifier gave no reading of the answer"
+				if len(r.Classification.Disagree) > 0 {
+					why += " (" + r.Classification.Disagree[0] + ")"
+				}
+			}
+		case !pick && r.Record != nil && r.Classification == nil:
+			why = measure.Incomplete(r.Record, r.Verdict)
+		default:
+			continue
+		}
+		t := by[h]
+		if t == nil {
+			t = &tally{}
+			by[h] = t
+			order = append(order, h)
+		}
+		t.n++
+		if why != "" {
+			t.incomplete++
+			if t.why == "" {
+				t.why = why
+			}
+		}
+	}
+	var out []string
+	for _, h := range order {
+		t := by[h]
+		if t.incomplete < t.n {
+			continue
+		}
+		name := label
+		if h != "" {
+			name += " " + h
+		}
+		why := []rune(firstLines(t.why, 1))
+		if len(why) > 200 {
+			why = append(why[:200], '…')
+		}
+		out = append(out, fmt.Sprintf("every %s run (%d of %d) ended incomplete, so none has a result: %s", name, t.incomplete, t.n, string(why)))
+	}
+	return out
+}
+
+// checkFlags refuses flags that don't fit (exit 2): an empty or unknown -harness name, -report
+// without -run-dir. It trims -harness's names.
+func checkFlags(o *options, stderr io.Writer) int {
+	if o.probeTimeout <= 0 {
+		fmt.Fprintln(stderr, "-probe-timeout: give a duration above 0, such as 120s")
+		return 2
+	}
+	if err := checkHarnesses(o.harness); err != nil {
+		fmt.Fprintln(stderr, "-harness:", err)
+		return 2
+	}
+	o.harness = strings.Join(splitHarnesses(o.harness), ",")
+	if o.classifierProvider != "" && !slices.Contains(cli.TextProviders(), o.classifierProvider) {
+		fmt.Fprintf(stderr, "-classifier-provider: %q isn't a text model provider (%s)\n", o.classifierProvider, strings.Join(cli.TextProviders(), ", "))
+		return 2
+	}
+	if o.estimateOnly && (o.staticOnly || o.reportOnly) {
+		fmt.Fprintln(stderr, "-estimate-only can't be combined with -static-only or -report")
+		return 2
+	}
+	if o.reportOnly && o.runDir == "" {
+		fmt.Fprintln(stderr, "-report needs -run-dir: the folder of the run to report on")
+		return 2
+	}
+	return 0
+}
+
+// refuseBeforeProbe is the refusals the config decides for agent runs (exit 2), before minutes
+// of probing and before the harnesses are chosen: -keyed without a secret, or with a live
+// credential and no -allow-live, a -sax-dir that isn't a checkout, and a classifier that can't run.
+func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
+	if o.staticOnly || o.reportOnly {
+		return 0
+	}
+	if o.keyed && c.Credential != nil && c.Credential.Secret == "" {
+		fmt.Fprintln(stderr, "-keyed needs credential.secret (a variable name or secret reference)")
+		return 2
+	}
+	if o.keyed && c.Credential != nil && c.Credential.Live && !o.live {
+		fmt.Fprintln(stderr, "the credential is marked live: -keyed needs -allow-live too")
+		return 2
+	}
+	if !o.estimateOnly {
+		if err := checkSaxDir(o.saxDir); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
+	if c.Pick != nil && !o.noPick {
+		provider, model, err := validateClassifier(filepath.Dir(o.config), o.classifierProvider, o.classifierModel)
+		// Under -max-usd 0 no classifier runs, so only a provider/model mismatch is refused: an
+		// unpriced or defaultless classifier still gets the free static report.
+		if p, _ := llm.ProviderOf(model); err != nil && (o.maxUSD > 0 || o.estimateOnly || (p != "" && p != provider)) {
+			fmt.Fprintln(stderr, err)
+			return 2
+		}
+	}
+	return 0
+}
+
+// refuseForHarnesses is the refusals that depend on the harnesses chosen (exit 2): a pick study
+// whose pick.modes lists search, on a harness without web search (the default's search runs plain
+// there, and the pick step says so). It says up front when -max-usd 0 lets no agent run.
+func refuseForHarnesses(c *Config, o options, stderr io.Writer) int {
+	if o.staticOnly || o.reportOnly {
+		return 0
+	}
+	if !o.noPick {
+		// -harness's names were checked already (checkHarnesses): every refusal is the pick study's.
+		if ps := c.HarnessRefusals(splitHarnesses(o.harness)); len(ps) > 0 {
+			fmt.Fprintln(stderr, ps[0].Message+" (leave it out of -harness, or search out of pick.modes)")
+			return 2
+		}
+	}
+	if o.maxUSD == 0 && !o.estimateOnly {
+		fmt.Fprintln(stderr, "sax-check: -max-usd 0: no agent will run; the static probe (free) runs")
+	}
+	return 0
+}
+
+// splitHarnesses is -harness's names, trimmed.
+func splitHarnesses(v string) []string {
+	var out []string
+	for _, h := range strings.Split(v, ",") {
+		out = append(out, strings.TrimSpace(h))
+	}
+	return out
+}
+
+// checkHarnesses refuses a -harness with an empty name ("a,,b") or one that isn't a harness sax
+// runs: a flag error (2), not a gate that fails after the probe.
+func checkHarnesses(v string) error {
+	for _, h := range splitHarnesses(v) {
+		if h == "" {
+			return fmt.Errorf("a name is empty (%d names given)", len(splitHarnesses(v)))
+		}
+		if _, ok := harness.CLI(h); !ok {
+			return fmt.Errorf("%s isn't an agent harness sax runs: %s", shownName(h), harness.AgentList())
+		}
+	}
+	return nil
+}
+
+// harnessNameRE is what a misspelled harness name looks like: short, lower case.
+var harnessNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,23}$`)
+
+// shownName is how a message names an unknown -harness entry: quoted when it reads as a misspelled
+// harness name, else its length alone (it may be a key, pasted where a name belongs).
+func shownName(h string) string {
+	if harnessNameRE.MatchString(h) && !redact.KeyShapedRE.MatchString(h) {
+		return strconv.Quote(h)
+	}
+	return fmt.Sprintf("an entry (%d characters, not shown)", len(h))
+}
+
+// staticProbe runs the static probe on vendor.json's public surfaces, and returns its client for
+// the peers. It takes nothing from the mode: under -keyed too it holds no credential (probe.Request
+// has no field for one, and neither Options nor Target carries one).
+func staticProbe(ctx context.Context, c *Config, o options) (*probe.Report, *probe.Client) {
+	// One client for the vendor and its peers: one request cap (300) over the whole probe.
+	pc := probe.New(probeOptions)
+	// The probe's own deadline: what's pending then is canceled and Not tested, and the report
+	// is still written. ctx itself (Ctrl-C) is left as it is, so a deadline isn't an interruption.
+	pctx, cancel := context.WithTimeout(ctx, probeTimeout(o.probeTimeout))
+	defer cancel()
+	return probe.Run(pctx, pc, c.target(selectedStandards(o.standards, c))), pc
+}
+
+// defaultProbeTimeout is -probe-timeout's default.
+const defaultProbeTimeout = 120 * time.Second
+
+// probeTimeout is d, or the default when unset (callers that don't parse flags).
+func probeTimeout(d time.Duration) time.Duration {
+	if d <= 0 {
+		return defaultProbeTimeout
+	}
+	return d
+}
+
+// probeOptions are the static probe's: the envelope's defaults (tests shorten its pacing).
+var probeOptions = probe.Options{}
+
+// childExe is the program each step runs: this sax-check, as a child under sax.Main (tests
+// replace it).
+var childExe = os.Executable
+
+// gateDocker runs env-precheck's toolchain script (tests replace it).
+var gateDocker = dockerRun
+
+// walkRuns reads every run under dir (none when there's no dir).
+func walkRuns(dir string) ([]results.Run, error) {
+	rs, err := results.Walk(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return rs, err
+}
+
+// startedRuns lists the folders of the runs that started under dir, committed or not
+// (runfiles.LocalStartedRuns): none when there's no dir.
+func startedRuns(dir string) ([]string, error) {
+	ds, err := runfiles.LocalStartedRuns(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return ds, err
+}
+
+// spentOf is what runs spent, agents and judges. A run whose agent, judge or classifier had no
+// price, or whose agent had a turn that didn't report its spend, is an error: what it spent is
+// unknown (its spend is left at $0 in its files).
+func spentOf(rs []results.Run) (float64, error) {
+	total := 0.0
+	for _, r := range rs {
+		s, ok := results.SpendOf(r)
+		switch {
+		case !ok:
+			continue
+		case !s.Known() && r.Classification != nil:
+			return 0, fmt.Errorf("%s: a model it used has no price, so what it spent is unknown", r.Dir)
+		case !s.Known():
+			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, or a turn that didn't report its spend)", r.Dir)
+		}
+		total += s.USD
+	}
+	return total, nil
+}
+
+// modelRE is a model name -model and -classifier-model take: no space, comma, "=" or ":" (a provider
+// prefix the price table wouldn't find), and no leading "-" (a flag to the step it's passed to).
+var modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]*$`)
+
+// checkModels reads -model for harnesses (-harness, checked) and checks it and -classifier-model: a
+// flag error (exit 2) for a bad name or one the harness can't use.
+func checkModels(v, harnesses, classifierModel string) (map[string]string, error) {
+	models, err := measure.PerHarness("model", v, splitHarnesses(harnesses))
+	if err != nil {
+		return nil, fmt.Errorf("-model: %w (without -harness, sax-check runs each of claude-code,codex,agy whose key is set)", err)
+	}
+	for h, m := range models {
+		if !modelRE.MatchString(m) {
+			return nil, fmt.Errorf("-model: %q isn't a model name", m)
+		}
+		if err := harness.CheckModel(h, m); err != nil {
+			return nil, fmt.Errorf("-model: %w", err)
+		}
+	}
+	if classifierModel != "" && (!modelRE.MatchString(classifierModel) || strings.Contains(classifierModel, "/")) {
+		return nil, fmt.Errorf("-classifier-model: %q isn't a model name", classifierModel)
+	}
+	return models, nil
+}
+
+// gateProxy builds the proxy in dir as a run builds it (tests replace it).
+var gateProxy = func(ctx context.Context, dir string) error {
+	_, err := sandbox.BuildLinux(ctx, dir, "sax-proxy")
+	return err
+}
+
+// writeTextFile writes report.txt (or with verbose, report-v.txt), owner-only, saying when it
+// couldn't.
+func writeTextFile(path string, rep *Report, verbose bool) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	werr := writeReport(f, rep, false, verbose)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return fmt.Errorf("writing %s: %w", path, werr)
+	}
+	return nil
+}
+
+func writeJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o600)
+}

@@ -1,0 +1,224 @@
+package runfiles
+
+import "encoding/json"
+
+// FixPage is one --pages overlay.
+type FixPage struct {
+	Prefix string `json:"prefix"` // the URL prefix the overlay serves
+	Dir    string `json:"dir"`    // the folder it serves it from
+}
+
+// FixPageURL is one -pages-url: the origin's reads fetched from a public preview.
+type FixPageURL struct {
+	Origin  string `json:"origin"`  // the origin whose reads are replaced
+	Preview string `json:"preview"` // the public preview they're fetched from
+}
+
+// FixPackage is one -package: a version the registry has, or a file (an absolute path).
+type FixPackage struct {
+	Manager string `json:"manager"`           // the package manager (npm, pip...)
+	Name    string `json:"name"`              // the package's name
+	Version string `json:"version,omitempty"` // the version the registry has
+	File    string `json:"file,omitempty"`    // or the file (an absolute path)
+}
+
+// FixSkill is one -skill: a folder holding SKILL.md, named by the folder.
+type FixSkill struct {
+	Name string `json:"name"` // the skill's name: its folder's
+	Dir  string `json:"dir"`  // the folder holding SKILL.md
+}
+
+// FixFile is one -files: a host folder or file (an absolute path) placed at Dest in the agent's
+// environment.
+type FixFile struct {
+	Host string `json:"host"` // the host folder or file (an absolute path)
+	Dest string `json:"dest"` // where it is placed in the agent's environment
+}
+
+// FixOutput is fix.json.
+type FixOutput struct {
+	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
+	// a file without one isn't read.
+	SchemaVersion int          `json:"schema_version,omitempty"`
+	Case          string       `json:"case"`                 // the case's ID
+	Harness       string       `json:"harness"`              // the harness the runs used
+	Model         string       `json:"model,omitempty"`      // its model, when one was chosen
+	Wording       string       `json:"wording,omitempty"`    // the prompt wording, when one was chosen
+	MaxRuns       int          `json:"max_runs_per_arm"`     // -n: the most runs of each arm
+	Strict        bool         `json:"strict_replay"`        // the cassette's misses are 504s, not fetched live
+	Manifest      FixManifest  `json:"manifest"`             // what the candidate changes
+	Estimate      FixEstimate  `json:"estimate"`             // the cost estimate printed before the runs
+	Record        *FixRun      `json:"record_run,omitempty"` // the recording run that filled the cassette
+	Pairs         []FixPair    `json:"pairs"`                // each baseline and candidate pair, in order
+	Stopped       string       `json:"stopped"`              // why fix stopped
+	Early         bool         `json:"stopped_early"`        // the e-value reached measure.FixStop (20) before -n pairs
+	Baseline      FixArmReport `json:"baseline"`             // the baseline arm's runs
+	Cand          FixArmReport `json:"candidate"`            // the candidate arm's runs
+	// Difference is the candidate's pass rate minus the baseline's, with its Newcombe-Wilson 95%
+	// interval (over each arm's complete runs).
+	Difference FixDiff `json:"difference"`
+	// Changes are what changed, Passed then each assertion: the baseline's and the candidate's
+	// rates, the difference and its direction (the report's "What changed").
+	Changes []AssertionDelta `json:"changes,omitempty"`
+	Wins    int              `json:"wins"`    // pairs only the candidate passed
+	Losses  int              `json:"losses"`  // pairs only the baseline passed
+	EValue  float64          `json:"e_value"` // the paired e-value of the wins and losses (measure.PairedEValue); 1 with none
+	P       float64          `json:"p"`       // min(1, 1/E): anytime-valid
+	// Misses are the URLs the cassette didn't have, after the recording pass: fetched live and
+	// added (or 504s with Strict).
+	Misses  []string `json:"misses,omitempty"`
+	CostUSD float64  `json:"cost_usd"` // the agents' and the judges'
+	// Notes say what fix couldn't check (the frozen-cases check skipped outside git).
+	Notes []string `json:"notes,omitempty"`
+	// VendorUSD is what the runs spent on the product, counted from the case's charges.
+	VendorUSD float64 `json:"vendor_usd,omitempty"`
+	// AgentUSD and JudgeUSD split CostUSD.
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"` // the judges'
+	// Unpriced counts runs whose cost is unknown (counted as $0), JudgeUnpriced runs whose judging
+	// had a model with no price (not counted).
+	Unpriced      int `json:"unpriced,omitempty"`
+	JudgeUnpriced int `json:"judge_unpriced,omitempty"` // runs whose judging had a model with no price
+}
+
+// FixManifest is what the candidate changes: every overlay with its files' hashes, every shim
+// whole, and where the cassette is.
+type FixManifest struct {
+	Cassette string               `json:"cassette"`            // where the cassette is
+	Pages    []FixManifestPage    `json:"pages,omitempty"`     // -pages overlays
+	PageURLs []FixPageURL         `json:"page_urls,omitempty"` // -pages-url previews
+	Shims    []json.RawMessage    `json:"shims,omitempty"`     // -shim shims, whole
+	Packages []FixManifestPackage `json:"packages,omitempty"`  // -package packages
+	Skills   []FixManifestSkill   `json:"skills,omitempty"`    // -skill skills
+	Files    []FixManifestFiles   `json:"files,omitempty"`     // -files files
+}
+
+// FixManifestFiles is one -files with its files' hashes.
+type FixManifestFiles struct {
+	FixFile
+	Files map[string]string `json:"files"` // relative path ("" for a lone file) → sha256
+}
+
+// FixManifestPackage is one -package with its file's hash.
+type FixManifestPackage struct {
+	FixPackage
+	SHA256 string `json:"sha256,omitempty"` // the file's
+}
+
+// FixManifestSkill is one -skill with its files' hashes.
+type FixManifestSkill struct {
+	FixSkill
+	Files map[string]string `json:"files"` // relative path → sha256
+}
+
+// FixManifestPage is one -pages overlay with its files' hashes.
+type FixManifestPage struct {
+	FixPage
+	Files map[string]string `json:"files"` // relative path → sha256
+}
+
+// FixEstimate is the cost estimate fix printed before its runs.
+type FixEstimate struct {
+	PerRunUSD   *float64 `json:"per_run_usd"`            // nil: unknown
+	Source      string   `json:"source"`                 // where PerRunUSD comes from (the history's median, the case's Limits.USD, "unknown")
+	MaxRuns     int      `json:"max_runs"`               // the most runs fix makes: the recording run and -n of each arm
+	MaxUSD      *float64 `json:"max_usd,omitempty"`      // MaxRuns at PerRunUSD; nil: unknown
+	HistoryNote string   `json:"history_note,omitempty"` // why the history couldn't inform the estimate
+}
+
+// FixRun is one of fix's runs.
+type FixRun struct {
+	Dir        string         `json:"dir"`                  // the run's folder, relative to fix's
+	Passed     bool           `json:"passed"`               // the run passed
+	Error      string         `json:"error,omitempty"`      // why the run couldn't be made
+	Incomplete string         `json:"incomplete,omitempty"` // why sax couldn't observe the whole run
+	Stopped    string         `json:"stopped,omitempty"`    // a case limit that stopped it: a failure, not a drop
+	CostUSD    float64        `json:"cost_usd"`             // the agent's and the judge's
+	Replay     map[string]int `json:"replay,omitempty"`     // hits, misses, overlays, shimmed
+	Misses     []string       `json:"misses,omitempty"`     // the URLs the cassette didn't have
+}
+
+// FixPair is a baseline run and its candidate run.
+type FixPair struct {
+	I         int    `json:"i"`         // the pair's index, from 1
+	Baseline  FixRun `json:"baseline"`  // the baseline's run
+	Candidate FixRun `json:"candidate"` // the candidate's run
+	// Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or
+	// "dropped" (a run errored or was incomplete) or "unpaired" (fix stopped before the candidate
+	// ran; left out of the arms' rates).
+	Outcome string `json:"outcome"`
+}
+
+// FixArmReport is one arm's runs: the baseline's or the candidate's.
+type FixArmReport struct {
+	Runs int        `json:"runs"` // the arm's runs
+	Pass Proportion `json:"pass"` // its pass rate over complete runs
+	// Descriptive: fix stopped early on this data, so the interval describes the runs and isn't
+	// a confidence interval.
+	Descriptive bool              `json:"descriptive,omitempty"`
+	Deciding    []AssertionReport `json:"deciding,omitempty"` // each deciding assertion's pass rate
+	Advising    []AssertionReport `json:"advising,omitempty"` // each advising assertion's
+	Metrics     []MetricReport    `json:"metrics,omitempty"`  // each metric's values
+	CostUSD     float64           `json:"cost_usd"`           // the arm's spend
+}
+
+// FixDiff is a difference in rates with its 95% interval.
+type FixDiff struct {
+	Estimate float64 `json:"estimate"` // the difference in rates
+	Lo       float64 `json:"lo"`       // its 95% interval's lower bound
+	Hi       float64 `json:"hi"`       // and upper bound
+}
+
+// AssertionDelta is one row of what changed: Passed (the run's verdict) or an assertion, its pass
+// rate in the base runs and the candidate runs, the difference (candidate minus base, rates) with
+// its interval, and the direction: "up", "down" or "same", or "new" or "gone" for an assertion
+// only the candidate's or only the base's runs made.
+type AssertionDelta struct {
+	ID          string     `json:"id,omitempty"`    // verdict.AssertionID; none for the Passed row
+	Kind        string     `json:"kind"`            // "passed", "require", "never"
+	Description string     `json:"description"`     // what it states, in words
+	Name        string     `json:"name,omitempty"`  // the suite's short name (Assertion.As)
+	Group       []string   `json:"group,omitempty"` // t.Run names, outermost first
+	Role        string     `json:"role,omitempty"`  // "decides" or "advises"; "" for the Passed row
+	Base        Proportion `json:"base"`            // its pass rate in the base runs
+	Cand        Proportion `json:"candidate"`       // and in the candidate runs
+	Delta       FixDiff    `json:"delta"`           // candidate minus base, with its interval
+	Direction   string     `json:"direction"`       // "up", "down", "same", "new" or "gone"
+	// Settled: the interval leaves out 0. Descriptive only for an arm fix stopped early.
+	Settled bool `json:"settled,omitempty"`
+}
+
+// AssertionReport is an assertion's pass rate over runs.
+type AssertionReport struct {
+	// ID is verdict.AssertionID: the same in every run and file. It is the kind, group and
+	// description, so two rows that differ only by name or role share it.
+	ID          string     `json:"id"`
+	Kind        string     `json:"kind"`             // "require", "never"
+	Description string     `json:"description"`      // what it states, in words
+	Name        string     `json:"name,omitempty"`   // the suite's short name (Assertion.As)
+	Group       []string   `json:"group,omitempty"`  // t.Run names, outermost first
+	Branch      []string   `json:"branch,omitempty"` // the conditions it sits under
+	Source      string     `json:"source"`           // "code" or "judged"
+	Applied     int        `json:"applied"`          // runs it applied in
+	Undecided   int        `json:"undecided"`        // applied runs with no verdict (a judge that gave none)
+	Pass        Proportion `json:"pass"`             // over applied runs with a verdict
+}
+
+// MetricReport is a metric's values over runs.
+type MetricReport struct {
+	Name       string      `json:"name"`                 // the metric's name (t.Metric)
+	Group      []string    `json:"group,omitempty"`      // t.Run names, outermost first
+	Type       string      `json:"type"`                 // "number", "bool", "category"
+	Runs       int         `json:"runs"`                 // runs that recorded it with a value
+	Missing    int         `json:"missing,omitempty"`    // complete runs of a case that records it with no value for it
+	Number     *NumStats   `json:"number,omitempty"`     // a number metric's values
+	Bool       *Proportion `json:"bool,omitempty"`       // a bool metric: the runs where it was true
+	Categories []Category  `json:"categories,omitempty"` // a category metric: each value's count, most common first
+}
+
+// Category is one value of a category metric, and how many runs recorded it.
+type Category struct {
+	Value string  `json:"value"` // the category
+	N     int     `json:"n"`     // the runs that recorded it
+	Share float64 `json:"share"` // of the runs that recorded the metric
+}

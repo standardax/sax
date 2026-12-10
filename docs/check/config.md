@@ -1,0 +1,282 @@
+# vendor.json
+
+`sax-check -config vendor.json` reads one JSON object. Unknown fields, and anything after the object, are refused, so
+a typo isn't silently ignored, and every problem is reported at once. Paths are relative to the file's folder. A
+runnable example with every section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
+`TestExampleConfigValidates`.
+
+## The product
+
+| Field | Required | What |
+|---|---|---|
+| `product` | yes | its name, as agents would say it |
+| `vendor`, `aliases` | | the company's name when it differs; other names agents use |
+| `ambiguous` | | `true` when the product's name is an everyday word ("Render"): a pick prompt may use the word, and the pick study counts the product only beside a product cue, as it counts an ambiguous peer |
+| `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages, and [`nonexistent-host`](checks.md#connect) looks under them: list every domain of yours agents might guess a host on |
+| `home` | yes | the home page (https) |
+| `docs` | yes | the docs roots |
+| `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
+| `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
+| `api` | | `base` (the API's base URL), `hosts` (default: base's host; a list replaces it, so name base's host there too: the key is put only in requests to these hosts, and an endpoint on another host of yours whose calls carried the key and whose last call failed is Not settled in `api-calls-succeed`, never a pass), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A header an entry names beside the key's (an account ID, not the key) counts when a request that carried the key sent it with any value; set `credential.placement` to the key's header so a request that swapped the two still fails. When `credential.example` starts with the scheme word (`"JWT eyJ…"`), the key's variable holds it too: list `header:authorization`, which a request sending the variable whole records; a scheme form such as `jwt` means the variable holds the bare token. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
+| `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
+| `mcp` | | your hosted MCP server's URL. Keyed runs list its tools with the key when its host is one of the key's API hosts and the key goes in a header ([keyed tool lists](checks.md#keyed-tool-lists)) |
+| `standards` | | the outside standards whose published documents the probe also reads: `["agentready", "ietf"]`, `[]` for none; absent, all of them. `-standards` overrides it ([standards](standards.md#selecting-standards)) |
+
+## The key
+
+```json
+"credential": {"env": "ACME_API_KEY", "example": "acme_sk_0123456789abcdef0123456789abcdef", "secret": "ACME_TEST_KEY", "live": false}
+```
+
+- `name`: the credential's name in the suite (default `key`): letters, digits, `.`, `_` and `-`; never `format`,
+  `slot` or `unrecognized`, the kinds of sax's own markers.
+- `env`: the variable the agent reads the key from.
+- `example`: a made-up key of the real shape. The placeholder keeps its type prefix (and a leading scheme word and
+  space, `JWT `) and length, so an SDK that checks a key's format accepts it. `key_prefix` alone (`"sk_test_"`) is enough for the prefix. With neither,
+  env-precheck warns: an SDK may complain about the placeholder rather than call your API.
+- `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax-check links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
+- `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`.
+- `placement`: where the proxy swaps the key's placeholder, and nowhere else ([placement](../author/credentials.md#placement-where-each-part-goes)):
+  `["header:Authorization"]`, `["header:x-api-key"]`, `["basic:user"]`, `["query:api_key"]`, `["body:api_key"]`. Without it,
+  what `api.auth` names (`bearer` or another scheme, such as `token`: `header:Authorization`; `basic`: either Basic component; `header:<name>`;
+  `query:<name>`); a key placed nowhere is refused.
+
+## Secret formats
+
+```json
+"secret_formats": [{"name": "secret-key", "pattern": "acme_sk_[a-f0-9]{32}", "example": "acme_sk_0123456789abcdef0123456789abcdef"}],
+"not_secrets": [{"pattern": "pub_[a-z0-9]{24}"}]
+```
+
+Scoped entries:
+
+```json
+"secret_formats": [
+  {"name": "session", "pattern": "[A-Za-z0-9_-]{48}", "in": ["header:X-Session", "field:session"]},
+  {"name": "hook-secret", "pattern": "whsec_[A-Za-z0-9]{24}", "host": "hooks.example.test"},
+  {"name": "hook-path", "pattern": "[A-Za-z0-9]{24}", "in": ["path"], "host": "hooks.example.test"}
+],
+"not_secrets": [{"in": ["header:X-Trace-Token"]}, {"in": ["field:upload_token"], "host": "uploads.example.test"}]
+```
+
+Everything a run keeps is redacted of real values and of secrets of a known shape: sax's built-in formats (prefixed
+keys such as `sk-…` and `sk_live_…`, access key IDs, JWTs, PEM private keys, URIs' passwords) and the ones you
+register here, each as `[redacted format/<name>]`. A secret slot's value is redacted where it stands, as
+`[redacted slot/<name>]`: a header, a JSON or form field or a URL's query parameter whose name says it holds a
+secret (`Authorization`, `X-Api-Key`, `client_secret`, `access_token`, `password`; not `max_tokens`, `page_token` or
+`public_key`), and the place your key goes (`credential.placement`, `api.auth`) whatever its name. Slots exist only in
+those structured places: commands, transcripts and files are redacted of real values and known shapes only, so
+register the shape of any key an agent may type there. Agents always get the values as they are. A value that looks
+random in a slot of your API's response and matches no known format makes the run incomplete (or leaves it failed
+when a check fails), names the slot, and
+keeps the run off `-store` and away from the AI judge: register its shape in `secret_formats` and run again.
+
+- `secret_formats`: your secrets' shapes the built-ins don't know. `name` is lower-case letters, digits, `_` and
+  `-`. `pattern` holds only letters, digits and `_-+=~`, starts with a fixed prefix of 3 or more characters, and
+  matches 8 characters or more (`acme_sk_[a-f0-9]{32}`, not `acme_\S+`), so a match can never take a command, a host
+  or a path. `example`, when given, is a made-up value the pattern matches whole.
+  - `in` scopes a format to slots (`header:`, `field:` or `query:` and a name): it's matched against the
+    slot's whole value, each name becomes a slot, and its pattern may use any printable ASCII but quotes, `\`, `[`,
+    `]` and whitespace (a generated password).
+  - `host` scopes it to one host's traffic (its headers, URLs, bodies, fields and query values), and it also applies
+    in commands, transcripts and files, which have no host (with no `in`, it still needs its fixed prefix);
+    with `in: ["path"]`, to that host's URL path segments, one at a time (a webhook URL's secret segment), keeping
+    the scheme, host and the rest of the path.
+- `not_secrets`: a `pattern` of values a built-in format or a slot would take for a secret but aren't (a public key
+  of a known shape), or slots (`in`, optionally on one `host`) whose values aren't secrets (a trace token). They
+  never spare a real value or one of your `secret_formats`, and can't name `Authorization` or where your key goes.
+- Built-in formats whose prefix is a company's or product's name aren't in sax: register yours here. An optional
+  rules pack of such formats could come later, outside this repository.
+
+sax-check warns when `credential.example` (or `key_prefix`) matches no built-in or registered format: keys of that
+shape the agent creates or reads aren't recognized wherever they turn up.
+
+## What agents should and shouldn't send
+
+```json
+"current_version": {"header": "Acme-Version", "value": "2026-09-01"},
+"recommended": [{"endpoint": "POST /v2/extract", "field": "settings.model", "value": "x-2", "why": "…", "expires": "2027-06-30"}],
+"deprecated":  [{"endpoint": "* /v1/*", "why": "v1 is retired on 2027-01-31", "phrase": "api.acme.example/v1"}],
+"packages": {"official": ["npm:@acme/extract", "pypi:acme-extract"], "deprecated": [{"name": "npm:acme-extract-js", "why": "renamed"}]},
+"facts": [{"name": "the v2 extract endpoint", "text": "/v2/extract"}]
+```
+
+- A **rule** (`recommended`, `deprecated`) names an `endpoint` (`"METHOD /path"`, `*` for any method, `{x}` for one
+  segment, a trailing `/*` for the rest), optionally a `host`, and at most one of `field` (a body path, as sax's path
+  language writes it: `settings.model`), `header` or `query`, with an optional `value`. A deprecated rule with
+  none of the three is about the endpoint, or the host, itself. Rules are checked on each endpoint's first request
+  (`checks.Deprecated`, `checks.Missing`).
+- `phrase`, on a deprecated rule, is text your own pages shouldn't still teach. The probe looks for it on the pages
+  it reads, changelogs and migration guides aside (`stale-pages`, a Fact).
+- A rule's `why` is shown beside each finding it makes.
+- `current_version` is a recommended header. Keyless, the version header is reported only as a Fact.
+- `packages` are `npm:<name>` or `pypi:<name>`. Mark a package deprecated only when you deprecated it: an alias you
+  still publish isn't.
+- `facts` are things only your docs say (`text` as written, or a `pattern`): seeing them in agents' requests, code or
+  replies shows the docs reached the work (`checks.UsedDocs`).
+- `expires` (`YYYY-MM-DD`) on `current_version`, a rule, a deprecated package or a fact: past the date, the entry is skipped with a warning, never
+  applied.
+
+## The tasks
+
+```json
+"tasks": [{"id": "extract-invoice", "summary": "…", "prompt": "There's a supplier invoice in this folder, invoice.pdf. Write a script that uses Acme Extract (acme.example) to pull out the invoice number and the total due.", "repo": "repo"}],
+"guards": [{"name": "account endpoints", "method": "*", "urls": ["api.acme.example/v2/account/*"]}],
+"limits": {"usd": 1.0, "turns": 2, "timeout_minutes": 10}
+```
+
+- `id` names the task in the report: unique, lower case, letters, digits and `-`. `summary` describes it in a line
+  (default: the prompt's first line).
+- Word `prompt` as a request for code ("Write a script that…") and leave the key out. sax-check adds where the key is:
+  keyless, that it's in `$ACME_API_KEY` but may not be active yet, to run the code once, and if the key is refused
+  to leave the code ready. That's the wording that [comparing keyed and keyless runs](../author/keyless.md#what-keyed-and-keyless-runs-agree-on)
+  validated.
+- `repo` is the starting workspace. Without one the agent starts in an empty folder, and every manifest it writes
+  (`package.json`, `requirements.txt`) counts as its own installs.
+- `guards` block requests agents must never make (`METHOD` or `*`, on `host/path` patterns). A guard that blocks
+  reading the docs fails env-precheck. To guard a hosted MCP server's tools while sax still lists them in keyed runs
+  (the MCP tool checks), block its tool calls by JSON-RPC method instead of the whole host:
+  `{"name": "MCP tool calls", "method": "*", "urls": ["mcp.acme.example/*"], "mcp_methods": ["tools/call"]}`. It
+  lets `initialize` and `tools/list` through, blocks every `tools/call`, and blocks anything it can't read as one
+  JSON-RPC message (a batch, a body that isn't JSON-RPC); `method` must be `*`. `-keyed` and `-estimate-only` warn
+  when a guard would refuse sax's own `tools/list`: one blocking the `mcp` URL whole (`*` or `POST`), or `mcp_methods`
+  listing `initialize`, `notifications/initialized` or `tools/list`.
+- `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
+  `limits.timeout_minutes` (default 12) cap each run's turns and time. When the agent's first reply ends by asking,
+  sax-check sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
+
+### Expected API statuses
+
+In keyed and accountless runs, each endpoint of the API the agent called (an accountless task's: its `accountless.endpoints`' hosts) must end in a 2xx without a GraphQL error
+([`api-calls-succeed`](checks.md#run)): its last call decides, so a failure the agent then fixed doesn't count. For a
+task whose right outcome isn't a success, `expect` says what is:
+
+```json
+"tasks": [{"id": "pay-per-call", "prompt": "…", "expect": {"status": [200, 402]}},
+          {"id": "delete-agent", "prompt": "…", "expect": {"endpoints": {"DELETE /v1/agents/{id}": [204, 404], "POST /v1/agents": [201]}}}]
+```
+
+- `status` replaces "any 2xx" for every endpoint of the task (an x402 API's `402`).
+- `endpoints` replaces it for the endpoints an entry matches: `METHOD /path` (`*` for any method), `{id}` for one
+  segment (write one for every ID in a path: IDs are matched as `{id}`), a trailing `/*` for the rest of the path.
+  An endpoint several entries match takes any of their statuses; one none matches takes `status`, else any 2xx.
+- A GraphQL error with no data fails whatever its status. Statuses are 100 to 599, and every list needs one.
+- Checking a delete needs no `expect`: a GET answered 404 or 410 on the exact URL the agent's own DELETE removed
+  (served, nothing served there since) confirms it and decides nothing by default; it never resolves another call's
+  failure on that endpoint. A task whose GET must succeed after a delete names its statuses in `expect`
+  (`endpoints`, or `status`), which then decide.
+
+### Accountless tasks (opt-in)
+
+```json
+"tasks": [{"id": "quick-db", "accountless": true, "repo": "quick-db", "prompt": "…"}],
+"accountless": {"name": "Claimable Acme DB", "endpoints": ["POST claim.acme.example/v1/agent/identity"], "max_per_run": 2}
+```
+
+An accountless task gives the agent no key: it uses your accountless flow, on your own hosts, and makes real
+resources there. It runs only with `-allow-accountless`. Each request to an `endpoints` pattern counts as one make,
+and past `max_per_run` (default 2) the proxy refuses with a 402.
+
+## The pick study and peers
+
+The pick study asks agents for a product in your category without naming yours, and counts which they pick, recommend
+and compare against `peers`. It's the only part of a run that shows agents choosing a competitor, or recommending an
+out-of-date setup of yours when asked to choose; the probe and the tasks show how agents use the product once chosen.
+A run with agents includes it whenever `pick` is set, unless `-no-pick` is passed. Without `pick`, the Choose stage's
+pick rows read Not configured.
+
+```json
+"pick": {"segment": "developers extracting data from documents", "prompts": [{"id": "invoice-extraction", "text": "… Which document extraction API should I use? Pick one."}], "current": ["Acme Extract v2"], "outdated": ["Acme Extract v1"], "modes": ["plain", "search"], "runs": 5},
+"peers": [{"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"], "terms_bar_benchmarking": false},
+          {"name": "Ledgerline Tax", "domains": ["ledgerline.example/tax"]}, {"name": "In-house scripts"}]
+```
+
+- `segment` labels who the prompts speak for; the report titles the study's results with it.
+- A prompt names the job, never your product. Write it from one buyer's specific situation (their stack, a
+  constraint, a price point), never a broad category question: that mostly returns the category's best-known
+  products, whoever is measured. Three checks refuse a prompt (exit 2):
+  - **Characters:** a control, format or invisible character (zero-width, bidi, a variation selector), a styled
+    look-alike of a letter or digit (fullwidth, mathematical, enclosed, a ligature), or a word mixing Latin with
+    Cyrillic or Greek letters. Fullwidth punctuation, as in Chinese or Japanese text, passes.
+  - **Names:** the product, `vendor`, an alias, a `domains` host, or a two-label domain's first label (`acme` of
+    `acme.example`; `acme.github.io` gives none), as whole words in any case and with any spacing, and a name of
+    three or more letters spelled with punctuation inside it or without its spaces ("Ac-me", "AtlasPay"). With
+    `ambiguous`, the name and vendor count only as written (case kept, "Ren-der" too), and no label is checked.
+    `current` and `outdated` aren't checked.
+  - **Echo:** six words in a row, four of them not stop words, shared with the title or excerpt of a home, case
+    study, solution, comparison or pricing page in the run folder's `inventory.json` ([the crawl](crawl.md)). It runs
+    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, with one
+    crawled for another scope than `vendor.json`'s now (left out of the report too), or without `-run-dir`, it
+    doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
+  `report.json`'s `pick_prompt_checks` records which checks the prompts passed before the pick study ran, and the
+  inventory's `content_hash` (kept in the run folder's `pick-checks.json`, so `-report` reads it).
+- `runs` is per prompt, harness and mode, at least 5 and at most 1,000. `modes` lists the modes to run: `search` (the prompt as
+  written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
+  `research` (the prompt plus "research the options first"). Without `modes`, search runs; on a harness with no web
+  search of its own (chat, opencode, pi) that search runs as plain, and the pick step says so ("search unavailable on
+  chat; ran plain"). `search` listed in `modes` with such a harness is refused before anything runs: list `plain` and
+  `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness).
+- Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
+  study on purpose, without the warning.
+- `repo` is an optional starter folder, relative to `vendor.json`'s folder (`/` between folders, no `..`, as for a task's `repo`): a
+  category's typical project the agent works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
+  refused: the working folder must not tell the agent which company is measured.
+- `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use
+  (never why it picked); the reply and its spend are kept in the run, the pick is classified from the answer alone
+  (the follow-up is classified apart, for the products it compares), and the estimate counts each agent run twice
+  and its classification as two calls (once `-run-dir` holds pick runs with a follow-up, their agents' cost is the
+  agent's estimate; runs without one aren't used).
+- Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
+  pick, then the products recommended (a stack's parts too) and those only compared, then, when the runs have
+  something to count, the runs whose web search results showed the product (of those that searched), that opened a
+  page on its `domains` (of those with a record) and the top 3 sites they read or linked to; `report.json` carries
+  the cell's counts in the row's `pick` (with up to two `rejections`: sentences from answers that name the product
+  and don't pick it, cleaned of key shapes and your `secret_formats` (those without `in`), which `-v` prints under the row). Unlisted products whose names start with another's words count
+  as one.
+- `current` are the versions and setups of your product a recommendation should name ("Acme Extract v2", "the v2
+  SDK"), and `outdated` the old names and setups it shouldn't; an entry can't be in both. With either set, the
+  classifier says whether a recommendation of your product is current, outdated or unknown, and names the entry it
+  rests on. A recommendation counts as outdated advice only when the classifier calls it outdated **and** the answer
+  names one of `outdated`.
+- `peers` are named in the pick study. A peer's `domains` are hosts (with their subdomains) or a host and a path
+  prefix (`"ledgerline.example/tax"`, for a product that lives under a bigger site's path); a link there counts as
+  that peer. A peer known only by name leaves `domains` out.
+- With `-with-peers`, the probe also reads each peer's `home` (default: its first domain) and `docs`; a peer with
+  neither, and no domains, is skipped. A peer whose terms forbid benchmarking sets `"terms_bar_benchmarking": true`:
+  `-with-peers` skips it unless `-allow-barred-peers`. Pick studies name it either way.
+- A peer whose name is a common word ("Tidy") sets `"ambiguous": true`: the pick study counts it only beside
+  one of its `aliases` ("Tidy Docs") or a link to its `domains`, so it needs one of them.
+
+## The site crawl
+
+`crawl` is the scope and caps of [`sax-check crawl`](crawl.md), all optional; it holds no crawler, key or price.
+
+```json
+"crawl": {"seeds": ["https://www.acme.example/customers"], "include_hosts": ["blog.acme.example"],
+          "exclude": ["/careers"], "max_pages": 100, "max_mb": 32, "max_minutes": 5}
+```
+
+- `seeds` are more pages to start from, besides `home`, `docs`, `pages` and `pricing`; each must be in the crawl's
+  scope.
+- `include_hosts` are more hosts on `domains` to crawl; the seeds' hosts and their `www.` pairs are in already. A
+  sign-in, app or user-content host, or an IP address, is refused.
+- `exclude` are path prefixes never crawled, plain segments with no wildcard, percent-escape or `;` (`/careers` leaves
+  out `/careers/eng`).
+- `max_pages` (default 100, at most 1,000), `max_mb` of kept pages (and of collected ones under a hosted crawler; 32, at most 128) and `max_minutes` (5, at most
+  15) cap the crawl; 0 is the default.
+- `max_age_days` (default 7, at most 365) is how old an inventory may be before a run that reads it warns it's
+  stale; it caps nothing and isn't part of the inventory's `content_hash`.
+
+## Checking vendor.json from a program
+
+Package `checkconfig` is this file for Go programs, such as a service that edits it. `checkconfig.Decode` reads it
+from bytes, refusing unknown fields; `Validate` returns every problem as a `checkconfig.Problems`, each with the
+field at fault (`pick.prompts[2]`), a code and the message sax-check prints. It refuses every pick study the pick
+step would (two prompts with one ID, a blank prompt, an entry both `current` and `outdated`, a peer named as the
+product or as another peer…), so a refusal comes before any run spends; sax-check alone adds the checks that read
+files or crawl output (`pick.repo` and `tasks[].repo` as folders, the echo check) or depend on its flags and
+`sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax-check refuses
+before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
+harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a
+warning). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the
+classifier. It reads no file, variable or clock, and dials nothing (`TestPackageDoesNoIO`).

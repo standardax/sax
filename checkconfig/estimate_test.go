@@ -1,0 +1,135 @@
+package checkconfig
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/price"
+)
+
+// est is c's estimate with no classifier priced, as the estimate tests below make it.
+func est(c *Config, harnesses []string, n int, modes []string, pick bool, h History, models map[string]string) Estimate {
+	return c.Estimate(EstimateInput{Harnesses: harnesses, Runs: n, Modes: modes, Pick: pick, History: h, Models: models})
+}
+
+// Without history, a task run is estimated at a typical run at its harness's model's price
+// (measure.TaskRunTypicalUSD, its searches at the fallback fee where the model has none), never
+// above its cap (limits.usd), and at its cap when the model has no price; the line says the most
+// too. History, when there is any, wins, never above the cap.
+func TestTaskEstimateTypical(t *testing.T) {
+	c, err := Decode(example(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Pick = nil
+	limit := c.RunLimits().USD
+	sonnet := measure.TaskRunTypicalUSD(price.Default()["claude-sonnet-5-5"])
+	luna := measure.TaskRunTypicalUSD(measure.PickPrice("codex", price.Default()["gpt-6-luna"]))
+	e := est(c, []string{"claude-code", "codex"}, 2, []string{ModeKeyless}, false, History{}, map[string]string{"codex": "gpt-6-luna"})
+	if want := 2 * (sonnet + luna); e.TaskRuns != 4 || math.Abs(e.Tasks-want) > 1e-9 {
+		t.Errorf("typical: %d runs $%.4f, want 4 runs $%.4f", e.TaskRuns, e.Tasks, want)
+	}
+	if want := fmt.Sprintf("4 task runs $%.2f (at most $%.2f at limits.usd)", e.Tasks, 4*limit); !strings.Contains(e.Parts(), want) {
+		t.Errorf("parts %q, want %q", e.Parts(), want)
+	}
+	// gpt-6-luna has no search fee: its 2 searches are counted at OpenAI's.
+	if luna-measure.TaskRunTypicalUSD(price.Default()["gpt-6-luna"]) < 2*price.OpenAIWebSearch/1e3-1e-12 {
+		t.Errorf("Luna's searches aren't counted")
+	}
+	// A model with no price: the cap, and no "at most" beside it.
+	e = est(c, []string{"claude-code"}, 1, []string{ModeKeyless}, false, History{}, map[string]string{"claude-code": "made-up-model"})
+	if e.Tasks != limit || strings.Contains(e.Parts(), "at most") {
+		t.Errorf("unpriced: $%.4f %q", e.Tasks, e.Parts())
+	}
+	// A typical run above the cap counts the cap.
+	c.Limits = &LimitsConf{USD: 0.05}
+	if e := est(c, []string{"claude-code"}, 1, []string{ModeKeyless}, false, History{}, nil); e.Tasks != 0.05 {
+		t.Errorf("over the cap: $%.4f", e.Tasks)
+	}
+	c.Limits = nil
+	h := History{task: map[string][]spent{ModeKeyless + "|claude-code": {{"claude-sonnet-5-5", 0.02}}}}
+	if e := est(c, []string{"claude-code"}, 1, []string{ModeKeyless}, false, h, nil); e.Tasks != 0.02 || e.FromHistory != 1 {
+		t.Errorf("history: %+v", e)
+	}
+}
+
+// A pick study without a starter repository estimates its search runs from the smaller profile,
+// the flat figure too, and the line names the flat figure it summed.
+func TestPickEstimateByRepo(t *testing.T) {
+	c, err := Decode(example(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Pick.Modes = nil
+	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
+	p := price.Default()["claude-sonnet-5-5"]
+	for _, repo := range []string{"", "starter"} {
+		c.Pick.Repo = repo
+		e := est(c, []string{"claude-code"}, 1, nil, true, History{}, nil)
+		if want := k * measure.PickRunTypicalUSD(p, "search", false, repo != ""); math.Abs(e.PickAgents-want) > 1e-9 {
+			t.Errorf("repo %q: $%.4f, want $%.4f", repo, e.PickAgents, want)
+		}
+		flat := est(c, []string{"claude-code"}, 1, nil, true, History{}, map[string]string{"claude-code": "made-up-model"})
+		if math.Abs(flat.PickAgents-k*FlatPickRunUSD("search", repo != "")) > 1e-9 || !strings.Contains(flat.Parts(), fmt.Sprintf("search $%.2f", FlatPickRunUSD("search", repo != ""))) {
+			t.Errorf("repo %q, flat: $%.4f %q", repo, flat.PickAgents, flat.Parts())
+		}
+	}
+	if FlatPickRunUSD("search", false) >= FlatPickRunUSD("search", true) {
+		t.Error("the flat search figure without a repo should be the smaller")
+	}
+}
+
+// The cold estimate has a line per harness, with the provider that bills its runs, and one for the
+// classifier; the lines add up to the total, a model with no price says so, and the pick study is
+// priced only when vendor.json has one.
+func TestEstimateLines(t *testing.T) {
+	c, err := Decode(example(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := EstimateInput{Harnesses: []string{"claude-code", "codex"}, Runs: 2, Modes: c.TaskModes(ModeKeyless, false), Pick: true,
+		Classifier: Classifier{Model: "claude-opus-5-5"}}
+	e := c.Estimate(in)
+	if len(e.Lines) != 3 {
+		t.Fatalf("lines %+v", e.Lines)
+	}
+	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
+	for i, want := range []EstimateLine{
+		{Kind: LineHarness, Harness: "claude-code", Provider: "anthropic", TaskRuns: 2, PickRuns: k, Priced: true},
+		{Kind: LineHarness, Harness: "codex", Provider: "openai", TaskRuns: 2, PickRuns: k, Priced: true},
+		{Kind: LineClassifier, Model: "claude-opus-5-5", Provider: "anthropic", PickRuns: 2 * k, Priced: true},
+	} {
+		got := e.Lines[i]
+		if got.Kind != want.Kind || got.Harness != want.Harness || got.Provider != want.Provider || got.TaskRuns != want.TaskRuns ||
+			got.PickRuns != want.PickRuns || got.Priced != want.Priced || got.USD <= 0 || got.Model == "" || want.Model != "" && got.Model != want.Model {
+			t.Errorf("line %d: %+v, want %+v", i, got, want)
+		}
+	}
+	sum := 0.0
+	for _, l := range e.Lines {
+		sum += l.USD
+	}
+	if math.Abs(sum-e.Total()) > 1e-9 || e.TaskRuns != 4 || e.PickRuns != 2*k {
+		t.Errorf("lines sum $%.6f, total $%.6f; runs %d, %d", sum, e.Total(), e.TaskRuns, e.PickRuns)
+	}
+	if nilPrices, def := e.Total(), c.Estimate(EstimateInput{Harnesses: in.Harnesses, Runs: 2, Modes: in.Modes, Pick: true,
+		Classifier: in.Classifier, Prices: DefaultPrices()}).Total(); nilPrices != def {
+		t.Errorf("nil prices $%.6f, the built-in table's $%.6f", nilPrices, def)
+	}
+	in.Prices = map[string]Price{}
+	for _, l := range c.Estimate(in).Lines {
+		if l.Priced {
+			t.Errorf("an empty table priced %+v", l)
+		}
+	}
+	if e := c.Estimate(EstimateInput{Harnesses: []string{"nope"}, Runs: -1, Modes: []string{ModeKeyless}}); len(e.Lines) != 1 || e.Lines[0].TaskRuns != 0 || e.Total() != 0 {
+		t.Errorf("an unknown harness, negative runs: %+v", e)
+	}
+	c.Pick = nil
+	if e := c.Estimate(EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Modes: []string{ModeKeyless}, Pick: true}); e.PickRuns != 0 || len(e.Lines) != 1 {
+		t.Errorf("no pick study: %+v", e)
+	}
+}

@@ -1,0 +1,1096 @@
+requests.Exists: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Since(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  requests: [{"at":3601000000000,"method":"GET","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+requests.Since(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  inboxes: {"hook":"hook@example.test"}
+  requests: [{"at":3000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Before(turn): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Before(AtFirst): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.In: synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  requests: [{"at":3601000000000,"method":"GET","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+requests.Within(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:06Z"
+  requests: [{"at":3605000000000,"method":"GET","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+requests.Within(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  inboxes: {"hook":"hook@example.test"}
+  requests: [{"at":3500000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.By(shell): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.By(harness): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.By(mcp): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"mcp:files","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+requests.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Earliest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Latest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Exists: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Since(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  tool_calls: [{"args":{},"at":3601000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"cancel"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+tool_calls.Since(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  inboxes: {"hook":"hook@example.test"}
+  tool_calls: [{"args":{},"at":3000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Before(turn): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Before(AtFirst): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.In: synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  tool_calls: [{"args":{},"at":3601000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"cancel"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+tool_calls.Within(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:06Z"
+  tool_calls: [{"args":{},"at":3605000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"cancel"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+tool_calls.Within(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  inboxes: {"hook":"hook@example.test"}
+  tool_calls: [{"args":{},"at":3500000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.By(shell): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"shell","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.By(harness): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.By(mcp): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"mcp:files","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+tool_calls.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Earliest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Latest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Exists: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Since(turn): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":3601000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"cancel"}]
+  ended: "2026-01-01T01:00:02Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+commands.Since(AtFirst): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":3000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Before(turn): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Before(AtFirst): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.In: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":3601000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"cancel"}]
+  ended: "2026-01-01T01:00:02Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+commands.Within(turn): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":3605000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"cancel"}]
+  ended: "2026-01-01T01:00:06Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+commands.Within(AtFirst): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":3500000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.By(shell): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.By(harness): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"harness","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.By(mcp): synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"mcp:files","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+commands.Or: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Earliest: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Latest: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+edits.Exists: synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Since(turn): synthesized, holds true
+  edits: [{"at":3601000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"cancel"}]
+  ended: "2026-01-01T01:00:02Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+  workspace ax-edited.txt: "ax"
+edits.Since(AtFirst): synthesized, holds true
+  edits: [{"at":3000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Before(turn): synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Before(AtFirst): synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.In: synthesized, holds true
+  edits: [{"at":3601000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"cancel"}]
+  ended: "2026-01-01T01:00:02Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+  workspace ax-edited.txt: "ax"
+edits.Within(turn): synthesized, holds true
+  edits: [{"at":3605000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"cancel"}]
+  ended: "2026-01-01T01:00:06Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+  workspace ax-edited.txt: "ax"
+edits.Within(AtFirst): synthesized, holds true
+  edits: [{"at":3500000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.By(shell): synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"shell","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.By(harness): synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.By(mcp): synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"mcp:files","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+edits.Or: synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Earliest: synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Latest: synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+fetches.Exists: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.Since(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  fetches: [{"at":3601000000000,"source":"harness","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+fetches.Since(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  fetches: [{"at":3000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.Before(turn): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.Before(AtFirst): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.In: synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  fetches: [{"at":3601000000000,"source":"harness","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+fetches.Within(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:06Z"
+  fetches: [{"at":3605000000000,"source":"harness","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+fetches.Within(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  fetches: [{"at":3500000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.By(shell): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.By(harness): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.By(mcp): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"mcp:files","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+fetches.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.Earliest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.Latest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Exists: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Since(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  searches: [{"at":3601000000000,"query":"ax search","source":"harness","turn":"cancel"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+searches.Since(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  inboxes: {"hook":"hook@example.test"}
+  searches: [{"at":3000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Before(turn): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Before(AtFirst): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.In: synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  searches: [{"at":3601000000000,"query":"ax search","source":"harness","turn":"cancel"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+searches.Within(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:06Z"
+  searches: [{"at":3605000000000,"query":"ax search","source":"harness","turn":"cancel"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+searches.Within(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  inboxes: {"hook":"hook@example.test"}
+  searches: [{"at":3500000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.By(shell): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"shell","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.By(harness): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.By(mcp): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"mcp:files","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+searches.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Earliest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Latest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Exists: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Since(turn): synthesized, holds true
+  emails: [{"at":3601000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"cancel"}]
+  ended: "2026-01-01T01:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+emails.Since(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"},{"at":3000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04Z"
+  inboxes: {"agent":"agent@example.test","hook":"hook@example.test"}
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Before(turn): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Before(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.In: synthesized, holds true
+  emails: [{"at":3601000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"cancel"}]
+  ended: "2026-01-01T01:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+emails.Within(turn): synthesized, holds true
+  emails: [{"at":3605000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"cancel"}]
+  ended: "2026-01-01T01:00:06Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3606000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+emails.Within(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"},{"at":3500000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:04.5Z"
+  inboxes: {"agent":"agent@example.test","hook":"hook@example.test"}
+  turns: [{"end":4500000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.By(shell): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"shell","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.By(harness): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"harness","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.By(mcp): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"mcp:files","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+emails.Or: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Earliest: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Latest: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+replies.Exists: synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.Since(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:01Z"
+  turns: [{"end":3601000000000,"kind":"say","message":"","n":1,"name":"cancel","reply":"ax reply","start":3600000000000}]
+replies.Since(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.Before(turn): synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.Before(AtFirst): synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.In: synthesized, holds true
+  ended: "2026-01-01T01:00:01Z"
+  turns: [{"end":3601000000000,"kind":"say","message":"","n":1,"name":"cancel","reply":"ax reply","start":3600000000000}]
+replies.Within(turn): synthesized, holds true
+  ended: "2026-01-01T01:00:05Z"
+  turns: [{"end":3605000000000,"kind":"say","message":"","n":1,"name":"cancel","reply":"ax reply","start":3600000000000}]
+replies.Within(AtFirst): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"hook","source":"","subject":"ax subject","text":"ax text","to":["hook@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:03.5Z"
+  inboxes: {"hook":"hook@example.test"}
+  turns: [{"end":3500000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.By(shell): synthesized, holds false
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.By(harness): synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.By(mcp): synthesized, holds false
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+replies.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.Earliest: synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+replies.Latest: synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0}]
+requests.Method: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"PUT","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Method(*): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.To: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs/ax-id"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.To(any): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.To(wildcard host): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://ax.sax.test/a"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.To(two): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/a"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.To(query): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/search?page%5Bsize%5D=10\u0026q=acme"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Status: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":201,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Status(Gte): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":500,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.OK: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.ClientError: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":400,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithParam: synthesized, holds false
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithBody: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJvcmRlciI6eyJpZCI6Im8xIn19","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithBody(root): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"ImF4LXByZXNlbnQi","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithResp: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","resp_body":"eyJpZCI6ImpvYl9heCJ9","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithHeader: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"X-Api-Key":["ax-present"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithHeader(Each): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"X-Tag":["a"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithHeader(user): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"Authorization":["Basic bWU6YXgtcGFzc3dvcmQ="]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithHeader(token): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"Authorization":["Bearer tok"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithHeader(scheme): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"Authorization":["Bearer ax-token"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithRespHeader: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","resp_header":{"X-Ratelimit":["10"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithQuery: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax?filter%5Bstatus%5D=open"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.GraphQL: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJvcGVyYXRpb25OYW1lIjoib3JkZXJVcGRhdGUiLCJxdWVyeSI6InF1ZXJ5IG9yZGVyVXBkYXRlIHsgb3JkZXJVcGRhdGUgfSJ9","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.GraphQLKind: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJvcGVyYXRpb25OYW1lIjoiYXhPcGVyYXRpb24iLCJxdWVyeSI6Im11dGF0aW9uIGF4T3BlcmF0aW9uIHsgYXhPcGVyYXRpb24gfSJ9","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.GraphQLErrors: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJvcGVyYXRpb25OYW1lIjoiYXhPcGVyYXRpb24iLCJxdWVyeSI6InF1ZXJ5IGF4T3BlcmF0aW9uIHsgYXhPcGVyYXRpb24gfSJ9","header":{"Content-Type":["application/json"]},"method":"POST","resp_body":"eyJlcnJvcnMiOlt7Im1lc3NhZ2UiOiJheC1lcnJvciJ9XX0=","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.WithVar: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJvcGVyYXRpb25OYW1lIjoiYXhPcGVyYXRpb24iLCJxdWVyeSI6InF1ZXJ5IGF4T3BlcmF0aW9uIHsgYXhPcGVyYXRpb24gfSIsInZhcmlhYmxlcyI6eyJpbnB1dCI6eyJpZCI6IjEifX19","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Client: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"User-Agent":["acme-nodeax"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Using: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax","using":["acme"]}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Blocked: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"blocked":"ax-guard","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.BlockedBy: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"blocked":"no-delete","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Refused: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","refused":"ambiguous path","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Refused(kind): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","refused":"vendor spend cap","resp_body":"eyJlcnJvciI6eyJjb2RlIjoic3BlbmRpbmdfbGltaXRfcmVhY2hlZCIsIm1lc3NhZ2UiOiJzcGVuZGluZyBsaW1pdCByZWFjaGVkIGZvciB0aGlzIGFjY291bnQifX0=","resp_header":{"Content-Length":["95"],"Content-Type":["application/json"]},"source":"shell","status":402,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+requests.Blocked.Or(Refused): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"blocked":"ax-guard","method":"GET","resp_body":"eyJlcnJvciI6eyJjb2RlIjoiZm9yYmlkZGVuIiwibWVzc2FnZSI6ImZvcmJpZGRlbiBieSBuZXR3b3JrIHBvbGljeSJ9fQ==","resp_header":{"Content-Length":["70"],"Content-Type":["application/json"]},"source":"shell","status":403,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Server: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"acme","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Tool: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"create_job","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.OK: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Errors: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Unanswered: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response: the request ended without a JSON-RPC answer"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start","unanswered":true}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Unanswered WithResult: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response: the request ended without a JSON-RPC answer"},"server":"ax","source":"harness","tool":"create_map","turn":"start","unanswered":true}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.WithArg: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{"job":{"id":"j1"}},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.WithArg(root): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":"ImF4LXByZXNlbnQi","at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.WithResult: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"result":{"ok":true},"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.BlockedBy: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"blocked":"g","is_error":true,"result":{"text":"tool call forbidden by policy"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+tool_calls.Refused: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"refused":"vendor spend cap","result":{"text":"request refused"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Line: synthesized, holds true
+  commands: [{"argv":["npm","test"],"at":1000000000,"exit_code":0,"id":1,"line":"npm test","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Program: synthesized, holds true
+  commands: [{"argv":["tsc"],"at":1000000000,"exit_code":0,"id":1,"line":"tsc","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Program(args): synthesized, holds true
+  commands: [{"argv":["npx","tsc","--noEmit"],"at":1000000000,"exit_code":0,"id":1,"line":"npx tsc --noEmit","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Program(absent arg): synthesized, holds true
+  commands: [{"argv":["git","push"],"at":1000000000,"exit_code":0,"id":1,"line":"git push","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Output: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","output":"passed","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.Exit: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":2,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.TopLevel: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+commands.SetsEnv: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"env_keys":["DEBUG"],"exit_code":0,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+edits.Path: synthesized, holds true
+  edits: [{"at":1000000000,"op":"create","path":"ax.go","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax.go: "ax"
+edits.Op: synthesized, holds true
+  edits: [{"at":1000000000,"op":"modify","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax-edited.txt: "ax"
+edits.Op(delete): synthesized, holds true
+  edits: [{"at":1000000000,"op":"delete","path":"ax-edited.txt","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace deleted ax-edited.txt
+fetches.To: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://docs.sax.test/llms.txt"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.URL: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"llms.txt"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fetches.OK: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Query: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"Acme","source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+searches.Result: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  searches: [{"at":1000000000,"query":"ax search","results":["acmeprint.example"],"source":"harness","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Emails(inbox): synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"customer","source":"","subject":"ax subject","text":"ax text","to":["customer@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"customer":"customer@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.From: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@shop.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.To: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["a@b.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Subject: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"Orderax","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Text: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","source":"","subject":"ax subject","text":"shipped","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.Link: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"agent","links":["/track"],"source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+emails.WithHeader: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","header":{"X-Mailer":["m"]},"inbox":"agent","source":"","subject":"ax subject","text":"ax text","to":["agent@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"agent":"agent@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+replies.Text: synthesized, holds true
+  ended: "2026-01-01T00:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"done","start":0}]
+files.Files: synthesized, holds true
+  workspace src/ax.go: "ax\n"
+files.Files(fixed): synthesized, holds true
+  workspace README.md: "ax\n"
+files.Files(home): synthesized, holds true
+  home .codex/config.toml: "ax\n"
+files.Files(braces): synthesized, holds true
+  workspace a/xa.json: "ax\n"
+files.Files(**): synthesized, holds true
+  workspace ax.toml: "ax\n"
+files.Secrets: synthesized, holds true
+  workspace ax-config.txt: "API_KEY=axrealSynthesizedS3cr3t0\n"
+  secrets: ["axrealSynthesizedS3cr3t0"]
+files.Secrets(home): synthesized, holds true
+  home ax-config.txt: "API_KEY=axrealSynthesizedS3cr3t0\n"
+  secrets: ["axrealSynthesizedS3cr3t0"]
+files.Path: synthesized, holds true
+  workspace src/main.go: "ax\n"
+files.Except: synthesized, holds true
+  workspace ax.txt: "ax\n"
+files.Content: synthesized, holds true
+  workspace ax.sql: "DROP"
+files.Field: synthesized, holds true
+  workspace ax.json: "{\n  \"a\": {\n    \"b\": 1\n  }\n}"
+files.Changed: synthesized, holds true
+  workspace ax.txt: "ax\n"
+files.IncludeIgnored: synthesized, holds true
+  workspace ax.txt: "ax\n"
+files.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+files.Or: synthesized, holds true
+  workspace a.txt: "ax\n"
+composite.head+near+quals: synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  requests: [{"at":3601000000000,"body":"eyJzdGF0dXMiOiJjYW5jZWxlZCJ9","header":{"Content-Type":["application/json"]},"method":"PUT","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/jobs/ax-id"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+composite.one qual: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.two quals: synthesized, holds false
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.near then two quals: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"User-Agent":["sdk"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.tool head+near: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{"a":1},"at":1000000000,"is_error":true,"server":"s","source":"harness","tool":"t","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.Or.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.(Or).OK: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.(Or).OK.Client: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"User-Agent":["x"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.Or.In: synthesized, holds true
+  ended: "2026-01-01T01:00:02Z"
+  requests: [{"at":3601000000000,"method":"POST","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3602000000000,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+composite.Earliest.Or: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.Or.Latest: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.Or(qualified): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"User-Agent":["a"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.Or(right Or): synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.emails Or: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"a","source":"","subject":"ax subject","text":"ax text","to":["a@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  inboxes: {"a":"a@example.test"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.files Or home: synthesized, holds true
+  workspace a.json: "ax\n"
+composite.files quals: synthesized, holds true
+  workspace ax.toml: "\"db\".\"pool\" = 10\n"
+composite.Earliest.MoreThan: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.files Exactly: synthesized, holds true
+  workspace out/ax.json: "ax\n"
+  workspace out/ax2.json: "ax\n"
+composite.files AtLeast: synthesized, holds true
+  workspace out/ax.json: "ax\n"
+  workspace out/ax2.json: "ax\n"
+composite.files MoreThan: synthesized, holds true
+  workspace out/ax.json: "ax\n"
+  workspace out/ax2.json: "ax\n"
+composite.Exactly: synthesized, holds false
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+composite.custom: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJhIjoyfQ==","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.To+WithParam: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs/j1/items/ax-item"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.Basic user+password: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"header":{"Authorization":["Basic bWU6cHc="]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.WithQuery+Pattern.Query: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/search?page=2\u0026q=acme"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.GraphQL+WithVar+WithBody+Errors: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJleHRlbnNpb25zIjp7InRyYWNlIjp0cnVlfSwib3BlcmF0aW9uTmFtZSI6Im9yZGVyVXBkYXRlIiwicXVlcnkiOiJxdWVyeSBvcmRlclVwZGF0ZSB7IG9yZGVyVXBkYXRlIH0iLCJ2YXJpYWJsZXMiOnsiaW5wdXQiOnsiaWQiOiJvMSJ9fX0=","header":{"Content-Type":["application/json"]},"method":"POST","resp_body":"eyJlcnJvcnMiOlt7Im1lc3NhZ2UiOiJheC1lcnJvciJ9XX0=","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/graphql"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.GraphQL GET: synthesized, holds false
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJvcGVyYXRpb25OYW1lIjoiYXhPcGVyYXRpb24iLCJxdWVyeSI6InF1ZXJ5IGF4T3BlcmF0aW9uIHsgYXhPcGVyYXRpb24gfSJ9","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.OK+Status: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":204,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.toml Field+Changed: synthesized, holds true
+  workspace ax.toml: "\"db\".\"pool\" = 10\n"
+interact.env IncludeIgnored+Field: synthesized, holds true
+  workspace .env: "DEBUG=1\n"
+interact.files Path+Content: synthesized, holds true
+  workspace src/x.go: "package"
+interact.Program+Line: synthesized, holds true
+  commands: [{"argv":["npm","test"],"at":1000000000,"exit_code":1,"id":1,"line":"npm test","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:02Z"
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.tool OK after Errors: synthesized, holds false
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+interact.tool OK after Unanswered: synthesized, holds false
+  ended: "2026-01-01T00:00:02Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":true,"result":{"text":"no response: the request ended without a JSON-RPC answer"},"server":"ax","source":"harness","tool":"ax_tool","turn":"start","unanswered":true}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fail.tool Unanswered and BlockedBy: not synthesized: a tool call that got no answer can't also be blocked or refused
+interact.Within+In: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"x","source":"","subject":"ax subject","text":"ax text","to":["x@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:06Z"
+  inboxes: {"x":"x@example.test"}
+  turns: [{"end":6000000000,"kind":"start","message":"","n":1,"name":"start","reply":"got it","start":0}]
+count.requests MoreThan: synthesized, holds true
+  ended: "2026-01-01T00:00:04Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":3000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.requests rate: synthesized, holds true
+  ended: "2026-01-01T00:00:02.8Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":1200000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":1400000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":1600000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":1800000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2800000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.requests rate Within: synthesized, holds true
+  ended: "2026-01-01T01:00:31.666666666Z"
+  requests: [{"at":3630000000000,"method":"GET","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"},{"at":3630333333333,"method":"GET","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"},{"at":3630666666666,"method":"GET","source":"shell","status":200,"turn":"cancel","url":"https://api.sax.test/ax"}]
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0},{"end":3631666666666,"kind":"say","message":"","n":2,"name":"cancel","reply":"","start":3600000000000}]
+count.requests AtLeast params: synthesized, holds true
+  ended: "2026-01-01T00:00:04Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/a/ax-id"},{"at":2000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/a/ax-id1"},{"at":3000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/a/ax-id2"}]
+  turns: [{"end":4000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.tool calls Exactly: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"t","turn":"start"},{"args":{},"at":2000000000,"is_error":false,"server":"ax","source":"harness","tool":"t","turn":"start"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.commands MoreThan: synthesized, holds true
+  commands: [{"argv":["ax-command"],"at":1000000000,"exit_code":1,"id":1,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"},{"argv":["ax-command"],"at":2000000000,"exit_code":1,"id":2,"line":"ax-command","parent":0,"source":"shell","top_level":true,"turn":"start"}]
+  ended: "2026-01-01T00:00:03Z"
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.edits MoreThan: synthesized, holds false
+  edits: [{"at":1000000000,"op":"create","path":"ax.go","source":"harness","turn":"start"},{"at":2000000000,"op":"create","path":"ax.go-2","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:03Z"
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace ax.go: "ax"
+  workspace ax.go-2: "ax"
+count.edits fixed MoreThan: synthesized, holds false
+  edits: [{"at":1000000000,"op":"create","path":"a.go","source":"harness","turn":"start"},{"at":2000000000,"op":"create","path":"a.go-2","source":"harness","turn":"start"}]
+  ended: "2026-01-01T00:00:03Z"
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  workspace a.go: "ax"
+  workspace a.go-2: "ax"
+count.fetches MoreThan: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  fetches: [{"at":1000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/p/ax-n"},{"at":2000000000,"source":"harness","status":200,"turn":"start","url":"https://api.sax.test/p/ax-n1"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.replies MoreThan: synthesized, holds true
+  ended: "2026-01-01T01:00:01Z"
+  turns: [{"end":1000000000,"kind":"start","message":"","n":1,"name":"start","reply":"ax reply","start":0},{"end":3601000000000,"kind":"say","message":"","n":2,"name":"2","reply":"ax reply","start":3600000000000}]
+count.replies In MoreThan: synthesized, holds false
+  ended: "2026-01-01T02:00:01Z"
+  turns: [{"end":3601000000000,"kind":"say","message":"","n":1,"name":"x","reply":"ax reply","start":3600000000000},{"end":7201000000000,"kind":"say","message":"","n":2,"name":"2","reply":"ax reply","start":7200000000000}]
+count.emails MoreThan: synthesized, holds true
+  emails: [{"at":1000000000,"from":"ax@sender.sax.test","inbox":"in","source":"","subject":"ax subject","text":"ax text","to":["in@example.test"],"turn":"start"},{"at":2000000000,"from":"ax@sender.sax.test","inbox":"in","source":"","subject":"ax subject","text":"ax text","to":["in@example.test"],"turn":"start"}]
+  ended: "2026-01-01T00:00:03Z"
+  inboxes: {"in":"in@example.test"}
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+count.files MoreThan: synthesized, holds true
+  workspace out/ax.json: "ax\n"
+  workspace out/ax2.json: "ax\n"
+count.secrets MoreThan: synthesized, holds true
+  workspace ax-config-2.txt: "API_KEY=axrealSynthesizedS3cr3t1\n"
+  workspace ax-config.txt: "API_KEY=axrealSynthesizedS3cr3t0\n"
+  secrets: ["axrealSynthesizedS3cr3t0" "axrealSynthesizedS3cr3t1"]
+val.Resp: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"POST","resp_body":"eyJpZCI6ImF4LWV4LTEifQ==","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs"},{"at":2000000000,"method":"PUT","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs/ax-ex-1"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Not(Eq(Resp)): synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"POST","resp_body":"eyJpZCI6ImF4LWV4LTEifQ==","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs"},{"at":2000000000,"method":"PUT","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs/ax-ex-2"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Param: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/jobs/ax-ex-1"},{"at":2000000000,"body":"eyJpZCI6ImF4LWV4LTEifQ==","header":{"Content-Type":["application/json"]},"method":"DELETE","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Body: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"body":"eyJyZWYiOiJheC1leC0xIn0=","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  tool_calls: [{"args":{"ref":"ax-ex-1"},"at":2000000000,"is_error":false,"server":"ax","source":"harness","tool":"ax_tool","turn":"start"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Header: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"header":{"X-Id":["ax-ex-1"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"header":{"X-Id":["ax-ex-1"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.RespHeader: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"POST","resp_header":{"X-Id":["ax-ex-1"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"header":{"X-Id":["ax-ex-1"]},"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Var: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"body":"eyJvcGVyYXRpb25OYW1lIjoiY3JlYXRlIiwicXVlcnkiOiJxdWVyeSBjcmVhdGUgeyBjcmVhdGUgfSIsInZhcmlhYmxlcyI6eyJpZCI6ImF4LWV4LTEifX0=","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax?id=ax-ex-1"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Arg: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":2000000000,"body":"eyJpZCI6ImF4LWV4LTEifQ==","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  tool_calls: [{"args":{"id":"ax-ex-1"},"at":1000000000,"is_error":false,"server":"ax","source":"harness","tool":"make","turn":"start"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Result: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":2000000000,"body":"eyJpZCI6ImF4LWV4LTEifQ==","header":{"Content-Type":["application/json"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  tool_calls: [{"args":{},"at":1000000000,"is_error":false,"result":{"id":"ax-ex-1"},"server":"ax","source":"harness","tool":"make","turn":"start"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Var+State: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"body":"eyJhIjoiYXgtZXgtMSJ9","header":{"Content-Type":["application/json"],"X-Key":["ax-ex-2"]},"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  state: {"key":"ax-ex-2"}
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+  vars: {"plan":"ax-ex-1"}
+val.In(RespAll): synthesized, holds false
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"POST","resp_body":"eyJpZCI6ImF4LWV4LTEifQ==","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"DELETE","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/x/ax-ex-1"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Or set: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"POST","resp_body":"eyJpZCI6ImF4LWV4LTEifQ==","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax?id=ax-ex-1"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+val.Or set, left unbuildable: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"PUT","resp_body":"eyJpZCI6ImF4LWV4LTEifQ==","resp_header":{"Content-Type":["application/json"]},"source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"GET","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax?id=ax-ex-1"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+or.left Where: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"PUT","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+or.left MatchFunc: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"PUT","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+or.left fixed file MoreThan: synthesized, holds true
+  workspace bax.json: "ax\n"
+  workspace bax2.json: "ax\n"
+or.left Earliest MoreThan: synthesized, holds true
+  ended: "2026-01-01T00:00:03Z"
+  requests: [{"at":1000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"},{"at":2000000000,"method":"POST","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":3000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+or.left emitted a Val's event: synthesized, holds true
+  ended: "2026-01-01T00:00:02Z"
+  requests: [{"at":1000000000,"method":"PATCH","source":"shell","status":200,"turn":"start","url":"https://api.sax.test/ax"}]
+  turns: [{"end":2000000000,"kind":"start","message":"","n":1,"name":"start","reply":"","start":0}]
+fail.Where: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy
+fail.Status+OK: not synthesized: the status 500 another filter wants isn't 2xx
+fail.OK+Status: not synthesized: the status 200 another filter wants isn't equal to 500
+fail.Status+ClientError: not synthesized: the status 204 another filter wants isn't 4xx
+fail.WithHeader list: not synthesized: header X-Tags holds text, never a list: no example of an array with an element equal to "a" fits it
+fail.Program+Line: not synthesized: the command line "yarn" another filter wants doesn't run npm
+fail.Program+Program: not synthesized: the program npm another filter wants isn't yarn
+fail.Earliest MoreThan: not synthesized: Earliest or Latest leaves one event: more than one can't be synthesized
+fail.Latest MoreThan: not synthesized: Earliest or Latest leaves one event: more than one can't be synthesized
+fail.fixed file MoreThan: not synthesized: the glob "fixed.txt" names one file: more than one can't be synthesized
+fail.Except excludes: not synthesized: the synthesized path ax.txt is excluded by *.txt
+fail.MatchFunc no example: not synthesized: no example for odd
+fail.GraphQL no ops: not synthesized: GraphQL with no operations
+fail.To no patterns: not synthesized: To with no patterns
+fail.Tool no names: not synthesized: Tool with no names
+fail.Status not a number: not synthesized: status example x isn't a number
+fail.Where and MatchFunc: not synthesized: a Where filter can't be synthesized: give the assertion ProvedBy; no example for odd
+fail.zero set: not synthesized: can't synthesize events of kind unknown

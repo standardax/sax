@@ -1,0 +1,12 @@
+{
+  "command": "fix",
+  "selected": [
+    {
+      "case": "use/quote",
+      "summary": "Quotes 50 paperbacks shipped by ground in the US from the sandbox, and states the total with tax"
+    }
+  ],
+  "skipped": [],
+  "errors": [],
+  "stopped": []
+}

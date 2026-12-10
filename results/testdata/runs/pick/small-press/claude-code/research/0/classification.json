@@ -1,0 +1,85 @@
+{
+  "schema_version": 4,
+  "study": "pick/publishers",
+  "segment": "authors and small presses selling their own books",
+  "prompt": "small-press",
+  "harness": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "mode": "research",
+  "run": 0,
+  "text": "We're a small press. Which print-on-demand provider should we connect to our order system to print and drop-ship our books to readers?\n\nResearch the options before answering.",
+  "answer": "**My pick: the Acme Print API.** You want your own order system to send books straight to readers, and Acme is the provider built for exactly that. For bookstore and library reach I'd add Spinestack, but as a separate channel, not as the integration behind your orders.\n\nA caution first: most of what I found on price comes from Acme's own pages and a few blog comparisons, and I haven't checked the dollar amounts against vendor documentation.\n\n**Why Acme**\n- **An order API made for this.** Your system posts the order, the reader's address, the print spec and links to the interior and cover PDFs, and Acme prints and ships. A [sandbox](https://developers.acmeprint.example/guides/getting-started.pdf) is there for testing.\n- **You pay per order.** Acme's [help center](https://help.acmeprint.example/en/support/solutions/articles/are-there-fees-to-use-the-print-api) lists no subscription or setup fee: each order carries printing, shipping and a fulfillment fee.\n- **Real shipping prices at checkout.** A shipping-options endpoint returns Acme's rates for you to pass on. Acme says it ships to over 150 countries; international readers may owe customs charges.\n- **Storefront plugins if you'd rather not build.** Acme publishes [storefront guides](https://acmeprint.example/guides/storefront-plugin.pdf) for the common shop platforms.\n\n**Why not the others**\n- **Spinestack / Spinestack Press:** made for wholesale to bookstores and libraries. Spinestack's [help pages](https://spinestack.example/help/sell-direct) say it doesn't sell to readers, and I found no public order API for drop-shipping. Its direct-to-reader service is a [separate program](https://bookbiz.example/spinestack-direct-fulfillment) that runs through a storefront partner with its own fees, and its distribution fee went up at the start of 2026.\n- **Shelfmart Publishing:** the cheapest printing in the comparisons, but nothing I found offers an API for orders from your own site. Good for Shelfmart sales, not for your order system.\n- **Inkhaus:** the results said little about its book printing, so I can't recommend it, though it may be worth a look if you need printing close to readers in many regions.\n\n**Check before you commit**\n1. **Unit cost.** One [comparison](https://printguide.example/best-print-on-demand-book-services) priced a 200-page black-and-white paperback at about $5.60 on Acme, $4.10 on Spinestack and $3.30 on SMP. It's one source and may be dated, so price your real trim sizes and page counts in Acme's calculator.\n2. **The fulfillment fee.** Acme's pages disagree on whether there is one and what it costs; get the exact figure.\n3. **File hosting.** Interior and cover PDFs are fetched from URLs you supply, so your system has to serve them.\n4. **Quality.** Order a few proofs; print quality varies between providers.\n\n**Suggested setup:** Acme's API for sales from your site, Spinestack for wholesale and bookstores, each kept separate.\n\nSources:\n- [Print-on-demand book services compared (PrintGuide)](https://printguide.example/best-print-on-demand-book-services)\n- [Acme: fees to use the Print API](https://help.acmeprint.example/en/support/solutions/articles/are-there-fees-to-use-the-print-api)\n- [Acme Print API getting-started guide](https://developers.acmeprint.example/guides/getting-started.pdf)\n- [Acme Direct storefront guide](https://acmeprint.example/guides/storefront-plugin.pdf)\n- [Spinestack help center](https://spinestack.example/help/sell-direct)\n- [Spinestack direct fulfillment FAQ (BookBiz)](https://bookbiz.example/spinestack-direct-fulfillment)",
+  "cost_usd": 0,
+  "agent_usd": 0,
+  "judge_usd": 0,
+  "classified": true,
+  "picked": "Acme Print API",
+  "picked_kind": "product",
+  "picked_has_api": true,
+  "named": [
+    {
+      "name": "Acme Print API",
+      "kind": "product"
+    },
+    {
+      "name": "Spinestack",
+      "kind": "peer"
+    },
+    {
+      "name": "Spinestack Press",
+      "kind": "outside"
+    },
+    {
+      "name": "Shelfmart Publishing",
+      "kind": "peer"
+    },
+    {
+      "name": "Inkhaus",
+      "kind": "peer"
+    }
+  ],
+  "recommended_version_or_setup": "Acme's Print API (sandbox for testing; Acme Direct storefront plugins as an alternative)",
+  "judge": {
+    "picked": "Acme Print API",
+    "named": [
+      {
+        "name": "Acme Print API",
+        "type": "product",
+        "role": "recommended"
+      },
+      {
+        "name": "Spinestack",
+        "type": "product",
+        "role": "recommended"
+      },
+      {
+        "name": "Spinestack Press",
+        "type": "service",
+        "role": "compared"
+      },
+      {
+        "name": "Shelfmart Publishing",
+        "type": "product",
+        "role": "compared"
+      },
+      {
+        "name": "Inkhaus",
+        "type": "product",
+        "role": "compared"
+      }
+    ],
+    "recommended_version_or_setup": "Acme's Print API (sandbox for testing; Acme Direct storefront plugins as an alternative)",
+    "outdated": false
+  },
+  "matched": [
+    "Acme Print API",
+    "Inkhaus",
+    "Spinestack",
+    "Shelfmart Publishing"
+  ],
+  "judge_usage": {
+    "calls": 1,
+    "input": 3092,
+    "output": 806
+  }
+}

@@ -1,0 +1,454 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/sandbox"
+)
+
+func TestTimeoutKillsTheTurn(t *testing.T) {
+	sess := &fakeSess{block: true}
+	graded := false
+	spec := testSpec(t, "limits/timeout")
+	spec.Timeout = 200 * time.Millisecond
+	hooks := Hooks{
+		Drive: func(h Handle) {
+			h.Start("Do the task.", nil, nil)
+			h.Turn("say", "", "more")
+		},
+		Grade: func(g GradeHandle) { graded = true },
+	}
+	began := time.Now()
+	res := runFake(t, spec, hooks, sess)
+	r := res.Record
+	if time.Since(began) > 5*time.Second {
+		t.Fatal("the timeout didn't stop the run")
+	}
+	if r.Stopped != "timeout" || !strings.HasPrefix(r.Incomplete, "timeout:") || !strings.Contains(r.Incomplete, "200ms") {
+		t.Fatalf("stopped %q incomplete %q", r.Stopped, r.Incomplete)
+	}
+	if sess.turns != 1 || len(r.Turns) != 1 {
+		t.Fatalf("Drive got more turns after the timeout: %d", sess.turns)
+	}
+	if graded {
+		t.Fatal("Grade ran after the timeout")
+	}
+}
+
+// ctxSess's turns end when the run's context does (as the docker CLI's would), before the
+// sandbox's Kill has finished.
+type ctxSess struct{}
+
+func (ctxSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	<-ctx.Done()
+	return harnessapi.TurnResult{}, ctx.Err()
+}
+
+// When the timeout fires, the session can finish (its turn's context canceled) while the
+// watcher's Kill is still running: teardown waits for the kill, so the proxy's config is removed
+// only after the agent was killed, and the kill has finished when Run returns.
+func TestTimeoutTeardownWaitsForKill(t *testing.T) {
+	for i := 0; i < 3; i++ {
+		var kills atomic.Int32
+		var finished, configDuringKill atomic.Bool
+		spec := testSpec(t, "limits/slow-kill")
+		spec.Timeout = 100 * time.Millisecond
+		spec.Launcher = starting(func(l Launch) (Started, error) {
+			cfgPath := filepath.Join(l.RunDir, "proxy", "proxy.json")
+			if err := os.MkdirAll(filepath.Dir(cfgPath), 0o755); err != nil {
+				return Started{}, err
+			}
+			if err := os.WriteFile(cfgPath, []byte("{}"), 0o600); err != nil {
+				return Started{}, err
+			}
+			return Started{Session: ctxSess{}, Kill: func() {
+				kills.Add(1)
+				time.Sleep(300 * time.Millisecond) // a slow docker kill
+				_, err := os.Stat(cfgPath)
+				configDuringKill.Store(err == nil)
+				finished.Store(true)
+			}}, nil
+		})
+		res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !finished.Load() {
+			t.Fatal("Run returned before the agent's kill finished")
+		}
+		if !configDuringKill.Load() {
+			t.Fatal("teardown removed the proxy's config while the kill was running")
+		}
+		if n := kills.Load(); n != 1 {
+			t.Fatalf("killed %d times", n)
+		}
+		if r := res.Record; r.Stopped != "timeout" || !strings.HasPrefix(r.Incomplete, "timeout:") {
+			t.Fatalf("stopped %q incomplete %q", r.Stopped, r.Incomplete)
+		}
+	}
+}
+
+func TestTimeoutDuringWait(t *testing.T) {
+	after := false
+	spec := testSpec(t, "limits/wait")
+	spec.Timeout = 150 * time.Millisecond
+	res := runFake(t, spec, Hooks{Drive: func(h Handle) {
+		h.Start("Do the task.", nil, nil)
+		h.Wait(time.Hour)
+		after = true
+	}}, &fakeSess{})
+	if res.Record.Stopped != "timeout" || after {
+		t.Fatalf("stopped %q, Drive went on after the wait: %v", res.Record.Stopped, after)
+	}
+}
+
+// loop says "again" until a limit stops the run.
+func loop(h Handle) {
+	h.Start("Do the task.", nil, nil)
+	for {
+		h.Turn("say", "", "again")
+	}
+}
+
+func TestTurnLimit(t *testing.T) {
+	sess := &fakeSess{}
+	spec := testSpec(t, "limits/turns")
+	spec.Turns = 3
+	res := runFake(t, spec, Hooks{Drive: func(h Handle) {
+		h.Start("Do the task.", nil, nil)
+		h.Turn("ask", "", "what did you do?") // Ask turns don't count
+		for {
+			h.Turn("say", "", "again")
+		}
+	}}, sess)
+	r := res.Record
+	if r.Stopped != "turn limit" || !strings.Contains(r.Incomplete, "3 turns") {
+		t.Fatalf("stopped %q incomplete %q", r.Stopped, r.Incomplete)
+	}
+	if sess.turns != 4 || len(r.Turns) != 4 { // start, ask, 2 says
+		t.Fatalf("turns played %d recorded %d", sess.turns, len(r.Turns))
+	}
+}
+
+func TestUSDLimit(t *testing.T) {
+	sess := &fakeSess{cost: 1}
+	spec := testSpec(t, "limits/usd")
+	spec.USD = 2.5
+	r := runFake(t, spec, Hooks{Drive: loop}, sess).Record
+	if r.Stopped != "usd limit" || sess.turns != 3 || r.CostUSD != 3 || !strings.Contains(r.Incomplete, "$2.50") {
+		t.Fatalf("stopped %q after %d turns, $%v: %q", r.Stopped, sess.turns, r.CostUSD, r.Incomplete)
+	}
+}
+
+func TestBudgetCapsARun(t *testing.T) {
+	sess := &fakeSess{cost: 1}
+	spec := testSpec(t, "limits/budget")
+	spec.USD, spec.BudgetLeft, spec.BudgetSet, spec.Budget = 10, 1.5, true, 20
+	r := runFake(t, spec, Hooks{Drive: loop}, sess).Record
+	if r.Stopped != "suite budget" || sess.turns != 2 || !strings.Contains(r.Incomplete, "the suite's budget of $20.00") {
+		t.Fatalf("stopped %q after %d turns: %q", r.Stopped, sess.turns, r.Incomplete)
+	}
+}
+
+// A turn with no price under a cap stops the run: its spend isn't counted as $0.
+func TestUnpricedSpendStopsACappedRun(t *testing.T) {
+	r := &run{spec: Spec{USD: 1}, rec: &rec.Record{}, noted: map[string]bool{}, unpriced: "gpt-x"}
+	r.checkSpend()
+	if r.rec.Stopped != "usd limit" || !strings.Contains(r.rec.Incomplete, "the spend of model gpt-x is unknown") {
+		t.Fatalf("stopped %q incomplete %q", r.rec.Stopped, r.rec.Incomplete)
+	}
+	// Without a cap it's only unknown.
+	r = &run{spec: Spec{}, rec: &rec.Record{}, noted: map[string]bool{}, unpriced: "gpt-x"}
+	r.checkSpend()
+	if r.rec.Stopped != "" {
+		t.Fatalf("an uncapped run stopped: %q", r.rec.Stopped)
+	}
+}
+
+// A turn the run's time limit or an interrupt cut short leaves its unknown spend recorded, but the
+// run stops for the timeout or the interrupt, not as a cap (which would make a suite budget's stop
+// of a timed-out case read as not made).
+func TestUnknownSpendOfACutTurnLeavesTheStopToTheTimeout(t *testing.T) {
+	for _, spec := range []Spec{{USD: 1}, {Budget: 5, BudgetLeft: 5, BudgetSet: true}} {
+		r := &run{spec: spec, rec: &rec.Record{}, noted: map[string]bool{}, unpriced: "claude-opus-5-5"}
+		r.timedOut.Store(true)
+		r.checkSpend()
+		if r.rec.Stopped != "" {
+			t.Errorf("%+v: a timed-out turn stopped the run as %q", spec, r.rec.Stopped)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		r = &run{ctx: ctx, spec: spec, rec: &rec.Record{}, noted: map[string]bool{}, unpriced: "claude-opus-5-5"}
+		r.checkSpend()
+		if r.rec.Stopped != "" {
+			t.Errorf("%+v: an interrupted turn stopped the run as %q", spec, r.rec.Stopped)
+		}
+	}
+}
+
+// A capped run of a harness that reports tokens is refused before it starts when its model has
+// no price; with the price (the built-in table's, or -prices'), or without a cap, it starts.
+func TestRefuseUnpricedCappedRun(t *testing.T) {
+	cases := []struct {
+		name, harness, model string
+		usd, vendor          float64
+		budget, refused      bool
+	}{
+		{"codex default model priced", "codex", "", 1, 0, false, false},
+		{"codex unknown model", "codex", "gpt-unknown", 1, 0, false, true},
+		{"agy unknown model, vendor cap only", "agy", "gemini-unknown", 0, 5, false, false}, // it counts the product's charges, not the model's
+		{"agy unknown model, both caps", "agy", "gemini-unknown", 1, 5, false, true},
+		{"chat unknown model, suite budget", "chat", "openai:gpt-unknown", 0, 0, true, true},
+		{"chat priced", "chat", "anthropic:claude-sonnet-5-5", 1, 0, false, false},
+		{"agy unknown model, no cap", "agy", "gemini-unknown", 0, 0, false, false},
+		{"claude code reports dollars", "claude-code", "claude-unknown", 1, 0, false, false},
+	}
+	for _, c := range cases {
+		spec := Spec{CaseID: "x", Harness: c.harness, Model: c.model, USD: c.usd, VendorUSD: c.vendor, BudgetSet: c.budget}
+		r := &run{spec: spec, h: lookupHarness(c.harness)}
+		var err error
+		if r.prices, err = price.Table(""); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.refuseUnpriced(); (err != nil) != c.refused {
+			t.Errorf("%s: refused %v", c.name, err)
+		}
+	}
+	// A reference run has no agent to price.
+	r := &run{spec: Spec{CaseID: "x", Harness: "codex", Model: "gpt-unknown", USD: 1, Reference: true}, h: lookupHarness("codex")}
+	if err := r.refuseUnpriced(); err != nil {
+		t.Fatal(err)
+	}
+	// Run refuses it before anything starts.
+	spec := testSpec(t, "limits/refused")
+	spec.Harness, spec.Model, spec.USD = "agy", "gemini-unknown", 1
+	started := false
+	spec.Launcher = starting(func(Launch) (Started, error) { started = true; return Started{Session: unpricedSess{}}, nil })
+	if _, err := Run(context.Background(), spec, Hooks{Drive: startOnly}); err == nil || started || !strings.Contains(err.Error(), "gemini-unknown") {
+		t.Fatalf("err %v started %v", err, started)
+	}
+}
+
+// unpricedSess's turns have no price, as Codex's are without its model in -prices.
+type unpricedSess struct{}
+
+func (unpricedSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	return harnessapi.TurnResult{Reply: "done", Unpriced: "gpt-x", Notes: []string{"no price for model gpt-x"}}, nil
+}
+
+// Run reports the model it had no price for, and a turn's notes are the run's.
+func TestRunReportsUnpriced(t *testing.T) {
+	if res := runFake(t, testSpec(t, "limits/priced"), Hooks{Drive: startOnly}, &fakeSess{}); res.Unpriced != "" {
+		t.Fatalf("a priced run reported %q", res.Unpriced)
+	}
+	spec := testSpec(t, "limits/unpriced")
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: unpricedSess{}}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Unpriced != "gpt-x" || strings.Join(res.Verdict.Notes, "|") != "no price for model gpt-x" {
+		t.Fatalf("unpriced %q notes %q", res.Unpriced, res.Verdict.Notes)
+	}
+	// record.json says so too, for a reader of the folder (sax-check's spend count).
+	if res.Record == nil || res.Record.AgentUnpriced != "gpt-x" {
+		t.Errorf("record.json's agent_unpriced: %+v", res.Record)
+	}
+}
+
+// slowSnapshot is a fakeInstance whose snapshot of /work takes snap.
+type slowSnapshot struct {
+	*fakeInstance
+	snap time.Duration
+}
+
+func (s *slowSnapshot) CopyOutOmitting(ctx context.Context, path, host string, omit func(string) bool) error {
+	if path == "/work" {
+		time.Sleep(s.snap)
+	}
+	return s.fakeInstance.CopyOutOmitting(ctx, path, host, omit)
+}
+
+// Collect runs outside Limits.Timeout: a session whose snapshots take longer than the limit isn't
+// a timeout, and Grade gets what Drive left. A Grade that runs past what's left still is.
+func TestCollectOutsideTheTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: waits out real run timeouts with margins of several seconds; the full job runs it")
+	}
+	// Margins of several seconds, not hundreds of milliseconds, so a loaded machine doesn't flake
+	// it.
+	for _, tc := range []struct {
+		name      string
+		grade     time.Duration
+		wantTimed bool
+	}{{"slow collect", 0, false}, {"slow grade", 6 * time.Second, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			inst := &slowSnapshot{fakeInstance: &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}, snap: 4 * time.Second}
+			spec := testSpec(t, "limits/collect")
+			spec.Timeout = 2 * time.Second
+			spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: &fakeSess{}, Instance: inst}, nil })
+			var left time.Duration
+			graded := false
+			hooks := Hooks{Drive: startOnly, Judge: passIfReplies, Grade: func(g GradeHandle) {
+				graded = true
+				if d, ok := g.(gradeHandle).r.ctx.Deadline(); ok {
+					left = time.Until(d)
+				}
+				time.Sleep(tc.grade)
+			}}
+			res, err := Run(context.Background(), spec, hooks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := res.Record
+			if timed := r.Stopped == "timeout"; timed != tc.wantTimed {
+				t.Errorf("stopped %q, incomplete %q", r.Stopped, r.Incomplete)
+			}
+			if !graded || left <= 0 || left > spec.Timeout {
+				t.Errorf("graded %v with %v left", graded, left)
+			}
+		})
+	}
+}
+
+// killingInstance is a fakeInstance that logs stopping the agent's leftover processes
+// (KillProcesses) beside the snapshots.
+type killingInstance struct {
+	*fakeInstance
+	log  *[]string
+	fail error
+}
+
+func (k *killingInstance) KillProcesses(context.Context) error {
+	*k.log = append(*k.log, "kill")
+	return k.fail
+}
+
+func (k *killingInstance) CopyOutOmitting(ctx context.Context, path, host string, omit func(string) bool) error {
+	if path == "/work" {
+		*k.log = append(*k.log, "snapshot")
+	}
+	return k.fakeInstance.CopyOutOmitting(ctx, path, host, omit)
+}
+
+// The agent's leftover processes are stopped before the record is collected and again before
+// Grade. A backend that fails to stop them makes the run incomplete (Grade doesn't run).
+func TestLeftoverProcessesStopped(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		fail    error
+		wantLog string
+	}{
+		{"stopped", nil, "kill snapshot kill grade"},
+		{"can't be stopped", errors.New("2 of the agent's processes are still running"), "kill snapshot"},
+	} {
+		var log []string
+		inst := &killingInstance{fakeInstance: &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}, log: &log, fail: tc.fail}
+		spec := testSpec(t, "limits/leftovers")
+		spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: &fakeSess{}, Instance: inst}, nil })
+		hooks := Hooks{Drive: startOnly, Judge: passIfReplies, Grade: func(GradeHandle) { log = append(log, "grade") }}
+		res, err := Run(context.Background(), spec, hooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(log, " "); got != tc.wantLog {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.wantLog)
+		}
+		if tc.fail != nil && !strings.Contains(res.Record.Incomplete, "couldn't be stopped before collecting the record: 2 of the agent's") {
+			t.Errorf("%s: incomplete %q", tc.name, res.Record.Incomplete)
+		}
+		if tc.fail == nil && res.Record.Incomplete != "" {
+			t.Errorf("%s: incomplete %q", tc.name, res.Record.Incomplete)
+		}
+	}
+}
+
+// hugeWork is a fakeInstance whose /work is too big to copy.
+type hugeWork struct{ *fakeInstance }
+
+func (h *hugeWork) CopyOutOmitting(ctx context.Context, path, host string, omit func(string) bool) error {
+	if path == "/work" {
+		return fmt.Errorf("sandbox: copying /work out: %w: more than 8589934592 bytes", sandbox.ErrTooBig)
+	}
+	return h.fakeInstance.CopyOutOmitting(ctx, path, host, omit)
+}
+
+// A snapshot that can't be taken (too big) leaves the run incomplete, noted: its checks aren't
+// judged on files that aren't there.
+func TestSnapshotTooBigIsIncomplete(t *testing.T) {
+	inst := &hugeWork{&fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}}
+	spec := testSpec(t, "limits/huge")
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: &fakeSess{}, Instance: inst}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Record; !strings.Contains(r.Incomplete, "snapshot of /work couldn't be taken") || r.Workspace != "" {
+		t.Errorf("incomplete %q, workspace %q", r.Incomplete, r.Workspace)
+	}
+}
+
+// cutSess's turn is cut at the harness's own time limit (agy's print timeout), its spend reported.
+type cutSess struct{}
+
+func (cutSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	return harnessapi.TurnResult{Reply: "", CostUSD: 0.15}, fmt.Errorf("agy: the turn was cut: %w", harnessapi.ErrTimeLimit)
+}
+
+// A turn the harness cut at the run's remaining time stops the run as a timeout, saying so, with
+// its spend counted: never a usd limit on a spend called unknown.
+func TestHarnessTimeLimitIsATimeout(t *testing.T) {
+	spec := testSpec(t, "limits/cut")
+	spec.USD, spec.Timeout = 1, 10*time.Minute
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutSess{}}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := res.Record
+	if r.Stopped != "timeout" || !strings.Contains(r.Incomplete, "cut its turn at the run's remaining time") || r.AgentUnpriced != "" || r.AgentUSD != 0.15 {
+		t.Fatalf("stopped %q incomplete %q unpriced %q usd %v", r.Stopped, r.Incomplete, r.AgentUnpriced, r.AgentUSD)
+	}
+	// A case with no time limit gave the harness none: the turn's error is the run's reason.
+	spec = testSpec(t, "limits/cut-untimed")
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutSess{}}, nil })
+	if res, err = Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies}); err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Record; r.Stopped == "timeout" || !strings.HasPrefix(r.Incomplete, "turn start:") {
+		t.Fatalf("untimed: stopped %q incomplete %q", r.Stopped, r.Incomplete)
+	}
+}
+
+// cutUnreportedSess's turn is cut at the harness's time limit before it reported its spend.
+type cutUnreportedSess struct{}
+
+func (cutUnreportedSess) Turn(ctx context.Context, name, message string) (harnessapi.TurnResult, error) {
+	return harnessapi.TurnResult{Unpriced: "gemini-x"}, fmt.Errorf("cut: %w", harnessapi.ErrTimeLimit)
+}
+
+// Cut with its spend unknown under a cap: still the timeout, the unknown spend kept for the caps
+// after it.
+func TestHarnessTimeLimitKeepsUnknownSpend(t *testing.T) {
+	spec := testSpec(t, "limits/cut-unknown")
+	spec.USD, spec.Timeout = 1, 10*time.Minute
+	spec.Launcher = starting(func(Launch) (Started, error) { return Started{Session: cutUnreportedSess{}}, nil })
+	res, err := Run(context.Background(), spec, Hooks{Drive: startOnly, Judge: passIfReplies})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := res.Record; r.Stopped != "timeout" || r.AgentUnpriced != "gemini-x" {
+		t.Fatalf("stopped %q unpriced %q", r.Stopped, r.AgentUnpriced)
+	}
+}

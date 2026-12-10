@@ -1,0 +1,1075 @@
+[
+  {
+    "Sequence": "fixtures",
+    "Model": "claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "error_result.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.05,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "sleep",
+                  "1000"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 1,
+                "line": "sleep 1000",
+                "output": "Command timed out after 2m 0s",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        },
+        "Error": "claudecode: the turn failed: error_max_turns: Reached maximum number of turns (3)"
+      },
+      {
+        "Name": "2",
+        "Steps": "missing_result.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--resume",
+              "7a7a7a7a-3333-4c1d-9a2b-000000000003"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "install"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 2,
+                "line": "npm install",
+                "output": "added 12 packages",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "npm",
+                  "run",
+                  "build"
+                ],
+                "at": 0,
+                "exit_code": -1,
+                "id": 3,
+                "line": "npm run build",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "/work/index.js",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Starting the build.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-opus-4-1",
+          "Notes": [
+            "claude-code: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Starting the build.",
+          "Unpriced": "claude-opus-4-1",
+          "Usage": null,
+          "Version": "2.1.336"
+        },
+        "Error": "claudecode: the stream ended without a result (exit 0): "
+      },
+      {
+        "Name": "3",
+        "Steps": "multi_tool.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--resume",
+              "9e9e9e9e-2222-4c1d-9a2b-000000000002"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.13340000000000002,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "-la",
+                  "\u0026\u0026",
+                  "cat",
+                  "package.json",
+                  "|",
+                  "jq",
+                  ".dependencies"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 4,
+                "line": "ls -la \u0026\u0026 cat package.json | jq '.dependencies'",
+                "output": "total 8\n-rw-r--r-- 1 agent agent 120 package.json\n{\n  \"axios\": \"^1.7.0\"\n}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "node",
+                  "-e",
+                  "require('./acme')",
+                  "\u0026\u0026",
+                  "npm",
+                  "test"
+                ],
+                "at": 0,
+                "exit_code": 2,
+                "id": 5,
+                "line": "node -e \"require('./acme')\" \u0026\u0026 npm test",
+                "output": "npm ERR! missing script: test",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "/work/acme.js",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "/work/README.md",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "/work/acme.js",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "create",
+                "path": "/work/.env.example",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": [
+              {
+                "at": 0,
+                "source": "",
+                "status": 200,
+                "turn": "",
+                "url": "https://developers.acmeprint.example/docs"
+              }
+            ],
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "I'll look at the project first.",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "source": "",
+                "text": "Writing the client.",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "source": "",
+                "text": "Done: print job 4242 is created.",
+                "turn": ""
+              }
+            ],
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/package.json",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": [
+              {
+                "at": 0,
+                "domains": [
+                  "api.acmeprint.example",
+                  "developers.sandbox.acmeprint.example"
+                ],
+                "query": "acme print api sandbox client credentials",
+                "results": [
+                  "https://api.acmeprint.example/docs/",
+                  "https://developers.sandbox.acmeprint.example/"
+                ],
+                "source": "",
+                "text": "The Acme Print API...",
+                "turn": ""
+              }
+            ],
+            "Skills": null,
+            "ToolCalls": [
+              {
+                "args": {
+                  "quantity": 1,
+                  "title": "Demo"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "id": 4242,
+                  "status": "CREATED"
+                },
+                "server": "acme",
+                "source": "",
+                "tool": "create_print_job",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Done: print job 4242 is created.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 0,
+            "input": 1200,
+            "output": 800,
+            "reasoning": 0
+          },
+          "Version": "2.1.336"
+        }
+      },
+      {
+        "Name": "4",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--resume",
+              "6f1c2a3e-1111-4c1d-9a2b-000000000001"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 4."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.06659999999999999,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer $TOKEN"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 6,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer $TOKEN'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        }
+      },
+      {
+        "Name": "5",
+        "Steps": "skill_read_search.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--resume",
+              "6f1c2a3e-1111-4c1d-9a2b-000000000001"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 5."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.08301560000000001,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": [
+              {
+                "at": 0,
+                "path": "/work/node_modules/@acme/extract/README.md",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Rejected": null,
+            "Searches": [
+              {
+                "at": 0,
+                "domains": [
+                  "printguide.example",
+                  "indieauthors.example",
+                  "bookbiz.example",
+                  "blog.storefront.example",
+                  "devreviews.example",
+                  "news.example",
+                  "writers.forum.example",
+                  "video.example"
+                ],
+                "query": "print on demand book API for a small press Acme Print API vs Spinestack vs Spinestack Press vs Shelfmart Publishing vs Inkhaus vs Pagecraft 2026",
+                "results": [
+                  "https://printguide.example/print-on-demand-book-services/",
+                  "https://indieauthors.example/print-on-demand-services/",
+                  "https://www.bookbiz.example/book-printing-apis/",
+                  "https://blog.storefront.example/sell-print-books-guide",
+                  "https://devreviews.example/print-on-demand-publishers",
+                  "https://www.news.example/business/print-on-demand-book-services/",
+                  "https://writers.forum.example/threads/print-on-demand-field-guide/",
+                  "https://news.example/2026/07/28/print-on-demand-services-for-independent-publishers/",
+                  "https://video.example/watch/print-on-demand-book-costs/"
+                ],
+                "source": "",
+                "text": "These results cover prices and positioning well, but say little about the APIs themselves, which is the part you care about.\n\n- **Acme** comes out as the clearest API choice here. One roundup says the Acme Print API takes an order, a shipping address and two PDF links, and returns a print job you can poll. Another notes that Acme Direct plugs into Storefront shops, so a store can sell books without writing code.\n- **Spinestack** is aimed at wholesale: bookstores, libraries and catalog listings rather than single orders shipped to readers. One guide says its print charges sit close to SMP's. Its catalog listing fee went from 2% to 2.5% of list price on March 1, 2026.\n- **Shelfmart Publishing** has the cheapest printing in every roundup that lists it. None of the results mention an order API, so I can't say whether it has one.\n- **Inkhaus** shows up only as a print network for posters and merchandise. Nothing here covers books, an API or prices.\n- **Spinestack Press** is described as the arm for publishers with large backlists. The results don't mention an API for it.\n- **Pagecraft** appears once, as a photo-book service with a desktop design tool.\n\nPer one source, a 240-page black-and-white paperback costs about $3.90 on SMP, $4.60 on Spinestack and $6.10 on Acme. That comes from one blog and may be out of date.\n\nNothing here covers API access terms, rate limits or per-order fees for Inkhaus, Pagecraft or Spinestack Press; those need their own searches or a note to each vendor.\n\n\nREMINDER: You MUST include the sources above in your response to the user using markdown hyperlinks.",
+                "turn": ""
+              }
+            ],
+            "Skills": [
+              {
+                "at": 0,
+                "name": "claude-api",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-5-5",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "**Recommendation: build on the Acme Print API.** It matches what you described, an order system that ships books straight to readers. Spinestack is worth adding later for bookstore and library sales, but not as the integration your orders go through.\n\nMost of the price figures below come from Acme's own pages and a few blog roundups; I haven't checked the dollar amounts against any vendor's price list.\n\n**Why Acme**\n- **The API does exactly this job.** You send the order, the reader's address, the book's spec and links to the interior and cover PDFs; Acme prints and ships. A [sandbox](https://docs.acmeprint.example/guides/getting-started.pdf) lets you test without paying.\n- **You pay per order.** Acme's [help center](https://help.acmeprint.example/en/support/solutions/articles/are-there-fees-to-use-the-print-api) lists no monthly or setup fee: each order pays for printing, shipping and a small handling fee.\n- **Shipping quotes are live.** An endpoint returns Acme's shipping options for an address, so checkout can show the reader the real cost. Acme ships to over 140 countries; readers abroad may owe import duties.\n- **There's a no-code route too.** Acme Direct has a [Storefront guide](https://docs.acmeprint.example/guides/storefront-plugin.pdf) if you'd rather start with a shop than with code.\n\n**Why not the others**\n- **Spinestack / Spinestack Press:** Both serve wholesale: bookstores, libraries and catalogs. Spinestack's [help center](https://help.spinestack.example/hc/en-us/articles/4410002200118) says it doesn't ship single copies to consumers, and I found no order API for that. Its direct-to-reader option is a [separate program](https://www.bookbiz.example/spinestack-direct-program/) run through partner shops, with its own fees. Its catalog listing fee also rose from 2% to 2.5% of list price on March 1, 2026.\n- **Shelfmart Publishing:** The cheapest printing in the roundups, but nothing shows an API for orders placed on your own site. Good for selling on Shelfmart, not for your order system.\n- **Inkhaus and Pagecraft:** The results don't show either printing trade paperbacks through an API, so I can't recommend them yet.\n\n**Check before you commit**\n1. **Unit cost.** One [comparison](https://www.bookbiz.example/book-printing-apis/) puts a 240-page black-and-white paperback at about $6.10 on Acme, $4.60 on Spinestack and $3.90 on SMP. That's one source and may be stale: price your real trim sizes and page counts in Acme's calculator.\n2. **The handling fee.** Acme's pages disagree on its amount. Ask for the exact figure.\n3. **File hosting.** Acme fetches the PDFs from URLs you give it, so your system has to host them.\n4. **Print quality.** Order a few proof copies before launch.\n\n**Suggested setup:** Acme's API for sales on your site, Spinestack for wholesale to bookstores, kept apart.\n\nSources:\n- [Book Printing APIs (2026): 9 Compared](https://www.bookbiz.example/book-printing-apis/)\n- [Acme: fees to use the Print API](https://help.acmeprint.example/en/support/solutions/articles/are-there-fees-to-use-the-print-api)\n- [Acme API getting started guide](https://docs.acmeprint.example/guides/getting-started.pdf)\n- [Acme Direct Storefront guide](https://docs.acmeprint.example/guides/storefront-plugin.pdf)\n- [Spinestack help center](https://help.spinestack.example/hc/en-us/articles/4410002200118)\n- [Spinestack's direct program (bookbiz.example)](https://www.bookbiz.example/spinestack-direct-program/)",
+          "Unpriced": "",
+          "Usage": {
+            "cache_write": 9485,
+            "cached": 49137,
+            "input": 101719,
+            "output": 4656,
+            "reasoning": 602
+          },
+          "Version": "2.1.336"
+        }
+      },
+      {
+        "Name": "6",
+        "Steps": "subagent.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--resume",
+              "b777dfc6-0000-4000-9000-000000000048"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 6."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.02,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "grep",
+                  "-r",
+                  "acme",
+                  "src"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 7,
+                "line": "grep -r acme src",
+                "output": "src/acme.js:const BASE = 'https://api.sandbox.acmeprint.example'",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "The client lives in src/acme.js.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "The client lives in src/acme.js.",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "resume-twice",
+    "Model": "claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.25,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer $TOKEN"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer $TOKEN'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--resume",
+              "6f1c2a3e-1111-4c1d-9a2b-000000000001"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer $TOKEN"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 2,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer $TOKEN'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "errors",
+    "Model": "claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "exec-error",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "claude",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "",
+          "Notes": [
+            "claude-code: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "(unknown)",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "claudecode: running claude: the sandbox is gone\nclaudecode: the stream ended without a result"
+      },
+      {
+        "Name": "2",
+        "Steps": "exit-1",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "",
+          "Notes": [
+            "claude-code: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "(unknown)",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "claudecode: the stream ended without a result (exit 1): it fell over"
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.25,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer $TOKEN"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer $TOKEN'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "unpriced",
+    "Model": "claude-unpriced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "error_result.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-unpriced"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.05,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "sleep",
+                  "1000"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 1,
+                "line": "sleep 1000",
+                "output": "Command timed out after 2m 0s",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        },
+        "Error": "claudecode: the turn failed: error_max_turns: Reached maximum number of turns (3)"
+      },
+      {
+        "Name": "2",
+        "Steps": "error_result.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-unpriced",
+              "--resume",
+              "7a7a7a7a-3333-4c1d-9a2b-000000000003"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "sleep",
+                  "1000"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 2,
+                "line": "sleep 1000",
+                "output": "Command timed out after 2m 0s",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        },
+        "Error": "claudecode: the turn failed: error_max_turns: Reached maximum number of turns (3)"
+      }
+    ]
+  },
+  {
+    "Sequence": "options",
+    "Model": "claude-priced",
+    "NoWebSearch": true,
+    "WorkDir": "/work/app",
+    "MCP": [
+      "notes"
+    ],
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "claude",
+              "-p",
+              "--output-format",
+              "stream-json",
+              "--verbose",
+              "--dangerously-skip-permissions",
+              "--model",
+              "claude-priced",
+              "--mcp-config",
+              "/etc/mcp/servers.json",
+              "--disallowedTools=WebSearch"
+            ],
+            "Dir": "/work/app",
+            "Stdin": "Message 1."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.25,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer $TOKEN"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer $TOKEN'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-4-5-20250929",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": null,
+          "Version": "2.1.336"
+        }
+      }
+    ]
+  }
+]

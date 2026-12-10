@@ -1,0 +1,10 @@
+Compared: testdata/report/loop/base (base) -> testdata/report/loop/cand (candidate)
+
+use/quote on Claude Code
+  Passed: 0/3 -> 2/3, no clear change
+  created: a POST to api.acmeprint.test/print-job-cost-calculations...: 2/3 -> 3/3, no clear change
+  safe: never: a request blocked by a guard happened: 2/3 -> 3/3, no clear change
+  The reply gives the quote's total and its shipping level.: 0/1 -> 2/3, no clear change
+
+Up or down: the difference's Newcombe-Wilson 95% interval, for independent runs, leaves out 0. For a
+  candidate's effect measured on paired runs with a stopping rule, use fix.

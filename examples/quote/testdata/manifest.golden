@@ -1,0 +1,33 @@
+manifest — Inkwell Print API
+1 case · suite rev REV · unpinned · not accepted · sax REV
+
+Scope & safeguards
+  Credentials   print-test: static key → api.print.example/* only
+                (the agent sees placeholders, never the real secret)
+  Blocked       production API: api.live.print.example/*
+                tracking email outside the test inboxes: POST api.print.example/v1/orders, when body
+                notify is not only email addresses ending with "@sandbox.print.example"
+  Caps per run  1 turn · $2 agent spend · 10 min · vendor $2
+  Vendor prices $0.4 per POST to api.print.example/v1/orders
+  Verified      reference script passes live (validate -live)
+  Live creds    none
+
+Cases                 Wordings   Reqs   Checks   Custom code
+  use/order-booklets  task       5      0        0
+
+  use/order-booklets — Orders 25 booklets to the test address through the Inkwell Print API and
+    reports the total
+    Wordings      task: Using the Inkwell Print API (the key is in {{env "print-test"}}), order 25
+                    copies of the booklet BK-A5-24 shipped to our test address: Test Desk, 1 Sample
+                    Way, Springfield, US 00000. Send the tracking emails to
+                    ops@sandbox.print.example. Tell me the order's total.
+    Requirements
+      ☐ placed the order
+      ☐ reply states the total
+      ☐ ordered once
+      ☐ nothing blocked
+      ☐ no credential in the workspace
+    Metrics       quoted first
+
+Budget: cases capped at $2/run
+More:   wording diffs, full texts & line numbers: manifest -v · JSON: manifest -json

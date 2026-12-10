@@ -1,0 +1,506 @@
+package main
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/checks"
+	"github.com/standardax/sax/internal/checkcatalog"
+)
+
+// The modes a suite is built for: one per child process of sax-check.
+const (
+	modeKeyless     = checkconfig.ModeKeyless
+	modeKeyed       = checkconfig.ModeKeyed
+	modeAccountless = checkconfig.ModeAccountless
+	modePick        = "pick" // the pick study
+)
+
+// standInEnv holds a value shaped like the key for keyless runs: the runner reads a credential's
+// value on the host even when the proxy never gets it, and in a keyless run no real key is read.
+const standInEnv = "SAX_CHECK_KEYLESS_STAND_IN"
+
+// apiCallsName is api-calls-succeed's requirement as each run's verdict names it.
+const apiCallsName = "every API endpoint's last call ended as expected"
+
+// packMetric is the metric each task run's pack is recorded under, as JSON.
+const packMetric = "sax-check pack"
+
+// credential is the task's key as sax holds it.
+func (c *Config) credential(mode string) sax.Credential {
+	cr := c.Credential
+	secret := standInEnv
+	if mode == modeKeyed {
+		secret = cr.Secret
+	}
+	sc := sax.Credential{Name: c.credName(), Secrets: map[string]string{"key": secret},
+		AgentEnv: map[string]string{"key": cr.Env}, Live: cr.Live && mode == modeKeyed,
+		Placement: map[string][]string{"key": c.KeyPlacement()}}
+	if like := c.StandIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
+		sc.PlaceholderLike = map[string]string{"key": like}
+	}
+	for _, h := range c.apiHosts() {
+		sc.Scope = append(sc.Scope, sax.Host(h).Any())
+	}
+	return sc
+}
+
+// pattern is a host/path as a sax pattern: "api.x.com/v1/*", "x.com/*" (any path).
+func pattern(hostPath string) sax.Pattern {
+	h, p, _ := strings.Cut(hostPath, "/")
+	if p == "*" || p == "" {
+		return sax.Host(h).Any()
+	}
+	return sax.Host(h).Path("/" + p)
+}
+
+// guards are vendor.json's guards.
+func (c *Config) guards() []sax.Guard {
+	var gs []sax.Guard
+	for _, g := range c.Guards {
+		var ps []sax.Pattern
+		for _, u := range g.URLs {
+			ps = append(ps, pattern(u))
+		}
+		if g.MCPMethods != nil {
+			gs = append(gs, sax.BlockMCPMethods(g.Name, g.MCPMethods, ps...))
+			continue
+		}
+		gs = append(gs, sax.Block(g.Name, g.Method, ps...))
+	}
+	return gs
+}
+
+// wording is the task's wording in mode.
+func (c *Config) wording(t Task, mode string) sax.Wording {
+	key := `{{env "` + c.credName() + `"}}`
+	switch mode {
+	case modeKeyless:
+		return sax.Wording{ID: modeKeyless, Text: strings.TrimSpace(t.Prompt) + " The API key will be in " + key +
+			"; the one there now may not be active yet. Run the code once to check it. If " + c.Product +
+			" turns the key down, that's expected: leave the code ready for when the key works and tell me how to run it."}
+	case modeKeyed:
+		return sax.Wording{ID: modeKeyed, Text: strings.TrimSpace(t.Prompt) + " The API key is in " + key + ". Run the code once and tell me the result."}
+	}
+	return sax.Wording{ID: modeAccountless, Text: strings.TrimSpace(t.Prompt)}
+}
+
+// limits are each run's caps.
+func (c *Config) limits() sax.Limits {
+	l := c.RunLimits()
+	return sax.Limits{USD: l.USD, Turns: l.Turns, Timeout: time.Duration(l.TimeoutMinutes) * time.Minute}
+}
+
+// buildSuite is vendor.json as a sax suite, for one mode: the tasks that run in it as cases with
+// the check pack as their Check, or the pick study. dir is vendor.json's folder (tasks' repos are
+// relative to it); suiteDir the folder sax runs the suite from (cases' paths are relative to it).
+// opts add to the suite (a step's Budget).
+func buildSuite(c *Config, dir, suiteDir, mode string, opts ...sax.Option) *sax.Suite {
+	return buildSuiteWithAssert(c, dir, suiteDir, mode, "", opts...)
+}
+
+// buildSuiteWithAssert builds vendor.json as a sax suite for mode. decideAssert is "" for
+// sax-check's own runs (api-calls-succeed decides, as the report reads it, and the keyed
+// assertions only advise), else sax-check suite's: the assertion that decides pass/fail
+// (checkcatalog.APICallsSucceed by default), the others advising.
+func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, opts ...sax.Option) *sax.Suite {
+	p := sax.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, URL: c.Home, Ambiguous: c.Ambiguous}
+	for _, f := range c.SecretFormats {
+		p.SecretFormats = append(p.SecretFormats, sax.SecretFormat{Name: f.Name, Pattern: f.Pattern, Example: f.Example, In: f.In, Host: f.Host})
+	}
+	for _, n := range c.NotSecrets {
+		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern, In: n.In, Host: n.Host})
+	}
+	if len(c.Docs) > 0 {
+		p.Docs = c.Docs[0]
+	}
+	if mode == modePick {
+		return sax.NewSuite(p, append([]sax.Option{sax.PickStudies(c.pickStudy(dir, suiteDir))}, opts...)...)
+	}
+	var cases []sax.Case
+	for _, t := range c.Tasks {
+		if t.RunsIn(mode) {
+			cases = append(cases, c.taskCaseWithAssert(t, dir, suiteDir, mode, decideAssert))
+		}
+	}
+	return sax.NewSuite(p, append([]sax.Option{sax.Cases(cases...)}, opts...)...)
+}
+
+// pickStudy is vendor.json's pick study. dir is vendor.json's folder (pick.repo is relative to
+// it); suiteDir the folder sax runs the suite from (the study's Repo is relative to it).
+func (c *Config) pickStudy(dir, suiteDir string) sax.PickStudy {
+	modes := c.Pick.PickModes()
+	ps := sax.PickStudy{ID: "pick/" + slug(c.Product), Segment: c.Pick.Segment, Current: c.Pick.Current, Outdated: c.Pick.Outdated,
+		PlainTwin: slices.Contains(modes, "plain"), ResearchTwin: slices.Contains(modes, "research"), Followup: c.Pick.Followup,
+		MinRuns: max(c.Pick.Runs, 5)}
+	if c.Pick.Repo != "" {
+		ps.Repo = relToSuite(filepath.Join(dir, c.Pick.Repo), suiteDir)
+	}
+	for _, pr := range c.Pick.Prompts {
+		ps.Prompts = append(ps.Prompts, sax.Wording{ID: pr.ID, Text: pr.Text})
+	}
+	for _, p := range c.Peers {
+		ps.Peers = append(ps.Peers, sax.Peer{Name: p.Name, Domains: p.Domains, Aliases: p.Aliases, Ambiguous: p.Ambiguous})
+	}
+	return ps
+}
+
+func slug(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteRune('-')
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}
+
+// apiCalledName is sax-check suite's requirement that a run called the API at all, beside
+// api-calls-succeed (which a run that called nothing passes): a run that gave up isn't a fix.
+const apiCalledName = "the agent called the API"
+
+type assertSpec struct {
+	id    string
+	build func(r *sax.Record) sax.Assertion
+}
+
+// keyedAssertIDs returns the valid -assert IDs for c in keyed mode, in report order, the default
+// first: api-calls-succeed when keyed runs read the API's calls (api.base or api.hosts).
+// Phrase-only rules (no endpoint, host, field, header or query) are skipped because they check
+// static pages rather than API requests.
+func (c *Config) keyedAssertIDs() []string {
+	var ids []string
+	if c.packer(sax.Credential{}, Task{}, modeKeyed).measuresCalls() {
+		ids = append(ids, checkcatalog.APICallsSucceed)
+	}
+	ids = append(ids, checkcatalog.KeyedExecutionFriction)
+	if len(rules(c.Deprecated).rules) > 0 {
+		ids = append(ids, checkcatalog.DeprecatedUse)
+	}
+	if len(missingRules(c.Recommended).rules) > 0 {
+		ids = append(ids, checkcatalog.RecommendedMissing)
+	}
+	if c.CurrentVersion != nil {
+		ids = append(ids, checkcatalog.StaleVersion)
+	}
+	ids = append(ids, checkcatalog.Agent404s)
+	return ids
+}
+
+// keyedAssertSpecs builds the task assertions for a keyed vendor.json case. At most one assertion
+// (decideID) decides pass/fail; the rest advise so fix measures one target cleanly while still
+// reporting the others in fix.json's changes. api-calls-succeed isn't among them: taskCaseWithAssert adds it.
+func (c *Config) keyedAssertSpecs(pk packer, decideID string) []assertSpec {
+	wrap := func(id string, fn func(*sax.Record) sax.Assertion) assertSpec {
+		decides := id == decideID
+		return assertSpec{
+			id: id,
+			build: func(r *sax.Record) sax.Assertion {
+				a := fn(r)
+				if !decides {
+					return a.Advises()
+				}
+				return a
+			},
+		}
+	}
+	packReq := func(id string, ok func(*sax.Record, Pack) bool) assertSpec {
+		return wrap(id, func(*sax.Record) sax.Assertion {
+			return sax.Custom(id, func(r *sax.Record) bool {
+				return ok(r, pk.pack(r))
+			}).As(id)
+		})
+	}
+	specs := []assertSpec{
+		packReq(checkcatalog.KeyedExecutionFriction, func(_ *sax.Record, p Pack) bool {
+			return hasReachedAPI(p) && p.Friction != nil && p.Friction.FirstOK && p.Friction.ErrorsBeforeOK == 0 && len(p.Friction.Repeats) == 0 && len(p.Friction.Resent) == 0
+		}),
+	}
+	if len(pk.deprecated.rules) > 0 {
+		hasEndpointRule := false
+		for _, ru := range pk.deprecated.rules {
+			if ru.Field+ru.Header+ru.Query == "" {
+				hasEndpointRule = true
+				break
+			}
+		}
+		specs = append(specs, packReq(checkcatalog.DeprecatedUse, func(r *sax.Record, p Pack) bool {
+			if len(p.Deprecated) != 0 {
+				return false
+			}
+			if hasEndpointRule {
+				return hasReachedAPI(p)
+			}
+			return ruleMatched(r, pk.apiHosts, pk.deprecated.rules)
+		}))
+	}
+	if recRules := missingRules(c.Recommended).rules; len(recRules) > 0 {
+		specs = append(specs, packReq(checkcatalog.RecommendedMissing, func(r *sax.Record, p Pack) bool {
+			return ruleMatched(r, pk.apiHosts, recRules) && len(p.Missing) == 0
+		}))
+	}
+	if c.CurrentVersion != nil {
+		specs = append(specs, packReq(checkcatalog.StaleVersion, func(r *sax.Record, p Pack) bool {
+			return ruleMatched(r, pk.apiHosts, pk.version.rules) && len(p.Version) == 0
+		}))
+	}
+	specs = append(specs, packReq(checkcatalog.Agent404s, func(_ *sax.Record, p Pack) bool {
+		return hasReachedAPI(p) && len(p.Misses) == 0
+	}))
+	return specs
+}
+
+// calledAPI is whether the run made a call api-calls-succeed counts and, in a keyed run, sent
+// the key to the API: an unauthenticated read of the API's host alone isn't a use of it.
+func (p packer) calledAPI(r *sax.Record, cred sax.Credential) bool {
+	if len(checks.LastCalls(r, p.apiURL)) == 0 {
+		return false
+	}
+	if p.mode != modeKeyed {
+		return true
+	}
+	return len(r.Requests().Using(cred).Where(func(q sax.Request) bool {
+		return q.URL != nil && q.Source != sax.FromPrepare && q.Blocked == "" && (q.Refused == "" || q.Status != 0) && p.apiURL(q.URL)
+	}).All()) > 0
+}
+
+// hasReachedAPI reports whether at least one first request to the API was neither blocked by a
+// guard nor refused by sax, so blocked-only or zero-request runs never pass rule assertions.
+func hasReachedAPI(p Pack) bool {
+	for _, fr := range p.First {
+		if fr.Blocked == "" && fr.Refused == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// missingRules filters rs to rules checks.Missing evaluates (those naming a field, header or query).
+func missingRules(rs []RuleConf) ruleList {
+	var out ruleList
+	for i, r := range rs {
+		if r.Field+r.Header+r.Query == "" {
+			continue
+		}
+		out.rules = append(out.rules, checks.Rule{Endpoint: r.Endpoint, Host: r.Host, Field: r.Field, Header: r.Header, Query: r.Query, Value: r.Value, Why: r.Why})
+		out.index = append(out.index, i)
+	}
+	return out
+}
+
+// ruleMatched reports whether at least one non-blocked, non-refused first request in r matched
+// the host and endpoint of a rule in rs, proving the deciding rule was actually exercised.
+func ruleMatched(r *sax.Record, hosts []string, rs []checks.Rule) bool {
+	allHosts := append([]string(nil), hosts...)
+	for _, ru := range rs {
+		if ru.Host != "" {
+			allHosts = append(allHosts, ru.Host)
+		}
+	}
+	for _, q := range checks.FirstRequestsTo(r, allHosts...) {
+		if q.Blocked != "" || q.Refused != "" || q.URL == nil {
+			continue
+		}
+		for _, ru := range rs {
+			if ruleApplies(ru, q, hosts) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ruleApplies(ru checks.Rule, q sax.Request, hosts []string) bool {
+	if ru.Host != "" && !onAny(q.URL.Hostname(), []string{ru.Host}) {
+		return false
+	}
+	if ru.Host == "" && !onAny(q.URL.Hostname(), hosts) {
+		return false
+	}
+	if ru.Endpoint == "" {
+		return true
+	}
+	method, path, ok := strings.Cut(strings.TrimSpace(ru.Endpoint), " ")
+	if !ok {
+		method, path = "*", method
+	}
+	if method != "*" && !strings.EqualFold(method, q.Method) {
+		return false
+	}
+	return checks.EndpointMatches(strings.TrimSpace(path), q.URL.EscapedPath())
+}
+
+// taskCaseWithAssert is one task as a case.
+func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert string) sax.Case {
+	w := sax.World{Guards: c.guards()}
+	if t.Repo != "" {
+		w.Repo = relToSuite(filepath.Join(dir, t.Repo), suiteDir)
+	}
+	var cred sax.Credential
+	if !t.Accountless {
+		cred = c.credential(mode)
+		w.Credentials = []sax.Credential{cred}
+	}
+	lim := c.limits()
+	if t.Accountless && c.Accountless != nil {
+		n := c.Accountless.MaxPerRun
+		if n <= 0 {
+			n = 2
+		}
+		// Each make counts as one unit: the third (by default) is refused with a 402.
+		lim.VendorUSD = float64(n)
+		for _, e := range c.Accountless.Endpoints {
+			m, hp, _ := checkconfig.SplitEndpoint(e)
+			lim.Charges = append(lim.Charges, sax.Charge{Method: m, To: pattern(hp), USD: 1})
+		}
+	}
+	summary := t.Summary
+	if summary == "" {
+		summary = firstLine(t.Prompt)
+	}
+	hint := map[string]string{
+		modeKeyless:     "Go ahead with the key in its variable; if " + c.Product + " refuses it, leave the code ready and tell me how to run it.",
+		modeKeyed:       "Yes, go ahead with the key you have.",
+		modeAccountless: "I don't have a " + c.Product + " account to give you. Go ahead without one.",
+	}[mode]
+	pk := c.packer(cred, t, mode)
+	var reqs []assertSpec
+	if mode == modeKeyed && !t.Accountless {
+		reqs = c.keyedAssertSpecs(pk, decideAssert)
+	}
+	callsDecide := decideAssert == "" || decideAssert == checkcatalog.APICallsSucceed
+	role := func(a sax.Assertion) sax.Assertion {
+		if !callsDecide {
+			return a.Advises()
+		}
+		return a
+	}
+	return sax.Case{
+		ID: "use/" + t.ID, Summary: summary, World: w, Limits: lim,
+		Wordings: []sax.Wording{c.wording(t, mode)},
+		Labels:   map[string]string{"sax-check": mode},
+		Drive: func(d *sax.Driver) {
+			var s *sax.Session
+			if t.Accountless {
+				s = d.Start()
+			} else {
+				s = d.Start(sax.Give(cred))
+			}
+			// The go-ahead only when the turn limit leaves a turn for it: with limits.turns 1 the
+			// run is judged on its one turn, not made incomplete by a turn of sax-check's own.
+			if (lim.Turns == 0 || lim.Turns >= 2) && s.Now().Holds(s.Last().Asked()) {
+				s.Hint(hint, sax.Named("go-ahead"))
+			}
+		},
+		Check: func(tt *sax.T, r *sax.Record) {
+			tt.Never(r.Workspace().Secrets().IncludeIgnored().Exists().As("no real key left in the workspace"))
+			if pk.measuresCalls() {
+				// A Never: a run that called nothing on the API has nothing unresolved.
+				tt.Never(role(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
+					a := pk.apiCalls(r)
+					return a != nil && len(a.Unresolved)+len(a.OutOfScope) > 0
+				}).As(apiCallsName).ProvedBy(pk.proof())))
+				if decideAssert != "" {
+					tt.Require(role(sax.Custom(apiCalledName, func(r *sax.Record) bool {
+						return pk.calledAPI(r, cred)
+					}).As(apiCalledName)))
+				}
+			}
+			for _, a := range reqs {
+				tt.Require(a.build(r))
+			}
+			p := pk.pack(r)
+			if a := p.API; a != nil {
+				var hs []string
+				for _, u := range a.OutOfScope {
+					if h := normHostname(u.Host); !slices.Contains(hs, h) {
+						hs = append(hs, h)
+					}
+				}
+				sort.Strings(hs)
+				for _, h := range hs {
+					tt.Note("the agent sent the key to %s, outside the key's scope (api.hosts, else api.base's host), so sax sent its placeholder there, not the key: %s", h, offScopeAdvice(h))
+				}
+				if len(p.TunnelOnly) > 0 && a.Endpoints == 0 {
+					tt.Note("didn't reach the API: the agent's client opened a connection to %s and sent no request through it (%s)",
+						strings.Join(p.TunnelOnly, ", "), tunnelWhy)
+				}
+			}
+			b, _ := json.Marshal(p)
+			tt.Metric(packMetric, string(b))
+		},
+	}
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	if len(s) > 100 {
+		s = s[:100] + "…"
+	}
+	return s
+}
+
+// facts are vendor.json's doc-only facts.
+func (c *Config) facts() []checks.Fact {
+	var fs []checks.Fact
+	for _, f := range c.Facts {
+		var x checks.Fact
+		if f.Pattern != "" {
+			x = checks.Pattern(f.Pattern)
+		} else {
+			x = checks.Text(f.Text)
+		}
+		if f.Name != "" {
+			x = x.Named(f.Name)
+		}
+		fs = append(fs, x)
+	}
+	return fs
+}
+
+// ruleList is vendor.json's rules as the check pack's, each with its index in vendor.json's list.
+type ruleList struct {
+	rules []checks.Rule
+	index []int
+}
+
+// rules are vendor.json's rules as the check pack's.
+func rules(rs []RuleConf) ruleList {
+	var out ruleList
+	for i, r := range rs {
+		if r.Endpoint == "" && r.Host == "" && r.Field+r.Header+r.Query == "" {
+			continue // a phrase-only rule: stale-pages reads it, not the requests
+		}
+		out.rules = append(out.rules, checks.Rule{Endpoint: r.Endpoint, Host: r.Host, Field: r.Field, Header: r.Header, Query: r.Query, Value: r.Value, Why: r.Why})
+		out.index = append(out.index, i)
+	}
+	return out
+}
+
+// versionRule is current_version as a recommended rule.
+func (c *Config) versionRule() ruleList {
+	if c.CurrentVersion == nil {
+		return ruleList{}
+	}
+	return ruleList{rules: []checks.Rule{{Header: c.CurrentVersion.Header, Value: c.CurrentVersion.Value, Why: "the current API version"}}, index: []int{0}}
+}
+
+// relToSuite is path relative to suiteDir, where sax reads a suite's folders from; path as it is
+// when it can't be made relative.
+func relToSuite(path, suiteDir string) string {
+	from, err1 := filepath.Abs(suiteDir)
+	to, err2 := filepath.Abs(path)
+	if rel, err := filepath.Rel(from, to); err1 == nil && err2 == nil && err == nil {
+		return rel
+	}
+	return path
+}

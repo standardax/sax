@@ -1,0 +1,377 @@
+package sandbox
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Kill stops the agent container at once, ending every process in it: the way to stop a turn
+// whose time is up (canceling Exec's context stops only the docker CLI). The proxy keeps
+// running, so its record can still be read; Stop removes both. An agent container already
+// stopped or gone counts as killed (killedAlready).
+func (s *Sandbox) Kill(ctx context.Context) error {
+	out, err := dockerCombined(ctx, "kill", s.agent)
+	if err != nil && !killedAlready(out) {
+		return fmt.Errorf("sandbox: killing %s: %v: %s", s.agent, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// killedAlready says whether a docker kill failed because the container had already stopped or
+// is gone: Docker's "is not running", Podman's "container state improper", or a container
+// that isn't there (cpContainerGone, notFound). TestKillAlreadyStopped holds each.
+func killedAlready(out []byte) bool {
+	msg := string(out)
+	return notFound(out) || cpContainerGone(msg) || strings.Contains(strings.ToLower(msg), "is not running") ||
+		strings.Contains(msg, "container state improper")
+}
+
+// StopProxy stops the proxy's container gracefully (docker stop: SIGTERM, then grace before a
+// kill), its volume kept for ReadProxyFile until Stop.
+func (s *Sandbox) StopProxy(ctx context.Context, grace time.Duration) error {
+	if s.proxy == "" {
+		return nil
+	}
+	secs := int((max(grace, 0) + time.Second - 1) / time.Second)
+	out, err := dockerCombined(ctx, "stop", "-t", strconv.Itoa(secs), s.proxy)
+	if err != nil && !notFound(out) {
+		return fmt.Errorf("sandbox: stopping the proxy: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// ReadProxyFile reads one of the proxy's output files: from its container (running or not)
+// until Stop, then from the copy Stop saved in RunDir/proxy/out (never the SecretFiles). A file
+// missing there after a save that failed is that failure, not fs.ErrNotExist.
+func (s *Sandbox) ReadProxyFile(ctx context.Context, name string) ([]byte, error) {
+	if err := proxyFileOK(name); err != nil {
+		return nil, err
+	}
+	if s.saved.Load() || s.proxy == "" {
+		if SecretFile(name) {
+			return nil, fmt.Errorf("sandbox: the proxy's %s: %w", name, fs.ErrNotExist)
+		}
+		b, err := os.ReadFile(filepath.Join(s.ProxyOut(), name))
+		if errors.Is(err, fs.ErrNotExist) && s.saveErr != nil {
+			// Not a file the proxy never wrote: one Stop couldn't save whole.
+			return nil, fmt.Errorf("sandbox: the proxy's %s may not have been saved: %w", name, s.saveErr)
+		}
+		return b, err
+	}
+	return readProxyOut(ctx, s.proxy, name)
+}
+
+// ReadProxyFileFrom reads name from off (ProxyFileFrom): the saved copy once Stop has saved
+// out_dir, else the proxy's own file with tail as the proxy's user (by absolute path, system
+// folders on PATH), falling back to a whole copy, sliced, when that can't run (the proxy has
+// stopped but its files aren't saved yet).
+func (s *Sandbox) ReadProxyFileFrom(ctx context.Context, name string, off int64) ([]byte, error) {
+	if err := proxyFileOK(name); err != nil {
+		return nil, err
+	}
+	if SecretFile(name) || off < 0 || off > maxProxyFile {
+		return nil, fmt.Errorf("sandbox: the proxy's %s isn't read from an offset", name)
+	}
+	if s.saved.Load() || s.proxy == "" {
+		return readFileFrom(filepath.Join(s.ProxyOut(), name), off, s.saveErr)
+	}
+	b, err := tailProxyOut(ctx, s.proxy, name, off)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return b, err
+	}
+	whole, werr := readProxyOut(ctx, s.proxy, name)
+	if werr != nil {
+		return nil, werr
+	}
+	if int64(len(whole)) <= off {
+		return nil, nil
+	}
+	return whole[off:], nil
+}
+
+// readFileFrom is path's content past off, at most maxProxyFile-off bytes; a missing file whose
+// save failed (saveErr) may not have been saved, not never written.
+func readFileFrom(path string, off int64, saveErr error) ([]byte, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) && saveErr != nil {
+		return nil, fmt.Errorf("sandbox: the proxy's %s may not have been saved: %w", filepath.Base(path), saveErr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if _, err := f.Seek(off, io.SeekStart); err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxProxyFile-off+1))
+	if err == nil && int64(len(b)) > maxProxyFile-off {
+		err = fmt.Errorf("sandbox: the proxy's %s is larger than %d bytes", filepath.Base(path), maxProxyFile)
+	}
+	return b, err
+}
+
+// tailProxyOut is the proxy's out_dir file name past off, read in its container by tail as the
+// proxy's user, at most maxProxyFile-off bytes.
+func tailProxyOut(ctx context.Context, container, name string, off int64) ([]byte, error) {
+	args := append([]string{"exec", "-u", strconv.Itoa(proxyUID)}, sysEnvArgs()...)
+	args = append(args, container, "/usr/bin/tail", "-c", "+"+strconv.FormatInt(off+1, 10), "--", ProxyOutDir+"/"+name)
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "docker", args...)
+	ownGroup(cmd)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	b, rerr := io.ReadAll(io.LimitReader(out, maxProxyFile-off+1))
+	tooBig := int64(len(b)) > maxProxyFile-off
+	if tooBig {
+		cancel() // the group is killed; what's left isn't read
+	} else {
+		_, _ = io.Copy(io.Discard, out)
+	}
+	werr := cmd.Wait()
+	switch {
+	case tooBig:
+		return nil, fmt.Errorf("sandbox: the proxy's %s is larger than %d bytes", name, maxProxyFile)
+	case werr != nil && strings.Contains(stderr.String(), "No such file or directory") && strings.Contains(stderr.String(), "tail:"):
+		return nil, fmt.Errorf("sandbox: the proxy's %s: %w", name, fs.ErrNotExist)
+	case werr != nil:
+		return nil, fmt.Errorf("sandbox: reading the proxy's %s from %d: %v: %s", name, off, werr, strings.TrimSpace(stderr.String()))
+	case rerr != nil:
+		return nil, rerr
+	}
+	return b, nil
+}
+
+// OfflineSpec is one command run in a fresh container with no network at all.
+type OfflineSpec struct {
+	Image     string
+	Workspace string  // host directory copied to /work; what the command changes there isn't copied back
+	Home      string  // host directory copied to /home/agent, the same
+	Mounts    []Mount // further files and directories (/grading, /reference-lib, helpers), copied in; writable ones copied back
+	Dir       string  // the working directory; default /work
+	Env       map[string]string
+	Stdin     []byte
+	Argv      []string
+	Timeout   time.Duration // default 10 minutes
+	// User runs Argv as this user of the image ("" for agent, the harness images' user).
+	User string
+	// Resources cap the command's container (zero fields: DefaultResources).
+	Resources Resources
+}
+
+// RunOffline runs Argv as user agent (or s.User) in a fresh container from Image with --network
+// none (only loopback), and removes the container, by its exact name, however the command ends.
+// Nothing is bind-mounted: the workspace, the home and the mounts are copied in before it starts
+// (the workspace and home, and writable mounts, the user's; read-only mounts root's), and the
+// writable mounts copied back once it exits. A non-zero exit is ExitCode, not an error; the
+// error is for failures to run the command at all and for the timeout.
+func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
+	if s.Image == "" || s.Workspace == "" || s.Home == "" || len(s.Argv) == 0 {
+		return ExecResult{}, errors.New("sandbox: offline: Image, Workspace, Home and Argv are required")
+	}
+	if err := checkImage(s.Image); err != nil {
+		return ExecResult{}, err
+	}
+	ws, err := filepath.Abs(s.Workspace)
+	if err != nil {
+		return ExecResult{}, err
+	}
+	home, err := filepath.Abs(s.Home)
+	if err != nil {
+		return ExecResult{}, err
+	}
+	timeout := s.Timeout
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	user := s.User
+	if user == "" {
+		user = "agent"
+	}
+	if RootUser(user) {
+		return ExecResult{}, fmt.Errorf("sandbox: offline: user %q is root: an offline command runs as an unprivileged user", user)
+	}
+	for _, m := range s.Mounts {
+		if !path.IsAbs(m.Container) || path.Clean(m.Container) != m.Container || m.Container == "/" {
+			return ExecResult{}, fmt.Errorf("sandbox: offline: mount %q: want a clean absolute path below /", m.Container)
+		}
+	}
+	rtArgs, err := RuntimeArgs(ctx)
+	if err != nil {
+		return ExecResult{}, err
+	}
+	rt, err := dockerRuntime(ctx)
+	if err != nil {
+		return ExecResult{}, err
+	}
+	name := namePrefix + "exec-" + newID()
+	env := map[string]string{"HOME": containerHome}
+	for k, v := range s.Env {
+		env[k] = v
+	}
+	args := append(append([]string{"create", "--name", name}, rtArgs...), "--label", labelExec+"="+name)
+	args = append(args, ownerLabels(time.Now().Add(timeout+OfflineCopyBackTimeout+time.Hour))...)
+	args = append(args,
+		"--network", "none",
+		"--user", user,
+		"--init",
+		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+	)
+	args = append(args, resourceArgs(s.Resources, daemonCPUs(ctx))...)
+	args = append(args, s.Image, "/bin/sleep", "infinity")
+
+	rctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	defer func() {
+		// The container goes however the command ended, a CLI killed out from under it included.
+		cctx, ccancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer ccancel()
+		_, _ = dockerCombined(cctx, "rm", "-f", "-v", name)
+	}()
+	timedOut := func(res ExecResult) (ExecResult, error) {
+		if ctx.Err() == nil {
+			return res, fmt.Errorf("sandbox: offline command timed out after %s", timeout)
+		}
+		return res, ctx.Err()
+	}
+	if _, err := docker(rctx, nil, args...); err != nil {
+		if rctx.Err() != nil {
+			return timedOut(ExecResult{})
+		}
+		return ExecResult{}, err
+	}
+	if err := checkRuntime(rctx, name); err != nil {
+		return ExecResult{}, err
+	}
+	// docker cp -a makes what it copies the container's user's (--user), whatever the tar says.
+	for _, st := range Stage(ws, home, s.Mounts) {
+		if err := copyTree(rctx, name, "/", st.Host, strings.TrimPrefix(st.Container, "/"), st.Own, 0, 0, st.Own == OwnedByAgent); err != nil {
+			return ExecResult{}, err
+		}
+	}
+	if _, err := docker(rctx, nil, "start", name); err != nil {
+		if rctx.Err() != nil {
+			return timedOut(ExecResult{})
+		}
+		return ExecResult{}, err
+	}
+
+	res, err := dockerExec(rctx, name, user, containerWork, s.Argv, ExecOptions{Env: env, Stdin: s.Stdin, Dir: s.Dir})
+	if err != nil {
+		if rctx.Err() != nil {
+			return timedOut(res)
+		}
+		return res, err
+	}
+	// Under gVisor a command past the memory limit stops the whole container, and its exec ends
+	// without the kernel's 137.
+	if (res.ExitCode == 137 || (rt.GVisor && res.ExitCode != 0)) && oomKilled(ctx, name, user) {
+		res.Stderr = append(res.Stderr, fmt.Sprintf("\nsax: the command ran out of memory (its limit is %s; raise it with -agent-resources)", s.Resources.MemoryLimit())...)
+	}
+	if hasWritableMount(s.Mounts) {
+		// Stop the idle container (and any leftover background process) before copying writable mounts back.
+		kctx, kcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		out, kerr := dockerCombined(kctx, "kill", name)
+		if kerr != nil {
+			// docker kill refuses a container that has already stopped (its init killed, say),
+			// which is as good: copy back only once Docker says nothing in it still runs.
+			running, ierr := docker(kctx, nil, "inspect", "-f", "{{.State.Running}}", name)
+			if ierr != nil || strings.TrimSpace(string(running)) != "false" {
+				kcancel()
+				return res, fmt.Errorf("sandbox: offline: stopping the container before copying back: %v: %s", kerr, strings.TrimSpace(string(out)))
+			}
+		}
+		kcancel()
+	}
+	// Copying the writable mounts back has its own time, outside the command's: a command that
+	// finished just inside its timeout still has what it wrote kept.
+	bctx, bcancel := context.WithTimeout(ctx, OfflineCopyBackTimeout)
+	defer bcancel()
+	for _, m := range s.Mounts {
+		if m.ReadOnly {
+			continue
+		}
+		if _, err := copyFrom(bctx, name, m.Container, m.Host, nil); err != nil {
+			if ctx.Err() != nil {
+				return res, ctx.Err()
+			}
+			if bctx.Err() != nil {
+				return res, fmt.Errorf("sandbox: offline: copying %s back took longer than %s", m.Container, OfflineCopyBackTimeout)
+			}
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+// RootUser reports whether an OfflineSpec.User names root (by name or uid 0, with or without a
+// group), which no backend runs an offline command as.
+func RootUser(user string) bool {
+	u, _, _ := strings.Cut(user, ":")
+	return u == "root" || strings.TrimLeft(u, "0") == "" && u != ""
+}
+
+// hasWritableMount reports whether any mount in ms needs to be copied back after the command.
+func hasWritableMount(ms []Mount) bool {
+	for _, m := range ms {
+		if !m.ReadOnly {
+			return true
+		}
+	}
+	return false
+}
+
+// oomKilled reports whether the kernel killed a process in name's container for memory. It reads
+// the cgroup v2 oom_kill counter while the idle container still keeps its cgroup alive (avoiding
+// the systemd scope-teardown race on State.OOMKilled), falling back to docker inspect when
+// memory.events isn't available.
+func oomKilled(ctx context.Context, name, user string) bool {
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	args := append([]string{"exec", "-u", user, "-w", "/"}, sysEnvArgs()...)
+	args = append(args, name, "/bin/cat", "/sys/fs/cgroup/memory.events")
+	if out, err := docker(ictx, nil, args...); err == nil {
+		if n, ok := cgroupOOMKills(out); ok {
+			return n > 0
+		}
+	}
+	// The fallback has its own time: an exec that hung to its deadline mustn't leave it none.
+	nctx, ncancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer ncancel()
+	out, err := docker(nctx, nil, "inspect", "-f", "{{.State.OOMKilled}}", name)
+	return err == nil && strings.TrimSpace(string(out)) == "true"
+}
+
+// cgroupOOMKills parses the oom_kill counter from a cgroup v2 memory.events file.
+func cgroupOOMKills(b []byte) (int, bool) {
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "oom_kill "); ok {
+			if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+				return n, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// OfflineCopyBackTimeout bounds copying an offline command's writable mounts back to the host,
+// after the command and outside its Timeout.
+var OfflineCopyBackTimeout = 2 * time.Minute

@@ -1,0 +1,175 @@
+{
+  "product": "Quillmark",
+  "domains": [
+    "quill mark.example",
+    ""
+  ],
+  "home": "http://quillmark.example/",
+  "docs": [
+    "https://user:pw@docs.quillmark.example/"
+  ],
+  "pages": [
+    ""
+  ],
+  "pricing": "ftp://quillmark.example/pricing",
+  "standards": [
+    "agentready",
+    "agentready"
+  ],
+  "api": {
+    "base": "",
+    "probe": "http://api.quillmark.example",
+    "hosts": [
+      "api/x"
+    ],
+    "auth": [
+      "none",
+      "header",
+      "Bearer",
+      "token+bogus!"
+    ]
+  },
+  "credential": {
+    "name": "secret",
+    "env": "lower",
+    "example": "qm_short",
+    "key_prefix": "zz_"
+  },
+  "secret_formats": [
+    {
+      "name": "",
+      "pattern": "("
+    }
+  ],
+  "current_version": {
+    "header": "Quill-Version"
+  },
+  "recommended": [
+    {
+      "field": "a",
+      "header": "b",
+      "expires": "2026-13-01"
+    },
+    {
+      "endpoint": "POST"
+    },
+    {
+      "host": "bad/host",
+      "field": "x",
+      "phrase": "old"
+    }
+  ],
+  "deprecated": [
+    {}
+  ],
+  "packages": {
+    "official": [
+      "cargo:quill"
+    ],
+    "deprecated": [
+      {
+        "name": "quill"
+      }
+    ]
+  },
+  "facts": [
+    {
+      "text": "a",
+      "pattern": "b",
+      "expires": "soon"
+    },
+    {
+      "pattern": "("
+    }
+  ],
+  "tasks": [
+    {
+      "id": "Bad Id",
+      "prompt": " "
+    },
+    {
+      "id": "dup",
+      "prompt": "x",
+      "accountless": true,
+      "repo": "../x"
+    },
+    {
+      "id": "dup",
+      "prompt": "x",
+      "expect": {
+        "status": [
+          700
+        ],
+        "endpoints": {
+          "get /x": []
+        }
+      }
+    }
+  ],
+  "accountless": {
+    "name": "",
+    "endpoints": [
+      "GET api.quillmark.example"
+    ]
+  },
+  "guards": [
+    {
+      "name": "",
+      "method": "FETCH",
+      "urls": [
+        "https://x/y"
+      ]
+    },
+    {
+      "name": "m",
+      "method": "POST",
+      "urls": [
+        "mcp.quillmark.example/*"
+      ],
+      "mcp_methods": [
+        "tools/call"
+      ]
+    }
+  ],
+  "limits": {
+    "usd": -1
+  },
+  "pick": {
+    "prompts": [
+      {
+        "id": "p",
+        "text": "Which tool, Quillmark or another?"
+      }
+    ],
+    "modes": [
+      "memory",
+      "fast",
+      "plain",
+      "plain"
+    ],
+    "repo": "../r",
+    "runs": 2
+  },
+  "peers": [
+    {
+      "name": " ",
+      "domains": [
+        "https://x.example"
+      ],
+      "ambiguous": true,
+      "home": "http://p.example/",
+      "docs": [
+        ""
+      ]
+    }
+  ],
+  "crawl": {
+    "max_pages": 5000,
+    "exclude": [
+      "careers"
+    ],
+    "seeds": [
+      "https://elsewhere.example/"
+    ]
+  }
+}

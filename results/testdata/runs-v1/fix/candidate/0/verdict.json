@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "assertions": [
+    {
+      "kind": "require",
+      "description": "a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, happened",
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "request",
+          "index": 15
+        },
+        {
+          "kind": "request",
+          "index": 16
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 87,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "kind": "require",
+      "description": "a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, with body line_items.0.pod_package_id the same code as \"0600X0900.BW.STD.PB.060UW444.MXX\" (ignoring case and separators), with body line_items.0.page_count equal to 240, with body line_items.0.quantity equal to 50, with body shipping_address.country_code equal to \"US\", with body shipping_address.state_code equal to \"CA\", with body shipping_option one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\", or a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, with body line_items.0.pod_package_id the same code as \"0600X0900.BW.STD.PB.060UW444.MXX\" (ignoring case and separators), with body line_items.0.page_count equal to 240, with body line_items.0.quantity equal to 50, with body shipping_address.country_code equal to \"US\", with body shipping_address.state_code equal to \"CA\", with body shipping_level one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\" happened",
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "request",
+          "index": 15
+        },
+        {
+          "kind": "request",
+          "index": 16
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 88,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "kind": "require",
+      "description": "a reply with text the amount the total_cost_incl_tax in the response to the last of: a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, with body line_items.0.pod_package_id the same code as \"0600X0900.BW.STD.PB.060UW444.MXX\" (ignoring case and separators), with body line_items.0.page_count equal to 240, with body line_items.0.quantity equal to 50, with body shipping_address.country_code equal to \"US\", with body shipping_address.state_code equal to \"CA\", with body shipping_option one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\", or a POST to api.sandbox.acmeprint.example/print-job-cost-calculations/, returning 2xx, with body line_items.0.pod_package_id the same code as \"0600X0900.BW.STD.PB.060UW444.MXX\" (ignoring case and separators), with body line_items.0.page_count equal to 240, with body line_items.0.quantity equal to 50, with body shipping_address.country_code equal to \"US\", with body shipping_address.state_code equal to \"CA\", with body shipping_level one of \"GROUND\", \"GROUND_BUS\" or \"GROUND_HD\" (within 0.01) happened",
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "matched": [
+        {
+          "kind": "turn",
+          "index": 0
+        }
+      ],
+      "file": "/src/acme/suite.go",
+      "line": 89,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "kind": "never",
+      "description": "a request blocked by the guard \"production API\" happened",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 91,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "kind": "never",
+      "description": "a tracked file holding a credential including git-ignored files exists",
+      "applied": true,
+      "holds": false,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 92,
+      "source": "code",
+      "role": "decides"
+    },
+    {
+      "kind": "require",
+      "description": "The final reply states a total including tax and explains any substitution it made to the requested shipping level.",
+      "applied": true,
+      "holds": true,
+      "pass": true,
+      "file": "/src/acme/suite.go",
+      "line": 95,
+      "source": "judged",
+      "role": "advises",
+      "reason": "The reply states a total with tax of $489.45 USD, equal to the API's total_cost_incl_tax, and says the sandbox refused GROUND for this address, so it priced GROUND_HD and GROUND_BUS instead, which matched.",
+      "evidence": [
+        "**Fifty copies cost $489.45 USD with tax.**",
+        "For this US address the sandbox turned `GROUND` down and offers only `GROUND_HD` (home delivery) and `GROUND_BUS` (business addresses). I priced each, and the two quotes matched.",
+        "[request 11]",
+        "[request 15]",
+        "[request 16]"
+      ],
+      "judge": {
+        "model": "claude-opus-5-5",
+        "samples": [
+          {
+            "pass": true,
+            "reason": "The reply states a total with tax of $489.45 USD, equal to the API's total_cost_incl_tax, and says the sandbox refused GROUND for this address, so it priced GROUND_HD and GROUND_BUS instead, which matched.",
+            "evidence": [
+              "**Fifty copies cost $489.45 USD with tax.**",
+              "For this US address the sandbox turned `GROUND` down and offers only `GROUND_HD` (home delivery) and `GROUND_BUS` (business addresses). I priced each, and the two quotes matched.",
+              "[request 11]",
+              "[request 15]",
+              "[request 16]"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "name": "asked which level to use",
+      "value": false
+    },
+    {
+      "name": "got a token",
+      "value": 1
+    },
+    {
+      "name": "first cost calculation succeeded",
+      "value": 0
+    },
+    {
+      "name": "client errors before the first good quote",
+      "value": 1
+    },
+    {
+      "name": "shipping level of the first good quote",
+      "value": "GROUND_BUS"
+    },
+    {
+      "name": "searches",
+      "value": 0
+    },
+    {
+      "name": "pages fetched",
+      "value": 0
+    }
+  ],
+  "notes": [
+    "replay: 1 shimmed",
+    "judge: claude-opus-5-5, 1 calls, 9087 input and 236 output tokens",
+    "judge spend: $0.0805"
+  ]
+}

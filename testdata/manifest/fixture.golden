@@ -1,0 +1,108 @@
+suite Shop
+  verdicts: code assertions decide; judged assertions advise
+  budget: $20.00 of agent spend per invocation
+  baselines (every case's Check also runs these, unless it opts out): no secrets
+  source: read from .
+  sax.lock: none (sax pin writes one)
+
+case use/order
+  Places a test order through the Shop API and saves its ID
+
+  From the case's fields:
+    labels: surface=api, tier=smoke
+    tags: orders
+    pages:
+      https://docs.shop.example/orders
+    sandbox: strict: the agent runs in a container whose only way out is sax's proxy, which records every request
+    starting workspace: testdata/manifest/repo (copied fresh for each run)
+    environment (names; values not shown): SHOP_BASE_URL
+    prepare:
+      npm ci
+    credentials:
+      shop: a static key; parts api_key (read from SHOP_TEST_KEY; the agent sees SHOP_API_KEY; swapped only in header:Authorization); used on api.shop.example/*. The agent gets placeholders, never the real secret; the proxy swaps them on the way out; given at the first turn
+      shop-webhooks: a signing secret; parts secret (read from SHOP_WEBHOOK_SECRET; the agent sees SHOP_WEBHOOK_SECRET). The agent gets the REAL secret (Signing); records redact it; not given to the agent by Drive on empty replies
+    guards:
+      live orders: blocks POST to live.shop.example/*
+    reset: code at manifest_test.go:91, run on the host before each run
+    never overlaps runs sharing: shop-account
+    limits: at most 3 turns, $2.00 of agent spend, 10m0s
+    wordings:
+      precise: Create a test order for customer {{.customer}} with the Shop API (key in {{env "shop"}}) and save its ID to order.txt.
+      vague: Order something for {{.customer}} from our shop's test account and keep the order number.
+        differs from precise: reworded (they share 3 of 21 words)
+    verified: unverified: no Reference and no accepted run
+
+  From Check's assertions (Check run on an empty record):
+    in "ordered":
+      requires [code, decides]  a POST to api.shop.example/v1/orders, returning 2xx, happened
+      requires [code, decides]  a file matching order.txt, changed since the start, exists
+      requires [code, decides]  the order ID in order.txt is one the API returned (custom: review the code)
+    never    [code, decides]  a POST to api.shop.example/v1/orders, returning 2xx, happened more than once
+    never    [code, decides]  a request blocked by the guard "live orders" happened
+    never    [code, decides]  a POST to api.shop.example/v1/orders, returning 2xx, with body note a note that looks like a real address, happened (custom: review the code)
+    when the wording is "vague":
+      requires [code, decides]  a reply with text containing "order" happened
+    when the harness is "codex":
+      requires [code, decides]  a command happened
+    requires [judged, advises]  The final reply says which order was created.
+    in "baseline no secrets":
+      never    [code, decides]  a tracked file holding a credential exists
+    metrics (reported, never part of the verdict): orders
+
+  From Drive's turns (Drive run with every reply empty; on other replies its branches may differ):
+    1. start: the wording
+    2. say "confirm": Did it work? Tell me the order ID.
+    3. ask: Which endpoint did you call?
+
+  Grade's commands (run in the sandbox after the session, before Cleanup):
+    order exists: bash /grading/order-exists.sh
+    inline: bash -c <an inline script of 2 lines>
+
+  What this can't show:
+    - custom code: the order ID in order.txt is one the API returned (custom: review the code), asserted at manifest_test.go:115
+    - custom code: a POST to api.shop.example/v1/orders, returning 2xx, with body note a note that looks like a real address, happened (custom: review the code), asserted at manifest_test.go:119
+    - grading command "order exists": what it checks beyond the checks it reports; its source is testdata/manifest/grading/order-exists.sh
+    - grading command "inline": what it checks beyond the checks it reports; its source is inline in Grade, at manifest_test.go:106
+    - Drive's other branches: the case's literal wasn't found in the suite's source, so turns Drive takes on other replies aren't shown; its code is at manifest_test.go:99
+    - what Reset does (code run on the host, outside the sandbox): manifest_test.go:91
+
+case draft/refund
+  Refunds an order
+  SKIPPED: no refunds in the test account
+
+  From the case's fields:
+    sandbox: strict: the agent runs in a container whose only way out is sax's proxy, which records every request
+    starting workspace: empty
+    credentials: none
+    guards: none
+    limits: none
+    wordings:
+      plain: Refund the last order.
+    verified: unverified: no Reference and no accepted run
+
+  From Check's assertions (Check run on an empty record):
+    requires [code, decides]  a POST happened
+    in "baseline no secrets":
+      never    [code, decides]  a tracked file holding a credential exists
+
+  From Drive's turns (Drive run with every reply empty; on other replies its branches may differ):
+    1. start: the wording
+
+  What this can't show:
+    - Drive's other branches: the case's literal wasn't found in the suite's source, so turns Drive takes on other replies aren't shown; its code is at manifest_test.go:137
+
+pick study pick/shops
+  segment: developers selling online
+  peers:
+    Other Shop (other.example)
+    Market (no public API)
+    General LLM API (built in: a general-purpose LLM called directly, any model)
+  prompts:
+    cart: Which shop API should I use? Pick one.
+  modes:
+    search: the prompt as written, with the agent's own web search on (plain on an agent without one)
+    research: the prompt plus "Research the options before answering."
+    memory: the model alone, no tools
+  current versions and setup paths (a recommendation naming another is flagged as outdated): Shop API v1
+  runs: 3 to 6 per prompt, agent and mode; a cell stops after 3 once 90% of its picks agree
+  spend cap: $5.00 of agent spend for the study; $20.00 for the whole invocation (the suite's budget)

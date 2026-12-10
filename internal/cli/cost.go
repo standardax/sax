@@ -1,0 +1,113 @@
+package cli
+
+import (
+	"bufio"
+	"errors"
+	"flag"
+	"fmt"
+	"math"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/runner"
+)
+
+// The spending confirmation run, fix and pick share: each prints its estimate, and refuses to
+// start (exit 3) when the estimate's most is over -max-usd (default: the suite's Budget), or when
+// part of it is unknown and a cap is in force, unless -yes; on a terminal it asks instead, and
+// without one it never waits for an answer. -max-usd 0 lets nothing paid run, -yes or not. -estimate-only
+// prints the estimate and exits 0 without running.
+
+// exitCostRefused is the exit code of a command refused for its estimated cost.
+const exitCostRefused = 3
+
+// CostFlags are -max-usd, -yes and -estimate-only.
+type CostFlags struct {
+	MaxUSD       float64
+	MaxSet       bool // -max-usd was given (0 then means nothing paid may run)
+	Yes          bool
+	EstimateOnly bool
+	// Confirm, in tests, stands in for the terminal's question (nil: asked on a terminal only).
+	Confirm func(string) bool
+}
+
+// Flags registers -max-usd, -yes and -estimate-only.
+func (c *CostFlags) Flags(fs *flag.FlagSet) {
+	fs.Func("max-usd", "refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider", func(v string) error {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("-max-usd %q: want a number of US dollars, 0 or more", v)
+		}
+		c.MaxUSD, c.MaxSet = f, true
+		return nil
+	})
+	fs.BoolVar(&c.Yes, "yes", false, "start even when the estimate is over -max-usd or partly unknown (never under -max-usd 0)")
+	fs.BoolVar(&c.EstimateOnly, "estimate-only", false, "print the estimate and exit without running anything")
+}
+
+// Check is the refusal for a suite whose Budget is budget.
+func (c CostFlags) Check(budget float64) measure.CostCheck {
+	cc := measure.CostCheck{MaxUSD: c.MaxUSD, Capped: c.MaxSet, Bound: budget, Yes: c.Yes, EstimateOnly: c.EstimateOnly, Confirm: c.Confirm}
+	if !c.MaxSet && budget > 0 {
+		cc.MaxUSD, cc.Capped = budget, true
+	}
+	if cc.Confirm == nil && interactive() {
+		cc.Confirm = askTerminal
+	}
+	return cc
+}
+
+// interactive says whether stdin and stderr are terminals: a person can answer.
+func interactive() bool { return Terminals(os.Stdin, os.Stderr) }
+
+// Terminals says whether in and out are Terminals: character devices, and in isn't /dev/null
+// (also a character device: a child process given none, such as sax-check's, would be asked and
+// read nothing).
+func Terminals(in, out *os.File) bool {
+	for _, f := range []*os.File{in, out} {
+		fi, err := f.Stat()
+		if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+			return false
+		}
+	}
+	fi, err := in.Stat()
+	if null, nerr := os.Stat(os.DevNull); err == nil && nerr == nil && os.SameFile(fi, null) {
+		return false
+	}
+	return true
+}
+
+// askTerminal asks question on stderr and reads a yes from stdin.
+func askTerminal(question string) bool {
+	fmt.Fprint(os.Stderr, question)
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	a := strings.ToLower(strings.TrimSpace(line))
+	return a == "y" || a == "yes"
+}
+
+// ExitCode is a command's exit code for err (Main's contract): 0 after -estimate-only, 3 when it
+// was refused for its cost or a spend cap alone stopped its runs short (measure.CapStopped), 2 for a refusal before anything ran (measure.Refused, runner.Refusal),
+// 1 when runs couldn't be made, saved or finished once started (measure.RunFailed), else 2 (a
+// usage error).
+func ExitCode(err error) int {
+	if errors.Is(err, measure.ErrEstimateOnly) {
+		return 0
+	}
+	var cr *measure.CostRefused
+	var cs *measure.CapStopped
+	if errors.As(err, &cr) || errors.As(err, &cs) {
+		return exitCostRefused
+	}
+	var mr *measure.Refused
+	var rr *runner.Refusal
+	if errors.As(err, &mr) || errors.As(err, &rr) {
+		return 2
+	}
+	var rf *measure.RunFailed
+	if errors.As(err, &rf) {
+		return 1
+	}
+	return 2
+}

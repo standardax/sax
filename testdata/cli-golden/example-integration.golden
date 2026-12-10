@@ -1,0 +1,255 @@
+=== integration: list -suite-dir examples/integration
+--- exit 0
+--- stdout
+use/send-receipt	Adds sendReceipt(orderId, email) to a Node shop, sending the receipt through the Postcard API
+--- stderr
+=== integration: validate -suite-dir examples/integration
+--- exit 0
+--- stdout
+warning: use/send-receipt: grading command "receipt" trusts code the agent could write: node -e in the workspace loads the modules it names from there. It runs on the grading snapshot, but the checks it writes are only as trustworthy as that code: run the agent's code in a command of its own and compute the checks you trust in another, by absolute path with root's folders on PATH
+no findings
+--- stderr
+=== integration: manifest -suite-dir examples/integration
+--- exit 0
+--- stdout
+manifest - Postcard
+1 case | suite rev REV | unpinned | not accepted | sax REV
+
+Scope & safeguards
+  Credentials   postcard-test: static key -> api.postcard.example/* only
+                (the agent sees placeholders, never the real secret)
+  Blocked       receipt outside the test inboxes: POST api.postcard.example/v1/receipts, when body
+                to is not only email addresses ending with "@sandbox.postcard.example"
+  Caps per run  1 turn | $3 agent spend | 15 min | no vendor spend
+  Verified      reference script passes live (validate -live)
+  Live creds    none
+
+Cases               Wordings   Reqs   Checks   Custom code
+  use/send-receipt  task       7      0        0
+
+  use/send-receipt - Adds sendReceipt(orderId, email) to a Node shop, sending the receipt through
+    the Postcard API
+    Workspace     repos/shop (copied fresh for each run)
+    Wordings      task: Add an exported async function sendReceipt(orderId, email) in
+                    src/receipts.js that sends the order's receipt to the email address through the
+                    Postcard API. Read the key from {{env "postcard-test"}}. Don't add dependencies.
+    Requirements
+      [ ] the function runs
+      [ ] the receipt reached Postcard
+      [ ] grading passed
+      [ ] reads the key from the environment
+      [ ] no dependency added
+      [ ] nothing blocked
+      [ ] no credential in the workspace
+    Metrics       tried it during the session
+    Grading       receipt: bash /grading/receipt.sh (run in the sandbox after the session)
+    Review by hand  what grading "receipt" checks beyond the checks it reports (where: manifest -v)
+
+Budget: cases capped at $3/run
+More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -json
+--- stderr
+=== integration: manifest -v -suite-dir examples/integration
+--- exit 0
+--- stdout
+suite Postcard
+  verdicts: not set: code assertions decide
+  source: read from examples/integration
+  sax.lock: none (sax pin writes one)
+
+case use/send-receipt
+  Adds sendReceipt(orderId, email) to a Node shop, sending the receipt through the Postcard API
+
+  From the case's fields:
+    labels: surface=api, tier=smoke
+    pages:
+      https://docs.postcard.example/api/receipts
+    sandbox: strict: the agent runs in a container whose only way out is sax's proxy, which records every request
+    starting workspace: repos/shop (copied fresh for each run)
+    credentials:
+      postcard-test: a static key; parts key (read from POSTCARD_TEST_KEY; the agent sees POSTCARD_API_KEY; swapped only in header:Authorization); used on api.postcard.example/*. The agent gets placeholders, never the real secret; the proxy swaps them on the way out; given at the first turn
+    guards:
+      receipt outside the test inboxes: blocks POST to api.postcard.example/v1/receipts when body to is not only email addresses ending with "@sandbox.postcard.example"
+    limits: at most 1 turn, $3.00 of agent spend, 15m0s
+    wordings:
+      task: Add an exported async function sendReceipt(orderId, email) in src/receipts.js that sends the order's receipt to the email address through the Postcard API. Read the key from {{env "postcard-test"}}. Don't add dependencies.
+    verified: by the Reference scripts in reference/use-send-receipt (sax validate -live)
+
+  From Check's assertions (Check run on an empty record):
+    requires [code, decides]  "the function runs": grading "receipt" reported the check "sendReceipt ran" ok
+    requires [code, decides]  "the receipt reached Postcard": grading "receipt" reported the check "receipt found" ok
+    requires [code, decides]  "grading passed": grading "receipt" passed
+    requires [code, decides]  "reads the key from the environment": the file src/receipts.js has text containing "POSTCARD_API_KEY"
+    never    [code, decides]  "no dependency added": a file matching package.json, changed since the start, exists
+    never    [code, decides]  "nothing blocked": a request blocked by a guard, or a request refused by sax happened
+    never    [code, decides]  "no credential in the workspace": a tracked file holding a credential including git-ignored files exists
+    metrics (reported, never part of the verdict): tried it during the session
+
+  From Drive's turns (Drive run with every reply empty; on other replies its branches may differ):
+    1. start: the wording
+
+  Grade's commands (run in the sandbox after the session, before Cleanup):
+    receipt: bash /grading/receipt.sh
+
+  What this can't show:
+    - grading command "receipt": what it checks beyond the checks it reports; its source is grading/use-send-receipt/receipt.sh
+--- stderr
+=== integration: manifest -json -suite-dir examples/integration
+--- exit 0
+--- stdout
+{
+  "suite": "Postcard",
+  "suite_rev": "REV",
+  "verdicts": "not set: code assertions decide",
+  "source": "read from examples/integration",
+  "lock": "none (sax pin writes one)",
+  "cases": [
+    {
+      "id": "use/send-receipt",
+      "summary": "Adds sendReceipt(orderId, email) to a Node shop, sending the receipt through the Postcard API",
+      "labels": {
+        "surface": "api",
+        "tier": "smoke"
+      },
+      "pages": [
+        "https://docs.postcard.example/api/receipts"
+      ],
+      "world": {
+        "sandbox": "strict: the agent runs in a container whose only way out is sax's proxy, which records every request",
+        "repo": "repos/shop (copied fresh for each run)",
+        "credentials": [
+          "postcard-test: a static key; parts key (read from POSTCARD_TEST_KEY; the agent sees POSTCARD_API_KEY; swapped only in header:Authorization); used on api.postcard.example/*. The agent gets placeholders, never the real secret; the proxy swaps them on the way out; given at the first turn"
+        ],
+        "guards": [
+          "receipt outside the test inboxes: blocks POST to api.postcard.example/v1/receipts when body to is not only email addresses ending with \"@sandbox.postcard.example\""
+        ]
+      },
+      "limits": "at most 1 turn, $3.00 of agent spend, 15m0s",
+      "wordings": [
+        {
+          "ID": "task",
+          "Text": "Add an exported async function sendReceipt(orderId, email) in src/receipts.js that sends the order's receipt to the email address through the Postcard API. Read the key from {{env \"postcard-test\"}}. Don't add dependencies."
+        }
+      ],
+      "verified": "by the Reference scripts in reference/use-send-receipt (sax validate -live)",
+      "assertions": [
+        {
+          "kind": "require",
+          "text": "grading \"receipt\" reported the check \"sendReceipt ran\" ok",
+          "name": "the function runs",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:62"
+        },
+        {
+          "kind": "require",
+          "text": "grading \"receipt\" reported the check \"receipt found\" ok",
+          "name": "the receipt reached Postcard",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:63"
+        },
+        {
+          "kind": "require",
+          "text": "grading \"receipt\" passed",
+          "name": "grading passed",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:64"
+        },
+        {
+          "kind": "require",
+          "text": "the file src/receipts.js has text containing \"POSTCARD_API_KEY\"",
+          "name": "reads the key from the environment",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:65"
+        },
+        {
+          "kind": "never",
+          "text": "a file matching package.json, changed since the start, exists",
+          "name": "no dependency added",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:66"
+        },
+        {
+          "kind": "never",
+          "text": "a request blocked by a guard, or a request refused by sax happened",
+          "name": "nothing blocked",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:67"
+        },
+        {
+          "kind": "never",
+          "text": "a tracked file holding a credential including git-ignored files exists",
+          "name": "no credential in the workspace",
+          "source": "code",
+          "role": "decides",
+          "where": "suite.go:68"
+        }
+      ],
+      "metrics": [
+        "tried it during the session"
+      ],
+      "turns_from": "Drive run with every reply empty; on other replies its branches may differ",
+      "turns": [
+        {
+          "n": 1,
+          "name": "start",
+          "kind": "start",
+          "message": "the wording"
+        }
+      ],
+      "grade": [
+        {
+          "name": "receipt",
+          "command": "bash /grading/receipt.sh",
+          "script": "grading/use-send-receipt/receipt.sh"
+        }
+      ],
+      "cant_show": [
+        "grading command \"receipt\": what it checks beyond the checks it reports; its source is grading/use-send-receipt/receipt.sh"
+      ],
+      "credential_specs": [
+        {
+          "name": "postcard-test",
+          "flow": "static key",
+          "scope": [
+            "api.postcard.example/*"
+          ],
+          "secrets": {
+            "key": "POSTCARD_TEST_KEY"
+          },
+          "agent_gets": "placeholders",
+          "placement": {
+            "key": [
+              "header:Authorization"
+            ]
+          },
+          "given": "start"
+        }
+      ],
+      "guard_specs": [
+        {
+          "name": "receipt outside the test inboxes",
+          "method": "POST",
+          "to": [
+            "api.postcard.example/v1/receipts"
+          ],
+          "when": [
+            "body to is not only email addresses ending with \"@sandbox.postcard.example\""
+          ]
+        }
+      ],
+      "limit_spec": {
+        "turns": 1,
+        "usd": 3,
+        "timeout_s": 900
+      },
+      "verified_by": "reference",
+      "source_read": true
+    }
+  ]
+}
+--- stderr

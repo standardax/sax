@@ -1,0 +1,427 @@
+package repocheck
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/standardax/sax/internal/cli"
+)
+
+// The docs are a router: a README per reader under a word budget, topic files below them. These
+// tests keep them true to the code: links resolve, the API names they use exist, every guarantee
+// names a test that exists, and every example is a validated suite.
+
+// docFiles are the Markdown files the docs checks read, slash-separated from the module's root:
+// the root's, docs/, skills/ and examples/, and .github/SECURITY.md, which GitHub shows from there.
+func docFiles(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, root := range []string{".", "docs", "skills", "examples"} {
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if p != root && (root == "." || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if strings.HasSuffix(p, ".md") {
+				out = append(out, filepath.ToSlash(p))
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return append(out, ".github/SECURITY.md")
+}
+
+// exportedNames are a package directory's exported top-level names, and every exported method
+// and field name of its types.
+func exportedNames(t *testing.T, dir string) (top, members map[string]bool) {
+	t.Helper()
+	top, members = map[string]bool{}, map[string]bool{}
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, dir, func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pkgs {
+		for _, f := range p.Files {
+			for _, d := range f.Decls {
+				switch d := d.(type) {
+				case *ast.FuncDecl:
+					if !d.Name.IsExported() {
+						continue
+					}
+					if d.Recv == nil {
+						top[d.Name.Name] = true
+					} else {
+						members[d.Name.Name] = true
+					}
+				case *ast.GenDecl:
+					for _, sp := range d.Specs {
+						switch sp := sp.(type) {
+						case *ast.TypeSpec:
+							top[sp.Name.Name] = sp.Name.IsExported()
+							var fields *ast.FieldList // a struct's fields, an interface's methods
+							switch ty := sp.Type.(type) {
+							case *ast.StructType:
+								fields = ty.Fields
+							case *ast.InterfaceType:
+								fields = ty.Methods
+							}
+							if fields != nil {
+								for _, fl := range fields.List {
+									for _, n := range fl.Names {
+										members[n.Name] = n.IsExported()
+									}
+								}
+							}
+						case *ast.ValueSpec:
+							for _, n := range sp.Names {
+								top[n.Name] = n.IsExported()
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return top, members
+}
+
+var (
+	mdLink    = regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	mdHeading = regexp.MustCompile("(?m)^#{1,6} +(.+?) *$")
+	fence     = regexp.MustCompile("(?ms)^```.*?^```")
+	qualified = regexp.MustCompile(`\b(sax|saxtest|checks|results|checkconfig|scan)\.([A-Z][A-Za-z0-9]*)`)
+	mdMethod  = regexp.MustCompile(`([A-Za-z0-9_)\]]*)\.([A-Z][A-Za-z0-9]*)\(`)
+	runCmd    = regexp.MustCompile("go run ./cmd/\\S+ ([a-z]+(?:-[a-z]+)*)")
+	wordRE    = regexp.MustCompile(`\S+`)
+)
+
+// slug is GitHub's anchor for a heading: lowercase, punctuation but - and _ dropped, spaces as -.
+func slug(h string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(h) {
+		switch {
+		case r == ' ':
+			b.WriteRune('-')
+		case r == '-' || r == '_' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func anchors(text string) map[string]bool {
+	a := map[string]bool{}
+	for _, m := range mdHeading.FindAllStringSubmatch(fence.ReplaceAllString(text, ""), -1) {
+		s := slug(m[1])
+		for n := 0; a[s]; n++ {
+			s = slug(m[1]) + "-" + strconv.Itoa(n+1)
+		}
+		a[s] = true
+	}
+	return a
+}
+
+// stdPackages are the standard library's import paths, internal and vendored ones aside.
+func stdPackages(t *testing.T) []string {
+	t.Helper()
+	out, err := exec.Command("go", "list", "std").Output()
+	if err != nil {
+		t.Fatalf("go list std: %v", err)
+	}
+	var ps []string
+	for _, p := range strings.Fields(string(out)) {
+		if !strings.Contains(p, "internal") && !strings.HasPrefix(p, "vendor/") {
+			ps = append(ps, p)
+		}
+	}
+	return ps
+}
+
+// TestDocs: every relative link (and its #anchor) resolves, every sax.X, saxtest.X, checks.X,
+// results.X, checkconfig.X and scan.X names an exported identifier, every method a recipe calls exists on
+// some sax type, every "go run ./cmd/<suite> <command>" is one of Main's commands, and the routers
+// keep to their word budgets.
+func TestDocs(t *testing.T) {
+	chdirRoot(t)
+	saxTop, saxMembers := exportedNames(t, ".")
+	pkgTop := map[string]map[string]bool{"sax": saxTop}
+	for _, p := range []string{"saxtest", "checks", "results", "checkconfig", "scan"} {
+		var members map[string]bool
+		pkgTop[p], members = exportedNames(t, p)
+		if p == "saxtest" { // a saxtest.Result's methods are called in recipes too
+			for m := range members {
+				saxMembers[m] = saxMembers[m] || members[m]
+			}
+		}
+	}
+	commands := map[string]bool{}
+	for _, c := range cli.Commands() {
+		commands[c] = true
+	}
+	// Receivers in recipes that aren't sax's: the standard library's packages (every one, by its
+	// name), sax's own package names, and *testing.T's methods.
+	foreign := map[string]bool{"sax": true, "saxtest": true, "checks": true, "results": true, "checkconfig": true, "scan": true,
+		"Fatal": true, "Fatalf": true, "Error": true, "Errorf": true}
+	for _, p := range stdPackages(t) {
+		foreign[path.Base(p)] = true
+	}
+	if !foreign["bytes"] || !foreign["slices"] || !foreign["json"] {
+		t.Fatalf("the standard library's package names weren't read")
+	}
+	files := docFiles(t)
+	if len(files) < 20 {
+		t.Fatalf("only %d docs found", len(files))
+	}
+	cache := map[string]map[string]bool{}
+	for _, name := range files {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(b)
+		for _, m := range mdLink.FindAllStringSubmatch(fence.ReplaceAllString(text, ""), -1) {
+			target := m[1]
+			if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
+				continue
+			}
+			file, frag, _ := strings.Cut(target, "#")
+			path := name
+			if file != "" {
+				path = filepath.ToSlash(filepath.Join(filepath.Dir(name), file))
+				if _, err := os.Stat(path); err != nil {
+					t.Errorf("%s links to %s, which doesn't exist", name, target)
+					continue
+				}
+			}
+			if frag == "" || !strings.HasSuffix(path, ".md") {
+				continue
+			}
+			if cache[path] == nil {
+				tb, _ := os.ReadFile(path)
+				cache[path] = anchors(string(tb))
+			}
+			if !cache[path][frag] {
+				t.Errorf("%s links to %s: %s has no heading #%s", name, target, path, frag)
+			}
+		}
+		for _, m := range qualified.FindAllStringSubmatch(text, -1) {
+			if !pkgTop[m[1]][m[2]] {
+				t.Errorf("%s names %s.%s, which package %s doesn't export", name, m[1], m[2], m[1])
+			}
+		}
+		// Where readers call sax's API (internals and extension docs call internal packages').
+		if !strings.HasPrefix(name, "docs/internals/") && !strings.HasPrefix(name, "docs/extend/") {
+			for _, m := range mdMethod.FindAllStringSubmatch(text, -1) {
+				if foreign[m[1]] || foreign[m[2]] {
+					continue
+				}
+				if !saxMembers[m[2]] && !saxTop[m[2]] {
+					t.Errorf("%s calls .%s(, which no sax type has", name, m[2])
+				}
+			}
+		}
+		for _, m := range runCmd.FindAllStringSubmatch(text, -1) {
+			if !commands[m[1]] {
+				t.Errorf("%s runs the command %q, which sax.Main doesn't have", name, m[1])
+			}
+		}
+		budget := 0
+		switch {
+		case name == "README.md":
+			// 1,300: the front page of the public repository also holds install, a quickstart,
+			// costs and the prompt a user pastes into their coding agent; the detail stays in docs/.
+			budget = 1300
+		case strings.HasPrefix(name, "docs/") && strings.HasSuffix(name, "/README.md"):
+			budget = 1500
+		}
+		if n := len(wordRE.FindAllString(text, -1)); budget > 0 && n > budget {
+			t.Errorf("%s has %d words, over its budget of %d (internal/repocheck/docs_test.go): move detail into a topic file", name, n, budget)
+		}
+	}
+}
+
+// testNames are every Test function in the module's test files, whatever their build tags.
+func testNames(t *testing.T) map[string]bool {
+	t.Helper()
+	names := map[string]bool{}
+	re := regexp.MustCompile(`(?m)^func (Test[A-Za-z0-9_]+)\(`)
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && p != "." && strings.HasPrefix(d.Name(), ".") {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.HasSuffix(p, "_test.go") {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+				names[m[1]] = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
+// TestGuaranteesNameRealTests: every promise in docs/guarantees.md (a list item) names at least
+// one test, and every test it names exists.
+func TestGuaranteesNameRealTests(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("docs/guarantees.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := testNames(t)
+	named := regexp.MustCompile("`(Test[A-Za-z0-9_]+)`")
+	text := string(b)
+	n := 0
+	for _, item := range listItems(text) {
+		n++
+		if !named.MatchString(item) {
+			t.Errorf("guarantees.md: a promise names no test: %.80q", item)
+		}
+	}
+	if n < 15 {
+		t.Errorf("guarantees.md: only %d promises found; is the pattern right?", n)
+	}
+	for _, m := range named.FindAllStringSubmatch(text, -1) {
+		if !tests[m[1]] {
+			t.Errorf("guarantees.md names %s, which no test file declares", m[1])
+		}
+	}
+}
+
+// A promise's test runs in the required fast CI job (go test -short): no test docs/guarantees.md
+// names skips under testing.Short().
+func TestGuaranteeTestsDontSkipShort(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("docs/guarantees.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile("`(Test[A-Za-z0-9_]+)`").FindAllStringSubmatch(string(b), -1) {
+		named[m[1]] = true
+	}
+	fn := regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+	n := 0
+	err = filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		s := string(src)
+		locs := fn.FindAllStringSubmatchIndex(s, -1)
+		for _, l := range locs {
+			end := len(s)
+			if i := strings.Index(s[l[0]:], "\n}\n"); i >= 0 {
+				end = l[0] + i // the function's closing brace
+			}
+			if name := s[l[2]:l[3]]; strings.Contains(s[l[0]:end], "if testing.Short() {") {
+				n++
+				if named[name] {
+					t.Errorf("%s: %s skips under -short, but docs/guarantees.md names it: it must run in the fast job", p, name)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Error("no test asks testing.Short(): is the pattern right?")
+	}
+}
+
+// listItems are a Markdown text's top-level list items ("- " at a line's start), each running to
+// the next item or a blank line.
+func listItems(text string) []string {
+	var items []string
+	cur := -1
+	for _, line := range strings.Split(text, "\n") {
+		switch {
+		case strings.HasPrefix(line, "- "):
+			items = append(items, line)
+			cur = len(items) - 1
+		case strings.TrimSpace(line) == "":
+			cur = -1
+		case cur >= 0:
+			items[cur] += "\n" + line
+		}
+	}
+	return items
+}
+
+// Every item is read, consecutive ones included (a pattern that consumed the next item's "- "
+// skipped every second one), and an item ends at a blank line.
+func TestListItems(t *testing.T) {
+	got := listItems("intro\n- one `TestA`\n  more\n- two\n- three `TestC`\n\nprose\n- four")
+	want := []string{"- one `TestA`\n  more", "- two", "- three `TestC`", "- four"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("listItems = %q, want %q", got, want)
+	}
+}
+
+// TestExamplesValidate: every example is a suite whose own tests validate it offline
+// (saxtest.Validate) and pin its manifest, so go test ./... compiles and validates each.
+func TestExamplesValidate(t *testing.T) {
+	chdirRoot(t)
+	dirs, err := os.ReadDir("examples")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, d := range dirs {
+		// ci is a workflow and check a vendor.json, not suites: their own tests check them
+		// (check's in cmd/sax-check, TestExampleConfigValidates).
+		if !d.IsDir() || d.Name() == "ci" || d.Name() == "check" {
+			continue
+		}
+		n++
+		b, err := os.ReadFile(filepath.Join("examples", d.Name(), "suite_test.go"))
+		if err != nil {
+			t.Errorf("examples/%s has no suite_test.go", d.Name())
+			continue
+		}
+		for _, want := range []string{"saxtest.Validate(", "testdata/manifest.golden"} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("examples/%s/suite_test.go doesn't call %s", d.Name(), want)
+			}
+		}
+		if _, err := os.Stat(filepath.Join("examples", d.Name(), "cmd", d.Name(), "main.go")); err != nil {
+			t.Errorf("examples/%s has no cmd/%s/main.go", d.Name(), d.Name())
+		}
+	}
+	if n < 5 {
+		t.Errorf("only %d examples", n)
+	}
+}

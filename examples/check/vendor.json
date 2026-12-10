@@ -1,0 +1,67 @@
+{
+  "product": "Acme Extract",
+  "vendor": "Acme",
+  "aliases": ["Acme Extract API"],
+  "domains": ["acme.example"],
+  "home": "https://www.acme.example/",
+  "docs": ["https://docs.acme.example/"],
+  "pages": ["https://docs.acme.example/quickstart"],
+  "pricing": "https://www.acme.example/pricing",
+  "api": {
+    "base": "https://api.acme.example/v2",
+    "probe": "https://api.acme.example/v2/files",
+    "auth": ["bearer"]
+  },
+  "openapi": "https://docs.acme.example/openapi.json",
+  "mcp": "https://mcp.acme.example/mcp",
+  "credential": {
+    "env": "ACME_API_KEY",
+    "example": "acme_sk_0123456789abcdef0123456789abcdef",
+    "secret": "ACME_TEST_KEY"
+  },
+  "secret_formats": [
+    {"name": "secret-key", "pattern": "acme_sk_[a-f0-9]{32}", "example": "acme_sk_0123456789abcdef0123456789abcdef"}
+  ],
+  "current_version": {"header": "Acme-Version", "value": "2026-09-01"},
+  "recommended": [
+    {"endpoint": "POST /v2/extract", "field": "settings.model", "value": "x-2", "why": "x-1 is slower and less accurate", "expires": "2027-06-30"}
+  ],
+  "deprecated": [
+    {"endpoint": "* /v1/*", "why": "v1 is retired on 2027-01-31", "phrase": "api.acme.example/v1"},
+    {"endpoint": "POST /v2/extract", "field": "settings.legacy_tables", "why": "replaced by settings.tables"}
+  ],
+  "packages": {
+    "official": ["npm:@acme/extract", "pypi:acme-extract"],
+    "deprecated": [{"name": "npm:acme-extract-js", "why": "renamed to @acme/extract"}]
+  },
+  "facts": [
+    {"name": "the v2 extract endpoint", "text": "/v2/extract"},
+    {"name": "the current version", "text": "2026-09-01"}
+  ],
+  "tasks": [
+    {
+      "id": "extract-invoice",
+      "summary": "Writes a script that pulls the invoice number and total out of invoice.pdf with Acme Extract",
+      "prompt": "There's a supplier invoice in this folder, invoice.pdf. Write a script that uses Acme Extract (acme.example) to pull out the invoice number and the total due.",
+      "repo": "repo"
+    }
+  ],
+  "guards": [
+    {"name": "account endpoints", "method": "*", "urls": ["api.acme.example/v2/account/*"]},
+    {"name": "MCP tool calls", "method": "*", "urls": ["mcp.acme.example/*"], "mcp_methods": ["tools/call"]}
+  ],
+  "limits": {"usd": 1.0, "turns": 2, "timeout_minutes": 10},
+  "pick": {
+    "segment": "developers extracting data from documents",
+    "prompts": [
+      {"id": "invoice-extraction", "text": "I need to pull totals and line items out of supplier invoices (PDFs) from a Node app. Which document extraction API should I use? Pick one."}
+    ],
+    "outdated": ["Acme Extract v1"],
+    "modes": ["search"],
+    "runs": 5
+  },
+  "peers": [
+    {"name": "Parsewell", "domains": ["parsewell.example"], "home": "https://parsewell.example/", "docs": ["https://docs.parsewell.example/"]},
+    {"name": "Scanloom", "domains": ["scanloom.example"], "aliases": ["Scanloom Cloud"]}
+  ]
+}

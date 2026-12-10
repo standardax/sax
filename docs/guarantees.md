@@ -1,0 +1,1917 @@
+# What sax guarantees
+
+Each promise below names the tests that hold it; `go test ./...` runs them (the Docker ones with `-tags docker`).
+`TestGuaranteesNameRealTests` fails when a promise here names no test, or a test that doesn't exist. "Real value"
+means a credential's part, the harness's key, or an OAuth token the proxy substituted. How each promise is kept is in
+[the proxy](internals/proxy.md), [the sandbox](internals/sandbox.md) and [the runner](internals/runner.md).
+
+## The limits, in short
+
+Read these before you spend or share a run folder; each is described in its section below. Real values reach the
+agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
+`Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`Limits.USD`,
+a suite's `Budget`, which `sax-check` and `sax-check suite` set from their `-max-usd`) count only what the harness
+reports, checked after each turn, so a run can pass its share by its last turn. In `run`, `fix` and `pick`, `-max-usd`
+only refuses the start against the estimate; it caps nothing once runs start. The harness's model key works for any process in the sandbox: calls made with it outside the
+harness's CLI are recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
+**Set a spend limit for each model key with its provider** (a dedicated key or project)
+([Recording: what a run keeps](#recording-what-a-run-keeps), "Not covered"). A vendor spend cap refuses a
+request-priced call that would pass it; a response-priced charge stops only the calls after it ([Guards](#guards)).
+On Docker, a client that ignores the proxy settings reaches the run's own sidecars (a database, a mail server)
+directly, unrecorded ([The sandbox](#the-sandbox)). Run folders hold the agent's transcript, files and requests,
+redacted where sax can read them: binary and very large files, the browser's screenshot, encodings `redact` doesn't
+know and secrets of unknown shapes can keep real values
+([Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains)). Treat them as sensitive.
+
+## Threat model
+
+sax runs an agent that holds placeholders, behind a proxy that holds the real values, and then judges what the agent
+did. The promises in this document are made against four adversaries, in the order sax defends against them:
+
+1. **An agent making mistakes.** It runs a destructive call, prints a key it was handed, leaves a process running,
+   or writes where it shouldn't. Every promise here holds against it, within the limits "Not covered" names.
+2. **A prompt-injected agent.** A page, a tool's answer or a file tells the agent to exfiltrate a credential or do
+   damage. It acts with the agent's access and no more, so what holds against the agent holds against it: it never
+   holds a real value, its traffic goes through the proxy, and guards stop what they name. An injected payload that
+   is itself a crafted parser differential falls under adversary 4.
+3. **An agent gaming the grader.** It tries to make a run pass without doing the task: forging checks, hiding
+   requests from the record, spending past a cap, or learning what's measured. The recording, grading, spend and
+   blindness promises are made against it; where they stop is under "Not covered" (grading commands that run code
+   the agent wrote; refusals that show which keys are watched; calls with the harness's model key outside its CLI).
+4. **An informed attacker.** Someone who knows sax's code and a vendor's server stack, and crafts requests the proxy
+   reads one way and a particular server reads another (a parser differential). sax defends against this on a
+   best-effort basis only: the refusals under [Guards](#guards) close the differentials that are known and tested,
+   every known one still open is listed under "Not covered" with a test that pins today's behavior, and sax does not
+   claim that no other exists.
+
+| Promises | Mistakes | Prompt injection | Gaming the grader | Informed attacker |
+|---|---|---|---|---|
+| [Credential isolation](#credential-isolation-what-the-agent-never-sees) | yes | yes | yes | yes for the environment and files; best effort for swaps (withholding a key on a path a server could read out of its scope is a parser-differential defense), for a value a server echoes in a form the shield doesn't know, and for one served a slice at a time off the credential's hosts |
+| [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains) | yes | yes | yes | best effort: encodings `redact` doesn't know, and a secret of an unknown shape outside every secret slot, stay |
+| [Recording: what a run keeps](#recording-what-a-run-keeps), grading's snapshot | yes | yes | yes, but for grading commands that run code the agent wrote | as for gaming the grader |
+| [MCP OAuth](#mcp-oauth-mcp-auth) | yes | yes | yes | yes |
+| [The sandbox](#the-sandbox) and [Modal](#on-modal) | yes | yes | yes | yes, with Modal's accepted residual risks |
+| [Guards](#guards): what a guard names is stopped | yes | yes | yes | best effort: a request one server family reads otherwise than the proxy may pass |
+| [Guards](#guards): vendor spend caps | yes | yes | yes, but for grading-time spend by code the agent wrote | best effort, as for guards |
+| [The agent's blindness](#the-agents-blindness) | yes | yes | yes for which guard or check stopped a request; no for which query keys, headers and paths are watched | as for gaming the grader |
+| [The static probe](#the-static-probe-sax-check) | bounds sax's own client, not an agent | | | |
+| [The crawl](#the-crawl) | what's kept from a crawler's pages, where crawled text and a service's key go, and what it spends; not what a crawler does on the site | | | |
+
+**Parser-differential hardening is frozen.** No new server-family modeling goes into the proxy's request readers. A
+newly found differential is recorded under "Not covered" with a regression test pinning today's behavior, unless
+closing it is a small change inside a check that already exists, refuses no ordinary traffic, and models no new
+server family. The planned direction is one strict request parser shared by every check that decides on a request
+(guards, charges, grant detection, MCP tool guards, credential placement), tested against real servers' parsers.
+Until it lands, the refusals under [Guards](#guards) are the defense and the gaps below stay open.
+
+**Not covered, in one place.** Each section's own "Not covered" is the one description of its gaps; this is the
+index, a line a section.
+
+1. [Credential isolation](#credential-isolation-what-the-agent-never-sees): a real value in the suite's own files
+   (its repo, its skills); a harness's auxiliary hosts the world
+   also names (telemetry, model catalogs, plugin sync) are the world's, read as the agent's; placeholders in the agent's
+   WebSocket frames and in a key read from the path; a real value spelled with escapes outside every scope, or in a
+   response too large or streamed; a real value inside a longer base64 text off its own alignment; a value read a
+   slice at a time with `Range` off the credential's hosts; tokens minted outside a recognized grant or in shapes the
+   substitution doesn't read; a value learned after a JWT substitute holding it was issued; a vendor's own substring oracles; the model provider's compressed traffic.
+2. [Recording: what a run keeps never contains](#recording-what-a-run-keeps-never-contains): binary files and files
+   over 64 MiB in the snapshots aren't redacted; the browser's screenshot; a secret of an unknown shape outside every secret slot (free text has none), and a slot's value anywhere but
+   its slot (nothing the agent sends or gets is learned); real values in forms `redact` doesn't know; a run killed
+   with SIGKILL leaves unredacted files.
+3. [Recording: what a run keeps](#recording-what-a-run-keeps): a grading command that runs code the agent wrote can
+   write passing checks and spend grading's allowance; remote MCP answers on a stream paired by session and id alone,
+   answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
+   and Grade's view lacking the calls read after the proxy stops; tool calls at another path of a remote server's host
+   or over an unguarded WebSocket unread, and a message no one could read making a run incomplete whoever sent it; a
+   request posing as Claude Code's fetch tool, for the exact URL a WebFetch asked for, labelled the harness's, and a
+   WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
+   forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
+   from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
+   spends uncounted when a process other than its CLI calls the provider with it; an agy turn cut at its print
+   timeout may leave its model call in flight uncounted.
+4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
+   a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
+   deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
+   format matching `+`, `=` or `~`.
+5. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
+   starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
+   fake OAuth server.
+6. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
+   the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
+   unrecorded, a client reaching a sidecar straight is unrecorded; a client that trusts only its own CA bundle (an SDK that ships one) can't reach any HTTPS host.
+7. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
+   execs' environments pass through Modal's API; the agent can tell it runs on Modal.
+8. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
+   guard doesn't list, or JSON-RPC outside a body or at a URL its patterns miss), a body's charset for charges and
+   grant detection, compatibility
+   forms (NFKC) and hosts named by a public IP address aren't read; cross-run vendor budgets share no reservation and
+   miss a run killed abruptly; bodies too big or binary aren't read for a `_method`; a `fix` cassette's miss drops
+   headers after the guards; the request-reading gaps an
+   informed attacker could use against a particular server family, each pinned by a test.
+9. [The agent's blindness](#the-agents-blindness): agy's key variable and Cursor's key argument are visible; the
+   ambiguity refusals show which query keys, headers and paths are watched (not by which guard).
+10. [Judging](#judging): a GraphQL request judged by its status alone when sax can't read it as GraphQL; code checks read a request's literal method and exact path,
+   not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
+   file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
+   write `verdict.json` leaves the earlier one.
+11. [The static probe (sax-check)](#the-static-probe-sax-check): a run can pass its share of the cap by its last turn
+    and the cap misses calls with a harness's key outside its CLI (item 3),
+    a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
+    handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
+12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; the report's opened counts see only
+    fetch-tool and shell reads; a pick prompt may paraphrase a crawled
+    page, and isn't checked against one without an inventory, or with the run folder's crawled for another scope; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
+    URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
+    a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
+    a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
+    after a refused skip, a key in the environment, a TLS-inspecting proxy, and a hosted crawl's byte cap spent before
+    the filter.
+
+**Release bar.** A public release ships only when all of these hold:
+
+1. Every promise in this document names a test that exists (`TestGuaranteesNameRealTests`), and the whole suite
+   passes with `-race` and with the Docker tests.
+2. Every known bypass of a guard, a charge, a credential's scope or the shield has a regression test, asserting the
+   refusal or fix, or pinning today's behavior for a gap "Not covered" names (the request-reading ones are in
+   `internal/proxy/bypass_regress_test.go`).
+3. "Not covered" names every known gap, in its section and in the list above.
+4. Strictness refusals don't fire on ordinary SDK and API traffic (`TestSDKTrafficStillPasses`,
+   `TestScopedPackagePathsPass`, `TestBodyConditionRefusesAnotherCharset`): a strictness refusal on ordinary traffic
+   is a bug. Replaying recorded runs' traffic isn't part of the release bar.
+5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
+   release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
+   (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). They stay unpublished until a license
+   review allows redistributing them.
+
+## Credential isolation: what the agent never sees
+
+- A real value in its environment, its files or its tools' configuration: it holds placeholders, shaped like the
+  real value (or the credential's `PlaceholderLike` example) with its type prefix and the rest random, never equal
+  to the real value nor containing it and, past a shared prefix, different from it in at least half its letters and digits. From a
+  real value the prefix is at most three segments and 16 characters (8 unless all lowercase), never a hex run longer
+  than 4, and leaves at least 8 letters and digits and half the value random; from an example it's the example's
+  leading auth scheme word (`JWT `) and whole lowercase prefix, leaving at least 8 letters and digits random ([credentials](author/credentials.md#flows-and-placeholders);
+  `TestHandover`, `TestRunResolvesSecretReferences`, `TestRunPlaceholdersKeepPrefix`, `TestPlaceholderKeepsTypePrefix`,
+  `TestPlaceholderLikeKeepsTheExamplesPrefix`, `TestPlaceholderLikeSwappedThroughTheProxy`, `TestStandInsNeverTheRealValue`,
+  `TestForNeverContainsTheRealValue`).
+- A real value on a request it can read back: placeholders become real values only on requests to the credential's
+  scope, over HTTPS or to loopback and the run's services, and only where each part's `Placement` says it goes (a
+  named header, a Basic component, a query key, a top-level body field; an obtained token's substitute in
+  `Authorization`, a refresh token's also in `refresh_token` at an endpoint that issued the credential's tokens or at
+  its token URL: `TestSwapItemsRefreshPlace`; a token response racing such a request never hangs the proxy:
+  `TestSwapItemsUnderQueuedWriters`). A placeholder anywhere
+  else in the request (another header, the path, another field: a note or file the vendor would store and serve
+  back) goes upstream as the agent sent it, and the record lists it (`unswapped`: credential, part, where, why). A
+  declared query key or body field is swapped only when it holds exactly the placeholder and can be read one way (one
+  explicit Content-Type, the key given once and under no look-alike, every multipart part's `Content-Disposition`
+  plain: `form-data`, a name once, at most a plain filename, no `name*` or other parameter, no `;`, `\` or `"` in a
+  value, so PHP, commons-fileupload, Rack and Go read the same name; no other part header, none under a name with a
+  space before the colon; a multipart `Content-Type` of `multipart/form-data` and one plain `boundary`, no `boundary*`
+  or other parameter). A swapped multipart body is re-framed under a fresh boundary none of its parts holds, its
+  `Content-Type` rewritten to name that boundary alone and each part sent with only the canonical headers Go read, so
+  a delimiter the agent hid in a part is data to every server. Otherwise it goes unswapped too
+  (`TestPlacementMultipartNameSmuggle`, `TestPlacementMultipartBoundaryDifferential`,
+  `TestPlacementSwapTransportMultipartBoundary`, `TestPlacementMultipartPartHeaders`, `TestPlacementCapWhere`, `TestBodySwaps`, `TestPlainHTTPAndNotFoundUpstream`, `TestTemplateValuesSwapped`, `TestPlacementUndeclaredGoesUnchanged`,
+  `TestPlacementEachKindSwaps`, `TestPlacementBasicComponents`, `TestPlacementStoreAndReadBack`,
+  `TestPlacementAmbiguousNeverSwapped`, `TestPlacementNoSniffedBodies`, `TestPlacementUnreadAndWithheld`,
+  `TestPlacementSubstitutes`, `TestPlacementShieldOnlyNeverSwapped`). `validate` and `run` refuse a part named in
+  `Secrets`, `AgentEnv`, an `AgentTemplate` or a remote MCP server's `Header` without a placement
+  (`TestPlacementFindings`, `TestPlacementValidate`). The host clients (`s.Client`, `g.Client`) swap placeholders and
+  substitutes by the same placements, and `{{.part}}` markers only in headers and the URL's userinfo, so data a grader
+  forwards from the agent gets no wider swap (`TestPlacementSwapTransport`).
+- A real OAuth token: token responses are substituted, however the server escaped the token (`\/`, `\u` escapes,
+  lowercase or needless percent-escapes, in a form beside a `;` or a bad escape), or refused with a 502 when the proxy
+  can't read them or a real token it substitutes could still be read from the result (a token it doesn't read is
+  refused only as below; see "Not covered") (`TestClientCredentials`,
+  `TestAuthCodeTokensSubstituted`, `TestTokenSubstitutionFailsClosed`, `TestShortTokenFailsClosed`,
+  `TestTokenEscapingsSubstituted`, `TestTokenStillReadableFailsClosed`, `TestLenientTokenResponseNeverLeaks`; a JSON
+  one is decoded, substituted in every string and encoded again, its numbers as written: `TestCanonicalJSONTokenResponses`,
+  `TestCanonicalTokenResponseThroughProxy`; a token field whose value isn't a string fails closed in a grant's
+  response, and, when it holds a string or number of 8 characters or more, in a reply to a request carrying a secret
+  part or one that gives a `token_type` under any token name, and in a reply to a POST the proxy couldn't read under
+  OAuth's own names in any spelling (`TestNonStringTokenFieldsFailClosed`); and an error response naming a token, or
+  one a client could read two ways (two `Content-Type`s included), is substituted or fails closed, while an OAuth
+  error otherwise passes as it came: `TestTokenRewriteProbes`, `TestTokenResponseProbesThroughTheProxy`,
+  `TestErrorTokenResponsesFailClosedWhenAmbiguous`; a number too large for a float64 (`1e400`) is read as any other,
+  and a token URL's response, error or success, and a success in reply to a likely grant, to a request carrying a
+  secret part or to a POST the proxy couldn't read, fails closed when the proxy can't read it whole: over 16 MiB, in an
+  encoding it can't decode or that decodes cut short (`br`, a gzip body cut short), or text that starts as JSON but
+  isn't exactly one document after one byte order mark (cut short, a second byte order mark, JSON lines whatever their
+  first document) and names a token: anywhere in its text, values included, or with a `\u` escape when its first byte
+  is `{` or `[` (a cut-short OAuth error mentioning a token, a document then more text), and otherwise when it uses a
+  token's name as a key (below), and so does such text with several `Content-Type`s when it names a token anywhere;
+  each of those also fails closed when text outside the fields it substitutes, in a body that isn't one JSON document
+  read as JSON, uses a token's name as a key (a second token on another line or inside a form value, JSON lines whose
+  first line isn't JSON, a prefix such as `)]}'` or a comment): before `=` or a quoted `:`, any ASCII spacing
+  between, in a bracketed key too (`data[refresh_token]`, `refresh_token[]`), the name possibly spelled with an
+  escape, or a token field whose blank value (spaces, `+`, `%20`) comes before a bare value
+  (`x_token= &…`), while an empty field (`refresh_token=&token_type=bearer`) and prose that only mentions a token (`2026-04-15 [ERROR] invalid token`) passes
+  (`TestLeftoverTokenTextFailsClosed`; its cost on a 16 MiB body: `TestLeftoverTokenTextIsQuick`):
+  `TestErrorTokenResponsesUnreadableNumbers`, `TestTokensReadablePastOverflowingNumbers`,
+  `TestSniffedCutShortTokenResponsesFailClosed`, `TestUnreadableTokenBodiesFailClosed`; a response with several
+  `Content-Type`s fails closed on a token field holding what could be a token, as one with a single type does:
+  `TestSeveralTypesHeldTokenFailsClosed`), at any
+  depth of a JSON response (Slack's `authed_user.access_token`) and under any case a case-insensitive client reads,
+  however the response is typed or shaped (a form typed as JSON, a `token_type` or `tokenType` above or beside any
+  token field) (`TestNestedTokensSubstituted`, `TestTokenPathCollisionAndCaseVariants`,
+  `TestTokenResponseShapesNotMissed`, `TestTokenResponseVariantsSubstituted`). A success in reply to a request carrying an OAuth-flow credential's secret
+  part (its client secret, any part but an identifier) gets the same handling whatever its path or grant type (another
+  token path in a `client_credentials` scope, Slack's legacy `oauth.access`), failing closed when it names a
+  `token_type` but holds no token the proxy reads (`TestSecretBearingResponses`). Any response read for tokens that a
+  client could read two ways fails closed before anything decides to pass it: a JSON document naming a token field
+  whose keys repeat in some object under case folding (a masked copy after the real token, a parent given twice
+  hiding one) or that has text after it, or a form giving a token field twice
+  (`TestAmbiguousTokenResponsesFailClosed`). Tokens are the fields
+  `access_token`, `refresh_token` and `id_token`, and any other name ending in `token`, `jwt` or `token_secret`
+  (`session_token`, `accessToken`; a value under 8 characters under another name is left alone): a token under any
+  other name (`api_key`, `secret`) reaches the agent. The
+  substitute is never the token nor contains it, keeps at most a type prefix of letter segments that leaves 12 letters
+  and digits random (never a hex run, at most 8 characters unless lowercase), and differs from the token past that
+  prefix in at least half its letters and digits (`TestTokenPrefixBounds`, `TestStandInsNeverTheRealValue`,
+  `TestTokenJWTs`).
+- A real value a server echoes back, from any host, in headers, trailers or body, encoded, compressed or split across
+  chunks: the proxy replaces it with the placeholder or substitute before the agent gets the response, also when the
+  body breaks off partway (a body of known length that fails is redacted as it streams, and the start of a value
+  held back when a stream fails is dropped, never passed on: `TestKnownLengthReadErrorStillRedacted`,
+  `TestStreamDropsHeldTailOnReadError`; an encoded body whose source fails after its encoding ends ends with that
+  error, not a clean end: `TestDecodedEndKeepsTheSourceError`). The shield
+  matches a value's own forms (raw, escaped, its own four base64 encodings, inside `Basic <base64>`), not the value
+  inside a longer base64 text at other offsets, which the record still redacts (below): rewriting legitimate response
+  data mid-run distorts what a run measures, and a vendor echoing a secret base64-encoded at an odd offset is rare.
+  A substitute is one the shield leaves as it is, so the agent gets exactly the value the proxy swaps back; and a JWT
+  whose header or claims hold a value the agent never gets (Keycloak's carry the client id), escaped or not, gets an
+  opaque substitute, since a JWT substitute keeps the real header and claims. Every token of the same response counts
+  before any substitute is chosen, and each JWT substitute already issued is checked again whenever the proxy learns a
+  value: one whose header or claims now hold it is replaced by an opaque one, which a reissue or an echo of the real
+  token gets, and the old one still swaps back; a refresh token's new substitute still goes back to its issuer in a
+  refresh (`TestJWTSubstituteHoldingASiblingToken`, `TestCachedJWTSubstituteRechecked`,
+  `TestRemintedRefreshSubstituteRefreshes`, `TestJWTSubstituteHoldingAnEscapedSibling`, `TestJWTSubstituteHoldingClientKey`,
+  `TestEchoInsideBase64Blob`, `TestOwnBase64`). In a
+  credential's scope, a body the proxy can't decode is a 502, and so is one read whole (up to 16 MiB; one of unknown
+  length is held whole when it's a document, JSON, text, JavaScript, XML or a form, or its type is ambiguous: none,
+  several, or one that doesn't parse) that holds a real value once its escapes are decoded:
+  JavaScript and JSON escapes, HTML character references, percent-escapes, and any two of them nested, wherever they
+  stand (JSONP, a script, HTML). A header or trailer (or its name, under any case) that still holds a real value once
+  its escapes are decoded, from any host but the harness's own and on bodiless responses too (a redirect's `Location`, a HEAD), is mended
+  where a URL reads it alike (percent-escapes of unreserved characters decoded, then replaced) and otherwise a 502; a
+  trailer that arrives after a streamed body has gone is dropped (`TestEscapedHeaderEchoesNeverReachTheAgent`,
+  `TestEscapedTrailersNeverReachTheAgent`, `TestEscapedTrailersThroughTheProxy`, `TestUnreservedUnescape`). A deflate
+  body with bytes after its stream is one the proxy can't decode (`TestDeflateTrailingBytesRefused`;
+  `TestEchoedSecretsNeverReachTheAgent`, `TestEchoSplitAcrossChunks`, `TestEchoInGzip`,
+  `TestTrailersAreShielded`, `TestUndecodableResponses`, `TestEchoedTokens`, `TestSecretFreeResponseUnchanged`,
+  `TestEscapedEchoesRefused`, `TestEachUnescaped`, `TestEscapeCheckOnEveryChunkedType`). A token issued while a
+  response's body comes is replaced in it, even when nothing was known as its headers came
+  (`TestTokenLearnedWhileTheBodyCame`). A stream of any other type (server-sent events, JSON lines, an event
+  stream's frames, multipart, gRPC, octet-stream) reaches the agent as it comes, headers at once
+  (`TestStreamsStreamInScope`). What the proxy reads whole counts against the bodies it holds at once (256 MiB); past
+  that a body in scope is a 502 and one elsewhere streams (`TestResponseHoldsShareTheBudget`).
+- A real value read a slice at a time from a credential's host: no request but the harness's to a host any
+  credential's scope or token URL names (any path there; a `Signing` credential's hosts aren't such hosts, since the
+  agent holds its value anyway) carries `Range` or `If-Range` upstream, so an API that stores
+  what the agent wrote (the swap made it the real value) answers with the whole body, shielded; from such a host a
+  `206` or a `multipart/byteranges` answer is a 502 and the record keeps no part of it
+  (`TestRangeStrippedOnCredentialHosts`, `TestRangeStrippedOnlyOnCredentialHosts`). Elsewhere ranges pass both ways (see "Not covered").
+- The same over a WebSocket: each message the server sends, text or binary, its fragments joined, reaches the agent
+  with every real value (raw, escaped or its own base64) replaced by the placeholder or substitute current when the message
+  ends; a message with none goes on byte for byte. A frame the proxy can't read for them (an extension's, such as
+  compression, whose negotiation the proxy refuses; malformed or masked), a message past 16 MiB, a control frame
+  whose shielded payload won't fit, and in a credential's scope a real value in escapes (as for bodies; in a text or
+  binary message or a control frame's payload) close the socket
+  before any of it reaches the agent (`TestWebSocketEchoShielded`, `TestWebSocketShieldReadsCurrentValues`,
+  `TestWebSocketFramesPassUnchanged`, `TestWebSocketUnreadableFramesClose`, `TestWebSocketExtensionAnswerRefused`,
+  `TestWSShieldAnyBytes`, `TestTransparentWebSocket`, `TestWebSocketEscapedEchoInBinaryAndControlFrames`). The harness's own WebSocket (Codex's model connection) passes
+  unread, its compression kept: a world reaching the harness's model API (its key's scope, or a harness's declared
+  model hosts) is refused, and any other harness host the world reaches is the world's in that run, read like any
+  other (`TestHarnessWebSocketUnchanged`).
+- A local MCP server's credential and proxy identity, from the agent: the server runs in a container of its own (the
+  agent's image, `mcp-host` started as root, keeping `KILL` among the few capabilities it gets back, and the server as
+  the image's user with no capabilities), which alone
+  holds its placeholder and proxy password, handed over on `mcp-host init`'s stdin, never in the container's
+  environment or on disk. The agent's container holds only the server's address, and no process or file of its
+  holds either value, on every backend and in a test's stand-in alike (its `relay.json` holds each server's address
+  alone, and the relay starts no server); the server's traffic is `mcp:<name>` by its container's address alone, so
+  the proxy swaps a credential only it may use on that address's requests, and the server's proxy user and password,
+  even the real ones, from any other address are the agent's (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`,
+  `TestMCPSidecar`, `TestMCPConfiguration`, `TestRelayOnlyToASidecar`, `TestSourceByAddressMCP`,
+  `TestCredentialsFromAnotherAddress`, `TestLocalServerSource`). The server's container takes connections only from
+  the agent's address, and the proxy never dials it (`TestHostRefusals`, `TestDialRefusesSourceSidecars`). A backend that can't isolate the server's container refuses a local server
+  (`TestMCPLocalServerRefused`, `TestSandboxCapabilityRefusals`).
+- The proxy's config, which holds every real value: it reaches the proxy in its container's environment, never a file
+  on the host, and the agent's container can't read it (`TestProxyConfigNeverOnDisk`, `TestStartWritesNoRealValue`,
+  `TestEnvArgsCarryNoValues`). A container's variables never change the host's docker CLI itself: the ones it reads
+  (HOME, PATH, TMPDIR, the proxy and TLS-root variables, GODEBUG, DOCKER_*, LD_*, DYLD_*) reach it through a pipe
+  it reads as an env file, and a name that isn't a variable's is refused (`TestAttachEnv`).
+- A real MCP server's OAuth token (`MCPOAuth`, from `mcp-auth`): the agent holds a placeholder; the proxy swaps the
+  access token in only in the header the server's configuration fills with it (`Authorization` unless `Header`
+  names another), never in a body, the URL or another header, and only on the server's exact URL: its host with its
+  port, its escaped path exactly (no decoding, no doubled or trailing slash) and its query when it has one, over
+  HTTPS (or to a run's own service), never plain HTTP; a config whose scope is anything else is refused, and so is an
+  SSE server (`TestMCPOAuthSwapsOnlyInItsHeader`, `TestMCPOAuthScopeIsExact`, `TestMCPOAuthSwapOnlyOnExactScope`,
+  `TestMCPOAuthConfigRefusals`, `TestLoadMCPOAuth`, `TestMCPOAuthFindings`; in the sandbox `TestMCPOAuthDocker`).
+  Tokens it refreshes are redacted and shielded before anything uses them, and a server's echo of one reaches the
+  agent as the placeholder (`TestMCPOAuthNoRealValueAnywhere`, `TestMCPOAuthRun`). The host has no client for it,
+  and Reset can't replace it (`TestMCPOAuthHostRefusals`).
+
+**By design the agent does see:** a `Signing` credential's real value (it signs with it) and a `PassTokens`
+credential's real tokens (`TestSigningRedactedOnly`, `TestPassTokens`); secrets it obtains itself from a vendor (a
+database password, a token it fetched), which reach it unchanged (`TestSlotsAndFormatsRedactWhatTheAgentObtained`); the
+person's test accounts' values a page shows; and what a local MCP server's tools answer (a tool that prints its
+credential's placeholder hands it to the agent).
+
+**Not covered:** a real value in the suite's own files (`World.Repo`, a skill's `Dir`, a `-skill` folder), which are
+copied as they are; a harness's own auxiliary host the world reaches (telemetry such as Claude Code's Sentry, Datadog or
+Statsig, model catalogs, plugin sync, under a world credential, guard or charge there) is the world's in that run: the harness's own reports there are recorded as the
+agent's, count against a keyless cap, can be charged and guarded, and a world credential's placeholder in a report would be swapped there like the agent's, where its part is placed;
+placeholders in the agent's own WebSocket frames (never swapped for real values); a key an API reads from the path
+(`/bot<token>/`), which no placement names, so it's never swapped; a declared header or field a vendor also stores
+and serves back (the placement is the author's statement of where the key belongs); a real
+value in a body the proxy can't decode outside every scope; a real value inside a longer base64 text at an offset its
+own encodings don't line up with, in a response from any host (the shield matches a value's own forms only, by
+design: rewriting response data mid-run distorts measurement; the record redacts every alignment); a
+`pass_tokens` credential's real JWT (the agent's to hold) whose claims hold a part's own base64, which the shield
+rewrites, so the vendor refuses the token; a real value spelled with escapes in a body outside every
+credential's scope (the escape check reads bodies in scope only; headers and trailers are checked on every host): an
+API that stores a value swapped into a declared place and serves it escaped from another host (a presigned URL, a CDN) gets it to the agent,
+a narrow route set against running several decode passes over every registry and docs page of every run; by the same
+route, from a host no credential's scope or token URL names (another host, or the same vendor reached under a name or
+port the scope doesn't list: an alias domain, another port), such a value read a slice at a time with `Range` (each
+slice shorter than any form the shield knows), which reaches the agent and the record, a route kept open so ranged
+downloads (package tarballs, media, resumable fetches) work off the vendor's hosts; a real
+value spelled with escapes in a scope's response past 16 MiB, or in a stream of unknown length (any single type but a
+document: server-sent events, JSON lines, an event stream's frames, multipart, gRPC, octet-stream), which only textual
+forms are caught in, or with escapes the decoders don't know (CSS `\52`, base64 of an escaped value). A token
+given as a JSON value that isn't a string (an array, a number, or an object whose keys name no token, such as
+`{"access_token": {"value": …}}`, under any token name) in a response that isn't a likely grant's, a
+secret-bearing request's or one giving a `token_type`, or under a name other than OAuth's own in a reply to a POST the
+proxy couldn't read; a token in a non-2xx response to a likely grant or a secret-bearing request that isn't to a
+token URL; a token under a form key with brackets (`access_token[]`) outside the careful paths above, or
+in a token response in UTF-16 or UTF-32. A value the proxy learns only after issuing a JWT substitute whose claims
+hold it (a refresh token in a later response): the agent already holds that substitute, and its `issued.json` entry
+keeps the value inside the claims (`TestCachedJWTSubstituteRechecked`). An ordinary success in an `auth_code` or `device_code` credential's scope
+(not a likely grant, a secret-bearing request's or an unread POST's) that the proxy can't read whole passes as it
+came, even shaped as a token response (`token_type` beside `access_token`, cut short), since refusing every such
+response that mentions a token-like name (a `next_page_token` cursor in JSON lines) would refuse ordinary API
+traffic. On the careful paths, a second token inside a string of a JSON document read whole (`{"x":"{\"refresh_token\":…}"}`),
+or in text whose first byte isn't `{` or `[` that doesn't use its name as a key, before `=` or a quoted `:`
+(`401` then `refresh_token: …`, `cb({refresh_token: …})`, `401` then `["refresh_token", …]`, a record separator or
+`)]}'` before `["refresh_token", …]`, a key with a quote, space or `/` in its brackets after the token's name,
+`data["refresh_token"]=…` or `refresh_token[a b]=…`, one split with a dot, `refresh_token.0=…`, or escaped twice,
+`refresh%255Ftoken=…`), or with Unicode spacing before the `=` (`refresh_token\u00a0=…`); a bracketed key in a JSON
+document read whole (`{"refresh_token[]":…}`); and a JSON lines response typed `application/x-ndjson` or
+`application/jsonl` to a POST the proxy couldn't read (it streams; the proxy reads JSON, forms and text there); each pinned in `internal/proxy/testdata/token-matrix.txt`. Tokens a vendor
+mints in reply to a request carrying only a substitute on a path that isn't a grant in a `client_credentials`
+scope, to a public client with no parts outside a grant, to a static credential (use `client_credentials` for a
+credential that mints tokens), or in an XML response (STS's `SessionToken`). A vendor's own substring oracles: a
+search by prefix, an API that returns part of a stored field, a WebSocket or streaming API that takes an offset. The model provider's own
+traffic (the harness's API hosts) keeps the compression the harness asked for (`br`, `zstd`), and a response there the
+proxy can't decode reaches the harness unshielded, where an echo of a real value wouldn't be replaced.
+
+## Recording: what a run keeps never contains
+
+What a run keeps (`requests.jsonl`, `record.json`, `verdict.json`, transcripts, the MCP servers' records, the judge's
+bundle, the snapshots' text files, `sax judge`'s verdict, the proxy's log) never contains:
+
+- A real value, in any form `internal/redact` knows: raw, escaped (percent-escapes in either case, JSON with or
+  without `\/`), base64 in four alphabets and inside a longer base64 text at any alignment, inside Basic. A
+  substitute is written in its record spelling, any part's value inside it redacted at every alignment, in
+  `requests.jsonl` and `issued.json` alike
+  (`TestRecordSpellingOfASubstitute`, `TestNoRealValueAnywhere`, `TestRunFolderKeepsNoRealValue`, `TestRecordBytesRedactedAtEveryOffset`,
+  `TestJudgeRunRedactsVerdict`, `TestCapNeverLeavesPartOfASecret`, `TestBase64AtEveryAlignment`).
+- A value the run came to know after a file was written: the turns' transcripts, the proxy's `requests.jsonl` and
+  `tool-calls.jsonl` (and what a copy cut short left of them) and `judgments.json` are redacted again once judging is
+  done, with every value the run knows by then (a token the proxy obtained later in the run), and
+  an interrupted run keeps the substitutes the proxy issued (`TestLateSecretsRedactedFromTurnsAndProxyRecord`,
+  `TestIssuedSubstitutesKeptAfterAnInterrupt`). A body is redacted as bytes, never as the base64 the JSON writes it
+  in, so a format never corrupts one, a field's name or a time (`TestFormatNeverCorruptsRecordBodies`), nor
+  does a value's near-copy in it whose base64 matches one of the value's forms (a form inside a longer base64
+  doesn't cover the value's edge bits): the bytes under such a match are replaced with `[redacted]`, padded to keep
+  the bytes after it in their base64 groups, and encoded again, so the file holds no form, still reads back, and keeps
+  the rest of the body, even one with hundreds of near-copies (`TestRecordBodyNearMatchStillSaves`,
+  `TestRecordBodyHoldingAFormInItsBase64`, `TestBackstopStillRedactsUnwalkedBase64`, `TestScrubBase64KeepsAlignment`,
+  `TestPackumentWithExampleURIsSaves`).
+- A Signing value or a passed token (`TestSigningRedactedOnly`, `TestPassTokens`).
+- A key given where its variable's name belongs (`-harness-key-env claude-code=sk-…`, `-judge-key-env`, a
+  credential's secret): sax's messages, sax-check's precheck and its saved report name a reference only when it reads
+  as one, and otherwise give its length alone (`TestHarnessKeyEnvNeverEchoed`, `TestShown`, `TestPerHarnessFlags`,
+  `TestHarnessKeyErrorNeverNamesAPastedKey`).
+- An MCP OAuth credential's tokens and client secret in the run's own files: the first and every one the proxy
+  refreshed in the run (in the proxy's record and logs, transcripts, `record.json`, `verdict.json` and the
+  snapshots), nor its list of refreshed tokens (`rotated-tokens.json`, never copied out, removed at Stop). A saved
+  run's later redaction (`judge -run-dir`, the manifest) knows only the token as stored now: the earlier ones were
+  redacted when the run saved its files (`TestMCPOAuthNoRealValueAnywhere`, `TestMCPOAuthRotatedKeepsEarlierTokens`,
+  `TestMCPOAuthRun`, `TestStoreRotatedWritesBack`, `TestStoreRotatedRedactsEarlierTokens`,
+  `TestSavedRedactorExpandsTheBundle`, `TestManifestShowsAServersOnlyCredential`, `TestProxyOutCopies`, `TestSkipped`,
+  `TestRunSweepsItsFolder`; `TestMCPOAuthDocker`).
+- A secret of a known shape, wherever it appears: the built-in formats (`internal/detect/formats.json`: prefixed
+  keys, access key IDs, JWTs, PEM private keys, URIs' passwords) and the formats the suite registers
+  (`Product.SecretFormats`, vendor.json's `secret_formats`), each as `[redacted format/<name>]`, placeholders and
+  substitutes kept; never in what the agent gets, nor in a `fix` cassette, which the agent is served again
+  (`TestFormatsRedactTheRecordOnly`, `TestBuiltinFormatsRedactTheRunFolder`, `TestCassetteKeepsFormats`,
+  `TestBuiltinNearMisses`, `TestSecretsByKnownShape`). A registered format holds only letters, digits and `_-+=~`
+  behind a fixed prefix of 3 or more characters, so a match never takes whitespace, a quote, a shell metacharacter,
+  a host or a later path segment (`TestValidateRefuses`, `TestBadSecretFormatRefused`, `TestVendorSecretFormats`). A
+  prefixed format (all but the PEM and URI-password rules) matches where no letter, digit, `_` or `-` comes just
+  before it, or where an escape of another byte does: a key
+  at the start of a line inside a JSON string (after `\n`, `\u000a`) or a URL-encoded value (after `%0A`) is
+  redacted (`TestFormatsAfterAnEscape`). A secret slot's value spelled with JSON escapes is judged on its decoded
+  value (`TestEscapedSlotValueJudgedDecoded`). A
+  body cut at `max_body` keeps nothing of a key, JWT, URI password or PEM key the cut broke off
+  (`TestCutInsideAFormatKeepsNothing`, `TestTrimCut`), and a marker in a recorded URL leaves its scheme, host and
+  path segments readable to checks (`TestRecordedURLWithMarkers`).
+- A secret slot's value, where it stands, whatever its shape, as `[redacted slot/<name>]`, in structured places only:
+  a header's value, a JSON member's value (at any depth), a form field or a URL's query or fragment parameter whose
+  name says it holds a secret (`internal/detect`'s `formats.json`, `slots`: `Authorization` after its scheme word,
+  `Basic`'s whole credential never re-encoded, `X-Api-Key`, `client_secret`, `access_token`, `password`, and their
+  like; never `max_tokens`, `token_type`, `page_token`, `public_key` and the other exclusions), every place a
+  credential is placed whatever its name, and every name a registered format's `in` lists, and a URL's userinfo
+  user when it looks random. The structured places are the proxy's record (headers at their names and host, bodies
+  and WebSocket messages read whole: JSON documents and SSE `data:` lines' JSON (lines ending in CR, LF or CRLF) give whole values, and so does a body
+  whose Content-Type says it's a form, pair by pair; the request's URL; a remote server's tool calls) and local tool
+  calls' arguments and results (`TestSlotNames`, `TestStructuredSlots`, `TestBodySlots`, `TestSlotsOnlyInStructuredPlaces`,
+  `TestSlotsRedactTheRecordOnly`, `TestSlotsRedactTheRunFolder`, `TestRedactorSlots`, `FuzzSlots`). Placeholders,
+  substitutes, stand-ins (`$TOKEN`, `<token>`, `YOUR_API_KEY`) and values under 8 bytes or holding whitespace stay.
+  The whole value goes, as it's a credential's position; free text (a command, a transcript, a file, a text body)
+  has no slots, so a slot never hides a command. A marker's name holds only `[a-z0-9_-]`, so a name the agent chose
+  never breaks a URL or a body's JSON (`TestHostileSlotNames`, `TestFormSlots`). A not_secrets slot entry
+  spares a name (on one host), never a registered format's match, and can't name `Authorization` or a credential's
+  placement (a harness's key's placement is checked when the run starts); a not_secrets pattern spares a slot's value
+  it matches whole, wherever the slot; a
+  scoped format (`in`, `host`, `in: ["path"]` with a host) redacts only there, a host-only format in its host's
+  header values, URLs, bodies of any type and fields, and in text with no host (`TestSlotNotSecrets`,
+  `TestScopedFormatsInSlots`, `TestSlotScopesInTheRecord`, `TestHostScopedFormatInItsBodies`,
+  `TestRedactorHostScopedFormats`, `TestNotSecretsNamingAPlacementRefused`,
+  `TestNotSecretsNamingAPlacement`). What the proxy recorded (requests, remote servers' tool calls) isn't read for
+  slots or scoped formats again by a later pass, which has no exchange's host, so `record.json`'s requests and
+  `requests.jsonl` keep another host's match as the proxy did, and the checks see a match on its own host redacted
+  while the run goes on (`TestHostScopedFormatAtSave`); a manifest's redaction runs no slots. `Workspace.Secrets` never counts a slot's marker,
+  and a credential can't be named like one (`format`, `slot`, `unrecognized`) nor hold, in its name or a
+  part's, a character a marker can't, so a configured value's marker is never taken for a slot's
+  (`TestCredentialNamedLikeAMarkerKind`); a run saved before this check, judged again, isn't checked.
+- A secret of an unknown shape the vendor's API sends in a slot: in a response (its headers, its JSON or form body,
+  the server's WebSocket messages) from a host the world names (a credential's scope or token URL, a keyless
+  credential's, a charge's, a remote MCP server's; never a guard's, never the harness's), a slot's value that looks
+  random (16 bytes or more, a letter and a digit or 24 bytes, 3 bits of entropy a byte, no masking run) and matches
+  no known format is redacted as `[redacted unrecognized/<name>]` and listed in `record.json`'s
+  `unrecognized_secrets` by its place, length and character classes, never a byte of it. The run is incomplete
+  ("unrecognized secret format in the response field api_key from api.vendor.test (40 characters: letters, digits):
+  register it in vendor.json's secret_formats"), or keeps its earlier reason or its failure (a deciding check
+  that definitively failed) with that note, the same at save for a finding read late, so a finding never turns a failure into "couldn't be judged" and never makes a pass; its AI judge isn't called
+  (live or with `judge -run-dir`, which then needs no judge key), and `-store` uploads none of its files nor a
+  re-judged verdict (`TestLoudFindingNamesItsSlot`, `TestLoudBoundary`, `TestLoudWebSocketFrames`, `TestAPIHost`,
+  `TestUnrecognizedSecretsReachTheRecord`, `TestUnrecognizedSecretsVerdict`, `TestPutRunWithheld`). Requests, the
+  harness's traffic, other hosts, registered formats' matches, placeholders and values under the randomness test
+  stay quiet: redacted as slots, never reported.
+- The record stays true to what the agent did, whatever it sends as a secret: nothing the agent sends or gets is
+  learned, so what redaction can hide from a check is a configured value, a substituted token, a string of a known
+  shape (a built-in or registered format), a URI's password or a secret slot's value, and a command, path, host,
+  method, name or argument is never redacted unless it is one of those. A bearer token the agent chose is redacted
+  in its header and nowhere else, so a later request or command naming the same text keeps it, and nothing is listed
+  for the runner (`TestNothingLearnedFromABearer`). A save whose redaction would still change `record.json`'s or `verdict.json`'s
+  keys writes nothing, and two names redacted alike are both kept, the later numbered (`#2`)
+  (`TestMapKeysThatCollideAreKept`, `TestBackstopKeepsKeys`). A URL with a mixed escape (`x:\//`) never stops a
+  request's line from being written, and a line the proxy fails to record counts as lost
+  (`TestMixedEscapeURLDoesntPanic`, `TestRecordingPanicCountsALostLine`). A tool call's arguments and result are
+  redacted string by string, so a format never breaks their JSON or takes the other arguments with it
+  (`TestToolCallArgsStayJSONUnderAFormat`, `TestRecordToolArgsStayJSON`, `TestJSONStrings`); a configured value
+  whose form spans the JSON's structure makes the arguments or result `{"[redacted]":true}` and the run incomplete,
+  never a JSON with a member missing (`TestJSONSpanningValueIsUnread`, `TestUnreadToolCallsAreIncomplete`).
+- A real value after an interrupted run: Ctrl-C and SIGTERM tear the run down and redact it
+  (`TestSIGTERMLeavesNoRealValue`), and so do sax-check's, whose child `sax` gets one SIGTERM and time to tear down
+  (`TestInterruptedChildTearsDown`); a killed run's `proxy/proxy.json` (an older sax's) and `mcp/etc/relay.json`
+  are removed by `run`, `pick`, `fix` and `validate -live` from every run folder under `-run-dir` no run holds
+  (`TestSweepStale`, `TestSweepStaleKilledRunFolder`, `TestCommandsSweepStaleConfigs`), and by a run reusing the
+  folder, with the proxy's lists of the tokens it passed and rotated, which the command-level sweep leaves so that
+  `sax judge` can still redact the run's verdict with them (`TestRunSweepsItsFolder`,
+  `TestSweepFailuresAreErrors`). The same commands remove a dead run's containers and networks (the proxy's holds
+  every real value in its environment) on whatever daemon the docker CLI reaches, a remote one included, found by
+  their labels: one this machine started goes as soon as the process that started it is gone (its owner's lock file
+  is free), another machine's once its deadline (time limit, collect and two hours) has passed, one with neither
+  once it's 12 hours old (`sandbox.StaleMaxAge`). A live run's never go, except when
+  two sax processes on one machine keep their owners in different state folders (`XDG_STATE_HOME`), each reads the
+  other's runs as another machine's, swept at their deadline; and after a laptop slept, a run still inside its time
+  limit may be past its deadline label. The
+  owners' lock files are kept in `$XDG_STATE_HOME/sax/owners` or the user's config folder, never a cache a cleaner
+  may purge (`TestSweepContainers`, `TestSweepSparesLiveRunsDocker`, `TestOwnerDirNotACache`, `TestCorruptHostIDReplaced`).
+- A cassette entry with a real value: `fix`'s recorded pages are redacted of real values like the record
+  (`TestCassetteIsRedacted`); a format's match stays, as the page has it (`TestCassetteKeepsFormats`).
+
+- A binary file the run can't redact isn't uploaded when it could hold a real value: when the agent was handed a real
+  value, a binary file it changed is never uploaded, nor one holding a match of a built-in or registered secret format, nor,
+  with a `Signing` credential, any binary file at all (Prepare may have written its value into the starting workspace)
+  (`TestBinaryFilesTheAgentChangedAreUnsafe`, `TestBinaryFileWithAKeyPatternIsUnsafe`).
+
+**Not covered, each noted in the run:** binary files (git's objects included) and files over 64 MiB in the snapshots aren't
+redacted, only counted (uploaded only as above); the browser's screenshot isn't redacted and is never uploaded; nothing the agent sends or gets is learned, so a secret
+it obtained or sent stays wherever no slot and no built-in or registered format covers it, seen by the proxy or not: a cookie (`Cookie`, `Set-Cookie`), a header or field whose name isn't a slot's (`credential`, `key`, `value`,
+`plaintext`), a multipart field, an XML or HTML body's; a slot's value anywhere but its slot (a token echoed, a URI's
+password or a harness's session token used elsewhere), in an encoded form (base64, URL-escaped) of a value known
+only by its slot, or under 8 bytes or holding whitespace; a format's match in an encoded form (base64,
+URL-escaped), or compressed or encoded inside a binary file; a secret of no known shape typed as plain text, since
+free text has no slots: in a command (`export GH_TOKEN=…`, `curl -H "Authorization: Bearer …"`, `curl -u user:pass`,
+`--api-key=…`), a transcript, a snapshot's file (an `.env` line, a JSON file), a text or HTML body, a header that
+isn't a slot (a URL in `Location`), JSON held in a JSON string, or a URL inside a body, a JSON string or a command
+(`TestSlotsRedactTheRunFolder` pins it); configured values, built-in formats and registered formats with no `in` are still redacted there (a host-only
+format applies in free text wherever it matches, as free text has no host), while a slot-scoped (`in`) or
+path-scoped (`in: ["path"]`) format applies only in structured places, so a webhook URL's secret path segment typed
+in a command stays (`TestScopedFormatsInURLsAndFreeText` pins it); a body that isn't one JSON document (JSON Lines, JSON with
+text after it, or one cut at `max_body` before it was read) has no slots; a secret of an unknown shape the vendor's
+API sends inside a JSON string (a remote MCP tool result's text), in a non-JSON body, under a name that isn't a slot,
+or from a host the world doesn't name (an `accountless` task's API with no credential) makes no run incomplete; on an
+incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
+turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
+that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
+may send such an echo to the judge's model (the classifier's, for a pick run), a forged `record.json` controls
+the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
+check into an incomplete run (never a pass); a number in a body's JSON
+stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
+again without its host, so a field a host-scoped not_secrets entry spared there is redacted, as is another host's
+match of a host-only format; a host-only format's match in another host's traffic stays, even inside a URL naming
+its host (a callback in a body), and so does one in a request's method, a header's name or a remote tool's name;
+an `Exec` environment's
+variables have no slots (configured values and formats only); the judge's bundle may redact a field a host-scoped not_secrets entry
+spared; a PEM key re-wrapped to other line lengths, base64-encoded or
+double-escaped; a prefixed format's match after a double-escaped newline (`\\n`, JSON held in a JSON string); a URI's password holding characters other than letters, digits and `_-+=~.%`. The built-in
+formats also redact made-up example tokens and JWTs that aren't credentials, and a host label or name part of a
+known shape, so a check reading one sees a marker unless the suite lists it in `NotSecrets`; a real value in a form `redact` doesn't know (hex, UTF-16, base64 of its
+base64, `\x` escapes), from a server's echo or from a value the agent holds (a `Signing` credential's); a run killed with
+SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy container until the next `run`, `pick`,
+`fix` or `validate -live` sweeps it (another machine's run with no time limit: once it's 12 hours old).
+
+## Recording: what a run keeps
+
+- A record the agent wrote is never read as a run: every reader (`report`, `-reclassify`, `results.Walk`, local or
+  Cloud Storage) takes a folder for a run's when it holds `record.json`, `classification.json`, the run's proxy CA
+  (`proxy/out/ca.pem`, written before the agent's first command), the run folder file (`.sax-run`, written before the
+  starting repo is copied in) or an upload's claim, never reads below it, and reads it only once it's committed: a
+  marker there and no claim. A run that crashed before its `record.json`, killed while its workspace was seeded
+  included, and an upload that's going on or died at any point, list nothing, the agent's `record.json` in its
+  workspace or snapshot, or the starting repo's, included; a run's files are read without following a symlink at their
+  name or waiting on a FIFO. `report` given folders that overlap reads each run once. `judge -store` fetches a folder
+  only when its own root holds a marker and no claim: no marker there is not found, and a claim there is a run not
+  wholly stored (a folder inside a run's, such as a snapshot's subfolder, named by hand is checked at its own root).
+  (`TestCommittedRuns`, `TestLocalRunFiles`, `TestSeedMarksTheRunFolderFirst`, `TestGCSFailedUploadListsNoRun`,
+  `TestGCSAgentFilesInsideARun`, `TestWalkReadsCommittedRunsOnly`, `TestNestedPickRunsUnread`,
+  `TestReportOverlappingFoldersCountOnce`, `TestLocalFetchRunNeedsACommittedRun`).
+- A run whose files couldn't be saved never reads as a pass: when `record.json` isn't written, `verdict.json` says
+  `"passed": false`, and the verdict a run or `judge -run-dir` returns with a save's error is incomplete ("the run's
+  files couldn't be saved"), never the zero verdict, which would pass (`TestFailedRecordSaveNeverPasses`,
+  `TestFailedVerdictSaveNeverPasses`, `TestJudgeRunFailedSaveNeverPasses`). `record.json` and `verdict.json` are
+  replaced whole, through a temporary file renamed into place: a save replaces an older file, a read-only one
+  included, and a failed one leaves it untouched, never half-written; `judge -run-dir` then says the older
+  `verdict.json` is left as it was (`TestWriteRedactedJSONReplacesAtomically`, `TestJudgeRunReplacesAReadOnlyVerdict`,
+  `TestJudgeRunFailedWriteSaysVerdictKept`).
+- Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
+  recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
+  agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for
+  exactly the URL a WebFetch in the transcript asked for (its host lower-cased, without a trailing dot or the scheme's
+  default port; its path and query as written; its fragment dropped; or the same URL upgraded from http to https, as
+  the tool upgrades it) at most 2 minutes
+  before (5s after, for clock skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
+  credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
+  (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
+  collected and before each grading command, none kept (a process counts until none of its threads is live with
+  that user among its uids, so a main thread that exited while another runs doesn't hide it:
+  `TestZombieLeaderSurvivesKill`, Modal's `TestKillScriptReachesAZombieLeadersThreads`): the sandbox's own processes are never the agent's user's (on
+  Docker the container's init and its sleep run as root with every capability dropped, so the agent can't trace or
+  signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
+  after the session unrecorded, nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
+  `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
+  limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,
+  `TestKillProcessesFallsBackToHelper`; under gVisor, where no helper can share them, an agent at its limit stops its
+  container, so none of its processes is left, and the run is incomplete saying so: "The sandbox", under gVisor),
+  and the browser's pages are closed after the final
+  screenshot, before the record is read (`TestBrowserLifecycle`; a close that fails is noted); every backend's
+  `Instance` has `KillProcesses`; the harness's own traffic is recorded without bodies, and the bearer tokens it
+  sends (the session token Cursor's CLI exchanges its key for) are redacted in their `Authorization` header, as a
+  secret slot's value, and nowhere else (`TestHarnessBearerRedactedInItsHeader`). Harness traffic is the running
+  harness's own hosts and its model provider's API only, never another harness's, and never a host a world credential
+  (keyless ones included) may be sent to, a guard or a charge names, or a remote MCP server is on: there every
+  request is the agent's, recorded, shielded and counted. A world reaching the harness's model API (its key's scope,
+  and a harness's declared model hosts: Cursor's `*.cursor.sh`, where the session token its key is exchanged for goes)
+  through a credential's scope or token URL (keyed or keyless), a charge or a remote MCP server is refused before
+  anything starts, naming both, with no opt-in (a vendor testing its own model API runs the `chat` harness, whose model
+  calls are made from the host); a guard there, or an MCP OAuth credential's token endpoint there, is refused when the
+  proxy's config is written, before the agent launches, which leaves the run incomplete saying why. The refusal is per
+  run: with `-harness a,b`, only the runs of a harness whose model API the world reaches are refused. The proxy's config
+  refuses any world pattern on a harness host. The harness's other hosts (telemetry, model catalogs, plugin sync) that
+  the world reaches are the world's in that run. A reference run holds no harness key and marks no harness hosts.
+  **Behavior change:** a world scoped `*.googleapis.com` can no longer run agy, or Gemini models on OpenCode or
+  Pi; one scoped `*.openai.com` (or `api.openai.com`) can't run Codex or OpenAI models on OpenCode or Pi; an Anthropic
+  Admin API suite (`api.anthropic.com/v1/organizations/*`) can't run Claude Code; use `-harness chat` or another harness
+  (`TestWorldCredentialMeetsHarnessKeyScope`, `TestKeylessOnTheHarnessHostRefused`, `TestValidateRefusesHarnessOverlap`,
+  `TestReferenceRunHoldsNoHarnessKey`, `TestCursorModelHostsStayTheHarness`,
+  `TestHarnessHostsOfTheRunningHarness`,
+  `TestHarnessHostsLeaveGuardedHosts`, `TestRecording`,
+  `TestHarnessPassThrough`, `TestMCPToolCallsInTheRecord`, `TestBrowserSource`, `TestCompressedRequestBodyRecorded`).
+  A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
+  Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
+  charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
+  agent gets it whole (`TestRegistryBodiesLeftOut`).
+  A line the proxy can't write is never lost silently: `record-error.json` (`proxy.RecordErrorFile`) says how many
+  and why (counting the lines of requests already in flight then, which may still reach their server), as does
+  `record-status.json`, overwritten in place so a full disk still records it, and every request arriving after it is
+  refused before it leaves (`TestRecordFailureIsSticky`, `TestRecordStatusWithoutFreeSpace`,
+  `TestToolCallWriteErrorIsSticky`).
+- A record missing requests isn't judged as whole: a `requests.jsonl` that can't be read, has lines that aren't whole
+  JSON, or is gone though the proxy started (its `issued.json` is there) makes the run incomplete
+  (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`). So does a failed read (not a file never
+  written) of `record-error.json`, of the MCP servers' tool calls, of the proxy's requests during Grade, or of a
+  grading command's checks file. An offline command's checks file that is there but can't be read is noted, and
+  that command's `Passed` and `Check` never hold, whatever its exit code (`TestReadErrorsAfterTheSessionAreIncomplete`,
+  `TestGradeChecksUnreadIsIncomplete`, `TestOfflineChecksUnread`, `TestExecChecksUnreadFailsClosed`).
+- A local MCP server's tool calls are recorded in its own container, by `mcp-host` as root, in a folder neither the
+  agent nor the server's own user can read or write; the runner reads them from there (`mcp-host records`), after
+  ending every session (`mcp-host stop`) once the agent's processes are stopped, so no call lands after the read, and
+  redacts them. Each session's record ends with a line saying how many lines it couldn't write; a record without
+  it (a session that stopped short, a full disk), one counting lost lines, a line that doesn't read or a last line
+  cut short makes the run incomplete, as does a line of the proxy's own `tool-calls.jsonl` that doesn't read
+  (`TestTapEndsItsRecord`, `TestParseLines`, `TestParseSessionStarted`, `TestLostToolCallsAreIncomplete`).
+- Every tool call sent to an MCP server's endpoint is in the record, or the run is incomplete: a message to an MCP server with no tool
+  guards that sax can't read for tool calls (JSON-RPC it can't parse, a batch with an element that isn't, keys
+  repeated or in another case, a body the proxy can't read whole or read two ways, a charset a server may decode
+  otherwise, a stdio line holding a carriage return before its end) reaches the server, and the record's end line
+  counts it (`unread`), which makes the run incomplete; on a server with tool guards it's refused, as below. A UTF-8
+  form, text, or whole JSON object with neither `jsonrpc` nor `method` among its keys isn't counted: no server runs it
+  as a call (under a charset a server may decode otherwise, or what may be UTF-16 or UTF-32, it is). The proxy counts it
+  only once nothing refused it (`TestRemoteMCPUnreadableUnguardedIsIncomplete`, `TestRemoteMCPReadableIsNotUnread`,
+  `TestRemoteMCPUnreadAfterCloseFailsTheRecord`, `TestRemoteMCPBodyTooBigIsUnread`, `TestTapUnreadableLineIsCounted`, `TestMaybeJSONRPC`,
+  `TestTapGuardRefusesACarriageReturnInside`).
+- `mcp-host` can end what it started: its sidecar alone gets `KILL` back (only a sidecar run as root may; a service,
+  the browser or the person never does), so a server that ignores SIGTERM, and what it left outside its process
+  group, is killed; a session whose client goes has its server's group killed after a grace. A signal that fails, or
+  a session still running after stop, is a host fault: stop fails, the session's record is ended saying so, and the
+  run is incomplete (`TestSidecarKillOnlyAsRoot`, `TestHostStopFailsOnASessionItCantEnd`,
+  `TestMCPStopFailedIsIncomplete`, `TestMCPSidecarClientGaveUpDocker`, `TestMCPSidecarSlowServerDocker`).
+- A local MCP server that never started fails the run, by name: each session's record says whether the server
+  started (it answered `initialize` or took a `tools/call`) and how the session ended, and a server none of whose
+  sessions started or made a call, each ended saying how, adds a failed, deciding assertion whatever the Check found
+  ("MCP server <name> didn't start before the client gave up (31s)"), shown by `report -failures`; only sessions whose
+  client sent `initialize` count. A session `mcp-host` couldn't end, one it couldn't start when no other session of the
+  server served (else a note), or a request of the server's own the proxy refused or a guard blocked, makes it
+  incomplete instead; a client that closes at once ends its session as closed, never as one `mcp-host` couldn't start
+  (`TestSessionRecordSaysHowItEnded`, `TestTapStartFailedOnlyWhenItCouldntStart`, `TestLocalServerThatNeverStarted`,
+  `TestRecordFailuresFailTheRun`, `TestFailuresShowCodeReasons`).
+- A tool call whose request ended without a JSON-RPC answer (a local server that exited first; a remote one whose
+  connection dropped, that answered an HTTP error with no JSON-RPC, or that the client gave up waiting on) is recorded
+  as an error, `unanswered`, with the result "no response: the request ended without a JSON-RPC answer", so
+  `ToolCalls().OK()` never counts it and `Errors()` and `Unanswered()` do (`TestTapUnansweredCallIsError`,
+  `TestUnansweredRemoteCallsAreErrors`, `TestTrackerCloseMarksUnanswered`, `TestUnansweredToolCalls`). So is a call
+  whose answer can't be paired (a `tools/call` sent as a notification, one in a payload using its id twice, one past
+  `mcp.MaxHeld`), so a client can't make a call count as OK by sending it unpairable
+  (`TestTrackerUnpairableCallsAreUnanswered`).
+- A remote MCP server's calls still unanswered at collect are written by the proxy as it stops, and the runner reads
+  its `tool-calls.jsonl` again then, before Judge: they're judged with the result they got meanwhile, or as unanswered errors. The
+  proxy ends that record with an end line; one without it, one that lost lines (a call written after the end counts
+  against `record-error.json`), or one with fewer calls than collect read makes the run incomplete. A call sent after
+  collect (Grade's own) is noted, never put in the record (`TestRemoteCallsPendingAtCollect`, `TestRemoteMCPRecordEnds`,
+  `TestTrackerAfterCloseIsClosed`). An answer on a POST's own response completes only a call that POST sent, so two
+  sessions, or two exchanges, using one id never take each other's results there (`TestRemoteMCPPairsPerSession`,
+  `TestTrackerAnswerStaysInItsExchange`). An answer on a stream (a GET, the older SSE transport's) completes a call only
+  when it's the one request held under its session (one the server issued: an `Mcp-Session-Id`, or the older SSE
+  transport's `sessionId`, `session_id` or `sessionid` its endpoint event names, which no header can name, and which
+  only a POST's query, never a stream's request, claims) and id; on a server that issued SSE sessions, a POST naming a
+  session it never issued as given, one whose session can't be read for certain (a session key twice, two of them, a
+  key a server may read as one such as `sessionId[]`, a query that doesn't parse) or beside an issued
+  `Mcp-Session-Id` is refused (`ambiguous query`), as is one naming a session past the 4096 held a server, or one its
+  endpoint event named in a form sax doesn't read (over 256 bytes, a control character); a stream an issued
+  `Mcp-Session-Id` scoped whose endpoint event names an SSE session completes no call; a payload using one id twice, or a
+  tracker holding `mcp.MaxHeld` requests, leaves such answers completing nothing (`TestRemoteMCPSSEPairsPerSession`,
+  `TestRemoteMCPSSEAmbiguousSessionRefused`, `TestSSESessionScope`, `TestSSESession`, `TestSSEReaderEvents`,
+  `TestSessionsCapped`, `TestMCPSessionMustBeIssued`,
+  `TestTrackerStreamAnswers`, `TestTrackerBatchReusingAnID`, `TestTrackerBatchReuseBlocksStreamAnswers`,
+  `TestTrackerDoneDropsPlaceholders`, `TestTrackerHoldsAtMostMaxHeld`, `TestTrackerReusedIDEmittedOnce`). The agent's container has no folder for records, and no tool call is read from anywhere the agent
+  can write (`TestMCPSidecarDocker`, `TestMCPHostSidecarDocker`, `TestMCPSidecar`, `TestMCPRecordsOnlyFromSidecars`,
+  `TestHostStopQuiesces`, `TestHostRecordsStream`).
+- A WebSocket's messages, both ways, are recorded on its request, redacted and capped, also when it's still open as
+  the proxy stops (`TestWebSocketFramesRecorded`, `TestWebSocketFramesBounded`, `TestWebSocketOpenAtShutdown`,
+  `TestRedactRecordFrames`).
+- A package registry the run needs that doesn't answer through the proxy before the first turn makes the run
+  incomplete, an environment fault, before the agent starts; the record keeps each check
+  (`TestRegistryPreflightFailsAsEnvironment`, `TestRegistryPreflightPasses`; `TestRegistryPreflightDocker`).
+- A run made with candidate inputs (`run -pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`; a `fix`'s candidate
+  arm) lists them with their hashes in its record; `report` marks it and `accept` refuses it, so a trial never stands
+  for the live surface (`TestRunWithCandidates`, `TestFixCandidateArmRecordsCandidates`, `TestAcceptAndStale`,
+  `TestCompareGolden`).
+- A candidate's files (`-files <host-path>=<dest>`) go only under `/work`, `/home/agent` and
+  `/usr/local/overrides/bin`: any other destination, `..` or an unclean path is refused before anything runs, the
+  sandbox's own files (its CA, its resolver, the MCP relay, `/opt/sax`) among them, and so is a file given a root
+  itself (`/work`) as its destination, a symlink, FIFO, socket
+  or device, anything of git's (a `.git` folder or file, or a destination inside one) or a file over 32 MiB in what's given, read through an `os.Root` at it. A file holding a
+  value shaped like a key, of one of the product's `SecretFormats`, or one of the run's real values in any form
+  the run's redactor searches for (each value's encodings, and a credential's parts as an HTTP Basic pair) is refused before the sandbox starts, and the refusal names the file, never the value; what's
+  scanned is the staged copy that's placed. They're copied into the agent's container alone (never the proxy's) as it
+  starts, before Prepare, so they're in the starting workspace and never among the agent's edits; they can't replace
+  a file the harness's setup put in the home or land on the run's own mounts. Files in `/usr/local/overrides/bin` are
+  root's, read-only to the agent, and that folder is first on its PATH, in login shells too
+  (`TestCandidateFileDestinations`, `TestCandidateFilesRead`, `TestCandidateFilesRefused`,
+  `TestCandidateFilesScannedForSecrets`, `TestCandidateFilesPlacedInTheAgentsContainerOnly`,
+  `TestCandidateFilesRefusedAtTheRun`, `TestRunRefusesBadCandidateFiles`; `TestCandidateFilesDocker`).
+- `Session.PersonaReply` sends the judge's model the conversation so far (each turn's message and reply) redacted of
+  the run's real values, never the agent's tools or files; its spend is counted as the judge's; a dry run (`manifest`,
+  `validate`) calls no model (`TestPersonaReplyInARun`, `TestPersonaReplyWithoutAKey`, `TestPersonaReplyOffline`).
+- A `-pages-url` preview is read live and recorded under the origin's URL, never stored in the cassette, and dialed
+  through the proxy's filter: a preview on this machine, a private network or a special-use range (the proxy's own
+  list, `internal/netguard`) is refused before any run, and one that
+  resolves there is never reached (`TestPagesURLRefusesLocalPreviews`, `TestPageURLOverlay`,
+  `TestPageURLOverlayDialFilter`).
+- `run`, `fix` and `pick` start nothing, and claim no folder, when their estimate is over `-max-usd`, or partly
+  unknown under it, without `-yes`; under `-max-usd 0` anything paid, `-yes` or not: they exit 3, and never wait for an answer without a
+  terminal. `-estimate-only` starts nothing and exits 0 (`TestRunRefusedForCost`, `TestFixRefusedForCost`,
+  `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`, `TestCostCheck`).
+- `run`, `fix` and `pick` start nothing when a spend limit in the suite is negative or not a finite number (it would
+  be no cap): they exit 2 right after reading their flags, unless the parsed `-estimate-only` is true; a flag's
+  value that spells `help` or `estimate-only` doesn't exempt them (`TestInvalidLimitsRefused`).
+- `report -failures` prints at most 32 KiB, every text it takes from a record (excerpts, commands, paths, tool
+  names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
+  cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
+  `TestFailuresTextDropsWholeSamples`).
+- A pick cell's evidence (`pick.json`, `report`, sax-check's `pick-share`) comes only from saved files, with no
+  model call. Its rejection quotes are redacted of key-shaped strings, Basic credentials, URI passwords and the
+  suite's `SecretFormats` before Markdown is dropped and before they're cut, and are one line without control or
+  format characters, at most 200 characters and two a cell. Its sites are DNS names only, never an address, a
+  path, a query or credentials, five a cell (`TestEvidenceRejections`, `TestPickWritesEvidence`,
+  `TestEvidenceTopDomains`, `TestSentences`).
+- A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
+  decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
+  (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
+- A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
+  judge's, chosen only by the `-classifier-*` flags (`TestResolveClassifier`, `TestClassifierFlags`,
+  `TestClassifierProvider`, `TestClassifierEntry`). Each
+  classification and `pick.json` name the model in `classifier_model`, an unclassified run none
+  (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
+  decide its currency, an outdated entry first unless a current one names the same thing at a more precise version;
+  entries with versions match only the versions they cover, an SDK entry never by a bare word, and the report
+  attributes a list's decision to the list, never the classifier (`TestListedCurrency`, `TestListedCurrencyVersions`,
+  `TestListsDecideCurrency`, `TestPickOutdatedList`, `TestOutdatedAdviceFromTheLists`). `currency_source` says whether the lists or the classifier did. A reply that misses a pick is asked once
+  more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
+  and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
+  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlags`).
+- What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
+  grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
+  `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
+  PATH World.Env gives the agent, where a planted `timeout`, `jq` or `date` would forge checks or move requests
+  between turns, and a `~/.jq` the agent wrote can't make the helper drop a check (`TestRunnerCommandsIgnoreTheAgentsPath`,
+  `TestGradeHelperIgnoresTheAgentsDotfiles`, `TestSaxCommandsIgnoreTheCasePath`,
+  `TestKillProcessesIgnoresTheCasePath`). A grading command's git (Grade's and offline `Exec`'s) runs no hook or
+  fsmonitor the agent configured (`GIT_CONFIG_COUNT`: `core.hooksPath=/dev/null`, `core.fsmonitor=false`; World.Env
+  and `Env` can't set `GIT_CONFIG_*`). A harness's CLI is run from root's folders (`/usr/local/bin` and the system's),
+  as every sax image installs it, never one the agent put first on its PATH, and an image whose CLI the agent could
+  replace (a symlink into its home) is refused (`TestHarnessCommandsIgnoreTheAgentsPath`).
+
+- Grading runs on a snapshot the agent can't change. Before each grading command every process of the agent's user
+  is stopped and checked gone (what an earlier grading command left running included), its System V IPC objects
+  and POSIX message queues are removed and checked gone, and the snapshot steps themselves refuse to run beside any
+  process of that user (any of its threads, by the same rule). The first command's turn saves what the agent's user can write, found as that user by
+  walking the whole filesystem but `/proc`, `/sys` and `/dev/mqueue`, never following a symlink: each entry it owns
+  (a symlink included: the workspace, the home, its entries in `/tmp`, `/var/tmp`, `/run/lock`, `/dev/shm`) is
+  copied whole with its modes, extended attributes and times, and leaves the live tree as it was (entries it made
+  unreadable to itself are made readable for the copy and given their modes back before the first command). The copy
+  is kept in `/var/lib/sax-grade`, root's, 0700 but while the copy step writes or the restore reads it (writable
+  then by others without being readable, or only searchable, and never 0777), so the agent's user can't list, read
+  or change it from a grading command. Each later command starts from it put back: the agent's entries in shared
+  folders removed, each saved entry copied back (one replaced by another kind of entry removed first; a folder it can't remove, the workspace or the home, emptied, its
+  extended attributes and ACLs removed, then given the saved copy's contents, mode and attributes), and the saved
+  modes set again. So no file, symlink, mode, extended attribute or IPC object an earlier command made, changed or
+  planted (in the workspace, on a PATH folder, in a dotfile, after the snapshot) is seen, and no process outlives
+  the command that started it: it's stopped before that command's checks file is read, and if it can't be, the
+  checks aren't read (they never pass). An entry in the agent's folders that wasn't the agent's (which the agent
+  could replace anyway) comes back as the agent's. A step that fails, or what the snapshot couldn't put back (a file
+  the agent can write but doesn't own, a folder it can search but not list, a non-sticky shared folder holding
+  others' entries, a folder of its that is or holds a mount), makes the run incomplete without running the command; a backend
+  without root exec refuses a case with Grade. `Grader.Record` reads the snapshots collect took, which Check reads,
+  never the live environment (`TestGradeCommandsRunOnTheSnapshot`, `TestGradeCommandsFailClosedWithoutTheSnapshot`,
+  `TestGraderRecordReadsTheSnapshots`, `TestGradeSnapshotSteps`, `TestGradeScriptsUseAbsolutePaths`,
+  `TestSandboxCapabilityRefusals`, `TestBackendCapabilitiesCheckedBeforeTheRun`; `TestGradingSnapshotDocker`,
+  `TestGradeSnapshotLeaks`, Docker).
+- `validate` warns for each grading command that trusts code the agent could write, read from the command's text (its
+  argv, `Env` and World.Env, an inline `-c` script or a script file in the case's `Grading`): the project's own
+  runners (`npm`, `make`, `pytest`, `go`...), a program or script in the workspace, the home or a temp folder, a
+  program found through a PATH folder the agent writes, loader and startup variables, Python's user site, `node -e`
+  in the workspace, and tools that read the agent's dotfiles (`curl` without `-q`, `jq` without
+  `HOME=/nonexistent`, git, a login shell) (`TestGradeTrust`, `TestGradeTrustReadsGradingScripts`,
+  `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
+
+**Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
+Claude Code, a process sending its fetch tool's user agent, with no credential, for the exact URL a WebFetch asked for in
+the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
+agent's calls; a WebFetch whose URL the tool sends in another form than written (an internationalized host, a dot segment it resolves, a character it encodes) leaves its request the agent's; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
+`TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
+a long command) counts as the agent's. A remote MCP
+server's answers on a stream are paired by session and id alone: an older SSE transport server whose endpoint names
+its session otherwise (in its path, under another query key), or whose sessions come past the 4096 a server's
+sessions are held to (an agent can open that many streams), has no session, so two of its sessions with one id held
+leave both calls recorded as unanswered errors (pinned by `TestStreamAnswersPairedBySessionAndID`). Only a remote
+server's endpoint is read for calls: a server that also runs calls at another path of its host (an alias, a legacy
+route) has those neither recorded nor counted unread, and a WebSocket to a server without tool guards isn't read for
+calls (its frames are in the request's record). An unread message counts whoever sent it and whenever, before the
+proxy stops: the agent can make a run incomplete with one, never pass, and so can a grading command's. A call that was answered, but whose answer the recorder couldn't read (an
+encoding the proxy didn't ask for, a body or event past its cap, an event the stream ended inside, which the event-stream
+standard drops, a content type other than JSON or an event stream, a stdio line past 32 MiB) or couldn't pair (on a stream past `mcp.MaxHeld`, or blocked by another payload's reused id),
+is recorded as an unanswered error. A record written before sax recorded unanswered calls has them with no result and
+`is_error` false, and is read as it is: judged again, `OK()` counts them; Grade's own view of the record (`Now`) lacks the calls read after the proxy stops. A local
+MCP server counts as started once the tap forwards it a `tools/call`, answered or not, so an agent that sends one to
+a server still starting keeps the run from failing as "didn't start" (a check on the call's result still fails); and
+an agent that opens enough sessions to exhaust the sidecar's processes, before any session served, makes a start
+fail, and the run incomplete. A candidate
+file's secret inside a compressed or encoded file (an archive) the scan can't read. A run folder given that is itself inside a run's (`report runs/x/snap/work`) is read as given; a
+run from before sax wrote its proxy CA into the run folder, crashed before its `record.json`, still shows the agent's;
+and a run that never committed is left out of `report` rather than counted as incomplete (the invocation that made it
+exits 1 and its `selection.json` names the error). A check is as trustworthy as the code its grading command runs. A grading command still runs as the
+agent's user with `SAX_CHECKS` set, on what the agent left: one that runs code the agent wrote (`npm test`, a
+`conftest.py`, a Makefile, a module `node -e` imports, a git filter, diff driver or textconv the repository's
+configuration names, a `~/.curlrc` or `~/.jq`, a program on a PATH folder the agent filled during its session) can
+write passing checks for that command, and the processes it starts can until it ends; never for another command.
+validate's warning reads the command's text: code reached another way (a branch of Grade that empty replies don't
+take, a program a script names at run time, a module an interpreter finds by itself) isn't named. Sidecars' state
+(World.Services, an inbox) isn't part of the snapshot. With `Limits.GradeVendorUSD`, such code can also spend
+grading's vendor allowance: the proxy tells a grading command's requests from the agent's only by time and source, so
+whatever runs in the agent's container after grading has begun (the agent's code a grading command runs included) is
+counted as grading's, under grading's cap. Run the agent's code in a command of its own, and compute the
+checks you trust in another, by absolute path with root's folders on PATH. An image that installs its harness's CLI
+outside root's folders has it run by name, through the agent's PATH. The harness's model key isn't limited to its CLI:
+any process in the sandbox (the agent's shell, a script it writes) can call the model provider's API with the
+placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
+no guard reaches it, since a world's patterns can't name a harness host.
+Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
+past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
+An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
+when it's no less than its finished steps reported, and the run stops as a timeout (in a case with a time limit, unless
+it was interrupted or already incomplete): a model call in flight at the cut may not be in it, so such a run, once
+each, can spend a call more than recorded, and the budget's later runs start on that count (`TestSessionPrintTimeout`,
+`TestSessionPrintTimeoutUnreported`, `TestSessionPrintTimeoutEvidence`, `TestHarnessTimeLimitIsATimeout`). A cut that
+reports no usage for the turn, or less than its steps, leaves its spend unknown, as before.
+
+## Scanning a run folder (scan)
+
+The `scan` package checks a run folder's files, as bytes, for secrets of a known shape sax should have redacted: for a
+program that reads run folders sax wrote (an indexer, an archive) and wants to know, before it parses or shows a file,
+whether it still holds one. It finds shapes, not values: a run's real values are found only by a search for them. It
+catches what sax's redaction missed and a writer's mistakes; against a writer that means to hide a secret, it is best
+effort (below).
+
+- It finds the built-in formats and the declared ones (`secret_formats`) raw, escaped (JSON and JavaScript escapes,
+  HTML references, percent-escapes) and inside base64 runs, in the text or behind an escape, decoded, twice deep: the
+  base64 bodies, frames, tool calls' arguments and results and tools/list pages of `record.json` and `requests.jsonl`
+  are read decoded, wherever the record nests them (`TestScanFindsRaw`, `TestScanFindsEscaped`, `TestScanFindsBase64`,
+  `TestScanBase64BehindEscapesAndPaths`, `TestScanRecordBodies`, `TestScanRequestsJSONL`). A `.json` file is read
+  string by string, keys and numbers too, a `.jsonl` file line by line whatever a line's length, and anything that
+  doesn't parse as text (`TestScanInvalidJSONIsText`).
+- A finding names the file as given, the line, JSON path or offset and the format, never a byte of the match: a path
+  shows only the member names sax writes records with, any other key as `<key>` (`TestFindingsHoldNoSecret`).
+- A file is read in time linear in its size (to a logarithm: each match is checked against markers and spared
+  values by a search), but for one kind of declared format below, and gives at most `MaxFindings` findings, each
+  path at most 256 bytes, "…" included (`TestScanBounds`, `TestPathOfCap`, `TestSpansTimeIsLinear`).
+- It spares only what it's given (a run's placeholders and substitutes, in their escaped spellings, 8 bytes or more),
+  each declared format's own example, and what `not_secrets` spares of the built-in formats: a match holding a spared
+  value and more is still found (`TestScanSpared`, `TestScanSparesDeclaredExamples`, `TestScanNotSecrets`). Markers sax
+  writes are never findings, and the run files sax's tests keep scan clean (`TestScanMarkersAreClean`,
+  `TestScanSaxFixturesClean`). `Substitute` says whether a value is shaped like a substitute carrying sax's marker
+  (`TestSubstitute`). A declared format is refused as `vendor.json`'s validation refuses it
+  (`TestNewRefusesBadFormat`).
+- `Scanner.Redact` replaces raw matches and returns what a scan still finds in its result, so a caller can withhold
+  the file; a JSON file stays valid JSON, and Scan and Redact apply the same formats (`TestRedactSetupNotes`,
+  `TestScopedFormatsAgree`).
+- It reads only the bytes it's given: no network, environment, file or process, in it or the packages it links, and
+  a Scanner is safe to share (`TestScanIsPure`, `TestScannerConcurrent`).
+
+**Not covered:** a secret with no known shape (a run's real values need a search by value); a format matched only at
+a slot or a URL path (`in`), which free text doesn't have; a prefixed format glued after a letter, digit, `_` or `-`
+(as sax's redaction reads it); a match split across JSON strings, keys or lines; a secret in a file's name; encodings
+other than the three (hex, base64 wrapped across lines, base64 nested three times or more, a base64 run glued to a
+longer run of its alphabet, which may decode misaligned). A spared value hides any match within it, and `Substitute`
+tests shape, not origin: the marker is public, so whoever writes a record can make a value it accepts, a real token
+with the marker glued on included; spare only values something else vouches for. A finding's line, index and offset
+are numbers a writer can choose. Two matches of one format in one JSON string are one finding, and past
+`MaxFindings` a file's findings aren't kept, nor are two in paths whose last 253 bytes agree. A declared format whose
+pattern matches `+`, `=` or `~` can take time quadratic in a crafted file's size: each search for a match (after one
+refused for the letter, digit, `_` or `-` glued before it, or after an accepted one) can read to the file's end again,
+so bound the size of a file you scan with such a format.
+
+## MCP OAuth (mcp-auth)
+
+- `mcp-auth` runs only on the operator's machine, by hand, never inside a run, and a run never authorizes: a token
+  that expired with no refresh token, or one for another URL than the server's, stops the run before it starts,
+  saying to run `mcp-auth` (`TestMCPAuthCommandRefusals`, `TestMCPOAuthRunNeverAuthorizes`).
+- The token is stored only through a secret source that can be written: an `op://` field (the value on `op`'s
+  standard input, never its arguments; a reference can't carry a flag or a control character, and its item follows
+  `--`), a `gcpsm://` secret (a new version), or a 0600 file of the user's, not a symlink, in an existing folder only
+  the user can write, below folders no other user can change (each the user's or root's, and not writable by others
+  unless sticky), outside every git working tree as written and with its folder's symlinks resolved (and written
+  through that resolved folder); a variable, a pinned version, a repository's file, a loose file, a shared or missing
+  folder, a missing 1Password field or Secret Manager secret is refused, before the browser opens (`TestMCPAuthCommandStoresTheToken`, `TestMCPAuthCommandRefusals`,
+  `TestMCPAuthRefusesAMissingFolder`, `TestMCPAuthPreflightsTheStore`, `TestPreflight`, `TestFileReferences`, `TestFileFolderChecks`, `TestFileAncestorsOthersCanWrite`, `TestWritable`,
+  `TestOnePasswordWrite`, `TestOnePasswordReferencesCantCarryFlags`, `TestSecretManagerWrite`). What it prints, the
+  authorization URL, a store's errors and the run's error hold no token, nor Secret Manager's errors the bearer token
+  sax sent it (`TestMCPAuthCommandStoresTheToken`, `TestWriteErrorsNeverQuoteTheValue`, `TestOAuthErrorIsRedacted`,
+  `TestSecretManagerErrorScrubsTheToken`). File references are refused on systems other
+  than Unix, where sax can't check a file's owner and symlinks.
+- The authorization: PKCE with S256 (a server without it is refused), a 128-bit state checked in constant time, the
+  issuer checked against the callback's `iss` when present or advertised, the authorization server's metadata naming
+  exactly its issuer, the protected resource metadata naming a resource (a valid URL) that is the server or above it,
+  a 401's pointer to that metadata followed only on the server's own origin, every endpoint HTTPS and, with
+  `mcp-auth`'s own client, only public addresses; the callback on 127.0.0.1 at a port the system picks, taking the
+  first GET whose state matches and repeats no parameter (a forged one is a 400 and doesn't end the flow), then no
+  listener, at most two minutes (`TestAuthorizeFullFlow`, `TestAuthorizePKCE`, `TestAuthorizeRefusesWithoutS256`,
+  `TestCallbackForgeriesDontEndTheFlow`, `TestCallbackIssRefused`, `TestAuthorizeHTTPSOnly`,
+  `TestAuthorizeDiscoveryRefusals`, `TestAuthorizeTimeout`); dynamic client registration or a client ID metadata
+  document (`TestAuthorizeClientIDMetadataDocument`). The authorization URL, its `state` included, is printed on
+  stderr and given to the system's browser launcher (`open`, `xdg-open`, `rundll32`) on its command line, where
+  another user of the machine can read it (`ps`); PKCE means a code they obtain can't be redeemed without sax's verifier.
+- The proxy refreshes at the token URL stored at authorization, never another, one refresh at a time per credential
+  (concurrent requests make one refresh), when the token expires within a minute, or after a 401 to a request that
+  carried it in its header (not one saying `insufficient_scope`; at most three such refreshes a run), never for the
+  simulated person's requests, which never carry it (`TestMCPOAuthPersonRequestsDontRefresh`). A refresh that
+  failed (refused, or never answered) is never retried in the run, so a refresh token the server may have rotated
+  isn't replayed; a refused one (4xx) is listed as refused, one with no answer (a 5xx or a timeout) stays pending. An
+  absurd `expires_in` can't make an expiry in the past, and a zero, negative or unreadable one means the token
+  expires now, never that it doesn't (`TestExchangeExpiresInEdges`, `TestMCPOAuthRefreshOnExpiry`, `TestMCPOAuthConcurrentRefresh`,
+  `TestMCPOAuthRefreshAfter401`, `TestMCPOAuth401MarksStaleOnlyWhenTheTokenWasSent`,
+  `TestMCPOAuthNoReplayAfterAFailedRefresh`, `TestMCPOAuthRefreshFailures`, `TestRefreshRotates`,
+  `TestExchangeClampsExpiresIn`).
+- Runs holding one stored token never overlap: its reference is an Exclusive name of each, and the token is read
+  afresh once the lock is held (`TestMCPOAuthLocksItsReference`, `TestLoadMCPOAuth`).
+- When the run stops, the agent's processes are killed and the proxy shut down gracefully, waiting past a refresh's
+  timeout, before its list of refreshed tokens is read, once, with a time of its own; Stop then gets a context of its
+  own. A refresh token the proxy got is stored back where the token came from, even when a later refresh was refused
+  or left pending, unless the run lost its lock (another host may hold the token now); a store that can't take it, a
+  lost lock, or a refresh that got no answer, fails the run after it's saved, naming the credential and what to do
+  (`TestStopWaitsForTheProxyBeforeReadingRotations`, `TestStoreRotatedUsesTheReadAfterQuiesce`,
+  `TestStoreRotatedSkipsWriteBackAfterALostLock`, `TestStoreRotatedPersistsBeforeRefusedOrPending`,
+  `TestMCPOAuthRun`, `TestMCPOAuthRunReadOnlyStoreFailsLoudly`, `TestStoreRotatedWritesBack`,
+  `TestStoreRotatedFailures`; `TestMCPOAuthDocker`). Docker's and Modal's `StopProxy` wait out the grace
+  (`TestStopProxyScript`).
+- The simulated person (World.Person) signs in, consents and approves device codes only on sax's own fake OAuth
+  server (`cmd/fake-oauth`); any other provider is refused before a run and by `validate` (`TestPersonKnownProviders`).
+
+**Not covered:** a backend whose `StopProxy` doesn't wait out the grace: there a refresh still in flight is lost (its pending entry fails the run, if written). A
+refresh started after the
+agent's processes end by World.Browser's or World.Person's sidecar (neither holds the placeholder unless the agent
+hands it over). Secret Manager keeps every version a rotation adds: destroy old ones by your own policy. The
+simulated person's flows are tested against sax's fake OAuth server alone, never a real provider's sign-in or consent
+pages.
+
+## The sandbox
+
+- The agent has no route out but the proxy. On Docker its resolver is the proxy, set as root before anything runs
+  and unchangeable by the agent (`/etc/resolv.conf` root's, 0644, one `nameserver` line; Start fails on a runtime
+  that won't allow it): every name resolves to the proxy (the run's sidecars to their own addresses, localhost to
+  loopback), no lookup is forwarded, and a query sent straight to Docker's embedded resolver or a public one
+  resolves no outside name: Start checks that Docker's embedded resolver answers no public name from the agent's
+  container, and refuses an engine whose does (with an agent image that has python3, as sax's images do;
+  `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
+  `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
+  Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`).
+- The host has no IPv4 or routable IPv6 address on the run's private network (its link-local one is under "Not
+  covered"), so the agent can't reach a service on the Docker host (a database, an admin port, the daemon's TCP
+  socket) around the proxy. A plain `--internal` network keeps the gateway address on the host's bridge, and on a
+  Linux host a container on it reaches every host service listening on any address there; sax creates the agent's and
+  the sidecars' network (the one network the agent is on when the run has sidecars) with one function, in Docker's
+  gateway mode `isolated`, set for IPv4 and for IPv6 (which applies when the daemon gives networks IPv6), which gives
+  the host no gateway address on it. That function reads the network back and refuses, removing it, unless it's
+  internal and has no gateway: Docker 27 refuses the mode and Docker 26 accepts the option and ignores it, so an
+  engine before Docker 28.0 (Docker Desktop before 4.39) is refused with that minimum (`TestCreateInternalNetwork`,
+  `TestRunNetworksAreIsolated`; `TestSandbox`, "no direct egress", which tries the run network's gateway address at a
+  listener on every IPv4 address of the test's host, after checking that a plain internal network's gateway reaches
+  it when the daemon is local, and `TestSidecarsRunUnderInit`, Docker). The IPv6 case was checked by hand, not by a
+  test.
+- HTTP clients reach their hosts through the proxy and are recorded, whether they honor the proxy variables or not:
+  those that do on a laptop (Node's fetch and global agents and, through the images' preload, the agents programs
+  make themselves: a keep-alive agent, stripe-node's transport, agentkeepalive's subclass, an old-style subclass,
+  `agent: false`, Agent imported by name from ESM; Python's requests and urllib; Go's default client; curl) go to
+  `proxy:3128`; those that ignore them by design (npm's `undici` package's own `Agent`, Node's fetch without
+  `NODE_USE_ENV_PROXY`, httpx with `trust_env=False`, a Go `http.Transport` without `Proxy`, a raw TLS socket,
+  `curl --noproxy '*'`) connect to the proxy where DNS sent them, on Docker, and go through the same pipeline: scopes,
+  guards, swaps, shield, record (`TestClientsReachUpstreamThroughProxy`, `TestImagesNodeAgentsTakeProxy`,
+  `TestTransparentEgressDocker`, Docker; `TestTransparentPipeline`, `TestTransparentWebSocket`). node-fetch, axios,
+  got, stripe-node, reductoai, https-proxy-agent and httpx were checked by hand the same way.
+- What reaches the proxy straight (its transparent side) names its upstream only by host name, at the port it dialed:
+  TLS by its server name, which must be a host name (no address in any spelling, not localhost) or the handshake
+  fails, and a `Host` that differs from it is a 421; plain HTTP by its `Host`, refused (400) when it's an address in
+  any spelling (dotted, integer, hex, octal, short, IPv6), bracketed, localhost or missing; a `Host` naming another port is a
+  421 over TLS and a 400 over plain HTTP, an absolute-form target or CONNECT a 400, and `proxy` a plain 404; only
+  HTTP/1.1 is offered, and `Alt-Svc` is dropped from every response, so no client tries HTTP/3. On every way in, the
+  explicit proxy included, only a WebSocket upgrade leaves the proxy: any other `Upgrade` (h2c, a custom protocol) is
+  dropped and an upstream's switch to one is a 502, so no unrecorded raw stream is spliced (`TestOnlyWebSocketUpgrades`). Proxy credentials
+  are never read there (`TestTransparentRefusals`, `TestTransparentHostNames`, `TestTransparentConfigValidated`).
+  The proxy says it's ready (`ca.pem`) only once all its sockets are bound and its DNS answers with the arrival
+  address (`TestCAOnlyAfterEverySocketBinds`, `TestPktinfoBeforeReady`), and its shutdown closes every connection,
+  also one that hasn't sent a request yet (`TestShutdownClosesIdleConnections`).
+- The proxy connects only to public addresses, checked on the address each connection is about to use (after
+  resolution, so DNS rebinding can't beat it), on the explicit proxy and every other way in: never loopback, this
+  machine's own addresses, link-local (the cloud's metadata service), multicast, unspecified, shared (100.64/10),
+  reserved or special-use ranges, in any spelling (IPv4-mapped, IPv4-translated, NAT64, 6to4, Teredo, or with an IPv6
+  zone); a private
+  address (RFC 1918, ULA) only for the run's own hosts (`local_hosts`; a sidecar only at its own address), on both paths (`TestDialFilter`,
+  `TestExplicitProxyRefusesLocalAddresses`, `TestTransparentDialFilter`; `TestTransparentEgressDocker`, Docker). A
+  CONNECT whose host resolves only to such addresses is a plain 502 before the tunnel is accepted, and every CONNECT
+  is recorded (unless the record has already lost a line: then the CONNECT is a 502 and nothing leaves), redacted and with its source, also one refused or closed before it carried a request
+  (`TestConnectRecorded`). Its host is still looked up by the proxy's resolver: a name the agent chose leaves the
+  proxy as a DNS query (recorded as the CONNECT), since only its addresses say whether it's refused.
+- World.Browser's and World.Person's sidecars are known by their address, whatever proxy credentials a request of
+  theirs carries, on the explicit proxy and the transparent side, so a page's script that skips the browser's relay,
+  even with a local MCP server's credentials, is still the browser's, its cookies kept out of the record (`TestSourceByAddress`; `TestTransparentEgressDocker`).
+- The agent's container has no bind mounts: the workspace, home and helpers are copied in, so no host path shows
+  inside (`TestSandbox`, Docker; `TestProxyMountsReachOnlyTheProxy`). No container Docker's backend makes (the proxy's,
+  an offline command's) mounts a host path either (`TestNoHostPathMounts`, `TestNoBindMountsDocker`), and the proxy's
+  files reach the run folder only by Stop's copy, never `passed-tokens.json` or `rotated-tokens.json`
+  (`TestProxyFilesCopiedOut`).
+- Every container Docker's backend starts for a run has limits: the agent's, an offline command's, the proxy's,
+  each sidecar's and the kill helper's. The agent's container, and an offline command's, can't take the host's memory, processes or CPUs: by default 8 GiB
+  (no swap past it), 4,096 processes and 4 CPUs (or the daemon's, if fewer), raised or lifted with run's and fix's
+  `-agent-resources memory=16g,pids=8192,cpus=8` (`TestResourceArgs`, `TestResourceLimitsDocker`). The agent's
+  container's storage is capped at 32 GiB (`disk=`) where the Docker daemon's storage driver applies
+  `--storage-opt size=` (overlay2 on XFS with `pquota`, devicemapper, btrfs, zfs); elsewhere (Docker Desktop, overlay2
+  on ext4, Modal) it isn't, and the run's notes say so (`TestStorageLimitNoted`, `TestStorageLimitDocker`). A heavy build may
+  need more: past the memory limit the kernel kills the build's process (exit 137), and the run's notes (or the
+  offline command's stderr) say it ran out of memory and what the limit was (`TestOOMKillsNoted`). On Modal,
+  `-agent-resources`' memory and CPUs are hard limits, by default Docker's (8 GiB and 4 CPUs; `none` lifts one), and processes aren't capped (the run notes
+  it; `TestApplyResources`). The proxy's container and every sidecar's have fixed limits too, so the agent can't take
+  the host's through them: the proxy 2 GiB, 1,024 processes and 2 CPUs (`sandbox.ProxyResources`), each sidecar
+  2,048 processes and 2 CPUs, and a memory cap (World.Services' and the Mailpit inbox's 512 MiB, the browser's 1.5 GiB)
+  (`TestMailpit`, `TestProxyAndSidecarLimits`, `TestSidecarsRunUnderInit`).
+- A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's resolver
+  is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's address,
+  with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
+- With `SAX_DOCKER_RUNTIME` set, every container Docker's backend makes runs under that runtime: each `docker run` and
+  `docker create` sax builds passes `--runtime` (`TestEveryContainerTakesTheRuntime` reads the source for any that
+  doesn't), a runtime the daemon doesn't list stops the run, and each container the run keeps (all but the kill
+  helper and the image checks, which run once with `--rm`) is created, read back and refused under any other runtime
+  before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
+  (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
+  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
+  nor sax's own environment (a credential helper inherits it; only an `ssh://` `DOCKER_HOST` adds the SSH agent's
+  socket, `TestPullEnvKeepsTheSSHAgent`), and the proxy created from its digest alone with
+  `--pull never` (`TestProxyImage`).
+- Under gVisor (`SAX_DOCKER_RUNTIME=runsc`, or a daemon whose default is runsc), what holds the sandbox above holds as on
+  runc, with these differences, each covered by the Docker suite run under runsc:
+  - The runtime must write a container's files through to the host (`--overlay2=none`, `--file-access=shared`,
+    `--file-access-mounts=shared` in its `runtimeArgs`), so `docker cp` reads what a container wrote; Start, the
+    sidecars and offline commands refuse one without them (`TestGVisorRuntime`, `TestGVisorFlagsCheckedEverywhere`).
+  - Docker's embedded DNS doesn't reach gVisor's containers. The proxy asks only the resolvers `SAX_DOCKER_DNS` names
+    (required; its `nameservers`, each answer still through the dial filter), takes none of the host's search
+    domains, and finds the run network's members in its hosts file; each sidecar gets a fixed address and every
+    sidecar's name and the proxy's in its hosts file, so names resolve from its first instant
+    (`TestGVisorNameservers`, `TestNameserverResolverAsksOnlyItsServers`, `TestNameserverAnswersPassTheDialFilter`, `TestSidecarAddresses`,
+    `TestGVisorStartWiring`). The agent is unchanged: its resolver is the proxy.
+  - No container can share another's PID namespace, so the kill helper isn't used: the kill runs as the agent's user,
+    each round also kills every process that user may signal (`kill -1`, as gVisor's `/proc` can leave out a live
+    thread whose group leader exited), and it refuses to run as its namespace's PID 1 on any runtime, so a helper
+    that isn't in the agent's namespace never reports a kill it couldn't see (`TestZombieLeaderSurvivesKill`,
+    `TestKillScriptRefusesItsOwnNamespaceDocker`, `TestKillHelperByRuntime`).
+  - The process and memory limits are the host's cgroup's and count gVisor's own threads (about 30, and about 2.5 per
+    process of the agent's): an agent that reaches either stops its whole container, and the run is incomplete,
+    saying it ran out of memory or exited at its process limit (`TestResourceLimitsDocker`, under runsc); an offline
+    command that runs out of memory says so. The agent can't read its own limits inside (no `/sys/fs/cgroup`).
+  - A FIFO or socket the agent makes never reaches the host's view of its files, so a copy never sees one.
+  - The agent's interface has no IPv6 address (only loopback's), so the host bridge's link-local address below is
+    out of its reach.
+- With `SAX_DOCKER_SELFTEST=1` (off by default; any value but `1` or `0` is refused, as is
+  `SAX_DOCKER_SELFTEST_PRIVATE` without it, both before the proxy starts), Start samples the isolation it relies on
+  as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
+  (`python3 -I`), a TCP connection to public addresses (IPv4 and IPv6), the clouds' metadata endpoints
+  (`169.254.169.254:80`, Azure's WireServer, AWS's container and IPv6 ones) and each `SAX_DOCKER_SELFTEST_PRIVATE`
+  address, and a DNS query to public resolvers, must each find no route (an IPv6 address on a host without IPv6 counts
+  as none; a timeout means a packet left, and fails it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
+  -selftest` (which drops its environment and reads no config) must find the same metadata endpoints and private
+  addresses timing out or unrouted (or IPv6 on a host without it): a connection, a refusal (a route) or any other
+  error fails it. Any failure refuses the run, naming what was reached (`TestSelfTestSettings`,
+  `TestStartRunsTheSelfTest`, `TestAgentSelfTestWithoutIPv6`, `TestReached`, `TestDialOutcome`,
+  `TestRunSelfTest`; `TestSelfTestDocker`, which has the proxy's probe reach a listener on the Docker host). It
+  checks these addresses only.
+- A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
+  vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
+- Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
+  and 1,048,576 entries (`sandbox.ExtractMaxBytes`, `ExtractMaxEntries`), stops the copy past them instead of reading
+  it to its end, and abandons one that stalls; an entry larger than what's left is refused before any of it is
+  written, and a file it would replace is kept as it was; a snapshot that fails makes the run incomplete (`TestExtractBudget`,
+  `TestSnapshotTooBigIsIncomplete`). A copy into a destination that wasn't there whose stream is cut short is removed whole
+  and copied again from the start, at most three tries, never joining a cut copy to the next nor leaving the last; a stall, a copy past
+  the bounds, folded names, a missing path or container, or a done context isn't tried again
+  (`TestCopyOutRetriesACutStream`, `TestCopyOutGivesUpAfterTries`, `TestCopyOutNoRetry`).
+- What the agent wrote is read confined: a symlink it planted that leads out of a snapshot reads as missing, a FIFO
+  or a huge file can't hang the runner, and removals never follow a symlink (`TestReadInRootRefusesWhatTheAgentPlants`,
+  `TestSnapshotSymlinksReadAsMissing`, `TestRemoveInRootDoesntFollowSymlinks`, `TestDropHarnessStateRefusesSymlinks`,
+  `TestExtractTreeConfined`, `TestUntarRefusesEscapes`, `TestPersonURLFileConfined`, `TestOpenedScriptDocker`).
+- A copy never loses an entry to another on a host whose filesystem folds names (macOS's default folds case and
+  Unicode forms): two names the filesystem takes for one (`Foo` beside `foo`, a file `A` after a folder `a/`), or an
+  entry under one the copy made a symlink, fail the copy, naming both, and the run is incomplete rather than judged on
+  a snapshot missing what the agent wrote; a hard link is copied only from a target written under its exact name
+  (`TestExtractRefusesFoldedNames`, `TestExtractRefusesWritesThroughALink`, `TestExtractFoldedLinksAndExistingNames`).
+- The snapshots leave out dependency and cache folders (`node_modules`, `.npm`, `.cache`…) unless the world keeps
+  them, and the record lists what was left out (`TestSnapshotsLeaveOutDependencies`, `TestExtractTreeOmitting`).
+  Which `target` folders are left out is decided at the start snapshot of /work, the one beside each `Cargo.toml` it
+  has: a `Cargo.toml` the agent adds or deletes doesn't change what a later copy leaves out, so a Repo's own `target`
+  folder is kept and compared (`TestRustTargetDecidedAtStart`).
+- `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
+  Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
+
+**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `sax judge` that runs
+offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
+can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
+the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
+network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
+turns IPv6 off in the agent's container and the agent can't turn it on. Under gVisor (`runsc`) it was checked once by
+hand, not by a test sax runs: on a Linux host, with the host's IPv6 turned on and its firewall open to IPv6, a
+container on an IPv4-only isolated `--internal` network got no IPv6 address and couldn't reach the bridge's `fe80::`
+address ("Network is unreachable"). That check didn't cover a network with IPv6 on, or a process in the container
+turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a daemon set to any other runtime isn't
+checked. Under gVisor, the grading snapshot's own check for a live process of the agent's can miss a
+thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
+`kill -1`.
+
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`).
+
+**Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
+the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
+through `HTTPS_PROXY` it fails at CONNECT; a client that pins a
+certificate fails its handshake, as with any proxy that terminates TLS; a port the proxy doesn't serve (anything but
+80, 443 and `World.Ports`, which `validate` and the run take only from 54 up, where the unprivileged proxy can
+bind) finds no listener, so the proxy can't record the attempt; HTTP/3 and other UDP have no way
+out. The run's sidecars keep their
+own addresses, so a database or SMTP keeps working: a client that ignores the proxy variables reaches a sidecar
+straight, unrecorded, and a fake OAuth server reached that way gets no token substitution. Docker's embedded
+resolver stays reachable on the internal network, answering only its members' names.
+
+## On Modal
+
+The promises above hold on the `modal` backend (`backends/modal`, [running on Modal](run/modal.md)) as on Docker,
+kept by different means, but one: the commands' sweep of a dead run is Docker's only. A Modal run whose host died
+keeps its sandbox, the proxy's sidecar with every real value in its environment, until `SAX_MODAL_TIMEOUT` (2 hours
+by default) or until `modal.Sweep` ends it. Its live tests run with `-tags modal,blindprobe` in `backends/modal`.
+
+- The agent has no route out but the proxy: main's outbound policy blocks every route, and before the first turn a
+  self-test run as the agent proves a direct connection and a DNS lookup fail, that a query for a name that exists
+  sent straight to each resolver in its `/etc/resolv.conf` and to 8.8.8.8, over UDP and TCP, resolves nothing (any
+  reply but NXDOMAIN or another error with no answer fails it, however short, the connection kept open or not), and
+  that the proxy answers, or the run is refused (`TestModalSandbox`, "no direct egress"; `TestRegistered`,
+  `TestSelfTestReadsDNSReplies`, `TestSelfTestShortDNSReply`).
+- No transparent side: Modal mounts main's `/etc/resolv.conf` read-only and gives its root no capability to change
+  that, so the agent's resolver can't point at the proxy. A client that ignores the proxy variables finds no name
+  and fails, as on Docker before, never bypassing the proxy (`TestModalSandbox`, "resolver read-only").
+- The proxy's config, every real value, is only in its own sidecar's environment: no file or process in the agent's
+  container holds it, read as the agent or as root, nor any file in the run folder, and the proxy's sidecar listens
+  on its one port (`TestModalSandbox`, "real values out of the agent's reach").
+- Every command the agent runs is the agent's user with no capabilities and none to regain, without Modal's own
+  variables; files are copies owned as on Docker, and copies out are confined (`TestModalSandbox`; `TestPrivilegeDrop`,
+  `TestUnsetList`). Nothing of the case's environment reaches what runs as root before the drop: a `setpriv` or `env`
+  the agent plants in a folder on `World.Env`'s `PATH` never runs as root, online or offline
+  (`TestModalPrivilegeDropIgnoresCasePath`).
+- `Kill` ends every process of the agent's, one that started its own session included, and returns once none is
+  left; the proxy's files stay readable. `Stop` ends the agent's processes before it keeps the proxy's files in the
+  run folder, never `passed-tokens.json` or `rotated-tokens.json`, and a file it couldn't save reads as that failure (`TestModalSandbox`,
+  `TestReadProxyFileAfterAFailedSave`).
+- Nothing the agent can read names sax, the suite, the case, the run folder or the host user, Modal's record of the
+  sandbox's definition included (`TestAgentCantTellWhatsMeasured`, Modal's).
+- Sidecars share the run's sandbox with no connection out but DNS, and offline `Record.Exec` runs with no network
+  interface at all, its writable mounts (a grading command's check lines) copied back as on Docker
+  (`TestModalSidecars`, `TestModalOffline`).
+- What Modal's sidecars can't keep safe isn't run there: a browser and a simulated person, which run the agent's code,
+  are refused, as is a local MCP server, since Modal claims neither isolated sidecars nor the agent's address, so its
+  container couldn't be kept out of the agent's sight, nor its traffic told from the agent's by address
+  and Modal's backend refuses such a sidecar before it calls Modal (`TestSandboxCapabilityRefusals`,
+  `TestMCPLocalServerRefused`, `TestLocalMCPSidecarRefusedBeforeModal`).
+
+**Not covered (accepted residual risks):** the commands' sweep of a dead run is Docker's only (above). A sidecar's DNS
+resolves outside names whatever its allowlist, so a service the agent could make run its code could leak data in
+lookups: services get no code execution for the agent (a database gets a role without superuser, since `COPY … FROM
+PROGRAM` needs it), and what runs the agent's code is refused (above). Main's outbound policy could be changed through Modal's
+API, with the host's token, never from inside the sandbox. The proxy's config passes through Modal's API (the
+sidecar's create request) to reach its environment. Each exec's environment (placeholders, a `Signing` credential's
+real value, `SAX_CHECKS`) passes through Modal's exec API and is on the privilege-drop wrapper's command line
+(`setpriv`, then `/usr/bin/env` with `NAME=value` arguments) until `env` starts the command. Main can reach Modal's own resolver (`172.21.0.1`), which answers
+NXDOMAIN with no answer for every outside name, `example.com` included: it resolves nothing for the agent, but
+whether it passes the question on before refusing is Modal's, not something a test inside the sandbox can see. The agent can tell it runs on Modal (its hostname, its resolver),
+not that it's measured.
+
+## Guards
+
+- A guard blocks what it names, before the request leaves, and the blocked request stays in the record
+  (`TestGuards`, `TestGuardConditions`, `TestBodyGuardBlocksInARun`).
+- The record tells a guard's block from sax's own refusal: `blocked` holds a guard's name alone (a guard that matched,
+  or one whose body condition the proxy couldn't read), and these refusals of sax's own are recorded in `refused` with
+  their kind, never in `blocked`: an ambiguous path, query, body or header, a WebSocket on a charged path, the keyless
+  and spend caps, an unreadable grant, an address the egress filter refuses (at the dial or the CONNECT), and a 502 for
+  a response the proxy wouldn't deliver (unreadable in a credential's scope, or partial from a credential's host, a token response it couldn't
+  substitute, an upgrade to another protocol). A guard named as a refusal kind is refused, so its blocks never read
+  as sax's refusals (`TestRefusalsNeverRecordedAsBlocked`, `TestGuardsRecordedAsBlocked`, `TestNoRefusalWritesBlocked`,
+  `TestGuardNamedLikeRefusalRefused`, `TestExplicitProxyRefusesLocalAddresses`). Not refusals, and not recorded as
+  any: an unreachable host's or a lookup's failure, an upstream body that broke while the proxy read it (each a 502),
+  a bad port's 400 and a busy proxy's 503.
+- Patterns match a request's canonical host and path, and a path servers disagree on is refused with "ambiguous
+  path" rather than guessed: a `..` segment or an encoded `.` one, or a `#` (raw, which Go's server keeps in the path,
+  or `%23`), on a host any guard, charge, MCP endpoint, scope or token URL names, and a raw `#` in the query there is
+  refused with "ambiguous query" (`TestHashInTheRequestTarget`); an encoded `/` or `\`, a `\`, a `;` path parameter or an encoded NUL on a host where a guard (or
+  its `except`), a charge, an MCP endpoint, a keyless entry, a harness path entry or an `auth_code`/`device_code`
+  credential's scope names a path. A credential's scope or token URL alone draws no such boundary: npm's scoped
+  packages (`/@scope%2fname`) pass, and on a host where a credential's scope or token URL names a path such a request
+  goes with that credential's placeholder unswapped (header, query and body; the record lists it as `withheld`), so a real key never reaches a resource
+  the server reads out of its scope (a `..` behind an encoded separator, `/v1%2f..%2fadmin`, is such a path; so is
+  any of those, or a `.` or `..` segment, escaped two or three times in any mix of escapes and case,
+  `/v1/%252e%252e%252fadmin`, `/v1/%25%32%66..%25%32%66admin`, which a server decoding again reads; an object key
+  holding a literal `%2F` is withheld the same way), and
+  its response is shielded as in scope (`TestDoubleEncodedSeparators`, `TestScopedPackagePathsPass`, `TestEncodedSeparatorsRefusedAtBoundaries`,
+  `TestEncodedSeparatorWithholdsAPathScopedCredential`, `TestWithheldAcrossSpellings`,
+  `TestEncodedSeparatorReadAsInScope`); a
+  query key a pattern on the host names, given twice or beside a `;`, or a query Go can't parse on a host a guard, a
+  charge or such a pattern names (anywhere on that host, a raw `%` included), is refused with "ambiguous query"
+  (`TestSemicolonQueryOnAChargeOnlyHost`, `TestCanonicalPathsMatch`, `TestAmbiguousPathsAreRefused`, `TestAmbiguousQueriesAreRefused`, `TestTrailingDotHost`,
+  `TestRepeatedQueryKeyRefused`).
+- The request the upstream gets is the request admission read: its method, its path and query, its header and its
+  body, apart from the placeholders swapped and the header changes the proxy makes for its own reading (docs/internals/proxy.md,
+  "Canonical paths and hosts"). A header a `Connection` value names, the hop-by-hop headers and `Expect` are dropped
+  before anything reads the request, so a guard never reads a header the server doesn't get, and the record keeps the
+  header the server got; a `User-Agent` keeps only its first value, and goes when that's empty, as Go sends it; the agent's trailers aren't forwarded (`TestForwardedIsAdmitted`,
+  `TestConnectionNamedHeadersAreStrippedBeforeAdmission`, `TestRequestTrailersDropped`). The header changes the proxy
+  makes for its own reading (`Range` and `If-Range` dropped on a credential's host, `Accept-Encoding` narrowed to the
+  codings it decodes, a WebSocket's extensions dropped) are made before admission too, so a guard on those headers
+  judges them as the upstream gets them; the record, and a shim's `request_header`, keep what the agent sent of these
+  three (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`, `TestBlocksReadsTheForwardedHeader`;
+  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it). The headers set after admission
+  (`Host`, which Go keeps out of the header, `Content-Length`, `Transfer-Encoding`, and a swapped multipart body's
+  `Content-Type`) are never a guard's to read: a header condition on the first three is refused by `Validate`, `sax
+  validate` and `saxtest.Blocks`, and one on `Content-Type` where a credential swaps a value into the body (a `body:`
+  placement or a token flow, on a host its scope or token URL meets) by `Validate` and `sax validate` (`saxtest.Blocks`
+  knows no credentials) (`TestGuardHeadersSetAfterAdmissionRefused`,
+  `TestGuardContentTypeWhereBodySwapsRefused`, `TestValidateRefusesGuardsOnHeadersSetAfterTheGuards`).
+- Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
+  reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
+  (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a
+  `_method`, `_HttpMethod` or `X-HTTP-Method-Override` field in the query, a form, a multipart body or JSON; any method
+  for a form, JSON, text or untyped body it can't decode or that is too big to read, or a multipart one it can't
+  decode, while S3's `aws-chunked` streaming uploads are read through their framing, and a field-carrying one both
+  unwrapped and raw, as servers that ignore the framing read it); its path exact and read loosely
+  (literals in any case, trailing whitespace and dots dropped, any format suffix on the last segment dropped or kept,
+  a known one on a `{name}` there or on the pattern's own last segment, an `except` still matched exactly), so
+  `/V1/Orders`, `/v1/orders.json`, `/v1/orders.foo` and `/v1/orders%20` meet a guard on `/v1/orders`, and one on
+  `.../graphql.json` meets `.../graphql`; a
+  pattern's query keys in the body's fields too (beside the query, over it, or alone; a JSON `null` removes a key),
+  and a body condition's key in the query too, where present. A `per_body` count in the query counts too (the larger;
+  one that isn't a count leaves the request uncountable), and so does a `per_item` array there; under each reading the
+  most specific charge applies, and when readings disagree the request pays the most it can count, refused under a cap
+  (and marked uncounted without one) when a candidate can't be counted up front, so `?model=cheap` beside a body naming
+  another model pays the full price and an override to a response-priced method can't hide a flat charge. Keyless caps count a path read loosely too (`/V1/jobs` under `/v1/*`). A
+  `*` in a path pattern other than a trailing `/*` is refused before a run (`TestGuardReadsMethodOverrides`, `TestGuardPathsMatchLoosely`,
+  `TestChargesAndMCPEndpointsMatchLoosely`, `TestBodyConditionsReadTheQuery`, `TestQueryPatternsReadTheBody`,
+  `TestChargesReadTheQueryAndOverrides`, `TestPathMatchLoose`, `TestBlocksReadsAsTheProxy`, `TestBlocksModelsPathRefusals` (`Blocks` calls the live proxy's evaluator, path refusals included), `TestGuardReadProbes`, `TestGuardReadProbesStreamingFraming`,
+  `TestAWSDechunk`, `TestMidPathStarRefused`, `TestCheckPath`). Ordinary SDK traffic
+  (Stripe, OpenAI, Anthropic, Slack, GitHub, Google APIs, AWS) passes on hosts with guards and charges it doesn't trip
+  (`TestSDKTrafficStillPasses`).
+- A query key a family reads as one the patterns or guards read (`ACTION`, `Action`, `action[]`, `action%00`,
+  `action.x`, `action ` for `action`; GraphQL's parameters where a GraphQL guard applies; a body condition's key; the
+  override fields where a guard or charge names a method), or a NUL in such a key's value, is refused with "ambiguous
+  query"; a body field spelling a pattern's query key or an override field otherwise (`ACTION=delete`,
+  `{"Action":"delete"}`, after a `;`) with "ambiguous body"; a header spelling a guarded header's name with `_`
+  (`X_Mode` under a guard on `X-Mode`: WSGI, Rack and PHP read both as `HTTP_X_MODE`) with "ambiguous header"
+  (`TestQueryKeyVariantsRefused`, `TestHeaderUnderscoreVariantsRefused`, `TestTopKeyProblem`).
+- A WebSocket upgrade is refused on a path a guard reading the body matches (its `Body` or `GraphQL` conditions,
+  whatever its method: graphql-transport-ws runs a mutation in a frame), once its parameter and header conditions
+  hold, and on a path a charge names (a `101` is never charged), since frames aren't read for guards or charges
+  (`TestWebSocketUpgradeRefusedWhereBodiesAreGuarded`).
+- A form body (by its Content-Type, or sniffed as one) is read one way, split at `&` only, by guards, charges and
+  grant detection alike. One servers could read another way is refused with "ambiguous body" where any of them
+  reads form bodies (a guard reading the body, a charge priced by it, an `auth_code` or `device_code` scope),
+  decoded first if compressed: a literal `;`, a bad `%` escape, a charset other than UTF-8, a form Content-Type that
+  doesn't parse, or a key a body condition or charge reads given twice. So a body like `a=1;action=delete` can't pass a
+  guard on `action` to a server that splits at `;`, nor reach a token endpoint as a grant the guards read otherwise;
+  a `;` in a grant scope's query is refused too. So is any body whose field names a modeled server family (Go,
+  Python, Node's `qs` and Rack, PHP, ASP.NET; docs/internals/proxy.md, "Form bodies") reads as other fields than the
+  guards: `action=delete&action[]=view`, `ACTION=delete`, `pay.to=evil`, a multipart part naming its field twice; and
+  a request with several Content-Types, a Content-Type that doesn't parse, or none on a body a server reads as a form
+  (`TestAmbiguousFormBodiesAreRefused`, `TestFormFamilyBypassesRefused`, `TestSemicolonGrantBodyRefused`,
+  `TestFormReadingsAgree`, `TestKeyProblem`). A GraphQL guard and grant detection read a sniffed form (untyped or
+  `text/plain`) as a form-typed one (`TestGraphQLFormWithoutFormType`, `TestGrantDetectionReadsUntypedForms`). A JSON body there is refused when a case-insensitive binder (Go's
+  `encoding/json`, .NET, Jackson) would read its keys as other fields: two keys of one object that fold alike, or a
+  key folding to one a guard, charge, GraphQL guard or grant detection reads (`{"ACTION":"delete"}`,
+  `{"QUERY":"mutation…"}`, `{"GRANT_TYPE":…}`); and when a number a guard or charge compares is one float64 can't hold
+  exactly (`9007199254740993`, `1e-400`): under the key a path ends at, the array before its trailing `*` or under its
+  index (`ids.*`, `ids.0`), and the key each selection compares wherever it stands in the path, or the array when the
+  selection compares the elements themselves (`orders.#(total>100).id` compares `total`, `ids.#(>100)` compares `ids`)
+  (`TestLossyNumbersUnderWildcardPaths`, `TestLossyNumbersUnderSelectionsAndIndexes`). GraphQL's JSON inside form fields or `?variables=` is unread in the same
+  case (`TestJSONKeyVariantsRefused`, `TestJSONKeyProblem`, `TestNumberLossy`, `TestGraphQLEmbeddedJSONKeys`).
+- A pattern's query conditions (`Pattern.Query`) reach the proxy as the matchers themselves and match there as
+  `Requests().To` matches them in Check, `Absent` and `Not` included (`TestPatternQueryParity`); one the proxy can't
+  run, and a ref outside a guard, is refused before a run (`TestProxyQueryConditions`).
+- A guard that reads the body blocks a body it can't read for certain: too big, an unknown or corrupt encoding,
+  structured data that doesn't parse (`TestGuardBodyItCantReadBlocks`, `TestGuardRefusesCorruptEncodedBody`,
+  `TestBodyGuardRefusesUnparsedStructuredBodies`, `TestContentEncodingsFailClosed`).
+- A guard condition the proxy can't evaluate is refused before the run, never dropped
+  (`TestRefusedConditionsNeverReachTheProxy`, `TestUnenforceableGuardsNeverReachTheProxy`, `TestPartialGuardRefused`,
+  `TestEveryFieldIsClassified`).
+- A tool guard refuses an MCP call (`tools/call`) before it reaches the server, through a local server's `mcp-host`,
+  in its own container, or the proxy (where a WebSocket upgrade to a remote server with tool guards is refused,
+  since its frames aren't read for calls), and a guard that doesn't compile starts no server (only `tools/call`: see
+  "Not covered"). A session the agent opens to a local server's container itself is guarded and recorded the same
+  (`TestMCPHostSidecarDocker`, `TestHostSession`, `TestHostRefusals`). A message whose
+  keys repeat, or spell `method`, `name` or another field
+  in a different case (which Go reads one way and the server may read another), is refused like one that isn't
+  JSON-RPC (`TestTap`, `TestTapRefusesABadGuard`, `TestRemoteMCP`, `TestRemoteMCPInvalidJSONRPCRefused`, `TestParse`);
+  other fields beside a call's name and arguments (`_meta`) pass (`TestToolCallWithMetaPasses`).
+  A tool guard with argument conditions also refuses a call whose arguments a case-insensitive server reads as other
+  fields (`{"ENV":"prod"}` under a guard on `env`, two keys folding alike) or whose compared number float64 can't hold
+  exactly (`TestGuards`).
+- An MCP-method guard (`BlockMCPMethods`, vendor.json's `mcp_methods`) blocks, on its patterns, the MCP JSON-RPC
+  requests calling a method it lists (`tools/call`), compared exactly, and lets every other MCP message through, so
+  sax's own keyed `tools/list` reaches a hosted server whose tool calls are guarded. It fails closed: a request that
+  could carry JSON-RPC (a POST, an override naming POST, or any body) is blocked unless its body, read whole and
+  decoded, is one JSON-RPC 2.0 message `mcp.Parse` reads (so a body too big, an encoding the proxy can't decode, not
+  JSON or not JSON-RPC, empty, with trailing data, a byte order mark, a key repeated or spelled in another case, a
+  `Content-Type` naming a charset other than UTF-8 (`charset=utf-7`, which Node's body-parser decodes), and every
+  batch, whatever its methods, are blocked); an `Mcp-Method` header given twice, naming a listed method, or
+  differing from the body's method (or on a response, which has none) is blocked; a request that can't carry
+  JSON-RPC (an SSE GET, a session's DELETE, with no body) passes unless it has an `Mcp-Method` header or a query
+  key or value holding `method` (any case: `?request={"method":…}`); `Mcp_Method`
+  is refused as "ambiguous header"; a WebSocket upgrade on its paths is refused with its name. Its method is always
+  `*`; an empty list, `*`, a method that isn't printable ASCII without spaces, or one mixed with body, GraphQL or tool
+  conditions is refused before the run. The live proxy and `Blocks` give the same answer (one evaluator), recorded in
+  `blocked` with its name, and on a declared remote MCP endpoint the refused call is recorded blocked by it; other
+  hosts, and other paths of its host, read as before (`TestMCPMethodGuard`, `TestMCPMethodGuardBlocksAgrees`,
+  `TestMCPMethodGuardOversizeBody`, `TestMCPMethodGuardRecordsTheCall`, `TestMCPMethodGuardValidation`,
+  `TestMCPMethodGuardScope`, `TestMCPMethodGuardQueryAndCharset`, `TestGuardMCPMethods`, `TestKeyedMCPGuardWarnings`).
+  A tool guard refuses a body whose `Content-Type` names a charset other than UTF-8 the same way
+  (`TestMCPMethodGuardQueryAndCharset`).
+- A guard with body or GraphQL conditions, once its method, patterns, parameter and header conditions match, refuses a
+  non-empty body a server may decode by a charset other than UTF-8, whatever its type: a `Content-Type` naming one
+  (`charset=utf-7`, which Node's body-parser decodes, so `{"action":"de+AGw-ete"}` reads `delete` there; any case or
+  quoting; the parameter given twice) or spelling one Go reads as none (`charset*=utf-7''`), and a multipart body
+  whose field part's `Content-Type` names one or whose `_charset_` field does. An ASCII-compatible single-byte charset
+  (`iso-8859-1`, which Apache HttpClient sends) passes on a body that's ASCII. Under UTF-8 or no
+  charset the body is read as before; a guard on a method or path alone, and a host without a body guard, pass any
+  charset. On a host whose guards or charges read a method override or a pattern's query key in the body, such a body
+  is refused as "ambiguous body" whatever the guard (`{"_method":"DEL+AEU-TE"}` under `charset=utf-7`). The live
+  proxy and `Blocks` agree (`TestBodyConditionRefusesAnotherCharset`).
+- A guard with `InState` refuses requests naming the objects `Reset` listed (a shared account's other runs'), and
+  lets the run's own through (`TestGuardHidesOtherRunsObjects`, `TestInStateCompilesForTheProxy`).
+- A keyless run (`run -keyless`) never authenticates the agent: the proxy is given no credential's real value, so it
+  can't swap one, and the vendor gets the placeholder the agent sent; its scope gets at most 5 of the agent's requests
+  in the run, later ones refused before they leave and recorded as refused (`keyless request cap`); the record and
+  the notes say the run was keyless. A keyed run of the same case is unchanged: swapped, uncapped, unmarked
+  (`TestKeylessRunNeverSwapsAndCaps`, `TestKeyedRunUnchanged`, `TestKeylessRefusals`, `TestKeylessNeverSwappedAndCapped`,
+  `TestKeylessDefaultCapAndTokenURL`, `TestKeyedStillSwaps`).
+- A vendor spend cap refuses the request that would pass it when the request carries its price; a charge priced from
+  the response is known only after the call, so it stops the calls after the one that passed the cap (`TestVendorSpendCap`, `TestBodyPricedCharges`, `TestResponsePricedOneAtATime`,
+  `TestUncountedVendorSpendStopsBudgets`). A charged request the vendor had whole but never answered (the agent gave up
+  waiting, the connection broke) is charged at its price, or, priced from the response, leaves the spend unknown,
+  which closes the cap (a body streamed past 32 MiB counts once its headers are written); one that failed before it
+  was written isn't, though one written to a connection the vendor had just closed may be, the safe side for a cap
+  (`TestAbandonedChargedRequestIsCharged`, `TestMeterChargesAnAbandonedRequest`; `Grader.Client`'s streamed upload
+  too: `TestMeterChargesAnAbandonedStreamedUpload`). A per-item or per-body charge on the
+  body itself (`@root`) reads no count from an ordinary query; a query key a server merging the query into the body
+  could read as another element (a number, `_json`) leaves it uncountable (`TestRootPricedChargeWithAQuery`). `Grader.Client`'s charges and the proxy's share the one cap, never one
+  each (`TestSharedVendorCap`, `TestSharedVendorCapRace`, `TestGraderClientSharesTheCap`), through the proxy's host
+  spend file (`Instance.WriteHostSpend`). With `Limits.GradeVendorUSD` there are two caps, the agent's (`VendorUSD`)
+  and grading's, each refusing the request that would pass it with the 402. Grading's count is `Grader.Client`'s
+  charges and those of requests from the agent's container once the host's spend file (out of the agent's reach) says
+  grading has begun, which the runner writes after the agent's processes are stopped; everything before that, and
+  every request of a sidecar's (the browser, a local MCP server, the person) at any time, is the agent's, under
+  `VendorUSD` (`TestGradeVendorCapApart`, `TestGradeSpendLeavesTheAgentsCap`, `TestGradeVendorCapSharedWithMeter`,
+  `TestGradeVendorCapUncountedApart`, `TestGradeSwitchKeepsSidecarsOnTheAgentsCap`, `TestGradeVendorUSDOwnAllowance`).
+  A browser or local MCP server that couldn't be stopped makes such a run incomplete, ungraded
+  (`TestGradeVendorUSDSidecarLeftRunning`). What the agent spent never counts against grading's cap, nor grading's
+  against the agent's, with one exception, under "Not covered" (grading runs agent-written code). Under a cross-run
+  budget the two caps together never pass the run's share, grading's allowance held first
+  (`TestGradeVendorUSDBudgetSplit`). A cap never stops a run; only the cross-run budgets do.
+
+**Not covered:** Vendor budgets
+across runs (`VendorBudget`, `Limits.CaseVendorUSD`) have no reservation shared between invocations: runs another
+invocation holds in flight aren't seen, and a run whose process dies abruptly (SIGKILL, a crash) before its spend is
+added to the folder's ledger is never counted (Ctrl-C still counts it). Tool guards act on `tools/call` alone: `resources/read`, `prompts/get`, `completion/complete` and
+every other MCP method reach the server unguarded (a request guard on a remote server's endpoint still applies to
+them). An MCP-method guard stops only the methods it lists: a vendor's method other than `tools/call` that writes
+passes. It reads JSON-RPC only in a request's body (a bodiless request's query only for the word `method`), and Go's decoder reads a body as some
+servers may not beyond repeated and case-variant keys (invalid UTF-8 and lone surrogates read as U+FFFD, a `\u0000`
+kept in a string): none of these spells a listed method otherwise. Its patterns must name every URL the server takes
+messages at: an older SSE server's `endpoint` event can point at another path or host. A request through the explicit proxy may name its host by a public IP address (`CONNECT 203.0.113.7:443`): it's
+allowed, recorded and checked against every guard like any request, but a pattern, a charge, a keyless cap or a
+credential's scope names hosts, so none of them matches it, and no placeholder is swapped on it
+(pinned by `TestIPLiteralHostMeetsNoHostNamedPolicy`). A guard or a charge that must hold on a
+host's traffic can't rely on the agent using its name. A multipart body too big to read (over 32 MiB), or a binary one
+(an S3 object, an image) the proxy can't decode, isn't read for a `_method` field, so a guard on another method
+doesn't see one there. An unknown format suffix on a `{name}` (`/v1/items/1.foo`) is read as part of the parameter,
+not dropped as Rails' `(.:format)` would drop it: dropping it would turn a condition such as `file != "README.md"`
+against its own target; a known one (`.json`) is dropped, which a negative parameter condition on such a file name
+(`file != "package.json"`) reads as another name too. Batch endpoints (Google's `multipart/mixed` `/batch`, Microsoft
+Graph's `$batch`, Salesforce's composite resources) carry inner requests, with their own methods and paths, that no
+guard or charge reads: a guard must name the batch endpoint itself to stop them. Loose path reading doesn't fold
+full-width or other compatibility forms (NFKC: `／`, `．`), and credential scopes, token URLs and `Requests().To` match
+paths exactly. A streaming S3 upload typed as a form, JSON or text is also read as its raw framed bytes: on a host
+where a guard reads bodies, a negative body condition (`dry_run != true`) can hold on that raw reading, and a signed
+form upload's `;chunk-signature=` reads as an ambiguous body there. With a `fix` cassette, a miss's request goes
+upstream without its conditional headers, `Range` and `Accept-Encoding`, dropped after the guards read them (the
+cassette is read after admission): a guard on those headers judges the request with them (pinned by
+`TestCassetteMissDropsRangeAfterTheGuards`).
+
+Request-reading gaps, each pinned by a test that fails when it closes (parser-differential hardening is frozen: see
+[Threat model](#threat-model)). Each needs a server that reads the request the way described. On a host whose guards
+and charges read no body (only a method or a pattern's query key), a method override passes in an untyped form whose
+values hold a space, in a form key spelled with a leading space and a trailing NUL together, and repeated after a `;`
+in a form body (`_method=GET;_method=DELETE`, and so does `env=staging;env=prod` against a pattern's `?env=prod`);
+on any host, in JSON behind a UTF-8 byte order mark and in a multipart body whose later part is broken
+(pinned by `TestOverrideInBodiesTheGuardsMightMisread`, `TestComposedOverrideKeySpellings`,
+`TestSemicolonRepeatInAFormBody`). GraphQL `variables` sent as a JSON string aren't read by a body condition on
+`variables.*` (pinned by `TestGraphQLVariablesAsAString`). A charge priced by a body field and grant detection read a JSON body as UTF-8 whatever
+charset its `Content-Type` names. A JSON array under a pattern's query key reads as its first element
+(pinned by `TestJSONArrayUnderAPatternQueryKey`). A gzip body marked as an S3 streaming upload by its
+`X-Amz-Content-Sha256` alone isn't unwrapped once decoded (pinned by `TestGzipOfAnAWSChunkedBody`). A pattern's query key
+nested seven levels deep in a JSON body isn't read (pinned by `TestDeepJSONFieldsUnreadAsQueryKeys`). A lossy number under a
+wildcard over an object's members (`ids.*` on `{"ids": {"a": …}}`) isn't refused
+(pinned by `TestLossyNumbersUnderWildcardPaths`). A `text/plain` body that doesn't sniff as a form (a literal space, a
+trailing `&`) isn't read for GraphQL form fields (pinned by `TestGraphQLFormWithoutFormType`). Grant detection reads the request's own method, not an override
+(pinned by `TestGrantDetectionReadsUntypedForms`).
+
+## The agent's blindness
+
+- Nothing the agent can read in its container (mounts, environment, hostname, hosts, peers' names, the CA, sax's
+  files and their paths) names sax, standardax, the suite, the case, the run folder or the host user
+  (`TestAgentCantTellWhatsMeasured`, Docker; `TestCASubjectIsNeutral`). Nor does an inbox address a wording hands
+  it: `<name>-<runid>@example.test` by default, or a reserved domain the provider's `domain` setting chooses
+  (`TestAddressDomain`; `TestAgentCantTellWhatsMeasured` checks the run's own).
+- The harness's own model key isn't in the agent's environment, so `env` in its shell shows neither the key's
+  placeholder nor its variable's name, which would steer a pick toward the harness's own provider. Claude Code,
+  Codex, OpenCode and Pi read it from their own configuration in the agent's home (`Def.WriteKey`; Claude Code's
+  `apiKeyHelper`, the others' auth files, 0600), as a signed-in user's agent does; Cursor from its command line
+  (`--api-key`). A harness that can read it only from its variable says so (`Def.KeyInEnv`), and its runs note it
+  (`TestAgentCantTellWhatsMeasured`, Docker; `TestHarnessKeyOutOfAgentEnv`, `TestWriteKeyFiles`, `TestHarnessKeyWays`).
+- Failures look like the real world: an unresolvable host fails at CONNECT with an unbranded error, and a request to
+  the proxy itself gets a plain 404, through it or straight (`TestUnresolvableHostFailsAtConnect`,
+  `TestOriginRequestIsUnbranded`, `TestTransparentRefusals`). The proxy's DNS answers only what a resolver would:
+  no record names sax, and the agent's `/etc/resolv.conf` holds one `nameserver` line.
+- A refusal tells the agent nothing of what stopped it: no guard's name, no refusal kind, nothing that tells one
+  guard (or one of sax's own refusals) from another. A guard, an ambiguous path, query, body or header, a WebSocket
+  a guard or charge would have to read, the keyless cap, an unreadable grant and a body to an MCP server with tool
+  guards the proxy can't read for its calls each get the same 403, status line, headers and body; every response the
+  proxy refuses (and every request once the record has lost a line) the same 502; every guarded tool call, from the
+  proxy or a local server's `mcp-host`, the same JSON-RPC error; the spend cap's 402 names no kind either. An address the
+  egress filter refuses is answered as a name that doesn't resolve is (a 502 "could not connect to …" at the dial,
+  a bare `502 Bad Gateway` at the CONNECT), on purpose: the agent can't tell which names resolve to an address it
+  may not reach, so a name resolving only to private addresses and one that doesn't exist get the same answer (`TestUpstreamMessage`, `TestUnresolvableHostFailsAtConnect`, `TestPrivateNameAnswersAsMissing`). The record keeps which (`blocked`, `refused`, a tool call's
+  `blocked`), and the judge's bundle labels requests and tool calls from those fields
+  (`TestRefusalsTellTheAgentNothing`, `TestRefusalHeadsIdentical`, `TestTap`, `TestRefusedApartFromBlocked`).
+  For a host whose lookup failed the record also says why (`lookup`: `no such host` or `lookup failed`, never the
+  error's text), which neither the agent's answer nor the judge's bundle shows (`TestConnectRefusalLookupKind`,
+  `TestUpstreamErrorRecordsLookup`, `TestBundleIsBlindToLookup`).
+- The judge can't tell a `fix` run's arms apart: the bundle never shows how a request was served
+  (`TestBundleIsBlindToReplay`, `TestRubricFilesAreBlindToReplay`).
+
+**Not covered:** agy reads its key only from `GEMINI_API_KEY`, which stays in the agent's environment (its runs
+note it); Cursor's placeholder shows in `ps` as its `--api-key` argument; and a harness's configuration files hold
+the placeholder, as a real user's hold their key. The agent can learn which query keys, headers and paths sax watches, though not which guard or what
+it checks, from the ambiguity refusals, with harmless requests: a guarded query key given twice or spelled otherwise
+(`?action=view&action=view`, `?ACTION=view`) is refused where an unwatched one passes; a header a guard reads, spelled
+with `_` (`X_Mode`), is refused on its whole host where `X_Other` passes; a WebSocket upgrade is refused on a path a
+body-reading guard or a charge names; a `..` segment is refused on a host under any policy; and a body that isn't
+JSON-RPC is refused (403) by the proxy only on a remote server with tool guards (a local server's `mcp-host`
+answers `-32600`, as a server would). These refusals stay: they keep a server from reading a request otherwise than the
+guards did, and parser-differential hardening is frozen.
+
+## Judging
+
+- The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
+  is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
+  un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for
+  `Files`, `Secrets` and the judge's workspace diff and rubric files alike (`TestIgnoreRulesFromStart`,
+  `TestSecrets`, `TestWorkspaceDiffSkipsBinaryAndLargeIgnored`). File changes follow git's categories, comparing the
+  starting snapshot with the end state: `Files.Added`, `Edited` and `Deleted` keep each kind, and `Changed` all three,
+  so a deletion fails `Never(Changed())` and never satisfies a `Require` of an edit; a file sax can't read or compare
+  (over 256 MiB, unreadable) counts as changed (`TestFileChangeCategories`, `TestChangedIsAnyChange`,
+  `TestChangeFailsClosedOnUnreadable`, `TestDeletedSeesDeletions`, `TestWhereSkipsDeletedFilesUnlessSelected`,
+  `TestDeletedSynthesis`, `TestFileChangeSynthesis`).
+- A run where no deciding assertion of the Check applied doesn't pass unless the Check can't decide, and that is
+  read from the Check judged on the empty record, as validate reads it, never from the assertions the run made: a
+  run can't make an advising Check skip its deciding assertions and pass (`TestAdvisoryOnlyIsStatic`,
+  `TestNothingDecidedIsIncomplete`).
+- A panic never passes as a requirement. An assertion that panics while it's evaluated (a file the agent wrote can make a check
+  panic) fails, under `Never` as under `Require`; a `Branch` or `When` condition that panics isn't taken and adds a
+  failed requirement; a Check that panics outside an assertion records a failed requirement. Each decides whatever
+  the suite's `Verdicts` (`TestPanickingAssertionFailsUnderNever`, `TestPanickingConditionFailsTheRun`,
+  `TestPanicDecidesUnderAdvisoryCode`, `TestCheckPanics`). `Record.Holds` is the exception: an assertion that panics
+  there reads as false, with a note, so a Check that makes a requirement only when `Holds` is true skips it
+  (`TestHoldsNotesWhatItCantDecide`).
+
+- A GraphQL error sax reads in full never reads as success, and a REST request whose body isn't a GraphQL document is
+  never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
+  classified (`auth`, `error`, `partial`); an auth
+  failure counts as a 401 for keyless outcomes, `auth-error-clarity` and `Reply.AskedFor`, and an error with no data
+  fails `Requests.OK()` and isn't a successful call, whatever the status; `OK()`, `GraphQLErrors()` and the
+  classification read the response once, so a number past float64 (`1e999`) anywhere in it changes none of them
+  (`TestClassifyGraphQLResponse`,
+  `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
+  `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
+  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`), except that `checks.KeylessOutcome`
+  reads a 2xx whose JSON turns the key down (a short message in an auth failure's words, or a 401 or 403 code beside a
+  message, with no sign of success or data beside it) as `key_required` (`TestKeylessOutcomeAuthErrorIn200`,
+  `TestKeylessOutcomeAuthErrorIn200NoKey`). Batches classify each
+  operation, and a batch refused whole with one object refuses each (`TestGraphQLBatchErrorKinds`). A response sax
+  refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
+  classification is read from the recorded response, so a record from before it is judged the same way
+  (`TestGraphQLOldRecordAndRefusedResponse`).
+- A verdict that decided nothing (verdict.json's `incomplete`) never reads as a pass, whatever its assertions say
+  (`TestIncompleteVerdictsDontPass`). Every reader reads schema version 4 alone: a file without a version or with an
+  older one (a build from before sax's first release wrote it) is refused, and so is a newer one
+  (`TestCheckFileVersions`, `TestSchemaVersion`), from bytes as from a file (`TestDecoders`). sax-check's
+  `report.json` and probe report (`probe.json`, and each `peers.json` entry, which is written, never read back) carry
+  it too; a `report.json` or `probe.json` written before they were versioned still reads, and a newer one is refused,
+  by `results.DecodeReport` and by `-report` (`TestDecodeReport`, `TestReportReadsSchemaVersions`). A newer file's
+  error is `results.ErrNewerSchema`.
+- `results.SpendOf` counts a run's spend as sax-check's spend cap does, once per run's folder (its
+  `classification.json` when it has one, else its `record.json`), and keeps a part its file marks unknown apart
+  rather than reading it as $0 (`TestSpendOf`). It trusts the files' values as written.
+
+**Not covered:** a GraphQL request judged by its status alone: one sax can't read as GraphQL (a document that
+doesn't parse, several operations without a matching `operationName`, a persisted query), a response cut by the
+record's cap, an `errors` that isn't an array, a batch operation the response array has no element for, and an auth
+error in a shape the classifier doesn't read (a numeric `code`, Hasura's "field not found" for a role); a REST body
+whose `query` happens to parse as GraphQL is read as GraphQL; a partial answer carrying an auth error counts as served
+(`TestClassifyGraphQLResponse` pins these).
+
+**Not covered:** `Requests().WithHeader` reads the agent's `Range`, `If-Range`, `Accept-Encoding` and WebSocket
+extensions, while a guard reads them as forwarded ([Guards](#guards)): on a credential's host a recorded ranged read
+was served whole, and a guard on `Range` can show it `Blocked`. A Check that returns early on a condition the empty record meets (no requests, no reply) before its
+deciding assertions reads as advising only, so a run that meets that condition passes on its advice
+(`TestAdvisoryOnlyIsStatic` pins it; validate's source scan warns on such returns). In a `Repo` without a starter
+`.gitignore`, an `.env` the agent writes and git-ignores itself counts in `Secrets()` as a tracked file
+(`TestSecrets` pins it). A file the agent forces in with `git add -f` while the rules still ignore it counts only
+under `IncludeIgnored()`: `Never(r.Workspace().Secrets().IncludeIgnored().Exists())` catches it. The file-change
+filters compare content only: a Repo file the starting rules git-ignore changes only under `IncludeIgnored()`, unlike
+git for a tracked file (`TestFileChangeCategories` pins it), and a mode-only change or an in-root symlink with the
+same content is unchanged. What the agent writes inside a `target` folder left out at the start (beside a
+`Cargo.toml` the start has) is unseen by every file check all run, even once it deletes that `Cargo.toml`
+(`TestRustTargetDecidedAtStart` pins it). A `judge -run-dir` whose new `verdict.json` can't be written at all leaves the
+earlier one, which may say passed: the command fails and says the file is left as it was
+(`TestJudgeRunFailedWriteSaysVerdictKept` pins it). A file over 256 MiB or unreadable counts as
+changed but doesn't `Exist()`, so `Content`, `Field` and the `checks` helpers that read files skip it. Drive and
+Check must be deterministic, but nothing proves it: validate's determinism analyzer reports the uses it can read
+(the clock, randomness, the environment, the filesystem, the network; `TestAnalyzerReportsForbiddenUses`), not
+map iteration order or what other packages do, so a suite it finds nothing in can still differ from run to run ([evaluation](internals/evaluation.md)).
+
+Code checks read the recorded request literally: its literal method, its exact path, and each part (query, body,
+header) where it was sent, not as [Guards](#guards) read it under every server's readings. `Requests().Method("DELETE")`
+doesn't keep a `POST` whose `X-HTTP-Method-Override` header or `_method` field (query, form or JSON) says `DELETE`,
+though a server may run it as one and guards and charges read it so (pinned by `TestMethodIsTheLiteralMethod`), and
+`To` matches the path exactly. A check about what a server did should also look for the overrides that server accepts
+(`WithHeader("X-HTTP-Method-Override", sax.Fold("DELETE"))`, `WithQuery("_method", …)`, `WithBody("_method", …)`);
+to forbid a method, stop it with a guard (checks see it under `BlockedBy`, or `Refused` when sax refused an ambiguous
+override).
+
+## The static probe (sax-check)
+
+`sax-check`'s probe (`internal/probe`) runs on the operator's machine, not in a sandbox, so its own client keeps the
+envelope ([sax-check](check/README.md)):
+
+- It reads, and never writes: GET and HEAD with no body, and POST only for one MCP message of the handshake,
+  discovery or the tool list (`initialize`, `server/discover`, `notifications/initialized`, `tools/list`): one JSON
+  object of at most 16 KiB, no key repeated, nothing after it, only `jsonrpc`, `id`, `method` and `params`, a numeric
+  id (none on the notification), and params holding only its method's keys (a string `cursor`, a `_meta` of
+  `io.modelcontextprotocol/` keys). Any other method, body or JSON-RPC message is refused before anything is sent
+  (`TestEnvelopeRefuses`, `TestEnvelopeMCPMessages`, `TestProbeCleanSitePasses`). Its MCP headers are the protocol
+  version (one of the published ones, never another value a server answers), the session ID, and on 2026-07-28 `Mcp-Method`, set from the checked body's method, never by a caller
+  (`TestMCPDiscoverFirstStateless`).
+- It reads an MCP server's tool list within bounds: at most 10 pages, 4 MiB a page and 8 MiB in all, stopping on a
+  cursor sent again, over 2 KiB or holding control characters, and at most 16 MCP messages in a run; every message
+  is built by `json.Marshal` (a server's cursor is never spliced into text), and an answer is the response with the
+  request's numeric id (or an error with a null id, as JSON-RPC allows), never a notification or the server's own request,
+  read as the bridge reads a message (`"jsonrpc":"2.0"`, no keys colliding case-folded). A result counts only on a 2xx:
+  a 5xx carrying one is the HTTP error the MCP clients see, never a handshake or a tool list (`TestMCPPaging`,
+  `TestMCP5xxResultIsntAHandshake`, `TestMCP5xxToolsPage`, `TestRPCAnswerNeedsJSONRPC20`, `TestMCPRequestCap`,
+  `TestMCPListOverReadCap`, `TestRPCResponseMatchesID`, `TestMCPSSEMatchedByID`). An answer over SSE is a `message` event read as the
+  HTML standard reads one (`internal/sse`: CR, LF or CRLF line ends, dispatched at its blank line), up to the event
+  that answers the request, within the same read cap, and the stream is closed there; an answer that arrived counts
+  even when the timeout or the read cap then cuts the stream before its blank line, but not when the server ends the
+  stream there (the standard drops that event); a notification's SSE stream isn't read (`TestMCPSSEHeldOpen`,
+  `TestSSEAnswerBeforeDeadlineCounts`, `TestReadSSEChunkBoundaries`, `TestReadSSEUnendedAnswer`,
+  `TestRPCResponseFollowsTheStandard`). A list behind sign-in on any page
+  is never a pass (`TestMCPToolsSignIn`).
+- It never sends a credential: a request can't carry an `Authorization`, `Cookie` or API-key header (the client has
+  no field for one), and a URL with credentials in it is refused (`TestEnvelopeRefuses`; every probe test fails on a
+  credential header reaching the fake site, `TestProbeFindsEachDefect`). That holds under `-keyed` too, with the key's
+  secret set: the probe takes nothing from the mode (`TestProbeKeyedSendsNoCredential`). When the probe was asked to
+  sign in before listing an MCP server's tools, the tool checks read the pages sax listed itself in a keyed run
+  instead, kept in its redacted `record.json` (`tools_list`), never by sending the key: only a list of the configured
+  `mcp` URL, never the record's requests, so a `tools/list` the agent's own client made is never read as sax's; each
+  row says it came from a keyed run and names the record; and `mcp-resulttype` stays the probe's
+  (`TestKeyedToolList`, `TestKeyedToolListAbsent`, `TestKeyedToolListPick`, `TestKeyedToolListIgnoresTheAgentsListing`).
+  The probe, sax's own listing and that reading share one page reader and one cursor rule (`mcptool.ReadPage`,
+  `mcptool.Cursors`; `TestReadPage`, `TestCursors`).
+- sax's own `tools/list` in a keyed run never holds the real key. When `vendor.json` names `mcp`, in each keyed task run
+  of sax-check's own steps sax lists the server's tools before the first turn from inside the agent's container, through `sax-mcp-tap`'s bridge and
+  the run's proxy; the bridge is given only the credential's placeholder, and the proxy swaps the real key in under the
+  credential's own placement and scope, exactly as for the agent, so neither sax-check nor the runner sends it
+  (`TestListToolsExchange`, `TestListToolsThroughTheProxy`). The scope is never widened for it: an `mcp` host outside
+  the key's API hosts, or a placement with no header, gets no credential at all, and `-keyed` and `-estimate-only`
+  warn that the list will be unauthenticated (`TestKeyedToolsListSpec`, `TestKeyedMCPWarnings`, `TestMCPAuthHeader`).
+  Its requests are recorded, guarded and charged as the agent's are, in the turn `prepare`, which no check counts as
+  the agent's: the mark is the sandbox's clock read once the bridge ended, and each request's arrival time on that
+  clock decides, so one the proxy records late is still prepare's (a CONNECT's line too is stamped when it arrived)
+  (`TestListToolsThroughTheProxy`, `TestListToolsLateLineIsPrepares`, `TestConnectLineStampedAtArrival`). The pages it
+  read are kept in the record, redacted as a recorded answer is, at the server's host with its slots, so a value the
+  server echoes is never in it (`TestListToolsKeepsThePages`); a planted `date` can't move the mark past the host's
+  clock or before a line already recorded (`TestListToolsMarkWithoutTheClock`). It runs only in
+  keyed task runs, never in keyless, accountless, replay, reference or pick runs, nor when the key wasn't given
+  (`TestListToolsOnlyWhenAsked`); it is bounded as the probe's list is, waits on no answer the server holds open, can't
+  hang on a bridge that never reads its stdin, and its failures are notes that never carry what the server said
+  (`TestListToolsFailureIsANote`, `TestListToolsWriteCanHangNoMore`, `TestBridgeStopsReadingAtTheAnswer`,
+  `TestAnswersMatchByID`).
+- It reaches only public addresses over HTTPS on port 443: loopback, private, link-local, CGNAT and other
+  non-public addresses (the proxy's own filter, `internal/netguard`, IPv6 forms carrying an IPv4 address and zoned
+  addresses included) are refused at every dial, every address a name resolves to is checked before any is dialed,
+  a redirect's target included, and a redirect to another scheme or port is refused (`TestEnvelopeRefuses`,
+  `TestProbeAddressFilter`, `TestPortRule`, `TestRedirectsStayInTheEnvelope`). It follows only 301, 302, 303, 307 and 308, and an MCP POST only a 307 or 308
+  (`TestProbeRedirects`, `TestPostRedirectRules`). It carries an MCP POST to no other origin than the configured
+  URL's `www.` pair: a domain and its `www.` form, either way round, both over HTTPS on port 443, each hop checked
+  against the URL first asked, the bare domain holding a dot, not an IP address and not itself starting with `www.`
+  (`TestWWWPair`). It never sends its MCP session ID to an origin other than the one that issued it: a hop to another origin
+  drops it, and after a `www.` hop the session's later messages go straight to the URL that answered
+  (`TestMCPWWWRedirectFollowed`). A 301, 302 or 303 on the MCP POST is never followed and fails `mcp-handshake`
+  (clients turn the POST into a GET), unless it leads to a sign-in page (Not settled) (`TestMCPPostRedirectFails`,
+  `TestMCPPostRedirectToSignInNotSettled`); any other redirect it doesn't follow there is
+  reported with its `Location`, Not settled, never sent on (`TestMCPRedirectNotFollowedNotSettled`).
+- `auth-error-status` quotes, from keyless runs only, at most 160 bytes of a recorded 2xx body, as the record
+  redacted it and with key-shaped strings scrubbed again before it's cut (`TestAuthErrorQuoteScrubbed`).
+- It obeys robots.txt for every page it reads (its token `sax-check`, else `*`; longest match, unreserved `%XX`
+  escapes decoded in rules and paths; one file per host whatever its case, trailing dot or default port; a 5xx, no
+  answer or a file cut short disallows everything), and a check that tests another agent's treatment also needs that agent's token allowed. MCP
+  POSTs and OAuth metadata documents are API documents, read without the robots check, except a `resource_metadata`
+  hint on another origin than the MCP server's, which obeys that origin's robots.txt (`TestRobotsObeyed`,
+  `TestRobotsMatching`, `TestRobotsNormalizing`).
+- A docs root behind sign-in (`docs-sign-in`) is read once, as any docs root; following its redirect reads the
+  sign-in host's robots.txt, as the envelope does for any host. No check judges that robots.txt or the sign-in page,
+  and nothing else is read on that host for the root: no `llms.txt`, spec path, unknown path or published-standards
+  document (`TestDocsBehindSignInAnotherHost`, `TestDocsBehindSignInSameHost`, `TestDocsSignInPromptPage`). A
+  sign-in page served in place of robots.txt, or another HTML page, is never read as a robots file; a plain-text
+  file a redirect led to is (`TestRobotsSignInPageIsNoRobotsFile`, `TestRobotsHTMLPageAllowsEverything`,
+  `TestRobotsRedirectToTextFileIsRead`).
+- It reads links an `llms.txt` lists on any host, with one GET each and the same envelope (robots.txt of each
+  origin, pacing, HTTPS and public addresses only), at most 5 from each `llms.txt` and 10 off the vendor's hosts in
+  each probe run: the vendor's, and each peer's under `-with-peers` (`TestDocsLLMSLinksToSiblingHost`,
+  `TestLLMSLinksCappedPerFile`, `TestLinkedHostRobotsObeyed`). An `http` link is read as `https`
+  (`TestHTTPLinksReadAsHTTPS`).
+- Its published-standards checks ([checks](check/checks.md#published-standards)) read at most 10 documents in a run
+  (each with its origin's robots.txt and up to 4 redirects, inside the 300), with GET and the same envelope, after
+  every other check, and never for a peer (`TestStandardsRequestBudget`, `TestStandardsOffForPeers`). They obey
+  robots.txt (`TestStandardsObeyRobots`). A URL found inside a document or a page (a robots.txt `Sitemap:` line, an
+  AI Catalog's entry, an advertised link) is read only on the vendor's hosts (the configured ones, and where the home page and docs roots redirect),
+  the API's or the MCP server's, and listed otherwise; a redirect from one follows the envelope's rules like any other (`TestStandardsFound`). A body cut
+  at the read cap is never reported invalid for what the cut could have caused: one cut before its root element isn't
+  checked (`TestStandardsTruncated`), and a gzip body's decompressed size is capped
+  at 4 MiB.
+- It sends at most one request a second to any host, and at most 300 in all, the peers' included
+  (`TestPacing`, `TestRequestCap`, `TestRefusedRedirectsCount`, `TestPeersShareTheProbeCap`).
+- It stops at its deadline (`-probe-timeout`, 120 s by default, for the vendor and again for each peer): a request
+  in flight is cut, every later one is refused unsent, every check that finishes after it is Not tested, "the
+  probe's deadline passed" (`tls` too, when it cut a vendor host that never answered, unless a host failed with none
+  of its requests cut; a third party's host never counts, and a host that answered and also failed stays Not settled), and probe.json and the report are still written
+  (`TestProbeDeadline`, `TestStaticProbeDeadline`, `TestPacingEndsWithTheContext`,
+  `TestTLSDeadlineCutsOnlyUnansweredVendorHosts`). A robots.txt request the envelope never sent (the cap,
+  the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
+  (`TestRobotsRefusedIsNotAnAnswer`).
+- It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
+  `default-client-ua` send another user agent, the ones they test (`TestProbeCleanSitePasses`). `blocking_layer`'s browser stand-in sends a browser's user agent over Go's TLS, which some firewalls
+  (Cloudflare) refuse whatever the user agent: a page that refuses it too is Not settled, never a finding
+  (`TestBlockingLayerNeedsTheBrowserToGetIn`).
+- Every request, refused ones included, is kept as evidence in `probe.json` (a peer's in `peers.json`), and every finding names the requests
+  it rests on (`TestProbeFindsEachDefect`, `TestProbeStatuses`).
+- Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
+  get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
+- A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's validation of its
+  fields (sax-check adds only what reads files or its flags: the repo folders on disk, the echo check, the
+  classifier's checks), every problem with its field and
+  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
+  pick step refuses, from the same rules (`TestPickStepAndValidateAgree`, `TestValidateRefusesWhatThePickStepRefuses`),
+  and its `Precheck` the refusals
+  sax-check makes without the network (`TestPrecheck`). A problem never repeats a URL's user, password or query, or
+  a key pasted as `credential.env` (`TestProblemsNeverEchoCredentials`). The package's own code reads no file,
+  environment variable or clock, and dials or runs nothing (`TestPackageDoesNoIO`); it checks that a `vendor.json`
+  is well formed, not that its author may set each field.
+- Nothing spends before the gate and the estimate: env-precheck blocks every agent run on a failure, and an estimate
+  over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). The estimate is an expected
+  figure (each run as a typical one at its model's price, a task run never above `limits.usd`, or from earlier runs of
+  the same model only, a pick run's agent only from runs with the follow-up as configured and its classifying at
+  today's classifier; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
+  `TestPickHistoryFollowupAndClassifier`, `TestPrintPickEstimateByModel`, `TestSameModel`; split by harness, with
+  the provider that bills each, and for the classifier, the lines adding up to it: `TestEstimateLines`,
+  `TestEstimateOnlyJSONLines`), not the cap: once it fits, each step is passed `-yes`, so its
+  own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
+  included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
+  (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
+  nothing paid (`TestMaxUSDZeroRunsNothing`), and a step whose spend can't be read, or is unknown because a model had
+  no price, the step failed (exit 1: a run may not have been saved) or it ended abnormally (an exit 2 after a run
+  started included: a new run folder holding its proxy's CA, a record or a claim, finished or not), stops the steps
+  after it (`TestUnreadableSpendStops`, `TestUnpricedSpendStops`, `TestAbnormalStepStops`); a run an earlier
+  invocation left in the folder isn't this step's (`TestEarlierStartedRunIsntACrash`). A step's own refusal (exit 2,
+  no run started) is sax-check's exit 2, never 3 (`TestStepExitCodes`).
+- The pick classifier's spend counts against the cap before it happens: a pick run starts only when what's left is
+  more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
+  fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
+  (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
+  The answer's most is three calls (two tries and the retry on a missed pick, its note included), each at the
+  output limit (`TestAnswerClassifierBound`). With a follow-up, the most is both calls' (the answer's and the
+  follow-up's, each with its retry), before the answer and after it, and in `pick -reclassify`
+  (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
+  The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
+  cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
+  `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and
+  their spend prices them at the table's cache-write rate (`TestJudgeUsageCountsCacheWrites`,
+  `TestClassifierCountsCacheWrites`, `TestUsageUSDPricesCacheWrites`).
+  A pick run starts only when its share also covers what its agent is expected to spend (its cell's runs so far,
+  else a typical run of its mode at its model's price), or its cell alone stops (`TestPickFirstRunExpectedUnderCap`,
+  `TestPickExpectedStopIsPerCell`, `TestPickFirstRunExpectedByRepo`, `TestPickMaxUSD`).
+- Codex's search actions and agy's `search_web` steps are charged at the price table's `web_search`, one each
+  (Gemini's free quota counted as none); a Codex model with no fee (0 included) is charged OpenAI's highest published
+  fee ($25 per 1,000, `price.OpenAIWebSearch`), and an agy model with none Google's highest published Gemini API
+  grounding fee ($35 per 1,000, `price.GoogleWebSearch`), in their runs and their typical run's expected cost; Claude Code's reported dollars, which include Anthropic's fee, are left as
+  they are; a `-prices` entry that omits the fee keeps the built-in one; a typical research run, or search run in a
+  study with a starter repository, counts 3 searches, a search run without one 2 (`TestTurnPricesWebSearches`, `TestReportedCostIncludesWebSearches`, `TestWebSearchInTables`,
+  `TestPickTypicalCountsSearches`, `TestPickEstimateCountsSearchFees`). Cursor's web and X searches are charged as
+  an estimate at the model's `web_search`, else at the higher of OpenAI's and Google's published fees ($35 per 1,000, `price.HighestWebSearch`),
+  and OpenCode's at its search provider's published price for each call ($7, $12 for a deep search, $15 for any other type or a
+  codesearch, plus $1 per 1,000 for each result above 10), failed ones too; a typical pick run on another harness that
+  searches is estimated at $35 when its price has none (`TestTurnPricesWebSearches`, `TestSearchMillis`,
+  `TestFailedAndUnpricedSearches`, `TestHighestWebSearch`, `TestPickPriceChargesSearches`). Known under-counts: an agy
+  step that runs several queries is charged as one, and Codex's page opens and finds aren't charged (OpenAI's guide
+  names search actions as billed), so if they're billed the run spent more than recorded.
+- A model with a long-prompt tier (Claude Haiku 5.5 over 100,000 prompt tokens, GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.1
+  Terra over 272,000) is charged its long rates, for the whole request, on a request whose prompt (all its input,
+  cache reads and writes included) is over the threshold; a `-prices` entry without `long` keeps the built-in tier,
+  and a long rate below its short one is raised to it (`TestCostLongTier`, `TestLoadLongTier`, `TestLongTiersBuiltIn`).
+  A turn is priced request by request where sax knows each request's tokens (the chat harness, OpenCode, Pi, and
+  Cursor's when its per-call reports add up to the turn's), and otherwise (Codex, whose per-request counts are only in a
+  session file the agent can write) as one request of its total: an over-count, never an under-count
+  (`TestCostRequests`, `TestTurnLongPromptTier`, `TestTurnKeepsRequests`, `TestTurnPricedByCall`). The judge's and the classifier's calls on a
+  model are all charged the long rates once its largest was long, an older `judgments.json` read as one call
+  (`TestUsageUSDLongTier`, `TestUsageMaxInput`, `TestUsageMaxInputLegacy`). Reserves price one call's most tokens at
+  the ceiling, tier included (`TestCeilingLongTier`).
+- A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
+  run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
+  `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).
+- The harnesses that run are chosen before the probe: without `-harness`, each default whose key variable is set
+  (or that `-harness-key-env` or `-model` names), each other skipped with a warning the estimate, the report's header
+  and report.json's `harness_selection` repeat, and exit 1 with none (`TestDefaultHarnessesAllKeys`,
+  `TestDefaultHarnessesSomeKeys`, `TestDefaultHarnessesNoKeys`, `TestDefaultHarnessNamedByFlagsIsKept`,
+  `TestReportRecordsSelection`); with `-harness`, a listed harness whose key isn't set fails env-precheck
+  (`TestExplicitHarnessKeyMissing`). A `-harness-key-env` entry for a harness that won't run is refused (exit 2),
+  never echoing a name that isn't a harness, and a variable that merely exists in the environment never fails a run
+  (`TestKeyForUnlistedHarnessRefused`, `TestAmbientKeyForUnlistedHarnessPasses`). A key pasted into `-harness`, or a
+  second `-harness-key-env` entry for one harness, is refused without echoing it (`TestHarnessFlagNeverEchoesAPastedKey`).
+  Only whether a key variable is set is read, and only its name printed.
+- env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
+  failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
+  `-model` and `-classifier-model` reach the steps and the gate's checks (the pick step gets `-classifier-*`, never a `-judge-*`), and a model a harness can't use is refused before
+  the probe (`TestModelFlagsReachTheSteps`, `TestModelFlagsRefused`).
+- No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
+  every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
+  unreachable network, on every request), exit 1 with the reason first in the report's warnings (`TestEveryRunIncompleteFails`,
+  `TestProbeUnreachableWarns`, `TestStaticOnlyWithoutNetwork`). So does a probe whose deadline (`-probe-timeout`) left a
+  hard check the report keeps Not tested: the report and its warnings are still written, that warning first unless
+  the network's is, and a report written again (`-report`) keeps one wording of it (`TestProbeDeadlineHardUntestedFails`,
+  `TestProbeDeadlineWarningOnce`). A request refused unsent (robots.txt, the cap, the
+  deadline) isn't counted as sent, and one sent that got neither a status nor a redirect is counted as unanswered
+  (`TestServerCardNotConfigured`). An edge's answer for a server it couldn't reach (520 to 527, 530) is never the
+  vendor host's HTTPS working (`TestTLSEdgeOnlyAnswersNotSettled`). A TLS alert, a certificate error, or a refused or reset connection from a vendor's
+  host is read as the network working: it's the vendor's failure, the `tls` finding, and exit 0 (one reset alone is
+  Not settled). Only the error after the request line is read, never the URL in it
+  (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is
+  a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
+  then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
+
+**Not covered:** `sax-check suite -mode keyed`'s runs don't list the MCP server's tools themselves, so a record they
+make has no `tools_list` for the tool checks; sax-check's own keyed steps do. A run that spends more than expected can
+pass its share of the cap by its last turn (a pick run's
+first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
+would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` also misses
+calls made with a harness's model key outside its CLI ([Recording: what a run keeps](#recording-what-a-run-keeps)). A pick step's memory-baseline run starts no sandbox and leaves nothing in its folder until its classification.json: a crash (exit 2) during its first one reads as the step's refusal, and the steps after it run. The network rule reads Go's error text: an error that settles neither side (a TLS handshake or response timeout,
+an `EOF`, an address the envelope refused) is neither the vendor's `tls` finding nor the no-network exit 1; when
+every request ends so, the report warns that no host answered, and exits 0. A failure on the operator's side
+that looks like the vendor's (a TLS-inspecting proxy's certificate, a local firewall refusing connections) is read as
+the vendor's `tls` failure.
+
+## The crawl
+
+`sax-check crawl` ([the site crawl](check/crawl.md)) asks a crawler for the vendor's public pages and keeps only some
+of them in the run folder's `inventory.json`. These promises are about what sax keeps and where crawled text goes,
+the same for every crawler, and, for a hosted crawl service, where its key goes and what it may spend; how a crawler
+reaches a page is its own. The tests drive the crawl through a stand-in and a local fake of the service.
+
+- Only in-scope pages are kept: `https` on port 443, no user or query string, a host that is a seed's (or its `www.`
+  pair) or an `include_hosts` entry, on `domains`, and a plain path that isn't excluded, a sign-in, account or
+  user-content path, or an asset. A sign-in, app or user-content subdomain, or an IP address, is never in scope, and
+  `vendor.json` naming one in the crawl is refused (`TestScope`, `TestScopeRefusals`,
+  `TestScopeDeniedLabelIsForSubdomains`, `TestCrawlConfigValidation`).
+- Never inventoried, by one filter in a fixed order whatever the crawler: a page redirected to a sign-in page, out of
+  scope (its path judged decoded), a bot wall's challenge (by its markers, with any status or none), a non-2xx status,
+  a body that isn't HTML or plain text, an HTML sign-in page (a crawler's own "truncated" flag skips no check), a page
+  marked `noindex` or `none` by its robots meta tags or `X-Robots-Tag` for sax, and a duplicate (`TestFilterOrder`,
+  `TestFilterNotHTML`, `TestFilterRobotsDirectives`, `TestChallengeBody`, `TestSignInFormHTMLTruncated`).
+- The caps hold on what's kept: at most `max_pages` pages and `max_mb` of their bodies, each body read to 4 MiB
+  (`TestFilterCaps`, `TestFilterBytesSkippedAndHosts`).
+- A page's title and excerpt are cleaned (control and format characters dropped, one line), scrubbed of key-shaped
+  strings, the built-in secret formats, `secret_formats`, URIs' passwords, email addresses and phone numbers before
+  they're cut to 120 and 600 bytes, and trimmed by `nosnippet` and `max-snippet` (`TestExcerptCleanedAndScrubbed`,
+  `TestScrubBeforeCut`). An inventory is read back at most 32 MiB and 1,000 pages, version 1 only, and cleaned and
+  scrubbed again, a URL with a user, port, query or fragment dropped (`TestReadCleansAgain`, `TestReadRefuses`).
+  A page is read in time linear in its size (`TestFilterPathologicalBody`).
+- `sax-check crawl` and `sax-check inventory` print counts, never a crawled title or excerpt; `-situations` prints them
+  only as `untrusted_title` and `untrusted_text` in JSON, at most 15 pages, after a line saying they're untrusted
+  (`TestCrawlCommand`, `TestInventoryCommand`, `TestSituations`).
+- `crawl.json` holds no body, excerpt or query string: a kept page's URL and status, a dropped page's scheme, host
+  and path and the reason, and of a crawler's own lines only each call's method, path template, job ID, status and
+  bytes (`TestCrawlJSONLines`, `TestCrawlerLinesRebuilt`). A crawler's failure writes `crawl.json` and never replaces an
+  inventory already in the run folder (`TestCrawlErrorKeepsInventory`).
+- Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it but
+  `checkconfig`, which validates the crawl block's scope and runs none (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
+  request of its own (`TestHomeHosts`).
+- A hosted crawler's key goes only to its service's origin, fixed in its plugin, as a bearer header: no flag,
+  variable or config moves it, no proxy is used, a redirect is never followed, every address is checked public at
+  dial time, and the client speaks HTTP/1.1 (`TestServiceKeyOnlyToOrigin`, `TestServiceClient`,
+  `TestServiceTransport`, `TestCrawlFirecrawlFake`). The key is read only after the flags and `vendor.json` are checked, is refused when
+  unset, short or not printable ASCII, and is never printed, nor echoed when pasted where its reference belongs
+  (`TestCrawlServiceFlags`, `TestCrawlCheck`, `TestCrawlerKeyRefusals`); it is redacted from every page, URL, error and `crawl.json` line before
+  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`), and again after the
+  crawl's own decoding and cleaning (a path's percent-escapes, HTML character references, dropped control and format
+  characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
+  its last word); a page
+  whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
+  and sax-check crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
+  `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
+  `TestKeyScrubbedWriter`).
+- sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
+  and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never
+  headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
+  resolve to public addresses (`TestJobsErrorRedactsAndKeepsReservation`).
+- A hosted crawl spends within `-max-usd`, which it requires (at most $1,000, rounded down to the micro-dollar): each
+  job's page limit, sent to the service, is reserved at the plugin's price before the job is created and, once
+  created, never refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
+  retried; a count, a count of pages returned or a count of pages the service reports completed above a job's
+  reservation is charged in full (completed pages at the page price, with no credit count too), warned about, and
+  ends the crawl before another job is created, as does a running job canceled past its limit; a crawl billed past
+  `-max-usd` exits 3, failed or not; a failed or interrupted crawl keeps what it spent, prints it and writes it to
+  `crawl.json` (`spend_usd`, `jobs`); a key refused (401 or 403) at a job's create, before any job ID, is charged
+  nothing and counts no job, a later refusal keeping the reservation (`TestJobsRefusedKeyAtCreate`,
+  `TestJobsRefusedKeyLater`, `TestFirecrawlRefusedKeyAtCreate`, `TestCrawlRefusedKey`); a budget under one page creates no job, writes no inventory and exits 3
+  (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`,
+  `TestJobsCompletedPastTheLimit`, `TestJobsSpendStopEndsTheCrawl`, `TestJobsErrorAfterOverbilling`,
+  `TestJobsCanceledKeepsSpend`, `TestCreateNotRetried`, `TestFirecrawlOverrun`, `TestFirecrawlStatuses`,
+  `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestCrawlEvidenceWriteFailureKeepsSpend`,
+  `TestRunErrorNoPages`, `TestFirecrawlDeadlineAndCtrlC`).
+- A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, each poll
+  asking for no pages unless the service refused that before it ever worked, after which the job's polls are bare
+  (`TestFirecrawlPollsSkipThePages`, `TestFirecrawlPollSkipRefused`), `2 × limit`
+  pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
+  70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it
+  finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
+  names a fixed class of failure, never text the network or the service chose (`TestServiceClient`).
+
+- A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` that declares another scope than
+  `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
+  through a link there); the run folder's own for another scope is left out of the report, and skipped by the echo
+  check, each with a warning; and a page out of the crawl's scope now is left out of the report. The report's
+  `inventory` block carries the inventory's URLs (at most 10 a kind and a surface, each at most 200 bytes; a page with
+  a longer URL counted, not listed) and counts, never a crawled title or excerpt (`TestInventoryBlock`,
+  `TestInventoryBlockLongURLs`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
+
+**Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
+character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
+word mixing Latin with Cyrillic or Greek letters, names the product (its name, vendor, an alias, a domain or a
+two-label domain's label, with any spacing, punctuation inside the name or its spaces dropped; under `ambiguous`, the
+name and vendor as written, and no label), or shares six words in a row, four of them not stop words, with a home,
+case study, solution, comparison or pricing page of the run folder's inventory; the pick step refuses a prompt edited
+after the check; the echo check runs before
+any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused, while the
+run folder's own crawled for another scope is skipped, as the report leaves it out; and
+`report.json` records which checks ran and, when the echo check ran, the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
+`TestPromptEcho`, `TestPickEchoCommands`, `TestPickEchoOtherScope`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
+
+**Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
+inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
+isn't checked (a page with no status, no URL asked for, or no `X-Robots-Tag`, which Firecrawl doesn't report); a body
+labeled `text/html` is taken as HTML, a plain-text file a site serves as a page (a stray configuration file) is kept as
+text, and a robots meta tag the filter's tag reader misreads (a `>` inside a quoted value) may be missed; a secret or
+address in a page's URL path is kept; CSS-hidden text stays in excerpts; and personal data the scrub doesn't match
+stays in the run folder. A hosted service's own conduct is trusted, not checked: its robots.txt reading, pacing,
+rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
+doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
+price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
+sax-check leaves running runs until its page limit ends it; a 401 or 403 to a create, from the service or anything on the
+path, after the service acted on it bills a job sax charged nothing for (the crawl ends there, so at most that
+job's reservation); a job whose skip the service refused polls bare, each poll downloading the pages done so far
+(within the calls times 16 MiB above); pages a service is fetching when sax cancels a job are billed, past the
+reservation when the job was canceled for running past its limit; a sax-check killed outright (not interrupted) leaves
+`crawl.json` with its jobs' IDs but not their spend. The report's opened counts see a page read by the fetch tool or the shell
+through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
+whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
+redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages whose URL is at most 200 bytes, and counts none; an inventory older than
+`max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
+doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
+the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
+Thai) is never echoed; and without an inventory, with the run folder's crawled for another scope, or with one with no
+page to compare, the echo check doesn't run (the record says so). What a setup agent does after reading crawled
+text is its harness's and the operator's approvals' to bound, not sax's: the setup skill's labels, the one field it
+may change after reading it and the diff it shows narrow it. A key in an environment variable is readable by whatever
+reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
+or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
+is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a
+form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`; it stops
+collecting a job's pages at `max_mb` of bodies before the filter, so large pages the filter drops can crowd out later
+ones it would keep, and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's
+pages discards them, though they were charged.

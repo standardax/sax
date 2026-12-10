@@ -1,0 +1,399 @@
+[
+  {
+    "Sequence": "replies",
+    "Model": "claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.000756,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Hello.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-priced",
+          "Notes": null,
+          "Raw": "{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"Hello.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "Hello.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.001506,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Looking.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-priced",
+          "Notes": [
+            "chat: the model's response stopped with max_tokens (max_tokens!)"
+          ],
+          "Raw": "{\"t\":\"T\",\"text\":\"Message 2.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"\",\"stop_reason\":\"tool_use\",\"t\":\"T\",\"text\":\"Looking.\",\"tool_calls\":[{\"id\":\"c1\",\"input\":{\"q\":\"x\"},\"name\":\"search\"}],\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n{\"content\":\"Error: there is no tool named \\\"search\\\"\",\"id\":\"c1\",\"is_error\":true,\"name\":\"search\",\"t\":\"T\",\"truncated\":false,\"type\":\"tool_result\"}\n{\"iteration\":2,\"raw_stop\":\"max_tokens!\",\"stop_reason\":\"max_tokens\",\"t\":\"T\",\"text\":\"\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":200,\"cached\":0,\"output\":10,\"reasoning\":0}}\n",
+          "Reply": "Looking.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 20,
+            "input": 320,
+            "output": 40,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "errors",
+    "Model": "claude-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-priced",
+          "Notes": [
+            "chat: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"error\":\"the API said no\",\"iteration\":1,\"t\":\"T\",\"type\":\"error\"}\n",
+          "Reply": "",
+          "Unpriced": "claude-priced",
+          "Usage": null,
+          "Version": ""
+        },
+        "Error": "the model (anthropic claude-priced): the API said no"
+      },
+      {
+        "Name": "2",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.000756,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Back.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-priced",
+          "Notes": null,
+          "Raw": "{\"t\":\"T\",\"text\":\"Message 2.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"Back.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "Back.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "unpriced",
+    "Model": "claude-unpriced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "One.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-unpriced",
+          "Notes": [
+            "no price for model claude-unpriced: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"One.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "One.",
+          "Unpriced": "claude-unpriced",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Two.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-unpriced",
+          "Notes": null,
+          "Raw": "{\"t\":\"T\",\"text\":\"Message 2.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"Two.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "Two.",
+          "Unpriced": "claude-unpriced",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "no-model",
+    "Model": "",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Default.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-sonnet-5-5",
+          "Notes": [
+            "no price for model claude-sonnet-5-5: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"Default.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "Default.",
+          "Unpriced": "claude-sonnet-5-5",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      }
+    ]
+  },
+  {
+    "Sequence": "options",
+    "Model": "claude-priced",
+    "NoWebSearch": true,
+    "WorkDir": "/work/app",
+    "MCP": [
+      "notes"
+    ],
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "model",
+        "Execs": [
+          {
+            "Argv": [
+              "/usr/local/libexec/mcp-relay",
+              "--server",
+              "notes",
+              "--",
+              "python3",
+              "/work/notes.py"
+            ],
+            "StdinStream": true
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.000756,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "With a server.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-priced",
+          "Notes": [
+            "chat: the MCP server notes couldn't be started, so its tools weren't offered: initialize: the MCP server notes isn't running: its session couldn't run: no MCP server in this test"
+          ],
+          "Raw": "{\"error\":\"initialize: the MCP server notes isn't running: its session couldn't run: no MCP server in this test\",\"server\":\"notes\",\"t\":\"T\",\"type\":\"server_error\"}\n{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"With a server.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "With a server.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "model",
+        "Execs": null,
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.000756,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Again.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "claude-priced",
+          "Notes": null,
+          "Raw": "{\"t\":\"T\",\"text\":\"Message 2.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"Again.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
+          "Reply": "Again.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 20,
+            "input": 120,
+            "output": 30,
+            "reasoning": 5
+          },
+          "Version": ""
+        }
+      }
+    ]
+  }
+]

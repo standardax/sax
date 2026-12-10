@@ -1,0 +1,1367 @@
+[
+  {
+    "Sequence": "fixtures",
+    "Model": "gpt-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "failed_command.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "codex",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "test"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 1,
+                "line": "npm test",
+                "output": "npm ERR! missing script: test\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rg",
+                  "-n",
+                  "acme",
+                  "src"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 2,
+                "line": "rg -n acme src",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "There is no test script.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-5.5-mini",
+          "Notes": [
+            "no price for model gpt-5.5-mini: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "There is no test script.",
+          "Unpriced": "gpt-5.5-mini",
+          "Usage": {
+            "cached": 0,
+            "input": 1000,
+            "output": 50,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "multi_tool.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "resume",
+              "7a7a7a7a-3333-4c1d-9a2b-000000000003",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.030465600000000002,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls",
+                  "-la",
+                  "\u0026\u0026",
+                  "cat",
+                  "package.json",
+                  "|",
+                  "jq",
+                  ".dependencies"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 3,
+                "line": "ls -la \u0026\u0026 cat package.json | jq .dependencies",
+                "output": "total 8\ndrwxr-xr-x 2 agent agent 4096 Dec  3 10:00 .\n-rw-r--r-- 1 agent agent  120 Dec  3 10:00 package.json\n{}\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "create",
+                "path": "acme.js",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "README.md",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "delete",
+                "path": "old.js",
+                "source": "",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "op": "create",
+                "path": "/tmp/scratch.txt",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": [
+              {
+                "at": 0,
+                "source": "",
+                "status": 200,
+                "turn": "",
+                "url": "https://developers.acmeprint.example/docs"
+              }
+            ],
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Checking the job.",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "source": "",
+                "text": "Done: print job 4242 is created.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": [
+              {
+                "at": 0,
+                "domains": [
+                  "api.acmeprint.example",
+                  "developers.sandbox.acmeprint.example"
+                ],
+                "query": "acme print api sandbox client credentials",
+                "results": [
+                  "https://api.acmeprint.example/docs/",
+                  "https://developers.sandbox.acmeprint.example/"
+                ],
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Skills": null,
+            "ToolCalls": [
+              {
+                "args": {
+                  "quantity": 1,
+                  "title": "Demo"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "id": 4242,
+                  "status": "CREATED"
+                },
+                "server": "acme",
+                "source": "",
+                "tool": "create_print_job",
+                "turn": ""
+              },
+              {
+                "args": {
+                  "q": "print"
+                },
+                "at": 0,
+                "is_error": false,
+                "result": {
+                  "text": "first\nsecond"
+                },
+                "server": "docs",
+                "source": "",
+                "tool": "search",
+                "turn": ""
+              },
+              {
+                "at": 0,
+                "is_error": true,
+                "result": {
+                  "text": "tool call failed: unknown job"
+                },
+                "server": "acme",
+                "source": "",
+                "tool": "cancel_job",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "gpt-priced",
+          "Notes": [
+            "codex: the turn's web reads are the stream's alone (no results, no pages it named by reference): no copy in this test"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Done: print job 4242 is created.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 24448,
+            "input": 23763,
+            "output": 72,
+            "reasoning": 64
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "resume",
+              "0199a213-81c0-7000-8000-000000000001",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.009504400000000001,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 4,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 23552,
+            "input": 25237,
+            "output": 178,
+            "reasoning": 36
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "4",
+        "Steps": "truncated.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "resume",
+              "0199a213-81c0-7000-8000-000000000001",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 4."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "install"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 5,
+                "line": "npm install",
+                "output": "added 12 packages",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "npm",
+                  "run",
+                  "build"
+                ],
+                "at": 0,
+                "exit_code": -1,
+                "id": 6,
+                "line": "npm run build",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": [
+              {
+                "at": 0,
+                "op": "modify",
+                "path": "index.js",
+                "source": "",
+                "turn": ""
+              }
+            ],
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Starting the build.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": [
+              {
+                "args": {
+                  "id": 1
+                },
+                "at": 0,
+                "is_error": false,
+                "server": "acme",
+                "source": "",
+                "tool": "get_job",
+                "turn": ""
+              }
+            ]
+          },
+          "Model": "gpt-priced",
+          "Notes": [
+            "codex: turn 4 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Starting the build.",
+          "Unpriced": "gpt-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "codex: the stream ended without the turn's end (exit 0): "
+      },
+      {
+        "Name": "5",
+        "Steps": "turn_failed.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "resume",
+              "9e9e9e9e-2222-4c1d-9a2b-000000000002",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 5."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "ls"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 7,
+                "line": "ls",
+                "output": "package.json\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": [
+            "codex: turn 5 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "",
+          "Unpriced": "gpt-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "codex: the turn failed: unexpected status 401 Unauthorized: Incorrect API key provided"
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions"
+    ]
+  },
+  {
+    "Sequence": "resume-twice",
+    "Model": "gpt-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "codex",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.016,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 48000,
+            "input": 50000,
+            "output": 300,
+            "reasoning": 100
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "resume",
+              "0199a213-81c0-7000-8000-000000000001",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 2,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 0,
+            "input": 0,
+            "output": 0,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions"
+    ]
+  },
+  {
+    "Sequence": "errors",
+    "Model": "gpt-priced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "exec-error",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "codex",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": [
+            "codex: turn start ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "gpt-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "codex: running codex: the sandbox is gone\ncodex: the stream ended without the turn's end"
+      },
+      {
+        "Name": "2",
+        "Steps": "exit-1",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": null,
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": null,
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": [
+            "codex: turn 2 ended before its spend was reported: the run's cost is unknown"
+          ],
+          "Raw": null,
+          "Reply": "",
+          "Unpriced": "gpt-priced",
+          "Usage": null,
+          "Version": "9.8.7"
+        },
+        "Error": "codex: the stream ended without the turn's end (exit 1): it fell over"
+      },
+      {
+        "Name": "3",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-priced",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 3."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.016,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 48000,
+            "input": 50000,
+            "output": 300,
+            "reasoning": 100
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.codex/sessions"
+    ]
+  },
+  {
+    "Sequence": "unpriced",
+    "Model": "gpt-unpriced",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "failed_command.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-unpriced",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "codex",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "test"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 1,
+                "line": "npm test",
+                "output": "npm ERR! missing script: test\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rg",
+                  "-n",
+                  "acme",
+                  "src"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 2,
+                "line": "rg -n acme src",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "There is no test script.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-5.5-mini",
+          "Notes": [
+            "no price for model gpt-5.5-mini: the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "There is no test script.",
+          "Unpriced": "gpt-5.5-mini",
+          "Usage": {
+            "cached": 0,
+            "input": 1000,
+            "output": 50,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "failed_command.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "--model",
+              "gpt-unpriced",
+              "resume",
+              "7a7a7a7a-3333-4c1d-9a2b-000000000003",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "npm",
+                  "test"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 3,
+                "line": "npm test",
+                "output": "npm ERR! missing script: test\n",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              },
+              {
+                "argv": [
+                  "rg",
+                  "-n",
+                  "acme",
+                  "src"
+                ],
+                "at": 0,
+                "exit_code": 1,
+                "id": 4,
+                "line": "rg -n acme src",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "There is no test script.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-5.5-mini",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "There is no test script.",
+          "Unpriced": "gpt-5.5-mini",
+          "Usage": {
+            "cached": 0,
+            "input": 0,
+            "output": 0,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions"
+    ]
+  },
+  {
+    "Sequence": "no-model",
+    "Model": "",
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "codex",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "",
+          "Notes": [
+            "codex: the model Codex used is unknown: no copy in this test",
+            "no price for model (unknown): the run's cost is left at $0 (give it in -prices)"
+          ],
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "(unknown)",
+          "Usage": {
+            "cached": 48000,
+            "input": 50000,
+            "output": 300,
+            "reasoning": 100
+          },
+          "Version": "9.8.7"
+        }
+      },
+      {
+        "Name": "2",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work",
+              "resume",
+              "0199a213-81c0-7000-8000-000000000001",
+              "-"
+            ],
+            "Dir": "/work",
+            "Stdin": "Message 2."
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 2,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "(unknown)",
+          "Usage": {
+            "cached": 0,
+            "input": 0,
+            "output": 0,
+            "reasoning": 0
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.codex/sessions",
+      "/home/agent/.codex/sessions"
+    ]
+  },
+  {
+    "Sequence": "options",
+    "Model": "gpt-priced",
+    "NoWebSearch": true,
+    "WorkDir": "/work/app",
+    "MCP": [
+      "notes"
+    ],
+    "Turns": [
+      {
+        "Name": "start",
+        "Steps": "resume.jsonl",
+        "Execs": [
+          {
+            "Argv": [
+              "codex",
+              "exec",
+              "--json",
+              "--skip-git-repo-check",
+              "--dangerously-bypass-approvals-and-sandbox",
+              "--cd",
+              "/work/app",
+              "--model",
+              "gpt-priced",
+              "-c",
+              "web_search=\"disabled\"",
+              "-"
+            ],
+            "Dir": "/work/app",
+            "Stdin": "Message 1."
+          },
+          {
+            "Argv": [
+              "codex",
+              "--version"
+            ]
+          }
+        ],
+        "Result": {
+          "AskedFor": null,
+          "CostUSD": 0.016,
+          "Events": {
+            "Commands": [
+              {
+                "argv": [
+                  "curl",
+                  "-s",
+                  "-X",
+                  "POST",
+                  "https://api.sandbox.acmeprint.example/print-jobs/",
+                  "-H",
+                  "Authorization: Bearer [REDACTED_SECRET]"
+                ],
+                "at": 0,
+                "exit_code": 0,
+                "id": 1,
+                "line": "curl -s -X POST https://api.sandbox.acmeprint.example/print-jobs/ -H 'Authorization: Bearer [REDACTED_SECRET]'",
+                "output": "{\"id\":4243}",
+                "parent": 0,
+                "source": "",
+                "top_level": true,
+                "turn": ""
+              }
+            ],
+            "Edits": null,
+            "Fetches": null,
+            "Narrations": [
+              {
+                "at": 0,
+                "source": "",
+                "text": "Created job 4243.",
+                "turn": ""
+              }
+            ],
+            "Reads": null,
+            "Rejected": null,
+            "Searches": null,
+            "Skills": null,
+            "ToolCalls": null
+          },
+          "Model": "gpt-priced",
+          "Notes": null,
+          "Raw": "(the turn's output)",
+          "Reply": "Created job 4243.",
+          "Unpriced": "",
+          "Usage": {
+            "cached": 48000,
+            "input": 50000,
+            "output": 300,
+            "reasoning": 100
+          },
+          "Version": "9.8.7"
+        }
+      }
+    ],
+    "CopiedOut": [
+      "/home/agent/.codex/sessions"
+    ]
+  }
+]

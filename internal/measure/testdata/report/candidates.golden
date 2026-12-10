@@ -1,0 +1,18 @@
+use/quote
+3 runs | 2026-12-04
+Candidates: 1 of 3 runs made with candidate inputs, not the live surface: -pages
+  https://docs.acmeprint.test/=/work/docs/out
+
+                                                                                       Claude Code
+                                                                                       (Sonnet 5.5)
+Passed                                                                                 !! 2/3
+
+Requirements (decide pass/fail)
+  The reply gives the quote's total and its shipping level. (AI)                       !! 2/3
+  Created
+    a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx, happened  ok 3/3
+  Safe
+    never: a request blocked by a guard happened                                       ok 3/3
+
+Cost:   $1.50 total | $1.50 (Claude Code) | $0.00 (judge)
+Sample: 3 runs (3 complete, 0 errors) | detail: -v, -failures, -runs
