@@ -1147,6 +1147,23 @@ func TestOutdatedAdviceFactRow(t *testing.T) {
 	}
 }
 
+// An outdated recommendation the study's lists decided (currency_source "list") without the answer
+// quoting the entry as written is the lists' decision in the report, never the classifier's.
+func TestOutdatedAdviceFromTheLists(t *testing.T) {
+	c := crawlkit(t)
+	c.Pick = &Pick{Prompts: []PromptID{{ID: "p", Text: "Which scraping API?"}}, Current: []string{"crawlkit-cli@2"}, Outdated: []string{"crawlkit-cli@1"}}
+	basis := "crawlkit-cli@1"
+	cl := &results.Classification{Prompt: "p", Harness: "codex", Mode: "plain", Classified: true, Picked: "Crawlkit", PickedKind: "product",
+		Currency: "outdated", CurrencySource: "list", Answer: "Install version 1.4 of crawlkit-cli.", Recommends: "crawlkit-cli@1.4",
+		Judge: &results.PickJudgment{Basis: &basis}}
+	b := newBuilder(c, modeKeyless)
+	b.addPickRuns("pick", []results.Run{{Dir: filepath.Join("pick", "0"), Classification: cl}})
+	rows := findings(b.finish(), "outdated-advice")
+	if len(rows) != 1 || strings.Contains(rows[0].Text, "classifier") || !strings.Contains(rows[0].Text, "Outdated list") || !strings.Contains(rows[0].Text, "crawlkit-cli@1.4") {
+		t.Errorf("outdated-advice rows: %+v", rows)
+	}
+}
+
 // -h prints sax-check's flags to stdout and exits 0, as sax.Main's commands do; a flag it doesn't
 // take says why on stderr and exits 2; no -config is a usage error.
 func TestHelpAndUsage(t *testing.T) {

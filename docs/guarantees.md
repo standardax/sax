@@ -739,8 +739,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   (`TestResolveClassifier`, `TestClassifierFlagAliases`, `TestClassifierProvider`, `TestClassifierEntry`). Each
   classification and `pick.json` name the model in `classifier_model`, an unclassified run none
   (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
-  decide its currency, an outdated entry first, and `currency_source` says whether the lists or the classifier did
-  (`TestListedCurrency`, `TestListsDecideCurrency`, `TestPickOutdatedList`). A reply that misses a pick is asked once
+  decide its currency, an outdated entry first unless a current one names the same thing at a more precise version;
+  entries with versions match only the versions they cover, an SDK entry never by a bare word, and the report
+  attributes a list's decision to the list, never the classifier (`TestListedCurrency`, `TestListedCurrencyVersions`,
+  `TestListsDecideCurrency`, `TestPickOutdatedList`, `TestOutdatedAdviceFromTheLists`). `currency_source` says whether the lists or the classifier did. A reply that misses a pick is asked once
   more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
   and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
   `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlagAliases`).
