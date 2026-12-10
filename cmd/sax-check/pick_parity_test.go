@@ -131,8 +131,8 @@ func TestPickShareRecommended(t *testing.T) {
 		t.Errorf("search row %q, want %q", rows[1].Text, want)
 	}
 	p := rows[1].Pick
-	if p == nil || p.Mode != "search" || p.WebSearch != "on" || p.Classified != 3 || p.Picked[0] != (PickCount{"none", 3}) ||
-		len(p.Recommended) != 2 || p.Compared[0] != (PickCount{"Crawlkit", 3}) {
+	if p == nil || p.Mode != "search" || p.WebSearch != "on" || p.Classified != 3 || p.Picked[0] != (PickCount{Name: "none", K: 3}) ||
+		len(p.Recommended) != 2 || p.Compared[0] != (PickCount{Name: "Crawlkit", K: 3}) {
 		t.Errorf("pick facts %+v", p)
 	}
 }
@@ -310,7 +310,7 @@ func TestPickShareEvidence(t *testing.T) {
 		t.Errorf("search row %q, want suffix %q", rows[1].Text, want)
 	}
 	p := rows[1].Pick
-	if *p.InSearch != (PickRatio{1, 3}) || *p.SiteFetched != (PickRatio{1, 3}) || *p.OwnCited != (PickRatio{1, 3}) || len(p.TopDomains) != 2 || len(p.Rejections) != 2 ||
+	if *p.InSearch != (PickRatio{K: 1, N: 3}) || *p.SiteFetched != (PickRatio{K: 1, N: 3}) || *p.OwnCited != (PickRatio{K: 1, N: 3}) || len(p.TopDomains) != 2 || len(p.Rejections) != 2 ||
 		p.Rejections[0] != (Rejection{Dir: filepath.Join("pick", "0"), Source: "answer", Quote: "Crawlkit works, but it has no batch endpoint."}) {
 		t.Errorf("pick facts %+v", p)
 	}
@@ -357,7 +357,7 @@ func TestPickShareShowsTheProduct(t *testing.T) {
 		strings.Contains(text, "top cited crawlkit") || strings.Contains(text, ", crawlkit.example") {
 		t.Errorf("row %q", text)
 	}
-	if p := rows[0].Pick; p.OwnCited == nil || *p.OwnCited != (PickRatio{1, 4}) || !strings.Contains(text, "own site cited 1/4") {
+	if p := rows[0].Pick; p.OwnCited == nil || *p.OwnCited != (PickRatio{K: 1, N: 4}) || !strings.Contains(text, "own site cited 1/4") {
 		t.Errorf("own site cited: %q %+v", text, p.OwnCited)
 	}
 }
@@ -374,7 +374,7 @@ func TestPickShareOutsideGroups(t *testing.T) {
 	b := newBuilder(c, modeKeyless)
 	b.addPickRuns("pick", rs)
 	rows := findings(b.finish(), "pick-share")
-	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{"Northwind", 2}) || rows[0].Pick.Recommended[0] != (PickCount{"Northwind", 2}) {
+	if len(rows) != 1 || rows[0].Pick.Picked[0] != (PickCount{Name: "Northwind", K: 2}) || rows[0].Pick.Recommended[0] != (PickCount{Name: "Northwind", K: 2}) {
 		t.Errorf("rows %+v", rows)
 	}
 }
