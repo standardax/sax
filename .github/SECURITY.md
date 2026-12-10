@@ -5,10 +5,15 @@ vulnerability.
 
 ## Reporting
 
-Report a vulnerability privately, never in a public issue: email [security@standardax.com](mailto:security@standardax.com).
-Include the version or commit, what you did, what you saw, and a way to
-reproduce it if you have one. We acknowledge a report within 3 business days, keep you informed while we fix it, and
-credit you when the fix is released unless you'd rather we didn't.
+Report a vulnerability privately, never in a public issue or pull request:
+
+- with GitHub's private vulnerability reporting: this repository's **Security** tab, **Report a vulnerability**
+  ([report one](https://github.com/standardax/sax/security/advisories/new)); or
+- by email to [security@standardax.com](mailto:security@standardax.com).
+
+Include the version or commit, what you did, what you saw, and a way to reproduce it if you have one. We acknowledge a
+report within 3 business days, keep you informed while we fix it, and credit you when the fix is released unless you'd
+rather we didn't. Please give us a reasonable time to fix it before you disclose it.
 
 ## Supported versions
 
@@ -46,3 +51,9 @@ any promise there is in scope.
   ([local VM](../docs/run/local-vm.md)) or a remote daemon
   ([remote Docker](../docs/run/remote-docker.md#keep-the-socket-from-coding-agents)). Podman isn't supported.
 - What a suite's own code does on the host (`Reset`, `Cleanup`, reference scripts): a suite is trusted code you run.
+
+## Safe harbor
+
+We won't take legal action against research done in good faith under this policy. Test against your own machines,
+accounts and keys; don't read, change or keep other people's data (stop and tell us if you reach any); don't run
+sax's agents or probe against a service you aren't allowed to test; and don't degrade anyone's service.
