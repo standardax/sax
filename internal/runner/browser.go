@@ -32,7 +32,7 @@ import (
 
 const (
 	// BrowserImage is the browser sidecar's image (make -C images browser).
-	BrowserImage = "sax/browser:5"
+	BrowserImage = "sax/browser:6"
 	// PlaywrightVersion is the image's playwright-core: a client connecting to BrowserWS needs the
 	// same minor version.
 	PlaywrightVersion = "1.65.2"
