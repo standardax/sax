@@ -41,10 +41,10 @@ func (e estimate) parts() string {
 	}
 	if e.pickRuns > 0 {
 		p := fmt.Sprintf("%s $%.2f", textfmt.Plural(e.pickRuns, "pick run"), e.pickAgents+e.pickClassifier+e.pickHistory)
-		if e.pickAgents+e.pickClassifier > 0 {
-			p += fmt.Sprintf(" (agents $%.2f, classifier $%.2f", e.pickAgents, e.pickClassifier)
+		if e.pickAgents+e.pickHistory+e.pickClassifier > 0 {
+			p += fmt.Sprintf(" (agents $%.2f, classifier $%.2f", e.pickAgents+e.pickHistory, e.pickClassifier)
 			if e.pickHistory > 0 {
-				p += fmt.Sprintf(", $%.2f from earlier runs' cost", e.pickHistory)
+				p += fmt.Sprintf("; agents $%.2f of it from earlier runs' cost", e.pickHistory)
 			}
 			p += ")"
 		}
@@ -63,10 +63,18 @@ func (e estimate) parts() string {
 }
 
 // history is what the runs already in -run-dir spent a run, with the model each ran: task runs by
-// mode and harness, pick runs (agent and classifier) by harness and mode (plain, research).
+// mode and harness (agent and judge), pick runs' agents by harness, mode and follow-up (pickKey).
 type history struct {
 	task map[string][]spent // mode + "|" + harness
-	pick map[string][]spent // harness + "|" + mode
+	pick map[string][]spent // pickKey
+}
+
+// pickKey is a pick run's history key: its harness and mode, and "|followup" when it had one.
+func pickKey(harness, mode string, followup bool) string {
+	if followup {
+		return harness + "|" + mode + "|followup"
+	}
+	return harness + "|" + mode
 }
 
 // spent is one earlier run's spend and the model it ran.
@@ -86,18 +94,20 @@ func of(xs []spent, h, model string) []float64 {
 	return out
 }
 
-// historyOf reads runs' spend a run. Runs with unknown spend, or that spent nothing (refused
-// before they ran), aren't history.
+// historyOf reads runs' spend a run: a pick run's agent only (its classifying is priced at the
+// classifier the next runs use). Runs with unknown spend, or that spent nothing (refused before
+// they ran), aren't history.
 func historyOf(runs []results.Run) history {
 	h := history{task: map[string][]spent{}, pick: map[string][]spent{}}
 	for _, r := range runs {
 		switch {
 		case r.Classification != nil:
 			c := r.Classification
-			if c.Mode == "memory" || c.Unpriced || c.JudgeUnpriced != "" || c.CostUSD <= 0 {
+			if c.Mode == "memory" || c.Unpriced || c.AgentUSD <= 0 {
 				continue
 			}
-			h.pick[c.Harness+"|"+c.Mode] = append(h.pick[c.Harness+"|"+c.Mode], spent{c.Model, c.CostUSD})
+			k := pickKey(c.Harness, c.Mode, strings.TrimSpace(c.Followup) != "" || c.FollowupUSD > 0)
+			h.pick[k] = append(h.pick[k], spent{c.Model, c.AgentUSD})
 		case r.Record != nil:
 			rc := r.Record
 			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 {
@@ -119,13 +129,15 @@ func mean(xs []float64) float64 {
 }
 
 // estimate is what the agent runs are expected to spend. A task run is priced at the mean of
-// what earlier runs of its mode, harness and model (measure.SameModel) in -run-dir spent, else at a typical run at its
-// harness's model's price (measure.TaskRunTypicalUSD, its searches at measure.PickPrice's fee),
-// never more than its cap (limits.usd), and at its cap when the model has no price. A pick run is priced at the mean of what its harness's earlier
-// pick runs of its mode and model spent (agent and classifier), else at a typical run of its mode at its
-// harness's model's price (measure.PickRunTypicalUSD; models[h], else the harness's default)
-// plus classifyUSD (a typical classification at the classifier's price, the follow-up's call
-// included: classifierRunUSD), or pickAgentUSD for the agent when the model has no price.
+// what earlier runs of its mode, harness and model (measure.SameModel) in -run-dir spent, else at a
+// typical run at its harness's model's price (measure.TaskRunTypicalUSD, its searches at
+// measure.PickPrice's fee), never more than its cap (limits.usd), and at its cap when the model has
+// no price. A pick run's agent is priced at the mean of what its harness's earlier pick runs of its
+// mode and model, with the follow-up as configured, spent on the agent, else at a typical run of its
+// mode at its harness's model's price (measure.PickRunTypicalUSD; models[h], else the harness's
+// default), or pickAgentUSD when the model has no price; its classifying always at classifyUSD (a
+// typical classification at the classifier's price, the follow-up's call included:
+// classifierRunUSD), whatever the history.
 func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, h history, classifyUSD float64, models map[string]string) estimate {
 	var e estimate
 	limit := c.limits().USD
@@ -157,12 +169,13 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 			p, priced := agentPrice(hn, models[hn])
 			for _, pm := range c.Pick.modesOn(hn) {
 				e.pickRuns += k
-				if xs := of(h.pick[hn+"|"+pm], hn, models[hn]); len(xs) > 0 {
+				e.pickClassifier += float64(k) * classifyUSD
+				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, models[hn]); len(xs) > 0 {
 					e.pickHistory += float64(k) * mean(xs)
 					e.fromHistory += k
 					continue
 				}
-				agent, classify := pickAgentUSD(pm, e.pickRepo), classifyUSD
+				agent := pickAgentUSD(pm, e.pickRepo)
 				if c.Pick.Followup {
 					agent = 2 * agent
 				}
@@ -172,7 +185,6 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 					e.flat = append(e.flat, hn)
 				}
 				e.pickAgents += float64(k) * agent
-				e.pickClassifier += float64(k) * classify
 			}
 		}
 	}

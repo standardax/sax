@@ -21,6 +21,8 @@ import (
 // secrets holds every real value the proxy knows (configured parts and tokens it saw issued),
 // what each is swapped from and what it's redacted to.
 type secrets struct {
+	// mu is a leaf lock: a method holding it never calls one that takes it, nor a caller's code. A
+	// second read lock would wait behind a queued writer, which waits on the first: a deadlock.
 	mu    sync.RWMutex
 	creds []*cred
 	red   *redact.Redactor // real → placeholder or substitute, in every encoding

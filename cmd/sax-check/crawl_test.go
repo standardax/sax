@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/crawl"
+	"github.com/standardax/sax/internal/detect"
 )
 
 // fakeCrawler stands in for a crawler: the pages it returns and the jobs it was given.
@@ -355,3 +356,47 @@ func TestOnlyTheCrawlCommandCrawls(t *testing.T) {
 		t.Errorf("main.go starts the crawl command %d times, or not only as the crawl subcommand", n)
 	}
 }
+
+// A failed crawl's error is cleaned whole, scrubbed of the key, then cut: a key a format character
+// split, across the cut, leaves nothing.
+func TestCrawlErrorScrubbedBeforeCut(t *testing.T) {
+	key := crawl.Key(fakeFirecrawlKey)
+	split := fakeFirecrawlKey[:6] + "​" + fakeFirecrawlKey[6:]
+	var errb bytes.Buffer
+	err := errors.New("the job failed: " + strings.Repeat("x", 470) + split)
+	finishCrawl(t.TempDir(), nil, &crawl.Evidence{SchemaVersion: 1}, err, crawlScrub(detect.Config{}, key), io.Discard, &errb)
+	if strings.Contains(errb.String(), fakeFirecrawlKey[:12]) {
+		t.Errorf("printed: %s", errb.String())
+	}
+}
+
+// keyScrubbed replaces the key's forms in each write, reports all of p written, passes a write's
+// error on, and is the writer itself without a key.
+func TestKeyScrubbedWriter(t *testing.T) {
+	for _, k := range []string{"k8bytes!", "fc-" + strings.Repeat("Ab9", 11)} {
+		var b bytes.Buffer
+		w := keyScrubbed(&b, crawl.Key(k))
+		p := []byte("before " + k + " after\n")
+		if n, err := w.Write(p); n != len(p) || err != nil || b.String() != "before [redacted] after\n" {
+			t.Errorf("%d bytes: wrote %d, %v: %q", len(k), n, err, b.String())
+		}
+	}
+	if n, err := keyScrubbed(failingWriter{}, "k8bytes!").Write([]byte("x")); n != 0 || err == nil {
+		t.Errorf("a failing writer: %d, %v", n, err)
+	}
+	if n, err := keyScrubbed(shortWriter{}, "k8bytes!").Write([]byte("xy")); n != 0 || !errors.Is(err, io.ErrShortWrite) {
+		t.Errorf("a short write: %d, %v", n, err)
+	}
+	var b bytes.Buffer
+	if keyScrubbed(&b, "") != io.Writer(&b) {
+		t.Error("no key: a wrapper")
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }

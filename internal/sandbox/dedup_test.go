@@ -136,7 +136,7 @@ func TestStartSidecarsGroup(t *testing.T) {
 	os.WriteFile(f, []byte("x"), 0o600)
 	start := func(script string, cs ...Sidecar) (Sidecars, error, []string) {
 		os.Remove(log)
-		scriptDocker(t, `echo "$*" >> `+log+"\n"+script)
+		scriptDocker(t, `echo "$*" >> `+log+"\n"+`[ "$1 $2" = "network inspect" ] && echo '{"internal":true,"ipam":[{"Subnet":"172.20.0.0/16"}]}' && exit 0`+"\n"+script)
 		g, err := Docker{}.StartSidecars(context.Background(), SidecarSpec{Sidecars: cs})
 		b, _ := os.ReadFile(log)
 		return g, err, strings.Split(strings.TrimSpace(string(b)), "\n")

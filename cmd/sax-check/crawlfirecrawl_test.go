@@ -26,6 +26,7 @@ type fakeFirecrawl struct {
 	hosts []string
 	auths []string
 	posts int
+	extra []any // more pages the job returns
 }
 
 func (f *fakeFirecrawl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -45,8 +46,8 @@ func (f *fakeFirecrawl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			strings.Repeat("Acme turns invoices into ledgers. ", 20) + "</body></html>",
 			"metadata": map[string]any{"sourceURL": u, "url": u, "statusCode": 200}}
 	}
-	json.NewEncoder(w).Encode(map[string]any{"status": "completed", "creditsUsed": 2, "data": []any{
-		page("https://www.acme.example/", "Acme"), page("https://www.acme.example/customers/riverbank", "Riverbank")}})
+	json.NewEncoder(w).Encode(map[string]any{"status": "completed", "creditsUsed": 2, "data": append([]any{
+		page("https://www.acme.example/", "Acme"), page("https://www.acme.example/customers/riverbank", "Riverbank")}, f.extra...)})
 }
 
 type viaFake struct{ srv *httptest.Server }
@@ -111,6 +112,34 @@ func TestCrawlFirecrawlFake(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, "crawl.json"))
 	if !strings.Contains(string(b), `"job": "0199a213-81c0-7000-8000-000000000001"`) || strings.Contains(string(b), fakeFirecrawlKey) {
 		t.Errorf("crawl.json: %s", b)
+	}
+}
+
+// The key, echoed in forms only sax's own decoding turns into the key (a path's escape, a title's
+// character reference), is in nothing sax-check crawl prints or writes.
+func TestCrawlKeyScrubbedEndToEnd(t *testing.T) {
+	f := useFakeFirecrawl(t)
+	escaped := "%66" + fakeFirecrawlKey[1:]
+	entity := "&#102;" + fakeFirecrawlKey[1:]
+	html := "<!doctype html><html><head><title>Guide " + entity + "</title></head><body>" +
+		strings.Repeat("Acme turns invoices into ledgers. ", 20) + "</body></html>"
+	f.extra = []any{
+		map[string]any{"rawHtml": html, "metadata": map[string]any{"url": "https://www.acme.example/docs/" + escaped, "statusCode": 200}},
+		map[string]any{"rawHtml": html, "metadata": map[string]any{"url": "https://www.acme.example/guide", "statusCode": 200}},
+	}
+	t.Setenv("FIRECRAWL_API_KEY", fakeFirecrawlKey)
+	cfg := writeConfig(t, func(map[string]any) {})
+	dir := t.TempDir()
+	code, out, errs := runCrawl(t, "crawl", "-config", cfg, "-run-dir", dir, "-crawler", "firecrawl", "-max-usd", "1")
+	inv, _ := os.ReadFile(filepath.Join(dir, "inventory.json"))
+	ev, _ := os.ReadFile(filepath.Join(dir, "crawl.json"))
+	if code != 0 || !strings.Contains(string(inv), "https://www.acme.example/guide") {
+		t.Fatalf("exit %d: %s%s %s", code, out, errs, inv)
+	}
+	for name, s := range map[string]string{"stdout": out, "stderr": errs, "inventory.json": string(inv), "crawl.json": string(ev)} {
+		if strings.Contains(s, fakeFirecrawlKey[:12]) {
+			t.Errorf("%s holds the key: %s", name, s)
+		}
 	}
 }
 
