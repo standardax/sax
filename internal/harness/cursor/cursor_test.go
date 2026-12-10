@@ -213,7 +213,8 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "tools.jsonl"), fixture(t, "resume.jsonl")}}
 	prices := map[string]price.Price{"sonnet-5.5": {Input: 2, CachedInput: 0.2, CacheWrite: 2.5, Output: 10}}
-	s := New(f, "sonnet-5.5", Prices(prices))
+	s := New(f, "sonnet-5.5")
+	s.prices = prices
 	if s.SessionID() != "" {
 		t.Fatalf("session id before a turn: %q", s.SessionID())
 	}
@@ -253,12 +254,16 @@ func TestSessionTurns(t *testing.T) {
 	// With no model asked for, Cursor chooses: the turn's model is its display name, priced only
 	// when the table names it.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "resume.jsonl"), fixture(t, "resume.jsonl")}}
-	r, err := New(f, "", Prices(prices)).Turn(context.Background(), "1", "x")
+	s = New(f, "")
+	s.prices = prices
+	r, err := s.Turn(context.Background(), "1", "x")
 	if err != nil || r.Model != "Sonnet 5.5" || r.Unpriced != "Sonnet 5.5" || !slices.Contains(r.NoteOnce, harness.PriceNote("Sonnet 5.5")) ||
 		r.CostUSD != 0 || len(f.calls[0]) != 12 {
 		t.Fatalf("no model: %v %q %q %q", err, r.Model, r.Unpriced, f.calls[0])
 	}
-	r, err = New(f, "", Prices(map[string]price.Price{"Sonnet 5.5": {Input: 1}})).Turn(context.Background(), "1", "x")
+	s = New(f, "")
+	s.prices = map[string]price.Price{"Sonnet 5.5": {Input: 1}}
+	r, err = s.Turn(context.Background(), "1", "x")
 	if err != nil || r.Unpriced != "" || r.CostUSD != 300.0/1e6 {
 		t.Fatalf("display name priced: %v %q %v", err, r.Unpriced, r.CostUSD)
 	}
