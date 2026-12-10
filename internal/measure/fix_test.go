@@ -352,17 +352,18 @@ func TestFixSaysWhenTheFrozenCheckIsSkipped(t *testing.T) {
 }
 
 // The estimate is the median CostUSD of the case's priced runs on this harness and model in the
-// history; the maximum is that times 1 + 2n.
+// history, failed runs included; the maximum is that times 1 + 2n.
 func TestFixEstimate(t *testing.T) {
 	hist := t.TempDir()
 	for i, c := range []struct {
 		model string
 		cost  float64
-	}{{"m", 0.02}, {"m", 0.04}, {"m", 0.10}, {"other", 9}, {"m", 0}} {
+		pass  bool
+	}{{"m", 0.02, true}, {"m", 0.04, false}, {"m", 0.10, true}, {"other", 9, true}, {"m", 0, true}} {
 		d := filepath.Join(hist, strconv.Itoa(i))
 		os.MkdirAll(d, 0o755)
 		writeJSON(filepath.Join(d, "record.json"), rec.Record{Case: "use/quote", Harness: rec.Harness{Name: "claude-code", Model: c.model}, CostUSD: c.cost, AgentUSD: c.cost, Wording: "task"})
-		writeJSON(filepath.Join(d, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true}}})
+		writeJSON(filepath.Join(d, "verdict.json"), verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: c.pass, Holds: c.pass}}})
 	}
 	cfg := fixCfg(t, 10)
 	cfg.History = []string{hist}
