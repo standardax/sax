@@ -1,7 +1,9 @@
 // Package checkconfig is sax-check's vendor.json (docs/check/config.md) for programs: decoding it
-// from bytes, validating it with a problem per field, and the refusals sax-check's precheck makes
-// without the network. Its own code reads no file, environment variable or clock, dials nothing and
-// runs no program: a caller passes what those would give (the harnesses, the day).
+// from bytes, validating it with a problem per field, the refusals sax-check's precheck makes
+// without the network, and the estimate of what its runs spend, by harness and for the classifier
+// (docs/check/spend.md). Its own code reads no file, environment variable or clock, dials nothing and
+// runs no program: a caller passes what those would give (the harnesses, the models, the classifier,
+// the prices, the day).
 //
 // Validate says whether a vendor.json is well formed, not whether its author may set each field:
 // credential.secret names a secret the runs read, limits set the runs' own caps, api's hosts are

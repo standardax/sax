@@ -1663,7 +1663,9 @@ envelope ([sax-check](check/README.md)):
   figure (each run as a typical one at its model's price, a task run never above `limits.usd`, or from earlier runs of
   the same model only, a pick run's agent only from runs with the follow-up as configured and its classifying at
   today's classifier; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
-  `TestPickHistoryFollowupAndClassifier`, `TestPrintPickEstimateByModel`, `TestSameModel`), not the cap: once it fits, each step is passed `-yes`, so its
+  `TestPickHistoryFollowupAndClassifier`, `TestPrintPickEstimateByModel`, `TestSameModel`; split by harness, with
+  the provider that bills each, and for the classifier, the lines adding up to it: `TestEstimateLines`,
+  `TestEstimateOnlyJSONLines`), not the cap: once it fits, each step is passed `-yes`, so its
   own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
