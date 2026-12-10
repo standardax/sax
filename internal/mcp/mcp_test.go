@@ -344,6 +344,41 @@ func TestTapRefusesABadGuard(t *testing.T) {
 	}
 }
 
+// Taps that share one guard slice (mcp-host's sessions all pass cfg.Guards) each compile their
+// own copy: none writes the shared matchers while another reads them (go test -race), and each
+// still refuses what the guard refuses.
+func TestTapsShareGuards(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	guards := []Guard{{Name: "only ls", Server: "x", Tools: []string{"*"},
+		Args: []Cond{{Path: "cmd", Match: query.Matcher{Op: "not", Of: []query.Matcher{{Op: "regex", Value: "^ls( |$)"}}}}}}}
+	client := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sh","arguments":{"cmd":"ls -l"}}}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sh","arguments":{"cmd":"rm -rf /"}}}` + "\n"
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	outs := make(chan string, 8)
+	for i := range 8 {
+		go func() {
+			var stdout bytes.Buffer
+			env := append(os.Environ(), "SAX_FAKE_MCP=1", fmt.Sprintf("SAX_FAKE_MCP_LOG=%s/%d.log", t.TempDir(), i))
+			tap := &Tap{Server: "x", Guards: guards, Env: env, Stdin: strings.NewReader(client), Stdout: &stdout, Stderr: io.Discard}
+			if code, err := tap.Run(ctx, []string{exe}); err != nil || code != 0 {
+				outs <- fmt.Sprintf("exit %d: %v", code, err)
+				return
+			}
+			outs <- stdout.String()
+		}()
+	}
+	for range 8 {
+		out := <-outs
+		if !strings.Contains(out, `"tool call forbidden by policy"`) || !strings.Contains(out, `"text":"ok sh"`) {
+			t.Errorf("a tap sharing the guards:\n%s", out)
+		}
+	}
+}
+
 // A call sent after the tracker closed is recorded at once, as an error, unanswered.
 func TestTrackerAfterClose(t *testing.T) {
 	var lines []Line
