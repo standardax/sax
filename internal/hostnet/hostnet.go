@@ -25,7 +25,7 @@ func Resolver(s string) (netip.AddrPort, error) {
 		return netip.AddrPort{}, fmt.Errorf("resolver %q has a zone", s)
 	}
 	a = a.Unmap()
-	if a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || ap.Port() == 0 {
+	if a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || ap.Port() == 0 {
 		return netip.AddrPort{}, fmt.Errorf("resolver %q isn't a unicast address and port another machine answers on", s)
 	}
 	return netip.AddrPortFrom(a, ap.Port()), nil

@@ -322,11 +322,9 @@ func dockerRuntime(ctx context.Context) (runtimeInfo, error) {
 	if name == "" {
 		name = d.Default
 	}
-	r, ok := d.Runtimes[name]
-	if !ok {
-		return runtimeInfo{Name: name}, nil // RuntimeArgs refuses a set name the daemon lacks
-	}
-	ri := runtimeInfoOf(name, r)
+	// A name the daemon doesn't list (RuntimeArgs refuses a set one) is judged by its name alone:
+	// a gVisor one then fails check, its flags unknown.
+	ri := runtimeInfoOf(name, d.Runtimes[name])
 	return ri, ri.check()
 }
 

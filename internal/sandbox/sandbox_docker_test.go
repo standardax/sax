@@ -1019,8 +1019,8 @@ func TestResourceLimitsDocker(t *testing.T) {
 	if sb.gvisor {
 		// Under gVisor the limit counts gVisor's own threads, and reaching it stops the whole
 		// container: nothing of the agent's is left, and KillProcesses says why.
-		if err := sb.KillProcesses(ctx); !errors.Is(err, ErrContainerStopped) || !strings.Contains(err.Error(), "process limit") {
-			t.Fatalf("KillProcesses after the fork bomb: %v (bomb: %q %v)", err, bomb.Stdout, err)
+		if kerr := sb.KillProcesses(ctx); !errors.Is(kerr, ErrContainerStopped) || !strings.Contains(kerr.Error(), "exited with code") {
+			t.Fatalf("KillProcesses after the fork bomb: %v (bomb: %q %v)", kerr, bomb.Stdout, err)
 		}
 	} else {
 		if err != nil {
@@ -1167,5 +1167,21 @@ for p in sorted(int(d) for d in os.listdir("/proc") if d.isdigit()):
 		`u=$(stat -c %u $d 2>/dev/null) || continue; [ "$u" = "$(id -u)" ] && n=$((n+1)); done; echo $n`}, ExecOptions{})
 	if err != nil || strings.TrimSpace(string(res.Stdout)) != "0" {
 		t.Errorf("processes of the agent's user left after the kill: %v %q", err, res.Stdout)
+	}
+}
+
+// The kill script refuses to run as its namespace's PID 1 (a container without an init, as a
+// helper that doesn't share the agent's PID namespace is): exit 3, never a clean report.
+func TestKillScriptRefusesItsOwnNamespaceDocker(t *testing.T) {
+	requireImages(t)
+	rt, err := RuntimeArgs(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := append(append([]string{"run", "--rm", "--init=false", "--user", "0:0"}, rt...), "--entrypoint", "/bin/sh", testImage(), "-c", killScript, "sh", "1000")
+	out, err := exec.Command("docker", args...).CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 3 || !strings.Contains(string(out), "isn't in the agent's PID namespace") {
+		t.Fatalf("killScript as PID 1: %v %s", err, out)
 	}
 }

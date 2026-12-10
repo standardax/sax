@@ -28,15 +28,19 @@ type RootExecer interface {
 // KillProcesses' helper container, as root with only CAP_KILL), and uses shell builtins only (but
 // /bin/sleep, between scans), so it has no child of its own to spare.
 //
-// Run as the agent's user, each round also stops and kills every process that user may signal
-// (kill -1: all of the agent's but the script itself, nothing of root's): gVisor's /proc can leave
-// out a live thread whose group leader exited, which no scan then finds. As PID 1 it refuses to
+// Run as the agent's user (never root), each round also stops and kills every process that user
+// may signal (kill -1: all of the agent's but the script itself, nothing of root's), and it ends
+// only after three clean rounds in a row: gVisor's /proc can leave out a live thread whose group
+// leader exited, which no scan then finds. A script that can't read its own uid fails. As PID 1 it refuses to
 // run: it isn't in the agent's PID namespace then (a helper whose runtime can't share it), and
 // finding none of the agent's processes would say nothing about them.
 const killScript = `U=$1 self=$$
 if [ "$$" = 1 ]; then echo "the kill runs as PID 1: it isn't in the agent's PID namespace" >&2; exit 3; fi
 me=
 while read -r k v rest; do case $k in Uid:) me=$v ;; esac; done </proc/$$/status
+if [ -z "$me" ]; then echo "the kill can't read its own uid" >&2; exit 4; fi
+sweep=
+if [ "$me" = "$U" ] && [ "$U" != 0 ]; then sweep=1; fi
 scan() {
 	n=0
 	for d in /proc/[0-9]*; do
@@ -56,11 +60,19 @@ scan() {
 		kill -"$1" "$p" 2>/dev/null
 	done
 }
-i=0
+i=0 clean=0
 while [ $i -lt 50 ]; do
-	if [ "$me" = "$U" ]; then kill -STOP -1 2>/dev/null; kill -KILL -1 2>/dev/null; fi
+	if [ -n "$sweep" ]; then kill -STOP -1 2>/dev/null; kill -KILL -1 2>/dev/null; fi
 	scan STOP
-	if [ $n = 0 ]; then break; fi
+	if [ $n = 0 ]; then
+		clean=$((clean + 1))
+		# With the sweep, three clean rounds in a row: a scan can miss what the sweep must catch.
+		if [ -z "$sweep" ] || [ $clean -ge 3 ]; then break; fi
+		/bin/sleep 0.1
+		i=$((i + 1))
+		continue
+	fi
+	clean=0
 	scan KILL
 	/bin/sleep 0.1
 	i=$((i + 1))
@@ -135,7 +147,7 @@ func (s *Sandbox) stoppedWhy(ctx context.Context) string {
 	}
 	why := "it exited with code " + f[3]
 	if s.gvisor {
-		why += fmt.Sprintf(" (under gVisor a container that reaches its process limit, %d counting gVisor's own threads, stops as a whole)", s.resources.WithDefaults().PIDs)
+		why += fmt.Sprintf(" (under gVisor, reaching its process limit, %d counting gVisor's own threads, stops the whole container)", s.resources.WithDefaults().PIDs)
 	}
 	return why
 }

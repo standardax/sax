@@ -98,3 +98,77 @@ func fakeDNS(pc net.PacketConn, last byte, hits *atomic.Int32) {
 		_, _ = pc.WriteTo(resp, from)
 	}
 }
+
+// What a nameserver answers still passes the dial filter: a resolver that answers a public name
+// with a private, link-local or unspecified address gets the CONNECT refused as "address not
+// allowed" (rec.RefusedAddress), never dialed. (A pool VM saw exactly this refusal under gVisor.)
+func TestNameserverAnswersPassTheDialFilter(t *testing.T) {
+	for _, addr := range [][]byte{{10, 0, 0, 1}, {169, 254, 169, 254}, {0, 0, 0, 0}, {127, 0, 0, 1}, {100, 64, 0, 1}} {
+		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pc.Close()
+		var hits atomic.Int32
+		go fakeDNSAnswer(pc, addr, &hits)
+		p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.resolver = nameserverResolver([]string{pc.LocalAddr().String()})
+		got, lookup := p.connectRefusal(context.Background(), "registry.example:443")
+		if got != connectFiltered || lookup != "" || hits.Load() == 0 {
+			t.Errorf("an answer of %v: %q %q (queries %d), want the filter's refusal", addr, got, lookup, hits.Load())
+		}
+	}
+}
+
+// fakeDNSAnswer answers every A query with addr.
+func fakeDNSAnswer(pc net.PacketConn, addr []byte, hits *atomic.Int32) {
+	buf := make([]byte, 512)
+	for {
+		n, from, err := pc.ReadFrom(buf)
+		if err != nil {
+			return
+		}
+		hits.Add(1)
+		q := buf[:n]
+		end := 12
+		for end < len(q) && q[end] != 0 {
+			end += int(q[end]) + 1
+		}
+		end += 5
+		if end > len(q) {
+			continue
+		}
+		resp := append([]byte{}, q[:end]...)
+		resp[2], resp[3] = 0x81, 0x80
+		binary.BigEndian.PutUint16(resp[6:], 0)
+		if binary.BigEndian.Uint16(q[end-4:]) == 1 {
+			binary.BigEndian.PutUint16(resp[6:], 1)
+			resp = append(resp, 0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4)
+			resp = append(resp, addr...)
+		}
+		_, _ = pc.WriteTo(resp, from)
+	}
+}
+
+// A resolver that can't be reached is the lookup's failure, recorded as such, never "address not
+// allowed": that refusal means the lookup answered, and only with addresses the filter refuses.
+func TestUnreachableNameserverIsALookupFailure(t *testing.T) {
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := pc.LocalAddr().String()
+	pc.Close() // nothing answers there
+	p, err := New(Config{OutDir: t.TempDir(), Listen: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.resolver = nameserverResolver([]string{dead})
+	got, lookup := p.connectRefusal(context.Background(), "registry.example:443")
+	if got != connectUnreachable || lookup == "" {
+		t.Errorf("an unreachable resolver: %q %q, want a lookup failure", got, lookup)
+	}
+}

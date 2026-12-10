@@ -146,7 +146,7 @@ func networkPeers(ctx context.Context, network string) (map[string]string, error
 			return nil, fmt.Errorf("sandbox: reading %s's names on the run network: %v", id, err)
 		}
 		if _, err := netip.ParseAddr(ep.IPAddress); err != nil {
-			continue
+			return nil, fmt.Errorf("sandbox: %s has no address on the run network", id)
 		}
 		for _, n := range ep.DNSNames {
 			peers[n] = ep.IPAddress
