@@ -170,6 +170,9 @@ case use/create-invoice
           "scope": [
             "api.tally.example/*"
           ],
+          "secrets": {
+            "key": "TALLY_TEST_KEY"
+          },
           "agent_gets": "placeholders",
           "placement": {
             "key": [

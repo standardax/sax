@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/lock"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/saxlock"
 	"github.com/standardax/sax/internal/secrets"
@@ -129,6 +131,77 @@ func ResolveJudge(s *suite.Suite, suiteDir string, given JudgeChoice) JudgeChoic
 		c.FastModel = firstNonEmpty(c.FastModel, llm.DefaultModel(c.Fast))
 		if c.Threshold == 0 {
 			c.Threshold = defaultThreshold
+		}
+	}
+	return c
+}
+
+// ClassifierFlags are the pick classifier's flags, -classifier-provider, -classifier-model and
+// -classifier-key-env, and their deprecated names -judge-provider, -judge-model and
+// -judge-key-env, kept for one release (they only ever chose the classifier where they stand
+// beside these).
+type ClassifierFlags struct {
+	Provider, Model, KeyEnv string
+	old                     [3]string
+}
+
+// Register adds the flags to fs; keyHelp is -classifier-key-env's help.
+func (c *ClassifierFlags) Register(fs *flag.FlagSet, keyHelp string) {
+	fs.StringVar(&c.Provider, "classifier-provider", "", "the pick classifier's model provider, one that writes text: "+strings.Join(TextProviders(), ", ")+" (default: sax.lock's classifier provider, else anthropic; never the judge's)")
+	fs.StringVar(&c.Model, "classifier-model", "", "the pick classifier's model (default: sax.lock's classifier model, else the provider's: "+llm.DefaultClassifierModel+" for anthropic; never the judge's)")
+	fs.StringVar(&c.KeyEnv, "classifier-key-env", "", keyHelp)
+	for i, n := range classifierAliases {
+		fs.StringVar(&c.old[i], n[0], "", "deprecated: -"+n[1])
+	}
+}
+
+// classifierAliases are the deprecated flags and the flags they stand for, in
+// ClassifierFlags.old's order.
+var classifierAliases = [3][2]string{{"judge-provider", "classifier-provider"}, {"judge-model", "classifier-model"}, {"judge-key-env", "classifier-key-env"}}
+
+// Resolve folds the deprecated flags given into the new ones, with a notice on w for each: an
+// error when both names are given with different values.
+func (c *ClassifierFlags) Resolve(fs *flag.FlagSet, w io.Writer) error {
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	cur := [3]*string{&c.Provider, &c.Model, &c.KeyEnv}
+	for i, n := range classifierAliases {
+		if !set[n[0]] {
+			continue
+		}
+		if set[n[1]] && *cur[i] != c.old[i] {
+			return fmt.Errorf("-%s and -%s are the same flag (the first is its deprecated name): give one", n[0], n[1])
+		}
+		fmt.Fprintf(w, "-%s is deprecated and goes in the next release: use -%s (it chooses the pick classifier, not a judge)\n", n[0], n[1])
+		*cur[i] = c.old[i]
+	}
+	if redact.KeyShapedRE.MatchString(c.Model) {
+		// Never echoed: it's most often a key pasted where the model belongs.
+		return fmt.Errorf("-classifier-model (%d characters, not shown) is shaped like a key, not a model name", len(c.Model))
+	}
+	return nil
+}
+
+// ClassifierChoice is the pick study's classifier: a text model's provider and model.
+type ClassifierChoice struct{ Provider, Model string }
+
+// ResolveClassifier fills the pick classifier from flags (given), then sax.lock's classifier
+// entry, then the default: the provider is the flag's, else the lock's, else anthropic; the model
+// the flag's, else the lock's when its provider is the chosen one, else llm.DefaultClassifier's
+// ("" for a provider without a default). The judge's provider and model, sax.lock's or the
+// suite's, never stand in for it.
+func ResolveClassifier(suiteDir string, given ClassifierChoice) ClassifierChoice {
+	c := given
+	var lc saxlock.Classifier
+	if l, _ := saxlock.Read(suiteDir); l != nil && l.Classifier != nil {
+		lc = *l.Classifier
+	}
+	c.Provider = firstNonEmpty(c.Provider, lc.Provider, llm.Anthropic)
+	if c.Model == "" {
+		if lc.Model != "" && firstNonEmpty(lc.Provider, llm.Anthropic) == c.Provider {
+			c.Model = lc.Model
+		} else {
+			c.Model = llm.DefaultClassifier(c.Provider)
 		}
 	}
 	return c

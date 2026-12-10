@@ -289,14 +289,14 @@ func TestReclassifyFollowup(t *testing.T) {
 		return pr
 	}
 	saved := read()
-	cfg.Agent, cfg.JudgeModel, users = nil, "claude-sonnet-5-5", nil
+	cfg.Agent, cfg.ClassifierModel, users = nil, "claude-sonnet-5-5", nil
 	var b bytes.Buffer
 	if _, err := Reclassify(context.Background(), &b, cfg); err != nil {
 		t.Fatalf("%v\n%s", err, b.String())
 	}
 	p := price.Default()["claude-sonnet-5-5"]
 	cands := pickCatalog(acmeish, st)
-	most := ClassifierMostUSD(p, "", pickPrompt(cands, st, saved.Text, saved.Answer, ""), 0) +
+	most := answerMostUSD(p, "", pickPrompt(cands, st, saved.Text, saved.Answer, ""), 0) +
 		ClassifierMostUSD(p, "", pickPrompt(cands, st, saved.Text, saved.Answer, saved.Followup), 0)
 	if got := classifyingMostUSD(p, "", cands, st, &saved); math.Abs(got-most) > 1e-12 {
 		t.Errorf("the most $%v, want $%v", got, most)
@@ -325,15 +325,15 @@ func TestReclassifyFollowup(t *testing.T) {
 	}
 }
 
-// A follow-up run's classifier bound is the answer's call's most and the follow-up's, each two
-// tries at its own prompt: before the agent answers, an answer of PickAnswerReserve bytes and, for
+// A follow-up run's classifier bound is the answer's most (two tries and the retry on a missed
+// pick) and the follow-up's call's (two tries), each at its own prompt: before the agent answers, an answer of PickAnswerReserve bytes and, for
 // the follow-up's call, that much again for its reply. A run without one (or only blanks) holds
 // the answer's alone.
 func TestFollowupClassifierBound(t *testing.T) {
 	p := price.Default()["claude-sonnet-5-5"]
 	st := Study{Peers: acmePeers}
 	cands := pickCatalog(acmeish, st)
-	a := ClassifierMostUSD(p, "", pickPrompt(cands, st, "Which?", "", ""), PickAnswerReserve)
+	a := answerMostUSD(p, "", pickPrompt(cands, st, "Which?", "", ""), PickAnswerReserve)
 	b := ClassifierMostUSD(p, "", pickPrompt(cands, st, "Which?", "", " "), 2*PickAnswerReserve)
 	if got := classifyingReserveUSD(p, "", cands, st, "Which?", true); math.Abs(got-(a+b)) > 1e-12 {
 		t.Errorf("reserve $%v, want $%v", got, a+b)
@@ -342,7 +342,7 @@ func TestFollowupClassifierBound(t *testing.T) {
 		t.Errorf("reserve without a follow-up $%v, want $%v", got, a)
 	}
 	pr := pickRun{Text: "Which?", Answer: "Inkhaus.", Followup: " \n "}
-	if got, want := classifyingMostUSD(p, "", cands, st, &pr), ClassifierMostUSD(p, "", pickPrompt(cands, st, "Which?", "Inkhaus.", ""), 0); got != want {
+	if got, want := classifyingMostUSD(p, "", cands, st, &pr), answerMostUSD(p, "", pickPrompt(cands, st, "Which?", "Inkhaus.", ""), 0); got != want {
 		t.Errorf("a blank follow-up: $%v, want $%v", got, want)
 	}
 	// A typical classification with a follow-up is the answer's call and one that reads both.

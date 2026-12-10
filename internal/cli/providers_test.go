@@ -128,3 +128,63 @@ func TestLocalWaitingSaysWho(t *testing.T) {
 		}
 	}
 }
+
+// The classifier is the flags', else sax.lock's classifier's (its model only for its own
+// provider), else the default: sax.lock's judge and the suite's never stand in for it.
+func TestResolveClassifier(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"gpt-x"}}`), 0o600)
+	if c := ResolveClassifier(dir, ClassifierChoice{}); c != (ClassifierChoice{Provider: llm.Anthropic, Model: llm.DefaultClassifierModel}) {
+		t.Errorf("a judge pinned, no classifier: %+v", c)
+	}
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"j"},"classifier":{"model":"c"}}`), 0o600)
+	if c := ResolveClassifier(dir, ClassifierChoice{}); c.Provider != llm.Anthropic || c.Model != "c" {
+		t.Errorf("the lock's classifier: %+v", c)
+	}
+	if c := ResolveClassifier(dir, ClassifierChoice{Model: "f"}); c.Model != "f" {
+		t.Errorf("the flag's model: %+v", c)
+	}
+	// Another provider than the lock's: the lock's model doesn't go with it.
+	if c := ResolveClassifier(dir, ClassifierChoice{Provider: llm.OpenAI}); c.Provider != llm.OpenAI || c.Model != llm.DefaultClassifier(llm.OpenAI) {
+		t.Errorf("another provider: %+v", c)
+	}
+	os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"classifier":{"provider":"openai","model":"gpt-y"}}`), 0o600)
+	if c := ResolveClassifier(dir, ClassifierChoice{}); c.Provider != llm.OpenAI || c.Model != "gpt-y" {
+		t.Errorf("the lock's provider and model: %+v", c)
+	}
+}
+
+// The deprecated -judge-* names choose the classifier, each with a notice; both names given with
+// different values are refused.
+func TestClassifierFlagAliases(t *testing.T) {
+	parse := func(args ...string) (ClassifierFlags, string, error) {
+		fs := flag.NewFlagSet("pick", flag.ContinueOnError)
+		var cf ClassifierFlags
+		cf.Register(fs, "key")
+		if err := fs.Parse(args); err != nil {
+			t.Fatal(err)
+		}
+		var w strings.Builder
+		err := cf.Resolve(fs, &w)
+		return cf, w.String(), err
+	}
+	cf, notice, err := parse("-judge-provider", "openai", "-judge-model", "m", "-judge-key-env", "K")
+	if err != nil || cf.Provider != "openai" || cf.Model != "m" || cf.KeyEnv != "K" || strings.Count(notice, "deprecated") != 3 {
+		t.Errorf("%+v %q %v", cf, notice, err)
+	}
+	cf, notice, err = parse("-classifier-model", "m", "-judge-model", "m")
+	if err != nil || cf.Model != "m" || !strings.Contains(notice, "-judge-model is deprecated") {
+		t.Errorf("the same value: %+v %q %v", cf, notice, err)
+	}
+	if _, _, err = parse("-classifier-model", "m", "-judge-model", "n"); err == nil {
+		t.Error("two values for one flag")
+	}
+	if cf, notice, err = parse("-classifier-model", "m"); err != nil || notice != "" || cf.Model != "m" {
+		t.Errorf("the new name: %+v %q %v", cf, notice, err)
+	}
+	// A key pasted as the model is refused, never echoed.
+	key := "sk-ant-api03-" + strings.Repeat("Ab3", 12)
+	if _, _, err = parse("-classifier-model", key); err == nil || strings.Contains(err.Error(), key) {
+		t.Errorf("a key as the model: %v", err)
+	}
+}
