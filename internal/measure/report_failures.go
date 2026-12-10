@@ -182,17 +182,17 @@ func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs
 	// The cap holds on the bytes written: every text in rep was cleaned before it was cut.
 	out := render(rep)
 	if len(out) > failuresCap {
-		out = render(fitted(rep, render))
+		out = fitted(rep, render)
 	}
 	_, err = w.Write(out)
 	return err
 }
 
-// fitted is rep with the fewest drops (dropOne, in its order) that render within failuresCap, or
-// with everything dropped when none do. Each drop renders shorter (a sample's lines outweigh the
+// fitted renders rep with the fewest drops (dropOne, in its order) that render within failuresCap,
+// or with everything dropped when none do. Each drop renders shorter (a sample's lines outweigh the
 // "k of n shown" line its first drop adds), so the fewest is found by halving; drops go on one at
 // a time from there should a render not be, so the cap holds whatever.
-func fitted(rep failuresReport, render func(failuresReport) []byte) failuresReport {
+func fitted(rep failuresReport, render func(failuresReport) []byte) []byte {
 	cut := func(k int) failuresReport {
 		r := rep
 		r.Failures = slices.Clone(rep.Failures) // dropOne shortens the samples of these copies only
@@ -215,12 +215,11 @@ func fitted(rep failuresReport, render func(failuresReport) []byte) failuresRepo
 		}
 	}
 	r := cut(lo)
-	for len(render(r)) > failuresCap {
-		if !dropOne(&r) {
-			break
-		}
+	out := render(r)
+	for len(out) > failuresCap && dropOne(&r) {
+		out = render(r)
 	}
-	return r
+	return out
 }
 
 // referencedContext is r's run context for the samples it holds: each sample's run, with only the
