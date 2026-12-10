@@ -101,7 +101,7 @@ func TestHistoryByModel(t *testing.T) {
 	write("keyless/use_x/codex/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"codex","model":"cheap-model"},"agent_usd":0.001,"judge_usd":0.001}`)
 	write("keyless/use_x/codex/1", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"codex","model":"openai:`+measure.RunModel("codex", "")+`"},"agent_usd":0.5,"judge_usd":0.001}`)
 	write("keyless/use_x/agy/0", "record.json", `{"schema_version":4,"case":"use/x","harness":{"name":"agy","model":"`+measure.RunModel("agy", "")+`-20261001"},"agent_usd":0.5,"judge_usd":0.001}`)
-	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","model":"cheap-model","mode":"search","cost_usd":0.001}`)
+	write("pick/s/p/claude-code/search/0", "classification.json", `{"schema_version":4,"study":"s","harness":"claude-code","model":"cheap-model","mode":"search","cost_usd":0.001,"agent_usd":0.001}`)
 	rs, err := walkRuns(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -120,5 +120,49 @@ func TestHistoryByModel(t *testing.T) {
 		if e := c.estimate([]string{hn}, 1, []string{modeKeyless}, false, h, 0, nil); e.fromHistory != 1 || math.Abs(e.tasks-0.501) > 1e-9 {
 			t.Errorf("%s's own model: %+v", hn, e)
 		}
+	}
+}
+
+// Pick history prices only the agent, from earlier runs with the follow-up as configured; the
+// classifying is priced at today's classifier whatever the history (a dearer one raises it).
+func TestPickHistoryFollowupAndClassifier(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		d := filepath.Join(dir, rel)
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "classification.json"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("pick/s/p/claude-code/search/0", `{"schema_version":4,"study":"s","harness":"claude-code","model":"m","mode":"search","cost_usd":0.35,"agent_usd":0.3,"judge_usd":0.05}`)
+	write("pick/s/p/claude-code/search/1", `{"schema_version":4,"study":"s","harness":"claude-code","model":"m","mode":"search","cost_usd":0.7,"agent_usd":0.6,"judge_usd":0.1,"followup":"compared","followup_usd":0.3}`)
+	write("pick/s/p/claude-code/search/2", `{"schema_version":4,"study":"s","harness":"claude-code","model":"m","mode":"search","cost_usd":0.5,"agent_usd":0.5,"judge_unpriced":"made-up"}`)
+	rs, err := walkRuns(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := historyOf(rs)
+	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
+	models := map[string]string{"claude-code": "m"}
+	c.Pick.Followup = false
+	e := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0.02, models)
+	if math.Abs(e.pickHistory-k*0.4) > 1e-9 || math.Abs(e.pickClassifier-k*0.02) > 1e-9 {
+		t.Errorf("no follow-up: history $%.4f, classifier $%.4f", e.pickHistory, e.pickClassifier)
+	}
+	if dearer := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0.2, models); dearer.total() <= e.total() {
+		t.Errorf("a dearer classifier: $%.4f, not above $%.4f", dearer.total(), e.total())
+	}
+	c.Pick.Followup = true
+	if e := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0.02, models); math.Abs(e.pickHistory-k*0.6) > 1e-9 {
+		t.Errorf("follow-up: history $%.4f", e.pickHistory)
+	}
+	if strings.Contains(e.parts(), "agents $0.00") {
+		t.Errorf("parts %q", e.parts())
 	}
 }
