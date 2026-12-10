@@ -132,9 +132,9 @@ type options struct {
 	n, parallel                                 int
 	maxUSD                                      float64
 	harnessKeys                                 map[string]string // harness -> its key's variable
-	judgeKeyEnv, saxDir                         string
+	classifierKeyEnv, saxDir                    string
 	models                                      map[string]string // harness -> -model's
-	judgeProvider, judgeModel                   string
+	classifierProvider, classifierModel         string
 	standards                                   standardsFlag
 	probeTimeout                                time.Duration    // each probe run's deadline (the vendor's, each peer's)
 	pickChecks                                  *pickChecks      // the pick prompts' neutrality checks, when the pick study may run
@@ -188,16 +188,20 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code only: free)")
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
 	keys := fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY)")
-	fs.StringVar(&o.judgeKeyEnv, "judge-key-env", "", "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	model := fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
-	fs.StringVar(&o.judgeProvider, "judge-provider", "", "the pick classifier's model provider: "+strings.Join(cli.TextProviders(), ", ")+" (default: sax.lock's, else anthropic)")
-	fs.StringVar(&o.judgeModel, "judge-model", "", "the pick classifier's model (default: sax.lock's judge model, else "+llm.DefaultJudgeModel+")")
+	var cf cli.ClassifierFlags
+	cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	fs.Var(&o.standards, "standards", "the outside standards whose published documents the probe also reads, comma-separated ("+knownStandards()+"), all or none (default: vendor.json's standards, else all; docs/check/standards.md)")
 	fs.StringVar(&o.saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return o, code, false
 	}
 	fs.Visit(func(f *flag.Flag) { o.harnessSet = o.harnessSet || f.Name == "harness" })
+	if err := cf.Resolve(fs, stderr); err != nil {
+		fmt.Fprintln(stderr, err)
+		return o, 2, false
+	}
+	o.classifierProvider, o.classifierModel, o.classifierKeyEnv = cf.Provider, cf.Model, cf.KeyEnv
 	if o.config == "" || fs.NArg() > 0 {
 		fmt.Fprintln(stderr, "usage: sax-check -config vendor.json [flags]; -h lists them")
 		return o, 2, false
@@ -231,12 +235,12 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		fmt.Fprintln(stderr, err)
 		return o, 2, false
 	}
-	if o.judgeKeyEnv != "" && !envRE.MatchString(o.judgeKeyEnv) {
-		fmt.Fprintln(stderr, "-judge-key-env must be a variable name")
+	if o.classifierKeyEnv != "" && !envRE.MatchString(o.classifierKeyEnv) {
+		fmt.Fprintln(stderr, "-classifier-key-env must be a variable name")
 		return o, 2, false
 	}
 	var err error
-	if o.models, err = checkModels(*model, o.harness, o.judgeModel); err != nil {
+	if o.models, err = checkModels(*model, o.harness, o.classifierModel); err != nil {
 		fmt.Fprintln(stderr, err)
 		return o, 2, false
 	}
@@ -614,8 +618,8 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		return gateProxy(ctx, buildDir)
 	}
 	gate := envPrecheck(ctx, c, gateOptions{harnesses: harnesses, mode: mode, suiteDir: cfgDir, pick: pick,
-		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, judgeKey: o.judgeKeyEnv, explicit: o.harnessSet,
-		models: o.models, judgeProvider: o.judgeProvider, judgeModel: o.judgeModel, proxy: proxy})
+		docker: gateDocker, getenv: os.Getenv, accountless: o.accountless, keys: o.harnessKeys, classifierKey: o.classifierKeyEnv, explicit: o.harnessSet,
+		models: o.models, classifierProvider: o.classifierProvider, classifierModel: o.classifierModel, proxy: proxy})
 	b.rep.Gate = gate
 	if ctx.Err() != nil {
 		// Interrupted during the gate (a canceled docker call fails it): not the environment's fault.
@@ -650,7 +654,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
 		return 0
 	}
-	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.judgeProvider, o.judgeModel), runModels(o, cfgDir))
+	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.classifierProvider, o.classifierModel), runModels(o, cfgDir))
 	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.total(), est.parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
 	if est.total() > o.maxUSD && !o.yes {
 		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.total(), o.maxUSD)
@@ -843,14 +847,14 @@ func pickStepArgs(o options, harnesses []string, p *Pick) []string {
 	if len(hm) > 0 {
 		args = append(args, "-model", strings.Join(hm, ","))
 	}
-	if o.judgeKeyEnv != "" {
-		args = append(args, "-judge-key-env", o.judgeKeyEnv)
+	if o.classifierKeyEnv != "" {
+		args = append(args, "-classifier-key-env", o.classifierKeyEnv)
 	}
-	if o.judgeProvider != "" {
-		args = append(args, "-judge-provider", o.judgeProvider)
+	if o.classifierProvider != "" {
+		args = append(args, "-classifier-provider", o.classifierProvider)
 	}
-	if o.judgeModel != "" {
-		args = append(args, "-judge-model", o.judgeModel)
+	if o.classifierModel != "" {
+		args = append(args, "-classifier-model", o.classifierModel)
 	}
 	return args
 }
@@ -937,8 +941,8 @@ func checkFlags(o *options, stderr io.Writer) int {
 		return 2
 	}
 	o.harness = strings.Join(splitHarnesses(o.harness), ",")
-	if o.judgeProvider != "" && !slices.Contains(cli.TextProviders(), o.judgeProvider) {
-		fmt.Fprintf(stderr, "-judge-provider: %q isn't a text model provider (%s)\n", o.judgeProvider, strings.Join(cli.TextProviders(), ", "))
+	if o.classifierProvider != "" && !slices.Contains(cli.TextProviders(), o.classifierProvider) {
+		fmt.Fprintf(stderr, "-classifier-provider: %q isn't a text model provider (%s)\n", o.classifierProvider, strings.Join(cli.TextProviders(), ", "))
 		return 2
 	}
 	if o.estimateOnly && (o.staticOnly || o.reportOnly) {
@@ -974,7 +978,7 @@ func refuseBeforeProbe(c *Config, o options, stderr io.Writer) int {
 		}
 	}
 	if c.Pick != nil && !o.noPick {
-		provider, model, err := validateClassifier(filepath.Dir(o.config), o.judgeProvider, o.judgeModel)
+		provider, model, err := validateClassifier(filepath.Dir(o.config), o.classifierProvider, o.classifierModel)
 		// Under -max-usd 0 no classifier runs, so only a provider/model mismatch is refused: an
 		// unpriced or defaultless classifier still gets the free static report.
 		if p, _ := llm.ProviderOf(model); err != nil && (o.maxUSD > 0 || o.estimateOnly || (p != "" && p != provider)) {
@@ -1117,13 +1121,13 @@ func spentOf(rs []results.Run) (float64, error) {
 	return total, nil
 }
 
-// modelRE is a model name -model and -judge-model take: no space, comma, "=" or ":" (a provider
+// modelRE is a model name -model and -classifier-model take: no space, comma, "=" or ":" (a provider
 // prefix the price table wouldn't find), and no leading "-" (a flag to the step it's passed to).
 var modelRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/@-]*$`)
 
-// checkModels reads -model for harnesses (-harness, checked) and checks it and -judge-model: a
+// checkModels reads -model for harnesses (-harness, checked) and checks it and -classifier-model: a
 // flag error (exit 2) for a bad name or one the harness can't use.
-func checkModels(v, harnesses, judgeModel string) (map[string]string, error) {
+func checkModels(v, harnesses, classifierModel string) (map[string]string, error) {
 	models, err := measure.PerHarness("model", v, splitHarnesses(harnesses))
 	if err != nil {
 		return nil, fmt.Errorf("-model: %w (without -harness, sax-check runs each of claude-code,codex,agy whose key is set)", err)
@@ -1136,8 +1140,8 @@ func checkModels(v, harnesses, judgeModel string) (map[string]string, error) {
 			return nil, fmt.Errorf("-model: %w", err)
 		}
 	}
-	if judgeModel != "" && (!modelRE.MatchString(judgeModel) || strings.Contains(judgeModel, "/")) {
-		return nil, fmt.Errorf("-judge-model: %q isn't a model name", judgeModel)
+	if classifierModel != "" && (!modelRE.MatchString(classifierModel) || strings.Contains(classifierModel, "/")) {
+		return nil, fmt.Errorf("-classifier-model: %q isn't a model name", classifierModel)
 	}
 	return models, nil
 }

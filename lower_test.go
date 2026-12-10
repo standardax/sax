@@ -1246,15 +1246,18 @@ func TestPinRecordsProvidersWithoutChurn(t *testing.T) {
 	}
 }
 
-// pick's classifier must write text.
+// pick's classifier must write text; the suite's judge doesn't choose it.
 func TestPickRefusesADecisionOnlyClassifier(t *testing.T) {
 	s := NewSuite(Product{Name: "P"}, JudgeWith("openai-decisions", ""))
-	_, err := runPicks(context.Background(), &bytes.Buffer{}, s.lower(), pickOptions{RunDir: t.TempDir(), SuiteDir: t.TempDir()})
+	if _, err := runPicks(context.Background(), &bytes.Buffer{}, s.lower(), pickOptions{RunDir: t.TempDir(), SuiteDir: t.TempDir()}); err == nil || strings.Contains(err.Error(), "writes text") {
+		t.Fatalf("the suite's decision-only judge chose the classifier: %v", err)
+	}
+	_, err := runPicks(context.Background(), &bytes.Buffer{}, s.lower(), pickOptions{RunDir: t.TempDir(), SuiteDir: t.TempDir(), ClassifierProvider: "openai-decisions"})
 	if err == nil || !strings.Contains(err.Error(), "the pick classifier writes text") {
 		t.Fatalf("got %v", err)
 	}
 	// The choices offered are the registry's text providers, not a list kept by hand.
-	if want := "choose -judge-provider " + strings.Join(textProviders(), ", "); !strings.Contains(err.Error(), want) {
+	if want := "choose -classifier-provider " + strings.Join(textProviders(), ", "); !strings.Contains(err.Error(), want) {
 		t.Fatalf("got %v, want %q", err, want)
 	}
 	if got := textProviders(); !slices.Equal(got, []string{"anthropic", "gemini", "openai"}) {

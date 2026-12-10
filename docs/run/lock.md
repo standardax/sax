@@ -24,6 +24,10 @@
   `-inbox`; `validate` reports an unknown provider or a threshold not above 0 and at most 1; a new
   provider drops the old provider's model; a provider without a default model needs `-judge-model`. `lockNotes` says
   when a run's judge provider, model or escalation differs.
+- **The pick classifier** (`"classifier": {"model", "provider"}`, both optional, the provider omitted for anthropic)
+  is written by hand: `pin` keeps it as it is and writes none. `pick`, `pick -reclassify` and sax-check use it when
+  no `-classifier-*` flag chooses (its model only for its own provider), else `llm.DefaultClassifierModel`; the
+  `judge` entry never chooses the classifier. `validate` reports an unknown provider, or one that only decides.
 - **`pin`** (`pinLock`) runs `docker run --rm --network none <image> <claude|codex|agy|opencode|pi|cursor-agent> --version` (the docker CLI gets a
   minimal environment, no keys; chat, with no CLI, is pinned with no version) for each harness (default: the lock's, else claude-code), and writes the image,
   the first line of the output and the model (flag, else the lock's, else the built-in default; "" for Codex's
@@ -32,7 +36,7 @@
   keeps `accepted`, `mcp` and harnesses it didn't pin. `mcp` is reserved
   for MCP servers' pinned tool lists: `pin` writes none yet, so it stays empty.
 - **Defaults:** `runOptions.withHarnessDefaults` applies the lock (`applyLock`: image, model, judge model where
-  empty), then the built-in defaults (`builtinDefaults`). `validate`, `judge` and `pick` take the judge's provider and
+  empty), then the built-in defaults (`builtinDefaults`). `validate` and `judge` take the judge's provider and
   model from the lock too (`resolveJudge`: the flag, else the lock's, else the suite's, else the provider's). `runCase` refuses an unreadable lock and adds notes where the run differed from it:
   the image, the version the harness reported (compared by x.y.z), the model (a date suffix such as `-20261101` is the same model; `claude-sonnet-5-5` isn't `claude-sonnet-5`),
   and the judge model when the case has judged assertions (`lockNotes`; not version or model for reference runs).

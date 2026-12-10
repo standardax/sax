@@ -60,7 +60,11 @@ out, in the inventory's `skipped`:
 A body is read up to 4 MiB; a path is judged decoded (`/%6Cogin` is `/login`) and kept in its plain form. `nosnippet` and `max-snippet:0` empty a page's excerpt, and `max-snippet:N` cuts it.
 
 The caps: `max_pages` (100, at most 1,000), `max_mb` of kept page bodies (32, at most 128) and `max_minutes` (5, at
-most 15). `stopped` says what ended the crawl: `done`, `pages`, `bytes`, `time`, or the crawler's own reason.
+most 15). `stopped` says what ended the crawl: `done`, `pages`, `bytes`, `time`, or the crawler's own reason. Under
+a hosted crawler, `max_mb` also caps the page bodies it collects before the filter, dropped pages included, so large
+pages left out early can stop a job before later ones that would have been kept; the inventory's `bytes` counts what
+was collected, and a page Firecrawl reports with no status or an error is counted in `skipped`'s `status` without a
+line in `crawl.json`.
 
 ## The files
 
@@ -110,15 +114,19 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
   `[redacted]` marker that replacement leaves. `vendor.json` never does.
 - **Spend:** `-max-usd` is required, at most $1,000. Each job's page limit is sent to Firecrawl and reserved at $0.005
   a page (Firecrawl's highest published pay-as-you-go rate, a $5 top-up of 1,000 credits, read 2026-12-09; one credit
-  a page with the options sax sends, its basic proxy among them) before the job is created. Each job is charged its
+  a page with the options sax sends, its basic proxy among them) before the job is created. Each job created is charged its
   whole reservation, never refunded on Firecrawl's word, or more when its credits, the pages it returned or the pages
   Firecrawl reports it completed say more (completed pages at the page price, with or without a credit count); a job
   billed past its reservation, or canceled for running past its limit, is warned about and ends the crawl: no later
-  job starts. A job is created once, never retried. A crawl that stopped for, or was billed past, its budget exits 3,
+  job starts. A job is created once, never retried. A key Firecrawl refuses (401 or 403) when a job is created made
+  no job: nothing is charged and no job counted, on Firecrawl's word, since no job ID comes back to follow. A page
+  Firecrawl fails to fetch still costs a credit, and a cancel doesn't stop the pages it's already fetching: they're
+  billed, within the job's reservation unless it was canceled for running past its limit. A crawl that stopped for, or was billed past, its budget exits 3,
   even when it also failed; when no job could be created, `inventory.json` isn't written.
 - **Jobs:** one per seed host (a host and its `www.` pair are one), the home page's first, then each `include_hosts`
   entry's at its root, sharing `max_pages` and `max_minutes`; a host that doesn't resolve to public addresses is
-  refused before any job. sax polls each job (at most 1,000 times) and never registers a webhook; it reads at most the
+  refused before any job. sax polls each job (at most 1,000 times, each poll asking for no pages: it skips past every
+  page the job can return, and polls without the skip if Firecrawl refuses it before it ever worked) and never registers a webhook; it reads at most the
   page limit plus 100 pages of results. At a job's deadline sax cancels it and reads
   what it finished, within 70 seconds; on Ctrl-C it cancels it and reads nothing.
 - **What Firecrawl is trusted with:** robots.txt (sax sends `ignoreRobotsTxt: false`), pacing, rendering, retries, its
@@ -126,7 +134,8 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
   page limit, depth 3, its exclusions and the scrape options that set the price; never headers, cookies, actions,
   scripts, prompts or webhooks. A site's `sax-crawl` robots group doesn't bind Firecrawl, which crawls under its own
   name.
-- **What it doesn't report:** response headers, so `X-Robots-Tag` isn't read under Firecrawl.
+- **What it doesn't report:** response headers, so `X-Robots-Tag` isn't read under Firecrawl. The HTML sax reads
+  (`rawHtml`) is the page as Firecrawl rendered it, scripts run, not as the site served it.
 
 `crawl.json` gets a line for each call (its method, the path's template, status, bytes and the job's ID, written as
 soon as a job is created), never the key, a query value or a body.
