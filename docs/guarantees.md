@@ -67,7 +67,8 @@ Until it lands, the refusals under [Guards](#guards) are the defense and the gap
 **Not covered, in one place.** Each section's own "Not covered" is the one description of its gaps; this is the
 index, a line a section.
 
-1. [Credential isolation](#credential-isolation-what-the-agent-never-sees): a harness's auxiliary hosts the world
+1. [Credential isolation](#credential-isolation-what-the-agent-never-sees): a real value in the suite's own files
+   (its repo, its skills); a harness's auxiliary hosts the world
    also names (telemetry, model catalogs, plugin sync) are the world's, read as the agent's; placeholders in the agent's
    WebSocket frames and in a key read from the path; a real value spelled with escapes outside every scope, or in a
    response too large or streamed; a real value inside a longer base64 text off its own alignment; a value read a
@@ -303,7 +304,8 @@ database password, a token it fetched), which reach it unchanged (`TestSlotsAndF
 person's test accounts' values a page shows; and what a local MCP server's tools answer (a tool that prints its
 credential's placeholder hands it to the agent).
 
-**Not covered:** a harness's own auxiliary host the world reaches (telemetry such as Claude Code's Sentry, Datadog or
+**Not covered:** a real value in the suite's own files (`World.Repo`, a skill's `Dir`, a `-skill` folder), which are
+copied as they are; a harness's own auxiliary host the world reaches (telemetry such as Claude Code's Sentry, Datadog or
 Statsig, model catalogs, plugin sync, under a world credential, guard or charge there) is the world's in that run: the harness's own reports there are recorded as the
 agent's, count against a keyless cap, can be charged and guarded, and a world credential's placeholder in a report would be swapped there like the agent's, where its part is placed;
 placeholders in the agent's own WebSocket frames (never swapped for real values); a key an API reads from the path
