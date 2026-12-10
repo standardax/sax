@@ -15,11 +15,11 @@ import (
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/manifest"
-	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/saxlock"
+	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/srcscan"
 )
 
