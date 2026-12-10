@@ -164,9 +164,10 @@ func TestRunStopped(t *testing.T) {
 
 // A crawler's error with no pages makes no inventory; its evidence is still returned.
 func TestRunErrorNoPages(t *testing.T) {
-	c := &fakeCrawler{err: os.ErrDeadlineExceeded, res: Result{Evidence: []Line{{Kind: "call", Method: "POST", Path: "/v2/crawl", Status: 502}}}}
+	c := &fakeCrawler{err: os.ErrDeadlineExceeded, res: Result{Evidence: []Line{{Kind: "call", Method: "POST", Path: "/v2/crawl", Status: 502}},
+		SpendUSD: 0.05, Jobs: 1}}
 	inv, ev, err := Run(context.Background(), c, Options{Crawler: "fake", Scope: testScope(t), Limits: Limits{MaxPages: 1, MaxBytes: 1 << 20}})
-	if err == nil || inv != nil || ev == nil || len(ev.Lines) != 1 {
+	if err == nil || inv != nil || ev == nil || len(ev.Lines) != 1 || ev.SpendUSD != 0.05 || ev.Jobs != 1 {
 		t.Errorf("inv %v, ev %+v, err %v", inv, ev, err)
 	}
 }

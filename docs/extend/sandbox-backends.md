@@ -71,7 +71,7 @@ what the table below lists. The runner reaches a sandbox only through `Instance`
 
 | Backend | Strict egress | Sidecars | Sealed sidecars | Offline exec | Proxy mounts | Status |
 |---|---|---|---|---|---|---|
-| `docker` (default; Docker 23 or later through the docker CLI, OrbStack too; Podman isn't supported) | yes: `--internal` network, the proxy in its own container | yes | yes | yes | yes: copied into the proxy's container only, writable ones copied back at Stop | built, the default |
+| `docker` (default; Docker 28 or later through the docker CLI, Docker Desktop 4.39 or later, OrbStack too; Podman isn't supported) | yes: `--internal` network in gateway mode isolated, the proxy in its own container | yes | yes | yes | yes: copied into the proxy's container only, writable ones copied back at Stop | built, the default |
 | `modal` (the nested module `backends/modal`) | yes: an outbound policy that blocks every route, the proxy in a sidecar, a self-test at start | yes: in the run's sandbox | no: a sidecar's DNS resolves outside names | yes: `block_network` | yes: copied into the proxy's sidecar, and back at `Stop` | built ([below](#modal)) |
 
 ## Modal

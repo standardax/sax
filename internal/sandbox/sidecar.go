@@ -269,7 +269,7 @@ func (Docker) StartSidecars(ctx context.Context, s SidecarSpec) (_ Sidecars, err
 		}
 	}()
 	d.labels = append([]string{"--label", labelRun + "=" + id}, ownerLabels(s.Deadline)...)
-	if _, err := docker(ctx, nil, append(append([]string{"network", "create", "--internal"}, d.labels...), d.internal)...); err != nil {
+	if err := createInternalNetwork(ctx, d.labels, d.internal); err != nil {
 		return nil, err
 	}
 	for _, c := range s.Sidecars {

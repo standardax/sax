@@ -47,7 +47,7 @@ Standard AX has no tagged release yet. Install `sax-check` from a separate check
 Start locally, then move execution off laptops when runs grow:
 
 1. **Go only:** `sax-check -static-only`, `-estimate-only`, `-report`, and Go suite `validate` run with no Docker or keys.
-2. **Local Docker (or VM):** agent runs need Docker 23+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
+2. **Local Docker (or VM):** agent runs need Docker 28+ or Docker Desktop 4.39+ (Podman isn't supported). On Linux the `docker` group is root on the host: if a coding agent drives sax or its socket says "permission denied", point `DOCKER_HOST` at a [local VM](run/local-vm.md) rather than join the group.
 3. **Remote Docker or Modal:** point `DOCKER_HOST` at a [remote Docker host](run/remote-docker.md) for parallel runs, or use [Modal](run/modal.md) (Go suites) for cloud sandboxes.
 
 ### CI and release cadence

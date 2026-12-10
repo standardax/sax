@@ -569,8 +569,9 @@ func EscalateJudge(fastProvider, fastModel string, threshold float64, onFail boo
 	}
 }
 
-// SandboxBackend chooses where the suite's runs are sandboxed: "docker" (the default; Docker 23
-// or later through the docker CLI, OrbStack too; Podman isn't supported). A backend that can't
+// SandboxBackend chooses where the suite's runs are sandboxed: "docker" (the default; Docker 28
+// or later through the docker CLI, Docker Desktop 4.39 or later, OrbStack too; Podman isn't
+// supported). A backend that can't
 // keep the agent's only way out through the proxy, or can't run sidecars, refuses the cases that
 // need them; the -sandbox flag takes precedence.
 func SandboxBackend(name string) Option { return func(s *Suite) { s.sandbox = name } }
