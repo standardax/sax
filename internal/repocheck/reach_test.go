@@ -99,6 +99,11 @@ func reachAll(t *testing.T, rel string) {
 			walk(obj.Type())
 		}
 	}
+	for _, name := range scope.Names() {
+		if tn, ok := scope.Lookup(name).(*types.TypeName); ok && tn.Exported() && !seen[types.Unalias(tn.Type())] {
+			t.Errorf("%s.%s wasn't walked", rel, name)
+		}
+	}
 	for _, p := range s.problem {
 		t.Error(p)
 	}

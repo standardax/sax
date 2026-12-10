@@ -112,7 +112,7 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	// -classifier-model overrides sax.lock's (and its judge model is never the classifier's).
 	o = base
 	o.suiteDir = t.TempDir()
-	os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"judge":{"model":"no-such-model"}}`), 0o600)
+	os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"classifier":{"model":"no-such-model"}}`), 0o600)
 	o.classifierModel = "claude-sonnet-5-5"
 	if g := envPrecheck(context.Background(), c, o); gateFailed(g) {
 		t.Errorf("-classifier-model didn't override sax.lock's: %+v", g)
