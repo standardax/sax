@@ -72,8 +72,9 @@ folder are charged the long rates (an upper bound), and a `judgments.json` writt
 one call. A long rate below its short one (a `-prices` entry that raises a model's short rates) is raised to it.
 A `-prices` entry without `long` keeps the built-in model's tier, so changing a model's short prices never drops
 it; to price a model flat, give `long` its short rates. The estimates of a typical run price its turn's tokens as
-one request, so a typical task run, or search or research pick run, on Claude Haiku 5.5 (over 100,000 tokens each)
-is estimated at the long rates.
+one request, so a typical task run, research pick run, or search pick run in a study with a starter repository, on
+Claude Haiku 5.5 (over 100,000 tokens each) is estimated at the long rates. A `-prices` entry keyed by a harness's
+full model name (`anthropic/claude-haiku-5-5`) inherits its model ID's tier.
 
 Web search is the fee a provider bills per search apart from tokens; the search results' tokens are in the turn's
 tokens already. sax charges it for Codex's searches (each web search call that searched: OpenAI's guide names search

@@ -136,6 +136,20 @@ func TestLoadLongTier(t *testing.T) {
 	if s := tb["gpt-6.2-sol"]; s.LongAbove != 500_000 || s.LongInput != 5 || s.LongOutput != 20 {
 		t.Errorf("overlay with long: %+v", s)
 	}
+	// Keyed by a harness's full model name, an entry inherits its model ID's tier too.
+	tb, err = Table(write(`{"anthropic/claude-haiku-5-5": {"input": 0.1, "output": 0.5}, "openai:gpt-6.1-terra": {"input": 1, "output": 5}, "other/model": {"input": 1, "output": 1}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := tb["anthropic/claude-haiku-5-5"]; h.LongAbove != 100_000 || h.LongInput != 0.50 {
+		t.Errorf("prefixed overlay dropped the tier: %+v", h)
+	}
+	if o := tb["openai:gpt-6.1-terra"]; o.LongAbove != 272_000 || o.LongOutput != 7.5 {
+		t.Errorf("prefixed overlay dropped the tier: %+v", o)
+	}
+	if o := tb["other/model"]; o.LongAbove != 0 {
+		t.Errorf("an unknown model got a tier: %+v", o)
+	}
 }
 
 // A turn's requests are priced each at its own tier: only those over the threshold at the long
@@ -159,6 +173,10 @@ func TestCostRequests(t *testing.T) {
 	}
 	if got, want := haiku.CostRequests(sum, nil), haiku.Cost(sum); got != want {
 		t.Errorf("no requests: %v, want %v (the sum as one request)", got, want)
+	}
+	// Requests that add up to more than the total: the total at the long rates, never less.
+	if got, want := haiku.CostRequests(Tokens{Input: 150_000, Output: 5}, []Tokens{{Input: 120_000, Output: 10}}), haiku.Cost(Tokens{Input: 150_000, Output: 5}); got != want {
+		t.Errorf("requests over the total: %v, want %v", got, want)
 	}
 	all := []Tokens{{Input: 120_000, Output: 10}, {Input: 130_000, Output: 10}}
 	if got, want := haiku.CostRequests(Tokens{Input: 250_000, Output: 20}, all), (250_000*0.50+20*2.50)/1e6; !near(got, want) {

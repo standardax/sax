@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // defaultJSON is sax's own price table, sourced in PRICES.md beside it (a test keeps them the
@@ -45,13 +46,31 @@ func Table(path string) (map[string]Price, error) {
 		if !given.search[m] {
 			p.WebSearch = out[m].WebSearch
 		}
-		if built := out[m]; !given.long[m] {
+		if built := builtIn(out, m); !given.long[m] {
 			p.LongAbove, p.LongInput, p.LongCachedInput, p.LongCacheWrite, p.LongOutput =
 				built.LongAbove, built.LongInput, built.LongCachedInput, built.LongCacheWrite, built.LongOutput
 		}
 		out[m] = p
 	}
 	return out, nil
+}
+
+// builtIn is the built-in entry an overlay's model m inherits a long-prompt tier from: m's own, else
+// that of the model ID after a provider prefix ("anthropic/claude-haiku-5-5", "openai:gpt-6.2-sol",
+// the last part of "openrouter/openai/gpt-6.2-sol"), as lookups fall back to it: a table keyed by
+// a harness's full model name never drops the model's tier.
+func builtIn(table map[string]Price, m string) Price {
+	if p, ok := table[m]; ok {
+		return p
+	}
+	for _, sep := range []string{"/", ":"} {
+		if i := strings.LastIndex(m, sep); i >= 0 {
+			if p, ok := table[m[i+1:]]; ok {
+				return p
+			}
+		}
+	}
+	return Price{}
 }
 
 // Load reads a price table: a JSON object from model name to {"input", "cached_input",

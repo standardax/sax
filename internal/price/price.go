@@ -137,6 +137,11 @@ func (p Price) CostRequests(total Tokens, reqs []Tokens) float64 {
 	}
 	short := total
 	short.Input, short.Cached, short.CacheWrite, short.Output = total.Input-long.Input, total.Cached-long.Cached, total.CacheWrite-long.CacheWrite, total.Output-long.Output
+	if short.Input < 0 || short.Cached < 0 || short.CacheWrite < 0 || short.Output < 0 {
+		t := total
+		t.Largest = long.Largest // reqs that don't add up to total: total at the long rates
+		return p.Cost(t)
+	}
 	short.Largest = largestShort // 0 when every request is long: short then holds no prompt tokens
 	if long.Input == 0 {
 		return p.Cost(short)
