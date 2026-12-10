@@ -106,6 +106,10 @@ type Evidence struct {
 	OffScopeHosts []string `json:"off_scope_hosts,omitempty"`
 	// LinesDropped counts the lines past the file's cap.
 	LinesDropped int `json:"lines_dropped,omitempty"`
+	// SpendUSD and Jobs are what a paid crawl was charged and how many hosted jobs ran
+	// (Result.SpendUSD, Result.Jobs), written when the crawl ends, failed or not.
+	SpendUSD float64 `json:"spend_usd,omitempty"`
+	Jobs     int     `json:"jobs,omitempty"`
 }
 
 // maxCallLines is the most call lines crawl.json keeps.
@@ -156,7 +160,8 @@ func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, erro
 		j.Deadline = dl
 	}
 	res, err := c.Crawl(ctx, j)
-	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Stopped: res.Stopped, Lines: callLines(res.Evidence)}
+	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Stopped: res.Stopped, Lines: callLines(res.Evidence),
+		SpendUSD: res.SpendUSD, Jobs: res.Jobs}
 	if err != nil && len(res.Pages) == 0 {
 		return nil, ev, err
 	}

@@ -91,7 +91,7 @@ index, a line a section.
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
 5. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
-   on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
+   the host bridge's IPv6 link-local address is unchecked under a runtime other than runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
    unrecorded, a client reaching a sidecar straight is unrecorded.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
@@ -146,7 +146,9 @@ index, a line a section.
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's
   scope, over HTTPS or to loopback and the run's services, and only where each part's `Placement` says it goes (a
   named header, a Basic component, a query key, a top-level body field; an obtained token's substitute in
-  `Authorization`, a refresh token's also in `refresh_token` at the endpoint that issued it). A placeholder anywhere
+  `Authorization`, a refresh token's also in `refresh_token` at an endpoint that issued the credential's tokens or at
+  its token URL: `TestSwapItemsRefreshPlace`; a token response racing such a request never hangs the proxy:
+  `TestSwapItemsUnderQueuedWriters`). A placeholder anywhere
   else in the request (another header, the path, another field: a note or file the vendor would store and serve
   back) goes upstream as the agent sent it, and the record lists it (`unswapped`: credential, part, where, why). A
   declared query key or body field is swapped only when it holds exactly the placeholder and can be read one way (one
@@ -882,6 +884,19 @@ pages.
   `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
   `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
   Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`).
+- The host has no IPv4 or routable IPv6 address on the run's private network (its link-local one is under "Not
+  covered"), so the agent can't reach a service on the Docker host (a database, an admin port, the daemon's TCP
+  socket) around the proxy. A plain `--internal` network keeps the gateway address on the host's bridge, and on a
+  Linux host a container on it reaches every host service listening on any address there; sax creates the agent's and
+  the sidecars' network (the one network the agent is on when the run has sidecars) with one function, in Docker's
+  gateway mode `isolated`, set for IPv4 and for IPv6 (which applies when the daemon gives networks IPv6), which gives
+  the host no gateway address on it. That function reads the network back and refuses, removing it, unless it's
+  internal and has no gateway: Docker 27 refuses the mode and Docker 26 accepts the option and ignores it, so an
+  engine before Docker 28.0 (Docker Desktop before 4.39) is refused with that minimum (`TestCreateInternalNetwork`,
+  `TestRunNetworksAreIsolated`; `TestSandbox`, "no direct egress", which tries the run network's gateway address at a
+  listener on every IPv4 address of the test's host, after checking that a plain internal network's gateway reaches
+  it when the daemon is local, and `TestSidecarsRunUnderInit`, Docker). The IPv6 case was checked by hand, not by a
+  test.
 - HTTP clients reach their hosts through the proxy and are recorded, whether they honor the proxy variables or not:
   those that do on a laptop (Node's fetch and global agents and, through the images' preload, the agents programs
   make themselves: a keep-alive agent, stripe-node's transport, agentkeepalive's subclass, an old-style subclass,
@@ -969,7 +984,10 @@ pages.
 
 **Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
-the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do.
+the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
+network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
+turns IPv6 off in the agent's container and the agent can't turn it on, but a daemon set to another runtime isn't
+checked.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1646,11 +1664,16 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 - A hosted crawl spends within `-max-usd`, which it requires (at most $1,000, rounded down to the micro-dollar): each
   job's page limit, sent to the service, is reserved at the plugin's price before the job is created and never
   refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
-  retried; a count or a page count above a job's reservation is charged in full, warned about, and ends the crawl,
-  and a crawl billed past `-max-usd` exits 3; a running job past its limit is canceled; a budget
-  under one page creates no job, writes no inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`,
-  `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`, `TestCreateNotRetried`,
-  `TestFirecrawlOverrun`, `TestFirecrawlStatuses`, `TestCrawlSpendExit3`).
+  retried; a count, a count of pages returned or a count of pages the service reports completed above a job's
+  reservation is charged in full (completed pages at the page price, with no credit count too), warned about, and
+  ends the crawl before another job is created, as does a running job canceled past its limit; a crawl billed past
+  `-max-usd` exits 3, failed or not; a failed or interrupted crawl keeps what it spent, prints it and writes it to
+  `crawl.json` (`spend_usd`, `jobs`); a budget under one page creates no job, writes no inventory and exits 3
+  (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`,
+  `TestJobsCompletedPastTheLimit`, `TestJobsSpendStopEndsTheCrawl`, `TestJobsErrorAfterOverbilling`,
+  `TestJobsCanceledKeepsSpend`, `TestCreateNotRetried`, `TestFirecrawlOverrun`, `TestFirecrawlStatuses`,
+  `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestCrawlEvidenceWriteFailureKeepsSpend`,
+  `TestRunErrorNoPages`, `TestFirecrawlDeadlineAndCtrlC`).
 - A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, `2 × limit`
   pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
   70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it
@@ -1667,7 +1690,8 @@ stays in the run folder. A hosted service's own conduct is trusted, not checked:
 rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
-sax-check leaves running runs until its page limit ends it. A key in an environment variable is readable by whatever
+sax-check leaves running runs until its page limit ends it; a sax-check killed outright (not interrupted) leaves
+`crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
 is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,

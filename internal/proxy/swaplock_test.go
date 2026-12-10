@@ -1,0 +1,95 @@
+package proxy
+
+import (
+	"net/url"
+	"runtime"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/standardax/sax/internal/pattern"
+)
+
+// A request swapping a refresh token's substitute while token responses note where tokens came
+// from never hangs the proxy: swapItems reads the issuers under the read lock it holds, so a writer
+// queued behind it (noteIssued, issue) can't block a second read lock inside it.
+func TestSwapItemsUnderQueuedWriters(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
+	tokenURL := pattern.Spec{Host: "login.example", Path: "/oauth/token"}
+	if err := tokenURL.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	s := &secrets{}
+	c := &cred{Credential: Credential{TokenURL: &tokenURL}, sub2real: map[string]string{"sub-rt": "real-rt"},
+		subField: map[string]string{"sub-rt": "refresh_token"}, issuers: map[string]bool{"auth.example/token": true}}
+	done := make(chan struct{})
+	go func() {
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				for i := range 20000 {
+					// The issuer, the token URL and an endpoint neither names, in turn.
+					host, path := [3]string{"auth.example", "login.example", "api.example"}[i%3], [3]string{"/token", "/oauth/token", "/v1"}[i%3]
+					s.swapItems([]*cred{c}, "https", host, path, nil)
+				}
+			}()
+			go func() {
+				defer wg.Done()
+				for range 20000 {
+					s.noteIssued(c, "sub-rt", "refresh_token", "auth.example/token")
+				}
+			}()
+		}
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("swapItems and noteIssued deadlocked")
+	}
+}
+
+// A refresh token's substitute may go in a refresh_token field only at an endpoint that issued its
+// tokens or at the credential's token URL; an access token's never.
+func TestSwapItemsRefreshPlace(t *testing.T) {
+	tokenURL := pattern.Spec{Host: "login.example", Path: "/oauth/token"}
+	if err := tokenURL.Compile(); err != nil {
+		t.Fatal(err)
+	}
+	newCred := func() *cred {
+		return &cred{
+			Credential: Credential{Name: "v", TokenURL: &tokenURL},
+			sub2real:   map[string]string{"sub-at": "real-at", "sub-rt": "real-rt"},
+			subField:   map[string]string{"sub-at": "access_token", "sub-rt": "refresh_token"},
+			issuers:    map[string]bool{"auth.example/token": true},
+		}
+	}
+	for _, c := range []struct {
+		name              string
+		scheme, host, pth string
+		want              bool
+	}{
+		{"the issuing endpoint", "https", "auth.example", "/token", true},
+		{"the issuing endpoint, a dot segment", "https", "auth.example", "/x/../token", true},
+		{"the token URL", "https", "login.example", "/oauth/token", true},
+		{"another endpoint", "https", "api.example", "/v1/items", false},
+		{"no host, though an empty endpoint is an issuer's", "", "", "", false},
+	} {
+		cr := newCred()
+		cr.issuers[pattern.Clean("")] = true
+		items := (&secrets{}).swapItems([]*cred{cr}, c.scheme, c.host, c.pth, url.Values{})
+		for _, it := range items {
+			got := it.placedIn(refreshPlace)
+			if want := c.want && it.ph == "sub-rt"; got != want {
+				t.Errorf("%s: %s in refresh_token: %v, want %v (places %v)", c.name, it.ph, got, want, it.places)
+			}
+		}
+		if !slices.ContainsFunc(items, func(it swapItem) bool { return it.ph == "sub-at" }) {
+			t.Errorf("%s: no access token item", c.name)
+		}
+	}
+}

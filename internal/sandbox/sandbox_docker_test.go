@@ -283,6 +283,8 @@ func TestSandbox(t *testing.T) {
 		if res := run(ExecOptions{}, "getent", "hosts", "example.com"); res.ExitCode == 0 {
 			t.Errorf("agent resolved a public name: %s", res.Stdout)
 		}
+		// The run network's own gateway address, where a plain --internal network puts the host.
+		probeGateways(t, ctx, run, requireNoGateway(t, ctx, sb.internal))
 	})
 
 	t.Run("egress through the proxy", func(t *testing.T) {
@@ -759,6 +761,8 @@ func TestSidecarsRunUnderInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sc.Stop(context.Background())
+	// The sidecars' network, which the agent shares, holds no address of the host's.
+	requireNoGateway(t, ctx, sc.(*dockerSidecars).internal)
 	res, err := sc.Exec(ctx, "idle", []string{"cat", "/proc/1/comm"}, ExecOptions{})
 	if err != nil || strings.TrimSpace(string(res.Stdout)) != "docker-init" {
 		t.Errorf("PID 1: %q %v %s", res.Stdout, err, res.Stderr)
