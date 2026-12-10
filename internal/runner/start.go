@@ -55,9 +55,6 @@ func (r *run) startSandbox(vars map[string]any, given []string) error {
 		}
 		r.given[name] = true
 	}
-	if err := r.rescanPageSkills(); err != nil {
-		return err
-	}
 	// The record keeps the image the agent's container is launched from: offline Exec and
 	// sax judge run in it.
 	image := r.agentImage()

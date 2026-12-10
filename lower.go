@@ -171,7 +171,10 @@ func (e *engine) RunSpec(ref suite.CaseRef, spec runner.Spec, in suite.RunInput)
 	spec.VendorUSD, spec.Charges = c.Limits.VendorUSD, proxyCharges(c.Limits.Charges)
 	spec.GradeVendorUSD = c.Limits.GradeVendorUSD
 	spec.Prepare, spec.Grading, spec.ReferenceLib, spec.ReferenceDir = w.Prepare, c.Grading, s.refLib, c.Reference
-	spec.Repo, spec.Skills, spec.Exclusive, spec.KeepDependencies = w.Repo, runnerSkills(w.Skills), c.Exclusive, w.KeepDependencies
+	if spec.Skills, err = runnerSkills(w.Skills); err != nil {
+		return spec, runner.Hooks{}, err
+	}
+	spec.Repo, spec.Exclusive, spec.KeepDependencies = w.Repo, c.Exclusive, w.KeepDependencies
 	if w.RepoGit != nil {
 		g := runner.GitRepo(*w.RepoGit)
 		spec.RepoGit = &g
@@ -621,13 +624,16 @@ func agentDir(w World) string {
 	return runner.AgentDir(&g)
 }
 
-// runnerSkills is World.Skills for the runner.
-func runnerSkills(skills []Skill) []runner.Skill {
+// runnerSkills is World.Skills for the runner; a Page skill is refused (checkSkill).
+func runnerSkills(skills []Skill) ([]runner.Skill, error) {
 	out := make([]runner.Skill, 0, len(skills))
 	for _, s := range skills {
-		out = append(out, runner.Skill(s))
+		if err := checkSkill(s); err != nil {
+			return nil, err
+		}
+		out = append(out, runner.Skill{Name: s.Name, Dir: s.Dir})
 	}
-	return out
+	return out, nil
 }
 
 // What a case needs that its sandbox backend can't guarantee: a run refuses it, validate reports

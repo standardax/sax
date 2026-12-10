@@ -130,31 +130,6 @@ func TestBinaryFileWithAKeyPatternIsUnsafe(t *testing.T) {
 	}
 }
 
-// A page skill installed before the run's values were loaded is read again once they are: a page
-// echoing one refuses the run, naming the skill, never the value; the candidate's page skills too.
-func TestPageSkillsRescannedWithTheRunsValues(t *testing.T) {
-	for _, replay := range []bool{false, true} {
-		r := secretRun(t)
-		sk := []Skill{{Name: "docs", Page: "https://docs.vendor.test/quickstart"}}
-		if replay {
-			r.spec.Replay = &Replay{Skills: sk}
-		} else {
-			r.spec.Skills = sk
-		}
-		p := filepath.Join(r.runDir, "home", ".claude", "skills", "docs", "SKILL.md")
-		os.MkdirAll(filepath.Dir(p), 0o700)
-		os.WriteFile(p, []byte("# Quickstart\n\nYour key: "+recSecret+"\n"), 0o600)
-		err := r.rescanPageSkills()
-		if err == nil || !strings.Contains(err.Error(), `skill "docs"`) || strings.Contains(err.Error(), recSecret) {
-			t.Errorf("replay %v: %v", replay, err)
-		}
-		os.WriteFile(p, []byte("# Quickstart\n\nNo key here.\n"), 0o600)
-		if err := r.rescanPageSkills(); err != nil {
-			t.Errorf("replay %v: a clean page: %v", replay, err)
-		}
-	}
-}
-
 // Every password the run mints for the proxy (a local MCP server's, the browser's, the person's)
 // is redacted from what the run keeps.
 func TestProxyPasswordsRedacted(t *testing.T) {
