@@ -48,7 +48,7 @@ var longFuncs = map[string]struct {
 	"internal/measure/pick_run.go:RunPicks":            {295, "the pick study's loop over cases, harnesses and rounds"},
 	"internal/sandbox/sandbox.go:Start":                {250, "the Docker sandbox's start, each step ordered against the agent seeing anything"},
 	"internal/measure/fix.go:Fix":                      {231, "sax fix's loop over arms and rounds"},
-	"cmd/sax-check/config.go:Config.Validate":          {210, "one finding per field of vendor.json, in the file's order"},
+	"checkconfig/config.go:Config.validate":            {210, "one finding per field of vendor.json, in the file's order"},
 	"internal/runner/blindprobe.go:BlindProbe":         {147, "a test's probe of the agent's view: one check after another (the harness key's in checkHarnessKey)"},
 	"backends/modal/instance.go:Backend.Start":         {185, "Modal's start: deferred with the Modal package split"},
 	"internal/harness/codex/rollout.go:webCall.events": {162, "one case per kind of Codex web call"},

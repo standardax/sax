@@ -108,7 +108,7 @@ var (
 	mdLink    = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 	mdHeading = regexp.MustCompile("(?m)^#{1,6} +(.+?) *$")
 	fence     = regexp.MustCompile("(?ms)^```.*?^```")
-	qualified = regexp.MustCompile(`\b(sax|saxtest|checks|results)\.([A-Z][A-Za-z0-9]*)`)
+	qualified = regexp.MustCompile(`\b(sax|saxtest|checks|results|checkconfig)\.([A-Z][A-Za-z0-9]*)`)
 	mdMethod  = regexp.MustCompile(`([A-Za-z0-9_)\]]*)\.([A-Z][A-Za-z0-9]*)\(`)
 	runCmd    = regexp.MustCompile("go run ./cmd/\\S+ ([a-z]+(?:-[a-z]+)*)")
 	wordRE    = regexp.MustCompile(`\S+`)
@@ -156,15 +156,15 @@ func stdPackages(t *testing.T) []string {
 	return ps
 }
 
-// TestDocs: every relative link (and its #anchor) resolves, every sax.X, saxtest.X, checks.X and
-// results.X names an exported identifier, every method a recipe calls exists on some sax type,
-// every "go run ./cmd/<suite> <command>" is one of Main's commands, and the routers keep to their
-// word budgets.
+// TestDocs: every relative link (and its #anchor) resolves, every sax.X, saxtest.X, checks.X,
+// results.X and checkconfig.X names an exported identifier, every method a recipe calls exists on
+// some sax type, every "go run ./cmd/<suite> <command>" is one of Main's commands, and the routers
+// keep to their word budgets.
 func TestDocs(t *testing.T) {
 	chdirRoot(t)
 	saxTop, saxMembers := exportedNames(t, ".")
 	pkgTop := map[string]map[string]bool{"sax": saxTop}
-	for _, p := range []string{"saxtest", "checks", "results"} {
+	for _, p := range []string{"saxtest", "checks", "results", "checkconfig"} {
 		var members map[string]bool
 		pkgTop[p], members = exportedNames(t, p)
 		if p == "saxtest" { // a saxtest.Result's methods are called in recipes too
@@ -179,7 +179,7 @@ func TestDocs(t *testing.T) {
 	}
 	// Receivers in recipes that aren't sax's: the standard library's packages (every one, by its
 	// name), sax's own package names, and *testing.T's methods.
-	foreign := map[string]bool{"sax": true, "saxtest": true, "checks": true, "results": true,
+	foreign := map[string]bool{"sax": true, "saxtest": true, "checks": true, "results": true, "checkconfig": true,
 		"Fatal": true, "Fatalf": true, "Error": true, "Errorf": true}
 	for _, p := range stdPackages(t) {
 		foreign[path.Base(p)] = true
