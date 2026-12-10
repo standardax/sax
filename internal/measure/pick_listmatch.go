@@ -282,11 +282,14 @@ func entryMatches(rec []mtok, entry string, p Product, anySDK bool) bool {
 // outdatedMatches says whether the Outdated entry names rec, unless at every place it does a
 // Current entry names the same thing at a more precise version (refines: Current "acme-cli@2" over
 // Outdated "acme-cli", "acme-cli@2.1" over "acme-cli@2"); cur are the Current entries' spans in
-// rec. A match through an SDK's qualifier always counts.
-func outdatedMatches(rec []mtok, entry string, p Product, cur []tokSpan) bool {
+// rec. A match through an SDK's phrase is set aside the same way when a Current entry that is this
+// one at a more precise version (refinesEntry) matches rec, as written or through its SDK phrase.
+func outdatedMatches(rec []mtok, entry string, p Product, cur []tokSpan, current []string) bool {
 	e := phraseTokens(entry)
 	if slices.ContainsFunc(e, isSDKWord) && sdkMatches(e, rec, p, false) {
-		return true
+		return !slices.ContainsFunc(current, func(c string) bool {
+			return refinesEntry(phraseTokens(c), e) && entryMatches(rec, c, p, true)
+		})
 	}
 	for _, o := range spans(e, rec) {
 		if !slices.ContainsFunc(cur, func(c tokSpan) bool { return refines(c, o) }) {
@@ -315,6 +318,32 @@ func refines(c, o tokSpan) bool {
 	return false
 }
 
+// refinesEntry: entry c is entry o at a more precise version: the same words, a version of c
+// covered by each of o's, and one of c's that none of o's is.
+func refinesEntry(c, o []mtok) bool {
+	words := func(t []mtok) (w []mtok, v []string) {
+		for _, x := range t {
+			if x.ver {
+				v = append(v, x.w)
+			} else {
+				w = append(w, x)
+			}
+		}
+		return w, v
+	}
+	cw, cv := words(c)
+	ow, ov := words(o)
+	if len(cw) == 0 || !slices.Equal(cw, ow) {
+		return false
+	}
+	for _, v := range ov {
+		if !slices.ContainsFunc(cv, func(x string) bool { return versionCovers(v, x) }) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(cv, func(x string) bool { return !slices.Contains(ov, x) })
+}
+
 // currentSpans are the places the study's Current entries match rec as written.
 func currentSpans(rec []mtok, st Study) []tokSpan {
 	var out []tokSpan
@@ -334,7 +363,7 @@ func listedCurrency(rec string, st Study, p Product) (string, bool) {
 	}
 	cur := currentSpans(r, st)
 	for _, e := range st.Outdated {
-		if outdatedMatches(r, e, p, cur) {
+		if outdatedMatches(r, e, p, cur, st.Current) {
 			return "outdated", true
 		}
 	}

@@ -148,6 +148,11 @@ func TestListedCurrencyVersions(t *testing.T) {
 		// An outdated SDK keeps its language, its version too.
 		{Study{Outdated: []string{"Acme Node.js SDK v1"}}, "the Python SDK v1", ""},
 		{Study{Outdated: []string{"Acme Node.js SDK v1"}}, "its Node.js SDK v1.4", "outdated"},
+		// A more precise Current SDK entry wins over its Outdated self through the SDK phrase too.
+		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "the Acme SDK v2", "current"},
+		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "its Python SDK v2.1", "current"},
+		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "the Acme SDK", "outdated"},
+		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "the Acme SDK v1", "outdated"},
 		// A one-word qualifier belongs to the SDK phrase.
 		{edge, "the Node.js SDK, deployed to the edge", "current"},
 	} {

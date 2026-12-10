@@ -514,7 +514,7 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 			basis = strings.TrimSpace(*j.Basis)
 		}
 		det, ok := listedCurrency(pr.Recommends, st, p)
-		if cur == "outdated" && det != "outdated" && inFold(st.Outdated, basis) && outdatedMatches(phraseTokens(pr.Answer), basis, p, currentSpans(phraseTokens(pr.Answer), st)) {
+		if cur == "outdated" && det != "outdated" && inFold(st.Outdated, basis) && outdatedMatches(phraseTokens(pr.Answer), basis, p, currentSpans(phraseTokens(pr.Answer), st), st.Current) {
 			det, ok = "outdated", true
 		}
 		if ok {
