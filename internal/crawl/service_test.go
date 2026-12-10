@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,5 +56,39 @@ func TestCrawlerKeyRefusals(t *testing.T) {
 	}
 	if _, err := ResolveKey(context.Background(), good, "TEST_CRAWL_KEY"); err == nil || strings.Contains(err.Error(), good) {
 		t.Errorf("a pasted key as the reference: %v", err)
+	}
+}
+
+// cutBody returns some bytes, then a read error: an answer cut short.
+type cutBody struct{ sent bool }
+
+func (b *cutBody) Read(p []byte) (int, error) {
+	if !b.sent {
+		b.sent = true
+		return copy(p, `{"error":"Unauth`), nil
+	}
+	return 0, errors.New("connection reset")
+}
+func (b *cutBody) Close() error { return nil }
+
+type cutTransport struct{ status int }
+
+func (t cutTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: t.status, Header: http.Header{}, Body: &cutBody{}, Request: r}, nil
+}
+
+// A refused key is refused even when its error body is cut short: no job was made, so it's charged
+// nothing, never read as an unknown outcome.
+func TestServiceRefusalWithACutBody(t *testing.T) {
+	for _, status := range []int{401, 403} {
+		c := NewServiceClient("https://crawl.example", Key("fc-"+strings.Repeat("a1", 12)), ClientOptions{Transport: cutTransport{status}})
+		got, _, err := c.Do(context.Background(), http.MethodPost, "/v2/crawl", "/v2/crawl", nil, map[string]int{"a": 1}, &struct{}{})
+		if got != status || !errors.Is(err, ErrUnauthorized) {
+			t.Errorf("%d with a cut body: %d, %v", status, got, err)
+		}
+	}
+	c := NewServiceClient("https://crawl.example", Key("fc-"+strings.Repeat("a1", 12)), ClientOptions{Transport: cutTransport{200}})
+	if _, _, err := c.Do(context.Background(), http.MethodGet, "/v2/crawl/{id}", "/v2/crawl/x", nil, nil, &struct{}{}); err == nil || errors.Is(err, ErrUnauthorized) {
+		t.Errorf("200 with a cut body: %v", err)
 	}
 }
