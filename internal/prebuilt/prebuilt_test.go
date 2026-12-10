@@ -154,3 +154,11 @@ func TestExtractRefusesASharedFolder(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// A helper SHA256SUMS lists but the bundle lacks is an error, not "not carried".
+func TestExtractRefusesAListedMissingHelper(t *testing.T) {
+	defer Use(fstest.MapFS{"SHA256SUMS": {Data: []byte(strings.Repeat("2", 64) + "  sax-proxy-linux-amd64\n")}})()
+	if _, ok, err := Extract(t.TempDir(), "amd64", "sax-proxy"); err == nil || !ok {
+		t.Errorf("ok %v err %v", ok, err)
+	}
+}

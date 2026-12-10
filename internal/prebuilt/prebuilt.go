@@ -83,6 +83,12 @@ func Extract(root, arch, name string) (path string, ok bool, err error) {
 	file := name + "-linux-" + arch
 	gz, err := fs.ReadFile(bundle, file+".gz")
 	if errors.Is(err, fs.ErrNotExist) {
+		// Not carried: an error still when SHA256SUMS lists it (a bundle missing what it claims).
+		if all, serr := sums(bundle); serr != nil {
+			return "", true, serr
+		} else if _, listed := all[file]; listed {
+			return "", true, fmt.Errorf("prebuilt: SHA256SUMS lists %s, which isn't carried", file)
+		}
 		return "", false, nil
 	}
 	if err != nil {
