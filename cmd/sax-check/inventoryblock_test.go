@@ -61,7 +61,7 @@ func blockInventory(c *Config) *crawl.Inventory {
 }
 
 // The block: pages by kind, each surface's and suggestible kind's URLs (at most 10, dropped URLs
-// left out, a kind with none []), how many task and pick runs opened any page of a kind (a run
+// left out, URLs over 200 bytes counted but not listed, a kind with none []), how many task and pick runs opened any page of a kind (a run
 // opening two counts once; an 11th page past the list counts), and never a title or excerpt.
 func TestInventoryBlock(t *testing.T) {
 	c, err := LoadConfig(examplePath)
@@ -91,20 +91,78 @@ func TestInventoryBlock(t *testing.T) {
 			t.Errorf("%s urls %v", ck.Kind, ck.URLs)
 		}
 	}
-	// Out of scope, too long, or a duplicate by key: left out.
-	inv.Pages = append(inv.Pages, crawl.Entry{URL: "https://rival.example/pricing", Kind: "pricing"},
-		crawl.Entry{URL: "https://acme.example/" + strings.Repeat("x", 200), Kind: "pricing"},
-		crawl.Entry{URL: "https://acme.example/vs/rivalco/", Kind: "comparison"})
-	keep := func(u string) bool { return !strings.Contains(u, "rival.example/") }
-	if b2 := inventoryBlock(inv, keep, task, pick); b2.Pages != 13 || b2.ByKind["pricing"] != 0 || b2.ByKind["comparison"] != 1 {
-		t.Errorf("left out: %d pages, %v", b2.Pages, b2.ByKind)
-	}
 	if len(blk.Content) != len(suggestible) {
 		t.Errorf("content kinds %d", len(blk.Content))
 	}
 	b, _ := json.Marshal(blk)
 	if strings.Contains(string(b), blockCanary) {
 		t.Errorf("a crawled string in the block: %s", b)
+	}
+	// Out of scope, or a duplicate by key: left out. A URL over 200 bytes: counted, and its
+	// opens, but not listed, as a kind's or a surface's.
+	long := "https://acme.example/pricing/" + strings.Repeat("x", 240)
+	inv.Pages = append(inv.Pages, crawl.Entry{URL: "https://rival.example/pricing", Kind: "pricing"},
+		crawl.Entry{URL: long, Kind: "pricing", Surfaces: []string{"api"}},
+		crawl.Entry{URL: "https://acme.example/vs/rivalco/", Kind: "comparison"})
+	keep := func(u string) bool { return !strings.Contains(u, "rival.example/") }
+	task = append(task, map[string]bool{pageKey(long): true})
+	b2 := inventoryBlock(inv, keep, task, pick)
+	if b2.Pages != 14 || b2.ByKind["pricing"] != 1 || b2.ByKind["comparison"] != 1 {
+		t.Errorf("left out: %d pages, %v", b2.Pages, b2.ByKind)
+	}
+	if api := b2.Surfaces["api"]; len(api) != 0 {
+		t.Errorf("a long URL listed for its surface: %+v", api)
+	}
+	pick = append(pick, map[string]bool{pageKey(long): true})
+	b2 = inventoryBlock(inv, keep, task, pick)
+	for _, ck := range b2.Content {
+		if ck.Kind == "pricing" && (ck.URLs == nil || len(ck.URLs) != 0 || ck.TaskRunsOpened != 1 || ck.TaskRuns != 4 || ck.PickRunsOpened != 1) {
+			t.Errorf("a long URL's kind: %+v", ck)
+		}
+	}
+	if b, _ := json.Marshal(b2); strings.Contains(string(b), long) || !strings.Contains(string(b), `"kind":"pricing","urls":[]`) {
+		t.Errorf("a long URL in the block, or urls not []: %s", b)
+	}
+}
+
+// A listed URL is at most 200 bytes, 201 counted but not listed; a long URL takes none of the 10
+// listed places; a page whose first URL is too long is listed by a later, shorter one, once, under
+// its first entry's kind.
+func TestInventoryBlockLongURLs(t *testing.T) {
+	at := func(n int) string { // a URL of n bytes
+		u := "https://acme.example/customers/"
+		return u + strings.Repeat("y", n-len(u))
+	}
+	inv := &crawl.Inventory{}
+	for i := range 3 {
+		inv.Pages = append(inv.Pages, crawl.Entry{URL: at(201 + i), Kind: "case_study", Surfaces: []string{"cli"}})
+	}
+	inv.Pages = append(inv.Pages, crawl.Entry{URL: at(200), Kind: "case_study", Surfaces: []string{"cli"}})
+	for i := range 10 {
+		inv.Pages = append(inv.Pages, crawl.Entry{URL: fmt.Sprintf("https://acme.example/customers/c%02d", i), Kind: "case_study"})
+	}
+	inv.Pages = append(inv.Pages,
+		crawl.Entry{URL: "https://acme.example/vs/rivalco?" + strings.Repeat("q", 220), Kind: "comparison"},
+		crawl.Entry{URL: "https://acme.example/vs/rivalco", Kind: "docs", Surfaces: []string{"api"}},
+		crawl.Entry{URL: "https://acme.example/vs/rivalco/", Kind: "comparison"})
+	blk := inventoryBlock(inv, nil, nil, nil)
+	if blk.Pages != 15 || blk.ByKind["case_study"] != 14 || blk.ByKind["comparison"] != 1 || blk.ByKind["docs"] != 0 {
+		t.Errorf("pages %d, by kind %v", blk.Pages, blk.ByKind)
+	}
+	for _, ck := range blk.Content {
+		switch ck.Kind {
+		case "case_study":
+			if len(ck.URLs) != 10 || ck.URLs[0] != at(200) {
+				t.Errorf("case studies listed %d, first %q", len(ck.URLs), ck.URLs[0])
+			}
+		case "comparison":
+			if len(ck.URLs) != 1 || ck.URLs[0] != "https://acme.example/vs/rivalco" {
+				t.Errorf("comparison listed %v", ck.URLs)
+			}
+		}
+	}
+	if cli, api := blk.Surfaces["cli"], blk.Surfaces["api"]; len(cli) != 1 || cli[0].URL != at(200) || len(api) != 1 {
+		t.Errorf("surfaces cli %+v, api %+v", cli, api)
 	}
 }
 

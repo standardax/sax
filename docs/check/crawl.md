@@ -156,10 +156,11 @@ scope, is left out of the report with a warning, and so is any page whose URL is
 ```
 
 - **`content`** lists `case_study`, `comparison`, `pricing`, `quickstart`, `changelog`, `solution` and
-  `integration`, in that order; a kind with no pages has `urls: []`. **`surfaces`** lists the pages that document
+  `integration`, in that order; a kind with no page to list has `urls: []`. **`surfaces`** lists the pages that document
   each surface.
-- **URLs** are the inventory's own, at most 10 per kind and per surface, each at most 200 bytes. No title or excerpt
-  is ever in the report.
+- **URLs** are the inventory's own, at most 10 listed per kind and per surface, each at most 200 bytes. A page with a
+  longer URL isn't listed, as its kind's or a surface's, but it counts: in `pages`, in `by_kind` and in its kind's
+  opens (a surface has no count). No title or excerpt is ever in the report.
 - **Counts:** `task_runs` are the complete task runs; `pick_runs` the classified agent pick runs with a record. A
   run opened a page when its fetch tool read it (a 2xx, or no status on a harness that reports none) or its shell
   fetched it through the proxy with a 2xx; a pick run's follow-up turn doesn't count. Pages are one by their host
@@ -172,7 +173,9 @@ scope, is left out of the report with a warning, and so is any page whose URL is
   runs opened one" (or pick runs, naming which), never "add one": the count is for any page of the kind, not the URL
   quoted, and means opened through the fetch tool or the shell, not found. When every run opened one, say so. With
   no runs of that sort (`task_runs` or `pick_runs` 0), say only that the page exists.
-- When `urls` is empty and the crawl `stopped` at `done`, say "we didn't find one on the crawled site"; at `pages`,
+- When `urls` is empty but `by_kind` counts pages of the kind, say "you have <n> <kind> pages" (none quoted: their
+  URLs are too long to list), then the runs that opened one exactly as the bullet above says, never "add one".
+- When `by_kind` counts no page of the kind and the crawl `stopped` at `done`, say "we didn't find one on the crawled site"; at `pages`,
   `bytes`, `requests` or `time`, "we didn't find one; the crawl stopped at its <cap> cap"; at `spend`, at its
   budget; at `blocked`, at a bot wall; with `stopped` empty, that the crawl may be incomplete.
 - With no `inventory` block, there is no crawl evidence: say nothing about what the site has.
