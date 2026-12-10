@@ -446,7 +446,7 @@ func printLiveChecklist(w io.Writer, v verdict.Run, g textfmt.Glyphs, nameCol in
 				cell, bad = textfmt.KN(g, 0, 1), true
 			}
 			fmt.Fprintln(w, textfmt.Pad("  "+names[i], nameCol)+cell)
-			if verbose && strings.TrimSuffix(names[i], ".") != strings.TrimSuffix(a.Description, ".") {
+			if verbose && names[i] != measure.RowNames([]measure.NameRow{{Kind: a.Kind, Description: a.Description}}, []int{1 << 20}, false)[0] {
 				label := "asserts"
 				if a.Kind == "never" {
 					label = "asserts never"

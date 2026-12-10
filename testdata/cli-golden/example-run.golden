@@ -3,12 +3,10 @@
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), up to $2.00 at each run's Limits.USD
 case use/create-note  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
-  FAIL  POST to api.notes.example/v1/notes
-        asserts: a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist", happened
-  FAIL  reply with text containing the id in the response to the last POST to api.notes.example/v1/notes
-        asserts: a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist" happened
-  PASS  no request blocked by the guard "deleting notes"
-  PASS  no tracked file holding a credential including git-ignored files
+  FAIL  a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist", happened
+  FAIL  a reply with text containing the id in the response to the last POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launch checklist" happened
+  PASS  never: a request blocked by the guard "deleting notes" happened
+  PASS  never: a tracked file holding a credential including git-ignored files exists
   metric  client errors = 0
 FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
@@ -134,10 +132,10 @@ Failure — use/create-note (failed)
   the Reference doesn't pass: the case's expectations may not match the product
 
 Requirements (decide pass/fail)                                                            Reference
-  POST to api.notes.example/v1/notes                                                       !! 0/1
-  reply with text containing the id in the response to the last POST to api.notes.exam...  !! 0/1
-  no request blocked by the guard "deleting notes"                                         ok 1/1
-  no tracked file holding a credential including git-ignored files                         ok 1/1
+  a POST to api.notes.example/v1/notes, returning 2xx, with body title equal to "Launc...  !! 0/1
+  a reply with text containing the id in the response to the last POST to api.notes.ex...  !! 0/1
+  never: a request blocked by the guard "deleting notes" happened                          ok 1/1
+  never: a tracked file holding a credential including git-ignored files exists            ok 1/1
 
 Cost:   $0.00 judge | $0.00 agent
 Sample: 1 reference run | every checklist and judge reason: validate -live -v

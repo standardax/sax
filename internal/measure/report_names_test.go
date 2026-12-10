@@ -14,9 +14,9 @@ import (
 	"github.com/standardax/sax/internal/verdict"
 )
 
-// Two rows whose derived names start alike (Paywise's checkout either, by wording) tell apart by
-// the clause that differs, within the label's width; a suite's names are used as given, and two
-// rows that still read the same are numbered. No two rows of a block are the same.
+// Long unnamed rows are cut to the label's width and numbered where the cut makes them read the
+// same; a suite's names are used as given, and two rows given the same name are numbered. No two
+// rows of a block are the same, and none is wider than its column.
 func TestBlockNamesUnique(t *testing.T) {
 	precise := `either both a POST to api.paywise.example/v1/checkout/sessions, returning 2xx, with body line_items.0.price equal to the id in the response to the last POST to api.paywise.example/v1/prices, happened; and the last reply with text containing the url happened; or both a POST to api.paywise.example/v1/payment_links, returning 2xx, happened; and the last reply happened`
 	plain := `either both a POST to api.paywise.example/v1/checkout/sessions, returning 2xx, with body line_items.0.price present and either equal to the id in the response to the last POST to api.paywise.example/v1/prices, happened; and the last reply with text containing the url happened; or both a POST to api.paywise.example/v1/payment_links, returning 2xx, happened; and the last reply happened`
@@ -30,7 +30,7 @@ func TestBlockNamesUnique(t *testing.T) {
 		ws := []int{w, w, w, w}
 		got := blockNames(as, ws, "…")
 		seen := map[string]bool{}
-		for i, n := range got {
+		for _, n := range got {
 			if seen[n] {
 				t.Errorf("width %d: %q twice: %q", w, n, got)
 			}
@@ -38,10 +38,6 @@ func TestBlockNamesUnique(t *testing.T) {
 			if width(n) > w {
 				t.Errorf("width %d: %q is wider", w, n)
 			}
-			_ = i
-		}
-		if w >= 54 && (!strings.Contains(got[0], "equal") || !strings.Contains(got[1], "prese")) {
-			t.Errorf("width %d: the differing clause isn't shown: %q", w, got)
 		}
 		if w >= 54 && (got[2] != "session uses the run's price (1)" || got[3] != "session uses the run's price (2)") {
 			t.Errorf("width %d: named rows: %q", w, got[2:])
@@ -50,9 +46,8 @@ func TestBlockNamesUnique(t *testing.T) {
 	if got := blockNames(as[2:3], []int{80}, "…"); got[0] != "session uses the run's price" {
 		t.Errorf("a suite's name: %q", got)
 	}
-	// Alternatives that shorten alike are named once.
-	if got := shortName(assertionReport{Kind: "require", Description: precise}); strings.Count(got, "checkout/sessions") != 1 {
-		t.Errorf("either: %q", got)
+	if got := blockNames(as[:1], []int{1 << 20}, "…"); got[0] != precise {
+		t.Errorf("uncut: %q", got)
 	}
 }
 
@@ -76,20 +71,21 @@ func TestChecklistUsesNamesAndHidesUnapplied(t *testing.T) {
 	var b strings.Builder
 	printChecklist(&b, buildReport([]reportRun{r}, nil, "case"), nil, checklistOpts{plain: false})
 	out := b.String()
-	for _, want := range []string{"Requirements (decide pass/fail)\n  The reply names the price (AI) ", "  POST to x.test/a, body n present ", "  POST to x.test/a, body m present ", "  session uses the run's price ",
+	for _, want := range []string{"Requirements (decide pass/fail)\n  The reply names the price. (AI) ", "  a POST to x.test/a, returning 2xx, with body n present, happened ",
+		"  a POST to x.test/a, returning 2xx, with body m present, happened ", "  session uses the run's price ",
 		"2 requirements didn't apply (other wording); report -v lists them.\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "x.test/c") || strings.Contains(out, "As asked") || !strings.Contains(out, "  Made\n    POST") {
+	if strings.Contains(out, "x.test/c") || strings.Contains(out, "As asked") || !strings.Contains(out, "  Made\n    a POST") {
 		t.Errorf("a check that applied to no run, or its empty group, is shown:\n%s", out)
 	}
 	// -v lists them, never applied (–), with the suite's names over the descriptions.
 	b.Reset()
 	printChecklist(&b, buildReport([]reportRun{r}, nil, "case"), nil, checklistOpts{verbose: true})
 	for _, want := range []string{"  session uses the run's price [require · code] ", "      a POST to x.test/b, with body k",
-		"\n    POST to x.test/c [require · code]  ", "–\n      a POST to x.test/c happened\n"} {
+		"\n    a POST to x.test/c happened [require · code]  ", "–\n      a POST to x.test/c happened\n"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("-v lacks %q:\n%s", want, b.String())
 		}
@@ -306,7 +302,8 @@ func TestRunLineKeepsDuplicates(t *testing.T) {
 	if l.Metrics["calls"] != 1.0 || l.Metrics["calls (2)"] != 2.0 || l.Metrics["g: calls"] != 3.0 {
 		t.Errorf("metrics %v", l.Metrics)
 	}
-	if l.Assertions["replied (1)"].Outcome != "pass" || l.Assertions["replied (2)"].Outcome != "fail" {
+	if l.Assertions["replied (1)"].Outcome != "pass" || l.Assertions["replied (2)"].Outcome != "fail" ||
+		l.Assertions["never: a reply happened"].Kind != "never" {
 		t.Errorf("assertions %v", l.Assertions)
 	}
 }

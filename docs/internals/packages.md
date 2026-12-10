@@ -314,7 +314,7 @@ by label, tag, page, `-changed`; one run per case), `stats.go` (Wilson intervals
 `report.go` and `report_text.go` (loading saved runs, aggregating them, and `PrintRun`), the checklist
 (`report_check.go`, its table and rows; `report_block.go`, a case's block, its header, footer and the totals;
 `report_verbose.go`, what `report -v` adds; `report_names.go`, its row names: the suite's
-`Assertion.As` names, else derived ones, unique in a block and fitted to the label column; `report_pick.go` and
+`Assertion.As` names, else their descriptions, unique in a block and fitted to the label column; `report_pick.go` and
 `report_fix.go`, the same for pick studies and fix), `report_runs.go` (`report -runs`: each run as a line of JSON,
 the raw values behind the checklist's averages), `report_failures.go` (`report -failures`: each failing assertion's
 evidence, bounded and redacted; `report_failures_text.go`, its text, by run), `report_compare.go` (what changed between two sets of runs: fix's "What changed"

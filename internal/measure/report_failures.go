@@ -688,7 +688,7 @@ func clipLong(s string) string {
 	return s
 }
 
-// failureLabel is the assertion's name, or the checklist's derived one.
+// failureLabel is the assertion's name, or the checklist's (shortName).
 func failureLabel(f failure) string {
 	if f.Name != "" {
 		return f.Name
