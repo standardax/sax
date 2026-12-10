@@ -42,6 +42,13 @@ Keep `sax/` inside your product repository, separate from your clone of `github.
 
 Standard AX has no tagged release yet. Install `sax-check` from a separate checkout of `github.com/standardax/sax` (`GOBIN="$PWD/.bin" go install ./cmd/sax-check`) and pass `-sax-dir <sax>` when running outside that checkout.
 
+### Release binaries
+
+`go run ./tools/release binaries vX.Y.Z dist` builds `sax-check-<os>-<arch>` for darwin and linux, amd64 and arm64,
+reproducibly. Each carries its Linux helpers (the proxy and the MCP tap), so it runs agents with no Go installed and
+needs no `-sax-dir`. It still needs Docker and the agent images: the Claude Code, agy and Cursor images aren't
+published, so build them from `images/`. The Modal backend (`-sandbox modal`) is a separate module and isn't in it.
+
 ### Where runs execute
 
 Start locally, then move execution off laptops when runs grow:
