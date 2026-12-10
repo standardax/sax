@@ -139,8 +139,8 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 - **1 before the probe, no report:** without `-harness`, no default harness has its key variable set (each is named).
 - **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-classifier-provider` that isn't a
   text provider or has no default model without `-classifier-model`, a `-classifier-model` of another provider than the
-  classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a deprecated `-judge-*`
-  name given beside its `-classifier-*` name with another value, a classifier model with no price
+  classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a classifier model
+  with no price
   (unless `-max-usd` is 0), `-keyed` without
   `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`). Or, the report
   written, a step that refused its flags, a key or its configuration before running (the step's own exit 2: nothing

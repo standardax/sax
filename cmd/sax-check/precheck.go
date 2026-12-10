@@ -229,7 +229,7 @@ func validateClassifier(suiteDir, classifierProvider, classifierModel string) (p
 		if classifierModel != "" {
 			src = "-classifier-model"
 		}
-		return provider, model, fmt.Errorf("%s %s is a %s model, but the pick classifier's provider is %s (-classifier-provider, else sax.lock's classifier.provider, else anthropic)", src, model, p, provider)
+		return provider, model, fmt.Errorf("%s %s is one of %s's models, but the pick classifier's provider is %s (-classifier-provider, else sax.lock's classifier.provider, else anthropic)", src, model, p, provider)
 	}
 	if _, ok := price.Default()[model]; !ok {
 		return provider, model, fmt.Errorf("no price for the pick classifier's model %s: its spend couldn't be counted against the cap", model)
@@ -273,7 +273,6 @@ func dockerRun(ctx context.Context, image, script string) (string, error) {
 // lockFile is the part of sax.lock env-precheck reads.
 type lockFile struct {
 	Harnesses map[string]struct{ Image, Model string } `json:"harnesses"`
-	Judge     struct{ Provider, Model string }         `json:"judge"`
 }
 
 func readLock(dir string) lockFile {
