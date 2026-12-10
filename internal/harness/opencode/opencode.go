@@ -101,10 +101,18 @@ type Events = rec.Events
 
 // Session is one OpenCode session in a sandbox.
 type Session struct {
-	sb      sandbox.Execer
-	model   string
-	name    string // the model's name in the record and the price table; "" for model
-	dir     string // "" means /work
+	sb    sandbox.Execer
+	model string
+	// name is the model's name in the record and the price table (sax's provider/model), when
+	// the harness's CLI names it differently (OpenCode calls Fireworks fireworks-ai); "" for model.
+	name string
+	// dir runs OpenCode in a folder (an absolute path in the sandbox) instead of /work ("" means
+	// /work): a folder of a cloned repository the agent is to work in. Edit paths stay relative to
+	// /work.
+	dir string
+	// prices is the price table, by model name (sax's provider/model, else the model ID without
+	// its provider), that CostUSD is computed from. With none, CostUSD is 0 and Usage carries the
+	// tokens.
 	prices  map[string]price.Price
 	servers []string // the MCP servers OpenCode is configured with, to split its tool names
 	id      string
@@ -113,37 +121,14 @@ type Session struct {
 	written map[string]bool // paths the session has written, so a later write without metadata is a modify
 }
 
-// Option configures a Session.
-type Option func(*Session)
-
-// WorkDir runs OpenCode in dir (an absolute path in the sandbox) instead of /work: a folder of a
-// cloned repository the agent is to work in. Edit paths stay relative to /work.
-func WorkDir(dir string) Option { return func(s *Session) { s.dir = dir } }
-
-// Name is the model's name in the record and the price table (sax's provider/model), when the
-// harness's CLI names it differently (OpenCode calls Fireworks fireworks-ai).
-func Name(m string) Option { return func(s *Session) { s.name = m } }
-
-// Prices sets the price table, by model name (sax's provider/model, else the model ID without its
-// provider), that CostUSD is computed from. Without it CostUSD is 0 and Usage carries the tokens.
-func Prices(p map[string]price.Price) Option { return func(s *Session) { s.prices = p } }
-
 // MCPServers names the MCP servers OpenCode is given. OpenCode names a server's tool
 // <server>_<tool>, so the names are what tells an MCP call from a built-in tool.
-func MCPServers(names ...string) Option {
-	return func(s *Session) { s.servers = append(s.servers, names...) }
-}
+func (s *Session) MCPServers(names ...string) { s.servers = append(s.servers, names...) }
 
 // New starts a session; nothing runs until the first Turn. model is provider/model; an empty one
 // leaves the choice to OpenCode.
-func New(sb sandbox.Execer, model string, opts ...Option) *Session {
-	s := &Session{sb: sb, model: model, written: map[string]bool{}}
-	for _, o := range opts {
-		if o != nil {
-			o(s)
-		}
-	}
-	return s
+func New(sb sandbox.Execer, model string) *Session {
+	return &Session{sb: sb, model: model, written: map[string]bool{}}
 }
 
 // SessionID is OpenCode's session once a turn has reported it.
@@ -199,16 +184,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	tr.Version = s.version.Get(rctx, s.sb, []string{"opencode", "--version"}, common.LastFieldNoV) // "1.19.6"
 	cancel()
 
-	if execErr != nil {
-		return tr, errors.Join(fmt.Errorf("opencode: running opencode: %w", execErr), err) // what the parse said too
-	}
-	if errors.Is(err, ErrNoResult) {
-		return tr, fmt.Errorf("%w (exit %d): %s", err, res.ExitCode, common.Tail(res.Stderr, 2000))
-	}
-	if err == nil && res.ExitCode != 0 {
-		return tr, &common.TurnError{Harness: "opencode", Detail: fmt.Sprintf("opencode exited %d: %s", res.ExitCode, common.Tail(res.Stderr, 2000))}
-	}
-	return tr, err
+	return tr, common.ExitError("opencode", "opencode", res, execErr, err, ErrNoResult)
 }
 
 // readSubagents reads the sessions of the turn's task calls (OpenCode's subagents), whose actions

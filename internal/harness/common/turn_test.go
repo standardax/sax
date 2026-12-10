@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +84,45 @@ func TestTurnError(t *testing.T) {
 	}
 	if WorkDir("") != "/work" || WorkDir("/work/repo") != "/work/repo" {
 		t.Errorf("WorkDir: %q, %q", WorkDir(""), WorkDir("/work/repo"))
+	}
+}
+
+// ExitError ranks a turn's errors: a command that couldn't run (with the parse's error kept), a
+// stream with no end (with the exit and stderr), a non-zero exit after a clean parse, else the
+// parse's own error.
+func TestExitError(t *testing.T) {
+	noEnd := errors.New("x: the stream ended without a result")
+	ran := errors.New("docker gone")
+	failed := &TurnError{Harness: "x", Detail: "boom"}
+	exit2 := sandbox.ExecResult{ExitCode: 2, Stderr: []byte("bad flag\n")}
+	for _, c := range []struct {
+		name            string
+		res             sandbox.ExecResult
+		exec, parse     error
+		want            string
+		isNoEnd, isExec bool
+	}{
+		{"not run, parse failed", exit2, ran, noEnd, "x: running x-cli: docker gone\nx: the stream ended without a result", true, true},
+		{"not run", sandbox.ExecResult{}, ran, nil, "x: running x-cli: docker gone", false, true},
+		{"no end", exit2, nil, noEnd, "x: the stream ended without a result (exit 2): bad flag", true, false},
+		{"no end, wrapped", exit2, nil, fmt.Errorf("%w: why", noEnd), "x: the stream ended without a result: why (exit 2): bad flag", true, false},
+		{"exit after a clean parse", exit2, nil, nil, "x: the turn failed: x-cli exited 2: bad flag", false, false},
+		{"the turn's own failure", exit2, nil, failed, "x: the turn failed: boom", false, false},
+		{"clean", sandbox.ExecResult{}, nil, nil, "", false, false},
+	} {
+		err := ExitError("x", "x-cli", c.res, c.exec, c.parse, noEnd)
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != c.want || errors.Is(err, noEnd) != c.isNoEnd || errors.Is(err, ran) != c.isExec {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+	if err := ExitError("x", "x-cli", exit2, nil, failed, noEnd); err != error(failed) {
+		t.Errorf("a parse's TurnError is replaced: %v", err)
+	}
+	if err := ExitError("x", "x-cli", sandbox.ExecResult{}, nil, nil, nil); err != nil {
+		t.Errorf("no sentinel: %v", err)
 	}
 }

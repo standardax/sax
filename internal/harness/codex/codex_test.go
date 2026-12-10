@@ -211,7 +211,8 @@ func (f *fakeSandbox) Exec(ctx context.Context, argv []string, opt sandbox.ExecO
 
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl"), fixture(t, "resume.jsonl")}}
-	s := New(nil, "gpt-5.5", Prices(map[string]price.Price{"gpt-5.5": {Input: 2, CachedInput: 0.5, Output: 10}}))
+	s := New(nil, "gpt-5.5")
+	s.prices = map[string]price.Price{"gpt-5.5": {Input: 2, CachedInput: 0.5, Output: 10}}
 	s.sb = f
 	ctx := context.Background()
 
@@ -306,7 +307,8 @@ func TestSessionUsageNotRunningTotal(t *testing.T) {
 
 func TestSessionWorkDir(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}, dir: "/work/app"}
-	s := New(nil, "gpt-5.5", WorkDir("/work/app"))
+	s := New(nil, "gpt-5.5")
+	s.dir = "/work/app"
 	s.sb = f
 	r, err := s.Turn(context.Background(), "1", "hi")
 	if err != nil {
@@ -403,10 +405,11 @@ func TestRolloutReadAfterTurnTimeout(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
 	var readErr error
 	read := false
-	s := New(nil, "gpt-5.5", Rollouts(func(ctx context.Context, src, dst string) error {
+	s := New(nil, "gpt-5.5")
+	s.Rollouts(func(ctx context.Context, src, dst string) error {
 		read, readErr = true, ctx.Err()
 		return errors.New("no rollout here")
-	}, "/home/agent"))
+	}, "/home/agent")
 	s.sb = f
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
