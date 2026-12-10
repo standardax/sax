@@ -103,7 +103,9 @@ func TestTurnPricesWebSearches(t *testing.T) {
 		stepFinish("stop", true),
 	}, []byte("\n"))
 	p := price.Price{Input: 2, CachedInput: 0.2, Output: 10, WebSearch: 10}
-	s := New(&fakeSandbox{t: t, turns: [][]byte{turn}}, "anthropic/claude-sonnet-5-5", WorkDir("/work/app"), Prices(map[string]price.Price{"claude-sonnet-5-5": p}))
+	s := New(&fakeSandbox{t: t, turns: [][]byte{turn}}, "anthropic/claude-sonnet-5-5")
+	s.dir = "/work/app"
+	s.prices = map[string]price.Price{"claude-sonnet-5-5": p}
 	r, err := s.Turn(context.Background(), "1", "Find a notes API.")
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +147,9 @@ func TestFailedAndUnpricedSearches(t *testing.T) {
 		prices map[string]price.Price
 		want   float64
 	}{{map[string]price.Price{"m": {}}, 0.007}, {nil, 0}} {
-		s := New(&fakeSandbox{t: t, turns: [][]byte{turn}}, "example/m", WorkDir("/work/app"), Prices(c.prices))
+		s := New(&fakeSandbox{t: t, turns: [][]byte{turn}}, "example/m")
+		s.dir = "/work/app"
+		s.prices = c.prices
 		r, err := s.Turn(context.Background(), "1", "Search.")
 		if err != nil {
 			t.Fatal(err)

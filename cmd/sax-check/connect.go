@@ -13,111 +13,38 @@ import (
 	"github.com/standardax/sax/internal/redact"
 )
 
-// secondLevels are labels that, below a two-letter country code, belong to the public suffix
-// (co.uk, com.au, co.jp), not to the vendor's name.
-var secondLevels = map[string]bool{"co": true, "com": true, "net": true, "org": true, "gov": true, "edu": true,
-	"ac": true, "or": true, "ne": true, "go": true}
-
-// sharedHosting are suffixes many companies' hosts share (a docs platform, a hosting platform's
-// own domain): under one, a host's registered domain is the configured host itself, so another
-// company's name there is never the vendor's.
-var sharedHosting = []string{"github.io", "gitbook.io", "readme.io", "readthedocs.io", "mintlify.app", "vercel.app",
-	"netlify.app", "pages.dev", "workers.dev", "fly.dev", "herokuapp.com", "onrender.com", "run.app", "amazonaws.com",
-	"cloudfront.net", "azurewebsites.net", "web.app", "firebaseapp.com", "notion.site", "webflow.io", "framer.app",
-	"supabase.co", "appspot.com", "azure-api.net", "cloudfunctions.net", "netlify.com", "glitch.me", "replit.app"}
-
-// registered is a host's registered domain, as sax approximates the public suffix list (the module
-// takes no dependency): its last two labels, or three when the second-to-last is a common second
-// level under a two-letter country code (vendor.co.uk). A host on a shared hosting platform
-// (sharedHosting) is its own registered domain. "" for an IP address or a one-label host.
-func registered(host string) string {
-	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
-	h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
-	if _, err := netip.ParseAddr(h); err == nil || h == "" {
-		return ""
-	}
-	labels := strings.Split(h, ".")
-	if len(labels) < 2 {
-		return ""
-	}
-	for _, s := range sharedHosting {
-		if strings.HasSuffix(h, "."+s) {
-			return h
-		}
-	}
-	n := 2
-	if len(labels) >= 3 && len(labels[len(labels)-1]) == 2 && secondLevels[labels[len(labels)-2]] {
-		n = 3
-	}
-	return strings.Join(labels[len(labels)-n:], ".")
-}
-
-// vendorDomains are the registered domains of api.base's and api.hosts' hosts, home's, the docs
-// roots' and the MCP server's: sorted, each once.
-func (c *Config) vendorDomains() []string {
-	var raw []string
+// hostScopes are where nonexistent-host looks: each of domains, and the hosts of api.base,
+// api.hosts, home, mcp and the docs roots, each a scope of its own with its subdomains (a
+// configured host's parent isn't one unless domains lists it). Lower-cased, a trailing dot and an
+// IPv6 address's brackets dropped; an IP address, a one-label name and a name with an empty label
+// left out; sorted, each once.
+func (c *Config) hostScopes() []string {
+	raw := slices.Clone(c.Domains)
+	urls := append([]string{c.Home, c.MCP}, c.Docs...)
 	if c.API != nil {
-		raw = append(raw, c.API.Base)
+		urls = append(urls, c.API.Base)
 		for _, h := range c.API.Hosts {
-			raw = append(raw, "https://"+h)
+			urls = append(urls, "https://"+h)
 		}
 	}
-	raw = append(append(raw, c.Home, c.MCP), c.Docs...)
+	for _, s := range urls {
+		if u, err := url.Parse(s); err == nil {
+			raw = append(raw, u.Hostname())
+		}
+	}
 	var out []string
-	for _, s := range raw {
-		u, err := url.Parse(s)
-		if err != nil {
+	for _, h := range raw {
+		h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+		h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+		if _, err := netip.ParseAddr(h); err == nil || !strings.Contains(h, ".") || slices.Contains(strings.Split(h, "."), "") {
 			continue
 		}
-		if d := registered(u.Hostname()); d != "" && !slices.Contains(out, d) {
-			out = append(out, d)
+		if !slices.Contains(out, h) {
+			out = append(out, h)
 		}
 	}
 	sort.Strings(out)
 	return out
-}
-
-// hostLooks says whether a host that doesn't exist looked like the API's or the docs': "API" when
-// it's under a configured API host or a label's word is "api" (searchapi-prod, api-eu), "docs"
-// when it's under a docs host or a label's word is "doc", "docs", "dev", "developer(s)" or
-// "reference"; "" otherwise. A configured host that is its own registered domain (vendor.example)
-// isn't a parent: every host would be under it.
-func (c *Config) hostLooks(host string) string {
-	under := func(raw []string) bool {
-		for _, s := range raw {
-			u, err := url.Parse(s)
-			if err != nil || u.Hostname() == "" {
-				continue
-			}
-			p := strings.ToLower(u.Hostname())
-			if p != registered(p) && strings.HasSuffix(host, "."+p) {
-				return true
-			}
-		}
-		return false
-	}
-	var api []string
-	if c.API != nil {
-		api = append(api, c.API.Base)
-		for _, h := range c.API.Hosts {
-			api = append(api, "https://"+h)
-		}
-	}
-	words := map[string]bool{}
-	sub := strings.TrimSuffix(host, registered(host))
-	for _, w := range strings.FieldsFunc(sub, func(r rune) bool { return !('a' <= r && r <= 'z') }) {
-		words[w] = true
-		if strings.HasSuffix(w, "api") {
-			words["api"] = true // searchapi, restapi
-		}
-	}
-	switch {
-	case under(api) || words["api"]:
-		return "API"
-	case under(c.Docs) || words["doc"] || words["docs"] || words["dev"] || words["developer"] || words["developers"] || words["reference"]:
-		return "docs"
-	}
-	return ""
 }
 
 // addConnectRuns promotes nonexistent-host and auth-error-status from the runs, each as one row:
@@ -162,11 +89,7 @@ func (b *builder) addConnectRuns() {
 				parts = append(parts, fmt.Sprintf("and %d more", len(hostOrder)-5))
 				break
 			}
-			what := runsText(hostRuns[h])
-			if l := b.c.hostLooks(h); l != "" {
-				what = "looks like the " + l + "; " + what
-			}
-			parts = append(parts, h+" ("+what+")")
+			parts = append(parts, h+" ("+runsText(hostRuns[h])+")")
 		}
 		text := "agents sent requests to hosts that don't exist: " + strings.Join(parts, ", ")
 		for _, r := range b.runs {

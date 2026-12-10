@@ -401,20 +401,14 @@ func (b *extractBudget) entry() error {
 	return nil
 }
 
-// reader is r, failing with ErrTooBig past what's left of the budget's bytes.
-func (b *extractBudget) reader(r io.Reader) io.Reader { return &budgetReader{r: r, b: b} }
-
-type budgetReader struct {
-	r io.Reader
-	b *extractBudget
-}
-
-func (br *budgetReader) Read(p []byte) (int, error) {
-	n, err := br.r.Read(p)
-	if br.b.bytes -= int64(n); br.b.bytes < 0 {
-		return n, fmt.Errorf("%w: more than %d bytes", ErrTooBig, ExtractMaxBytes)
+// take charges an entry of n bytes to the budget before any of it is written: ErrTooBig, with
+// nothing charged, when it's more than what's left.
+func (b *extractBudget) take(n int64) error {
+	if n < 0 || n > b.bytes {
+		return fmt.Errorf("%w: more than %d bytes", ErrTooBig, ExtractMaxBytes)
 	}
-	return n, err
+	b.bytes -= n
+	return nil
 }
 
 // ExtractTreeOmitting is ExtractTree leaving out, from a directory's copy, every entry omit
@@ -442,7 +436,7 @@ func ExtractTreeOmitting(r io.Reader, host, want string, omit func(rel string) b
 		}
 		defer root.Close()
 		ok, err := writeEntry(root, tr, h, filepath.Base(host), nil, budget)
-		if !ok {
+		if err == nil && !ok {
 			skipped++
 		}
 		if err == nil {
@@ -713,10 +707,15 @@ func writeEntry(root *os.Root, tr *tar.Reader, h *tar.Header, rel string, hardli
 		}
 		return true, root.Mkdir(rel, 0o700)
 	case tar.TypeReg:
+		// Charged before the destination is cleared: an entry past the budget leaves it as it was.
+		// The tar reader yields h.Size bytes, or its own io.ErrUnexpectedEOF (cutShort's retry).
+		if err := budget.take(h.Size); err != nil {
+			return false, err
+		}
 		if err := clear(); err != nil {
 			return false, err
 		}
-		return true, writeFile(root, rel, budget.reader(tr), os.FileMode(h.Mode).Perm()&0o700|0o600)
+		return true, writeFile(root, rel, tr, os.FileMode(h.Mode).Perm()&0o700|0o600)
 	case tar.TypeSymlink:
 		if err := clear(); err != nil {
 			return false, err
@@ -739,10 +738,14 @@ func writeEntry(root *os.Root, tr *tar.Reader, h *tar.Header, rel string, hardli
 		if err != nil || !st.Mode().IsRegular() {
 			return false, nil
 		}
+		if err := budget.take(st.Size()); err != nil {
+			return false, err
+		}
 		if err := clear(); err != nil {
 			return false, err
 		}
-		return true, writeFile(root, rel, budget.reader(src), st.Mode().Perm()|0o600)
+		// At most what was charged: a target that grew since isn't copied past it.
+		return true, writeFile(root, rel, io.LimitReader(src, st.Size()), st.Mode().Perm()|0o600)
 	default:
 		return false, nil
 	}

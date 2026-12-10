@@ -34,7 +34,8 @@ func rolloutNoted(r harness.TurnResult, why string) bool {
 func rolloutTurn(t *testing.T, name string) harness.TurnResult {
 	t.Helper()
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "rollouts/"+name+"/stream.jsonl")}}
-	s := New(nil, "gpt-6.2-sol", CodexHome("testdata/rollouts/"+name))
+	s := New(nil, "gpt-6.2-sol")
+	s.home = "testdata/rollouts/" + name
 	s.sb = f
 	r, err := s.Turn(context.Background(), "1", "go")
 	if err != nil {
@@ -121,7 +122,8 @@ func TestStreamFindWithoutURLIsKept(t *testing.T) {
 		t.Fatalf("fetches %+v", res.Events.Fetches)
 	}
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "rollouts/extract/stream.jsonl")}}
-	s := New(nil, "gpt-6.2-sol", CodexHome(t.TempDir()))
+	s := New(nil, "gpt-6.2-sol")
+	s.home = t.TempDir()
 	s.sb = f
 	r, _ := s.Turn(context.Background(), "1", "go")
 	if len(r.Events.Fetches) != 1 || len(r.Events.Searches) != 1 || !rolloutNoted(r, "no Codex session file") {
@@ -190,7 +192,8 @@ func TestRolloutsCopyIsRemoved(t *testing.T) {
 		return os.CopyFS(h, os.DirFS("testdata/rollouts/storefront/sessions"))
 	}
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "rollouts/storefront/stream.jsonl")}}
-	s := New(nil, "", Rollouts(cp, "/home/agent"))
+	s := New(nil, "")
+	s.Rollouts(cp, "/home/agent")
 	s.sb = f
 	r, err := s.Turn(context.Background(), "1", "go")
 	if err != nil {
@@ -204,7 +207,8 @@ func TestRolloutsCopyIsRemoved(t *testing.T) {
 	}
 	// A copy that fails: the stream's events, and a note.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "rollouts/storefront/stream.jsonl")}}
-	s = New(nil, "", Rollouts(func(context.Context, string, string) error { return errors.New("gone") }, "/home/agent"))
+	s = New(nil, "")
+	s.Rollouts(func(context.Context, string, string) error { return errors.New("gone") }, "/home/agent")
 	s.sb = f
 	r, _ = s.Turn(context.Background(), "1", "go")
 	if len(r.Events.Searches) != 2 || len(r.Events.Searches[0].Results) != 0 || !rolloutNoted(r, "gone") {

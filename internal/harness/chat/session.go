@@ -48,5 +48,7 @@ func newSession(env harness.SessionEnv) harness.Session {
 	if err := tm.CheckAuth(); err != nil {
 		return harness.Failed(fmt.Errorf("the chat harness's model can't be called: %w", err))
 	}
-	return New(env.Sandbox, tm, servers(env.MCP), Prices(env.Prices))
+	s := New(env.Sandbox, tm, servers(env.MCP))
+	s.prices = env.Prices
+	return s
 }

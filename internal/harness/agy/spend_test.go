@@ -25,7 +25,8 @@ func TestLastResultWithoutTotal(t *testing.T) {
 func TestTurnReported(t *testing.T) {
 	noUsage := `{"event":"result","result":{"conversation_id":"c","status":"SUCCESS","response":"hi"}}` + "\n"
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "first.jsonl"), []byte(noUsage)}}
-	s := New(f, "gemini-4-neon-low", Prices(neon))
+	s := New(f, "gemini-4-neon-low")
+	s.prices = neon
 	r, err := s.Turn(context.Background(), "start", "go")
 	if err != nil || r.Unpriced != "" || r.Notes != nil || *r.Usage != (rec.Usage{Input: 11161, Output: 15, Reasoning: 12}) {
 		t.Fatalf("err %v, unpriced %q, notes %q", err, r.Unpriced, r.Notes)
@@ -41,7 +42,8 @@ func TestTurnReported(t *testing.T) {
 func TestTurnPricesWebSearches(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "read_search.jsonl")}}
 	p := price.Price{Input: 3, CachedInput: 0.15, Output: 15, WebSearch: 14}
-	s := New(f, "gemini-4-neon-medium", Prices(map[string]price.Price{"gemini-4-neon-medium": p}))
+	s := New(f, "gemini-4-neon-medium")
+	s.prices = map[string]price.Price{"gemini-4-neon-medium": p}
 	r, err := s.Turn(context.Background(), "1", "Quote a paperback.")
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +64,8 @@ func TestTurnPricesSearchesWithoutFee(t *testing.T) {
 	for _, c := range []struct{ fee, want float64 }{{0, price.GoogleWebSearch / 1e3}, {14, 0.014}} {
 		f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "read_search.jsonl")}}
 		p := price.Price{Input: 3, CachedInput: 0.15, Output: 15, WebSearch: c.fee}
-		s := New(f, "gemini-4-neon-medium", Prices(map[string]price.Price{"gemini-4-neon-medium": p}))
+		s := New(f, "gemini-4-neon-medium")
+		s.prices = map[string]price.Price{"gemini-4-neon-medium": p}
 		r, err := s.Turn(context.Background(), "1", "Quote a paperback.")
 		if err != nil {
 			t.Fatal(err)

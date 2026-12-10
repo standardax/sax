@@ -11,7 +11,7 @@ section: [`examples/check/vendor.json`](../../examples/check/vendor.json), valid
 |---|---|---|
 | `product` | yes | its name, as agents would say it |
 | `vendor`, `aliases` | | the company's name when it differs; other names agents use |
-| `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages |
+| `domains` | yes | the vendor's own hosts (`"acme.example"`); reads on them and their subdomains count as the vendor's pages, and [`nonexistent-host`](checks.md#connect) looks under them: list every domain of yours agents might guess a host on |
 | `home` | yes | the home page (https) |
 | `docs` | yes | the docs roots |
 | `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
