@@ -27,7 +27,8 @@ type Config struct {
 	Product string   `json:"product"`
 	Vendor  string   `json:"vendor,omitempty"`
 	Aliases []string `json:"aliases,omitempty"`
-	// Domains are the vendor's own domains (agents' reads on them count as the vendor's pages).
+	// Domains are the vendor's own domains: agents' reads on them count as the vendor's pages, and
+	// nonexistent-host looks under them (with the configured hosts).
 	Domains []string `json:"domains"`
 	Home    string   `json:"home"`
 	Docs    []string `json:"docs"`
