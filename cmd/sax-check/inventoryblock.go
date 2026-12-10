@@ -19,6 +19,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/rec"
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // pageKey is the one key two URLs of a page share: the host lower-cased without a trailing dot or
@@ -65,36 +66,12 @@ func pagesOpened(r *rec.Record, skip string) map[string]bool {
 	return out
 }
 
-// InventoryBlock is report.json's inventory: the inventory's facts, its pages by kind, its surface
-// pages and suggestible kinds with the runs that opened them. URLs and counts only.
-type InventoryBlock struct {
-	CrawledAt   string                   `json:"crawled_at"`
-	Crawler     string                   `json:"crawler"`
-	Stopped     string                   `json:"stopped"`
-	ContentHash string                   `json:"content_hash"`
-	Pages       int                      `json:"pages"`
-	ByKind      map[string]int           `json:"by_kind"`
-	Surfaces    map[string][]SurfacePage `json:"surfaces"`
-	Content     []ContentKind            `json:"content"`
-}
-
-// SurfacePage is a page that documents a surface, and the task runs that opened it.
-type SurfacePage struct {
-	URL            string `json:"url"`
-	TaskRunsOpened int    `json:"task_runs_opened"`
-	TaskRuns       int    `json:"task_runs"`
-}
-
-// ContentKind is one kind of page a report may suggest: its pages (at most blockURLs) and the task
-// and pick runs that opened any page of the kind.
-type ContentKind struct {
-	Kind           string   `json:"kind"`
-	URLs           []string `json:"urls"`
-	TaskRunsOpened int      `json:"task_runs_opened"`
-	TaskRuns       int      `json:"task_runs"`
-	PickRunsOpened int      `json:"pick_runs_opened"`
-	PickRuns       int      `json:"pick_runs"`
-}
+// The inventory block's types (runfiles'; package results names them).
+type (
+	InventoryBlock = runfiles.InventoryBlock
+	SurfacePage    = runfiles.SurfacePage
+	ContentKind    = runfiles.ContentKind
+)
 
 // suggestible are the kinds the block's content lists, in order.
 var suggestible = []string{"case_study", "comparison", "pricing", "quickstart", "changelog", "solution", "integration"}
