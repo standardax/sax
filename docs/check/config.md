@@ -244,8 +244,9 @@ pick rows read Not configured.
   scope.
 - `include_hosts` are more hosts on `domains` to crawl; the seeds' hosts and their `www.` pairs are in already. A
   sign-in, app or user-content host, or an IP address, is refused.
-- `exclude` are path prefixes never crawled, plain segments with no wildcard (`/careers` leaves out `/careers/eng`).
-- `max_pages` (default 100, at most 1,000), `max_mb` of kept pages (32, at most 128) and `max_minutes` (5, at most
+- `exclude` are path prefixes never crawled, plain segments with no wildcard, percent-escape or `;` (`/careers` leaves
+  out `/careers/eng`).
+- `max_pages` (default 100, at most 1,000), `max_mb` of kept pages (and of collected ones under a hosted crawler; 32, at most 128) and `max_minutes` (5, at most
   15) cap the crawl; 0 is the default.
 
 ## Checking vendor.json from a program
