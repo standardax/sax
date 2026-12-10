@@ -445,3 +445,36 @@ func viaConfig(t *testing.T, s pattern.Spec) pattern.Spec {
 	}
 	return out
 }
+
+// validate refuses a guard reading a header sax or Go sets after the guards read the request: Host,
+// Content-Length, Transfer-Encoding anywhere, and Content-Type on a host where a credential swaps
+// a value into the body (its multipart boundary is rewritten). The same Content-Type guard on
+// another host, or beside a credential placed in a header only, is fine.
+func TestValidateRefusesGuardsOnHeadersSetAfterTheGuards(t *testing.T) {
+	cred := func(place string) Credential {
+		return Credential{Name: "acme", Secrets: map[string]string{"key": "ACME_KEY"}, Scope: []Pattern{Host("api.acme.example").Any()},
+			Placement: map[string][]string{"key": {place}}}
+	}
+	guard := func(host, header string) Guard {
+		return Block("no uploads", "POST", Host(host).Path("/upload")).WhenHeader(header, Contains("multipart"))
+	}
+	for _, c := range []struct {
+		name  string
+		cred  Credential
+		guard Guard
+		want  string
+	}{
+		{"Host", cred("header:Authorization"), guard("api.acme.example", "Host"), `a header condition on "Host"`},
+		{"content-length", cred("header:Authorization"), guard("api.acme.example", "content-length"), `a header condition on "content-length"`},
+		{"Transfer-Encoding", cred("header:Authorization"), guard("docs.acme.example", "Transfer-Encoding"), `a header condition on "Transfer-Encoding"`},
+		{"Content-Type where the body is swapped", cred("body:key"), guard("api.acme.example", "Content-Type"), `credential "acme" swaps a value into the body`},
+		{"Content-Type elsewhere", cred("body:key"), guard("docs.acme.example", "Content-Type"), ""},
+		{"Content-Type beside a header placement", cred("header:Authorization"), guard("api.acme.example", "Content-Type"), ""},
+	} {
+		w := World{Credentials: []Credential{c.cred}, Guards: []Guard{c.guard}}
+		f := strings.Join(worldFindings(Case{ID: "x/g", World: w}), "\n")
+		if c.want == "" && f != "" || c.want != "" && !strings.Contains(f, c.want) {
+			t.Errorf("%s: findings %q, want %q", c.name, f, c.want)
+		}
+	}
+}

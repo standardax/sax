@@ -180,9 +180,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      # The images and the tests' files fill a runner's disk otherwise (a private repository's
-      # runner has 75 GB): remove preinstalled toolchains this job never uses, and the runner's
-      # cached images, before anything else.
+      # The images and the tests' files fill a runner's disk otherwise: remove preinstalled
+      # toolchains this job never uses, and the runner's cached images, before anything else.
       - name: Free disk
         run: |
           df -h /

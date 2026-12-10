@@ -9,7 +9,8 @@ says, never in a public issue.
 - macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
 - Go 1.27 or later. The module (`go.mod`) has no dependencies, and keeps none: the Modal backend's SDK lives in its
   own nested module, `backends/modal`.
-- Docker, for the Docker-tagged tests and real runs. Build the images the tests need with
+- Docker 28 or later (Docker Desktop 4.39 or later), for the Docker-tagged tests and real runs: older
+  engines can't create the run's network in gateway mode isolated, and sax refuses them. Build the images the tests need with
   `make -C images proxy-base claude-code` (or `make -C images` for all of them).
 - `git` and `/bin/sh`: `go test ./...` uses both.
 - Docker 23 or later (BuildKit): the images' Makefile builds with `--build-context`, and `make` to run it (the
@@ -69,10 +70,10 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
 - **The docs are a router.** `TestDocs` checks every relative link and anchor, every API name they use, the commands
   they run, and the word budgets (1,300 for this repository's `README.md`, 1,500 for each section's `README.md`).
   Update the docs and [docs/architecture.md](docs/architecture.md) in the same pull request as the behavior they describe.
-- **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
-  copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
-  test at it with `SAX_PRIVATE_NAMES=<file>`; without the variable the test checks home folders only and skips. CI runs
-  it without a list, so check names locally before you push: `SAX_PRIVATE_NAMES=<file> go test -run TestNoPrivateNames
+- **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. Maintainers
+  can also keep a list of names the published files must not hold, outside this repository, and point the test at it
+  with `SAX_PRIVATE_NAMES=<file>`; without the variable the test checks home folders only and skips. CI runs it
+  without a list, so check names locally before you push: `SAX_PRIVATE_NAMES=<file> go test -run TestNoPrivateNames
   ./internal/repocheck/`. The list's format is in `internal/repocheck/publishable_test.go`.
 - **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
   reported by `validate`, never silently skipped.

@@ -27,7 +27,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -740,10 +739,7 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		// for a request that will carry it, so a 401 to one that didn't (the person's) never
 		// counts against the token.
 		e.sentOAuth = p.freshen(r.Context(), scoped, e.orig)
-		endpoint := host + pattern.Clean(u.Path)
-		ps := newPlacedSwap(p.sec.swapItems(scoped, func(c *cred) bool {
-			return p.sec.issuedAt(c, endpoint) || (c.TokenURL != nil && matches(*c.TokenURL, e.scheme, host, u.Path, e.q))
-		}))
+		ps := newPlacedSwap(p.sec.swapItems(scoped, e.scheme, host, u.Path, e.q))
 		// Each value only where its part declares it goes (place.go).
 		ps.headers(out.Header)
 		ps.query(out.URL)
