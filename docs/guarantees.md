@@ -1492,7 +1492,10 @@ guards did, and parser-differential hardening is frozen.
   (`TestClassifyGraphQLResponse`,
   `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
   `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
-  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each
+  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`), except that `checks.KeylessOutcome`
+  reads a 2xx whose JSON turns the key down (a short message in an auth failure's words, or a 401 or 403 code beside a
+  message, with no sign of success or data beside it) as `key_required` (`TestKeylessOutcomeAuthErrorIn200`,
+  `TestKeylessOutcomeAuthErrorIn200NoKey`). Batches classify each
   operation, and a batch refused whole with one object refuses each (`TestGraphQLBatchErrorKinds`). A response sax
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
