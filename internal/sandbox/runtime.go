@@ -361,8 +361,8 @@ func gvisorNameservers() ([]string, error) {
 // the bottom. A subnet without room for them, the agent, and Docker's own is refused.
 func planAddresses(subnet netip.Prefix, n int) ([]netip.Addr, netip.Addr, error) {
 	subnet = subnet.Masked()
-	if !subnet.Addr().Is4() {
-		return nil, netip.Addr{}, fmt.Errorf("sandbox: the run network's subnet %s isn't IPv4", subnet)
+	if !subnet.Addr().Is4() || subnet.Bits() < 8 {
+		return nil, netip.Addr{}, fmt.Errorf("sandbox: the run network's subnet %s isn't an IPv4 network of /8 or smaller", subnet)
 	}
 	if size := 1 << (32 - subnet.Bits()); size < n+1+1+3 { // and the agent, the network's own, Docker's first and broadcast
 		return nil, netip.Addr{}, fmt.Errorf("sandbox: the run network's subnet %s has no room for %d sidecars, the proxy and the agent", subnet, n)

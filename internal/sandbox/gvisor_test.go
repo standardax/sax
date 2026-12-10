@@ -90,6 +90,9 @@ func TestSidecarAddresses(t *testing.T) {
 	if _, _, err := planAddresses(netip.MustParsePrefix("10.0.0.0/30"), 1); err == nil {
 		t.Error("a /30 has room for one sidecar and the proxy beside Docker's own")
 	}
+	if _, _, err := planAddresses(netip.MustParsePrefix("0.0.0.0/0"), 1); err == nil {
+		t.Error("a /0 taken")
+	}
 	if _, _, err := planAddresses(netip.MustParsePrefix("fd00::/64"), 1); err == nil {
 		t.Error("an IPv6 subnet taken")
 	}
