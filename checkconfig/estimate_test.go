@@ -91,7 +91,7 @@ func TestEstimateLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := EstimateInput{Harnesses: []string{"claude-code", "codex"}, Runs: 2, Modes: c.TaskModes(ModeKeyless, false), Pick: true,
-		Classifier: Judge{Model: "claude-opus-5-5"}}
+		Classifier: Classifier{Model: "claude-opus-5-5"}}
 	e := c.Estimate(in)
 	if len(e.Lines) != 3 {
 		t.Fatalf("lines %+v", e.Lines)

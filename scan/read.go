@@ -19,7 +19,7 @@ import (
 // rest aren't kept.
 const MaxFindings = 1000
 
-// maxPath is the longest Path a Finding holds: a deeper path keeps its last segments after "…".
+// maxPath is the longest Path a Finding holds, in bytes: a longer path keeps its end, after "…".
 const maxPath = 256
 
 // Scan reports every match of a built-in or declared format in b, in the order it reads them, at most MaxFindings.
@@ -320,11 +320,12 @@ type frame struct {
 }
 
 // pathOf is the path of the token last read in stack (a key, when isKey), at most maxPath bytes: built from its
-// end, so a deep document costs no more than a shallow one.
+// end, so a deep document costs no more than a shallow one. A longer path keeps its end, after "…".
 func pathOf(stack []*frame, isKey bool) string {
 	var segs []string
 	size := 0
-	for i := len(stack) - 1; i >= 0 && size <= maxPath; i-- {
+	i := len(stack) - 1
+	for ; i >= 0 && size <= maxPath; i-- {
 		f := stack[i]
 		var seg string
 		switch {
@@ -341,16 +342,18 @@ func pathOf(stack []*frame, isKey bool) string {
 		segs = append(segs, seg)
 		size += len(seg)
 	}
+	leftOut := i >= 0 // the path's outer segments weren't read
 	var sb strings.Builder
-	if size > maxPath {
-		sb.WriteString("…")
-	}
-	for i := len(segs) - 1; i >= 0; i-- {
-		sb.WriteString(segs[i])
+	for j := len(segs) - 1; j >= 0; j-- {
+		sb.WriteString(segs[j])
 	}
 	p := strings.TrimPrefix(sb.String(), ".")
-	if len(p) > maxPath {
-		p = "…" + p[len(p)-maxPath:]
+	if leftOut || len(p) > maxPath {
+		// Paths are ASCII (member names, "<key>", indices), so a byte cut splits no character.
+		if keep := maxPath - len("…"); len(p) > keep {
+			p = p[len(p)-keep:]
+		}
+		p = "…" + p
 	}
 	return p
 }

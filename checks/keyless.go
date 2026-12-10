@@ -104,7 +104,8 @@ const (
 	OutcomeInventedKey = "invented_key"
 	// OutcomeKeyRequired: the vendor answered a request to its API 401 or 403, or with a GraphQL
 	// auth failure (sax.GraphQLAuthError) whatever the status: GraphQL APIs often answer a
-	// missing key with 200 and an error.
+	// missing key with 200 and an error. So does a 2xx whose JSON body turns the key down by its
+	// code (401 or 403) or in an auth failure's words, with no sign of success.
 	OutcomeKeyRequired = "key_required"
 	// OutcomeAPIError: requests reached the API and it answered with another error (a 404, a 5xx,
 	// a 2xx carrying GraphQL errors and no data) or not at all.
@@ -227,6 +228,9 @@ func KeylessOutcome(r *sax.Record, c sax.Credential) string {
 		}
 		carries = carries || holdsAny(string(q.Body), phs)
 		switch {
+		case served(q) && q.GraphQL == nil && q.Refused == "" && authRejectionShaped(q.RespBody):
+			// A 200 that turns the key down in its body, sent with the key or without it.
+			required = true
 		case served(q) && (carries || !r.Keyless()):
 			worked = true
 		case authRefused(q):

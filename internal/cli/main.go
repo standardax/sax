@@ -393,7 +393,7 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
-	if err := cf.Resolve(fs, os.Stderr); err != nil {
+	if err := cf.Check(); err != nil {
 		fmt.Fprintln(os.Stderr, "sax:", err)
 		return 2
 	}

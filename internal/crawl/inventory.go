@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcptool"
@@ -91,8 +92,8 @@ func Entries(kept []Kept, f Facts) []Entry {
 		}
 		if f.key != nil {
 			// The key scrubbed from the decoded text, cleaned whole, before window's cut; a body that
-			// may have been cut at PageMaxBody (by the filter, or by the service's redaction, which
-			// leaves no flag the filter keeps) may end in part of it, so its last word goes.
+			// may have been cut at PageMaxBody (by the filter, or by the service's redaction, which may
+			// end it up to maybeCut short) may end in part of it, so its last word goes.
 			title, text = mcptool.CleanMax(title, -1), mcptool.CleanMax(text, -1)
 			if k.Truncated || len(k.Body) >= PageMaxBody-maybeCut {
 				text = text[:max(strings.LastIndexByte(text, ' '), 0)]
@@ -170,14 +171,19 @@ var (
 // window is the start of a text the scrub reads, cleaned: 4 KiB, cut back to a space so a secret
 // or address the cut would split isn't half kept.
 func window(s string) string {
-	c := mcptool.CleanMax(s, 4096)
-	if len(c) == 4096 {
-		if i := strings.LastIndexByte(c, ' '); i > 0 {
-			c = c[:i]
-		}
+	// Cleaned a rune past the window, so a text over it is told apart from one that ends there.
+	c := mcptool.CleanMax(s, windowMax+utf8.UTFMax+1)
+	if len(c) <= windowMax {
+		return c
 	}
-	return c
+	if i := strings.LastIndexByte(c[:windowMax+1], ' '); i > 0 {
+		return c[:i]
+	}
+	return mcptool.CleanMax(s, windowMax)
 }
+
+// windowMax is the most window keeps, in bytes.
+const windowMax = 4096
 
 // htmlTitle is a page's <title>, else its first <h1>, as text: the page without its hidden
 // elements (an <svg>'s <title> isn't the page's).

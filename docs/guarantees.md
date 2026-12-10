@@ -90,13 +90,14 @@ index, a line a section.
    spends uncounted when a process other than its CLI calls the provider with it.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
    a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
-   deep), what a spared value hides, and substitutes forged with the public marker.
+   deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
+   format matching `+`, `=` or `~`.
 5. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
 6. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
    the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
-   unrecorded, a client reaching a sidecar straight is unrecorded.
+   unrecorded, a client reaching a sidecar straight is unrecorded; a client that trusts only its own CA bundle (an SDK that ships one) can't reach any HTTPS host.
 7. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
 8. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
@@ -118,7 +119,7 @@ index, a line a section.
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; the report's opened counts see only
     fetch-tool and shell reads; a pick prompt may paraphrase a crawled
-    page, and isn't checked against one without an inventory; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
+    page, and isn't checked against one without an inventory, or with the run folder's crawled for another scope; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
     a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
@@ -735,8 +736,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
-  judge's; the deprecated `-judge-*` names choose it with a notice, and conflict with a different new value
-  (`TestResolveClassifier`, `TestClassifierFlagAliases`, `TestClassifierProvider`, `TestClassifierEntry`). Each
+  judge's, chosen only by the `-classifier-*` flags (`TestResolveClassifier`, `TestClassifierFlags`,
+  `TestClassifierProvider`, `TestClassifierEntry`). Each
   classification and `pick.json` name the model in `classifier_model`, an unclassified run none
   (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
   decide its currency, an outdated entry first unless a current one names the same thing at a more precise version;
@@ -745,7 +746,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestListsDecideCurrency`, `TestPickOutdatedList`, `TestOutdatedAdviceFromTheLists`). `currency_source` says whether the lists or the classifier did. A reply that misses a pick is asked once
   more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
   and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
-  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlagAliases`).
+  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlags`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -853,8 +854,9 @@ effort (below).
   doesn't parse as text (`TestScanInvalidJSONIsText`).
 - A finding names the file as given, the line, JSON path or offset and the format, never a byte of the match: a path
   shows only the member names sax writes records with, any other key as `<key>` (`TestFindingsHoldNoSecret`).
-- A file is read in time linear in its size, and gives at most `MaxFindings` findings, each path at most 256 bytes
-  (`TestScanBounds`).
+- A file is read in time linear in its size (to a logarithm: each match is checked against markers and spared
+  values by a search), but for one kind of declared format below, and gives at most `MaxFindings` findings, each
+  path at most 256 bytes, "…" included (`TestScanBounds`, `TestPathOfCap`, `TestSpansTimeIsLinear`).
 - It spares only what it's given (a run's placeholders and substitutes, in their escaped spellings, 8 bytes or more),
   each declared format's own example, and what `not_secrets` spares of the built-in formats: a match holding a spared
   value and more is still found (`TestScanSpared`, `TestScanSparesDeclaredExamples`, `TestScanNotSecrets`). Markers sax
@@ -876,7 +878,10 @@ longer run of its alphabet, which may decode misaligned). A spared value hides a
 tests shape, not origin: the marker is public, so whoever writes a record can make a value it accepts, a real token
 with the marker glued on included; spare only values something else vouches for. A finding's line, index and offset
 are numbers a writer can choose. Two matches of one format in one JSON string are one finding, and past
-`MaxFindings` a file's findings aren't kept.
+`MaxFindings` a file's findings aren't kept, nor are two in paths whose last 253 bytes agree. A declared format whose
+pattern matches `+`, `=` or `~` can take time quadratic in a crafted file's size: each search for a match (after one
+refused for the letter, digit, `_` or `-` glued before it, or after an accepted one) can read to the file's end again,
+so bound the size of a file you scan with such a format.
 
 ## MCP OAuth (mcp-auth)
 
@@ -1030,7 +1035,8 @@ pages.
   before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
   (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
   image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
-  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  nor sax's own environment (a credential helper inherits it; only an `ssh://` `DOCKER_HOST` adds the SSH agent's
+  socket, `TestPullEnvKeepsTheSSHAgent`), and the proxy created from its digest alone with
   `--pull never` (`TestProxyImage`).
 - Under gVisor (`SAX_DOCKER_RUNTIME=runsc`, or a daemon whose default is runsc), what holds the sandbox above holds as on
   runc, with these differences, each covered by the Docker suite run under runsc:
@@ -1060,11 +1066,12 @@ pages.
   as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
   (`python3 -I`), a TCP connection to public addresses (IPv4 and IPv6), the clouds' metadata endpoints
   (`169.254.169.254:80`, Azure's WireServer, AWS's container and IPv6 ones) and each `SAX_DOCKER_SELFTEST_PRIVATE`
-  address, and a DNS query to public resolvers, must each find no route (a timeout means a packet left, and fails
-  it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
+  address, and a DNS query to public resolvers, must each find no route (an IPv6 address on a host without IPv6 counts
+  as none; a timeout means a packet left, and fails it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
   -selftest` (which drops its environment and reads no config) must find the same metadata endpoints and private
-  addresses timing out or unrouted: a connection, a refusal (a route) or any other error fails it. Any failure
-  refuses the run, naming what was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`,
+  addresses timing out or unrouted (or IPv6 on a host without it): a connection, a refusal (a route) or any other
+  error fails it. Any failure refuses the run, naming what was reached (`TestSelfTestSettings`,
+  `TestStartRunsTheSelfTest`, `TestAgentSelfTestWithoutIPv6`, `TestReached`, `TestDialOutcome`,
   `TestRunSelfTest`; `TestSelfTestDocker`, which has the proxy's probe reach a listener on the Docker host). It
   checks these addresses only.
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
@@ -1107,6 +1114,8 @@ turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a da
 checked. Under gVisor, the grading snapshot's own check for a live process of the agent's can miss a
 thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
 `kill -1`.
+
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`).
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1483,7 +1492,10 @@ guards did, and parser-differential hardening is frozen.
   (`TestClassifyGraphQLResponse`,
   `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
   `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
-  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each
+  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`), except that `checks.KeylessOutcome`
+  reads a 2xx whose JSON turns the key down (a short message in an auth failure's words, or a 401 or 403 code beside a
+  message, with no sign of success or data beside it) as `key_required` (`TestKeylessOutcomeAuthErrorIn200`,
+  `TestKeylessOutcomeAuthErrorIn200NoKey`). Batches classify each
   operation, and a batch refused whole with one object refuses each (`TestGraphQLBatchErrorKinds`). A response sax
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
@@ -1656,8 +1668,11 @@ envelope ([sax-check](check/README.md)):
 - Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
 - A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's validation of its
-  fields (sax-check adds only the pick study's starter folder, on disk), every problem with its field and
-  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`), and its `Precheck` the refusals
+  fields (sax-check adds only what reads files or its flags: the repo folders on disk, the echo check, the
+  classifier's checks), every problem with its field and
+  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
+  pick step refuses, from the same rules (`TestPickStepAndValidateAgree`, `TestValidateRefusesWhatThePickStepRefuses`),
+  and its `Precheck` the refusals
   sax-check makes without the network (`TestPrecheck`). A problem never repeats a URL's user, password or query, or
   a key pasted as `credential.env` (`TestProblemsNeverEchoCredentials`). The package's own code reads no file,
   environment variable or clock, and dials or runs nothing (`TestPackageDoesNoIO`); it checks that a `vendor.json`
@@ -1831,10 +1846,11 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 
 - A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` that declares another scope than
   `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
-  through a link there); the run folder's own for another scope is left out of the report, and so is a page out of
-  the crawl's scope now. The report's `inventory` block carries the inventory's URLs (at most 10 a kind and a surface,
-  each at most 200 bytes, a longer one left out) and counts, never a crawled title or excerpt
-  (`TestInventoryBlock`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
+  through a link there); the run folder's own for another scope is left out of the report, and skipped by the echo
+  check, each with a warning; and a page out of the crawl's scope now is left out of the report. The report's
+  `inventory` block carries the inventory's URLs (at most 10 a kind and a surface, each at most 200 bytes; a page with
+  a longer URL counted, not listed) and counts, never a crawled title or excerpt (`TestInventoryBlock`,
+  `TestInventoryBlockLongURLs`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
 
 **Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
 character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
@@ -1843,9 +1859,10 @@ two-label domain's label, with any spacing, punctuation inside the name or its s
 name and vendor as written, and no label), or shares six words in a row, four of them not stop words, with a home,
 case study, solution, comparison or pricing page of the run folder's inventory; the pick step refuses a prompt edited
 after the check; the echo check runs before
-any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused; and
-`report.json` records which checks ran and the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
-`TestPromptEcho`, `TestPickEchoCommands`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
+any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused, while the
+run folder's own crawled for another scope is skipped, as the report leaves it out; and
+`report.json` records which checks ran and, when the echo check ran, the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
+`TestPromptEcho`, `TestPickEchoCommands`, `TestPickEchoOtherScope`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
@@ -1865,12 +1882,12 @@ reservation when the job was canceled for running past its limit; a sax-check ki
 `crawl.json` with its jobs' IDs but not their spend. The report's opened counts see a page read by the fetch tool or the shell
 through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
 whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
-redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages; an inventory older than
+redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages whose URL is at most 200 bytes, and counts none; an inventory older than
 `max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
 doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
 the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
-Thai) is never echoed; and without an inventory, or one with no page to compare, the echo check doesn't run (the
-record says so). What a setup agent does after reading crawled
+Thai) is never echoed; and without an inventory, with the run folder's crawled for another scope, or with one with no
+page to compare, the echo check doesn't run (the record says so). What a setup agent does after reading crawled
 text is its harness's and the operator's approvals' to bound, not sax's: the setup skill's labels, the one field it
 may change after reading it and the diff it shows narrow it. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
