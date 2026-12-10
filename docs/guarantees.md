@@ -91,7 +91,7 @@ index, a line a section.
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
 5. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
-   on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
+   the host bridge's IPv6 link-local address is unchecked under a runtime other than runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
    unrecorded, a client reaching a sidecar straight is unrecorded.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
@@ -126,12 +126,14 @@ index, a line a section.
    refusal or fix, or pinning today's behavior for a gap "Not covered" names (the request-reading ones are in
    `internal/proxy/bypass_regress_test.go`).
 3. "Not covered" names every known gap, in its section and in the list above.
-4. No strictness refusal fires on ordinary traffic: replaying recorded runs' requests through the current refusal
-   rules refuses none of them.
+4. Strictness refusals don't fire on ordinary SDK and API traffic (`TestSDKTrafficStillPasses`,
+   `TestScopedPackagePathsPass`, `TestBodyConditionRefusesAnotherCharset`): a strictness refusal on ordinary traffic
+   is a bug. Replaying recorded runs' traffic isn't part of the release bar.
 5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
    release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
    (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
-   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). Open: that review.
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). They stay unpublished until a license
+   review allows redistributing them.
 
 ## Credential isolation: what the agent never sees
 
@@ -147,7 +149,9 @@ index, a line a section.
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's
   scope, over HTTPS or to loopback and the run's services, and only where each part's `Placement` says it goes (a
   named header, a Basic component, a query key, a top-level body field; an obtained token's substitute in
-  `Authorization`, a refresh token's also in `refresh_token` at the endpoint that issued it). A placeholder anywhere
+  `Authorization`, a refresh token's also in `refresh_token` at an endpoint that issued the credential's tokens or at
+  its token URL: `TestSwapItemsRefreshPlace`; a token response racing such a request never hangs the proxy:
+  `TestSwapItemsUnderQueuedWriters`). A placeholder anywhere
   else in the request (another header, the path, another field: a note or file the vendor would store and serve
   back) goes upstream as the agent sent it, and the record lists it (`unswapped`: credential, part, where, why). A
   declared query key or body field is swapped only when it holds exactly the placeholder and can be read one way (one
@@ -807,8 +811,7 @@ any process in the sandbox (the agent's shell, a script it writes) can call the 
 placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
 no guard reaches it, since a world's patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
-past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project). Metering the provider's
-responses at the proxy is planned.
+past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
 
 ## MCP OAuth (mcp-auth)
 
@@ -883,6 +886,19 @@ pages.
   `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
   `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
   Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`).
+- The host has no IPv4 or routable IPv6 address on the run's private network (its link-local one is under "Not
+  covered"), so the agent can't reach a service on the Docker host (a database, an admin port, the daemon's TCP
+  socket) around the proxy. A plain `--internal` network keeps the gateway address on the host's bridge, and on a
+  Linux host a container on it reaches every host service listening on any address there; sax creates the agent's and
+  the sidecars' network (the one network the agent is on when the run has sidecars) with one function, in Docker's
+  gateway mode `isolated`, set for IPv4 and for IPv6 (which applies when the daemon gives networks IPv6), which gives
+  the host no gateway address on it. That function reads the network back and refuses, removing it, unless it's
+  internal and has no gateway: Docker 27 refuses the mode and Docker 26 accepts the option and ignores it, so an
+  engine before Docker 28.0 (Docker Desktop before 4.39) is refused with that minimum (`TestCreateInternalNetwork`,
+  `TestRunNetworksAreIsolated`; `TestSandbox`, "no direct egress", which tries the run network's gateway address at a
+  listener on every IPv4 address of the test's host, after checking that a plain internal network's gateway reaches
+  it when the daemon is local, and `TestSidecarsRunUnderInit`, Docker). The IPv6 case was checked by hand, not by a
+  test.
 - HTTP clients reach their hosts through the proxy and are recorded, whether they honor the proxy variables or not:
   those that do on a laptop (Node's fetch and global agents and, through the images' preload, the agents programs
   make themselves: a keep-alive agent, stripe-node's transport, agentkeepalive's subclass, an old-style subclass,
@@ -970,7 +986,10 @@ pages.
 
 **Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
-the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do.
+the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
+network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
+turns IPv6 off in the agent's container and the agent can't turn it on, but a daemon set to another runtime isn't
+checked.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1077,7 +1096,13 @@ not that it's measured.
   codings it decodes, a WebSocket's extensions dropped) are made before admission too, so a guard on those headers
   judges them as the upstream gets them; the record, and a shim's `request_header`, keep what the agent sent of these
   three (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`, `TestBlocksReadsTheForwardedHeader`;
-  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it).
+  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it). The headers set after admission
+  (`Host`, which Go keeps out of the header, `Content-Length`, `Transfer-Encoding`, and a swapped multipart body's
+  `Content-Type`) are never a guard's to read: a header condition on the first three is refused by `Validate`, `sax
+  validate` and `saxtest.Blocks`, and one on `Content-Type` where a credential swaps a value into the body (a `body:`
+  placement or a token flow, on a host its scope or token URL meets) by `Validate` and `sax validate` (`saxtest.Blocks`
+  knows no credentials) (`TestGuardHeadersSetAfterAdmissionRefused`,
+  `TestGuardContentTypeWhereBodySwapsRefused`, `TestValidateRefusesGuardsOnHeadersSetAfterTheGuards`).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
   (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a
@@ -1509,8 +1534,9 @@ envelope ([sax-check](check/README.md)):
 - Nothing spends before the gate and the estimate: env-precheck blocks every agent run on a failure, and an estimate
   over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). The estimate is an expected
   figure (each run as a typical one at its model's price, a task run never above `limits.usd`, or from earlier runs of
-  the same model only; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
-  `TestPrintPickEstimateByModel`, `TestSameModel`), not the cap: once it fits, each step is passed `-yes`, so its
+  the same model only, a pick run's agent only from runs with the follow-up as configured and its classifying at
+  today's classifier; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
+  `TestPickHistoryFollowupAndClassifier`, `TestPrintPickEstimateByModel`, `TestSameModel`), not the cap: once it fits, each step is passed `-yes`, so its
   own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
@@ -1633,7 +1659,14 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   `TestServiceTransport`, `TestCrawlFirecrawlFake`). The key is read only after the flags and `vendor.json` are checked, is refused when
   unset, short or not printable ASCII, and is never printed, nor echoed when pasted where its reference belongs
   (`TestCrawlServiceFlags`, `TestCrawlCheck`, `TestCrawlerKeyRefusals`); it is redacted from every page, URL, error and `crawl.json` line before
-  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`).
+  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`), and again after the
+  crawl's own decoding and cleaning (a path's percent-escapes, HTML character references, dropped control and format
+  characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
+  its last word); a page
+  whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
+  and sax-check crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
+  `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
+  `TestKeyScrubbedWriter`).
 - sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
   and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never
   headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
@@ -1671,8 +1704,8 @@ sax-check leaves running runs until its page limit ends it; a sax-check killed o
 `crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
-is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,
-isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`; it stops collecting a job's
-pages at `max_mb` of bodies before the filter, so large pages the filter drops can crowd out later ones it would keep,
-and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's pages discards them,
-though they were charged.
+is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a
+form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`; it stops
+collecting a job's pages at `max_mb` of bodies before the filter, so large pages the filter drops can crowd out later
+ones it would keep, and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's
+pages discards them, though they were charged.

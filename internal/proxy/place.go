@@ -26,6 +26,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
@@ -144,11 +145,14 @@ type swapItem struct {
 // placedIn reports whether the item may go in p.
 func (it swapItem) placedIn(p place) bool { return slices.Contains(it.places, p) }
 
-// swapItems are what to swap on a request in scope of cs, each with its places. Signing,
-// mcp_oauth (swapOAuth) and shield_only credentials swap nothing. refreshAt reports whether the
-// request goes to an endpoint that issued c's tokens, where a refresh token's substitute may go in
-// a refresh_token body field.
-func (s *secrets) swapItems(cs []*cred, refreshAt func(*cred) bool) []swapItem {
+// swapItems are what to swap on a request of scheme to host and path (query q) in scope of cs, each
+// with its places. Signing, mcp_oauth (swapOAuth) and shield_only credentials swap nothing. A
+// refresh token's substitute may also go in a refresh_token body field on a request to an endpoint
+// that issued c's tokens (noteIssued) or to c's TokenURL. It calls nothing that takes s.mu, and no
+// caller's code, while it holds the read lock: a writer queued behind it (noteIssued, issue) would
+// block a second read lock, and the proxy with it.
+func (s *secrets) swapItems(cs []*cred, scheme, host, path string, q url.Values) []swapItem {
+	endpoint := host + pattern.Clean(path)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var out []swapItem
@@ -162,12 +166,13 @@ func (s *secrets) swapItems(cs []*cred, refreshAt func(*cred) bool) []swapItem {
 				out = append(out, swapItem{cred: c.Name, part: name, ph: p.Placeholder, real: p.Real, places: c.places[name]})
 			}
 		}
-		refresh := false
+		refresh, checked := false, false
 		for _, sub := range slices.Sorted(maps.Keys(c.sub2real)) {
 			places := tokenPlaces
 			if c.subField[sub] == "refresh_token" {
-				if !refresh {
-					refresh = refreshAt(c)
+				if !checked {
+					checked = true
+					refresh = host != "" && (c.issuers[endpoint] || c.TokenURL != nil && matches(*c.TokenURL, scheme, host, path, q))
 				}
 				if refresh {
 					places = append(slices.Clip(places), refreshPlace)
@@ -192,13 +197,6 @@ func (s *secrets) noteIssued(c *cred, sub, field, endpoint string) {
 	}
 	c.subField[sub] = fieldOf(field)
 	c.issuers[endpoint] = true
-}
-
-// issuedAt reports whether endpoint (host and clean path) issued c's tokens.
-func (s *secrets) issuedAt(c *cred, endpoint string) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return c.issuers[endpoint]
 }
 
 // leftKey is a value left unswapped in a declared place: by credential, part and where.

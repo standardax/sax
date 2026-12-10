@@ -2,10 +2,9 @@
 # images/Makefile's PUBLISH_IMAGES, which leaves out the images carrying a proprietary agent CLI (claude-code, agy,
 # cursor) until a license review allows redistributing them. Users build those from images/.
 #
-# Inert until the repository is public: it runs only when a person starts it by hand (workflow_dispatch) on a
-# release tag (vMAJOR.MINOR.PATCH) in the public repository, standardax/sax. Nothing triggers it on a push, a tag
-# or a schedule, and in any other repository, or while standardax/sax is private (its visibility isn't "public"),
-# every job is skipped.
+# It runs only when a person starts it by hand (workflow_dispatch) on a release tag (vMAJOR.MINOR.PATCH) in the
+# public repository, standardax/sax. Nothing triggers it on a push, a tag or a schedule, and in a fork or a private
+# repository (its visibility isn't "public") every job is skipped.
 #
 # An image's tag is its own version (images/Makefile), which moves only when what it's built from moves, so most
 # releases find most tags published already. A version is published once: a tag already in the registry is never

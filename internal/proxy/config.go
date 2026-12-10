@@ -290,7 +290,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: local host %q: want a lowercase name, not a pattern, address or port", l)
 		}
 	}
-	for _, check := range []func(*Config) error{validateSources, validateTokenURLs, validateHarnessOverlap} {
+	for _, check := range []func(*Config) error{validateSources, validateTokenURLs, validateHarnessOverlap, validateContentTypeGuards} {
 		if err := check(c); err != nil {
 			return err
 		}
@@ -445,6 +445,30 @@ func guardNamed(i int, g Guard) error {
 	}
 	if slices.Contains(rec.RefusedKinds, g.Name) {
 		return fmt.Errorf("config: guard %q is named as sax names one of its own refusals", g.Name)
+	}
+	return nil
+}
+
+// validateContentTypeGuards refuses a guard reading Content-Type where a credential swaps into the
+// body (CheckContentTypeGuard).
+func validateContentTypeGuards(c *Config) error {
+	var swaps []BodySwap
+	for _, cr := range c.Credentials {
+		var places []string
+		for _, p := range cr.Parts {
+			places = append(places, p.Placement...)
+		}
+		if sw, ok := BodySwapOf(cr.Name, cr.Flow, cr.ShieldOnly, places, cr.Scope, cr.TokenURL); ok {
+			swaps = append(swaps, sw)
+		}
+	}
+	for _, g := range c.Guards {
+		if g.Server != "" {
+			continue
+		}
+		if err := CheckContentTypeGuard(g, swaps); err != nil {
+			return fmt.Errorf("config: %v", err)
+		}
 	}
 	return nil
 }

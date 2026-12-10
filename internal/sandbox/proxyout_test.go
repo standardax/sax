@@ -34,6 +34,7 @@ func fakeDocker(t *testing.T) string {
 printf '%s\n' "$*" >> "` + log + `"
 case "$1" in
 create|run) echo fakeid ;;
+network) [ "$2" = inspect ] && echo '{"internal":true,"ipam":[{"Subnet":"172.20.0.0/16"}]}' ;;
 info) case "$*" in *Architecture*) echo x86_64 ;; *) echo 4 ;; esac ;;
 exec) case "$*" in *resolv.conf*) echo "0:0 644" ;; *"id -u; id -g"*) printf '1000\n1000\n' ;; *) echo 1000 ;; esac ;;
 inspect)

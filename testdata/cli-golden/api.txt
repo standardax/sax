@@ -1156,7 +1156,10 @@ func (g Guard) WhenArg(path string, m Matcher) Guard
 
 func (g Guard) WhenHeader(name string, m Matcher) Guard
     WhenHeader narrows a guard to requests whose name header matches m;
-    "authorization.user" and the like read Basic auth decoded.
+    "authorization.user" and the like read Basic auth decoded. Headers sax or Go
+    set after the guards read the request are refused: Host (name hosts in the
+    guard's patterns), Content-Length, Transfer-Encoding, and Content-Type on a
+    host where a credential swaps a value into the body.
 
 func (g Guard) WhenParam(name string, m Matcher) Guard
     WhenParam narrows a guard to requests whose {name} segment of the guard's
@@ -1528,11 +1531,11 @@ func ReferenceLib(dir string) Option
     read, at /reference-lib.
 
 func SandboxBackend(name string) Option
-    SandboxBackend chooses where the suite's runs are sandboxed: "docker"
-    (the default; Docker 23 or later through the docker CLI, OrbStack too;
-    Podman isn't supported). A backend that can't keep the agent's only way out
-    through the proxy, or can't run sidecars, refuses the cases that need them;
-    the -sandbox flag takes precedence.
+    SandboxBackend chooses where the suite's runs are sandboxed: "docker" (the
+    default; Docker 28 or later through the docker CLI, Docker Desktop 4.39 or
+    later, OrbStack too; Podman isn't supported). A backend that can't keep the
+    agent's only way out through the proxy, or can't run sidecars, refuses the
+    cases that need them; the -sandbox flag takes precedence.
 
 func VendorBudget(usd float64) Option
     VendorBudget caps the product spend (each case's Charges, US dollars) of all

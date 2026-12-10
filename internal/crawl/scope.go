@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/redact"
 )
 
 // deniedLabels are the first labels (after a leading www.) of hosts never crawled: sign-in, app and
@@ -45,6 +47,16 @@ type Scope struct {
 	hosts   map[string]bool
 	domains []string
 	exclude []string
+	// key is the hosted crawler's key (withKey): a URL holding it isn't in scope, and what the
+	// filter writes of a dropped page is scrubbed of it. nil: no key.
+	key *redact.Redactor
+}
+
+// withKey is s refusing URLs that hold key's forms, and scrubbing them from what the filter writes.
+func (s *Scope) withKey(key *redact.Redactor) *Scope {
+	c := *s
+	c.key = key
+	return &c
 }
 
 // NewScope is the scope of a crawl from vendor.json: the seeds' hosts and each one's www. pair,
@@ -137,10 +149,20 @@ func (s *Scope) URL(raw string) (string, bool) {
 		p = "/"
 	}
 	out := "https://" + h + p
-	if len(out) > MaxURLBytes || !s.pathOK(u.Path) {
+	if len(out) > MaxURLBytes || !s.pathOK(u.Path) || s.holdsKey(out) {
 		return "", false
 	}
 	return out, true
+}
+
+// holdsKey reports whether a canonical URL holds the crawler's key, decoded as the URL is, or the
+// marker a redaction of it left.
+func (s *Scope) holdsKey(canon string) bool {
+	if s.key == nil {
+		return false
+	}
+	plain, _ := url.PathUnescape(canon)
+	return s.key.String(canon) != canon || s.key.String(plain) != plain || strings.Contains(plain, redact.Redacted)
 }
 
 // pathOK reports whether a decoded path may be crawled: plain (no empty, "." or ".." segment, no
