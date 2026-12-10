@@ -5,6 +5,8 @@ package main
 // name checks run in Validate; the echo check runs once the inventory is known (pickEcho).
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +20,9 @@ import (
 
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/srcscan"
+	"github.com/standardax/sax/results"
 )
 
 // promptCharacters is why text holds a character a prompt may not, "" when it holds none: a
@@ -185,11 +189,35 @@ var stopWords = func() map[string]bool {
 // pickChecks is report.json's pick_prompt_checks: which neutrality checks the pick prompts passed
 // before the pick study ran, and the inventory the echo check read (its content_hash).
 type pickChecks struct {
-	Checks               []string `json:"checks"`
-	Prompts              []string `json:"prompts"`
-	InventoryContentHash string   `json:"inventory_content_hash,omitempty"`
+	Checks               []string      `json:"checks"`
+	Prompts              []checkedText `json:"prompts"`
+	InventoryContentHash string        `json:"inventory_content_hash,omitempty"`
 	// EchoSkipped says why the echo check didn't run, when it didn't.
 	EchoSkipped string `json:"echo_skipped,omitempty"`
+}
+
+// checkedText is a prompt the checks passed: its ID and its text's SHA-256 (trailing white space
+// trimmed), so the report attaches the record only to runs that sent that text.
+type checkedText struct {
+	ID     string `json:"id"`
+	SHA256 string `json:"text_sha256"`
+}
+
+func textSHA(text string) string {
+	sum := sha256.Sum256([]byte(strings.TrimRight(text, "\n\t\r ")))
+	return hex.EncodeToString(sum[:])
+}
+
+// covers reports whether rec's prompts include every run's (its ID and the text it sent, a
+// research run's suffix aside): a record written for other prompts never describes these runs.
+func (rec *pickChecks) covers(runs []*results.Classification) bool {
+	for _, c := range runs {
+		text := strings.TrimSuffix(strings.TrimRight(c.Text, "\n\t\r "), "\n\n"+measure.ResearchSuffix)
+		if !slices.Contains(rec.Prompts, checkedText{ID: c.Prompt, SHA256: textSHA(text)}) {
+			return false
+		}
+	}
+	return true
 }
 
 // pickChecksFile is where the main command keeps the record when its pick step runs: in the run
@@ -201,7 +229,7 @@ const pickChecksFile = "pick-checks.json"
 func echoCheck(c *Config, inv *crawl.Inventory, why string) (pickChecks, error) {
 	rec := pickChecks{Checks: []string{"characters", "names"}}
 	for _, pr := range c.Pick.Prompts {
-		rec.Prompts = append(rec.Prompts, pr.ID)
+		rec.Prompts = append(rec.Prompts, checkedText{ID: pr.ID, SHA256: textSHA(pr.Text)})
 	}
 	if inv == nil {
 		rec.EchoSkipped = why

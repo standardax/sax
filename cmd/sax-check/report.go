@@ -1138,12 +1138,19 @@ func (b *builder) hasCred() bool {
 
 // addPick reads the pick study's runs: those Walk read when it fails too, with its error.
 // addPick adds the pick runs under dir (the run folder's pick/), and, when there are any, the record
-// of the neutrality checks their prompts passed (pick-checks.json beside dir).
+// of the neutrality checks their prompts passed (pick-checks.json beside dir), only when it names
+// every prompt text they sent.
 func (b *builder) addPick(dir string) error {
 	rs, err := results.Walk(dir)
 	b.addPickRuns(dir, rs)
-	if b.rep.PickRuns > 0 {
-		b.rep.PickPromptChecks = readPickChecks(filepath.Dir(dir))
+	var cs []*results.Classification
+	for _, r := range rs {
+		if r.Classification != nil {
+			cs = append(cs, r.Classification)
+		}
+	}
+	if rec := readPickChecks(filepath.Dir(dir)); len(cs) > 0 && rec != nil && rec.covers(cs) {
+		b.rep.PickPromptChecks = rec
 	}
 	return err
 }

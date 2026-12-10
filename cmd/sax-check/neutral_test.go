@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/probe"
 
 	"github.com/standardax/sax/internal/crawl"
@@ -196,15 +197,31 @@ func TestPickChecksInTheReport(t *testing.T) {
 		}
 		return rep.PickPromptChecks
 	}
-	rec := pickChecks{Checks: []string{"characters", "names", "echo"}, Prompts: []string{"invoice-extraction"}, InventoryContentHash: "sha256:" + strings.Repeat("a", 64)}
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := c.Pick.Prompts[0].Text
+	rec := pickChecks{Checks: []string{"characters", "names", "echo"}, Prompts: []checkedText{{"invoice-extraction", textSHA(text)}},
+		InventoryContentHash: "sha256:" + strings.Repeat("a", 64)}
 	writeJSON(filepath.Join(dir, pickChecksFile), rec)
 	if got := report(); got != nil {
 		t.Errorf("no pick runs, yet %+v", got)
 	}
-	run := filepath.Join(dir, "pick", "pick_acme", "invoice-extraction", "claude-code", "search", "0")
-	os.MkdirAll(run, 0o700)
-	os.WriteFile(filepath.Join(run, "classification.json"), []byte(`{"schema_version":4,"study":"pick/acme","prompt":"invoice-extraction","harness":"claude-code","model":"m","mode":"search","run":0,"classified":true}`), 0o600)
+	runDir := filepath.Join(dir, "pick", "pick_acme", "invoice-extraction", "claude-code", "research", "0")
+	os.MkdirAll(runDir, 0o700)
+	cl := func(sent string) {
+		b, _ := json.Marshal(map[string]any{"schema_version": 4, "study": "pick/acme", "prompt": "invoice-extraction", "harness": "claude-code",
+			"model": "m", "mode": "research", "run": 0, "classified": true, "text": sent})
+		os.WriteFile(filepath.Join(runDir, "classification.json"), b, 0o600)
+	}
+	cl(text + "\n\n" + measure.ResearchSuffix)
 	if got := report(); got == nil || !slices.Equal(got.Checks, rec.Checks) || got.InventoryContentHash != rec.InventoryContentHash {
 		t.Errorf("pick runs: %+v", got)
+	}
+	// Runs that sent another text than the record names: no record.
+	cl("Which invoice API should I use?")
+	if got := report(); got != nil {
+		t.Errorf("another prompt's runs, yet %+v", got)
 	}
 }

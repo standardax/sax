@@ -1695,7 +1695,7 @@ fullwidth form or a word mixing scripts, names the product (its name, vendor, an
 domain's label, punctuation inside a word included), or shares six words in a row, four of them not stop words, with
 a home, case study, solution, comparison or pricing page of the run folder's inventory; the echo check runs before
 any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused; and
-`report.json` records which checks ran and the inventory's `content_hash` (`TestPromptCharacters`, `TestPromptNames`,
+`report.json` records which checks ran and the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
 `TestPromptEcho`, `TestPickEchoCommands`, `TestPickChecksInTheReport`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
