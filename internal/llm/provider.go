@@ -202,6 +202,19 @@ func DecisionOnly(name string) bool {
 // DefaultJudgeModel is the judge's model when nothing chooses another: Anthropic's default.
 const DefaultJudgeModel = "claude-opus-5-5"
 
+// DefaultClassifierModel is the pick study's classifier's model when nothing chooses another, on
+// Anthropic. It is its own setting: the judge's model never stands in for it.
+const DefaultClassifierModel = "claude-opus-5-5"
+
+// DefaultClassifier is the classifier's model on a provider when nothing chooses one:
+// DefaultClassifierModel on Anthropic ("" too), else the provider's default ("" when it has none).
+func DefaultClassifier(provider string) string {
+	if provider == "" || provider == Anthropic {
+		return DefaultClassifierModel
+	}
+	return DefaultModel(provider)
+}
+
 // Provider names.
 const (
 	Anthropic       = "anthropic"

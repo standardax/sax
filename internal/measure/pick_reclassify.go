@@ -65,17 +65,15 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	}
 	// The estimate needs only the classifier's model, not its key: -estimate-only and a refusal
 	// come before any key is read.
-	model := o.JudgeModel
-	if o.Classify == nil && model == "" {
-		model = llm.DefaultModel(o.JudgeProvider)
-	}
-	// At most two calls a run (one retry), and two more with a follow-up, each the request as it
+	o = o.withClassifierDefault()
+	model := o.ClassifierModel
+	// At most three calls a run (two tries and the retry on a missed pick), and two more with a follow-up, each the request as it
 	// will be sent: the study's catalog, the question, the answer and, in the follow-up's call, the
 	// follow-up (classifyingMostUSD).
 	p, priced := prices[model]
 	per := func(r pickRun) float64 {
 		st := studies[r.Study]
-		return classifyingMostUSD(p, o.JudgeProvider, pickCatalog(o.Product, st), st, &r)
+		return classifyingMostUSD(p, o.ClassifierProvider, pickCatalog(o.Product, st), st, &r)
 	}
 	est := 0.0
 	for _, i := range todo {
@@ -107,12 +105,12 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 		}
 	}
 	if o.Classify == nil {
-		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
+		tm, err := llm.NewText(llm.Config{Provider: o.ClassifierProvider, Model: o.ClassifierModel, KeyRef: o.ClassifierKeyEnv})
 		if err != nil {
 			return out, fmt.Errorf("the classifier: %w", err)
 		}
 		if err := tm.CheckAuth(); err != nil {
-			return out, fmt.Errorf("classifying answers needs the judge's key: %w", err)
+			return out, fmt.Errorf("classifying answers needs the classifier's key: %w", err)
 		}
 		o.Classify = textClassifier(ctx, tm)
 	}
@@ -132,7 +130,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 		}
 		nr := reclassified(old)
 		before := nr.JudgeUsage.Clone() // classifyAnswer adds to nr's ByModel in place
-		callErr := classifyAnswer(&nr, studies[old.Study], o.Product, o.Classify)
+		callErr := o.classify(&nr, studies[old.Study])
 		delta := nr.JudgeUsage.Since(before)
 		callUSD, callUnpriced := UsageUSD(delta, prices)
 		if callErr != nil {
@@ -171,6 +169,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
 	out.Notes = reclassifyNotes(done, len(todo), spent, unpriced, stopped)
+	out.ClassifierModel = o.ClassifierModel
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writeJSON(filepath.Join(o.RunDir, "pick.json"), out); err != nil {
 		return out, Failed(err)

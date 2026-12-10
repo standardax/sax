@@ -83,7 +83,8 @@ index, a line a section.
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; tool calls at another path of a remote server's host
    or over an unguarded WebSocket unread, and a message no one could read making a run incomplete whoever sent it; a
-   request posing as Claude Code's fetch tool, for a page a WebFetch asked for, labelled the harness's; a local MCP server counted as started by a call
+   request posing as Claude Code's fetch tool, for the exact URL a WebFetch asked for, labelled the harness's, and a
+   WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
@@ -116,7 +117,8 @@ index, a line a section.
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
     a failed create or cancel, a job made despite a 401 or 403 at its create, pages fetched after a cancel, bare polls
-    after a refused skip, a key in the environment, and a TLS-inspecting proxy.
+    after a refused skip, a key in the environment, a TLS-inspecting proxy, and a hosted crawl's byte cap spent before
+    the filter.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -235,8 +237,9 @@ index, a line a section.
   opaque substitute, since a JWT substitute keeps the real header and claims. Every token of the same response counts
   before any substitute is chosen, and each JWT substitute already issued is checked again whenever the proxy learns a
   value: one whose header or claims now hold it is replaced by an opaque one, which a reissue or an echo of the real
-  token gets, and the old one still swaps back (`TestJWTSubstituteHoldingASiblingToken`,
-  `TestCachedJWTSubstituteRechecked`, `TestJWTSubstituteHoldingAnEscapedSibling`, `TestJWTSubstituteHoldingClientKey`,
+  token gets, and the old one still swaps back; a refresh token's new substitute still goes back to its issuer in a
+  refresh (`TestJWTSubstituteHoldingASiblingToken`, `TestCachedJWTSubstituteRechecked`,
+  `TestRemintedRefreshSubstituteRefreshes`, `TestJWTSubstituteHoldingAnEscapedSibling`, `TestJWTSubstituteHoldingClientKey`,
   `TestEchoInsideBase64Blob`, `TestOwnBase64`). In a
   credential's scope, a body the proxy can't decode is a 502, and so is one read whole (up to 16 MiB; one of unknown
   length is held whole when it's a document, JSON, text, JavaScript, XML or a form, or its type is ambiguous: none,
@@ -511,7 +514,7 @@ or from a host the world doesn't name (an `accountless` task's API with no crede
 incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
 turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
 that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
-may send such an echo to the judge's model, a forged `record.json` controls
+may send such an echo to the judge's model (the classifier's, for a pick run), a forged `record.json` controls
 the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
 check into an incomplete run (never a pass); a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
@@ -554,9 +557,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
-  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for a
-  page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
-  skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for
+  exactly the URL a WebFetch in the transcript asked for (its host lower-cased, without a trailing dot or the scheme's
+  default port; its path and query as written; its fragment dropped; or the same URL upgraded from http to https, as
+  the tool upgrades it) at most 2 minutes
+  before (5s after, for clock skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
   credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
   (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -723,6 +728,16 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
+- A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
+  judge's; the deprecated `-judge-*` names choose it with a notice, and conflict with a different new value
+  (`TestResolveClassifier`, `TestClassifierFlagAliases`, `TestClassifierProvider`, `TestClassifierEntry`). Each
+  classification and `pick.json` name the model in `classifier_model`, an unclassified run none
+  (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
+  decide its currency, an outdated entry first, and `currency_source` says whether the lists or the classifier did
+  (`TestListedCurrency`, `TestListsDecideCurrency`, `TestPickOutdatedList`). A reply that misses a pick is asked once
+  more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
+  and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
+  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlagAliases`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -769,9 +784,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
-Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
+Claude Code, a process sending its fetch tool's user agent, with no credential, for the exact URL a WebFetch asked for in
 the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
-agent's calls; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+agent's calls; a WebFetch whose URL the tool sends in another form than written (an internationalized host, a dot segment it resolves, a character it encodes) leaves its request the agent's; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
 request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
 `TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
 a long command) counts as the agent's. A remote MCP
@@ -1550,8 +1565,10 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
-  With a follow-up, the most is both calls' (the answer's and the follow-up's, each with its retry), before the
-  answer and after it, and in `pick -reclassify` (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
+  The answer's most is three calls (two tries and the retry on a missed pick, its note included), each at the
+  output limit (`TestAnswerClassifierBound`). With a follow-up, the most is both calls' (the answer's and the
+  follow-up's, each with its retry), before the answer and after it, and in `pick -reclassify`
+  (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
   The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
   cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
   `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and
@@ -1589,7 +1606,7 @@ envelope ([sax-check](check/README.md)):
   Only whether a key variable is set is read, and only its name printed.
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
-  `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before
+  `-model` and `-classifier-model` reach the steps and the gate's checks (the pick step gets `-classifier-*`, never a `-judge-*`), and a model a harness can't use is refused before
   the probe (`TestModelFlagsReachTheSteps`, `TestModelFlagsRefused`).
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
@@ -1713,5 +1730,7 @@ reservation when the job was canceled for running past its limit; a sax-check ki
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
 is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a
-form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
-and a failed read of a finished job's pages discards them, though they were charged.
+form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`; it stops
+collecting a job's pages at `max_mb` of bodies before the filter, so large pages the filter drops can crowd out later
+ones it would keep, and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's
+pages discards them, though they were charged.
