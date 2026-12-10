@@ -316,23 +316,12 @@ func (e *Engine) addUsage(provider, model string, t Tokens) {
 	defer e.save() // usage is kept even when no decided sample follows
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	u := &e.cache.Usage
-	u.Calls++
-	u.InputTokens += t.Input
-	u.CachedTokens += t.Cached
-	u.CacheWriteTokens += t.CacheWrite
-	u.OutputTokens += t.Output
-	if u.ByModel == nil {
-		u.ByModel = map[string]Usage{}
-	}
-	k := provider + "/" + model
-	m := u.ByModel[k]
-	m.Calls++
-	m.InputTokens += t.Input
-	m.CachedTokens += t.Cached
-	m.CacheWriteTokens += t.CacheWrite
-	m.OutputTokens += t.Output
-	u.ByModel[k] = m
+	// One call: its input is also its largest (MaxInput), which Add combines with the folder's,
+	// an older folder's counted by its sum.
+	call := Usage{Calls: 1, InputTokens: t.Input, CachedTokens: t.Cached, CacheWriteTokens: t.CacheWrite, OutputTokens: t.Output, MaxInput: t.Input}
+	all := call
+	all.ByModel = map[string]Usage{provider + "/" + model: call}
+	e.cache.Usage.Add(all)
 }
 
 // Usage is what the run folder's judges have spent, this one included.

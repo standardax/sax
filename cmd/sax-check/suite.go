@@ -430,6 +430,10 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 				for _, h := range hs {
 					tt.Note("the agent sent the key to %s, outside the key's scope (api.hosts, else api.base's host), so sax sent its placeholder there, not the key: %s", h, offScopeAdvice(h))
 				}
+				if len(p.TunnelOnly) > 0 && a.Endpoints == 0 {
+					tt.Note("didn't reach the API: the agent's client opened a connection to %s and sent no request through it (%s)",
+						strings.Join(p.TunnelOnly, ", "), tunnelWhy)
+				}
 			}
 			b, _ := json.Marshal(p)
 			tt.Metric(packMetric, string(b))

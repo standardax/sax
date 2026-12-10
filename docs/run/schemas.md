@@ -679,6 +679,7 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
 | `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. |
 | `output` | number | output tokens |
+| `max_input`, omitempty | number | MaxInput is the largest single call's input tokens: whether any call's prompt was over a model's long-prompt price threshold. 0 in files written before sax counted it, where the sum stands in for it (priced as one call, an upper bound). |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
 ### `results.NamedJudgment`
@@ -725,6 +726,7 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
 | `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. |
 | `output` | number | output tokens |
+| `max_input`, omitempty | number | MaxInput is the largest single call's input tokens: whether any call's prompt was over a model's long-prompt price threshold. 0 in files written before sax counted it, where the sum stands in for it (priced as one call, an upper bound). |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
 ### `results.Sample`
@@ -851,6 +853,7 @@ Usage counts the judge's calls and tokens, over every judge of the run folder. B
 | `cached`, omitempty | number | CachedTokens are the input tokens read from the provider's cache, a part of InputTokens priced at the cached rate. |
 | `cache_write`, omitempty | number | CacheWriteTokens are the input tokens written to the provider's cache, a part of InputTokens priced at the cache-write rate. |
 | `output` | number | output tokens |
+| `max_input`, omitempty | number | MaxInput is the largest single call's input tokens: whether any call's prompt was over a model's long-prompt price threshold. 0 in files written before sax counted it, where the sum stands in for it (priced as one call, an upper bound). |
 | `by_model`, omitempty | object: string keys to object (`results.JudgeUsage`) | the same, per model |
 
 ### `results.PickEvidence`

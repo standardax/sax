@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: .sax/go.mod
-          cache-dependency-path: .sax/go.sum
+          cache: false # sax has no dependencies, so no go.sum to key a cache on
       - name: Build sax-check
         working-directory: .sax
         run: GOBIN="$RUNNER_TEMP/bin" go install ./cmd/sax-check
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: .sax/go.mod
-          cache-dependency-path: .sax/go.sum
+          cache: false # sax has no dependencies, so no go.sum to key a cache on
       - name: Build sax-check and its images
         working-directory: .sax
         run: |
