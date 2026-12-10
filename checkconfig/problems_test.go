@@ -1,0 +1,77 @@
+package checkconfig
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+)
+
+func example(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("../examples/check/vendor.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A vendor.json from bytes: the example decodes and validates; Decode refuses an unknown field;
+// Validate's problems carry the field at fault, the code and the message sax-check prints.
+func TestProblemsByField(t *testing.T) {
+	c, err := Decode(example(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("the example: %v", err)
+	}
+	if _, err := Decode([]byte(`{"product":"x","docz":[]}`)); err == nil || !strings.Contains(err.Error(), "unknown field") {
+		t.Errorf("an unknown field: %v", err)
+	}
+	c, err = Decode([]byte(`{"product":" ","domains":["a b"],"home":"http://x.example/","docs":[],
+		"api":{"base":"https://api.x.example","auth":["header:X-Key"]},
+		"pick":{"prompts":[{"id":"p","text":"t"}],"modes":["fast"]},
+		"tasks":[{"id":"t","prompt":"p","expect":{"status":[700]}}],
+		"recommended":[{"field":"a","expires":"soon"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.API.Auth[0]; got != "header:x-key" {
+		t.Errorf("Decode keeps the header name's case: %q", got)
+	}
+	err = c.Validate()
+	var ps Problems
+	if !errors.As(err, &ps) {
+		t.Fatalf("Validate: %T %v", err, err)
+	}
+	fields := map[string]string{}
+	for _, p := range ps {
+		if p.Code != CodeInvalid || p.Warning {
+			t.Errorf("%+v: want an invalid, non-warning problem", p)
+		}
+		if p.Field != "" && !strings.HasPrefix(p.Message, p.Field) {
+			t.Errorf("%+v: the message doesn't start with its field", p)
+		}
+		fields[p.Field] = p.Message
+	}
+	for _, f := range []string{"product", "domains", "home", "docs", "pick", "pick.modes", "tasks[0]", "tasks[0].expect.status", "recommended[0].expires"} {
+		if _, ok := fields[f]; !ok {
+			t.Errorf("no problem on %s: %v", f, ps)
+		}
+	}
+	if err.Error() != strings.Join(messages(ps), "\n") {
+		t.Errorf("Error() isn't the messages, one a line")
+	}
+	if (&Config{}).Validate() == nil {
+		t.Error("an empty config validates")
+	}
+}
+
+func messages(ps []Problem) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.Message)
+	}
+	return out
+}

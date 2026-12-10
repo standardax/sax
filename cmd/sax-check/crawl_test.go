@@ -315,7 +315,8 @@ func TestInventoryCommand(t *testing.T) {
 }
 
 // Nothing in a run's steps crawls: only sax-check's crawl command runs a crawl, and no other package
-// imports the crawl.
+// imports the crawl but checkconfig, which validates vendor.json's crawl block with its scope and
+// runs none.
 func TestOnlyTheCrawlCommandCrawls(t *testing.T) {
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
@@ -336,8 +337,11 @@ func TestOnlyTheCrawlCommandCrawls(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		dir := filepath.ToSlash(filepath.Dir(rel))
 		src := string(b)
-		if strings.Contains(src, `"github.com/standardax/sax/internal/crawl"`) && dir != "cmd/sax-check" && !strings.HasPrefix(dir, "internal/crawl") {
+		if strings.Contains(src, `"github.com/standardax/sax/internal/crawl"`) && dir != "cmd/sax-check" && dir != "checkconfig" && !strings.HasPrefix(dir, "internal/crawl") {
 			t.Errorf("%s imports internal/crawl", rel)
+		}
+		if dir == "checkconfig" && (strings.Contains(src, "crawl.Run(") || strings.Contains(src, "crawl.Crawler")) {
+			t.Errorf("%s runs a crawl", rel)
 		}
 		if dir == "cmd/sax-check" && rel != "cmd/sax-check/crawl.go" && (strings.Contains(src, "crawl.Run(") || strings.Contains(src, "newCrawler(")) {
 			t.Errorf("%s runs a crawl", rel)

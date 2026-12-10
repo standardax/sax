@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
-	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/secrets"
 )
@@ -127,7 +127,7 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		switch {
 		case cr.Secret == "":
 			add("keyed secret", "fail", "-keyed needs credential.secret (a variable name or a secret reference)")
-		case envRE.MatchString(cr.Secret) && o.getenv(cr.Secret) == "":
+		case checkconfig.IsEnvName(cr.Secret) && o.getenv(cr.Secret) == "":
 			add("keyed secret", "fail", secrets.Shown(cr.Secret)+" isn't set")
 		default:
 			add("keyed secret", "pass", "the key's reference is set (read by sax, never printed)")
@@ -136,18 +136,8 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 
 	// Docs hosts the config's guards would block.
 	var blocked []string
-	for _, g := range c.Guards {
-		if !guardBlocksPages(g) {
-			continue
-		}
-		for _, u := range g.URLs {
-			for _, d := range append(append([]string(nil), c.Docs...), c.Home) {
-				if guardCovers(u, d) {
-					blocked = append(blocked, fmt.Sprintf("guard %q blocks %s %s, a docs host", g.Name, g.Method, u))
-					break
-				}
-			}
-		}
+	for _, p := range c.BlockedPages() {
+		blocked = append(blocked, p.Message)
 	}
 	if len(blocked) > 0 {
 		add("docs hosts", "fail", strings.Join(blocked, "; "))
@@ -311,30 +301,6 @@ func keyPrefixOf(c *Config) string {
 	}
 	r := []rune(ex)
 	return string(r[:min(len(r), 3)])
-}
-
-// guardBlocksPages reports whether g can block reading a page on its URLs: a GET, HEAD or any
-// method, without mcp_methods (which never blocks a request without a body).
-func guardBlocksPages(g GuardConf) bool {
-	return g.MCPMethods == nil && (g.Method == "GET" || g.Method == "*" || g.Method == "HEAD")
-}
-
-// guardCovers reports whether a guard's host/path pattern matches the page raw as the proxy's
-// patterns read it (internal/pattern, imported as patterns: the host without case, "*.host" a subdomain, a guard's port
-// against the page's or its scheme's default; "/*" the path and below, "{name}" one segment). A
-// guard with no path, or "*", covers the whole host; one on a docs host's subpath doesn't block
-// its root.
-func guardCovers(hostPath, raw string) bool {
-	h, p, _ := strings.Cut(hostPath, "/")
-	u, err := url.Parse(raw)
-	if err != nil || !patterns.HostMatchOn(h, u.Host, u.Scheme) {
-		return false
-	}
-	if p == "" || p == "*" {
-		return true
-	}
-	_, ok := patterns.PathMatch("/"+p, cmp.Or(u.Path, "/"))
-	return ok
 }
 
 func hostOf(raw string) string {

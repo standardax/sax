@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 )
@@ -30,17 +31,6 @@ const apiCallsName = "every API endpoint's last call ended as expected"
 // packMetric is the metric each task run's pack is recorded under, as JSON.
 const packMetric = "sax-check pack"
 
-// standIn is a made-up key of the credential's shape (its prefix, then letters and digits).
-func (c *Config) standIn() string {
-	if c.Credential == nil {
-		return ""
-	}
-	if c.Credential.Example != "" {
-		return c.Credential.Example
-	}
-	return c.Credential.KeyPrefix + "0123456789abcdef0123456789abcdef"
-}
-
 // credential is the task's key as sax holds it.
 func (c *Config) credential(mode string) sax.Credential {
 	cr := c.Credential
@@ -50,8 +40,8 @@ func (c *Config) credential(mode string) sax.Credential {
 	}
 	sc := sax.Credential{Name: c.credName(), Secrets: map[string]string{"key": secret},
 		AgentEnv: map[string]string{"key": cr.Env}, Live: cr.Live && mode == modeKeyed,
-		Placement: map[string][]string{"key": c.keyPlacement()}}
-	if like := c.standIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
+		Placement: map[string][]string{"key": c.KeyPlacement()}}
+	if like := c.StandIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
 		sc.PlaceholderLike = map[string]string{"key": like}
 	}
 	for _, h := range c.apiHosts() {
@@ -163,7 +153,7 @@ func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, o
 // pickStudy is vendor.json's pick study. dir is vendor.json's folder (pick.repo is relative to
 // it); suiteDir the folder sax runs the suite from (the study's Repo is relative to it).
 func (c *Config) pickStudy(dir, suiteDir string) sax.PickStudy {
-	modes := c.Pick.pickModes()
+	modes := c.Pick.PickModes()
 	ps := sax.PickStudy{ID: "pick/" + slug(c.Product), Segment: c.Pick.Segment, Current: c.Pick.Current, Outdated: c.Pick.Outdated,
 		PlainTwin: slices.Contains(modes, "plain"), ResearchTwin: slices.Contains(modes, "research"), Followup: c.Pick.Followup,
 		MinRuns: max(c.Pick.Runs, 5)}
@@ -387,7 +377,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 		// Each make counts as one unit: the third (by default) is refused with a 402.
 		lim.VendorUSD = float64(n)
 		for _, e := range c.Accountless.Endpoints {
-			m, hp, _ := splitEndpointURL(e)
+			m, hp, _ := checkconfig.SplitEndpoint(e)
 			lim.Charges = append(lim.Charges, sax.Charge{Method: m, To: pattern(hp), USD: 1})
 		}
 	}

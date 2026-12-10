@@ -167,7 +167,7 @@ func (c *Config) estimate(harnesses []string, n int, modes []string, pick bool, 
 		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
 		for _, hn := range harnesses {
 			p, priced := agentPrice(hn, models[hn])
-			for _, pm := range c.Pick.modesOn(hn) {
+			for _, pm := range c.Pick.ModesOn(hn) {
 				e.pickRuns += k
 				e.pickClassifier += float64(k) * classifyUSD
 				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, models[hn]); len(xs) > 0 {

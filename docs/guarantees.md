@@ -1530,6 +1530,10 @@ envelope ([sax-check](check/README.md)):
   it rests on (`TestProbeFindsEachDefect`, `TestProbeStatuses`).
 - Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
+- A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's one validation, every
+  problem with its field and sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`), and its
+  `Precheck` the refusals sax-check makes without the network (`TestPrecheck`). The package reads no file,
+  environment variable or clock, and dials or runs nothing (`TestPackageDoesNoIO`).
 - Nothing spends before the gate and the estimate: env-precheck blocks every agent run on a failure, and an estimate
   over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). The estimate is an expected
   figure (each run as a typical one at its model's price, a task run never above `limits.usd`, or from earlier runs of
@@ -1649,8 +1653,8 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   and path and the reason, and of a crawler's own lines only each call's method, path template, job ID, status and
   bytes (`TestCrawlJSONLines`, `TestCrawlerLinesRebuilt`). A crawler's failure writes `crawl.json` and never replaces an
   inventory already in the run folder (`TestCrawlErrorKeepsInventory`).
-- Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it
-  (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
+- Nothing in a run's steps crawls: only `sax-check crawl` runs a crawl, and no other package imports it but
+  `checkconfig`, which validates the crawl block's scope and runs none (`TestOnlyTheCrawlCommandCrawls`). The probe's `home_hosts` reads the home page it already read, and sends no
   request of its own (`TestHomeHosts`).
 - A hosted crawler's key goes only to its service's origin, fixed in its plugin, as a bearer header: no flag,
   variable or config moves it, no proxy is used, a redirect is never followed, every address is checked public at

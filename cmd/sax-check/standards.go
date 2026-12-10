@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/textfmt"
@@ -52,7 +52,7 @@ func (f *standardsFlag) Set(v string) error {
 		}
 		names = append(names, n)
 	}
-	if err := checkStandards(names); err != nil {
+	if err := checkconfig.CheckStandards(names); err != nil {
 		return err
 	}
 	f.names = names
@@ -61,20 +61,6 @@ func (f *standardsFlag) Set(v string) error {
 
 // knownStandards are the standards' names, for messages: "agentready, ietf".
 func knownStandards() string { return strings.Join(checkcatalog.Standards(), ", ") }
-
-// checkStandards refuses an unknown or repeated standard's name.
-func checkStandards(names []string) error {
-	known := checkcatalog.Standards()
-	for i, n := range names {
-		if !slices.Contains(known, n) {
-			return fmt.Errorf("unknown standard %q: give %s", n, knownStandards())
-		}
-		if slices.Contains(names[:i], n) {
-			return fmt.Errorf("%q named twice", n)
-		}
-	}
-	return nil
-}
 
 // selectedStandards are the standards whose checks run: -standards when given, else
 // vendor.json's "standards" when present ([] for none), else all of them.
