@@ -165,8 +165,10 @@ function relay(cfg, port = relayPort) {
 }
 
 // watch attaches to every page through the debugging port and keeps the last frame any page
-// painted, as a PNG, in lastFile: a screencast's frames, and a screenshot when a page finishes
-// loading. A page its script closes the moment it loads may be gone before either arrives.
+// painted, as a PNG, in lastFile: a screencast's frames, a screenshot when a page finishes
+// loading, and one when the watcher attaches to a page already shown (its navigation can commit
+// before the watcher's Page.enable). A page its script closes the moment it loads may be gone
+// before any of them arrives.
 async function watch() {
   const v = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
   const ws = new WebSocket(v.webSocketDebuggerUrl);
@@ -212,9 +214,23 @@ async function watch() {
     if (m.method === 'Target.targetCreated' && m.params.targetInfo.type === 'page') {
       send('Target.attachToTarget', { targetId: m.params.targetInfo.targetId, flatten: true })
         .then(async (r) => {
-          await send('Page.enable', {}, r.sessionId);
-          await send('Page.setLifecycleEventsEnabled', { enabled: true }, r.sessionId);
-          await send('Page.startScreencast', { format: 'png' }, r.sessionId);
+          const id = r.sessionId;
+          await send('Page.enable', {}, id);
+          const [tree] = await Promise.all([
+            send('Page.getFrameTree', {}, id),
+            send('Page.setLifecycleEventsEnabled', { enabled: true }, id),
+            send('Page.startScreencast', { format: 'png' }, id),
+          ]);
+          // A navigation that committed before Page.enable sent no frameNavigated, and a small page
+          // may have loaded and painted already: take its URL from the frame tree (unless a later
+          // frameNavigated set one) and capture it now, since no event may come before it closes.
+          const u = tree && tree.frameTree && tree.frameTree.frame && tree.frameTree.frame.url;
+          if (u && !urls.has(id)) urls.set(id, u);
+          if (shown(id)) {
+            send('Page.captureScreenshot', { format: 'png' }, id)
+              .then((shot) => save(Buffer.from(shot.data, 'base64')))
+              .catch(() => {});
+          }
         })
         .catch(() => {});
     } else if (m.method === 'Page.frameNavigated' && s && !m.params.frame.parentId) {

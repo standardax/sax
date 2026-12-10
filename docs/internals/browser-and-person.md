@@ -6,7 +6,7 @@ The mechanics of `World.Browser` and `World.Person`. How a suite uses them is in
 
 A case with `World.Browser` gets a headless Chromium driven through a Playwright server, as the sidecar `browser`:
 
-- **The image** `sax/browser:5` (`make -C images browser`; `runner.BrowserImage`): `node:22-bookworm-slim` pinned by
+- **The image** `sax/browser:6` (`make -C images browser`; `runner.BrowserImage`): `node:22-bookworm-slim` pinned by
   digest, Debian's `chromium` at a pinned version installed from a pinned snapshot of Debian's security archive
   (`CHROMIUM_SNAPSHOT`, snapshot.debian.org: the live archive keeps only the current build; `make -C images
   latest-browser` takes the current one with a snapshot of now; the image's labels name both) and `playwright-core` 1.65.2 (no dependencies), installed at build time: nothing is
@@ -52,8 +52,9 @@ A case with `World.Browser` gets a headless Chromium driven through a Playwright
   for HTML with `Upgrade-Insecure-Requests: 1`; a 3xx is a hop, not a page. When Drive returns, before the record
   is collected, `snap/browser/final.png` is a screenshot of the last page open, or, with none open, the last
   frame a page that had navigated somewhere painted (the sidecar watches every page over the debugging port: a
-  screencast, and a screenshot at each load). Screenshots aren't redacted: the redaction notes say so, and run
-  storage never uploads them (`Result.Unredacted`). With no page ever shown, a note says there's no screenshot.
+  screencast, a screenshot at each load, and one when it attaches to a page that had already navigated, whose
+  navigation can commit before the watcher is listening). Screenshots aren't redacted: the redaction notes say so,
+  and run storage never uploads them (`Result.Unredacted`). With no page ever shown, a note says there's no screenshot.
   Then every page in the sidecar is closed (`browserclose.js`, run as `node -` through the debugging port) before
   the record is read: the agent's processes are stopped by then, but the 1.5 s its client's goodbye is held back
   would let a page still loading make requests after the record was read. A close that fails is noted.
