@@ -19,6 +19,11 @@
 # annotated with this repository, the commit and the release, and checks the result. Releases run one at a time.
 # The packages are made public in the organization's package settings once, by a person: this workflow never
 # changes visibility.
+#
+# The binaries job builds sax-check for darwin and linux, amd64 and arm64, carrying its Linux helpers so it runs agents
+# with no Go installed (tools/release binaries; internal/prebuilt), twice (the second from a fresh worktree) and fails
+# unless both builds give the same sums. It uploads them, with SHA256SUMS, as this run's artifact only: it never makes a
+# GitHub release, tags or pushes anything. Attaching them to a release is a person's step.
 name: release-images
 
 on:
@@ -39,6 +44,30 @@ jobs:
   ci:
     if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/ci.yml
+
+  binaries:
+    needs: ci
+    if: github.repository == 'standardax/sax' && github.event.repository.visibility == 'public' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse a tag that isn't a release (vMAJOR.MINOR.PATCH)
+        run: '[[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $GITHUB_REF_NAME" >&2; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries twice and compare
+        run: go run ./tools/release binaries "$GITHUB_REF_NAME" dist -reproduce
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sax-check-${{ github.ref_name }}
+          path: dist/
+          if-no-files-found: error
 
   build:
     needs: ci
@@ -212,3 +241,4 @@ jobs:
           go run ./tools/imageindex verify -source "$SOURCE" -revision "$GITHUB_SHA" -version "$GITHUB_REF_NAME" -want "$want" < index.json
         env:
           SOURCE: https://github.com/${{ github.repository }}
+

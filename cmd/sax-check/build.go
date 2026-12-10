@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/standardax/sax/internal/prebuilt"
 	"github.com/standardax/sax/internal/saxmod"
 )
 
@@ -26,6 +27,16 @@ func buildModule(ctx context.Context, runDir, saxDir, lockDir string) (string, e
 	dir, err := lockedDir(runDir, lockDir)
 	if err != nil {
 		return "", err
+	}
+	if prebuilt.Available() {
+		// A release binary carries its proxy (internal/prebuilt): nothing is built, so no module
+		// and no Go toolchain. An earlier invocation's module files are removed.
+		for _, f := range []string{"go.mod", "go.sum", "build.go"} {
+			if err := os.Remove(filepath.Join(dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+		}
+		return dir, nil
 	}
 	version, sum := releasedSax()
 	switch {
@@ -90,6 +101,9 @@ func checkoutDir(saxDir string) (string, error) {
 // checkSaxDir refuses, before the probe, a -sax-dir that isn't a sax checkout, or a build from a
 // checkout with none to find: the proxy couldn't be built.
 func checkSaxDir(saxDir string) error {
+	if prebuilt.Available() {
+		return nil // nothing to build: the binary carries its proxy
+	}
 	if version, _ := releasedSax(); version != "" && saxDir == "" {
 		return nil
 	}
