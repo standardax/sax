@@ -601,7 +601,8 @@ func isWordEnd(w string, isWord func(rune) bool) bool {
 	return isWord(r)
 }
 
-// PickFindings are validate's findings for pick studies.
+// PickFindings are validate's findings for pick studies: the studies' IDs, then each study's
+// StudyProblems, as "pick <id>: <text>".
 func PickFindings(product Product, studies []Study) []string {
 	var out []string
 	var sids []string
@@ -621,79 +622,122 @@ func PickFindings(product Product, studies []Study) []string {
 			out = append(out, "pick "+id+": two pick studies have this ID")
 		}
 		seen[id] = true
-		if len(st.Prompts) == 0 {
-			out = append(out, "pick "+id+": no prompts")
+		for _, p := range StudyProblems(product, st) {
+			out = append(out, "pick "+id+": "+p.Text)
 		}
-		var pidList []string
-		for _, p := range st.Prompts {
-			pidList = append(pidList, p.ID)
+	}
+	return out
+}
+
+// StudyProblem is one reason a pick study can't run: Part is the study's part at fault
+// (PartPrompts, PartPeers, PartOutdated, PartRuns, PartUSD, PartRepo or PartProduct), Index the
+// entry of that list (-1 for the part as a whole), Kind a name for the check, and Text what's
+// wrong, without the study's ID.
+type StudyProblem struct {
+	Part  string
+	Index int
+	Kind  string
+	Text  string
+}
+
+// A StudyProblem's parts.
+const (
+	PartPrompts  = "prompts"
+	PartPeers    = "peers"
+	PartOutdated = "outdated"
+	PartRuns     = "runs"
+	PartUSD      = "usd"
+	PartRepo     = "repo"
+	PartProduct  = "product"
+)
+
+// The kinds of StudyProblem a caller checking the same fields itself may leave out: a product or
+// peer without a name, and an ambiguous peer with nothing to match it by.
+const (
+	KindNoName         = "no-name"
+	KindAmbiguousNoCue = "ambiguous-no-cue"
+	KindProductUnnamed = "product-unnamed"
+)
+
+// StudyProblems are the reasons the pick step refuses one study, whatever runs it: the one list
+// sax's validate, the pick command and sax-check's config check all apply.
+func StudyProblems(product Product, st Study) []StudyProblem {
+	var out []StudyProblem
+	add := func(part string, i int, kind, format string, a ...any) {
+		out = append(out, StudyProblem{Part: part, Index: i, Kind: kind, Text: fmt.Sprintf(format, a...)})
+	}
+	if len(st.Prompts) == 0 {
+		add(PartPrompts, -1, "", "no prompts")
+	}
+	var pidList []string
+	for _, p := range st.Prompts {
+		pidList = append(pidList, p.ID)
+	}
+	for _, cl := range FolderClashes(pidList) {
+		add(PartPrompts, -1, "", "prompts %s", cl)
+	}
+	pids := map[string]bool{}
+	for i, p := range st.Prompts {
+		if p.ID == "" || strings.TrimSpace(p.Text) == "" {
+			add(PartPrompts, i, "", "a prompt needs an ID and text")
 		}
-		for _, cl := range FolderClashes(pidList) {
-			out = append(out, "pick "+id+": prompts "+cl)
+		if p.ID != "" && pids[p.ID] { // a missing ID is said above
+			add(PartPrompts, i, "", "two prompts have the ID %q", p.ID)
 		}
-		pids := map[string]bool{}
-		for _, p := range st.Prompts {
-			if p.ID == "" || strings.TrimSpace(p.Text) == "" {
-				out = append(out, "pick "+id+": a prompt needs an ID and text")
+		pids[p.ID] = true
+	}
+	if len(st.Peers) == 0 {
+		add(PartPeers, -1, "", "no peers")
+	}
+	if st.MemoryBaseline && st.Repo != "" {
+		add(PartRepo, -1, "", "MemoryBaseline doesn't apply to a study with a Repo (the model alone can't see it)")
+	}
+	names := map[string]bool{strings.ToLower(product.Name): true}
+	for _, sib := range product.Siblings {
+		names[strings.ToLower(sib.Name)] = true
+	}
+	for i, p := range st.Peers {
+		if strings.TrimSpace(p.Name) == "" {
+			add(PartPeers, i, KindNoName, "a peer has no name")
+			continue
+		}
+		if names[strings.ToLower(p.Name)] {
+			add(PartPeers, i, "", "the peer %q is the product or a sibling, or listed twice", p.Name)
+		}
+		if p.Ambiguous && len(p.Aliases) == 0 && len(p.Domains) == 0 {
+			add(PartPeers, i, KindAmbiguousNoCue, "the peer %q is Ambiguous with no alias or domain: matching can never count it", p.Name)
+		}
+		if strings.EqualFold(p.Name, LLMPeerName) && !st.NoLLMPeer {
+			add(PartPeers, i, "", "the peer %q is the built-in one; leave it out, or set NoLLMPeer to list your own", p.Name)
+		}
+		names[strings.ToLower(p.Name)] = true
+	}
+	if st.MinRuns < 0 || st.MaxRuns < 0 || (st.MaxRuns > 0 && st.MaxRuns < st.MinRuns) {
+		add(PartRuns, -1, "", "MinRuns %d and MaxRuns %d: want 0 <= MinRuns <= MaxRuns", st.MinRuns, st.MaxRuns)
+	}
+	if !(st.MaxUSD >= 0) || math.IsInf(st.MaxUSD, 0) {
+		add(PartUSD, -1, "", "MaxUSD must be zero (none) or more")
+	}
+	for i, o := range st.Outdated {
+		switch {
+		case strings.TrimSpace(o) == "":
+			add(PartOutdated, i, "", "an Outdated entry is empty")
+		case inFold(st.Current, strings.TrimSpace(o)):
+			add(PartOutdated, i, "", "%q is both Current and Outdated", o)
+		default:
+			// Entries that match alike (case, "_" or "-", quotes) are the same entry.
+			if j := slices.IndexFunc(st.Current, func(c string) bool { return sameEntry(c, o) }); j >= 0 {
+				add(PartOutdated, i, "", "%q is both Current and Outdated (it matches as the Current entry %q does)", o, st.Current[j])
 			}
-			if pids[p.ID] {
-				out = append(out, fmt.Sprintf("pick %s: two prompts have the ID %q", id, p.ID))
-			}
-			pids[p.ID] = true
 		}
-		if len(st.Peers) == 0 {
-			out = append(out, "pick "+id+": no peers")
-		}
-		if st.MemoryBaseline && st.Repo != "" {
-			out = append(out, "pick "+id+": MemoryBaseline doesn't apply to a study with a Repo (the model alone can't see it)")
-		}
-		names := map[string]bool{strings.ToLower(product.Name): true}
+	}
+	if product.Name == "" {
+		add(PartProduct, -1, KindProductUnnamed, "the product has no name to match picks by")
+	}
+	if v := strings.ToLower(strings.TrimSpace(product.Vendor)); v != "" {
 		for _, sib := range product.Siblings {
-			names[strings.ToLower(sib.Name)] = true
-		}
-		for _, p := range st.Peers {
-			if strings.TrimSpace(p.Name) == "" {
-				out = append(out, "pick "+id+": a peer has no name")
-				continue
-			}
-			if names[strings.ToLower(p.Name)] {
-				out = append(out, fmt.Sprintf("pick %s: the peer %q is the product or a sibling, or listed twice", id, p.Name))
-			}
-			if p.Ambiguous && len(p.Aliases) == 0 && len(p.Domains) == 0 {
-				out = append(out, fmt.Sprintf("pick %s: the peer %q is Ambiguous with no alias or domain: matching can never count it", id, p.Name))
-			}
-			if strings.EqualFold(p.Name, LLMPeerName) && !st.NoLLMPeer {
-				out = append(out, fmt.Sprintf("pick %s: the peer %q is the built-in one; leave it out, or set NoLLMPeer to list your own", id, p.Name))
-			}
-			names[strings.ToLower(p.Name)] = true
-		}
-		if st.MinRuns < 0 || st.MaxRuns < 0 || (st.MaxRuns > 0 && st.MaxRuns < st.MinRuns) {
-			out = append(out, fmt.Sprintf("pick %s: MinRuns %d and MaxRuns %d: want 0 <= MinRuns <= MaxRuns", id, st.MinRuns, st.MaxRuns))
-		}
-		if !(st.MaxUSD >= 0) || math.IsInf(st.MaxUSD, 0) {
-			out = append(out, "pick "+id+": MaxUSD must be zero (none) or more")
-		}
-		for _, o := range st.Outdated {
-			switch {
-			case strings.TrimSpace(o) == "":
-				out = append(out, "pick "+id+": an Outdated entry is empty")
-			case inFold(st.Current, strings.TrimSpace(o)):
-				out = append(out, fmt.Sprintf("pick %s: %q is both Current and Outdated", id, o))
-			default:
-				// Entries that match alike (case, "_" or "-", quotes) are the same entry.
-				if i := slices.IndexFunc(st.Current, func(c string) bool { return sameEntry(c, o) }); i >= 0 {
-					out = append(out, fmt.Sprintf("pick %s: %q is both Current and Outdated (it matches as the Current entry %q does)", id, o, st.Current[i]))
-				}
-			}
-		}
-		if product.Name == "" {
-			out = append(out, "pick "+id+": the product has no name to match picks by")
-		}
-		if v := strings.ToLower(strings.TrimSpace(product.Vendor)); v != "" {
-			for _, sib := range product.Siblings {
-				if strings.ToLower(sib.Name) == v {
-					out = append(out, fmt.Sprintf("pick %s: the vendor %q is also a sibling's name", id, product.Vendor))
-				}
+			if strings.ToLower(sib.Name) == v {
+				add(PartProduct, -1, "", "the vendor %q is also a sibling's name", product.Vendor)
 			}
 		}
 	}

@@ -8,7 +8,7 @@ The agent container runs on an internal Docker network whose only other member i
 container is also on a normal network for egress. The agent's environment adds `HTTPS_PROXY`, `HTTP_PROXY`,
 `https_proxy`, `http_proxy` (the proxy), `NO_PROXY=localhost,127.0.0.1`, and CA settings pointing at a bundle of the
 system CAs plus `ca.pem` (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
-`GIT_SSL_CAINFO`), and `NODE_USE_ENV_PROXY=1` (Node 22's built-in fetch and global agents ignore the proxy variables without it; the images' preload, below, extends it to every agent). The agent runs as a non-root user `agent` with `HOME=/home/agent`.
+`GIT_SSL_CAINFO`; a client that passes its own bundle, as some SDKs do, ignores them and fails its handshake: [guarantees](../guarantees.md#the-sandbox), "Not covered"), and `NODE_USE_ENV_PROXY=1` (Node 22's built-in fetch and global agents ignore the proxy variables without it; the images' preload, below, extends it to every agent). The agent runs as a non-root user `agent` with `HOME=/home/agent`.
 
 **DNS and transparent egress.** The agent's resolver is the proxy: right after its container starts, before anything
 else runs in it, Start overwrites `/etc/resolv.conf` in place as root (Docker bind-mounts it, so no rename) with

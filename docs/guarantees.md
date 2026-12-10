@@ -87,7 +87,8 @@ index, a line a section.
    WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
-   spends uncounted when a process other than its CLI calls the provider with it.
+   spends uncounted when a process other than its CLI calls the provider with it; an agy turn cut at its print
+   timeout may leave its model call in flight uncounted.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
    a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
    deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
@@ -97,7 +98,7 @@ index, a line a section.
    fake OAuth server.
 6. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
    the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
-   unrecorded, a client reaching a sidecar straight is unrecorded.
+   unrecorded, a client reaching a sidecar straight is unrecorded; a client that trusts only its own CA bundle (an SDK that ships one) can't reach any HTTPS host.
 7. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
 8. [Guards](#guards): batch endpoints' inner requests, MCP methods other than `tools/call` (and those an MCP-method
@@ -836,6 +837,12 @@ placeholder, the proxy swaps in the real key, and the call is recorded as the ha
 no guard reaches it, since a world's patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
+An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
+when it's no less than its finished steps reported, and the run stops as a timeout (in a case with a time limit, unless
+it was interrupted or already incomplete): a model call in flight at the cut may not be in it, so such a run, once
+each, can spend a call more than recorded, and the budget's later runs start on that count (`TestSessionPrintTimeout`,
+`TestSessionPrintTimeoutUnreported`, `TestSessionPrintTimeoutEvidence`, `TestHarnessTimeLimitIsATimeout`). A cut that
+reports no usage for the turn, or less than its steps, leaves its spend unknown, as before.
 
 ## Scanning a run folder (scan)
 
@@ -1035,7 +1042,8 @@ pages.
   before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
   (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
   image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
-  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  nor sax's own environment (a credential helper inherits it; only an `ssh://` `DOCKER_HOST` adds the SSH agent's
+  socket, `TestPullEnvKeepsTheSSHAgent`), and the proxy created from its digest alone with
   `--pull never` (`TestProxyImage`).
 - Under gVisor (`SAX_DOCKER_RUNTIME=runsc`, or a daemon whose default is runsc), what holds the sandbox above holds as on
   runc, with these differences, each covered by the Docker suite run under runsc:
@@ -1065,11 +1073,12 @@ pages.
   as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
   (`python3 -I`), a TCP connection to public addresses (IPv4 and IPv6), the clouds' metadata endpoints
   (`169.254.169.254:80`, Azure's WireServer, AWS's container and IPv6 ones) and each `SAX_DOCKER_SELFTEST_PRIVATE`
-  address, and a DNS query to public resolvers, must each find no route (a timeout means a packet left, and fails
-  it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
+  address, and a DNS query to public resolvers, must each find no route (an IPv6 address on a host without IPv6 counts
+  as none; a timeout means a packet left, and fails it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
   -selftest` (which drops its environment and reads no config) must find the same metadata endpoints and private
-  addresses timing out or unrouted: a connection, a refusal (a route) or any other error fails it. Any failure
-  refuses the run, naming what was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`,
+  addresses timing out or unrouted (or IPv6 on a host without it): a connection, a refusal (a route) or any other
+  error fails it. Any failure refuses the run, naming what was reached (`TestSelfTestSettings`,
+  `TestStartRunsTheSelfTest`, `TestAgentSelfTestWithoutIPv6`, `TestReached`, `TestDialOutcome`,
   `TestRunSelfTest`; `TestSelfTestDocker`, which has the proxy's probe reach a listener on the Docker host). It
   checks these addresses only.
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
@@ -1112,6 +1121,8 @@ turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a da
 checked. Under gVisor, the grading snapshot's own check for a live process of the agent's can miss a
 thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
 `kill -1`.
+
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`).
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where
@@ -1488,7 +1499,10 @@ guards did, and parser-differential hardening is frozen.
   (`TestClassifyGraphQLResponse`,
   `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
   `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
-  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each
+  status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`), except that `checks.KeylessOutcome`
+  reads a 2xx whose JSON turns the key down (a short message in an auth failure's words, or a 401 or 403 code beside a
+  message, with no sign of success or data beside it) as `key_required` (`TestKeylessOutcomeAuthErrorIn200`,
+  `TestKeylessOutcomeAuthErrorIn200NoKey`). Batches classify each
   operation, and a batch refused whole with one object refuses each (`TestGraphQLBatchErrorKinds`). A response sax
   refused to deliver is judged by its own status. The record keeps the status as the server sent it; the
   classification is read from the recorded response, so a record from before it is judged the same way
@@ -1661,8 +1675,11 @@ envelope ([sax-check](check/README.md)):
 - Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
 - A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's validation of its
-  fields (sax-check adds only the pick study's starter folder, on disk), every problem with its field and
-  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`), and its `Precheck` the refusals
+  fields (sax-check adds only what reads files or its flags: the repo folders on disk, the echo check, the
+  classifier's checks), every problem with its field and
+  sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
+  pick step refuses, from the same rules (`TestPickStepAndValidateAgree`, `TestValidateRefusesWhatThePickStepRefuses`),
+  and its `Precheck` the refusals
   sax-check makes without the network (`TestPrecheck`). A problem never repeats a URL's user, password or query, or
   a key pasted as `credential.env` (`TestProblemsNeverEchoCredentials`). The package's own code reads no file,
   environment variable or clock, and dials or runs nothing (`TestPackageDoesNoIO`); it checks that a `vendor.json`

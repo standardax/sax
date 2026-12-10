@@ -2,6 +2,7 @@ package checkconfig
 
 import (
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,7 +85,7 @@ func (c *Config) TaskModes(mode string, accountless bool) []string {
 func (c *Config) RunLimits() LimitsConf {
 	l := LimitsConf{USD: 1.5, Turns: 2, TimeoutMinutes: 12}
 	if c.Limits != nil {
-		if c.Limits.USD > 0 {
+		if c.Limits.USD > 0 && !math.IsInf(c.Limits.USD, 1) {
 			l.USD = c.Limits.USD
 		}
 		if c.Limits.Turns > 0 {
@@ -254,6 +255,22 @@ func HistoryOf(runs []results.Run) History {
 	return h
 }
 
+// mulSat and addSat are a*b and a+b for counts (never negative), at most math.MaxInt: a huge -n
+// or pick.runs can't wrap a count negative.
+func mulSat(a, b int) int {
+	if a > 0 && b > math.MaxInt/a {
+		return math.MaxInt
+	}
+	return a * b
+}
+
+func addSat(a, b int) int {
+	if a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	return a + b
+}
+
 func mean(xs []float64) float64 {
 	t := 0.0
 	for _, x := range xs {
@@ -290,34 +307,34 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 			}
 		}
 		for i, hn := range in.Harnesses {
-			runs := tasks * n
+			runs := mulSat(tasks, n)
 			per := limit
 			if xs := of(h.task[m+"|"+hn], hn, in.Models[hn]); len(xs) > 0 && runs > 0 {
 				per = min(mean(xs), limit)
-				e.FromHistory += runs
+				e.FromHistory = addSat(e.FromHistory, runs)
 			} else if p, ok := agentPrice(prices, hn, in.Models[hn]); ok {
 				per = min(measure.TaskRunTypicalUSD(measure.PickPrice(hn, p)), limit)
 			}
-			e.TaskRuns += runs
+			e.TaskRuns = addSat(e.TaskRuns, runs)
 			e.TaskCap += float64(runs) * limit
 			e.Tasks += float64(runs) * per
-			lines[i].TaskRuns += runs
+			lines[i].TaskRuns = addSat(lines[i].TaskRuns, runs)
 			lines[i].USD += float64(runs) * per
 		}
 	}
 	if in.Pick && c.Pick != nil && len(c.Pick.Prompts) > 0 {
 		classifyUSD := c.classifierRunUSD(prices, in.Classifier.Model)
 		e.pickRepo = c.Pick.Repo != ""
-		k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5) // runs per harness and mode
+		k := mulSat(len(c.Pick.Prompts), max(c.Pick.Runs, 5)) // runs per harness and mode
 		for i, hn := range in.Harnesses {
 			p, priced := agentPrice(prices, hn, in.Models[hn])
 			for _, pm := range c.Pick.ModesOn(hn) {
-				e.PickRuns += k
+				e.PickRuns = addSat(e.PickRuns, k)
 				e.PickClassifier += float64(k) * classifyUSD
-				lines[i].PickRuns += k
+				lines[i].PickRuns = addSat(lines[i].PickRuns, k)
 				if xs := of(h.pick[pickKey(hn, pm, c.Pick.Followup)], hn, in.Models[hn]); len(xs) > 0 {
 					e.PickHistory += float64(k) * mean(xs)
-					e.FromHistory += k
+					e.FromHistory = addSat(e.FromHistory, k)
 					lines[i].USD += float64(k) * mean(xs)
 					continue
 				}

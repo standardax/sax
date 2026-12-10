@@ -417,7 +417,12 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			for _, a := range reqs {
 				tt.Require(a.build(r))
 			}
-			b, _ := json.Marshal(pk.pack(r))
+			p := pk.pack(r)
+			if a := p.API; a != nil && len(p.TunnelOnly) > 0 && a.Endpoints == 0 {
+				tt.Note("didn't reach the API: the agent's client opened a connection to %s and sent no request through it (%s)",
+					strings.Join(p.TunnelOnly, ", "), tunnelWhy)
+			}
+			b, _ := json.Marshal(p)
 			tt.Metric(packMetric, string(b))
 		},
 	}
