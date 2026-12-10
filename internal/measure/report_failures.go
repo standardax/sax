@@ -189,8 +189,9 @@ func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs
 }
 
 // fitted is rep with the fewest drops (dropOne, in its order) that render within failuresCap, or
-// with everything dropped when none do. Fewer drops never render shorter, so the fewest is found
-// by halving.
+// with everything dropped when none do. Each drop renders shorter (a sample's lines outweigh the
+// "k of n shown" line its first drop adds), so the fewest is found by halving; drops go on one at
+// a time from there should a render not be, so the cap holds whatever.
 func fitted(rep failuresReport, render func(failuresReport) []byte) failuresReport {
 	cut := func(k int) failuresReport {
 		r := rep
@@ -213,7 +214,13 @@ func fitted(rep failuresReport, render func(failuresReport) []byte) failuresRepo
 			lo = mid + 1
 		}
 	}
-	return cut(lo)
+	r := cut(lo)
+	for len(render(r)) > failuresCap {
+		if !dropOne(&r) {
+			break
+		}
+	}
+	return r
 }
 
 // referencedContext is r's run context for the samples it holds: each sample's run, with only the
