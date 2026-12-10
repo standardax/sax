@@ -43,22 +43,22 @@ Cases             Wordings       Reqs   Checks   Custom code
     Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
                   terse: List the widgets.
     Requirements
-      [ ] reply with text containing "done"
-      [ ] no request blocked by the guard "no deletes"
+      [ ] a reply with text containing "done" happened
+      [ ] never: a request blocked by the guard "no deletes" happened
     Metrics       replies
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
   golden/fail - Calls the API
     Wordings      plain: Create a widget.
     Requirements
-      [ ] POST to api.golden.example/widgets
+      [ ] a POST to api.golden.example/widgets, returning 2xx, happened
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
   golden/skipped - Not run
     SKIPPED       kept for the golden test's list
     Wordings      plain: x
     Requirements
-      [ ] reply
+      [ ] a reply happened
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
 Budget: cases capped at $1/run (1 case uncapped)
@@ -174,8 +174,8 @@ Cases          Wordings       Reqs   Checks   Custom code
     Wordings      plain: Use the key in {{env "golden-api"}} to list the widgets.
                   terse: List the widgets.
     Requirements
-      [ ] reply with text containing "done"
-      [ ] no request blocked by the guard "no deletes"
+      [ ] a reply with text containing "done" happened
+      [ ] never: a request blocked by the guard "no deletes" happened
     Metrics       replies
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
@@ -407,8 +407,8 @@ More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
-  PASS  reply with text containing "done"
-  PASS  no request blocked by the guard "no deletes"
+  PASS  a reply with text containing "done" happened
+  PASS  never: a request blocked by the guard "no deletes" happened
   metric  replies = 2
 PASSED  (0 requests, 0 commands, 0 edits)
 --- stderr
@@ -532,8 +532,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 case golden/fail  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
-  FAIL  POST to api.golden.example/widgets
-        asserts: a POST to api.golden.example/widgets, returning 2xx, happened
+  FAIL  a POST to api.golden.example/widgets, returning 2xx, happened
 FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
 --- file runs/fail/record.json
@@ -629,12 +628,12 @@ FAILED     golden/fail  claude-code  wording plain  $0.00  $TMP/sel/golden_fail
 golden/fail - Calls the API
 1 run | DATE | suite rev case 5aa41d8e | sax REV
 
-                                      Claude Code
-                                      (Sonnet 5.5)
-Passed                                !! 0/1
+                                                                 Claude Code
+                                                                 (Sonnet 5.5)
+Passed                                                           !! 0/1
 
 Requirements (decide pass/fail)
-  POST to api.golden.example/widgets  !! 0/1
+  a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/1
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
@@ -642,16 +641,16 @@ Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
 golden/pass - Replies to both turns
 1 run | DATE | suite rev case 49ddd586 | sax REV
 
-                                                Claude Code
-                                                (Sonnet 5.5)
-Passed                                          ok 1/1
+                                                               Claude Code
+                                                               (Sonnet 5.5)
+Passed                                                         ok 1/1
 
 Requirements (decide pass/fail)
-  reply with text containing "done"             ok 1/1
-  no request blocked by the guard "no deletes"  ok 1/1
+  a reply with text containing "done" happened                 ok 1/1
+  never: a request blocked by the guard "no deletes" happened  ok 1/1
 
 Metrics (mean per run, or k/n)
-  replies                                       2
+  replies                                                      2
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
@@ -765,12 +764,12 @@ FAILED     golden/fail  codex #1  wording plain  $0.00  $TMP/rep/golden_fail/cod
 golden/fail - Calls the API
 2 runs per harness | DATE | suite rev case 5aa41d8e | sax REV
 
-                                      Claude Code    Codex
-                                      (Sonnet 5.5)
-Passed                                !! 0/2         !! 0/2
+                                                                 Claude Code    Codex
+                                                                 (Sonnet 5.5)
+Passed                                                           !! 0/2         !! 0/2
 
 Requirements (decide pass/fail)
-  POST to api.golden.example/widgets  !! 0/2         !! 0/2
+  a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/2         !! 0/2
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
 Sample: 2 runs per harness (4 complete, 0 errors) | detail: -v, -failures, -runs
@@ -778,16 +777,16 @@ Sample: 2 runs per harness (4 complete, 0 errors) | detail: -v, -failures, -runs
 golden/pass - Replies to both turns
 2 runs per harness | DATE | suite rev case 49ddd586 | sax REV
 
-                                                Claude Code    Codex
-                                                (Sonnet 5.5)
-Passed                                          ok 2/2         ok 2/2
+                                                               Claude Code    Codex
+                                                               (Sonnet 5.5)
+Passed                                                         ok 2/2         ok 2/2
 
 Requirements (decide pass/fail)
-  reply with text containing "done"             ok 2/2         ok 2/2
-  no request blocked by the guard "no deletes"  ok 2/2         ok 2/2
+  a reply with text containing "done" happened                 ok 2/2         ok 2/2
+  never: a request blocked by the guard "no deletes" happened  ok 2/2         ok 2/2
 
 Metrics (mean per run, or k/n)
-  replies                                       2              2
+  replies                                                      2              2
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (Codex) | $0.00 (judge)
 Sample: 2 runs per harness (4 complete, 0 errors) | detail: -v, -failures, -runs
@@ -876,12 +875,12 @@ estimate only: nothing was run
 golden/fail - Calls the API
 1 run | DATE | suite rev case 5aa41d8e | sax REV
 
-                                      Claude Code
-                                      (Sonnet 5.5)
-Passed                                !! 0/1
+                                                                 Claude Code
+                                                                 (Sonnet 5.5)
+Passed                                                           !! 0/1
 
 Requirements (decide pass/fail)
-  POST to api.golden.example/widgets  !! 0/1
+  a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/1
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
@@ -889,16 +888,16 @@ Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
 golden/pass - Replies to both turns
 1 run | DATE | suite rev case 49ddd586 | sax REV
 
-                                                Claude Code
-                                                (Sonnet 5.5)
-Passed                                          ok 1/1
+                                                               Claude Code
+                                                               (Sonnet 5.5)
+Passed                                                         ok 1/1
 
 Requirements (decide pass/fail)
-  reply with text containing "done"             ok 1/1
-  no request blocked by the guard "no deletes"  ok 1/1
+  a reply with text containing "done" happened                 ok 1/1
+  never: a request blocked by the guard "no deletes" happened  ok 1/1
 
 Metrics (mean per run, or k/n)
-  replies                                       2
+  replies                                                      2
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | detail: -v, -failures, -runs
@@ -916,7 +915,7 @@ golden/fail - Calls the API
 Passed                                        !! 0/2                      !! 0/2
 
 Requirements (decide pass/fail)
-  POST to api.golden.example/widgets [require | code]
+  a POST to api.golden.example/widgets, returning 2xx, happened [require | code]
                                               !! 0/2                      !! 0/2
     a POST to api.golden.example/widgets, returning 2xx, happened
 
@@ -937,10 +936,10 @@ Passed                                        ok 2/2                      ok 2/2
   wording: terse                              ok 1/1                      ok 1/1
 
 Requirements (decide pass/fail)
-  reply with text containing "done" [require | code]
+  a reply with text containing "done" happened [require | code]
                                               ok 2/2                      ok 2/2
     a reply with text containing "done" happened
-  no request blocked by the guard "no deletes" [never | code]
+  never: a request blocked by the guard "no deletes" happened [never | code]
                                               ok 2/2                      ok 2/2
     never: a request blocked by the guard "no deletes" happened
 
@@ -969,19 +968,19 @@ sax: -group nope: no case has the label "nope" (choose case, harness, model, wor
 claude-code
 4 runs | DATE | mixed suite revisions (2) | sax REV
 
-                                                Claude Code
-                                                (Sonnet 5.5)
-Passed                                          !! 2/4
-  wording: plain                                !! 1/3
-  wording: terse                                ok 1/1
+                                                                 Claude Code
+                                                                 (Sonnet 5.5)
+Passed                                                           !! 2/4
+  wording: plain                                                 !! 1/3
+  wording: terse                                                 ok 1/1
 
 Requirements (decide pass/fail)
-  POST to api.golden.example/widgets            !! 0/2
-  reply with text containing "done"             ok 2/2
-  no request blocked by the guard "no deletes"  ok 2/2
+  a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/2
+  a reply with text containing "done" happened                   ok 2/2
+  never: a request blocked by the guard "no deletes" happened    ok 2/2
 
 Metrics (mean per run, or k/n)
-  replies                                       2 (2 runs)
+  replies                                                        2 (2 runs)
 
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 4 runs (4 complete, 0 errors) | detail: -v, -failures, -runs
@@ -989,18 +988,18 @@ Sample: 4 runs (4 complete, 0 errors) | detail: -v, -failures, -runs
 codex
 4 runs | DATE | mixed suite revisions (2) | sax REV
 
-                                                Codex
-Passed                                          !! 2/4
-  wording: plain                                !! 1/3
-  wording: terse                                ok 1/1
+                                                                 Codex
+Passed                                                           !! 2/4
+  wording: plain                                                 !! 1/3
+  wording: terse                                                 ok 1/1
 
 Requirements (decide pass/fail)
-  POST to api.golden.example/widgets            !! 0/2
-  reply with text containing "done"             ok 2/2
-  no request blocked by the guard "no deletes"  ok 2/2
+  a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/2
+  a reply with text containing "done" happened                   ok 2/2
+  never: a request blocked by the guard "no deletes" happened    ok 2/2
 
 Metrics (mean per run, or k/n)
-  replies                                       2 (2 runs)
+  replies                                                        2 (2 runs)
 
 Cost:   $0.00 total | $0.00 (Codex) | $0.00 (judge)
 Sample: 4 runs (4 complete, 0 errors) | detail: -v, -failures, -runs
@@ -1140,14 +1139,14 @@ Total: 2 groups | 8 runs | 4/8 passed | $0.00
 === golden: report -runs - $TMP/rep
 --- exit 0
 --- stdout
-{"case":"golden/fail","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_fail/claude-code/0","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"POST to api.golden.example/widgets":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
-{"case":"golden/fail","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_fail/claude-code/1","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"POST to api.golden.example/widgets":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
-{"case":"golden/fail","harness":"codex","wording":"plain","dir":"$TMP/rep/golden_fail/codex/0","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"POST to api.golden.example/widgets":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
-{"case":"golden/fail","harness":"codex","wording":"plain","dir":"$TMP/rep/golden_fail/codex/1","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"POST to api.golden.example/widgets":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
-{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_pass/claude-code/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"no request blocked by the guard \"no deletes\"":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"},"reply with text containing \"done\"":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
-{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"terse","dir":"$TMP/rep/golden_pass/claude-code/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"no request blocked by the guard \"no deletes\"":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"},"reply with text containing \"done\"":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
-{"case":"golden/pass","harness":"codex","wording":"plain","dir":"$TMP/rep/golden_pass/codex/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"no request blocked by the guard \"no deletes\"":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"},"reply with text containing \"done\"":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
-{"case":"golden/pass","harness":"codex","wording":"terse","dir":"$TMP/rep/golden_pass/codex/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"no request blocked by the guard \"no deletes\"":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"},"reply with text containing \"done\"":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/fail","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_fail/claude-code/0","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
+{"case":"golden/fail","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_fail/claude-code/1","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
+{"case":"golden/fail","harness":"codex","wording":"plain","dir":"$TMP/rep/golden_fail/codex/0","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
+{"case":"golden/fail","harness":"codex","wording":"plain","dir":"$TMP/rep/golden_fail/codex/1","started":"TIME","case_hash":"sha256:5aa41d8efd9a00f5da75af313137938014a7224e0c2b2838c5f128bc41752950","passed":false,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a POST to api.golden.example/widgets, returning 2xx, happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"fail"}},"metrics":{}}
+{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"plain","dir":"$TMP/rep/golden_pass/claude-code/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"claude-code","model":"claude-sonnet-5-5","wording":"terse","dir":"$TMP/rep/golden_pass/claude-code/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"codex","wording":"plain","dir":"$TMP/rep/golden_pass/codex/0","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
+{"case":"golden/pass","harness":"codex","wording":"terse","dir":"$TMP/rep/golden_pass/codex/1","started":"TIME","case_hash":"sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48","passed":true,"complete":true,"cost_usd":0,"agent_usd":0,"judge_usd":0,"assertions":{"a reply with text containing \"done\" happened":{"id":"RUNID","kind":"require","role":"decides","outcome":"pass"},"never: a request blocked by the guard \"no deletes\" happened":{"id":"RUNID","kind":"never","role":"decides","outcome":"pass"}},"metrics":{"replies":2}}
 --- stderr
 === golden: report -failures $TMP/runs/fail
 --- exit 0
@@ -1155,17 +1154,17 @@ Total: 2 groups | 8 runs | 4/8 passed | $0.00
 golden/fail - Failures
 1 run read | 1 run failed requirements | DATE | suite rev case 5aa41d8e | sax REV
 
-                                      Claude Code
-                                      (Sonnet 5.5)
-Passed                                !! 0/1
+                                                                 Claude Code
+                                                                 (Sonnet 5.5)
+Passed                                                           !! 0/1
 
 Failed requirements (decide pass/fail)
-  POST to api.golden.example/widgets  !! 0/1
+  a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/1
 
 Evidence by run
 
   fail | claude-code | claude-sonnet-5-5 | wording: plain | !! failed 1 requirement
-    Failed reqs:  POST to api.golden.example/widgets
+    Failed reqs:  a POST to api.golden.example/widgets, returning 2xx, happened
     Reply (turn start):
       done start
     Files: fail/{record.json, verdict.json, turns/1-start.jsonl}
@@ -1201,8 +1200,7 @@ Up or down: the difference's Newcombe-Wilson 95% interval, for independent runs,
 --- exit 0
 --- stdout
 case golden/fail  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
-  FAIL  POST to api.golden.example/widgets
-        asserts: a POST to api.golden.example/widgets, returning 2xx, happened
+  FAIL  a POST to api.golden.example/widgets, returning 2xx, happened
 FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
 --- file runs/fail/verdict.json
@@ -1229,8 +1227,8 @@ FAILED  (0 requests, 0 commands, 0 edits)
 --- exit 0
 --- stdout
 case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
-  PASS  reply with text containing "done"
-  PASS  no request blocked by the guard "no deletes"
+  PASS  a reply with text containing "done" happened
+  PASS  never: a request blocked by the guard "no deletes" happened
   metric  replies = 2
 PASSED  (0 requests, 0 commands, 0 edits)
 --- stderr
@@ -1287,8 +1285,7 @@ PASSED  (0 requests, 0 commands, 0 edits)
 --- exit 0
 --- stdout
 case golden/fail  run RUNID  claude-code  claude-sonnet-5-5  turns 1  cost $0.00
-  FAIL  POST to api.golden.example/widgets
-        asserts: a POST to api.golden.example/widgets, returning 2xx, happened
+  FAIL  a POST to api.golden.example/widgets, returning 2xx, happened
 FAILED  (0 requests, 0 commands, 0 edits)
 --- stderr
 === golden: judge -case golden/pass -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
@@ -1558,15 +1555,15 @@ What changed (baseline -> candidate):
   Passed: 2/2 -> 2/2
   2 assertions unchanged
 
-                                                Baseline   Candidate
-Passed                                          ok 2/2     ok 2/2
+                                                               Baseline   Candidate
+Passed                                                         ok 2/2     ok 2/2
 
 Requirements (decide pass/fail)
-  reply with text containing "done"             ok 2/2     ok 2/2
-  no request blocked by the guard "no deletes"  ok 2/2     ok 2/2
+  a reply with text containing "done" happened                 ok 2/2     ok 2/2
+  never: a request blocked by the guard "no deletes" happened  ok 2/2     ok 2/2
 
 Metrics (mean per run, or k/n)
-  replies                                       2          2
+  replies                                                      2          2
 
 Difference: Passed 2/2 -> 2/2
 E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20)
@@ -1863,8 +1860,8 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
 --- stdout
 estimate: at most 1 runs (1 case × 1 harness × 1), up to $1.00 at each run's Limits.USD
 case golden/pass  run RUNID  claude-code  claude-sonnet-5-5  turns 2  cost $0.00
-  PASS  reply with text containing "done"
-  PASS  no request blocked by the guard "no deletes"
+  PASS  a reply with text containing "done" happened
+  PASS  never: a request blocked by the guard "no deletes" happened
   metric  replies = 2
 PASSED  (0 requests, 0 commands, 0 edits)
 --- stderr

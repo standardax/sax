@@ -168,7 +168,7 @@ func costText(r *rec.Record) string {
 	return t + ")"
 }
 
-// runRowNames are one run's assertions' names as the checklist derives them: unique among the
+// runRowNames are one run's assertions' names as the checklist gives them: unique among the
 // applied assertions of each t.Run group (blockNames, no width limit); one not applied is named
 // alone, so it never forces a number onto another.
 func runRowNames(as []verdict.Assertion) []string {
@@ -235,9 +235,9 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 }
 
 // PrintAssertions prints each assertion of one run: its mark (PASS, FAIL, UNDC undecided, n/a not
-// applied), its t.Run group and its name as the checklist names it (a never assertion as "no …"),
-// AI for a judged one and "(check)" for one reported only; a failed or undecided one's full
-// description under it when the name shortens it; a judged one's reason, evidence and samples.
+// applied), its t.Run group and its name as the checklist names it (a never assertion's prefixed
+// "never: "), AI for a judged one and "(check)" for one reported only; a failed or undecided one's
+// full description under it when the name isn't it; a judged one's reason, evidence and samples.
 func PrintAssertions(w io.Writer, v verdict.Run, indent string) {
 	names := runRowNames(v.Assertions)
 	for i, a := range v.Assertions {
@@ -261,7 +261,7 @@ func PrintAssertions(w io.Writer, v verdict.Run, indent string) {
 			line += " (check)"
 		}
 		fmt.Fprintf(w, "%s%s  %s\n", indent, mark, line)
-		if (mark == "FAIL" || mark == "UNDC") && strings.TrimSuffix(names[i], ".") != strings.TrimSuffix(a.Description, ".") {
+		if (mark == "FAIL" || mark == "UNDC") && names[i] != shortName(assertionReport{Kind: a.Kind, Description: a.Description}) {
 			fmt.Fprintf(w, "%s      asserts: %s\n", indent, a.Description)
 		}
 		if a.Judged() && a.Applied {

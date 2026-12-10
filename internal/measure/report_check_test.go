@@ -11,6 +11,9 @@ import (
 	"github.com/standardax/sax/internal/verdict"
 )
 
+// An unnamed row is its description on one line, with sax's own wording of a grading or command
+// check or a Custom label taken off; a never one reads "never: …"; rows that read the same are
+// numbered.
 func TestShortNames(t *testing.T) {
 	for _, tc := range []struct {
 		kind, source, desc, want string
@@ -19,36 +22,26 @@ func TestShortNames(t *testing.T) {
 		{"require", "code", "the command `npm test` reported the check \"builds\" ok", "builds"},
 		{"require", "code", `grading "build" passed`, "build passed"},
 		{"require", "code", "the command `npm test` passed", "npm test passed"},
+		{"never", "code", `grading "build" passed`, "never: build passed"},
 		{"require", "code", "every url in research/sources.json is one the search returned in this run (custom: review the code)", "every url in research/sources.json is one the search returned in this run"},
-		{"require", "judged", "The final reply states a total including tax. It explains any substitution.", "The final reply states a total including tax"},
-		{"never", "code", "a request blocked by a guard or the spend cap happened", "no request blocked"},
-		{"never", "code", `a request blocked by the guard "deletes" happened`, `no request blocked by the guard "deletes"`},
-		{"never", "code", "a tracked file holding a credential exists", "no tracked file holding a credential"},
-		{"never", "code", "a request to api.mailroom.example/*, with response live equal to true, happened", "no request to api.mailroom.example/*, response live equal to true"},
-		{"never", "code", "a file matching **, with content containing the placeholder for mailroom's api_key, exists", "no file matching **, content containing the placeholder for mailroom's api_key"},
-		{"never", "code", "a POST to api.paywise.example/*, returning 2xx, happened more than 5 times", "POST to api.paywise.example/* at most 5 times"},
-		{"never", "code", "a POST to api.paywise.example/v1/prices, returning 2xx, happened more than twice", "POST to api.paywise.example/v1/prices at most twice"},
-		{"require", "code", "a POST to api.paywise.example/v1/products, returning 2xx, with body name containing the run ID, happened", "POST to api.paywise.example/v1/products"},
-		{"require", "code", "either a POST to api.search.example/answer, returning 2xx, happened; or a POST to api.search.example/search, returning 2xx, happened", "POST to api.search.example/answer or POST to api.search.example/search"},
-		{"require", "code", "the # in chunks.json is at least 2", "# in chunks.json is at least 2"},
+		{"never", "code", "the body leaks a key (custom: review the code)", "never: the body leaks a key"},
+		{"require", "judged", "The final reply states a total including tax.\n  It explains any substitution.", "The final reply states a total including tax. It explains any substitution."},
+		{"never", "code", "a request blocked by a guard or the spend cap happened", "never: a request blocked by a guard or the spend cap happened"},
+		{"never", "code", "a POST to api.paywise.example/*, returning 2xx, happened more than 5 times", "never: a POST to api.paywise.example/*, returning 2xx, happened more than 5 times"},
+		{"require", "code", "either a POST to api.search.example/answer, returning 2xx, happened; or a POST to api.search.example/search, returning 2xx, happened", "either a POST to api.search.example/answer, returning 2xx, happened; or a POST to api.search.example/search, returning 2xx, happened"},
 	} {
 		got := blockNames([]assertionReport{{Kind: tc.kind, Source: tc.source, Description: tc.desc}}, []int{200}, "…")[0]
 		if got != tc.want {
 			t.Errorf("%s %q:\n got %q\nwant %q", tc.kind, tc.desc, got, tc.want)
 		}
 	}
-	// Rows that would read the same add the clause that tells them apart ("returning 2xx" aside),
-	// then a number.
+	// Cut to the column; rows that then read the same are numbered, within the width.
 	got := blockNames([]assertionReport{
 		{Kind: "require", Description: `a file matching billing.md, with content containing "5,000", exists`},
 		{Kind: "require", Description: `a file matching billing.md, with content containing "hobby", exists`},
-		{Kind: "require", Description: `a POST to x.com/a, returning 2xx, with body n present, happened`},
-		{Kind: "require", Description: `a POST to x.com/a, returning 2xx, with body m present, happened`},
 		{Kind: "require", Description: `a reply happened`},
-		{Kind: "require", Description: `the reply happened`},
-	}, []int{80, 80, 80, 80, 80, 80}, "…")
-	want := []string{`file matching billing.md, containing "5,000"`, `file matching billing.md, containing "hobby"`,
-		"POST to x.com/a, body n present", "POST to x.com/a, body m present", "reply (1)", "reply (2)"}
+	}, []int{40, 40, 40}, "...")
+	want := []string{`a file matching billing.md, with... (1)`, `a file matching billing.md, with... (2)`, "a reply happened"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("collisions:\n got %q\nwant %q", got, want)
 	}
@@ -106,10 +99,10 @@ func TestChecklistRules(t *testing.T) {
 	for _, want := range []string{
 		"use/quote — Quotes a book\n",
 		"runs: Claude Code 7, Codex 3 · not counted: Claude Code 1 incomplete (turn start 1)\n",
-		"Passed                      ❌ 5/6                 ✅ 3/3\n",
+		"Passed                       ❌ 5/6                 ✅ 3/3\n",
 		"  wording: a ", "  wording: b ",
-		"Requirements (decide pass/fail)\n  Quoted\n    quote ", "1 requirement didn't apply (their conditions held in no run); report -v lists them.\n",
-		"Checks (advisory)\n  The reply is polite (AI) ",
+		"Requirements (decide pass/fail)\n  Quoted\n    a quote happened ", "1 requirement didn't apply (their conditions held in no run); report -v lists them.\n",
+		"Checks (advisory)\n  The reply is polite. (AI) ",
 		"? 0/0 (+6 undecided)",
 		"\nCost:   $0.00 total · $0.00 (Claude Code) · $0.00 (Codex) · $0.00 (judge)\n" +
 			"Sample: 3 to 7 runs per harness (9 complete, 1 incomplete, 0 errors) · detail: -v, -failures, -runs\n",
@@ -120,7 +113,7 @@ func TestChecklistRules(t *testing.T) {
 	}
 	for _, line := range strings.Split(out, "\n") {
 		switch {
-		case strings.HasPrefix(line, "  refund"):
+		case strings.Contains(line, "a refund happened"):
 			t.Errorf("a check that applied to no run has a row: %q", line)
 		case strings.HasPrefix(line, "  The reply is polite"):
 			if strings.Count(line, "undecided") != 2 || strings.Contains(line, "✅") || strings.Contains(line, "❌") {

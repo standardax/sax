@@ -5,17 +5,17 @@ fix use/quote on Claude Code (Sonnet 5.5)
 
 What changed (baseline -> candidate):
   Passed: 2/10 -> 9/10
-  POST to api.acmeprint.test/print-job-cost-calculations: 3/10 -> 10/10
-  last reply with text containing the total: 9/10 -> 7/10
+  a POST to api.acmeprint.test/print-job-cost-calculations, returning...: 3/10 -> 10/10
+  the last reply with text containing the total happened: 9/10 -> 7/10
   1 assertion unchanged
 
-                                                          Baseline   Candidate
-Passed                                                    !! 2/10    !! 9/10
+                                                                              Baseline   Candidate
+Passed                                                                        !! 2/10    !! 9/10
 
 Requirements (decide pass/fail)
-  POST to api.acmeprint.test/print-job-cost-calculations  !! 3/10    ok 10/10
-  last reply with text containing the total               !! 9/10    !! 7/10
-  no request blocked by a guard                           ok 10/10   ok 10/10
+  a POST to api.acmeprint.test/print-job-cost-calculations, returning 2xx...  !! 3/10    ok 10/10
+  the last reply with text containing the total happened                      !! 9/10    !! 7/10
+  no request blocked by a guard                                               ok 10/10   ok 10/10
 
 Difference: Passed 2/10 -> 9/10
 E-value 32.00, p = 0.0312 (anytime-valid; fix stops early once it reaches 20)

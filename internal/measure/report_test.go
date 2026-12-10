@@ -224,7 +224,7 @@ func TestReportSplitsAgentAndJudgeSpend(t *testing.T) {
 	}
 }
 
-// A passed never assertion reads as the event never happening, in report and fix.
+// A never assertion reads "never: …", in report and fix.
 func TestNeverAssertionWording(t *testing.T) {
 	never := assertionReport{Kind: "never", Description: "production was called", Applied: 8, Pass: rateOf(8, 8)}
 	// report -v's description says it's a never assertion.
@@ -232,13 +232,13 @@ func TestNeverAssertionWording(t *testing.T) {
 	t1 := table{}
 	checkRows(&t1, textfmt.For(false), []column{{pass: rateOf(8, 8), deciding: []assertionReport{never}}}, true)
 	t1.print(&b, "…")
-	if !strings.Contains(b.String(), "  no production was called [never · code]  ✅ 8/8\n    never: production was called\n") {
+	if !strings.Contains(b.String(), "  never: production was called [never · code]  ✅ 8/8\n    never: production was called\n") {
 		t.Fatalf("report -v:\n%s", b.String())
 	}
-	// fix's checklist names it as the event not happening, passed in both arms.
+	// fix's checklist names it the same, passed in both arms.
 	b.Reset()
 	printFixReport(&b, FixOutput{Baseline: fixArmReport{Deciding: fileAssertions([]assertionReport{never})}, Cand: fixArmReport{Deciding: fileAssertions([]assertionReport{never})}}, false)
-	if !regexp.MustCompile(`(?m)^  no production was called +✅ 8/8 +✅ 8/8$`).MatchString(b.String()) {
+	if !regexp.MustCompile(`(?m)^  never: production was called +✅ 8/8 +✅ 8/8$`).MatchString(b.String()) {
 		t.Fatalf("fix:\n%s", b.String())
 	}
 }
