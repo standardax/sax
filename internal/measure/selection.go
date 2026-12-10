@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"os/exec"
@@ -445,6 +446,9 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 	if runDir == "" {
 		return errors.New("a run folder is required")
 	}
+	if err := budgetsRefused(s.Budget, s.VendorBudget); err != nil {
+		return err
+	}
 	if cl := s.caseClashes(); len(cl) > 0 {
 		return &Refused{Err: errors.New("cases " + strings.Join(cl, "; "))}
 	}
@@ -659,4 +663,19 @@ func (s Suite) metas(at []int) []CaseMeta {
 		out = append(out, s.Cases[i])
 	}
 	return out
+}
+
+// budgetsRefused refuses a suite's Budget or VendorBudget that isn't zero (none) or a finite
+// positive amount: a direct Go caller's -1 or NaN would otherwise cap nothing, since every check
+// is "Budget > 0".
+func budgetsRefused(budget, vendor float64) error {
+	for _, b := range []struct {
+		what string
+		usd  float64
+	}{{"budget", budget}, {"vendor budget", vendor}} {
+		if !(b.usd >= 0) || math.IsInf(b.usd, 0) {
+			return &Refused{Err: fmt.Errorf("the suite's %s ($%v) must be zero (none) or more", b.what, b.usd)}
+		}
+	}
+	return nil
 }

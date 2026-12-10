@@ -198,7 +198,7 @@ func Compare(old, cur Manifest) Diff {
 		}
 		d.add("+", "case %s: %s", c.ID, c.Summary)
 		for _, cr := range c.CredentialSpecs {
-			d.flag("%s: credential %s: %s, %s%s", c.ID, cr.Name, cr.Flow, scopeText(cr.Scope), realNote(cr))
+			d.flag("%s: credential %s: %s, %s%s", c.ID, cr.Name, flowText(cr), scopeText(cr), realNote(cr))
 		}
 	}
 	for _, o := range removed {
@@ -334,11 +334,46 @@ func realNote(c Cred) string {
 	return s
 }
 
-func scopeText(scope []string) string {
-	if len(scope) == 0 {
+// scopeText is where a credential is used: a signing secret, which the agent holds (realNote
+// says so), the proxy sends nowhere.
+func scopeText(c Cred) string {
+	switch {
+	case c.AgentGets == agentGetsReal:
+		return "the proxy sends it nowhere"
+	case len(c.Scope) == 0:
 		return "no scope"
 	}
-	return "used on " + joinOr(scope, "or")
+	return "used on " + joinOr(c.Scope, "or")
+}
+
+// agentGetsReal is Cred.AgentGets for a signing secret: the agent holds the real one.
+const agentGetsReal = "the real secret"
+
+// flowText is a credential's flow, with a client-credentials flow's token URL.
+func flowText(c Cred) string {
+	if c.TokenURL != "" {
+		return c.Flow + ", exchanged at " + c.TokenURL
+	}
+	return c.Flow
+}
+
+// tokenURLOf is credential name's token URL as an accepted snapshot from before Cred.TokenURL
+// says it, in its credential text ("<name>: OAuth client credentials, exchanged at <url>; …"),
+// and whether it says one.
+func tokenURLOf(texts []string, name string) (string, bool) {
+	prefix := name + ": OAuth client credentials, exchanged at "
+	for _, t := range texts {
+		if rest, ok := strings.CutPrefix(t, prefix); ok {
+			end := len(rest)
+			for _, sep := range []string{"; ", ". The agent gets "} {
+				if i := strings.Index(rest, sep); i >= 0 && i < end {
+					end = i
+				}
+			}
+			return rest[:end], true
+		}
+	}
+	return "", false
 }
 
 func orNone(s string) string {
@@ -379,7 +414,7 @@ func diffCredentials(d *Diff, id string, o, c Case) {
 	for _, cr := range c.CredentialSpecs {
 		oc, ok := old[cr.Name]
 		if !ok {
-			d.flag("%s: new credential %s: %s, %s%s", id, cr.Name, cr.Flow, scopeText(cr.Scope), realNote(cr))
+			d.flag("%s: new credential %s: %s, %s%s", id, cr.Name, flowText(cr), scopeText(cr), realNote(cr))
 			continue
 		}
 		delete(old, cr.Name)
@@ -422,6 +457,13 @@ func diffCredentials(d *Diff, id string, o, c Case) {
 		if oc.Flow != cr.Flow {
 			d.add("~", "%s: credential %s flow: %s %s %s", id, cr.Name, oc.Flow, arrowText, cr.Flow)
 		}
+		diffTokenURL(d, id, o, oc, cr)
+		for _, part := range slices.Sorted(maps.Keys(cr.Secrets)) {
+			// A snapshot from before Cred.Secrets says nothing of them: no change to show.
+			if was, ok := oc.Secrets[part]; ok && was != cr.Secrets[part] || oc.Secrets != nil && !ok {
+				d.flag("%s: credential %s part %s read from: %s %s %s", id, cr.Name, part, orNone(was), arrowText, cr.Secrets[part])
+			}
+		}
 		if oc.Given != cr.Given {
 			d.add("~", "%s: credential %s given at: %s %s %s", id, cr.Name, orNone(oc.Given), arrowText, orNone(cr.Given))
 		}
@@ -430,6 +472,27 @@ func diffCredentials(d *Diff, id string, o, c Case) {
 		if _, ok := old[cr.Name]; ok {
 			d.add("-", "%s: credential %s", id, cr.Name)
 		}
+	}
+}
+
+// diffTokenURL says when a credential's token URL changed, where the proxy swaps its real secret
+// in: a new one is flagged, none any more is a change. An accepted snapshot from before
+// Cred.TokenURL is read from its credential text.
+func diffTokenURL(d *Diff, id string, o Case, oc, cr Cred) {
+	was := oc.TokenURL
+	if was == "" && oc.Flow == cr.Flow && cr.TokenURL != "" {
+		u, ok := tokenURLOf(o.World.Credentials, cr.Name)
+		if !ok {
+			return // nothing to compare with
+		}
+		was = u
+	}
+	switch {
+	case was == cr.TokenURL:
+	case cr.TokenURL == "":
+		d.add("~", "%s: credential %s token URL: %s %s none", id, cr.Name, was, arrowText)
+	default:
+		d.flag("%s: credential %s token URL: %s %s %s", id, cr.Name, orNone(was), arrowText, cr.TokenURL)
 	}
 }
 

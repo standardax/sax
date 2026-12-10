@@ -162,6 +162,9 @@ var errNotAllMade = Failed(errors.New("not every run was made: see the lines abo
 // started and one wasn't made, nil when every run was made.
 func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir string, plan Plan, group string, run RunFunc) error {
 	cases := ch.Run
+	if err := budgetsRefused(s.Budget, s.VendorBudget); err != nil {
+		return err
+	}
 	if cl := s.caseClashes(); len(cl) > 0 {
 		return &Refused{Err: errors.New("cases " + strings.Join(cl, "; "))}
 	}

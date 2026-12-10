@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -186,8 +187,8 @@ func (e *smError) Error() string {
 
 // call makes one Secret Manager API request for ref (path under the endpoint, body nil for none)
 // and returns a 2xx answer's body (at most 1 MiB). Any other answer is an *smError, its message
-// scrubbed of values (the secrets the request carried) and key-shaped text, and clipped. Errors
-// never carry the token.
+// scrubbed of values (the secrets the request carried), the bearer token and key-shaped text,
+// and clipped. Errors never carry the token.
 func (s *SecretManager) call(ctx context.Context, ref, method, path string, body []byte, values []string) ([]byte, error) {
 	ep := s.Endpoint
 	if ep == "" {
@@ -229,7 +230,8 @@ func (s *SecretManager) call(ctx context.Context, ref, method, path string, body
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(b, &e)
-		msg := secrets.Scrub(e.Error.Message, values)
+		// Scrubbed of the bearer token it was sent too, key-shaped or not.
+		msg := secrets.Scrub(e.Error.Message, append(slices.Clone(values), tok))
 		if len(msg) > 300 {
 			msg = strings.ToValidUTF8(msg[:300], "") + "…"
 		}

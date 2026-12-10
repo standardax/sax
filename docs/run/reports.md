@@ -280,8 +280,9 @@ structured fields out, so acceptances made before them stay current.
 **`-diff <accepted|file|rev>`** prints what changed since an accepted version (`internal/manifest/diff.go`): `accepted` is
 the suite's `sax.manifest.json`, a file is a `manifest -json` output, anything else a git revision whose
 `sax.manifest.json` is read (`git show <rev>:./sax.manifest.json`; a value starting with `-` is refused). Flagged
-first, marked `!`: a credential's scope widened, a new credential (or one in a new case), a credential turned
-Live or given real tokens or the real secret, a new MCP server, a browser given to the agent, and a guard
+first, marked `!`: a credential's scope widened, a new credential (or one in a new case, with a client-credentials
+flow's token URL), a client-credentials token URL changed or new, a part read from another secret reference, a
+credential turned Live or given real tokens or the real secret, a new MCP server, a browser given to the agent, and a guard
 removed, blocking fewer patterns or tools, letting an exception through, narrowed from any method to one, or
 blocking only under a new condition; a guard added while another was removed is flagged too, to compare (a
 rename).

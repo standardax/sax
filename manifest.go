@@ -597,12 +597,12 @@ func limitsText(l Limits) string {
 func credSpecsOf(w World, dry dryResult) []manifest.Cred {
 	var out []manifest.Cred
 	for _, c := range worldCredentials(w) {
-		s := manifest.Cred{Name: c.Name, AgentGets: "placeholders", Live: c.Live, Placement: c.Placement}
+		s := manifest.Cred{Name: c.Name, AgentGets: "placeholders", Live: c.Live, Placement: c.Placement, Secrets: c.Secrets}
 		switch f := c.Flow.(type) {
 		case nil, StaticKey:
 			s.Flow = "static key"
 		case ClientCredentials:
-			s.Flow = "OAuth client credentials"
+			s.Flow, s.TokenURL = "OAuth client credentials", f.TokenURL.text()
 			if f.PassTokens {
 				s.AgentGets = "real tokens"
 			}

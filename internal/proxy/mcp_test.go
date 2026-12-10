@@ -286,3 +286,20 @@ func TestToolGuardsCompiledOnce(t *testing.T) {
 		t.Error("a regex that doesn't compile was accepted")
 	}
 }
+
+// ToolGuard's guard is a copy all the way down: compiling it or changing its tools, a condition's
+// nested matchers or their values leaves the config's guard as it was.
+func TestToolGuardCopiesDeeply(t *testing.T) {
+	g := Guard{Name: "no prod", Server: "*", Tools: []string{"deploy"}, Args: []Cond{{Path: "env", Match: query.Matcher{Op: "any_of",
+		Of: []query.Matcher{{Op: "regex", Value: "^prod"}, {Op: "one_of", Values: []any{"live"}}}}}}}
+	tg := g.ToolGuard()
+	if err := tg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	tg.Tools[0] = "x"
+	tg.Args[0].Match.Of[0].Value = "^dev"
+	tg.Args[0].Match.Of[1].Values[0] = "test"
+	if g.Tools[0] != "deploy" || g.Args[0].Match.Of[0].Value != "^prod" || g.Args[0].Match.Of[1].Values[0] != "live" {
+		t.Errorf("the config's guard changed: %+v", g)
+	}
+}
