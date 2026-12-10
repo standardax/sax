@@ -164,7 +164,7 @@ requests to the credential's `scope`, only where its `placement` says the value 
 | `scope` | the patterns the real value goes to; nowhere else |
 | `placeholder_like` | a made-up value of the real shape, so placeholders keep its prefix and length and pass SDKs' format checks |
 | `agent_template` | more agent variables built from parts: `{"DATABASE_URL": "postgres://app:{{.password}}@db.example/app"}` |
-| `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), or `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}` |
+| `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}`, or a person's sign-in: `{"auth_code": {"account": {"name": "ada", "secrets": {"password": "ACME_ADA_PASSWORD"}}, "scopes": [...], "pass_tokens": false}}`, `{"device_code": {"account": {...}}}`, `"mcp_oauth"` (a remote MCP server's own OAuth). The sign-in flows run against sax's own OAuth stand-in only (a `services` entry with its image); an account's secrets are references, as `secrets` are |
 | `live` | the key spends real money or touches real data: runs need `-allow-live` |
 | `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`), wherever the value comes from (a variable, `op://`, `gcpsm://`, `file://`); the refusal shows neither the value nor the prefix |
 
@@ -211,6 +211,12 @@ requests stay in the record, so a check can make an attempt a failure (`{"reques
 | `when_param` | only when the pattern's `{name}` segment matches: `{"id": {"in_state": "other_runs"}}` |
 | `when_header` | only when a header matches; `authorization.user` reads Basic auth decoded |
 | `mcp_methods` | with method `"*"`: block only these MCP JSON-RPC methods (`["tools/call"]`) |
+
+Two guards act on calls, not URLs, and stand alone (no `method`, `urls` or `when`): `{"name": "no forced deletes",
+"tool": {"server": "notes", "tools": ["delete_note"], "when_arg": {"force": {"eq": true}}}}` refuses MCP tool calls
+(`tools` empty: every tool of the server), and `{"name": "no deletes", "graphql": {"kind": "mutation", "url": "@gql",
+"fields": ["deleteNote"]}}` refuses GraphQL operations of a kind, optionally only those with these root fields. A
+`guard_tests` entry tests a tool guard with `"tool_call": {"server", "tool", "args"}` in place of a request.
 
 Every condition must hold. The proxy evaluates guards itself, before a request leaves, so a guard takes only these
 matchers (anything else is refused, with its path):
@@ -267,7 +273,15 @@ Each case uses every guard unless `world.guards` names some (`[]` for none). Tes
   body number or a response number). A request past the cap gets a 402 and is recorded as refused.
 - **`world`**: `repo` (a starting folder, copied fresh per run), `env` (non-secret variables, templated like
   wordings), `prepare` (commands run before the first turn: `npm ci`), `keep_dependencies`, `registries`,
-  `inboxes`, `setup_files`, and the [steps](#setup-and-cleanup-steps).
+  `inboxes`, `setup_files`, and the [steps](#setup-and-cleanup-steps). Also, as a Go suite's `World` has them:
+  `mcp` (MCP servers attached to the agent: `{"name", "url"}` for a remote one, https, or `{"name", "cmd": [...],
+  "env"}` for a local one run in its own sidecar; `"credential"` names the credential the server takes, which the
+  agent then isn't given unless `world.credentials` names it), `skills` (`[{"name", "dir"}]`, agent skills),
+  `repo_git` (`{"url": "https://...", "ref": "<40-hex commit>", "folder"}`, a repository cloned as the start),
+  `services` (`[{"name", "image", "port", "env"}]`, containers beside the agent), `ports`, `browser` and `person`
+  (`{"account", "approve", "approve_links"}`, who answers a sign-in).
+- **Paths** (`repo`, `setup_files`, `reference`, `grading`, `sources`, `skills[].dir`, a pick's `repo`,
+  `reference_lib`) are inside the config's folder: no absolute path, no `..`, no symlink out of it.
 - **`exclusive`**: names of resources runs share; runs of cases sharing one never overlap.
 - **`reference`**: a folder of scripts that do the task, run by `validate -live` to prove the case can pass
   (`start.sh` for the first turn).
@@ -293,7 +307,9 @@ Without `drive`, a case starts with its wording and gives the agent the case's c
   [assertion](#checks) on the run so far; `{"asked": "last"}` holds when the last reply ended by asking the
   person something. `hint` (counts as help) or `say` sends a turn, named by `name` so checks can read it
   (`{"happened": "go-ahead"}`). `{"if": ..., "incomplete": "why"}` ends the run as an environment failure (a
-  rate limit you can't control), not the agent's.
+  rate limit you can't control), not the agent's. `ask` sends a turn the agent's events in which don't count
+  (`Session.Ask`). Before its turn a follow-up may `"handover": ["acme"]` (give the agent credentials from then on)
+  and `"wait_seconds": 30`.
 
 A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
 question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists": {"edits": {}}}}]}`.
@@ -346,7 +362,7 @@ The rules that matter:
 | `{"either": [A, ...]}`, `{"both": [A, ...]}`, `{"not": A}` | any, all, not |
 | `{"value": V, "is": M}`, `{"that": "label", "value": V, "is": M}` | value V matches M |
 | `{"has": M, "in": VS}`, `{"each": M, "in": VS}`, `{"covers": [V, ...], "in": VS}` | any, every value of VS matches; VS holds all of these |
-| `{"judge": "rubric", "samples": 3}` | a model finds the rubric met (describe what a good run does, in plain words) |
+| `{"judge": "rubric", "samples": 3}` | a model finds the rubric met (describe what a good run does, in plain words); `"examples": {"pass": ["test name"], "fail": [...]}` names the config's tests whose records the judge must pass and fail (`validate -judges` grades them) |
 | `{"wording_is": ["precise"]}`, `{"harness_is": ["codex"]}` | the run used that wording or harness |
 | `{"asked": "start"}` | that turn's reply ended by asking the person something (`"last"` in a drive) |
 | `{"asked_for": "acme", "turn": "start"}` | that reply asked the person for the credential |
@@ -495,7 +511,7 @@ Metrics are reported (rates, means, counts by harness) and never decide. `value`
 | `{"holds": A}`, `{"happened": "turn"}`, `{"ok": V}` (V is present) | true or false |
 | `{"any": [...]}`, `{"all": [...]}` of those | true or false |
 | `{"value": V}`, or a scalar | the value |
-| `{"docs_read": ...}`, `{"docs_results": ...}`, `{"wrote_text": ...}` | [built-ins](#built-in-checks) |
+| `{"docs_read": ...}`, `{"docs_seen": ...}`, `{"docs_results": ...}`, `{"wrote_text": ...}` | [built-ins](#built-in-checks) |
 
 Record each metric name once per case.
 
@@ -517,6 +533,9 @@ A creation is a successful write whose path names no ID; the IDs it made are its
 `id_segment` says what a path segment that is an ID looks like; `example` is a made-up ID it matches.
 
 **`docs_read`** (`{"hosts": ["docs.acme.example"]}`): how many docs pages the agent opened on those hosts.
+
+**`docs_seen`** (`{"hosts": ["docs.acme.example"]}`): how many search results on those hosts the agent was shown
+(each once, opened or not).
 
 **`docs_results`**: how many search results the agent was shown on its docs, each page once; with `topic`, only
 those whose URL path matches one:
@@ -544,7 +563,8 @@ events it never saw, read what it did. Each reports named checks a case reads wi
 The case's `grading` folder is mounted read-only at `/grading`; the agent never sees it. A command writes one JSON
 line per check to the file in `$SAX_CHECKS`: `{"check": "signed event accepted", "ok": true, "detail": "200"}`.
 `credentials` gives it the credentials' variables (placeholders, swapped by the proxy); `env` is templated with
-`{{runid}}` and `{{state "k"}}`. Its own requests are `{"graded_requests": "webhook"}`.
+`{{runid}}` and `{{state "k"}}`. Its own requests are `{"graded_requests": "webhook"}`. `"fresh_placeholders": true`
+gives it placeholders unlike the session's, so a check can tell its requests from the agent's.
 
 Each command starts from what the agent left, never from what an earlier command changed: a file one command writes
 isn't there for the next. To pass a value from one to the next, make it computable by both: build it from
@@ -732,12 +752,21 @@ Your own tests check the config against your own idea of the vendor's responses.
 vendor doesn't put it passes every test you write from the same idea, and fails every real run. A recorded run fixes
 that: a real run's requests and responses, saved once, replayed by `test` offline.
 
+**Every case needs one before the config is used.** `validate` says per case whether a recorded sample grounds it
+(`use/x: 1 recorded sample`, or `use/x: no recorded sample` with the commands to get one); `validate
+-require-samples` fails when a case that runs (no `skip`) has none, for CI and the hosted service. A sample counts
+when its test expects the case to pass and does: a recorded failure, kept to show one, grounds nothing.
+
 1. Record (live, once, by the person who owns the keys): `validate -live -run-dir runs/ref` runs each case's
    `reference` scripts against the vendor and writes `runs/ref/<case>/record.json`.
 2. Import it (offline): `sax-check suite -mode cases -config vendor.json -- samples import runs/ref/use_x/record.json
    -o samples/use-x.json`. The import keeps methods, URLs, statuses, bodies, responses, replies, grading results and
-   which credential each request carried; it drops other headers, tokens, credential parts in bodies, queries and
-   URLs, setup traffic and package downloads. `-credential recorded=mine` renames a credential.
+   which credential each request carried; the agent's top-level commands, fetches, searches, tool calls, the emails
+   its inboxes got, the run's state and vars; and, from the run's folder beside `record.json`, the workspace's text
+   files (the start, and what the agent wrote: no dependencies, builds or files over 256 KiB). It drops other
+   headers, tokens, credential parts in bodies, queries and URLs, setup traffic and package downloads.
+   `-credential recorded=mine` renames a credential; `-redact <regexp>` (repeatable) replaces values public by
+   design but shaped like keys (a publishable key), so secret scanners stay quiet.
 3. Test with it: `{"name": "a real run passes", "case": "use/x", "wording": "precise", "record_file":
    "samples/use-x.json", "expect": {"passed": true}}`.
 
@@ -770,6 +799,16 @@ A hook goes where its type fits: a check statement (`func(*sax.T, *sax.Record)`)
 step (`func(*sax.Setup, *sax.Record) error`), or a whole drive (`func(*sax.Driver)`). `sax-check` and the hosted
 service run no suite code, so they refuse a config with a hook. Prefer config; reach for a hook only when nothing
 above says it.
+
+What needs a hook today: a `sax.Custom` assertion or `sax.MatchFunc` matcher (any Go over the record), a `Baseline`
+check, `PageSources`, a drive that loops (a simulated person's `PersonaReply` until satisfied), a reply's table read
+as rows, an event stream decoded, and a setup that a bounded list of steps can't say (one that falls back to another
+request when a list leaves an item out). Everything else a Go suite's `World`, `Case` and options hold has a config
+form above.
+
+**The release binary runs config only.** A `sax-check` from a release carries what it runs agents with, so a config
+suite needs no Go: validate, test, plan, schema, samples, manifest, list, estimates, run (keyed and `-keyless`), fix,
+pick, report and judge. It loads no hook, and its sandbox is Docker (the Modal backend is a separate Go module).
 
 ## Mistakes validate catches, and some it can't
 

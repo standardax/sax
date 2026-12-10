@@ -1,5 +1,20 @@
 {
   "$defs": {
+    "account": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "secrets": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "assertion": {
       "anyOf": [
         {
@@ -308,6 +323,9 @@
             "as": {
               "type": "string"
             },
+            "examples": {
+              "$ref": "#/$defs/judge examples"
+            },
             "judge": {
               "type": "string"
             },
@@ -465,6 +483,24 @@
           "type": "object"
         }
       ]
+    },
+    "auth_code": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/account"
+        },
+        "pass_tokens": {
+          "type": "boolean"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "case": {
       "additionalProperties": false,
@@ -706,6 +742,9 @@
         "home": {
           "type": "string"
         },
+        "inbox_provider": {
+          "type": "string"
+        },
         "judge": {
           "$ref": "#/$defs/judge"
         },
@@ -762,6 +801,12 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "reference_lib": {
+          "type": "string"
+        },
+        "sandbox": {
+          "type": "string"
         },
         "secret_formats": {
           "items": {
@@ -874,6 +919,15 @@
       ],
       "type": "object"
     },
+    "device_code": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/account"
+        }
+      },
+      "type": "object"
+    },
     "docs source": {
       "additionalProperties": false,
       "properties": {
@@ -930,6 +984,18 @@
       },
       "type": "object"
     },
+    "docs_seen": {
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "drive": {
       "additionalProperties": false,
       "properties": {
@@ -959,6 +1025,24 @@
         },
         "vars": {
           "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "escalate": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "on_fail": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "threshold": {
+          "type": "number"
         }
       },
       "type": "object"
@@ -1498,8 +1582,14 @@
     "flow": {
       "additionalProperties": false,
       "properties": {
+        "auth_code": {
+          "$ref": "#/$defs/auth_code"
+        },
         "client_credentials": {
           "$ref": "#/$defs/client_credentials"
+        },
+        "device_code": {
+          "$ref": "#/$defs/device_code"
         }
       },
       "type": "object"
@@ -1520,6 +1610,15 @@
     "follow-up": {
       "additionalProperties": false,
       "properties": {
+        "ask": {
+          "type": "string"
+        },
+        "handover": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "hint": {
           "type": "string"
         },
@@ -1534,6 +1633,9 @@
         },
         "say": {
           "type": "string"
+        },
+        "wait_seconds": {
+          "type": "number"
         }
       },
       "required": [
@@ -1583,6 +1685,9 @@
           },
           "type": "object"
         },
+        "fresh_placeholders": {
+          "type": "boolean"
+        },
         "name": {
           "type": "string"
         },
@@ -1599,9 +1704,30 @@
       ],
       "type": "object"
     },
+    "graphql guard": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/patterns"
+        }
+      },
+      "type": "object"
+    },
     "guard": {
       "additionalProperties": false,
       "properties": {
+        "graphql": {
+          "$ref": "#/$defs/graphql guard"
+        },
         "mcp_methods": {
           "items": {
             "type": "string"
@@ -1613,6 +1739,9 @@
         },
         "name": {
           "type": "string"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool guard"
         },
         "urls": {
           "$ref": "#/$defs/patterns"
@@ -1637,9 +1766,7 @@
         }
       },
       "required": [
-        "name",
-        "method",
-        "urls"
+        "name"
       ],
       "type": "object"
     },
@@ -1676,6 +1803,9 @@
           },
           "type": "object"
         },
+        "tool_call": {
+          "$ref": "#/$defs/guard test tool call"
+        },
         "url": {
           "type": "string"
         },
@@ -1685,10 +1815,23 @@
       },
       "required": [
         "guard",
-        "method",
-        "url",
         "blocks"
       ],
+      "type": "object"
+    },
+    "guard test tool call": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
       "type": "object"
     },
     "issue": {
@@ -1715,11 +1858,32 @@
     "judge": {
       "additionalProperties": false,
       "properties": {
+        "escalate": {
+          "$ref": "#/$defs/escalate"
+        },
         "model": {
           "type": "string"
         },
         "provider": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "judge examples": {
+      "additionalProperties": false,
+      "properties": {
+        "fail": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pass": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -2222,6 +2386,39 @@
         }
       ]
     },
+    "mcp server": {
+      "additionalProperties": false,
+      "properties": {
+        "cmd": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "credential": {
+          "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "header": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "metric": {
       "anyOf": [
         {
@@ -2328,6 +2525,24 @@
           },
           "required": [
             "docs_results"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "docs_seen": {
+              "$ref": "#/$defs/docs_seen"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "docs_seen"
           ],
           "type": "object"
         },
@@ -2521,6 +2736,21 @@
       ],
       "type": "object"
     },
+    "person": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/account"
+        },
+        "approve": {
+          "type": "boolean"
+        },
+        "approve_links": {
+          "$ref": "#/$defs/patterns"
+        }
+      },
+      "type": "object"
+    },
     "pick": {
       "additionalProperties": false,
       "properties": {
@@ -2614,6 +2844,21 @@
           "type": "array"
         },
         "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "repo_git": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "url": {
           "type": "string"
         }
       },
@@ -4009,6 +4254,39 @@
         }
       ]
     },
+    "service": {
+      "additionalProperties": false,
+      "properties": {
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "image": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "skill": {
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "statement": {
       "anyOf": [
         {
@@ -4413,6 +4691,27 @@
       },
       "type": "object"
     },
+    "test email": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "inbox": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "test expect": {
       "additionalProperties": false,
       "properties": {
@@ -4509,6 +4808,12 @@
         "edits": {
           "items": {
             "$ref": "#/$defs/test edit"
+          },
+          "type": "array"
+        },
+        "emails": {
+          "items": {
+            "$ref": "#/$defs/test email"
           },
           "type": "array"
         },
@@ -4697,6 +5002,27 @@
         },
         "turn": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "tool guard": {
+      "additionalProperties": false,
+      "properties": {
+        "server": {
+          "type": "string"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "when_arg": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
         }
       },
       "type": "object"
@@ -5168,6 +5494,9 @@
     "world": {
       "additionalProperties": false,
       "properties": {
+        "browser": {
+          "type": "boolean"
+        },
         "cleanup": {
           "$ref": "#/$defs/steps"
         },
@@ -5198,6 +5527,21 @@
         "keep_dependencies": {
           "type": "boolean"
         },
+        "mcp": {
+          "items": {
+            "$ref": "#/$defs/mcp server"
+          },
+          "type": "array"
+        },
+        "person": {
+          "$ref": "#/$defs/person"
+        },
+        "ports": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
         "prepare": {
           "items": {
             "items": {
@@ -5216,11 +5560,26 @@
         "repo": {
           "type": "string"
         },
+        "repo_git": {
+          "$ref": "#/$defs/repo_git"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/service"
+          },
+          "type": "array"
+        },
         "setup": {
           "$ref": "#/$defs/steps"
         },
         "setup_files": {
           "type": "string"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/skill"
+          },
+          "type": "array"
         }
       },
       "type": "object"

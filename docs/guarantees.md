@@ -1574,6 +1574,12 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   value, or a known secret format; values leave a response unredacted only through `issue`, which takes parts of 8
   characters or more into a credential with no secrets of its own (`TestStepsRefusedAtLoad`, `TestStepsRefusedAtRun`,
   `TestStepsReset`).
+- Every folder a config names (a repo, setup files, references, grading, sources, skills, a pick's repo, the
+  reference library) is inside its own folder: an absolute path, a `..` or a symlink out is refused at load
+  (`TestPathsStayInTheConfigFolder`, `TestPathSymlinkOut`). A cloned repository is https with no user or password
+  (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
+  when the case names it (`TestMCPServers`).
+- `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
   (`TestStepsRefusedAtLoad`, `TestCleanupFromRecord`).

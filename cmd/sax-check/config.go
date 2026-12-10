@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/standardax/sax/saxconfig"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -42,6 +43,11 @@ func LoadConfig(path string) (*Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	// A config suite's vendor.json holds cases and the rest beside sax-check's own fields:
+	// sax-check reads its own (docs/check/config-suites.md).
+	if part, ok, err := saxconfig.VendorPart(b); err == nil && ok {
+		b = part
 	}
 	cc, err := checkconfig.Decode(b)
 	if err != nil {

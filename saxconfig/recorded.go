@@ -161,6 +161,11 @@ func (c *Config) scopeFailures(reqs []recordedReq) []string {
 			switch f := cr.Flow.(type) {
 			case sax.Signing:
 				continue // the agent holds the real value; the proxy swaps nothing
+			case sax.MCPOAuth:
+				// Scoped to its remote MCP server's URL by sax, not by the config.
+				if c.mcpHost(name, u.Host) {
+					continue
+				}
 			case sax.ClientCredentials:
 				tok := cr
 				tok.Scope = []sax.Pattern{f.TokenURL}
@@ -350,4 +355,20 @@ func (l *loader) noteDriveVars(caseID string, d *node) {
 		l.driveVars = map[string]map[string]driveVar{}
 	}
 	l.driveVars[caseID] = out
+}
+
+// mcpHost is whether a remote MCP server of some case takes credential name and is on host: an
+// MCP OAuth credential's scope is its server's.
+func (c *Config) mcpHost(name, host string) bool {
+	for _, cs := range c.cases {
+		for _, m := range cs.World.MCP {
+			if m.Credential == nil || m.Credential.Name != name || m.URL == "" {
+				continue
+			}
+			if u, err := url.Parse(m.URL); err == nil && strings.EqualFold(u.Host, host) {
+				return true
+			}
+		}
+	}
+	return false
 }
