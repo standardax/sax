@@ -130,6 +130,8 @@ type Classification (not comparable) struct
 	Recommends string `json:"recommended_version_or_setup,omitempty"`
 	Outdated bool `json:"outdated,omitempty"`
 	Currency string `json:"currency,omitempty"`
+	CurrencySource string `json:"currency_source,omitempty"`
+	ClassifierModel string `json:"classifier_model,omitempty"`
 	Judge *PickJudgment `json:"judge,omitempty"`
 	Matched []string `json:"matched,omitempty"`
 	Cited []string `json:"cited,omitempty"`
@@ -367,6 +369,7 @@ type Pick (not comparable) struct
 	SchemaVersion int `json:"schema_version,omitempty"`
 	Cells []PickCell `json:"cells"`
 	SpentUSD float64 `json:"cost_usd"`
+	ClassifierModel string `json:"classifier_model,omitempty"`
 	Notes []string `json:"notes,omitempty"`
 type PickCell (not comparable) struct
 	Study string `json:"study"`
@@ -484,6 +487,7 @@ type Record (not comparable) struct
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
 	Image string `json:"image,omitempty"`
+	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)
 type RegistryCheck (comparable) struct
 	Registry string `json:"registry"`

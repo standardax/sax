@@ -254,3 +254,10 @@ func TestHighestWebSearch(t *testing.T) {
 		}
 	}
 }
+
+// Claude Haiku 5.5 is priced at Anthropic's published rates for prompts up to 100,000 tokens.
+func TestHaikuPriced(t *testing.T) {
+	if got := Default()["claude-haiku-5-5"]; got != (Price{Input: 0.10, CachedInput: 0.01, CacheWrite: 0.125, Output: 0.50, WebSearch: 10}) {
+		t.Errorf("claude-haiku-5-5: %+v", got)
+	}
+}

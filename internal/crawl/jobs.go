@@ -42,7 +42,8 @@ type JobResult struct {
 }
 
 // JobRunner runs one hosted job. Evidence, when not nil, is called with crawl.json's lines as
-// soon as the job is created, so its ID is on disk before the job ends.
+// soon as the job is created, so its ID is on disk before the job ends. An error that wraps
+// ErrNotCreated, with an empty result, says the service made no job: it's charged nothing.
 type JobRunner func(ctx context.Context, sj ServiceJob, evidence func([]Line)) (JobResult, error)
 
 // Price is a crawl service's price in micro-dollars: per page, and per credit its count reports.
@@ -73,7 +74,8 @@ const maxCredits = 1e9
 
 // Service is a hosted crawl service as a Crawler: one job per seed host (a host and its www. pair
 // one), the home host first, then each include host's at https://<host>/; each job's page limit
-// within its share of the pages left and what's left of the budget, reserved before it's created;
+// within its share of the pages left and what's left of the budget, reserved before it's created
+// and kept, never refunded on the service's word, unless the service refused to create it;
 // the hosts' addresses checked public before any job; and the key redacted from everything a job
 // returns.
 type Service struct {
@@ -114,7 +116,7 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 			return Result{}, fmt.Errorf("%w: a crawl service is never sent a host that isn't public", err)
 		}
 	}
-	red := redact.New([]redact.Set{{{Value: string(s.Key)}}}, redact.Options{})
+	red := keyRedactor(s.Key)
 	var out Result
 	out.Skipped = map[string]int{}
 	left, spent := s.Budget, int64(0)
@@ -150,10 +152,18 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		left -= reserved
 		jr, err := s.Run(ctx, sj, func(ls []Line) {
 			if s.Evidence != nil {
-				s.Evidence(callLines(append(slices.Clone(out.Evidence), redactLines(red, ls)...)))
+				s.Evidence(callLines(append(slices.Clone(out.Evidence), redactLines(red, ls)...), red))
 			}
 		})
 		redactJob(red, &jr)
+		if errors.Is(err, ErrNotCreated) && jr.ID == "" && !jr.Completed && jr.Returned == 0 && jr.CompletedPages == 0 &&
+			jr.Credits == nil && len(jr.Pages) == 0 && jr.Bytes == 0 {
+			// The service made no job (it refused the key): nothing to charge or count, only the call
+			// kept, in the evidence. The crawl ends here, so its reservation goes to no other job.
+			out.Evidence = append(out.Evidence, jr.Evidence...)
+			runErr = redacted(red, err)
+			break
+		}
 		charge := s.charge(jr, reserved)
 		if charge > reserved && s.Warn != nil {
 			s.Warn(fmt.Sprintf("the job for %s was billed $%.4f, more than the $%.4f reserved for its %d pages: charged in full",
@@ -178,7 +188,7 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		merge(&out, jr.Result)
 		out.Jobs++
 		if err != nil {
-			runErr = errors.New(red.String(err.Error()))
+			runErr = redacted(red, err)
 			break
 		}
 		if stop != "" {
@@ -200,8 +210,8 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 	return out, nil
 }
 
-// charge is what a job is charged, in micro-dollars: its whole reservation, never refunded on the
-// service's word, or more when its count, the pages it returned or the pages it reported completed
+// charge is what a created job is charged, in micro-dollars: its whole reservation, never refunded
+// on the service's word, or more when its count, the pages it returned or the pages it reported completed
 // say more.
 func (s *Service) charge(jr JobResult, reserved int64) int64 {
 	pages := min(int64(max(jr.Returned, jr.CompletedPages, 0)), int64(maxCredits))
@@ -295,3 +305,29 @@ func redactLines(r *redact.Redactor, ls []Line) []Line {
 	}
 	return out
 }
+
+// redacted is err's text with the key redacted. It still matches ErrUnauthorized and ErrNotCreated
+// (errors.Is) when err does, and unwraps to nothing else, so no wrapped error's text can carry the
+// key out.
+func redacted(red *redact.Redactor, err error) error {
+	e := redactedErr{msg: red.String(err.Error())}
+	if errors.Is(err, ErrUnauthorized) {
+		e.cause = ErrUnauthorized
+	}
+	e.notCreated = errors.Is(err, ErrNotCreated)
+	return e
+}
+
+// Is reports whether the error was ErrNotCreated's too.
+func (e redactedErr) Is(target error) bool {
+	return target == ErrNotCreated && e.notCreated
+}
+
+type redactedErr struct {
+	msg        string
+	cause      error
+	notCreated bool
+}
+
+func (e redactedErr) Error() string { return e.msg }
+func (e redactedErr) Unwrap() error { return e.cause }

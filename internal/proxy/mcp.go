@@ -142,9 +142,8 @@ func validateSources(c *Config) error {
 
 // ToolGuard is a tool guard as internal/mcp evaluates it.
 func (g Guard) ToolGuard() mcp.Guard {
-	// Its own copy of the conditions: compiling them (mcp.Guard.Validate) leaves the config's as
-	// they are.
-	return mcp.Guard{Name: g.Name, Server: g.Server, Tools: g.Tools, Args: append([]Cond(nil), g.Args...)}
+	// Its own copy all the way down: compiling it (mcp.Guard.Validate) leaves the config's as it is.
+	return mcp.CloneGuard(mcp.Guard{Name: g.Name, Server: g.Server, Tools: g.Tools, Args: g.Args})
 }
 
 // BrowserSource is the source of World.Browser's requests.

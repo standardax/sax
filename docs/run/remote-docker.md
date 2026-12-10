@@ -37,6 +37,24 @@ run on the remote daemon.
 Nothing else changes: `run`, `pick`, `fix` and `validate -live` take the same flags, and the run folder is written on
 your machine as with local Docker.
 
+## The runtime and the proxy's image
+
+Two variables, for a local daemon as for a remote one:
+
+- **`SAX_DOCKER_RUNTIME`** names the runtime every container sax makes runs under (a name in the daemon's `runtimes`,
+  such as `runsc` for gVisor): the proxy, the agent, each sidecar, an offline command, the kill helper, and the
+  image checks of `sax-check`'s precheck and `sax pin`. Each is created with `--runtime <name>`, and each the run keeps
+  (all but the kill helper and the image checks, which run once with `--rm`) is read back before it runs anything; a
+  daemon that doesn't list the runtime, or a container it put under another, stops the run. Unset,
+  sax passes no `--runtime` and the daemon's default applies. Either way, `record.json`'s `sandbox_runtime` says
+  which one the run's containers ran under.
+- **`SAX_PROXY_IMAGE`** is the image the proxy runs in, in place of `sax/proxy-base:3`, pinned by digest
+  (`registry.example/sax/proxy-base:3@sha256:<64 hex digits>`; anything else is refused). The daemon pulls it if it
+  doesn't have it, through the docker CLI's usual credentials, before the proxy is created; the proxy's container is
+  then created by digest alone with `--pull never`, since the CLI's environment at that point holds the run's real
+  credentials. The pull's own docker CLI gets only what it needs (where the daemon and the CLI's config are, and what a
+  credential helper reads to find its own), none of sax's environment.
+
 ## Keep the socket from coding agents
 
 On Linux, the local daemon's socket (the `docker` group's) is root on your machine without a password: whoever can

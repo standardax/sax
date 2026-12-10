@@ -22,7 +22,9 @@ import (
 	"github.com/standardax/sax/internal/crawl/firecrawl"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // crawlFlags are sax-check crawl's flags.
@@ -132,10 +134,13 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	var cr crawl.Crawler
 	outer := minutes
 	if hosted {
-		if cr, err = svc.crawler(ctx, f, stderr); err != nil {
+		if o.Key, err = svc.key(ctx, f, stderr); err != nil {
 			fmt.Fprintln(stderr, err)
 			return 2
 		}
+		// From here on nothing printed holds the key, whatever produced it.
+		stdout, stderr = keyScrubbed(stdout, o.Key), keyScrubbed(stderr, o.Key)
+		cr = svc.crawler(f, o.Key, stderr)
 		outer += crawl.HostedOverrun
 	} else if cr, err = newCrawler(f.name); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -144,10 +149,51 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	o.Deadline = time.Now().Add(minutes) // from after the key is read: a slow secret source takes no crawl time
 	cctx, cancel := context.WithTimeout(ctx, outer)
 	defer cancel()
-	fmt.Fprintf(stderr, "sax-check: crawling %d hosts from %d seeds with %s, at most %d pages and %d minutes…\n",
-		len(o.Scope.Hosts()), len(o.Seeds), f.name, o.Limits.MaxPages, c.crawlCap().MaxMinutes)
+	fmt.Fprintf(stderr, "sax-check: crawling %s from %s with %s, at most %s and %s…\n", textfmt.Plural(len(o.Scope.Hosts()), "host"),
+		textfmt.Plural(len(o.Seeds), "seed"), f.name, textfmt.Plural(o.Limits.MaxPages, "page"), textfmt.Plural(c.crawlCap().MaxMinutes, "minute"))
 	inv, ev, err := crawl.Run(cctx, cr, o)
-	return finishCrawl(f.runDir, inv, ev, err, crawl.Scrub(c.formats()), stdout, stderr)
+	return finishCrawl(f.runDir, inv, ev, err, crawlScrub(c.formats(), o.Key), stdout, stderr)
+}
+
+// crawlScrub is what a crawl's printed error is scrubbed of: the crawler's key, then what crawled
+// text is (crawl.Scrub).
+func crawlScrub(formats detect.Config, k crawl.Key) func(string) string {
+	scrub, key := crawl.Scrub(formats), keyRedactor(k)
+	return func(s string) string { return scrub(key.String(s)) }
+}
+
+// keyRedactor replaces a crawler key's forms; nil for no key.
+func keyRedactor(k crawl.Key) *redact.Redactor {
+	if k == "" {
+		return nil
+	}
+	return redact.New([]redact.Set{{{Value: string(k)}}}, redact.Options{})
+}
+
+// scrubWriter writes each Write with a key's forms replaced: every print of sax-check crawl is one
+// fmt.Fprint* call, so one Write.
+type scrubWriter struct {
+	w   io.Writer
+	key *redact.Redactor
+}
+
+// keyScrubbed is w scrubbing key's forms from each Write; w itself for no key.
+func keyScrubbed(w io.Writer, k crawl.Key) io.Writer {
+	if k == "" {
+		return w
+	}
+	return scrubWriter{w, keyRedactor(k)}
+}
+
+// Write writes p scrubbed, and reports all of p written or the error.
+func (s scrubWriter) Write(p []byte) (int, error) {
+	b := s.key.Bytes(p)
+	if n, err := s.w.Write(b); err != nil {
+		return 0, err
+	} else if n < len(b) {
+		return 0, io.ErrShortWrite
+	}
+	return len(p), nil
 }
 
 // checkCrawlFlags refuses flags that don't go together (exit 2): a key or a budget without a hosted
@@ -169,18 +215,19 @@ func checkCrawlFlags(f crawlFlags, hosted bool, stderr io.Writer) int {
 	return 2
 }
 
-// crawler resolves the service's key (after every other check) and makes its crawler, printing
-// where the key goes and the price first, never the key.
-func (svc crawlService) crawler(ctx context.Context, f crawlFlags, stderr io.Writer) (crawl.Crawler, error) {
+// key resolves the service's key (after every other check), printing where the key goes and the
+// price first, never the key.
+func (svc crawlService) key(ctx context.Context, f crawlFlags, stderr io.Writer) (crawl.Key, error) {
 	ref := cmp.Or(f.secret, svc.keyVar)
 	fmt.Fprintf(stderr, "sax-check: %s's key, %s, goes only to %s; $%.4f a page (its price read %s), at most $%.2f\n",
 		f.name, secrets.Describe(ref), svc.origin, svc.usdPerPage, svc.priceRead, f.maxUSD)
 	kctx, done := context.WithTimeout(ctx, 2*time.Minute)
 	defer done()
-	key, err := crawl.ResolveKey(kctx, ref, svc.keyVar)
-	if err != nil {
-		return nil, err
-	}
+	return crawl.ResolveKey(kctx, ref, svc.keyVar)
+}
+
+// crawler makes the service's crawler with its key, its warnings and job IDs printed to stderr.
+func (svc crawlService) crawler(f crawlFlags, key crawl.Key, stderr io.Writer) crawl.Crawler {
 	crawlJSON := filepath.Join(f.runDir, "crawl.json")
 	printed := map[string]bool{}
 	return svc.make(firecrawl.Options{Key: key, MaxUSD: f.maxUSD,
@@ -197,7 +244,7 @@ func (svc crawlService) crawler(ctx context.Context, f crawlFlags, stderr io.Wri
 					fmt.Fprintf(stderr, "sax-check: %s job %s created\n", f.name, l.Job)
 				}
 			}
-		}}), nil
+		}})
 }
 
 // finishCrawl writes what a crawl gave and says how it went: crawl.json always; inventory.json only
@@ -218,7 +265,9 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 		}
 		return 1
 	case err != nil:
-		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(scrub(err.Error()), 500))
+		// Cleaned whole, then scrubbed, then cut: a key a dropped character split is joined before the scrub.
+		msg := mcptool.CleanMax(scrub(mcptool.CleanMax(err.Error(), -1)), 500)
+		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", msg)
 		return failedSpend(ev, stderr)
 	}
 	if err := writeJSONAtomic(filepath.Join(runDir, "inventory.json"), inv); err != nil {
@@ -408,8 +457,9 @@ func contentHash(c *Config) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// excludeRE is an exclude prefix: a path of plain segments, no glob or regex characters.
-var excludeRE = regexp.MustCompile(`^(/[A-Za-z0-9._~!$&'()+,;=:@%-]+)+/?$`)
+// excludeRE is an exclude prefix: a path of plain segments, no glob or regex characters, and no
+// percent-escape or ";" (a path is compared decoded and cut at ";", so neither would ever match).
+var excludeRE = regexp.MustCompile(`^(/[A-Za-z0-9._~!$&'()+,=:@-]+)+/?$`)
 
 // validateCrawl is Validate's checks of the crawl block, each problem through bad: the caps within
 // their ceilings, exclude's prefixes plain paths, and the seeds and include_hosts in scope (on
@@ -429,7 +479,7 @@ func (c *Config) validateCrawl(bad func(string, ...any)) {
 	}
 	for i, e := range cc.Exclude {
 		if !excludeRE.MatchString(e) || slices.Contains(strings.Split(e, "/"), "..") || slices.Contains(strings.Split(e, "/"), ".") {
-			bad("crawl.exclude[%d]: %q must be a path prefix such as /careers: plain segments, no wildcard", i, mcptool.CleanMax(e, 80))
+			bad("crawl.exclude[%d]: %q must be a path prefix such as /careers: plain segments, no wildcard, percent-escape or ;", i, mcptool.CleanMax(e, 80))
 		}
 	}
 	sc, _, err := c.crawlScope()

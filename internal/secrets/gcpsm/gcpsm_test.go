@@ -268,3 +268,21 @@ func TestPreflight(t *testing.T) {
 		t.Error("a pinned version passed")
 	}
 }
+
+// An answer that echoes the request's bearer token doesn't carry it into the error, key-shaped or
+// not, on a read, a write and a preflight, and the rest of the message stays.
+func TestSecretManagerErrorScrubsTheToken(t *testing.T) {
+	sm := smStandIn(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"message":"token ya29.test lacks secretmanager.versions.access"}}`))
+	})
+	ctx := context.Background()
+	_, rerr := secrets.NewResolver(sm).Resolve(ctx, []string{"gcpsm://my-project/tok"})
+	werr := sm.Write(ctx, "gcpsm://my-project/tok", "new-value-0123")
+	perr := sm.Preflight(ctx, "gcpsm://my-project/tok")
+	for name, err := range map[string]error{"read": rerr, "write": werr, "preflight": perr} {
+		if err == nil || strings.Contains(err.Error(), "ya29.test") || !strings.Contains(err.Error(), "lacks secretmanager.versions.access") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
