@@ -46,7 +46,7 @@ func reachAll(t *testing.T, rel string) {
 		seen[ty] = true
 		switch ty := ty.(type) {
 		case *types.Named:
-			s.typ(ty) // notes a sax type the package doesn't name
+			s.typ(ty)                            // notes a sax type the package doesn't name
 			for i := range ty.TypeArgs().Len() { // an instantiated generic's arguments
 				walk(ty.TypeArgs().At(i))
 			}
