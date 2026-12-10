@@ -20,6 +20,7 @@ import (
 	"github.com/standardax/sax/internal/gradetrust"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/sandbox"
@@ -269,6 +270,7 @@ func worldFindings(c Case) []string {
 	out = append(out, serviceFindings(c)...)
 	out = append(out, templateFindings(c)...)
 	out = append(out, placementFindings(c)...)
+	out = append(out, guardHeaderFindings(c)...)
 	out = append(out, personFindings(c)...)
 	// Secret references are checked offline, never resolved; a scheme this build refuses is
 	// unsupported's.
@@ -1238,4 +1240,44 @@ func checkSkill(sk Skill) error {
 		return fmt.Errorf("skill %q: page skills were removed: save the page as SKILL.md in a folder of the suite and set Dir", sk.Name)
 	}
 	return runner.CheckSkill(runner.Skill{Name: sk.Name, Dir: sk.Dir})
+}
+
+// guardHeaderFindings refuses guards reading a header sax or Go sets after the guards read the
+// request (proxy.CheckGuardHeader), and Content-Type where a credential swaps into the body
+// (proxy.CheckContentTypeGuard).
+func guardHeaderFindings(c Case) []string {
+	var out []string
+	var swaps []proxy.BodySwap
+	for _, cr := range worldCredSpecs(c.World) {
+		var places []string
+		for _, ps := range cr.Placement {
+			places = append(places, ps...)
+		}
+		if !proxy.SwapsIntoBody(cr.Flow, false, places) {
+			continue
+		}
+		where := slices.Clone(cr.Scope)
+		if cr.TokenURL != nil {
+			where = append(where, *cr.TokenURL)
+		}
+		swaps = append(swaps, proxy.BodySwap{Credential: cr.Name, Where: where})
+	}
+	for _, g := range c.World.Guards {
+		for _, h := range slices.Sorted(maps.Keys(g.headers)) {
+			if err := proxy.CheckGuardHeader(h); err != nil {
+				out = append(out, fmt.Sprintf("%s: guard %q: %v", c.ID, g.name, err))
+			}
+		}
+		if len(swaps) == 0 || len(g.headers) == 0 {
+			continue
+		}
+		pg, err := compileGuard(g, nil)
+		if err != nil {
+			continue // unsupported's
+		}
+		if err := proxy.CheckContentTypeGuard(pg, swaps); err != nil {
+			out = append(out, c.ID+": "+err.Error())
+		}
+	}
+	return out
 }

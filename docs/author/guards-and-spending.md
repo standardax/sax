@@ -16,7 +16,11 @@ production at all, over a guard.
 Narrow a guard with conditions, all of which must hold, read from what the agent sent (placeholders, not real
 values): `.When(path, m)` on the body (JSON, form, multipart or GraphQL, by the path syntax; a batched GraphQL or
 JSON-RPC body is checked per operation), `.WhenParam(name, m)` on a `{name}` of the guard's patterns, and
-`.WhenHeader(name, m)` (`"authorization.user"` reads Basic auth). A pattern's own `.Query(key, m)` in a guard,
+`.WhenHeader(name, m)` (`"authorization.user"` reads Basic auth). `sax validate` refuses `WhenHeader` on a header
+sax or Go sets after the guards read the request, which a guard would never read as the server gets it: `Host` (name
+hosts in the guard's patterns), `Content-Length` and `Transfer-Encoding` (the body's framing), and `Content-Type` on a
+host where a credential swaps a value into the body (by a `body:` placement, or a token flow's refresh token), since a
+swapped multipart body goes with a new boundary. A pattern's own `.Query(key, m)` in a guard,
 scope, charge or approve link reaches the proxy as the matcher itself, so it matches there as `Requests().To`
 matches in Check (`Absent()` holds without the key; `Present()` needs a value, so `?dry=` isn't present); it takes the
 matchers listed next, and refs only in a guard's patterns (nothing resolves one in a scope or charge). `sax.BlockGraphQL("no deletes", "mutation",
