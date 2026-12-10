@@ -84,7 +84,7 @@ A skeleton:
 
 ```json
 {
-  "$schema": "https://standardax.com/schemas/config-suite.v1.json",
+  "$schema": "<sax>/docs/check/config-suites.schema.json",
   "product": "Acme Notes",
   "domains": ["notes.example", "api.notes.example", "docs.notes.example"],
   "home": "https://notes.example/",
