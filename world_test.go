@@ -1,24 +1,43 @@
 package sax
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/internal/runner"
+	"github.com/standardax/sax/internal/suite"
 )
 
 func TestWorldFindings(t *testing.T) {
 	c := Case{ID: "w", World: World{Repo: "testdata/x", RepoGit: &GitRepo{URL: "u", Ref: "main"},
-		Skills: []Skill{{Name: "Bad Name", Dir: "d"}, {Name: "ok", Dir: "d", Page: "https://x"}, {Name: "p", Page: "ftp://x"}}}}
+		Skills: []Skill{{Name: "Bad Name", Dir: "d"}, {Name: "both", Dir: "d", Page: "https://x"}, {Name: "p", Page: "https://x"}, {Name: "none"}}}}
 	f := strings.Join(worldFindings(c), "\n")
-	for _, want := range []string{"mutually exclusive", "full 40-hex commit", "lowercase letters", "exactly one of Dir and Page", "http or https URL"} {
+	for _, want := range []string{"mutually exclusive", "full 40-hex commit", "lowercase letters", `skill "none": Dir is required`,
+		`skill "both": page skills were removed: save the page as SKILL.md in a folder of the suite and set Dir`, `skill "p": page skills were removed`} {
 		if !strings.Contains(f, want) {
 			t.Errorf("findings lack %q:\n%s", want, f)
 		}
 	}
+	if strings.Contains(f, `skill "p": Dir is required`) {
+		t.Errorf("a page skill is reported twice:\n%s", f)
+	}
 	// validate reports them too.
 	c.Check = func(t *T, r *Record) {}
-	if v := validateSuite(NewSuite(Product{}, Cases(c))); len(v) < 5 {
+	if v := validateSuite(NewSuite(Product{}, Cases(c))); len(v) < 6 {
 		t.Errorf("validate: %q", v)
+	}
+}
+
+// Lowering a case with a page skill to the runner's spec fails with the plain error validate and
+// the refusals before a run (worldFindings) give.
+func TestPageSkillRefused(t *testing.T) {
+	c := Case{ID: "w", Wordings: []Wording{{ID: "plain", Text: "Do it."}}, Check: func(t *T, r *Record) {}, World: World{Skills: []Skill{{Name: "docs", Page: "https://docs.example.com/q"}}}}
+	e := NewSuite(Product{}, Cases(c)).lower().Engine
+	want := `skill "docs": page skills were removed: save the page as SKILL.md in a folder of the suite and set Dir`
+	if _, _, err := e.RunSpec(suite.CaseRef{ID: "w"}, runner.Spec{RunDir: t.TempDir(), SuiteDir: "."}, suite.RunInput{Ctx: context.Background()}); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("RunSpec: %v", err)
 	}
 }
 

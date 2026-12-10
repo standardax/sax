@@ -151,11 +151,12 @@ type GitRepo struct {
 }
 
 // Skill is an agent skill installed before the first turn: a directory in the suite holding
-// SKILL.md (Dir, relative to the suite's package directory), or a docs page (Page, a URL)
-// fetched on the host and wrapped in a SKILL.md. Exactly one of Dir and Page is set.
+// SKILL.md (Dir, relative to the suite's package directory).
 type Skill struct {
 	Name string // the skill's directory name and frontmatter name: lowercase letters, digits, -
 	Dir  string
+	// Page is no longer supported: page skills were removed, and validate and run refuse a skill
+	// that sets it. Save the page as SKILL.md in a folder of the suite and set Dir.
 	Page string
 }
 
