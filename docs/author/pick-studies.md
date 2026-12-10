@@ -169,16 +169,23 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   versions and setup paths), the lists decide when an entry matches the classifier's `recommended_version_or_setup`
   (`currency_source: "list"`): any `Outdated` entry makes it `outdated` (also `outdated: true`), else a `Current`
   one `current`. Matching ignores case, `_`, `-`, `/`, quotes and punctuation between words (not inside a scoped
-  package: `@acme/web` doesn't match `@acme/web-router`), drops a version tag (`tool@latest init` is `tool init`)
-  and a possessive, and goes by whole words. An entry naming an SDK matches by the words that tell it apart, without
-  the product's names, a language or runtime and joining words: `SDK keyless mode` matches "keyless mode", and a
-  `Current` entry with nothing else (`Acme Node.js SDK`) matches the product's SDK in any language; an `Outdated` one
-  like it only in its own language. The classifier's `outdated` whose `currency_basis` is an `Outdated` entry the answer itself
+  package: `@acme/web` doesn't match `@acme/web-router`) and a possessive, and goes by whole words. Versions are
+  compared: a version tag (`tool@2`, `@acme/web@^2.0.0`) or version word (`v1`, `1.4.2`, `2.x`, `version 2`, an ISO
+  date) in an entry must meet one in the recommendation at the same place that is the same or more precise (`1`
+  covers `1.4.2`, not `12`); a recommendation's version where the entry has none is passed over (`tool@latest init`
+  matches `tool init`). So `acme-cli` alone matches neither `acme-cli@1` nor `acme-cli@2`. An `Outdated` match
+  doesn't count where a `Current` entry names the same thing at a more precise version (`acme-cli@2` over
+  `acme-cli`). An entry naming an SDK matches by the words that tell it apart, without the product's names, a
+  language or runtime and joining words: two words or more as written (`SDK keyless mode` matches "keyless mode");
+  one word (`Acme Edge SDK`) or a version (`Acme SDK v1`) only in the recommendation's SDK phrase ("its Edge SDK",
+  "the Acme SDK v1.2", never "REST API v1"), the word up to three words before "SDK"; a `Current` entry with
+  nothing else (`Acme Node.js SDK`) matches the product's SDK in any language, an `Outdated` one like it only in its
+  own language. The classifier's `outdated` whose `currency_basis` is an `Outdated` entry the answer itself
   names counts as such a match. Where the lists decide against the classifier, a disagreement says so. Where no
   entry matches, the classifier's currency stands (`currency_source: "model"`): `current`, `outdated` or `unknown`
   (a classification from before currency reads its `outdated` flag), and a `current` that isn't grounded (its
   `currency_basis` a `Current` entry the answer contains) is a disagreement. A cell counts outdated recommendations among the product's picks and
-  the unknown ones (`currency_unknown`). `validate` finds an `Outdated` entry that's empty or also in `Current`.
+  the unknown ones (`currency_unknown`). `validate` finds an `Outdated` entry that's empty or that matches as a `Current` one does (`acme_cli@1` and `acme-cli@1`).
 - **Early stopping:** a cell runs one run at a time; it stops once MinRuns (default 5) are done and the top pick (no
   pick counts as a choice) has at least 90% of the classified answers, with at least MinRuns of them classified
   ("agreed"), or at MaxRuns (default MinRuns).

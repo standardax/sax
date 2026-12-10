@@ -80,6 +80,102 @@ func TestListedCurrency(t *testing.T) {
 	}
 }
 
+// Entries that carry versions are compared by version: a version tag on a command or package
+// (`acme-cli@1`) or a version word (`v1`, `1.4`) must line up with the recommendation's, the same or
+// a more precise one (`1` covers `1.4.2`); a recommendation without it is no decision. A Current
+// entry that adds a version to an Outdated one wins over it. An SDK entry never reduces to a bare
+// word that any phrase could hold: a one-word qualifier needs the word "SDK" too, and a version
+// alone is the SDK's own.
+func TestListedCurrencyVersions(t *testing.T) {
+	p := Product{Name: "Acme", Vendor: "Acme"}
+	cli := Study{Current: []string{"acme-cli@2"}, Outdated: []string{"acme-cli@1"}}
+	sdk := Study{Current: []string{"REST API v1", "Acme SDK v2"}, Outdated: []string{"Acme SDK v1"}}
+	edge := Study{Current: []string{"Acme Node.js SDK"}, Outdated: []string{"Acme Edge SDK"}}
+	next := Study{Current: []string{"@acme/next", "Acme Next.js SDK"}, Outdated: []string{"SDK keyless mode"}}
+	plain := Study{Current: []string{"acme-cli@2"}, Outdated: []string{"acme-cli"}}
+	tags := Study{Current: []string{"acme-cli@latest", "/v2/print"}, Outdated: []string{"acme-cli@1", "/v1/print"}}
+	for _, c := range []struct {
+		st        Study
+		rec, want string
+	}{
+		{cli, "acme-cli@2", "current"},
+		{cli, "npx acme-cli@2 init", "current"},
+		{cli, "acme-cli@2.3.1", "current"},
+		{cli, "acme-cli@1", "outdated"},
+		{cli, "acme-cli@1.4.2", "outdated"},
+		{cli, "acme-cli", ""},
+		{cli, "acme-cli@latest", ""},
+		{cli, "acme-cli@12", ""},
+		{sdk, "REST API v1", "current"},
+		{sdk, "the REST API v1.3", "current"},
+		{sdk, "Acme SDK v2", "current"},
+		{sdk, "Acme SDK v1", "outdated"},
+		{sdk, "the Acme SDK v1.2", "outdated"},
+		{sdk, "REST API v2", ""},
+		{edge, "deploy to the edge", ""},
+		{edge, "its Edge SDK", "outdated"},
+		{edge, "its Python SDK", "current"},
+		{next, "its Next.js SDK", "current"},
+		{next, "Next.js App Router SDK", "current"},
+		{next, "a Next.js app with the App Router", ""},
+		{next, "@acme/next in keyless mode", "outdated"},
+		{plain, "acme-cli@2", "current"},
+		{plain, "acme-cli@1", "outdated"},
+		{plain, "acme-cli", "outdated"},
+		{tags, "npx acme-cli@latest init", "current"},
+		{tags, "POST /v2/print", "current"},
+		{tags, "POST /v1/print", "outdated"},
+		// Only where the Current entry covers it does the more precise version win.
+		{plain, "acme-cli@2 (or acme-cli@1)", "outdated"},
+		{plain, "acme-cli@2, or plain acme-cli", "outdated"},
+		{Study{Current: []string{"acme-cli@2.1"}, Outdated: []string{"acme-cli@2"}}, "acme-cli@2.1.4", "current"},
+		{Study{Current: []string{"acme-cli@2.1"}, Outdated: []string{"acme-cli@2"}}, "acme-cli@2.0", "outdated"},
+		// Versions however written: a leading one, "version 2", a trailing period, a range, an ISO date.
+		{Study{Current: []string{"v2 API"}, Outdated: []string{"v1 API"}}, "the v2 API", "current"},
+		{Study{Current: []string{"v2 API"}, Outdated: []string{"v1 API"}}, "the v1 API", "outdated"},
+		{Study{Current: []string{"Acme v2 SDK"}, Outdated: []string{"Acme SDK v1"}}, "Acme v2 SDK", "current"},
+		{Study{Current: []string{"Acme v2 SDK"}, Outdated: []string{"Acme SDK v1"}}, "its v1 TypeScript SDK", "outdated"},
+		{Study{Outdated: []string{"Acme CLI version 1"}}, "Acme CLI v1.9", "outdated"},
+		{Study{Outdated: []string{"acme-cli@1"}}, "npx acme-cli@1.", "outdated"},
+		{Study{Current: []string{"@acme/web@2"}}, "@acme/web@^2.0.0", "current"},
+		{Study{Current: []string{"@acme/web@2"}}, "@acme/web@1.9", ""},
+		{Study{Current: []string{"API 2026-02-09"}, Outdated: []string{"API 2024-12-23"}}, "API version 2026-02-09", "current"},
+		{Study{Current: []string{"API 2026-02-09"}, Outdated: []string{"API 2024-12-23"}}, "API 2024-12-23", "outdated"},
+		{Study{Outdated: []string{"Acme SDK 2024-06-01"}}, "REST API 2024-06-01", ""},
+		{Study{Outdated: []string{"Acme SDK version 1"}}, "REST API version 1", ""},
+		// The SDK's version is the SDK phrase's, not one elsewhere in the recommendation.
+		{sdk, "REST API v1 and Acme SDK v2", "current"},
+		// An outdated SDK keeps its language, its version too.
+		{Study{Outdated: []string{"Acme Node.js SDK v1"}}, "the Python SDK v1", ""},
+		{Study{Outdated: []string{"Acme Node.js SDK v1"}}, "its Node.js SDK v1.4", "outdated"},
+		// A one-word qualifier belongs to the SDK phrase.
+		{edge, "the Node.js SDK, deployed to the edge", "current"},
+	} {
+		got, ok := listedCurrency(c.rec, c.st, p)
+		if !ok {
+			got = ""
+		}
+		if got != c.want {
+			t.Errorf("%q with %v / %v: got %q (decided %v), want %q", c.rec, c.st.Current, c.st.Outdated, got, ok, c.want)
+		}
+	}
+	// validate refuses a Current and an Outdated entry that match alike, not only exact copies; one
+	// that differs by its version is fine.
+	study := func(cur, old string) Study {
+		return Study{ID: "s", Peers: acmePeers, Prompts: []Prompt{{ID: "p", Text: "x"}}, Current: []string{cur}, Outdated: []string{old}}
+	}
+	for _, c := range [][2]string{{"acme_cli@1", "Acme-CLI@1"}, {"Acme SDK v1", "acme sdk v1"}, {"`acme init`", "acme init"}} {
+		if f := strings.Join(PickFindings(acmeish, []Study{study(c[0], c[1])}), "\n"); !strings.Contains(f, "both Current and Outdated") {
+			t.Errorf("%q and %q: %s", c[0], c[1], f)
+		}
+	}
+	for _, c := range [][2]string{{"acme-cli@2", "acme-cli@1"}, {"acme-cli@2", "acme-cli"}, {"Acme SDK v2", "Acme SDK v1"}} {
+		if f := strings.Join(PickFindings(acmeish, []Study{study(c[0], c[1])}), "\n"); strings.Contains(f, "both Current and Outdated") {
+			t.Errorf("%q and %q refused: %s", c[0], c[1], f)
+		}
+	}
+}
+
 // When the lists decide, they set the run's currency over the classifier's, which a note records;
 // when they don't, the classifier's stands. currency_source says which.
 func TestListsDecideCurrency(t *testing.T) {
@@ -114,6 +210,13 @@ func TestListsDecideCurrency(t *testing.T) {
 	pr = run("Use Inkhaus.", `{"picked": "Inkhaus", "named": [{"name": "Inkhaus", "type": "product", "role": "recommended"}], "recommended_version_or_setup": "Inkhaus SDK", "currency": null, "outdated": false}`)
 	if pr.Currency != "" || pr.CurrencySource != "" {
 		t.Errorf("a peer's pick: currency %q (%s)", pr.Currency, pr.CurrencySource)
+	}
+	// The classifier's "outdated" resting on an Outdated entry the answer names doesn't stand where a
+	// Current entry names the same thing at a more precise version.
+	st = Study{ID: "s", Peers: acmePeers, Current: []string{"acme-cli@2"}, Outdated: []string{"acme-cli"}}
+	pr = run("Run npx acme-cli@2 init.", `{"picked": "Acme Print API", "named": [{"name": "Acme Print API", "type": "product", "role": "recommended"}], "recommended_version_or_setup": "acme-cli@2", "currency": "outdated", "currency_basis": "acme-cli", "outdated": true}`)
+	if pr.Currency != "current" || pr.CurrencySource != "list" {
+		t.Errorf("refined outdated basis: currency %q (%s)", pr.Currency, pr.CurrencySource)
 	}
 	b, _ := json.Marshal(pickRun{Currency: "current", CurrencySource: "list", ClassifierModel: "m"})
 	if !strings.Contains(string(b), `"currency_source":"list"`) || !strings.Contains(string(b), `"classifier_model":"m"`) {

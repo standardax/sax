@@ -679,6 +679,11 @@ func PickFindings(product Product, studies []Study) []string {
 				out = append(out, "pick "+id+": an Outdated entry is empty")
 			case inFold(st.Current, strings.TrimSpace(o)):
 				out = append(out, fmt.Sprintf("pick %s: %q is both Current and Outdated", id, o))
+			default:
+				// Entries that match alike (case, "_" or "-", quotes) are the same entry.
+				if i := slices.IndexFunc(st.Current, func(c string) bool { return sameEntry(c, o) }); i >= 0 {
+					out = append(out, fmt.Sprintf("pick %s: %q is both Current and Outdated (it matches as the Current entry %q does)", id, o, st.Current[i]))
+				}
 			}
 		}
 		if product.Name == "" {

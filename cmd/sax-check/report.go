@@ -1058,10 +1058,15 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 			}
 			if !quoted {
 				basis := c.Recommends
-				if c.Judge != nil && c.Judge.Basis != nil && *c.Judge.Basis != "" {
+				if c.CurrencySource != "list" && c.Judge != nil && c.Judge.Basis != nil && *c.Judge.Basis != "" {
 					basis = *c.Judge.Basis
 				}
-				outdatedJudged.see(basis, "Choose", checkcatalog.OutdatedAdvice, fmt.Sprintf("the classifier judged the recommended %s setup outdated (%s; no outdated entry quoted in the answer)", b.c.Product, orNone(basis)), tr)
+				who := "the classifier judged the recommended %s setup outdated (%s; no outdated entry quoted in the answer)"
+				if c.CurrencySource == "list" {
+					// The lists decided: the classifier's basis may not be the entry that matched.
+					who = "the study's Outdated list matched the recommended %s setup (%s; the answer doesn't quote the entry as written)"
+				}
+				outdatedJudged.see(basis, "Choose", checkcatalog.OutdatedAdvice, fmt.Sprintf(who, b.c.Product, orNone(basis)), tr)
 			}
 		}
 	}
