@@ -81,7 +81,11 @@ func CheckGuardHeader(name string) error {
 	base, _, _ := strings.Cut(name, ".")
 	for _, h := range []string{"Host", "Content-Length", "Transfer-Encoding"} {
 		if strings.EqualFold(base, h) {
-			return fmt.Errorf("a header condition on %q: sax or Go sets %s after the guards read the request, so the condition never reads what the upstream gets (a guard's patterns name its hosts)", name, h)
+			hint := "it's the body's framing"
+			if h == "Host" {
+				hint = "a guard's patterns name its hosts"
+			}
+			return fmt.Errorf("a header condition on %q: sax or Go sets %s after the guards read the request, so the condition never reads what the upstream gets (%s)", name, h, hint)
 		}
 	}
 	return nil

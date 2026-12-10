@@ -1078,9 +1078,10 @@ not that it's measured.
   three (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`, `TestBlocksReadsTheForwardedHeader`;
   `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it). The headers set after admission
   (`Host`, which Go keeps out of the header, `Content-Length`, `Transfer-Encoding`, and a swapped multipart body's
-  `Content-Type`) are never a guard's to read: a header condition on the first three is refused, and on `Content-Type`
-  where a credential swaps a value into the body (a `body:` placement or a token flow, on a host its scope or token URL
-  meets), by `Validate`, `sax validate` and `saxtest.Blocks` (`TestGuardHeadersSetAfterAdmissionRefused`,
+  `Content-Type`) are never a guard's to read: a header condition on the first three is refused by `Validate`, `sax
+  validate` and `saxtest.Blocks`, and one on `Content-Type` where a credential swaps a value into the body (a `body:`
+  placement or a token flow, on a host its scope or token URL meets) by `Validate` and `sax validate` (`saxtest.Blocks`
+  knows no credentials) (`TestGuardHeadersSetAfterAdmissionRefused`,
   `TestGuardContentTypeWhereBodySwapsRefused`, `TestValidateRefusesGuardsOnHeadersSetAfterTheGuards`).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names

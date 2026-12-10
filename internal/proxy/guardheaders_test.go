@@ -61,6 +61,9 @@ func TestGuardContentTypeWhereBodySwapsRefused(t *testing.T) {
 		{"another host", staticCred(), guard("docs.vendor.test", "Content-Type"), ""},
 		{"header placements only", headerOnly, guard("api.vendor.test", "Content-Type"), ""},
 		{"another header", staticCred(), guard("api.vendor.test", "Content-Encoding"), ""},
+		{"a trailing dot", staticCred(), guard("api.vendor.test.", "Content-Type"), "vendor"},
+		{"the second of two patterns", staticCred(), Guard{Name: "g", Method: "POST", To: []pattern.Spec{spec("docs.vendor.test", "/*"), spec("api.vendor.test", "/v1/*")},
+			Headers: []Cond{{Path: "Content-Type", Match: query.Matcher{Op: "contains", Value: "multipart"}}}}, "vendor"},
 	} {
 		cfg := Config{OutDir: t.TempDir(), Credentials: []Credential{c.cred}, Guards: []Guard{c.guard}}
 		err := cfg.Validate()
@@ -75,5 +78,33 @@ func TestGuardContentTypeWhereBodySwapsRefused(t *testing.T) {
 	r, _ := http.NewRequest("POST", "https://api.vendor.test/x", nil)
 	if _, err := Blocks(guard("api.vendor.test", "Content-Type"), r); err != nil {
 		t.Errorf("Blocks: %v", err)
+	}
+}
+
+// A credential swaps into the body by a body placement, or by a flow that obtains tokens (a refresh
+// token's substitute goes back in a body field); a signing, MCP OAuth or shield-only one never does.
+func TestBodySwapOf(t *testing.T) {
+	scope := []pattern.Spec{spec("api.vendor.test", "/*")}
+	tokenURL := spec("auth.vendor.test", "/token")
+	for _, c := range []struct {
+		flow   string
+		shield bool
+		places []string
+		want   bool
+	}{
+		{FlowStatic, false, []string{"header:Authorization", "body:key"}, true},
+		{FlowStatic, false, []string{"header:Authorization", "query:key"}, false},
+		{"", false, []string{"body:key"}, true},
+		{FlowClientCredentials, false, []string{"basic:user"}, true},
+		{FlowAuthCode, false, nil, true},
+		{FlowDeviceCode, false, nil, true},
+		{FlowSigning, false, []string{"body:key"}, false},
+		{FlowMCPOAuth, false, nil, false},
+		{FlowStatic, true, []string{"body:key"}, false},
+	} {
+		sw, ok := BodySwapOf("v", c.flow, c.shield, c.places, scope, &tokenURL)
+		if ok != c.want || ok && (sw.Credential != "v" || len(sw.Where) != 2 || sw.Where[1].Host != tokenURL.Host) {
+			t.Errorf("%q shield %v %v: %+v %v", c.flow, c.shield, c.places, sw, ok)
+		}
 	}
 }
