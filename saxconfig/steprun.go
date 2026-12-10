@@ -394,7 +394,7 @@ func (rs *runState) attempt(cl *http.Client, st *step, u *url.URL, body []byte, 
 	if rs.requests++; rs.requests > maxRequests {
 		return 0, nil, fmt.Errorf("%s: more than %d requests in these steps", what, maxRequests)
 	}
-	if err := publicHost(u.Hostname()); err != nil {
+	if err := publicHost(ctx, u.Hostname()); err != nil {
 		return 0, nil, fmt.Errorf("%s: %v", what, err)
 	}
 	resp, err := cl.Do(req)
@@ -454,16 +454,17 @@ func statusOK(code int, expect []int) bool {
 
 // publicHost refuses a host that is, or resolves to, a loopback, private, link-local or
 // unspecified address: steps reach the vendor's API, never the machine or its network.
-func publicHost(host string) error {
+// The lookup runs under ctx, so it ends with the steps' deadline.
+func publicHost(ctx context.Context, host string) error {
 	if allowLoopback {
 		return nil
 	}
-	ips, err := net.LookupIP(host)
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil {
 		return errors.New("the host doesn't resolve")
 	}
-	for _, ip := range ips {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+	for _, a := range addrs {
+		if ip := a.IP; ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
 			return errors.New("the host resolves to a local or private address")
 		}
 	}

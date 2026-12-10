@@ -196,7 +196,7 @@ func (l *loader) prefixChecks(creds []sax.Credential) []func() error {
 			name, part, prefix, ref := c.Name, part, prefix, ref
 			out = append(out, func() error {
 				if !strings.HasPrefix(os.Getenv(ref), prefix) {
-					return errors.New(ref + " must hold a key starting " + prefix + " (credential " + name + ", part " + part + ")")
+					return errors.New(ref + " doesn't hold the key credential " + name + "'s require_prefix asks for (part " + part + ")")
 				}
 				return nil
 			})
