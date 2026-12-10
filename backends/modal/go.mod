@@ -2,6 +2,8 @@ module github.com/standardax/sax/backends/modal
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/modal-labs/modal-client/go v0.12.0
 	github.com/standardax/sax v0.1.0
