@@ -116,7 +116,8 @@ index, a line a section.
 11. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
-    a failed create or cancel, a key in the environment, and a TLS-inspecting proxy.
+    a failed create or cancel, a key in the environment, a TLS-inspecting proxy, and a hosted crawl's byte cap spent
+    before the filter.
 
 **Release bar.** A public release ships only when all of these hold:
 
@@ -1708,5 +1709,7 @@ sax-check leaves running runs until its page limit ends it; a sax-check killed o
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
 is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a
-form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
-and a failed read of a finished job's pages discards them, though they were charged.
+form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`; it stops
+collecting a job's pages at `max_mb` of bodies before the filter, so large pages the filter drops can crowd out later
+ones it would keep, and the inventory's `bytes` counts the bodies collected; and a failed read of a finished job's
+pages discards them, though they were charged.
