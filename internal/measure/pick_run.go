@@ -619,10 +619,10 @@ func (p *pickSource) finished(j *job) {
 // that couldn't be saved or pick.json that couldn't be written is a RunFailed (exit 1).
 func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error) {
 	var out PickResult
-	o = o.withClassifierDefault()
-	if o.RunDir == "" && !o.Cost.EstimateOnly { // an estimate alone needs no folder
-		return out, fmt.Errorf("a run folder is required")
+	if err := o.refused(); err != nil {
+		return out, err
 	}
+	o = o.withClassifierDefault()
 	runDir := ""
 	if o.RunDir != "" {
 		var err error
@@ -1294,4 +1294,16 @@ func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typic
 	}
 	agentCells, memCells, _ = pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
 	return agentCells, memCells, release, nil
+}
+
+// refused is why RunPicks refuses o before anything: a bad Budget, or no run folder for runs (an
+// estimate alone needs none).
+func (o PickConfig) refused() error {
+	if err := budgetsRefused(Suite{Budget: o.Budget}, nil); err != nil {
+		return err
+	}
+	if o.RunDir == "" && !o.Cost.EstimateOnly {
+		return fmt.Errorf("a run folder is required")
+	}
+	return nil
 }

@@ -216,7 +216,7 @@ func TestManifestDiffClassifier(t *testing.T) {
 	d = manifest.Compare(om, cm)
 	changed, flagged = changeTexts(d.Changed), changeTexts(d.Flagged)
 	if !strings.Contains(changed, "~ case use/a renamed use/b\n") || !strings.Contains(changed, "+ case use/c: Does c\n") ||
-		!strings.Contains(flagged, "! use/c: credential k: static key, used on api.example.com/v1/*\n") {
+		!strings.Contains(flagged, "! use/c: credential k: static key, read t from K, used on api.example.com/v1/*\n") {
 		t.Errorf("renamed and added cases:\n%s%s", flagged, changed)
 	}
 }
@@ -493,3 +493,96 @@ func TestManifestDiffGuardNarrowings(t *testing.T) {
 
 // manifestModel is the manifest's model, for tests that decode manifest -json.
 type manifestModel = manifest.Manifest
+
+// A client-credentials token URL and a part's secret reference are where the real secret goes and
+// comes from: a change to either is flagged, a credential added names its token URL, and an
+// accepted snapshot from before the token URL was recorded is compared against its text.
+func TestManifestDiffTokenURLAndSecrets(t *testing.T) {
+	api, auth := Host("api.example.com"), Host("auth.example.com")
+	mk := func(tokenURL Pattern, ref string, flow Flow) *Suite {
+		if flow == nil {
+			flow = ClientCredentials{TokenURL: tokenURL}
+		}
+		cred := Credential{Name: "k", Secrets: map[string]string{"client_secret": ref}, Scope: []Pattern{api.Any()}, Flow: flow}
+		c := Case{ID: "use/a", Summary: "Does a", World: World{Credentials: []Credential{cred}},
+			Wordings: []Wording{{ID: "w", Text: "Do it."}}, Drive: func(d *Driver) { d.Start(Give(cred)) },
+			Check: func(t *T, r *Record) { t.Require(r.Requests().Exists()) }}
+		return NewSuite(Product{Name: "P"}, Cases(c))
+	}
+	base := mk(auth.Path("/oauth/token/v2"), "K", nil)
+	if d := diffOf(base, base); len(d.Flagged)+len(d.Changed) > 0 {
+		t.Fatalf("no change, yet: %+v", d)
+	}
+	d := diffOf(base, mk(auth.Path("/oauth/token"), "K", nil))
+	if f := changeTexts(d.Flagged); !strings.Contains(f, "! use/a: credential k token URL: auth.example.com/oauth/token/v2 → auth.example.com/oauth/token\n") {
+		t.Errorf("a changed token URL isn't flagged:\n%s", f)
+	}
+	d = diffOf(base, mk(auth.Path("/oauth/token/v2"), "PROD_K", nil))
+	if f := changeTexts(d.Flagged); !strings.Contains(f, "! use/a: credential k part client_secret read from: K → PROD_K\n") {
+		t.Errorf("a changed secret reference isn't flagged:\n%s", f)
+	}
+	// Into client credentials: a new token URL, flagged; out of it: not flagged.
+	static := mk(Pattern{}, "K", StaticKey{})
+	if f := changeTexts(diffOf(static, base).Flagged); !strings.Contains(f, "token URL: none → auth.example.com/oauth/token/v2") {
+		t.Errorf("a flow turned client credentials doesn't flag its token URL:\n%s", f)
+	}
+	if d := diffOf(base, static); strings.Contains(changeTexts(d.Flagged), "token URL") || !strings.Contains(changeTexts(d.Changed), "token URL") {
+		t.Errorf("a flow no longer client credentials: %+v", d)
+	}
+	// A new case's credential names its token URL.
+	om := buildManifest(base, nil, ManifestOptions{SuiteDir: "."})
+	cm := buildManifest(base, nil, ManifestOptions{SuiteDir: "."})
+	cm.Cases[0].ID, cm.Cases[0].Summary = "use/b", "Does b"
+	if f := changeTexts(manifest.Compare(om, cm).Flagged); !strings.Contains(f, "! use/b: credential k: OAuth client credentials, exchanged at auth.example.com/oauth/token/v2, read client_secret from K, used on api.example.com/*\n") {
+		t.Errorf("a new credential doesn't name its token URL:\n%s", f)
+	}
+	// An accepted snapshot that predates the token URL and the references: compared by its text.
+	old := buildManifest(base, nil, ManifestOptions{SuiteDir: "."})
+	for i := range old.Cases[0].CredentialSpecs {
+		old.Cases[0].CredentialSpecs[i].TokenURL, old.Cases[0].CredentialSpecs[i].Secrets = "", nil
+	}
+	if d := manifest.Compare(old, buildManifest(base, nil, ManifestOptions{SuiteDir: "."})); len(d.Flagged) > 0 {
+		t.Errorf("an older snapshot of the same suite: %s", changeTexts(d.Flagged))
+	}
+	if f := changeTexts(manifest.Compare(old, buildManifest(mk(auth.Path("/oauth/token/v2"), "PROD_K", nil), nil, ManifestOptions{SuiteDir: "."})).Flagged); !strings.Contains(f, "part client_secret read from: K → PROD_K") {
+		t.Errorf("an older snapshot misses a changed reference:\n%s", f)
+	}
+	if f := changeTexts(manifest.Compare(old, buildManifest(mk(auth.Path("/oauth/token"), "K", nil), nil, ManifestOptions{SuiteDir: "."})).Flagged); !strings.Contains(f, "token URL: auth.example.com/oauth/token/v2 → auth.example.com/oauth/token") {
+		t.Errorf("an older snapshot misses a token URL that's a prefix of the old one:\n%s", f)
+	}
+	// One whose text says nothing either: flagged, never passed over.
+	old.Cases[0].World.Credentials = nil
+	if f := changeTexts(manifest.Compare(old, buildManifest(base, nil, ManifestOptions{SuiteDir: "."})).Flagged); !strings.Contains(f, "token URL: not recorded in the accepted version") ||
+		!strings.Contains(f, "part client_secret read from: none → K") {
+		t.Errorf("an unreadable older snapshot:\n%s", f)
+	}
+}
+
+// A part dropped from a credential is listed, not flagged: what's read is narrower.
+func TestManifestDiffPartDropped(t *testing.T) {
+	mk := func(secrets map[string]string) *Suite {
+		cred := Credential{Name: "k", Secrets: secrets, Scope: []Pattern{Host("api.example.com").Any()}}
+		c := Case{ID: "use/a", Summary: "Does a", World: World{Credentials: []Credential{cred}},
+			Wordings: []Wording{{ID: "w", Text: "Do it."}}, Drive: func(d *Driver) { d.Start(Give(cred)) },
+			Check: func(t *T, r *Record) { t.Require(r.Requests().Exists()) }}
+		return NewSuite(Product{Name: "P"}, Cases(c))
+	}
+	d := diffOf(mk(map[string]string{"id": "ID", "secret": "S"}), mk(map[string]string{"id": "ID"}))
+	if len(d.Flagged) > 0 || !strings.Contains(changeTexts(d.Changed), "- use/a: credential k part secret (read from S)\n") {
+		t.Errorf("%+v", d)
+	}
+}
+
+// A value given where a reference belongs is never shown by the manifest.
+func TestManifestNeverShowsAValueAsAReference(t *testing.T) {
+	const value = "s3cr3tVALUEgivenAsARef0123456789abcdef"
+	cred := Credential{Name: "k", Secrets: map[string]string{"t": value}, Scope: []Pattern{Host("api.example.com").Any()}}
+	c := Case{ID: "use/a", Summary: "Does a", World: World{Credentials: []Credential{cred}},
+		Wordings: []Wording{{ID: "w", Text: "Do it."}}, Drive: func(d *Driver) { d.Start(Give(cred)) },
+		Check: func(t *T, r *Record) { t.Require(r.Requests().Exists()) }}
+	m := buildManifest(NewSuite(Product{Name: "P"}, Cases(c)), nil, ManifestOptions{SuiteDir: "."})
+	b, _ := json.Marshal(m)
+	if strings.Contains(string(b), value) {
+		t.Errorf("the manifest shows the value: %s", b)
+	}
+}
