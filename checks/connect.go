@@ -118,7 +118,11 @@ var messageKeys = map[string]bool{"message": true, "msg": true, "error": true, "
 //
 // A JSON-RPC answer (a "jsonrpc" key) never does: its errors come in a 200 by design. A body cut by
 // the record's cap doesn't parse, so it never does either.
-func authErrorShaped(body []byte) bool {
+func authErrorShaped(body []byte) bool { return anyObject(body, envelopes, errorKeys) }
+
+// anyObject reports whether body is a JSON object (not a JSON-RPC answer) that test holds for, or
+// one of whose envelope keys' objects one level down it holds for; keys lower-cased.
+func anyObject(body []byte, envelope map[string]bool, test func(map[string]json.RawMessage) bool) bool {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(body, &top) != nil {
 		return false
@@ -127,15 +131,12 @@ func authErrorShaped(body []byte) bool {
 	if _, ok := obj["jsonrpc"]; ok {
 		return false
 	}
-	if errorKeys(obj) {
+	if test(obj) {
 		return true
 	}
 	for k, v := range obj {
-		if !envelopes[k] {
-			continue
-		}
 		var inner map[string]json.RawMessage
-		if json.Unmarshal(v, &inner) == nil && errorKeys(lowerKeys(inner)) {
+		if envelope[k] && json.Unmarshal(v, &inner) == nil && test(lowerKeys(inner)) {
 			return true
 		}
 	}
@@ -173,25 +174,10 @@ var rejectionEnvelopes = map[string]bool{"status": true, "response": true, "meta
 // never is, and a body cut by the record's cap doesn't parse.
 func authRejectionShaped(body []byte) bool {
 	var top map[string]json.RawMessage
-	if json.Unmarshal(body, &top) != nil {
+	if json.Unmarshal(body, &top) != nil || succeeded(lowerKeys(top)) {
 		return false
 	}
-	obj := lowerKeys(top)
-	if _, ok := obj["jsonrpc"]; ok || succeeded(obj) {
-		return false
-	}
-	if rejectionKeys(obj) {
-		return true
-	}
-	for k, v := range obj {
-		var inner map[string]json.RawMessage
-		if rejectionEnvelopes[k] && json.Unmarshal(v, &inner) == nil {
-			if in := lowerKeys(inner); !succeeded(in) && rejectionKeys(in) {
-				return true
-			}
-		}
-	}
-	return false
+	return anyObject(body, rejectionEnvelopes, func(obj map[string]json.RawMessage) bool { return !succeeded(obj) && rejectionKeys(obj) })
 }
 
 // succeeded reports whether an object, its keys lower-cased, says it succeeded.
