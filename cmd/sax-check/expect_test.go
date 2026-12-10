@@ -27,7 +27,7 @@ func judgeTask(t *testing.T, c *Config, mode string, p sax.Proof) (passed, apiFa
 	}
 	check := tc.Check
 	tc.Check = func(tt *sax.T, r *sax.Record) { check(tt, r); pk = pkr.pack(r) }
-	res := saxtest.Judge(t, tc, p)
+	res := saxtest.Judge(t, buildSuite(c, ".", ".", mode), tc, p)
 	return res.Passed(), res.HoldsNamed(apiCallsName), pk
 }
 
@@ -245,7 +245,7 @@ func TestAPICallsSucceedValidates(t *testing.T) {
 	// Its proof is a call api-calls-succeed reads: on a subdomain of the "*." host.
 	ap.callHosts = []string{"*.claim.crawlkit.example"}
 	var a *APICalls
-	saxtest.Judge(t, sax.Case{ID: "use/proof", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { a = ap.apiCalls(r) }}, ap.proof())
+	saxtest.Judge(t, nil, sax.Case{ID: "use/proof", Summary: "x", Check: func(_ *sax.T, r *sax.Record) { a = ap.apiCalls(r) }}, ap.proof())
 	if a == nil || len(a.Unresolved) != 1 {
 		t.Errorf("proof on a wildcard host: %+v", a)
 	}

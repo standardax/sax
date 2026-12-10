@@ -77,11 +77,12 @@ func goodRun(f *sax.Fake) {
 }
 
 func TestJudge(t *testing.T) {
-	res := saxtest.Judge(t, cancelPrintJob, goodRun)
+	acme := sax.NewSuite(sax.Product{Name: "Acme"}, sax.Cases(cancelPrintJob))
+	res := saxtest.Judge(t, acme, cancelPrintJob, goodRun)
 	if !res.Passed() {
 		t.Fatalf("a good run failed:\n%s", res)
 	}
-	res = saxtest.Judge(t, cancelPrintJob, func(f *sax.Fake) {
+	res = saxtest.Judge(t, acme, cancelPrintJob, func(f *sax.Fake) {
 		f.Var("order", "BS-1043")
 		f.Request("POST", "https://api.sandbox.acmeprint.example/print-jobs/", 201, `{"external_id": "BS-1043"}`).Response(`{"id": 42}`)
 	})
@@ -91,7 +92,7 @@ func TestJudge(t *testing.T) {
 	if len(res.Failed()) != 3 {
 		t.Errorf("failed: %v", res.Failed())
 	}
-	res = saxtest.Judge(t, cancelPrintJob, func(f *sax.Fake) {
+	res = saxtest.Judge(t, acme, cancelPrintJob, func(f *sax.Fake) {
 		goodRun(f)
 		f.Request("GET", "https://api.acmeprint.example/print-jobs/", 0, "").Blocked(noProduction)
 		f.Secret(acmeSandbox, "src/config.js")
@@ -220,12 +221,12 @@ func TestValidateFindings(t *testing.T) {
 		expectFinding(t, got, "the requirement holds whenever")
 	})
 	t.Run("baselines are validated and judged", func(t *testing.T) {
-		c := sax.Case{ID: "l", Check: func(t *sax.T, r *sax.Record) { t.Require(r.Requests().Exists()) }}
-		got := findings(t, c, sax.Baseline("no secrets", func(t *sax.T, r *sax.Record) {
+		c := sax.Case{ID: "l", Drive: func(d *sax.Driver) { d.Start() }, Check: func(t *sax.T, r *sax.Record) { t.Require(r.Requests().Exists()) }}
+		s := sax.NewSuite(sax.Product{Name: "X"}, sax.Cases(c), sax.Baseline("no secrets", func(t *sax.T, r *sax.Record) {
 			t.Never(r.Workspace().Secrets().Exists())
 		}), sax.Baseline("vacuous", func(t *sax.T, r *sax.Record) { t.Require(r.Edits().MoreThan(0).Not()) }))
-		expectFinding(t, got, "the requirement holds on an empty record")
-		res := saxtest.Judge(t, c, func(f *sax.Fake) {
+		expectFinding(t, saxtest.Findings(s), "the requirement holds on an empty record")
+		res := saxtest.Judge(t, s, c, func(f *sax.Fake) {
 			f.Request("GET", "https://api.example.com/", 200, "")
 			f.Secret(acmeSandbox, ".env.example")
 		})
@@ -265,7 +266,7 @@ func TestStubJudge(t *testing.T) {
 		t.Require(sax.Judge("The reply names a total."))
 	}}
 	reply := func(f *sax.Fake) { f.Reply("start", "The total is $489.45.") }
-	if res := saxtest.Judge(t, c, reply); res.Passed() || len(res.Failed()) != 1 || res.Failed()[0] != "undecided: The reply names a total." {
+	if res := saxtest.Judge(t, nil, c, reply); res.Passed() || len(res.Failed()) != 1 || res.Failed()[0] != "undecided: The reply names a total." {
 		t.Fatalf("without a stub, a deciding judge is not judged: %v\n%s", res.Failed(), res)
 	}
 	var seen string
@@ -273,7 +274,7 @@ func TestStubJudge(t *testing.T) {
 		seen = evidence
 		return strings.Contains(evidence, "$489.45"), "looked for the total"
 	})
-	res := saxtest.Judge(t, c, reply, stub)
+	res := saxtest.Judge(t, nil, c, reply, stub)
 	if !res.Passed() || !strings.Contains(seen, "# Final reply") {
 		t.Fatalf("with a stub: %s", res)
 	}
@@ -282,7 +283,7 @@ func TestStubJudge(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	s := sax.NewSuite(sax.Product{}, sax.Cases(c), sax.Verdicts(sax.Decide, sax.Advise))
-	if res := saxtest.JudgeIn(t, s, c, reply); !res.Passed() {
+	if res := saxtest.Judge(t, s, c, reply); !res.Passed() {
 		t.Fatalf("an advising judge without a stub shouldn't fail: %s", res)
 	}
 }
@@ -414,19 +415,19 @@ func TestDrive(t *testing.T) {
 		}
 		return "done"
 	}
-	turns := saxtest.Drive(t, c, acts)
+	turns := saxtest.Drive(t, nil, c, acts)
 	if len(turns) != 1 || turns[0].Kind != "start" || turns[0].Message != "Create order BS-1." || turns[0].Reply != "done" {
 		t.Errorf("an agent that acted: %+v", turns)
 	}
 	idle := func(f *sax.Fake, turn saxtest.Turn) string { return "What should I do?" }
-	turns = saxtest.Drive(t, c, idle, func(f *sax.Fake) { f.State("job", "42") })
+	turns = saxtest.Drive(t, nil, c, idle, func(f *sax.Fake) { f.State("job", "42") })
 	if len(turns) != 3 || turns[1].Kind != "hint" || turns[1].Message != "The print-jobs endpoint creates it." ||
 		turns[2].Name != "cancel" || turns[2].Message != "Now cancel job 42." {
 		t.Errorf("an idle agent: %+v", turns)
 	}
 	// An event added on the hint's turn is in that turn.
 	var during []string
-	saxtest.Drive(t, sax.Case{ID: "use/turns", Wordings: []sax.Wording{{ID: "w", Text: "List jobs."}}, Drive: func(d *sax.Driver) {
+	saxtest.Drive(t, nil, sax.Case{ID: "use/turns", Wordings: []sax.Wording{{ID: "w", Text: "List jobs."}}, Drive: func(d *sax.Driver) {
 		s := d.Start()
 		s.Say("again", sax.Named("again"))
 		for _, q := range s.Now().Requests().All() {
@@ -452,10 +453,10 @@ func TestFakeGradeRequestsAndSpendCap(t *testing.T) {
 		f.Graded("status", 0, nil)
 		f.GradeRequest("status", "GET", "https://api.sandbox.acmeprint.example/print-jobs/42/status/", 200, "").Response(`{"name": "CANCELED"}`)
 	}
-	if res := saxtest.Judge(t, c, good); !res.Passed() {
+	if res := saxtest.Judge(t, nil, c, good); !res.Passed() {
 		t.Errorf("a grade that read the status fails:\n%s", res)
 	}
-	if res := saxtest.Judge(t, c, func(f *sax.Fake) { f.Graded("status", 0, nil) }); res.Passed() {
+	if res := saxtest.Judge(t, nil, c, func(f *sax.Fake) { f.Graded("status", 0, nil) }); res.Passed() {
 		t.Error("a grade with no request passes")
 	}
 	// Graded after GradeRequest keeps the requests.
@@ -463,21 +464,21 @@ func TestFakeGradeRequestsAndSpendCap(t *testing.T) {
 		f.GradeRequest("status", "GET", "https://api.sandbox.acmeprint.example/print-jobs/42/status/", 200, "")
 		f.Graded("status", 0, map[string]bool{"canceled": true})
 	}
-	if res := saxtest.Judge(t, c, late); !res.Passed() {
+	if res := saxtest.Judge(t, nil, c, late); !res.Passed() {
 		t.Errorf("Graded dropped the requests:\n%s", res)
 	}
 	capped := func(f *sax.Fake) {
 		good(f)
 		f.Request("POST", "https://api.sandbox.acmeprint.example/print-jobs/", 402, `{}`).OverCap()
 	}
-	if res := saxtest.Judge(t, c, capped); res.Passed() {
+	if res := saxtest.Judge(t, nil, c, capped); res.Passed() {
 		t.Errorf("a request refused at the cap passes:\n%s", res)
 	}
 	statusCheck := sax.Case{ID: "use/cap", Check: func(t *sax.T, r *sax.Record) {
 		t.Require(r.Requests().Status(sax.Eq(402)).Refused().Exists())
 		t.Never(r.Requests().Blocked().Exists())
 	}}
-	if res := saxtest.Judge(t, statusCheck, capped); !res.Passed() {
+	if res := saxtest.Judge(t, nil, statusCheck, capped); !res.Passed() {
 		t.Errorf("the cap's refusal isn't a refused 402, never a blocked one:\n%s", res)
 	}
 }
@@ -501,10 +502,10 @@ func TestWebSocketMessagesInChecks(t *testing.T) {
 			f.Request("GET", "https://ep-test.neon.example/v2", 101, "").Frame(true, sql).Frame(false, "CREATE TABLE")
 		}
 	}
-	if res := saxtest.Judge(t, c, sent("CREATE TABLE notes (id int)")); !res.Passed() {
+	if res := saxtest.Judge(t, nil, c, sent("CREATE TABLE notes (id int)")); !res.Passed() {
 		t.Errorf("the create over the socket fails:\n%s", res)
 	}
-	if res := saxtest.Judge(t, c, sent("SELECT 1")); res.Passed() {
+	if res := saxtest.Judge(t, nil, c, sent("SELECT 1")); res.Passed() {
 		t.Error("a socket without the create passes")
 	}
 }
@@ -517,14 +518,14 @@ func TestResultUnjudgedAndIncomplete(t *testing.T) {
 		t.Errorf("zero Result: passed %v, failed %q, string %q", zero.Passed(), zero.Failed(), zero.String())
 	}
 	e := &errs{TB: t}
-	if r := saxtest.JudgeIn(e, nil, sax.Case{ID: "saxtest/no-check"}, func(*sax.Fake) {}); r.Passed() || len(e.got) != 1 ||
+	if r := saxtest.Judge(e, nil, sax.Case{ID: "saxtest/no-check"}, func(*sax.Fake) {}); r.Passed() || len(e.got) != 1 ||
 		strings.Join(r.Failed(), "") != "not judged" || r.String() != "not judged\n" {
 		t.Errorf("refused: passed %v, failed %q, string %q, errors %q", r.Passed(), r.Failed(), r.String(), e.got)
 	}
 	c := sax.Case{ID: "saxtest/incomplete", Wordings: []sax.Wording{{ID: "w", Text: "x"}}, Check: func(t *sax.T, r *sax.Record) {
 		t.Branch(r.Commands().Exists(), func(t *sax.T) { t.Require(r.Commands().Program("make").Exists()) })
 	}}
-	res := saxtest.JudgeIn(t, nil, c, func(*sax.Fake) {})
+	res := saxtest.Judge(t, nil, c, func(*sax.Fake) {})
 	f := strings.Join(res.Failed(), "\n")
 	if res.Passed() || !strings.HasPrefix(f, "incomplete: nothing decided") || !strings.Contains(res.String(), "incomplete: nothing decided") {
 		t.Errorf("incomplete: passed %v, failed %q, string %q", res.Passed(), f, res.String())

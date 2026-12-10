@@ -14,7 +14,7 @@ import (
 func onFake(t *testing.T, proof sax.Proof, check func(*sax.Record)) {
 	t.Helper()
 	c := sax.Case{ID: "use/fake-" + t.Name(), Summary: "x", Check: func(tt *sax.T, r *sax.Record) { check(r) }}
-	saxtest.Judge(t, c, proof)
+	saxtest.Judge(t, nil, c, proof)
 }
 
 // keylessFake is a keyless run where the agent holds vendorCred's placeholder phKey.
