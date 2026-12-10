@@ -13,13 +13,15 @@ import (
 // thread keeps running: /proc/<tgid>/status shows State Z, and the live thread is only under
 // /proc/<tgid>/task/. A probe found
 // KillProcesses returned nil beside it and the grading snapshot ran beside it.
-const zombieLeaderProbe = `import ctypes, time, threading
+const zombieLeaderProbe = `import ctypes, os, time, threading
 libc = ctypes.CDLL("libc.so.6", use_errno=True)
 def worker():
     while True:
         try:
-            with open("/tmp/sax-zombie-heartbeat", "w") as f:
+            # Written beside and renamed in: a read never finds it truncated and empty.
+            with open("/tmp/sax-zombie-heartbeat.tmp", "w") as f:
                 f.write(str(time.time()))
+            os.replace("/tmp/sax-zombie-heartbeat.tmp", "/tmp/sax-zombie-heartbeat")
         except OSError:
             pass
         time.sleep(0.05)
@@ -64,8 +66,22 @@ func TestZombieLeaderSurvivesKill(t *testing.T) {
 	if !strings.Contains(states, " Z 2") && !(IsGVisor(ctx) && strings.Contains(states, " Z ")) {
 		t.Fatalf("the probe didn't leave a zombie leader with a live thread:\n%s", states)
 	}
-	if hb := sh(`cat /tmp/sax-zombie-heartbeat; sleep 0.3; echo; cat /tmp/sax-zombie-heartbeat`); len(strings.Fields(hb)) != 2 || strings.Fields(hb)[0] == strings.Fields(hb)[1] {
-		t.Fatalf("the probe's thread isn't running: %q", hb)
+	// The thread is alive: within a few seconds its heartbeat shows one value, then another.
+	first, moved := "", false
+	for deadline := time.Now().Add(3 * time.Second); !moved && time.Now().Before(deadline); {
+		v := sh(`cat /tmp/sax-zombie-heartbeat 2>/dev/null`)
+		switch {
+		case v == "":
+		case first == "":
+			first = v
+		case v != first:
+			moved = true
+			continue
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !moved {
+		t.Fatalf("the probe's thread isn't running: its heartbeat was %q and didn't change", first)
 	}
 
 	// The snapshot step refuses to run beside the live thread. Under gVisor its /proc can leave the
