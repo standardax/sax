@@ -113,6 +113,10 @@ func TestPricesDocumentsDefault(t *testing.T) {
 			t.Errorf("the built-in table lacks %s, a default model", m)
 		}
 	}
+	// Codex's medium model, which a run asks for with -model: not a default, but priced built in.
+	if _, ok := got["gpt-6.1-terra"]; !ok {
+		t.Error("the built-in table lacks gpt-6.1-terra, Codex's medium model")
+	}
 }
 
 func TestTableOverlays(t *testing.T) {

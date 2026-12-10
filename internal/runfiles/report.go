@@ -1,0 +1,275 @@
+package runfiles
+
+import (
+	"encoding/json"
+
+	"github.com/standardax/sax/internal/verdict"
+)
+
+// report.json: sax-check's report, as it writes it (package results names these types).
+
+// Report is sax-check's output.
+type Report struct {
+	// SchemaVersion is the version of report.json (results.SchemaVersion), always this sax's when
+	// written; absent in reports from before it was versioned.
+	SchemaVersion int    `json:"schema_version,omitempty"`
+	Product       string `json:"product"`
+	Mode          string `json:"mode"` // keyless, keyed or static
+	// Ran is what ran, in order: "probe", "<mode> tasks" for each task mode with runs (keyless,
+	// keyed, accountless), "pick"; the title lists it. Nil in reports from before it.
+	Ran      []string `json:"ran,omitempty"`
+	Date     string   `json:"date"`
+	RunDir   string   `json:"run_dir"`
+	Warnings []string `json:"warnings,omitempty"`
+	Gate     []Gate   `json:"env_precheck,omitempty"`
+	// Selection is the harnesses an agent run chose, and the default harnesses it skipped and
+	// why; nil for -static-only and reports from before it.
+	Selection *HarnessSelection `json:"harness_selection,omitempty"`
+	Runs      []RunCount        `json:"runs,omitempty"`
+	// PickRuns counts the pick study's runs (agent runs and memory calls), PickIncomplete those
+	// with no answer to classify: apart from Runs, which are task runs.
+	PickRuns       int `json:"pick_runs,omitempty"`
+	PickIncomplete int `json:"pick_incomplete,omitempty"`
+	Probe          int `json:"probe_requests"` // the requests the probe sent
+	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
+	ProbeNotSent int `json:"probe_not_sent,omitempty"`
+	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
+	// error, the deadline).
+	ProbeUnanswered int           `json:"probe_unanswered,omitempty"`
+	Stages          []Stage       `json:"stages"`
+	Peers           []PeerSummary `json:"peers,omitempty"`
+	Spend           ReportSpend   `json:"spend"`
+	// Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps
+	// the rows as before, for readers of older reports.
+	Checks []CheckResult `json:"checks,omitempty"`
+	// Harnesses are the task runs' columns: each harness (and mode, with several), its model,
+	// its runs and what its agents spent.
+	Harnesses []HarnessInfo `json:"harnesses,omitempty"`
+	// SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in
+	// reports from before it.
+	SaxRev string `json:"sax_rev,omitempty"`
+}
+
+// MarshalJSON writes no stages as [], never null (decoding takes either).
+func (r Report) MarshalJSON() ([]byte, error) {
+	type plain Report
+	r.SchemaVersion = verdict.SchemaVersion
+	if r.Stages == nil {
+		r.Stages = []Stage{}
+	}
+	return json.Marshal(plain(r))
+}
+
+// Stage is one stage's findings, and its line.
+type Stage struct {
+	Name     string    `json:"name"`
+	Summary  string    `json:"summary"`
+	Findings []Finding `json:"findings"`
+}
+
+// MarshalJSON writes no findings as [], never null (decoding takes either).
+func (s Stage) MarshalJSON() ([]byte, error) {
+	type plain Stage
+	if s.Findings == nil {
+		s.Findings = []Finding{}
+	}
+	return json.Marshal(plain(s))
+}
+
+// Finding is one row of the report.
+type Finding struct {
+	Stage    string   `json:"stage"`
+	Check    string   `json:"check"`
+	Status   string   `json:"status"`
+	Text     string   `json:"text"`
+	Counts   []Count  `json:"counts,omitempty"` // per harness: runs that showed it, of runs
+	Evidence []string `json:"evidence,omitempty"`
+	// Source is where the row's evidence came from (checkcatalog's SourceProbe, SourceAgents,
+	// SourcePick or SourceGate), set by the step that made it: one check can have two.
+	Source string `json:"source,omitempty"`
+	// Refs are the outside standards' requirements the check answers, from the catalog
+	// (docs/check/standards.md).
+	Refs []CheckRef `json:"refs,omitempty"`
+	// Pick is a pick-share row's cell: what its classified answers picked, recommended and
+	// compared.
+	Pick *PickFacts `json:"pick,omitempty"`
+}
+
+// Count is k of n runs of one harness.
+type Count struct {
+	Harness string `json:"harness"`
+	// Mode is the runs' mode (keyless, keyed, accountless) when the report holds runs of more
+	// than one: each mode's runs are counted apart, never one mode's against another's.
+	Mode string `json:"mode,omitempty"`
+	K    int    `json:"k"`
+	N    int    `json:"n"`
+}
+
+// PickFacts are one pick study cell's counts (a pick-share row): its prompt, harness, mode and
+// the harness's own web search ("on" for plain on a harness that can't turn it off), its
+// classified answers, and of them how many picked each product ("none" for no pick), recommended
+// it (the pick and a stack's other parts) and compared it without recommending it, most first.
+type PickFacts struct {
+	Prompt      string      `json:"prompt"`
+	Harness     string      `json:"harness"`
+	Mode        string      `json:"mode"`
+	WebSearch   string      `json:"web_search,omitempty"`
+	Classified  int         `json:"classified"`
+	Picked      []PickCount `json:"picked"`
+	Recommended []PickCount `json:"recommended,omitempty"`
+	Compared    []PickCount `json:"compared,omitempty"`
+	// Searched is the runs that made a web search, of the runs with a record (the memory
+	// baseline's aside); nil unless the cell had web search or some run searched.
+	Searched *PickRatio `json:"searched,omitempty"`
+	// InSearch is the runs whose web search results showed the product (a result URL on its
+	// domains, or a result title naming it), of the runs that searched; nil when none did.
+	InSearch *PickRatio `json:"in_search,omitempty"`
+	// SiteFetched is the runs that opened a page on the product's domains, of the runs with a
+	// record; nil when none had one.
+	SiteFetched *PickRatio `json:"site_fetched,omitempty"`
+	// TopDomains are the sites the runs fetched or linked to most (at most five): for each, the
+	// runs that did.
+	TopDomains []PickCount `json:"top_domains,omitempty"`
+	// OwnCited is the runs that fetched or linked one of the product's own sites, of the
+	// classified runs; nil when its domains aren't known or no run cited any site.
+	OwnCited *PickRatio `json:"own_cited,omitempty"`
+	// Rejections are up to two sentences from answers that name the product and don't pick it,
+	// saying what it lacks: the answers' own words, redacted.
+	Rejections []Rejection `json:"rejections,omitempty"`
+}
+
+// PickRatio is k of n runs.
+type PickRatio struct {
+	K int `json:"k"`
+	N int `json:"n"`
+}
+
+// Rejection is one sentence of a pick run's answer (or its follow-up reply, Source "followup"),
+// with the run's folder.
+type Rejection struct {
+	Dir    string `json:"dir"`
+	Source string `json:"source"`
+	Quote  string `json:"quote"`
+}
+
+// PickCount is how many of a cell's classified answers picked, recommended or compared a product.
+type PickCount struct {
+	Name string `json:"name"`
+	K    int    `json:"k"`
+}
+
+// RunCount is how many runs of a task (or the pick study) each harness made.
+type RunCount struct {
+	Task       string `json:"task"`
+	Harness    string `json:"harness"`
+	Runs       int    `json:"runs"`
+	Incomplete int    `json:"incomplete,omitempty"`
+}
+
+// PeerSummary is a peer's static probe, as facts.
+type PeerSummary struct {
+	Name    string     `json:"name"`
+	Skipped string     `json:"skipped,omitempty"`
+	Results []PeerFact `json:"results,omitempty"`
+}
+
+// PeerFact is one probe result on a peer. (Before, its keys were Check, Status and Summary: Go's
+// decoding matches them to these, so an older report.json still reads.)
+type PeerFact struct {
+	Check   string `json:"check"`
+	Status  string `json:"status"`
+	Summary string `json:"summary"`
+}
+
+// ReportSpend is what the check cost, in the run files' names: cost_usd is the agents' and the judge's
+// (the classifier's), as in record.json.
+type ReportSpend struct {
+	Cost   float64 `json:"cost_usd"`
+	Agents float64 `json:"agent_usd"`
+	Judge  float64 `json:"judge_usd"`
+	Vendor float64 `json:"vendor_usd"`
+	// Tasks and Pick split Cost between the task runs and the pick study's runs (each its agents'
+	// and judge's or classifier's).
+	Tasks float64 `json:"tasks_usd,omitempty"`
+	Pick  float64 `json:"pick_usd,omitempty"`
+}
+
+// Gate is one item of env-precheck: the gate that runs before any agent run and blocks the runs
+// it would spoil (a broken sandbox makes "Not settled" noise at the vendor's expense).
+type Gate struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // pass, fail (blocks agent runs), warn
+	Detail string `json:"detail"`
+}
+
+// HarnessSelection is which harnesses a sax-check run chose, and why: saved in report.json and named in
+// the estimate and the report's header.
+type HarnessSelection struct {
+	// Source is "-harness" (the flag chose them) or "default" (each default harness whose key is
+	// set, or that -harness-key-env or -model names).
+	Source    string           `json:"source"`
+	Harnesses []string         `json:"harnesses"`
+	Skipped   []SkippedHarness `json:"skipped,omitempty"`
+}
+
+// SkippedHarness is a default harness left out because its key isn't set.
+type SkippedHarness struct {
+	Harness string `json:"harness"`
+	Why     string `json:"why"` // "GEMINI_API_KEY isn't set": a variable's name, never a value
+}
+
+// CheckResult is one catalog check's result.
+type CheckResult struct {
+	Check  string `json:"check"` // the catalog's ID
+	Name   string `json:"name"`  // the catalog's name
+	Stage  string `json:"stage"`
+	Source string `json:"source"` // probe, agents, pick, gate, or probe+agents
+	Result string `json:"result"` // pass, fail, inconclusive, info, not_tested, not_configured, not_run
+	// Reason is why the check wasn't tested, configured or run.
+	Reason string `json:"reason,omitempty"`
+	// Counts are per harness (and mode, when the report holds several): for a pass, fail or
+	// inconclusive result, the runs that passed; for info, the runs that showed the fact. Never
+	// the runs that showed a problem, as a Finding's Counts are.
+	Counts []PassCount `json:"counts,omitempty"`
+	// Detail is the worst finding's text (for a pass, its caveats and facts), one line.
+	Detail string `json:"detail,omitempty"`
+	// Cause is another check whose evidence exactly explains this one's: default-client-ua for
+	// auth-error-clarity, when agents got the answer the probe got for their client's user agent.
+	Cause string `json:"likely_cause,omitempty"`
+	// Findings are the check's rows: indexes into the stages' findings, read in order.
+	Findings []int `json:"findings,omitempty"`
+	// Standard marks a published-standards check (docs/check/standards.md): info, not tested or
+	// not configured,
+	// never counted in the summary, shown folded. Observed is what it found: found, not_found
+	// or invalid (the probe's own state, never read from text); empty otherwise.
+	Standard bool   `json:"standard,omitempty"`
+	Observed string `json:"observed,omitempty"`
+}
+
+// PassCount is one harness's (and mode's) count for a check's result: Passed of Of runs passed
+// (pass, fail, inconclusive), or Seen of Of runs showed the fact (info). Exactly one of Passed
+// and Seen is set.
+type PassCount struct {
+	Harness string `json:"harness"`
+	Mode    string `json:"mode,omitempty"`
+	Passed  *int   `json:"passed,omitempty"`
+	Seen    *int   `json:"seen,omitempty"`
+	Of      int    `json:"of"`
+}
+
+// HarnessInfo is one harness's (and mode's) task runs: the column a check's counts go in.
+type HarnessInfo struct {
+	Harness string `json:"harness"`
+	Mode    string `json:"mode,omitempty"`
+	// Model is the model its runs used (several joined by ", ").
+	Model      string  `json:"model,omitempty"`
+	Runs       int     `json:"runs"`
+	Incomplete int     `json:"incomplete,omitempty"`
+	Agents     float64 `json:"agent_usd"`
+}
+
+// CheckRef is one outside standard's requirement a check answers.
+type CheckRef struct {
+	Standard string `json:"standard"`
+	ID       string `json:"id"`
+}
