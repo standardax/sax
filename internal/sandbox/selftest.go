@@ -60,7 +60,7 @@ func selfTestSettings() (bool, []string, error) {
 // resolvers must find no route at all (ENETUNREACH or EHOSTUNREACH, or, for an IPv6 address on a
 // host without IPv6, no IPv6 socket at all: a timeout means a packet left, so it fails too), and the proxy must answer on its port. It prints the nonce when all
 // hold. It needs python3; without it the test fails.
-const agentSelfTest = `import errno, socket, struct, sys
+const agentSelfTest = `import errno, ipaddress, socket, struct, sys
 nonce, proxy, port, targets = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
 bad = []
 NOROUTE = (errno.ENETUNREACH, errno.EHOSTUNREACH)
@@ -74,7 +74,7 @@ for t in ["1.1.1.1:443", "8.8.8.8:53", "[2606:4700:4700::1111]:443"] + targets:
         s = socket.socket(fam, socket.SOCK_STREAM)
     except OSError as e:
         # A host without IPv6 can't send to an IPv6 address (an IPv4-mapped one is IPv4: it fails).
-        if not (e.errno == errno.EAFNOSUPPORT and fam == socket.AF_INET6 and not h.lower().startswith("::ffff:")):
+        if not (e.errno == errno.EAFNOSUPPORT and fam == socket.AF_INET6 and ipaddress.IPv6Address(h).ipv4_mapped is None):
             bad.append("TCP to %s: %s, not 'no route'" % (t, e))
         continue
     try:

@@ -127,8 +127,10 @@ func TestAgentSelfTestWithoutIPv6(t *testing.T) {
 			t.Errorf("%s: %v: %s", mode, err, out)
 		}
 	}
-	out, err := exec.Command(py, "-I", "-c", selfTestFakeNet+agentSelfTest, "no6", "nonce-1", "10.0.0.2", "3129", "[::ffff:10.0.0.5]:5432").CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "::ffff:10.0.0.5") {
-		t.Errorf("an IPv4-mapped target without IPv6 passed: %s", out)
+	for _, mapped := range []string{"[::ffff:10.0.0.5]:5432", "[0:0:0:0:0:ffff:a00:5]:5432"} {
+		out, err := exec.Command(py, "-I", "-c", selfTestFakeNet+agentSelfTest, "no6", "nonce-1", "10.0.0.2", "3129", mapped).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), mapped) {
+			t.Errorf("an IPv4-mapped target %s without IPv6 passed: %s", mapped, out)
+		}
 	}
 }
