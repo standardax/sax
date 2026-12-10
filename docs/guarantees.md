@@ -1094,7 +1094,13 @@ not that it's measured.
   codings it decodes, a WebSocket's extensions dropped) are made before admission too, so a guard on those headers
   judges them as the upstream gets them; the record, and a shim's `request_header`, keep what the agent sent of these
   three (`TestHeaderRewritesBeforeAdmission`, `TestGuardSeesRangeStripped`, `TestBlocksReadsTheForwardedHeader`;
-  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it).
+  `saxtest.Blocks` knows no credentials, so it reads `Range` as the agent sent it). The headers set after admission
+  (`Host`, which Go keeps out of the header, `Content-Length`, `Transfer-Encoding`, and a swapped multipart body's
+  `Content-Type`) are never a guard's to read: a header condition on the first three is refused by `Validate`, `sax
+  validate` and `saxtest.Blocks`, and one on `Content-Type` where a credential swaps a value into the body (a `body:`
+  placement or a token flow, on a host its scope or token URL meets) by `Validate` and `sax validate` (`saxtest.Blocks`
+  knows no credentials) (`TestGuardHeadersSetAfterAdmissionRefused`,
+  `TestGuardContentTypeWhereBodySwapsRefused`, `TestValidateRefusesGuardsOnHeadersSetAfterTheGuards`).
 - Guards, charges and remote MCP endpoints read a request as every server family behind them may, and match when any
   reading does (docs/internals/proxy.md, "Server readings"): its method and every method an override names
   (`X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-Method`, any case, `_` for `-`; a

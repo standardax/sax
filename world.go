@@ -228,7 +228,9 @@ func (g Guard) WhenParam(name string, m Matcher) Guard {
 }
 
 // WhenHeader narrows a guard to requests whose name header matches m; "authorization.user" and
-// the like read Basic auth decoded.
+// the like read Basic auth decoded. Headers sax or Go set after the guards read the request are
+// refused: Host (name hosts in the guard's patterns), Content-Length, Transfer-Encoding, and
+// Content-Type on a host where a credential swaps a value into the body.
 func (g Guard) WhenHeader(name string, m Matcher) Guard {
 	g.headers = withCond(g.headers, name, m)
 	return g
