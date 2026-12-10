@@ -19,6 +19,9 @@ func TestFormProblem(t *testing.T) {
 		{"", "a=1;to=x", true},           // sniffed as a form
 		{"text/plain", "a=1;to=x", true}, // sniffed as a form
 		{form, "a=1&b=%ZZ", true},
+		{form, "%ZZ=1", true},
+		{form + "; charset=us-ascii", "a=%ZZ", true},
+		{form, "a=b+c&d=%41", false},
 		{form, "a=1&b=%2", true},
 		{form + "; charset=utf-16", "a=1", true},
 		{form + "; charset=UTF-8", "a=1", false},
@@ -262,6 +265,50 @@ func TestTopKeyProblem(t *testing.T) {
 	} {
 		if got := TopKeyProblem(c.keys, named, flat); got != c.want {
 			t.Errorf("TopKeyProblem(%q) = %v, want %v", c.keys, got, c.want)
+		}
+	}
+}
+
+// A query's or form's keys: in order, empty pieces skipped, each before its first "=", decoded
+// where it can be, else as written.
+func TestPairKeys(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"":                  nil,
+		"&&":                nil,
+		"a":                 {"a"},
+		"a=1=2&b":           {"a", "b"},
+		"a+b=1&%41=2":       {"a b", "A"},
+		"%ZZ=1&a=%ZZ&a=2":   {"%ZZ", "a", "a"},
+		"x%3Dy=1&%26=2&&c=": {"x=y", "&", "c"},
+	} {
+		if got := PairKeys(raw); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %q", raw, got)
+		}
+	}
+}
+
+// A multipart body's names come from the one read that accepts it: in order, repeats and files
+// included; none for a body with no named part or a part that doesn't parse after named ones; and
+// a form under a multipart type is still read as a form.
+func TestMultipartNames(t *testing.T) {
+	ct := "multipart/form-data; boundary=XX"
+	part := func(disp, body string) string {
+		return "--XX\r\nContent-Disposition: " + disp + "\r\n\r\n" + body + "\r\n"
+	}
+	for _, c := range []struct {
+		name, body string
+		want       []string
+		ok         bool
+	}{
+		{"named", part(`form-data; name="a"`, "1") + part(`form-data; name="f"; filename="x.txt"`, "x") + part(`form-data; name="a"`, "2") + "--XX--\r\n",
+			[]string{"a", "f", "a"}, true},
+		{"unnamed only", part("form-data", "1") + "--XX--\r\n", nil, false},
+		{"a bad part after named ones", part(`form-data; name="a"`, "1") + "--XX\r\nContent-Disposition form-data name=b\r\n\r\n2\r\n--XX--\r\n", nil, false},
+		{"a form under a multipart type", "a=1&b=2", []string{"a", "b"}, true},
+	} {
+		got, ok := FormKeys([]byte(c.body), ct)
+		if ok != c.ok || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %q %v", c.name, got, ok)
 		}
 	}
 }
