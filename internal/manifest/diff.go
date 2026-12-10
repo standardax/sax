@@ -464,6 +464,11 @@ func diffCredentials(d *Diff, id string, o, c Case) {
 				d.flag("%s: credential %s part %s read from: %s %s %s", id, cr.Name, part, orNone(was), arrowText, cr.Secrets[part])
 			}
 		}
+		for _, part := range slices.Sorted(maps.Keys(oc.Secrets)) {
+			if _, ok := cr.Secrets[part]; !ok && cr.Secrets != nil {
+				d.add("-", "%s: credential %s part %s (read from %s)", id, cr.Name, part, oc.Secrets[part])
+			}
+		}
 		if oc.Given != cr.Given {
 			d.add("~", "%s: credential %s given at: %s %s %s", id, cr.Name, orNone(oc.Given), arrowText, orNone(cr.Given))
 		}

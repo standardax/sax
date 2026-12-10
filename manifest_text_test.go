@@ -548,3 +548,18 @@ func TestManifestDiffTokenURLAndSecrets(t *testing.T) {
 		t.Errorf("an older snapshot misses a token URL that's a prefix of the old one:\n%s", f)
 	}
 }
+
+// A part dropped from a credential is listed, not flagged: what's read is narrower.
+func TestManifestDiffPartDropped(t *testing.T) {
+	mk := func(secrets map[string]string) *Suite {
+		cred := Credential{Name: "k", Secrets: secrets, Scope: []Pattern{Host("api.example.com").Any()}}
+		c := Case{ID: "use/a", Summary: "Does a", World: World{Credentials: []Credential{cred}},
+			Wordings: []Wording{{ID: "w", Text: "Do it."}}, Drive: func(d *Driver) { d.Start(Give(cred)) },
+			Check: func(t *T, r *Record) { t.Require(r.Requests().Exists()) }}
+		return NewSuite(Product{Name: "P"}, Cases(c))
+	}
+	d := diffOf(mk(map[string]string{"id": "ID", "secret": "S"}), mk(map[string]string{"id": "ID"}))
+	if len(d.Flagged) > 0 || !strings.Contains(changeTexts(d.Changed), "- use/a: credential k part secret (read from S)\n") {
+		t.Errorf("%+v", d)
+	}
+}

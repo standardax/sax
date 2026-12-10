@@ -216,7 +216,8 @@ func (s *SecretManager) call(ctx context.Context, ref, method, path string, body
 	}
 	resp, err := s.client().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %v", ref, secrets.Plain(err))
+		// Scrubbed too, though a transport's error names no header: a client's own may.
+		return nil, fmt.Errorf("%s: %s", ref, secrets.Scrub(secrets.Plain(err).Error(), []string{tok}))
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
