@@ -373,7 +373,7 @@ func TestTapsShareGuards(t *testing.T) {
 	}
 	for range 8 {
 		out := <-outs
-		if !strings.Contains(out, `"tool call forbidden by policy"`) || !strings.Contains(out, `"text":"ok sh"`) {
+		if !strings.Contains(out, `"tool call forbidden by policy"},"id":2`) || !strings.Contains(out, `"text":"ok sh"`) || strings.Contains(out, "rm -rf") {
 			t.Errorf("a tap sharing the guards:\n%s", out)
 		}
 	}
