@@ -70,7 +70,9 @@ func TestSessionRecordSaysHowItEnded(t *testing.T) {
 		e := startHost(t)
 		cfg := e.config()
 		ready := filepath.Join(t.TempDir(), "ready")
-		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; : > "$0"; while :; do sleep 1; done`, ready} // never answers
+		// The server reads the client's initialize line before it says it's ready, so the tap has
+		// marked the session asked (it does so before forwarding) by the time the test closes it.
+		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; read -r _; : > "$0"; while :; do sleep 1; done`, ready} // never answers
 		if err := e.init(cfg); err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +139,7 @@ func TestSessionRecordSaysHowItEnded(t *testing.T) {
 		e := startHost(t)
 		cfg := e.config()
 		ready := filepath.Join(t.TempDir(), "ready")
-		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; : > "$0"; while :; do sleep 1; done`, ready}
+		cfg.Cmd = []string{"sh", "-c", `trap "" TERM; read -r _; : > "$0"; while :; do sleep 1; done`, ready}
 		if err := e.init(cfg); err != nil {
 			t.Fatal(err)
 		}
