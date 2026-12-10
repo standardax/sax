@@ -46,6 +46,7 @@ import (
 	_ "github.com/standardax/sax/integrations/onepassword"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
@@ -138,8 +139,10 @@ type options struct {
 	models                                      map[string]string // harness -> -model's
 	classifierProvider, classifierModel         string
 	standards                                   standardsFlag
-	probeTimeout                                time.Duration // each probe run's deadline (the vendor's, each peer's)
-	pickChecks                                  *pickChecks   // the pick prompts' neutrality checks, when the pick study may run
+	probeTimeout                                time.Duration    // each probe run's deadline (the vendor's, each peer's)
+	pickChecks                                  *pickChecks      // the pick prompts' neutrality checks, when the pick study may run
+	inventory                                   string           // -inventory
+	inv                                         *crawl.Inventory // -inventory, read
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -168,6 +171,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.config, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&o.runDir, "run-dir", "", "folder for the probe's evidence, the runs and the report (default sax-check-<product>-<date>)")
+	fs.StringVar(&o.inventory, "inventory", "", "a site inventory (sax-check crawl's inventory.json) crawled for vendor.json's scope: copied into -run-dir, read by the pick prompts' echo check and the report (default: -run-dir's own)")
 	fs.BoolVar(&o.staticOnly, "static-only", false, "only the static probe: no agent runs, no model spend")
 	fs.BoolVar(&o.estimateOnly, "estimate-only", false, "validate config and print the cost estimate without running probe, Docker or agents (exit 0; 1 when -harness isn't given and no default harness has its key)")
 	fs.BoolVar(&o.withPeers, "with-peers", false, "also read each peer's public pages with the static probe (read-only; never an agent run against a peer)")
@@ -286,7 +290,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
 		return code
 	}
-	if code := checkPickPrompts(c, &o, &warns, stderr); code != 0 {
+	if code := checkPickPrompts(c, &o, now, &warns, stderr); code != 0 {
 		return code
 	}
 	if w := pickWarning(c, o); w != "" {
@@ -325,6 +329,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
+		warns = append(warns, copyInventory(o)...)
 	}
 	reportMode := mode
 	if o.staticOnly {
@@ -400,6 +405,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	} else {
 		b.noAgents(checkcatalog.AgentRuns, "-static-only", "-static-only: no agent ran")
 	}
+	b.addInventory(o, now)
 	rep := b.finish()
 	if !writeReports(o, rep, stdout, stderr) {
 		return 1
@@ -538,6 +544,9 @@ func readPrevious(dir string, b *builder) (*probe.Report, error) {
 	if err == nil {
 		b.rep.Gate, b.rep.Peers, b.rep.Selection = prev.Gate, prev.Peers, prev.Selection
 		for _, w := range prev.Warnings {
+			if strings.HasPrefix(w, inventoryWarning) {
+				continue // this -report says its own
+			}
 			if !slices.Contains(b.rep.Warnings, w) {
 				b.rep.Warnings = append(b.rep.Warnings, w)
 			}

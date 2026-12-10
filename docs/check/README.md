@@ -114,16 +114,17 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-run-dir` | where everything goes (default `sax-check-<product>-<time>`) |
 | `-static-only` | the probe only |
 | `-keyed`, `-allow-live` | the real key from `credential.secret` instead (keyless is the default); `-allow-live` for a key marked `live` |
-| `-allow-accountless` | run accountless tasks, which make real resources on the vendor's hosts |
+| `-allow-accountless` | run accountless tasks (they make real resources) |
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
 | `-model`, `-classifier-provider`, `-classifier-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
 | `-harness-key-env`, `-classifier-key-env` | `harness=VAR,...` and the pick classifier's variable, when not the default ones (`-judge-*`: deprecated) |
 | `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline |
-| `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID, every finding's text and its evidence (written to `report-v.txt` either way) |
-| `-report`, `-rejudge` | rewrite the report from `-run-dir` with no network or spend; `-rejudge` first judges saved task runs again with this version's check pack (free; see [rule hits](checks.md#run)) |
-| `-sax-dir` | for a sax-check built from a checkout: the checkout's module folder, where the proxy is built |
+| `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
+| `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline and free; `-rejudge` first judges saved task runs again with this version's check pack ([rule hits](checks.md#run)) |
+| `-sax-dir` | a sax checkout's module folder, where the proxy is built (for a sax-check built from it) |
+| `-inventory` | a [site inventory](crawl.md#in-the-report) (default: `-run-dir`'s) |
 
 Exit codes: 0 when the report is written; 2 for a bad config or flag; 3 for the estimate over
 `-max-usd`, or a step refused for cost; 1 for anything else (a hard check the probe's deadline left Not tested too),

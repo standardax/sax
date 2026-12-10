@@ -421,6 +421,13 @@ func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int
 		fmt.Fprintf(stderr, "-inventory: %v\n", err)
 		return 2
 	}
+	if inv.ContentHash != contentHash(c) {
+		fmt.Fprintf(stderr, "-inventory: %s declares another scope than vendor.json's now (its content_hash differs): crawl again (sax-check crawl)\n", inventory)
+		return 2
+	}
+	if w := staleWarning(c, inv, inventory, time.Now()); w != "" {
+		fmt.Fprintln(stderr, "warning:", w)
+	}
 	if _, err := echoCheck(c, inv, ""); err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2

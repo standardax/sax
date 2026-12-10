@@ -127,7 +127,7 @@ func surfacesOf(rawURL, title, text, page, kind string, f Facts) []string {
 			f.OpenAPI != "" && strings.Contains(text, f.OpenAPI),
 	}
 	out := []string{}
-	for _, s := range surfaceNames {
+	for _, s := range Surfaces {
 		if has[s] {
 			out = append(out, s)
 		}

@@ -33,7 +33,10 @@ type Report struct {
 	// PickPromptChecks are the neutrality checks the pick prompts passed before the pick study ran;
 	// nil when it didn't run, or in reports from before it.
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
-	Probe            int               `json:"probe_requests"` // the requests the probe sent
+	// Inventory is the site inventory's facts and its pages' counts: only for an inventory crawled
+	// for vendor.json's scope now; nil otherwise and in reports from before it.
+	Inventory *InventoryBlock `json:"inventory,omitempty"`
+	Probe     int             `json:"probe_requests"` // the requests the probe sent
 	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
@@ -77,6 +80,38 @@ type PickPromptChecks struct {
 	InventoryStopped     string `json:"inventory_stopped,omitempty"`
 	// EchoSkipped says why the echo check didn't run, when it didn't.
 	EchoSkipped string `json:"echo_skipped,omitempty"`
+}
+
+// InventoryBlock is report.json's inventory: the inventory's facts, its pages by kind, its surface
+// pages and suggestible kinds with the runs that opened them. URLs and counts only; the URLs are
+// the vendor's site's, untrusted.
+type InventoryBlock struct {
+	CrawledAt   string                   `json:"crawled_at"`
+	Crawler     string                   `json:"crawler"`
+	Stopped     string                   `json:"stopped"`
+	ContentHash string                   `json:"content_hash"`
+	Pages       int                      `json:"pages"`
+	ByKind      map[string]int           `json:"by_kind"`
+	Surfaces    map[string][]SurfacePage `json:"surfaces"`
+	Content     []ContentKind            `json:"content"`
+}
+
+// SurfacePage is a page that documents a surface, and the task runs that opened it.
+type SurfacePage struct {
+	URL            string `json:"url"`
+	TaskRunsOpened int    `json:"task_runs_opened"`
+	TaskRuns       int    `json:"task_runs"`
+}
+
+// ContentKind is one kind of page a report may suggest: its pages (at most 10) and the task and
+// pick runs that opened any page of the kind.
+type ContentKind struct {
+	Kind           string   `json:"kind"`
+	URLs           []string `json:"urls"`
+	TaskRunsOpened int      `json:"task_runs_opened"`
+	TaskRuns       int      `json:"task_runs"`
+	PickRunsOpened int      `json:"pick_runs_opened"`
+	PickRuns       int      `json:"pick_runs"`
 }
 
 // CheckedPrompt is a prompt the checks passed: its ID and its text's SHA-256 (trailing white space

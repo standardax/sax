@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/standardax/sax/internal/crawl"
@@ -232,14 +233,24 @@ func readPickChecks(runDir string) *pickChecks {
 	return &rec
 }
 
-// checkPickPrompts runs the echo check when the pick study may run (pick set, no -no-pick, not
+// checkPickPrompts reads -inventory (readInventoryFlag), then runs the echo check when the pick study may run (pick set, no -no-pick, not
 // -static-only or -report), keeping its record in o and its warnings in warns (printed now, but
 // under -estimate-only, which prints every warning itself); a refusal is exit 2.
-func checkPickPrompts(c *Config, o *options, warns *[]string, stderr io.Writer) int {
+func checkPickPrompts(c *Config, o *options, now time.Time, warns *[]string, stderr io.Writer) int {
+	if code := readInventoryFlag(c, o, now, warns, stderr); code != 0 {
+		return code
+	}
 	if c.Pick == nil || o.noPick || o.staticOnly || o.reportOnly {
 		return 0
 	}
-	rec, ws, err := pickEcho(c, o.runDir)
+	var rec pickChecks
+	var ws []string
+	var err error
+	if o.inv != nil {
+		rec, err = echoCheck(c, o.inv, "") // -inventory: read, and its scope checked, already
+	} else {
+		rec, ws, err = pickEcho(c, o.runDir)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2

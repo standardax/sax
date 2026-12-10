@@ -23,6 +23,10 @@ const (
 	MaxMBCeiling      = 128
 	DefaultMaxMinutes = 5
 	MaxMinutesCeiling = 15
+	// DefaultMaxAgeDays and MaxAgeDaysCeiling bound how old an inventory a run reads may be before it
+	// warns (crawl.max_age_days): reuse only, never a cap on a crawl.
+	DefaultMaxAgeDays = 7
+	MaxAgeDaysCeiling = 365
 	// MaxDepth is how many links deep a crawler follows from a seed.
 	MaxDepth = 3
 	// PageMaxBody is the most of one page's body the filter reads: the probe's page cap.

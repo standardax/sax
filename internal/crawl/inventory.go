@@ -65,8 +65,8 @@ const (
 var Kinds = []string{"home", "docs", "api_reference", "quickstart", "case_study", "solution", "pricing", "comparison",
 	"changelog", "blog", "integration", "legal", "other"}
 
-// surfaceNames are the surfaces a page can document.
-var surfaceNames = []string{"cli", "sdk", "mcp", "api"}
+// Surfaces are the surfaces a page can document.
+var Surfaces = []string{"cli", "sdk", "mcp", "api"}
 
 // Facts are what vendor.json says that the inventory reads: the seeds' kinds (by canonical URL),
 // the MCP server's host, the API's base and the OpenAPI spec's URL, and the secret formats the
@@ -286,7 +286,7 @@ func clean(inv *Inventory) {
 		e.KindBy = word(e.KindBy)
 		var s []string
 		for _, x := range e.Surfaces {
-			if slices.Contains(surfaceNames, x) && !slices.Contains(s, x) {
+			if slices.Contains(Surfaces, x) && !slices.Contains(s, x) {
 				s = append(s, x)
 			}
 		}

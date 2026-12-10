@@ -187,6 +187,13 @@ type Command (not comparable) struct
 	EnvKeys []string `json:"env_keys,omitempty"`
 	ExitCode int `json:"exit_code"`
 	Output string `json:"output,omitempty"`
+type ContentKind (not comparable) struct
+	Kind string `json:"kind"`
+	URLs []string `json:"urls"`
+	TaskRunsOpened int `json:"task_runs_opened"`
+	TaskRuns int `json:"task_runs"`
+	PickRunsOpened int `json:"pick_runs_opened"`
+	PickRuns int `json:"pick_runs"`
 type Count (comparable) struct
 	Harness string `json:"harness"`
 	Mode string `json:"mode,omitempty"`
@@ -366,6 +373,15 @@ type HarnessSelection (not comparable) struct
 	Source string `json:"source"`
 	Harnesses []string `json:"harnesses"`
 	Skipped []SkippedHarness `json:"skipped,omitempty"`
+type InventoryBlock (not comparable) struct
+	CrawledAt string `json:"crawled_at"`
+	Crawler string `json:"crawler"`
+	Stopped string `json:"stopped"`
+	ContentHash string `json:"content_hash"`
+	Pages int `json:"pages"`
+	ByKind map[string]int `json:"by_kind"`
+	Surfaces map[string][]SurfacePage `json:"surfaces"`
+	Content []ContentKind `json:"content"`
 type JudgeRun (not comparable) struct
 	Model string `json:"model"`
 	Samples []Sample `json:"samples"`
@@ -637,6 +653,7 @@ type Report (not comparable) struct
 	PickRuns int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
 	PickPromptChecks *PickPromptChecks `json:"pick_prompt_checks,omitempty"`
+	Inventory *InventoryBlock `json:"inventory,omitempty"`
 	Probe int `json:"probe_requests"`
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	ProbeUnanswered int `json:"probe_unanswered,omitempty"`
@@ -794,6 +811,10 @@ type SuiteRev (comparable) struct
 	CaseHash string `json:"case_hash,omitempty"`
 	Commit string `json:"commit,omitempty"`
 	Dirty bool `json:"dirty,omitempty"`
+type SurfacePage (comparable) struct
+	URL string `json:"url"`
+	TaskRunsOpened int `json:"task_runs_opened"`
+	TaskRuns int `json:"task_runs"`
 type Tokens (comparable) struct
 	Input int `json:"input"`
 	Cached int `json:"cached"`

@@ -363,6 +363,7 @@ func (c *Config) crawlCap() CrawlConf {
 	cc.MaxPages = cmp.Or(cc.MaxPages, crawl.DefaultMaxPages)
 	cc.MaxMB = cmp.Or(cc.MaxMB, crawl.DefaultMaxMB)
 	cc.MaxMinutes = cmp.Or(cc.MaxMinutes, crawl.DefaultMaxMinutes)
+	cc.MaxAgeDays = cmp.Or(cc.MaxAgeDays, crawl.DefaultMaxAgeDays)
 	return cc
 }
 

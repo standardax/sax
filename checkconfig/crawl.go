@@ -44,7 +44,7 @@ func (c *Config) validateCrawl(bad badFunc) {
 	for _, cp := range []struct {
 		name    string
 		v, ceil int
-	}{{"max_pages", cc.MaxPages, crawl.MaxPagesCeiling}, {"max_mb", cc.MaxMB, crawl.MaxMBCeiling}, {"max_minutes", cc.MaxMinutes, crawl.MaxMinutesCeiling}} {
+	}{{"max_pages", cc.MaxPages, crawl.MaxPagesCeiling}, {"max_mb", cc.MaxMB, crawl.MaxMBCeiling}, {"max_minutes", cc.MaxMinutes, crawl.MaxMinutesCeiling}, {"max_age_days", cc.MaxAgeDays, crawl.MaxAgeDaysCeiling}} {
 		if cp.v < 0 || cp.v > cp.ceil {
 			bad("crawl."+cp.name, "crawl.%s: %d must be between 1 and %d (0 or absent: the default)", cp.name, cp.v, cp.ceil)
 		}

@@ -38,6 +38,12 @@ type (
 	PickPromptChecks = runfiles.PickPromptChecks
 	// CheckedPrompt is a prompt the checks passed (PickPromptChecks.Prompts).
 	CheckedPrompt = runfiles.CheckedPrompt
+	// InventoryBlock is the site inventory's facts and counts (Report.Inventory).
+	InventoryBlock = runfiles.InventoryBlock
+	// SurfacePage is a page that documents a surface (InventoryBlock.Surfaces).
+	SurfacePage = runfiles.SurfacePage
+	// ContentKind is one kind of page a report may suggest (InventoryBlock.Content).
+	ContentKind = runfiles.ContentKind
 	// ReportSpend is what the check cost (Report.Spend).
 	ReportSpend = runfiles.ReportSpend
 	// Gate is one item of env-precheck (Report.Gate).

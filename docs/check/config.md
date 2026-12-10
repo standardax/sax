@@ -263,6 +263,8 @@ pick rows read Not configured.
   out `/careers/eng`).
 - `max_pages` (default 100, at most 1,000), `max_mb` of kept pages (and of collected ones under a hosted crawler; 32, at most 128) and `max_minutes` (5, at most
   15) cap the crawl; 0 is the default.
+- `max_age_days` (default 7, at most 365) is how old an inventory may be before a run that reads it warns it's
+  stale; it caps nothing and isn't part of the inventory's `content_hash`.
 
 ## Checking vendor.json from a program
 

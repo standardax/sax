@@ -116,7 +116,8 @@ index, a line a section.
     and the cap misses calls with a harness's key outside its CLI (item 3),
     a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
-12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; a pick prompt may paraphrase a crawled
+12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; the report's opened counts see only
+    fetch-tool and shell reads; a pick prompt may paraphrase a crawled
     page, and isn't checked against one without an inventory; a setup agent after reading crawled text; what a crawler doesn't report (a status, the
     URL asked for, `X-Robots-Tag`) isn't checked; CSS-hidden text and personal data the scrub misses stay in excerpts;
     a hosted service's own conduct, billing past its limit, a price raised after sax's date, a job left running after
@@ -1826,6 +1827,13 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
   names a fixed class of failure, never text the network or the service chose (`TestServiceClient`).
 
+- A run reads an inventory only as `crawl.Read` bounds and cleans it: `-inventory` that declares another scope than
+  `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
+  through a link there); the run folder's own for another scope is left out of the report, and so is a page out of
+  the crawl's scope now. The report's `inventory` block carries the inventory's URLs (at most 10 a kind and a surface,
+  each at most 200 bytes, a longer one left out) and counts, never a crawled title or excerpt
+  (`TestInventoryBlock`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
+
 **Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
 character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
 word mixing Latin with Cyrillic or Greek letters, names the product (its name, vendor, an alias, a domain or a
@@ -1852,7 +1860,11 @@ path, after the service acted on it bills a job sax charged nothing for (the cra
 job's reservation); a job whose skip the service refused polls bare, each poll downloading the pages done so far
 (within the calls times 16 MiB above); pages a service is fetching when sax cancels a job are billed, past the
 reservation when the job was canceled for running past its limit; a sax-check killed outright (not interrupted) leaves
-`crawl.json` with its jobs' IDs but not their spend. The neutrality check stops lifted wording, not paraphrase; it
+`crawl.json` with its jobs' IDs but not their spend. The report's opened counts see a page read by the fetch tool or the shell
+through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
+whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
+redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages; an inventory older than
+`max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
 doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
 the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
 Thai) is never echoed; and without an inventory, or one with no page to compare, the echo check doesn't run (the
