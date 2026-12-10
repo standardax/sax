@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/hostnet"
 	"github.com/standardax/sax/internal/mcpauth"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
@@ -82,6 +83,11 @@ type Config struct {
 	// answer DNS and take connections made straight to it, by clients that ignore the proxy
 	// settings (dns.go, transparent.go).
 	Transparent *Transparent `json:"transparent,omitempty"`
+	// Nameservers, if set, are the only resolvers the proxy asks for its upstreams' addresses
+	// ("ip" or "ip:port", port 53 by default; hostnet.Resolver), in turn, in place of its
+	// system's: a sandbox whose proxy container has none (Docker under gVisor) sets them. Every
+	// address they answer still passes the dial filter.
+	Nameservers []string `json:"nameservers,omitempty"`
 }
 
 // Transparent is the proxy's transparent side: DNS on port 53 (UDP and TCP) answering every name
@@ -202,6 +208,11 @@ func (c *Config) Validate() error {
 	}
 	if c.MaxBody <= 0 {
 		c.MaxBody = DefaultMaxBody
+	}
+	for _, ns := range c.Nameservers {
+		if _, err := hostnet.Resolver(ns); err != nil {
+			return fmt.Errorf("config: nameservers: %w", err)
+		}
 	}
 	names := map[string]bool{}
 	for i, cr := range c.Credentials {

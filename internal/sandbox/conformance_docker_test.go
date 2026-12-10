@@ -3,6 +3,7 @@
 package sandbox_test
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,5 +27,6 @@ func TestConformanceDocker(t *testing.T) {
 		}
 	}
 	wd, _ := os.Getwd()
-	sandboxtest.Run(t, sandbox.Docker{}, sandboxtest.Config{Image: img, BuildDir: filepath.Join(wd, "..", "..")})
+	sandboxtest.Run(t, sandbox.Docker{}, sandboxtest.Config{Image: img, BuildDir: filepath.Join(wd, "..", ".."),
+		HostSeesNoFIFOs: sandbox.IsGVisor(context.Background())})
 }
