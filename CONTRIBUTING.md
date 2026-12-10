@@ -4,6 +4,12 @@ Thanks for helping. Read [docs/architecture.md](docs/architecture.md) first, the
 [docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](.github/SECURITY.md)
 says, never in a public issue.
 
+## License of contributions
+
+sax is licensed under the [Apache License 2.0](LICENSE). By contributing, you agree that your contribution is
+licensed under it too (its section 5), and that you have the right to submit it under that license. Don't submit
+code you can't license that way, such as code copied from a project under an incompatible license.
+
 ## Set up
 
 - macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
