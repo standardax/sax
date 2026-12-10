@@ -75,10 +75,23 @@ func TestClassifyGraphQLResponse(t *testing.T) {
 		{"not json", `<html>Unauthorized</html>`, "", ""},
 		{"cut short", `{"errors":[{"message":"Authentication requ`, "", ""},
 		{"empty", ``, "", ""},
+		// A number past float64 anywhere changes nothing.
+		{"1e999 beside", `{"data":null,"errors":[{"message":"x"}],"extensions":{"cost":1e999}}`, GraphQLFailed, ""},
+		{"1e999 in data", `{"data":{"n":1e999},"errors":[{"message":"x"}]}`, GraphQLPartial, ""},
+		{"1e999 in data, auth", `{"data":{"n":1e999},"errors":[{"message":"x","extensions":{"code":"UNAUTHENTICATED"}}]}`, GraphQLPartial, "UNAUTHENTICATED"},
+		{"1e999 in the error", `{"data":null,"errors":[{"message":"x","extensions":{"code":"UNAUTHENTICATED","cost":1e999}}]}`, GraphQLAuth, "UNAUTHENTICATED"},
+		{"status 401.0", `{"data":null,"errors":[{"message":"x","extensions":{"http":{"status":401.0}}}]}`, GraphQLAuth, "status 401"},
 	} {
-		kind, code := ClassifyGraphQLResponse([]byte(c.body))
+		errs, kind, code := ClassifyGraphQLResponse([]byte(c.body))
 		if kind != c.kind || code != c.code {
 			t.Errorf("%s: (%q, %q), want (%q, %q)", c.name, kind, code, c.kind, c.code)
 		}
+		if (errs != nil) != (c.kind != "") {
+			t.Errorf("%s: errors %q with kind %q", c.name, errs, kind)
+		}
+	}
+	// The array is the response's own bytes.
+	if errs, _, _ := ClassifyGraphQLResponse([]byte(`{"errors": [ {"b":1, "a":12345678901234567890} ]}`)); string(errs) != `[ {"b":1, "a":12345678901234567890} ]` {
+		t.Errorf("errors re-encoded: %s", errs)
 	}
 }
