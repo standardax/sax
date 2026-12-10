@@ -23,7 +23,7 @@ For agent runs, build images once (`make -C images proxy-base claude-code codex 
    ([choosing harnesses](harnesses.md)) and its model priced, that the sandbox image has `python3`
    (with `requests`), `node`, `npm` and `curl`, that sax's proxy builds, that no guard blocks the docs, and that the
    key's placeholder keeps its type prefix. A failure blocks every agent run and makes sax-check exit 1; the report
-   says why. Models come from `-model`/`-judge-model`, else `sax.lock` beside `vendor.json` (which also pins default
+   says why. Models come from `-model`/`-classifier-model`, else `sax.lock` beside `vendor.json` (which also pins default
    images), else built-in defaults.
 3. **The estimate.** From what runs of the same kind already in `-run-dir` spent, else each run as a typical
    run at its model's price (a task run never above its cap). Over `-max-usd` (default $10), sax-check exits 3
@@ -119,7 +119,7 @@ for comparison only, and their requests are kept in `peers.json`. sax-check neve
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-harness`, `-n`, `-parallel` | agents ([default](harnesses.md): each of `claude-code,codex,agy` whose key is set), runs per task and agent (3), runs at once |
 | `-model`, `-classifier-provider`, `-classifier-model` | agents' model (one with one `-harness`, or `harness=model,...`), pick classifier provider (`anthropic`, `gemini`, `openai`) and model; each overrides `sax.lock` and the default |
-| `-harness-key-env`, `-classifier-key-env` | `harness=VAR,...` and the pick classifier's variable, when not the default ones (`-judge-*`: deprecated) |
+| `-harness-key-env`, `-classifier-key-env` | `harness=VAR,...` and the pick classifier's variable, when not the default ones |
 | `-max-usd`, `-yes`, `-estimate-only` | spend cap (default $10; 0 runs nothing paid), starting over the estimate, or validating and printing the estimate offline |
 | `-no-pick`, `-json`, `-v` | skip the pick study; print JSON; print each check's ID and every finding with its evidence (`report-v.txt` either way) |
 | `-report`, `-rejudge` | rewrite the report from `-run-dir`, offline and free; `-rejudge` first judges saved task runs again with this version's check pack ([rule hits](checks.md#run)) |

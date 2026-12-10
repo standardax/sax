@@ -1,0 +1,223 @@
+const CodeExpired untyped string = "expired"
+const CodeGuardBlocksPages untyped string = "guard-blocks-pages"
+const CodeHarnessRefuses untyped string = "harness-refuses"
+const CodeHarnessUnknown untyped string = "harness-unknown"
+const CodeInvalid untyped string = "invalid"
+const CodeKeyShape untyped string = "key-shape"
+const LineClassifier untyped string = "classifier"
+const LineHarness untyped string = "harness"
+const ModeAccountless untyped string = "accountless"
+const ModeKeyed untyped string = "keyed"
+const ModeKeyless untyped string = "keyless"
+
+
+func AuthScheme(string) bool
+func CheckStandards([]string) error
+func Decode([]byte) (*Config, error)
+func DefaultPrices() map[string]Price
+func FlatPickRunUSD(string, bool) float64
+func GuardCovers(string, string) bool
+func HistoryOf([]results.Run) History
+func IsEnvName(string) bool
+func SplitEndpoint(string) (string, string, error)
+
+type API (not comparable) struct
+	Base string `json:"base"`
+	Hosts []string `json:"hosts,omitempty"`
+	Probe string `json:"probe,omitempty"`
+	Auth []string `json:"auth,omitempty"`
+type Accountless (not comparable) struct
+	Name string `json:"name"`
+	Endpoints []string `json:"endpoints"`
+	MaxPerRun int `json:"max_per_run,omitempty"`
+type Classifier (comparable) struct
+	Provider string
+	Model string
+type Config (not comparable) struct
+	Product string `json:"product"`
+	Vendor string `json:"vendor,omitempty"`
+	Aliases []string `json:"aliases,omitempty"`
+	Ambiguous bool `json:"ambiguous,omitempty"`
+	Domains []string `json:"domains"`
+	Home string `json:"home"`
+	Docs []string `json:"docs"`
+	Pages []string `json:"pages,omitempty"`
+	Pricing string `json:"pricing,omitempty"`
+	API *API `json:"api,omitempty"`
+	OpenAPI string `json:"openapi,omitempty"`
+	MCP string `json:"mcp,omitempty"`
+	Credential *Cred `json:"credential,omitempty"`
+	CurrentVersion *Version `json:"current_version,omitempty"`
+	Recommended []RuleConf `json:"recommended,omitempty"`
+	Deprecated []RuleConf `json:"deprecated,omitempty"`
+	Packages *Packages `json:"packages,omitempty"`
+	Facts []FactConf `json:"facts,omitempty"`
+	Tasks []Task `json:"tasks,omitempty"`
+	Accountless *Accountless `json:"accountless,omitempty"`
+	Guards []GuardConf `json:"guards,omitempty"`
+	Limits *LimitsConf `json:"limits,omitempty"`
+	Pick *Pick `json:"pick,omitempty"`
+	Peers []PeerConf `json:"peers,omitempty"`
+	SecretFormats []SecretFormat `json:"secret_formats,omitempty"`
+	NotSecrets []NotSecret `json:"not_secrets,omitempty"`
+	Standards *[]string `json:"standards,omitempty"`
+	Crawl *CrawlConf `json:"crawl,omitempty"`
+	method (*T) BlockedPages() []Problem
+	method (*T) DropExpired(time.Time) []string
+	method (*T) Estimate(EstimateInput) Estimate
+	method (*T) Expired(time.Time) []Problem
+	method (*T) HarnessRefusals([]string) []Problem
+	method (*T) KeyPlacement() []string
+	method (*T) KeyShapeWarnings() []string
+	method (*T) Precheck([]string, time.Time) []Problem
+	method (*T) RunLimits() LimitsConf
+	method (*T) Seeds() []string
+	method (*T) StandIn() string
+	method (*T) TaskModes(string, bool) []string
+	method (*T) Validate() error
+type CrawlConf (not comparable) struct
+	Seeds []string `json:"seeds,omitempty"`
+	Exclude []string `json:"exclude,omitempty"`
+	IncludeHosts []string `json:"include_hosts,omitempty"`
+	MaxPages int `json:"max_pages,omitempty"`
+	MaxMB int `json:"max_mb,omitempty"`
+	MaxMinutes int `json:"max_minutes,omitempty"`
+	MaxAgeDays int `json:"max_age_days,omitempty"`
+type Cred (not comparable) struct
+	Name string `json:"name,omitempty"`
+	Env string `json:"env"`
+	Example string `json:"example,omitempty"`
+	KeyPrefix string `json:"key_prefix,omitempty"`
+	Secret string `json:"secret,omitempty"`
+	Live bool `json:"live,omitempty"`
+	Placement []string `json:"placement,omitempty"`
+type Estimate (not comparable) struct
+	Tasks float64
+	TaskCap float64
+	PickAgents float64
+	PickHistory float64
+	PickClassifier float64
+	TaskRuns int
+	PickRuns int
+	FromHistory int
+	Flat []string
+	Lines []EstimateLine
+	unexported pickRepo
+	method (T) Parts() string
+	method (T) Total() float64
+type EstimateInput (not comparable) struct
+	Harnesses []string
+	Models map[string]string
+	Runs int
+	Modes []string
+	Pick bool
+	Classifier Classifier
+	Prices map[string]Price
+	History History
+type EstimateLine (comparable) struct
+	Kind string `json:"kind"`
+	Harness string `json:"harness,omitempty"`
+	Model string `json:"model"`
+	Provider string `json:"provider"`
+	TaskRuns int `json:"task_runs"`
+	PickRuns int `json:"pick_runs"`
+	USD float64 `json:"usd"`
+	Priced bool `json:"priced"`
+type Expect (not comparable) struct
+	Status []int `json:"status,omitempty"`
+	Endpoints map[string][]int `json:"endpoints,omitempty"`
+type FactConf (comparable) struct
+	Name string `json:"name,omitempty"`
+	Text string `json:"text,omitempty"`
+	Pattern string `json:"pattern,omitempty"`
+	Expires string `json:"expires,omitempty"`
+type GuardConf (not comparable) struct
+	Name string `json:"name"`
+	Method string `json:"method"`
+	URLs []string `json:"urls"`
+	MCPMethods []string `json:"mcp_methods,omitempty"`
+	method (T) BlocksPages() bool
+type History (not comparable) struct
+	unexported task
+	unexported pick
+type LimitsConf (comparable) struct
+	USD float64 `json:"usd,omitempty"`
+	Turns int `json:"turns,omitempty"`
+	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
+type NotSecret (not comparable) struct
+	In []string `json:"in,omitempty"`
+	Host string `json:"host,omitempty"`
+	Pattern string `json:"pattern,omitempty"`
+	method (T) Validate() error
+type PackageDep (comparable) struct
+	Name string `json:"name"`
+	Why string `json:"why,omitempty"`
+	Expires string `json:"expires,omitempty"`
+type Packages (not comparable) struct
+	Official []string `json:"official,omitempty"`
+	Deprecated []PackageDep `json:"deprecated,omitempty"`
+type PeerConf (not comparable) struct
+	Name string `json:"name"`
+	Domains []string `json:"domains,omitempty"`
+	Aliases []string `json:"aliases,omitempty"`
+	Ambiguous bool `json:"ambiguous,omitempty"`
+	Home string `json:"home,omitempty"`
+	Docs []string `json:"docs,omitempty"`
+	TermsBarBenchmarking bool `json:"terms_bar_benchmarking,omitempty"`
+type Pick (not comparable) struct
+	Segment string `json:"segment,omitempty"`
+	Prompts []PromptID `json:"prompts"`
+	Current []string `json:"current,omitempty"`
+	Outdated []string `json:"outdated,omitempty"`
+	Modes []string `json:"modes,omitempty"`
+	Repo string `json:"repo,omitempty"`
+	Followup bool `json:"followup,omitempty"`
+	Runs int `json:"runs,omitempty"`
+	method (*T) ModesOn(string) []string
+	method (*T) PickModes() []string
+type Price (comparable) struct
+	Input float64
+	CachedInput float64
+	CacheWrite float64
+	Output float64
+	WebSearch float64
+type Problem (comparable) struct
+	Field string `json:"field"`
+	Code string `json:"code"`
+	Message string `json:"message"`
+	Warning bool `json:"warning,omitempty"`
+type Problems (not comparable) []Problem
+	method (T) Error() string
+type PromptID (comparable) struct
+	ID string `json:"id"`
+	Text string `json:"text"`
+type RuleConf (comparable) struct
+	Endpoint string `json:"endpoint,omitempty"`
+	Host string `json:"host,omitempty"`
+	Field string `json:"field,omitempty"`
+	Header string `json:"header,omitempty"`
+	Query string `json:"query,omitempty"`
+	Value string `json:"value,omitempty"`
+	Why string `json:"why,omitempty"`
+	Phrase string `json:"phrase,omitempty"`
+	Expires string `json:"expires,omitempty"`
+type SecretFormat (not comparable) struct
+	Name string `json:"name"`
+	Pattern string `json:"pattern"`
+	Example string `json:"example,omitempty"`
+	In []string `json:"in,omitempty"`
+	Host string `json:"host,omitempty"`
+	method (T) Validate([]NotSecret) error
+type Task (comparable) struct
+	ID string `json:"id"`
+	Summary string `json:"summary,omitempty"`
+	Prompt string `json:"prompt"`
+	Repo string `json:"repo,omitempty"`
+	Accountless bool `json:"accountless,omitempty"`
+	Expect *Expect `json:"expect,omitempty"`
+	method (T) RunsIn(string) bool
+type Version (comparable) struct
+	Header string `json:"header"`
+	Value string `json:"value"`
+	Expires string `json:"expires,omitempty"`
+
