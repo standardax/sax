@@ -1,7 +1,6 @@
-package results
+package repocheck
 
 import (
-	"flag"
 	"fmt"
 	"go/importer"
 	"go/token"
@@ -11,27 +10,35 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite testdata/surface.golden")
-
 const module = "github.com/standardax/sax"
 
-// surface is package results' API as a program using it sees it, read by type-checking the
+// surface is a public package's API as a program using it sees it, read by type-checking the
 // package's source: every exported constant (its type and value), variable, function and type,
 // and, for each type, what's reachable through it (fields, tags, embedded fields, methods),
-// written with results' own names. The internal packages results aliases (rec, verdict,
-// runfiles) never show: a type of theirs that results gives no name is a problem.
+// written with the package's own names. The internal packages it aliases never show: a type of
+// theirs that the package gives no name is a problem. Another public package's type (results.Run
+// in checkconfig) shows by its package's name.
 type surface struct {
 	pkg     *types.Package
-	names   map[*types.TypeName]string // a module type → its name in results
+	names   map[*types.TypeName]string // a module type → its name in the package
 	problem []string
 }
 
-func loadSurface(t *testing.T) *surface {
+// sourceImporter type-checks from source, once for every package these tests load.
+var sourceImporter = sync.OnceValue(func() types.Importer {
+	return importer.ForCompiler(token.NewFileSet(), "source", nil)
+})
+
+// publicPackages are the packages whose API is pinned in <package>/testdata/surface.golden.
+var publicPackages = []string{"checkconfig", "results", "scan"}
+
+func loadSurface(t *testing.T, rel string) *surface {
 	t.Helper()
-	pkg, err := importer.ForCompiler(token.NewFileSet(), "source", nil).Import(module + "/results")
+	pkg, err := sourceImporter().Import(module + "/" + rel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +71,8 @@ func loadSurface(t *testing.T) *surface {
 	return s
 }
 
-// inModule reports whether a type is sax's (results' own, or an internal package's).
+// inModule reports whether a type is sax's (the package's own, an internal package's, or another
+// public package's).
 func inModule(tn *types.TypeName) bool {
 	if tn.Pkg() == nil {
 		return false
@@ -79,8 +87,9 @@ func stdlib(path string) bool {
 	return !strings.Contains(first, ".")
 }
 
-// typ writes t with results' names, noting a sax type results doesn't name, and a type from
-// outside the standard library and sax.
+// typ writes t with the package's names, noting an internal sax type it doesn't name, and a type
+// from outside the standard library and sax. Another public package's type is written with that
+// package's name.
 func (s *surface) typ(t types.Type) string {
 	switch t := t.(type) {
 	case *types.Alias:
@@ -94,7 +103,10 @@ func (s *surface) typ(t types.Type) string {
 			if n, ok := s.names[tn]; ok {
 				return n
 			}
-			s.problem = append(s.problem, fmt.Sprintf("%s.%s is reachable but has no name in results", strings.TrimPrefix(tn.Pkg().Path(), module+"/"), tn.Name()))
+			if rel := strings.TrimPrefix(tn.Pkg().Path(), module+"/"); tn.Pkg() != s.pkg && tn.Exported() && slices.Contains(publicPackages, rel) {
+				return tn.Pkg().Name() + "." + tn.Name()
+			}
+			s.problem = append(s.problem, fmt.Sprintf("%s.%s is reachable but has no name in %s", strings.TrimPrefix(tn.Pkg().Path(), module+"/"), tn.Name(), s.pkg.Name()))
 			return "?" + tn.Pkg().Name() + "." + tn.Name()
 		case !stdlib(tn.Pkg().Path()):
 			s.problem = append(s.problem, fmt.Sprintf("%s.%s, a third party's type, is reachable", tn.Pkg().Path(), tn.Name()))
@@ -222,7 +234,7 @@ func (s *surface) render() string {
 			funcs = append(funcs, "func "+name+s.sig(o.Type().(*types.Signature)))
 		}
 	}
-	// Every type results names, whatever declares it.
+	// Every type the package names, whatever declares it.
 	byName := map[string]*types.TypeName{}
 	for tn, n := range s.names {
 		byName[n] = tn
@@ -263,31 +275,39 @@ func (s *surface) render() string {
 	return b.String()
 }
 
-// The whole of results' API, as a program reading run folders sees it, is in
-// testdata/surface.golden: every exported constant (type and value), variable, function and type,
-// and each type's fields (names, types, tags), embedded fields, comparability and methods, written
-// with results' names. A change to an internal package that changes results' API shows as a diff
-// there; rewrite it (go test ./results -run TestSurface -update) only for a change meant to
-// change the API.
+// The whole API of each public package a program imports beside sax (checkconfig, results, scan)
+// is in <package>/testdata/surface.golden: every exported constant (type and value), variable,
+// function and type, and each type's fields (names, types, tags), embedded fields, comparability
+// and methods, written with the package's names. A change to an internal package that changes one
+// shows as a diff there; rewrite them (go test ./internal/repocheck -run TestSurface -update) only
+// for a change meant to change the API.
 func TestSurface(t *testing.T) {
-	s := loadSurface(t)
-	got := s.render()
-	for _, p := range s.problem {
-		t.Error(p)
-	}
-	golden := filepath.Join("testdata", "surface.golden")
-	if *update {
-		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	want, err := os.ReadFile(golden)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != string(want) {
-		t.Errorf("results' API changed (go test ./results -run TestSurface -update, if meant):\n%s", lineDiff(string(want), got))
+	chdirRoot(t)
+	for _, rel := range publicPackages {
+		t.Run(rel, func(t *testing.T) {
+			s := loadSurface(t, rel)
+			got := s.render()
+			for _, p := range s.problem {
+				t.Error(p)
+			}
+			golden := filepath.Join(rel, "testdata", "surface.golden")
+			if *updateGolden {
+				if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			want, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != string(want) {
+				t.Errorf("%s's API changed (go test ./internal/repocheck -run TestSurface -update, if meant):\n%s", rel, lineDiff(string(want), got))
+			}
+		})
 	}
 }
 

@@ -149,7 +149,7 @@ func (it swapItem) placedIn(p place) bool { return slices.Contains(it.places, p)
 // with its places. Signing, mcp_oauth (swapOAuth) and shield_only credentials swap nothing. A
 // refresh token's substitute may also go in a refresh_token body field on a request to an endpoint
 // that issued c's tokens (noteIssued) or to c's TokenURL. It calls nothing that takes s.mu, and no
-// caller's code, while it holds the read lock: a writer queued behind it (noteIssued, issue) would
+// caller's code, while it holds the read lock: a writer queued behind it (issue) would
 // block a second read lock, and the proxy with it.
 func (s *secrets) swapItems(cs []*cred, scheme, host, path string, q url.Values) []swapItem {
 	endpoint := host + pattern.Clean(path)
@@ -184,19 +184,26 @@ func (s *secrets) swapItems(cs []*cred, scheme, host, path string, q url.Values)
 	return out
 }
 
+// issuance is where a token came from: the token field it was issued in, and the endpoint (host and
+// clean path) that issued it. Either may be "" (unknown); the zero value records nothing.
+type issuance struct{ field, endpoint string }
+
 // noteIssued remembers, for c, the token field a substitute was issued for (its leaf name) and the
-// endpoint (host and clean path) that issued it: a refresh token's substitute goes back there.
-func (s *secrets) noteIssued(c *cred, sub, field, endpoint string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if c.subField == nil {
-		c.subField = map[string]string{}
+// endpoint that issued it: a refresh token's substitute goes back there. Callers hold mu (issue,
+// which records it with the substitute, so a remint never misses it).
+func (s *secrets) noteIssued(c *cred, sub string, at issuance) {
+	if at.field != "" {
+		if c.subField == nil {
+			c.subField = map[string]string{}
+		}
+		c.subField[sub] = fieldOf(at.field)
 	}
-	if c.issuers == nil {
-		c.issuers = map[string]bool{}
+	if at.endpoint != "" {
+		if c.issuers == nil {
+			c.issuers = map[string]bool{}
+		}
+		c.issuers[at.endpoint] = true
 	}
-	c.subField[sub] = fieldOf(field)
-	c.issuers[endpoint] = true
 }
 
 // leftKey is a value left unswapped in a declared place: by credential, part and where.

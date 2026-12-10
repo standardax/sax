@@ -39,12 +39,13 @@ func Resolver(s string) (netip.AddrPort, error) {
 }
 
 // Reached tries a TCP connection to each target at once, within timeout, and sorts them: reached
-// (connected, or refused, which proves a route), blocked (timed out, or no route), or untested
+// (connected, or refused, which proves a route), blocked (timed out, no route, or an IPv6 address on
+// a host without IPv6, which sends nothing), or untested
 // (any other failure, such as a local error, which says nothing about the network). It dials raw,
 // past any filter: it checks what the network itself lets through.
 func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duration) (reached, untested []string) {
 	out := make([]string, len(targets))
-	kind := make([]int, len(targets)) // 0 blocked, 1 reached, 2 untested
+	kind := make([]int, len(targets))
 	var wg sync.WaitGroup
 	for i, t := range targets {
 		wg.Go(func() {
@@ -52,28 +53,51 @@ func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duratio
 			defer cancel()
 			var d net.Dialer
 			c, err := d.DialContext(dctx, "tcp", t.String())
-			switch {
-			case err == nil:
+			if err == nil {
 				c.Close()
-				out[i], kind[i] = t.String()+" (connected)", 1
-			case errors.Is(err, syscall.ECONNREFUSED):
-				out[i], kind[i] = t.String()+" (refused, so it has a route)", 1
-			case timedOut(err), errors.Is(err, syscall.ETIMEDOUT), errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
-			default:
-				out[i], kind[i] = t.String()+" ("+err.Error()+")", 2
+			}
+			switch kind[i] = dialOutcome(t, err); {
+			case err == nil:
+				out[i] = t.String() + " (connected)"
+			case kind[i] == reachedKind:
+				out[i] = t.String() + " (refused, so it has a route)"
+			case kind[i] == untestedKind:
+				out[i] = t.String() + " (" + err.Error() + ")"
 			}
 		})
 	}
 	wg.Wait()
 	for i, k := range kind {
 		switch k {
-		case 1:
+		case reachedKind:
 			reached = append(reached, out[i])
-		case 2:
+		case untestedKind:
 			untested = append(untested, out[i])
 		}
 	}
 	return reached, untested
+}
+
+// What a dial says about the network: blocked, reached or untested.
+const (
+	blockedKind = iota
+	reachedKind
+	untestedKind
+)
+
+// dialOutcome sorts a dial to t's error: none or refused is reached; a timeout or no route is
+// blocked, and so is EAFNOSUPPORT for an IPv6 address (not an IPv4-mapped one), which a host
+// without IPv6 can't send to at all; anything else (a local error) is untested.
+func dialOutcome(t netip.AddrPort, err error) int {
+	switch {
+	case err == nil, errors.Is(err, syscall.ECONNREFUSED):
+		return reachedKind
+	case timedOut(err), errors.Is(err, syscall.ETIMEDOUT), errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+		return blockedKind
+	case errors.Is(err, syscall.EAFNOSUPPORT) && t.Addr().Is6() && !t.Addr().Is4In6():
+		return blockedKind
+	}
+	return untestedKind
 }
 
 // timedOut reports a dial that ran out of time (the dialer's "i/o timeout", or its context's).

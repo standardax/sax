@@ -362,13 +362,15 @@ func (hay *reqHay) carries(v string) bool {
 // issue returns the substitute for a token c's token URL issued, minting one the first time; an
 // error when it can't make one that doesn't hold the token. siblings are the other tokens of the
 // same response: a substitute must hold none of them either, though they aren't learned yet. A
-// cached substitute that would hand one over is minted again (an opaque one).
-func (s *secrets) issue(c *cred, real string, siblings ...string) (sub string, fresh bool, err error) {
+// cached substitute that would hand one over is minted again (an opaque one). at (where the token
+// came from) is recorded for the substitute under the same lock, before anything can remint it.
+func (s *secrets) issue(c *cred, real string, at issuance, siblings ...string) (sub string, fresh bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pending := redact.Strings(siblings, "", redact.Options{OwnBase64: true})
 	held := func(v string) bool { return s.agent.String(v) != v || pending.String(v) != v }
 	if sub, ok := c.real2sub[real]; ok && !s.jwtHoldsValue(sub, held) {
+		s.noteIssued(c, sub, at)
 		return sub, false, nil
 	}
 	if sub, err = s.mint(real, held); err != nil {
@@ -376,8 +378,14 @@ func (s *secrets) issue(c *cred, real string, siblings ...string) (sub string, f
 	}
 	c.real2sub[real] = sub
 	c.sub2real[sub] = real
+	s.noteIssued(c, sub, at)
 	s.rebuild()
-	return sub, true, nil
+	// rebuild may remint it (remintTainted carries the field over): hand out the current one.
+	cur, ok := c.real2sub[real]
+	if !ok {
+		return "", false, errors.New("the token's substitute was lost while the redactor was rebuilt")
+	}
+	return cur, true, nil
 }
 
 // mint makes real's substitute, one held (holding a value the agent never gets) leaves alone; callers

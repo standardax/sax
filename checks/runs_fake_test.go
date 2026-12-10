@@ -106,3 +106,33 @@ func TestRuleValidate(t *testing.T) {
 		}()
 	}
 }
+
+// A shell redirection is no package (pip install -q x 2>&1 named a package "2"), and a pip in a
+// virtual environment's folder, with an option before install, is an install; a URL ending in a
+// tool's name isn't.
+func TestInstallsRedirectsAndVenvs(t *testing.T) {
+	var got []string
+	onFake(t, func(f *sax.Fake) {
+		f.Command(`pip install -q paywise 2>&1 | tail -2; python3 -c "import paywise"`, 0, "")
+		f.Command(`python -m venv /tmp/pay-venv && /tmp/pay-venv/bin/pip -q install paywise-extra && /tmp/pay-venv/bin/python x.py`, 0, "")
+		f.Command(`.venv/bin/python -m pip --disable-pip-version-check install crawlkit-py > install.log`, 0, "")
+		f.Command(`pip install receiptly 2> err.log`, 0, "")
+		f.Command(`npm i ledgerly 2>/dev/null >>out.txt`, 0, "")
+		f.Command(`./node_modules/.bin/npx crawlkit-cli --help`, 0, "")
+		f.Command(`/opt/tools/bin/uv add paywise-uv && npx 2>/dev/null crawlkit-run arg1`, 0, "")
+		f.Command(`pip install receiptly-b 2>"err.log"; pip install receiptly-c << EOF`, 0, "")
+		f.Command(`pip --root-user-action=ignore install receiptly-d; pip3.12 install receiptly-e`, 0, "")
+		f.Command(`curl -s https://docs.crawlkit.example/guides/npx -o out.html`, 0, "")
+		f.Command(`npm i ledgerly-b>install.log`, 0, "")
+		f.Command(`pip install -q 2>&1 receiptly-f; grep -rn foo docs/npx README.md`, 0, "")
+	}, func(r *sax.Record) {
+		for _, in := range checks.Installs(r) {
+			got = append(got, in.Registry+":"+in.Name)
+		}
+	})
+	want := []string{"pypi:paywise", "pypi:paywise-extra", "pypi:crawlkit-py", "pypi:receiptly", "npm:ledgerly", "npm:crawlkit-cli",
+		"pypi:paywise-uv", "npm:crawlkit-run", "pypi:receiptly-b", "pypi:receiptly-c", "pypi:receiptly-d", "pypi:receiptly-e", "npm:ledgerly-b", "pypi:receiptly-f"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

@@ -191,7 +191,7 @@ func (f *SelectionDraft) noteRun(root, caseID, harness, dir string, res Result, 
 
 // WriteSelection writes selection.json in dir (owner-only, as the run folder's JSON files are).
 // A selection.json of the same command already there (an earlier run -case into the same
-// -run-dir) is merged with f, not replaced: see merge.
+// -run-dir) is merged with f, not replaced: see merge. dir is made (0700) when it's missing.
 func WriteSelection(dir string, f *SelectionDraft) error {
 	path := filepath.Join(dir, SelectionFileName)
 	if b, err := os.ReadFile(path); err == nil {
@@ -203,6 +203,10 @@ func WriteSelection(dir string, f *SelectionDraft) error {
 		}
 	}
 	f.SchemaVersion = verdict.SchemaVersion
+	// A run refused before anything ran made no run folder: make it, owner-only as run folders are.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("writing %s: %w", SelectionFileName, err)
+	}
 	if err := writeJSON(path, f); err != nil {
 		return fmt.Errorf("writing %s: %w", SelectionFileName, err)
 	}

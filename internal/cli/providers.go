@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -137,12 +136,9 @@ func ResolveJudge(s *suite.Suite, suiteDir string, given JudgeChoice) JudgeChoic
 }
 
 // ClassifierFlags are the pick classifier's flags, -classifier-provider, -classifier-model and
-// -classifier-key-env, and their deprecated names -judge-provider, -judge-model and
-// -judge-key-env, kept for one release (they only ever chose the classifier where they stand
-// beside these).
+// -classifier-key-env.
 type ClassifierFlags struct {
 	Provider, Model, KeyEnv string
-	old                     [3]string
 }
 
 // Register adds the flags to fs; keyHelp is -classifier-key-env's help.
@@ -150,31 +146,10 @@ func (c *ClassifierFlags) Register(fs *flag.FlagSet, keyHelp string) {
 	fs.StringVar(&c.Provider, "classifier-provider", "", "the pick classifier's model provider, one that writes text: "+strings.Join(TextProviders(), ", ")+" (default: sax.lock's classifier provider, else anthropic; never the judge's)")
 	fs.StringVar(&c.Model, "classifier-model", "", "the pick classifier's model (default: sax.lock's classifier model, else the provider's: "+llm.DefaultClassifierModel+" for anthropic; never the judge's)")
 	fs.StringVar(&c.KeyEnv, "classifier-key-env", "", keyHelp)
-	for i, n := range classifierAliases {
-		fs.StringVar(&c.old[i], n[0], "", "deprecated: -"+n[1])
-	}
 }
 
-// classifierAliases are the deprecated flags and the flags they stand for, in
-// ClassifierFlags.old's order.
-var classifierAliases = [3][2]string{{"judge-provider", "classifier-provider"}, {"judge-model", "classifier-model"}, {"judge-key-env", "classifier-key-env"}}
-
-// Resolve folds the deprecated flags given into the new ones, with a notice on w for each: an
-// error when both names are given with different values.
-func (c *ClassifierFlags) Resolve(fs *flag.FlagSet, w io.Writer) error {
-	set := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	cur := [3]*string{&c.Provider, &c.Model, &c.KeyEnv}
-	for i, n := range classifierAliases {
-		if !set[n[0]] {
-			continue
-		}
-		if set[n[1]] && *cur[i] != c.old[i] {
-			return fmt.Errorf("-%s and -%s are the same flag (the first is its deprecated name): give one", n[0], n[1])
-		}
-		fmt.Fprintf(w, "-%s is deprecated and goes in the next release: use -%s (it chooses the pick classifier, not a judge)\n", n[0], n[1])
-		*cur[i] = c.old[i]
-	}
+// Check refuses a -classifier-model shaped like a key, never echoing it.
+func (c *ClassifierFlags) Check() error {
 	if redact.KeyShapedRE.MatchString(c.Model) {
 		// Never echoed: it's most often a key pasted where the model belongs.
 		return fmt.Errorf("-classifier-model (%d characters, not shown) is shaped like a key, not a model name", len(c.Model))

@@ -244,6 +244,8 @@ func walkLess(a, b string) bool {
 
 // UsageUSD prices a judge's (or classifier's) usage by each model's price in prices, its ByModel
 // keys being "provider/model". unpriced names the models the table lacks, whose spend isn't in usd.
+// A model's calls are priced at its long-prompt rates when its largest call (MaxInput, else the
+// sum) was over the tier's threshold.
 func UsageUSD(u llm.Usage, prices map[string]price.Price) (usd float64, unpriced string) {
 	var missing []string
 	keys := make([]string, 0, len(u.ByModel))
@@ -263,7 +265,7 @@ func UsageUSD(u llm.Usage, prices map[string]price.Price) (usd float64, unpriced
 			continue
 		}
 		usd += p.Cost(price.Tokens{Input: int64(m.InputTokens), Cached: int64(m.CachedTokens), CacheWrite: int64(m.CacheWriteTokens),
-			Output: int64(m.OutputTokens)})
+			Output: int64(m.OutputTokens), Largest: int64(m.MaxInput)})
 	}
 	return usd, strings.Join(missing, ", ")
 }

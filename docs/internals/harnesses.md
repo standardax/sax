@@ -125,7 +125,7 @@ driver calls `TurnResult.Unreported` (`Unpriced` set, `harness.UnreportedNote`: 
 its spend was reported: the run's cost is unknown"), and the run's spend is unknown like an unpriced model's
 (`rec.Record.AgentUnpriced`), never a known $0 or a partial sum. The accounting each needs: Claude Code's result line
 with `total_cost_usd` (a reported $0 is known); Codex's `turn.completed` with usage
-(`turn.failed` has none); agy's result with its total, not agy's own print timeout (`Reported`); Cursor's result with
+(`turn.failed` has none); agy's result with its total (at agy's own print timeout, a total the turn added to: a model call in flight at the cut may be missing, which a note says); Cursor's result with
 tokens; OpenCode's step that finished the turn, every step's tokens (a subagent's too), no error, and every
 subagent's session read; Pi's settled turn, not aborted, with no response stopped by an error and no retries given up; chat's model calls, a failed one counting as spent unless the provider refused it (a 4xx other than 408)
 or it was never sent (no key). `harnesstest.Run`'s `Spend` case cuts a fixture whose turn reported its spend before its
@@ -205,8 +205,8 @@ agy is Google's Antigravity CLI, run on the Gemini API with a key. The same shap
 `ErrPrintTimeout`, `*common.TurnError`, `Events`. `Session.Turn` gives a `harness.TurnResult`: Reply, CostUSD, `Usage`
 (this turn's tokens, in Codex's form; the session keeps agy's running total), Version (`agy --version`, once per
 session), Model (the `init` event's, else the one asked for), Events, Raw; `ConversationID()` is agy's conversation.
-A model the table lacks is unpriced (`NoPrice`); a turn without agy's total (no result with usage, or the result's
-`finished_reason` is `print_timeout`) is unreported. A priced turn's cost is its tokens and each `search_web` step (failed
+A model the table lacks is unpriced (`NoPrice`); a turn without agy's total (no result with usage, or a
+`print_timeout` result whose usage the turn added nothing to, or one sax set no print timeout for) is unreported. A priced turn's cost is its tokens and each `search_web` step (failed
 ones too) at the entry's `WebSearch`, else `price.GoogleWebSearch` (Google's highest published Gemini API grounding
 fee; `Price.SearchFeeOr`), since agy always searches with Google's grounding.
 
@@ -221,7 +221,8 @@ command ran under `--cap-drop ALL`). `--settings` applies settings for the run o
 `gemini` makes agy use `GEMINI_API_KEY` instead of starting a Google sign-in, with nothing written to the agent's
 home. Later turns pass `--conversation` with the first turn's ID. `--print-timeout` is the run's remaining time
 (the turn context's deadline) less a tenth of it, at most 15 s, so agy ends a turn `Limits.Timeout` is about to cut
-with its events flushed and exits 3: that's `ErrPrintTimeout`, and the run is incomplete. Without a deadline the flag
+with its events flushed and exits 3 (or 0, with a `SUCCESS` result whose `finished_reason` is `print_timeout`): that's
+`ErrPrintTimeout`, which wraps `harness.ErrTimeLimit`, and the runner stops the run as a timeout, naming the cut. Without a deadline the flag
 is left out (agy waits for the turn, background tasks included).
 
 Mapping (`step_update` events, by `step_index`; a tool step is `ACTIVE`, then `DONE` or `ERROR`): `run_command` →

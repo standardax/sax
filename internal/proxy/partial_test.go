@@ -130,7 +130,7 @@ func TestTokenLearnedWhileTheBodyCame(t *testing.T) {
 	body := `{"sessions":[{"token":"` + realAT + `"}]}`
 	for _, length := range []int64{int64(len(body)), -1} {
 		e := newEnv(t, Config{Credentials: []Credential{authCodeCred(FlowAuthCode, false)}}, nil)
-		learn := &learnOnRead{r: strings.NewReader(body), f: func() { e.p.sec.issue(e.p.sec.creds[0], realAT) }}
+		learn := &learnOnRead{r: strings.NewReader(body), f: func() { e.p.sec.issue(e.p.sec.creds[0], realAT, issuance{}) }}
 		resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, ContentLength: length, Body: learn}
 		if err := e.p.shield(resp, "GET", true, false); err != nil {
 			t.Fatal(err)

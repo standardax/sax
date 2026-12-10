@@ -787,6 +787,22 @@ func TestUsageUSDPricesCacheWrites(t *testing.T) {
 	}
 }
 
+// A judge's usage on a model with a long-prompt tier is priced long only when a call's prompt was
+// over it: by MaxInput when recorded, else by the sum (an upper bound).
+func TestUsageUSDLongTier(t *testing.T) {
+	prices := map[string]price.Price{"m": {Input: 1, CachedInput: 1, CacheWrite: 1, Output: 1,
+		LongAbove: 100_000, LongInput: 5, LongCachedInput: 5, LongCacheWrite: 5, LongOutput: 5}}
+	for _, c := range []struct {
+		max  int
+		want float64
+	}{{60_000, 0.12}, {120_000, 0.6}, {0, 0.6}} {
+		u := llm.Usage{ByModel: map[string]llm.Usage{"anthropic/m": {Calls: 2, InputTokens: 120_000, MaxInput: c.max}}}
+		if usd, _ := UsageUSD(u, prices); math.Abs(usd-c.want) > 1e-9 {
+			t.Errorf("max input %d: $%v, want $%v", c.max, usd, c.want)
+		}
+	}
+}
+
 // fakeCachingModel answers with a fixed text and tokens that include cache writes.
 type fakeCachingModel struct{ fakeTextModel }
 
