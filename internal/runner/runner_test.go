@@ -479,6 +479,8 @@ func TestClaudeUserFetchIsTheHarnesss(t *testing.T) {
 			[]proxy.Line{req(11*time.Second, "GET", "https://api.vendor.test/v1//items", ua, 500, "")}, false, []string{"shell"}},
 		{"posing as Claude Code, the query re-ordered", "claude-code", []rec.Fetch{fetch(10*time.Second, page+"?a=1&b=2")},
 			[]proxy.Line{req(11*time.Second, "GET", page+"?b=2&a=1", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, a fragment sent", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", page+"#x", ua, 500, "")}, false, []string{"shell"}},
 		{"posing as Claude Code, port 80 over https", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
 			[]proxy.Line{req(11*time.Second, "GET", "https://api.vendor.test:80/v1/items", ua, 500, "")}, false, []string{"shell"}},
 		{"posing as Claude Code, port 443 over http", "claude-code", []rec.Fetch{fetch(10*time.Second, "http://api.vendor.test/v1/items")},

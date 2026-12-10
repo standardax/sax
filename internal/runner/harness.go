@@ -110,7 +110,7 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 		return false
 	}
 	k, _ := fetchKeys(q.URL)
-	if k == "" {
+	if k == "" || strings.Contains(q.URL, "#") { // a request has no fragment: a "#" sent is the server's to read
 		return false
 	}
 	for i := range *ps {
@@ -139,7 +139,9 @@ func (ps *fetchPages) claims(h *harness, q rec.Request) bool {
 // when empty) and its query as written, the fragment (never sent) left out; and, for an http URL,
 // the same URL over https, as the tool upgrades it. "" for anything but an absolute http or https
 // URL without userinfo. Nothing else is normalized: dot segments, "//", a trailing "/" and the
-// query's order count, so a request is the fetch tool's only for exactly what it asked.
+// query's order count, so a request is the fetch tool's only for exactly what it asked. An empty
+// query is no query (the tool sends no bare "?"); a redirect's Location is resolved against the
+// page first, dot segments and all, as the tool resolves it.
 func fetchKeys(raw string) (key, upgraded string) {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Hostname() == "" {
