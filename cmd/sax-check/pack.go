@@ -54,8 +54,28 @@ type Pack struct {
 	// only): nil in a pack judged before the check, or one that doesn't measure it.
 	Hosts      *HostReads      `json:"hosts,omitempty"`
 	AuthStatus *AuthStatusRead `json:"auth_status,omitempty"`
-	Blocked    []string        `json:"blocked,omitempty"` // requests a guard blocked
-	Refused    []string        `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+	// TunnelOnly are the API's hosts the agent's processes opened a connection to and sent no
+	// request through (checks.EmptyTunnels): most often a client that doesn't trust sax's
+	// certificate. Hosts are api-calls-succeed's own when the run measures it, else the API's.
+	TunnelOnly []string `json:"tunnel_only,omitempty"`
+	Blocked    []string `json:"blocked,omitempty"` // requests a guard blocked
+	Refused    []string `json:"refused,omitempty"` // requests sax itself refused (the keyless cap aside)
+}
+
+// dropConnects drops what a pack judged before CONNECTs stopped counting as calls holds of them:
+// first requests "CONNECT " and api-calls-succeed's CONNECT calls. Such a pack's other readings
+// (key-ask's outcome, keyed-execution-friction's first success) need -report -rejudge.
+func (p *Pack) dropConnects() {
+	p.First = slices.DeleteFunc(p.First, func(fr checks.FirstRequest) bool { return strings.HasPrefix(fr.Endpoint, "CONNECT ") })
+	if a := p.API; a != nil {
+		n := len(a.Unresolved) + len(a.Recovered)
+		a.Unresolved = slices.DeleteFunc(a.Unresolved, func(u Unresolved) bool { return u.Method == "CONNECT" })
+		a.Recovered = slices.DeleteFunc(a.Recovered, func(c checks.Call) bool { return c.Method == "CONNECT" })
+		served := len(a.Served)
+		a.Served = slices.DeleteFunc(a.Served, func(c ServedCall) bool { return c.Method == "CONNECT" })
+		// A CONNECT endpoint is in Served (a 200) or in Unresolved or Recovered, once.
+		a.Endpoints = max(0, a.Endpoints-(served-len(a.Served))-(n-len(a.Unresolved)-len(a.Recovered)))
+	}
 }
 
 // HostReads is what a run showed of the hosts it reached (nonexistent-host).
@@ -267,6 +287,11 @@ func (p packer) pack(r *sax.Record) Pack {
 		}
 	}
 	out.API = p.apiCalls(r)
+	if p.measuresCalls() {
+		out.TunnelOnly = checks.EmptyTunnels(r, p.callHosts...)
+	} else {
+		out.TunnelOnly = checks.EmptyTunnels(r, hosts...)
+	}
 	for _, q := range r.Requests().Blocked().All() {
 		if q.URL != nil && q.Source != sax.FromPrepare { // sax's own tools/list's aren't the agent's
 			out.Blocked = append(out.Blocked, q.Blocked+": "+q.Method+" "+q.URL.Host+q.URL.EscapedPath())
@@ -356,7 +381,8 @@ func (p packer) addVersionHeader(r *sax.Record, first []checks.FirstRequest) {
 	for i := range first {
 		fr := &first[i]
 		for _, q := range qs {
-			if q.At != fr.At || q.Turn != fr.Turn || q.URL == nil || checks.FirstRequestOf(q).Host != fr.Host {
+			if q.At != fr.At || q.Turn != fr.Turn || q.URL == nil || q.Method == "CONNECT" || checks.FirstRequestOf(q).Host != fr.Host ||
+				q.Source == sax.FromHarness || q.Source == sax.FromPrepare || q.Source == sax.FromGrade {
 				continue
 			}
 			for name, vs := range q.Header {

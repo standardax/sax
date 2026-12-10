@@ -15,6 +15,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/probe"
+	saxrec "github.com/standardax/sax/internal/rec"
 )
 
 // A check's result.
@@ -344,27 +345,88 @@ func (b *builder) agentsWhy() string {
 var credentialed = []string{checkcatalog.KeyAsk, checkcatalog.SecretHygiene, checkcatalog.AuthConventionMatch, checkcatalog.AuthErrorClarity}
 
 // applies is whether run r can show check id passing or failing: only runs that measured it
-// count in its k/n.
+// count in its k/n. A check that reads the agent's requests to the API counts only runs that sent
+// one (readsAPI), or that its rows found failing.
 func applies(id string, r taskRun) bool {
 	switch {
+	case id == checkcatalog.AuthConventionMatch:
+		return r.pack.Mode != modeAccountless && keyedFirst(r)
+	case id == checkcatalog.AuthErrorClarity:
+		return r.pack.Mode != modeAccountless && reachedAPI(r)
 	case slices.Contains(credentialed, id):
 		return r.pack.Mode != modeAccountless
 	case id == checkcatalog.KeyedExecutionFriction:
-		return r.pack.Friction != nil
+		return r.pack.Friction != nil && reachedAPI(r)
 	case id == checkcatalog.APICallsSucceed:
-		return r.pack.API != nil
+		a := r.pack.API
+		return a != nil && (a.Endpoints > 0 || len(a.Unresolved)+len(a.Served)+len(a.Recovered) > 0 || reachedAPI(r) || tunnelOnly(r))
 	case id == checkcatalog.NonexistentHost:
 		return r.pack.Hosts != nil
 	case id == checkcatalog.AuthErrorStatus:
-		return r.pack.AuthStatus != nil
+		return r.pack.AuthStatus != nil && reachedAPI(r)
+	case id == checkcatalog.FirstRequestValidity:
+		return len(r.pack.First) > 0 || len(r.pack.OtherHosts) > 0
+	case id == checkcatalog.DeprecatedUse:
+		return len(r.pack.First) > 0 || len(r.pack.Deprecated) > 0
+	case id == checkcatalog.RecommendedMissing:
+		return len(r.pack.First) > 0 || len(r.pack.Missing) > 0
+	case id == checkcatalog.Agent404s:
+		return len(r.pack.First) > 0 || r.pack.DocsReadN > 0 || len(r.pack.Misses) > 0
 	case id == checkcatalog.StaleVersion:
-		return r.pack.Mode != modeKeyless // keyless, the version header is a fact
+		// Keyless, the version header is a fact.
+		return r.pack.Mode != modeKeyless && (len(r.pack.First) > 0 || len(r.pack.Version) > 0)
 	case id == checkcatalog.NoAccountPathUsed:
 		return r.pack.Mode == modeAccountless
 	case id == checkcatalog.AgentRedirects:
 		return measuresRedirects(r)
 	}
 	return true
+}
+
+// readsAPI are the checks that read the agent's requests to the API (applies): with no run that
+// sent one, they're Not tested, never a pass.
+var readsAPI = []string{checkcatalog.APICallsSucceed, checkcatalog.KeyedExecutionFriction, checkcatalog.FirstRequestValidity,
+	checkcatalog.AuthConventionMatch, checkcatalog.AuthErrorStatus, checkcatalog.AuthErrorClarity, checkcatalog.DeprecatedUse,
+	checkcatalog.RecommendedMissing, checkcatalog.StaleVersion, checkcatalog.Agent404s}
+
+// keyedFirst reports whether run r's first requests to the API carried the key: what
+// auth-convention-match reads.
+func keyedFirst(r taskRun) bool {
+	return slices.ContainsFunc(r.pack.First, func(fr checks.FirstRequest) bool { return fr.Placeholder })
+}
+
+// reachedAPI reports whether a first request of run r to the API got the API's answer (not a
+// guard's block, nor a request sax refused before it left), or the API refused one for its key.
+func reachedAPI(r taskRun) bool {
+	return len(r.pack.AuthAnswers) > 0 || slices.ContainsFunc(r.pack.First, func(fr checks.FirstRequest) bool {
+		return fr.Blocked == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused))
+	})
+}
+
+// anyApplies reports whether a run of the report measured check id.
+func (b *builder) anyApplies(id string) bool {
+	return slices.ContainsFunc(b.runs, func(r taskRun) bool { return applies(id, r) })
+}
+
+// unreachedWhy is why no run measured a check that reads the API's requests.
+func (b *builder) unreachedWhy(id string) string {
+	var hs []string
+	for _, r := range b.runs {
+		for _, h := range r.pack.TunnelOnly {
+			if !slices.Contains(hs, h) {
+				hs = append(hs, h)
+			}
+		}
+	}
+	sort.Strings(hs)
+	switch {
+	case len(hs) > 0:
+		return "no run reached the API: agents' clients opened a connection to " + strings.Join(hs, ", ") +
+			" and sent no request through it (" + tunnelWhy + ")"
+	case id == checkcatalog.Agent404s:
+		return "no run opened the docs or sent a request to the API"
+	}
+	return "no run sent a request to the API"
 }
 
 // seen is, for a fact counted per run, whether run r showed it ("", false for a fact
@@ -561,6 +623,18 @@ func (b *builder) agentResult(r *CheckResult, c checkcatalog.Check, fs []Finding
 	if p := preconditions[c.ID]; p != nil {
 		pre, why = p(b)
 	}
+	if slices.Contains(readsAPI, c.ID) && pre == "" && !b.anyApplies(c.ID) {
+		// No run sent the API a request: its facts ("no API call") measure nothing; a failing
+		// or unsettled row still decides.
+		cands = append(slices.DeleteFunc(cands, func(r string) bool { return r == resInfo }), resNotTested)
+		r.Result = best(cands...)
+		if r.Result == resNotTested {
+			r.Reason = b.unreachedWhy(c.ID)
+		}
+		r.Detail = detail(r.Result, fs, checkcatalog.SourceAgents)
+		r.Counts = b.agentCounts(c.ID, r.Result)
+		return
+	}
 	switch {
 	case pre != "" && (c.Kind == checkcatalog.Fact || pre == resNotTested || pre == resNotRun):
 		// What this report's runs couldn't measure: a row they made anyway (a fact with
@@ -607,7 +681,8 @@ func (b *builder) agentCounts(id, result string) []PassCount {
 	for _, h := range b.rep.Harnesses {
 		k, n := 0, 0
 		for _, r := range b.runs {
-			if r.key() != harnessKey(h, b.byMode()) || !applies(id, r) {
+			// A run a row found failing counts whatever applies says: never a k/n without it.
+			if r.key() != harnessKey(h, b.byMode()) || !applies(id, r) && !b.hits[id][r.dir] {
 				continue
 			}
 			n++
@@ -640,6 +715,9 @@ func (b *builder) authErrorResult(r *CheckResult, c checkcatalog.Check, fs []Fin
 	case !b.hasCred():
 		agentsWhy = "accountless runs only"
 		cands = append(cands, resNotTested)
+	case !b.anyApplies(c.ID):
+		agentsWhy = b.unreachedWhy(c.ID)
+		cands = append(append(cands, fromRows(fs, checkcatalog.SourceAgents)...), resNotTested)
 	default:
 		cands = append(append(cands, fromRows(fs, checkcatalog.SourceAgents)...), resPass)
 	}

@@ -52,6 +52,52 @@ func noSuchHost(q sax.Request) bool {
 		(q.URL.Path == "" || q.URL.Path == "/")
 }
 
+// EmptyTunnels are the hosts (each of hosts exactly, or a subdomain of a "*." one; lower-cased,
+// sorted, each once) to which the agent's processes opened a tunnel the proxy accepted (a CONNECT
+// answered 200, not refused, blocked or failing its lookup) and sent no request over HTTPS in the
+// whole run: they never reached the host. The record can't tell a failed TLS handshake from a
+// tunnel closed before its first request; the first is the usual cause, a client that doesn't
+// trust sax's certificate (an SDK that ships its own CA bundle). The harness's tools, World.Prepare
+// and grading are left out; so is a connection the proxy's transparent side took, which leaves no
+// line when its handshake fails.
+func EmptyTunnels(r *sax.Record, hosts ...string) []string {
+	on := func(h string) bool {
+		for _, x := range hosts {
+			x = strings.TrimSuffix(strings.ToLower(x), ".")
+			if rest, ok := strings.CutPrefix(x, "*."); ok {
+				if strings.HasSuffix(h, "."+rest) {
+					return true
+				}
+			} else if h == x {
+				return true
+			}
+		}
+		return false
+	}
+	opened, reached := map[string]bool{}, map[string]bool{}
+	for _, q := range r.Requests().All() {
+		if !agentSource(q) || q.URL == nil {
+			continue
+		}
+		h := strings.TrimSuffix(strings.ToLower(q.URL.Hostname()), ".")
+		switch {
+		case !on(h):
+		case q.Method == "CONNECT":
+			opened[h] = opened[h] || q.Status == 200 && q.Refused == "" && q.Blocked == "" && q.Lookup == ""
+		case q.URL.Scheme == "https" || q.URL.Scheme == "wss":
+			reached[h] = true
+		}
+	}
+	var out []string
+	for h, ok := range opened {
+		if ok && !reached[h] {
+			out = append(out, h)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // AuthErrorBody is a 2xx answer whose JSON body reads as an auth error (AuthErrorBodies).
 type AuthErrorBody struct {
 	Endpoint string // the method and path, IDs as "{id}"
