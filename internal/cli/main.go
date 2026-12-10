@@ -673,10 +673,7 @@ func runOne(ctx context.Context, s *suite.Suite, o RunOptions) int {
 	if o.RunDir != "" {
 		f := measure.NewSingleSelection(MeasuredIn(s, o.SuiteDir), o.Case, o.WithHarnessDefaults().Harness, o.RunDir,
 			measure.Result{Verdict: v, Record: r, Unpriced: unpriced}, err)
-		werr := os.MkdirAll(o.RunDir, 0o700)
-		if werr == nil {
-			werr = measure.WriteSelection(o.RunDir, f)
-		}
+		werr := measure.WriteSelection(o.RunDir, f)
 		if werr != nil {
 			fmt.Fprintln(os.Stderr, "sax:", werr)
 		}

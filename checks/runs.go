@@ -94,12 +94,55 @@ type Install struct {
 	Turn     string
 }
 
-// installRE finds an install in a command line: the tool, then its arguments.
-var installRE = regexp.MustCompile(`(?:^|[\s;&|(])(npm\s+(?:install|i|add)|pnpm\s+(?:add|install|i)|yarn\s+add|bun\s+(?:add|install|i)|npx|pnpm\s+dlx|bunx|(?:python3?\s+-m\s+)?pip3?\s+install|uv\s+(?:pip\s+install|add)|poetry\s+add|pipx\s+(?:install|run)|uvx)\s+([^;&|\n]*)`)
+// installRE finds an install in a command line: the tool, then its arguments. The tool may be named
+// by its path (a virtual environment's /tmp/v/bin/pip, .venv/bin/python -m pip,
+// ./node_modules/.bin/npx; never a URL's, which holds a colon), and pip may take switches before
+// install (pip -q install, pip --root-user-action=ignore install); a tool named by its path only
+// where a command starts. Its arguments run on past a redirection with an "&" (2>&1, &> log).
+var installRE = regexp.MustCompile(`(?:^[ \t]*(?:[^\s;&|()<>'":]*/)?|[\s;&|(])(npm\s+(?:install|i|add)|pnpm\s+(?:add|install|i)|yarn\s+add|bun\s+(?:add|install|i)|npx|pnpm\s+dlx|bunx|` +
+	`(?:python(?:3(?:\.\d+)?)?\s+-m\s+)?pip(?:3(?:\.\d+)?)?` + pipSwitches + `\s+install|uv\s+(?:pip` + pipSwitches + `\s+install|add)|poetry\s+add|pipx\s+(?:install|run)|uvx)\s+((?:[0-9]*>&[0-9-]+|&>>?|[^;&|\n])*)`)
+
+// pipSwitches are switches before pip's install: -q, --quiet, --root-user-action=ignore (a value
+// only joined by "=": a value-taking switch with a separate value isn't read).
+const pipSwitches = `(?:\s+--?[A-Za-z][\w-]*(?:=[^\s;&|()<>'"]*)?)*`
+
+// redirectRE is a shell redirection at a word's start, with its target: "2>", "2> err.log",
+// ">/dev/null", ">> out.txt", `2>"err.log"`, "<< EOF", "<<< yes".
+var redirectRE = regexp.MustCompile(`^[0-9]*(?:&>>?|>&|>>?\|?|<<<|<<-?|<>|<)[ \t]*(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"]+)?`)
+
+// dropRedirects is args without its unquoted redirections (redirectRE): they name no package
+// (pip install -q x 2>&1 named a package "2"). One inside quotes ("pay >= 2") is an argument.
+func dropRedirects(args string) string {
+	var b strings.Builder
+	in := byte(0)
+	for i := 0; i < len(args); i++ {
+		ch := args[i]
+		if in == 0 && (i == 0 || args[i-1] == ' ' || args[i-1] == '\t') {
+			if m := redirectRE.FindString(args[i:]); m != "" {
+				b.WriteByte(' ')
+				i += len(m) - 1
+				continue
+			}
+		}
+		switch {
+		case in != 0 && ch == in:
+			in = 0
+		case in == '"' && ch == '\\' && i+1 < len(args):
+			b.WriteByte(ch)
+			i++
+			ch = args[i]
+		case in == 0 && (ch == '"' || ch == '\''):
+			in = ch
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
+}
 
 // Installs is the packages the agent's commands installed (npm, pnpm, yarn and bun's add or
 // install, pip and uv's install, poetry add) or ran from a registry (npx, pnpm dlx, bunx, pipx run,
-// uvx), each package once per registry, in the order first named. A command that names no
+// uvx), each package once per registry, in the order first named. A tool named by its path
+// (/tmp/v/bin/pip) counts; a shell redirection (2>&1, > log.txt) names no package. A command that names no
 // package (npm install alone) installs what a manifest lists: ManifestDeps reads those. A simple
 // command that only prints (echo npm install x, printf ...) installs nothing.
 func Installs(r *sax.Record) []Install {
@@ -219,9 +262,12 @@ var valueFlags = map[string]bool{"-r": true, "--requirement": true, "-c": true, 
 // argument.
 func packageArgs(args, tool, reg string, runner bool) []string {
 	var out []string
-	fields, quoted := shellFields(args)
+	fields, quoted := shellFields(dropRedirects(args))
 	for i := 0; i < len(fields); i++ {
 		a := strings.TrimSpace(fields[i])
+		if j := strings.IndexAny(a, "<>"); j > 0 && !quoted[i] {
+			a = a[:j] // a redirection glued to the word (pay>install.log): the shell's, not the name's
+		}
 		if strings.HasPrefix(a, "-") {
 			if valueFlags[a] && (a != "-w" || strings.HasPrefix(tool, "npm")) {
 				i++
