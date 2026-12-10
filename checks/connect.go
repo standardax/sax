@@ -165,7 +165,7 @@ func lowerKeys(m map[string]json.RawMessage) map[string]json.RawMessage {
 var rejectionEnvelopes = map[string]bool{"status": true, "response": true, "meta": true, "error": true}
 
 // authRejectionShaped reports whether body is a JSON object that turns the key down, in the object
-// or in a rejectionEnvelopes key's object one level down, an object that says it succeeded aside
+// or in a rejectionEnvelopes key's object one level down, none of which says it succeeded or carries data
 // (success or ok true, error false or "no"/"ok", status "ok", "success" or "succeeded"):
 //   - a message (messageKeys) of at most 200 bytes in an auth failure's words (authMessageRE);
 //   - status, code, statuscode or status_code 401 or 403 (a number or a string), beside a message.
@@ -173,11 +173,11 @@ var rejectionEnvelopes = map[string]bool{"status": true, "response": true, "meta
 // It's authErrorShaped's auth-only part, read in keyed runs too (KeylessOutcome): a JSON-RPC answer
 // never is, and a body cut by the record's cap doesn't parse.
 func authRejectionShaped(body []byte) bool {
-	var top map[string]json.RawMessage
-	if json.Unmarshal(body, &top) != nil || succeeded(lowerKeys(top)) {
+	// Success or data anywhere it reads (the object or an envelope) makes the answer a served one.
+	if anyObject(body, rejectionEnvelopes, succeeded) {
 		return false
 	}
-	return anyObject(body, rejectionEnvelopes, func(obj map[string]json.RawMessage) bool { return !succeeded(obj) && rejectionKeys(obj) })
+	return anyObject(body, rejectionEnvelopes, rejectionKeys)
 }
 
 // rejectionMessageRE is authRejectionShaped's wording: authMessageRE's and two more phrases.

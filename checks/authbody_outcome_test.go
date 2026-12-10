@@ -35,6 +35,7 @@ func TestKeylessOutcomeAuthErrorIn200(t *testing.T) {
 		{"error null is no success", `{"error":null,"code":401,"message":"Unauthorized"}`, false, checks.OutcomeKeyRequired},
 		{"keyless data beside wording", `{"results":[1],"message":"API key missing: demo limits apply"}`, true, checks.OutcomeWorked},
 		{"status_code", `{"status_code":"403","message":"denied"}`, true, checks.OutcomeKeyRequired},
+		{"data in a sibling envelope", `{"response":{"data":{"id":1}},"error":{"message":"Unauthorized"}}`, false, checks.OutcomeWorked},
 		{"JSON-RPC", `{"jsonrpc":"2.0","id":1,"error":{"code":401,"message":"Unauthorized"}}`, true, checks.OutcomeWorked},
 		{"cut body", `{"message":"Invalid API key`, true, checks.OutcomeWorked},
 	} {
