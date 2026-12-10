@@ -737,6 +737,35 @@ func TestManifestShowsAServersOnlyCredential(t *testing.T) {
 	if got := envRedactor(c)("x fo_at_MANIFEST0123456789abcdef"); strings.Contains(got, "MANIFEST") {
 		t.Errorf("not redacted: %s", got)
 	}
+	// The approval view shows the scope the run uses: an MCP OAuth token's is its server's URL, and
+	// a key only a remote server names is used on that server's host.
+	if !strings.Contains(compactJSON(t, out.Bytes()), `"scope":["https://mcp.example/mcp"]`) {
+		t.Errorf("the MCP OAuth credential's scope: %s", out.String())
+	}
+	key := Credential{Name: "ledger", Secrets: map[string]string{"key": "SAX_TEST_MANIFEST_KEY"}}
+	k := Case{ID: "m/k", Wordings: []Wording{{ID: "w", Text: "go"}}, World: World{MCP: []MCPServer{{Name: "ledger", URL: "https://MCP.Ledger.example/mcp",
+		Credential: &key, Header: map[string]string{"Authorization": "Bearer {{.key}}"}}}},
+		Drive: func(d *Driver) { d.Start() }, Check: func(t *T, r *Record) {}}
+	out.Reset()
+	if err := Manifest(&out, NewSuite(Product{Name: "P"}, Cases(k)), []Case{k}, ManifestOptions{SuiteDir: t.TempDir(), JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	if spec := worldCredSpecs(k.World); len(spec) != 1 || len(spec[0].Scope) != 1 || spec[0].Scope[0].Host != "mcp.ledger.example" || spec[0].Scope[0].Path != "/*" {
+		t.Fatalf("the run's scope: %+v", spec)
+	}
+	if !strings.Contains(compactJSON(t, out.Bytes()), `"scope":["mcp.ledger.example/*"]`) {
+		t.Errorf("a remote server's key: %s", out.String())
+	}
+}
+
+// compactJSON is b without insignificant space.
+func compactJSON(t *testing.T, b []byte) string {
+	t.Helper()
+	var c bytes.Buffer
+	if err := json.Compact(&c, b); err != nil {
+		t.Fatal(err)
+	}
+	return c.String()
 }
 
 // mcp-auth checks a 1Password or Secret Manager reference online before the browser opens, so a

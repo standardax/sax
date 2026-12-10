@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/standardax/sax/internal/runfiles"
@@ -87,22 +88,37 @@ func writeRunLines(w io.Writer, runs []reportRun) error {
 	return nil
 }
 
-// writeRunsFile writes the lines to path, owner-only, as the run folder's JSON files are.
-func writeRunsFile(path string, runs []reportRun) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+// writeRunsFile writes the lines to path, owner-only, as the run folder's JSON files are: through
+// a temporary file renamed over it, so a file already there (or a symlink to one) is replaced,
+// never written into with its old mode.
+func writeRunsFile(path string, runs []reportRun) (err error) {
+	// Only a file is replaced: a device, a FIFO or a link to one (/dev/stdout) is refused.
+	if st, err := os.Stat(path); err == nil && !st.Mode().IsRegular() {
+		return fmt.Errorf("-runs: %s isn't a file (for stdout, -runs -)", path)
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return fmt.Errorf("-runs: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+			_ = os.Remove(f.Name())
+			err = fmt.Errorf("-runs: %w", err)
+		}
+	}()
+	if err = f.Chmod(0o600); err != nil {
+		return err
 	}
 	bw := bufio.NewWriter(f)
-	err = writeRunLines(bw, runs)
-	if err == nil {
-		err = bw.Flush()
+	if err = writeRunLines(bw, runs); err != nil {
+		return err
 	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	if err = bw.Flush(); err != nil {
+		return err
 	}
-	if err != nil {
-		return fmt.Errorf("-runs: %w", err)
+	if err = f.Close(); err != nil {
+		return err
 	}
-	return nil
+	return os.Rename(f.Name(), path)
 }
