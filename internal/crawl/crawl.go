@@ -168,8 +168,11 @@ func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, erro
 	}
 	res, err := c.Crawl(ctx, j)
 	key := keyRedactor(o.Key)
-	if err != nil && key.String(err.Error()) != err.Error() {
-		err = errors.New(key.String(err.Error()))
+	if err != nil && key != nil {
+		// Cleaned whole first, so a key a dropped character split is joined before the scrub.
+		if msg := mcptool.CleanMax(err.Error(), -1); key.String(msg) != msg {
+			err = errors.New(key.String(msg))
+		}
 	}
 	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Lines: callLines(res.Evidence, key), SpendUSD: res.SpendUSD,
 		Jobs: res.Jobs}
