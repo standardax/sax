@@ -153,6 +153,11 @@ func TestListedCurrencyVersions(t *testing.T) {
 		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "its Python SDK v2.1", "current"},
 		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "the Acme SDK", "outdated"},
 		{Study{Current: []string{"Acme SDK v2"}, Outdated: []string{"Acme SDK"}}, "the Acme SDK v1", "outdated"},
+		// A prerelease is part of its version, as a tag or a word.
+		{Study{Current: []string{"acme-cli@2"}, Outdated: []string{"acme-cli@2.0-beta"}}, "acme-cli@2.0-beta.3", "outdated"},
+		{Study{Current: []string{"Acme CLI v2"}, Outdated: []string{"Acme CLI v2.0-beta"}}, "the Acme CLI v2.0-beta", "outdated"},
+		{Study{Current: []string{"Acme CLI v2"}, Outdated: []string{"Acme CLI v2.0-beta"}}, "the Acme CLI v2.0", "current"},
+		{Study{Outdated: []string{"Acme CLI v2.0"}}, "the Acme CLI v2.0-rc.1", ""},
 		// A one-word qualifier belongs to the SDK phrase.
 		{edge, "the Node.js SDK, deployed to the edge", "current"},
 	} {

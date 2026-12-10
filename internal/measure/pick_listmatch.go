@@ -25,6 +25,7 @@ var (
 	starVersion    = regexp.MustCompile(`([0-9])\.\*`)
 	isoDate        = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 	versionWord    = regexp.MustCompile(`^(v[0-9]+(\.[0-9a-z]+)*|[0-9]+(\.[0-9a-z]+)+)$`)
+	prerelease     = regexp.MustCompile(`^(.*?)\b((?:v[0-9]+(?:\.[0-9a-z]+)*|[0-9]+(?:\.[0-9a-z]+)+)-(?:alpha|beta|rc|canary|next|pre|preview|dev)[0-9a-z.]*)$`)
 	versionTagRE   = regexp.MustCompile(`^(latest|next|canary|beta|v?[0-9][0-9a-z.\-]*)$`)
 )
 
@@ -92,8 +93,15 @@ func phraseTokens(s string) []mtok {
 		case strings.HasPrefix(w, "@"):
 			add(w)
 		default:
+			pre := ""
+			if m := prerelease.FindStringSubmatch(w); m != nil {
+				w, pre = m[1], m[2] // "v2.0-rc.1": one version, not a version and a word
+			}
 			for _, part := range strings.FieldsFunc(w, func(r rune) bool { return r == '_' || r == '-' || r == '/' || r == ':' }) {
 				add(strings.TrimRight(part, "."))
+			}
+			if pre != "" {
+				out = append(out, mtok{normVersion(pre), true})
 			}
 		}
 		if tag != "" {
