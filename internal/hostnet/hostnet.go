@@ -58,7 +58,7 @@ func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duratio
 				out[i], kind[i] = t.String()+" (connected)", 1
 			case errors.Is(err, syscall.ECONNREFUSED):
 				out[i], kind[i] = t.String()+" (refused, so it has a route)", 1
-			case errors.Is(err, context.DeadlineExceeded), errors.Is(err, syscall.ETIMEDOUT), errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+			case timedOut(err), errors.Is(err, syscall.ETIMEDOUT), errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
 			default:
 				out[i], kind[i] = t.String()+" ("+err.Error()+")", 2
 			}
@@ -74,4 +74,10 @@ func Reached(ctx context.Context, targets []netip.AddrPort, timeout time.Duratio
 		}
 	}
 	return reached, untested
+}
+
+// timedOut reports a dial that ran out of time (the dialer's "i/o timeout", or its context's).
+func timedOut(err error) bool {
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
 }

@@ -27,6 +27,7 @@ func TestReached(t *testing.T) {
 		netip.MustParseAddrPort(closedAddr),
 		netip.MustParseAddrPort("192.0.2.1:80"), // TEST-NET-1: never answers
 	}, 300*time.Millisecond)
+	// TEST-NET-1 timing out is blocked, not untested.
 	if len(reached) != 2 || !strings.HasSuffix(reached[0], "(connected)") || !strings.HasSuffix(reached[1], "(refused, so it has a route)") || len(untested) != 0 {
 		t.Errorf("%q %q", reached, untested)
 	}
