@@ -27,7 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/standardax/sax/internal/netguard"
+	"github.com/standardax/sax/internal/hostnet"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -153,7 +153,7 @@ func New(cfg Config) (*Proxy, error) {
 	if len(cfg.Nameservers) > 0 {
 		addrs := make([]string, len(cfg.Nameservers))
 		for i, ns := range cfg.Nameservers {
-			ap, _ := netguard.Resolver(ns) // Validate checked each
+			ap, _ := hostnet.Resolver(ns) // Validate checked each
 			addrs[i] = ap.String()
 		}
 		p.resolver = nameserverResolver(addrs)
