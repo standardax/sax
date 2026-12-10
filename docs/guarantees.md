@@ -1833,8 +1833,8 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   `vendor.json`'s now is refused, and, unless it is the run folder's own file, copied into it as read (0600, never
   through a link there); the run folder's own for another scope is left out of the report, and so is a page out of
   the crawl's scope now. The report's `inventory` block carries the inventory's URLs (at most 10 a kind and a surface,
-  each at most 200 bytes, a longer one left out) and counts, never a crawled title or excerpt
-  (`TestInventoryBlock`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
+  each at most 200 bytes; a page with a longer URL counted, not listed) and counts, never a crawled title or excerpt
+  (`TestInventoryBlock`, `TestInventoryBlockLongURLs`, `TestInventoryFlagAndReport`, `TestSuiteInventoryScope`, `TestPagesOpened`).
 
 **Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
 character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
@@ -1865,7 +1865,7 @@ reservation when the job was canceled for running past its limit; a sax-check ki
 `crawl.json` with its jobs' IDs but not their spend. The report's opened counts see a page read by the fetch tool or the shell
 through the proxy, not one a harness's own search read, nor one read before the run; a shell's 2xx GET counts
 whatever it fetched (a tool's update check, a challenge served with 200), and a page reached at another URL (a
-redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages; an inventory older than
+redirect's first, an `index.html`, a Markdown twin) doesn't; a surface lists its first 10 pages whose URL is at most 200 bytes, and counts none; an inventory older than
 `max_age_days` is used, with a warning. The neutrality check stops lifted wording, not paraphrase; it
 doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
 the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
