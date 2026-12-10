@@ -243,8 +243,11 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 		defer t.recMu.Unlock()
 		t.writeLine(l)
 	}
-	for i := range t.Guards {
-		if err := t.Guards[i].Validate(); err != nil {
+	// Compiled in a copy of its own: taps may share t.Guards (mcp-host's sessions all pass
+	// one slice), and compiling writes the matchers.
+	guards := cloneGuards(t.Guards)
+	for i := range guards {
+		if err := guards[i].Validate(); err != nil {
 			return fail(err) // never run a server unguarded
 		}
 	}
@@ -307,7 +310,7 @@ func (t *Tap) Run(ctx context.Context, argv []string) (int, error) {
 		outMu.Unlock()
 	}
 	sw := &startWatch{t: t, ids: map[string]bool{}}
-	go t.relayClient(in, tr, sw, toClient)
+	go t.relayClient(in, tr, sw, toClient, guards)
 
 	// The server's side: forwarded line by line, responses completing their calls.
 	received := func(msgs []Message) {
@@ -386,8 +389,9 @@ func (w *startWatch) received(msgs []Message) {
 }
 
 // relayClient forwards the client's side to the server's stdin line by line, answering refused
-// calls itself, until the client's stdin ends or the server's can't be written.
-func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClient func([]byte)) {
+// calls itself (by guards, the tap's compiled copy), until the client's stdin ends or the server's
+// can't be written.
+func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClient func([]byte), guards []Guard) {
 	defer in.Close()
 	r := bufio.NewReader(t.Stdin)
 	for {
@@ -402,7 +406,7 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 		}
 		if len(line) > 0 {
 			if msgs, batch, ok := parseLine(line); ok {
-				if blocked := Check(t.Guards, t.Server, msgs); len(blocked) > 0 {
+				if blocked := Check(guards, t.Server, msgs); len(blocked) > 0 {
 					tr.Blocked(msgs, blocked)
 					if resp := Refusal(msgs, batch, blocked); resp != nil {
 						toClient(append(resp, '\n'))
@@ -417,7 +421,7 @@ func (t *Tap) relayClient(in io.WriteCloser, tr *Tracker, sw *startWatch, toClie
 				// without, it does, counted unread before it's written (a server that exits on it
 				// can't end the record first), so the run is incomplete. Once the record has ended it
 				// can't be counted, so it isn't sent.
-				if len(t.Guards) > 0 {
+				if len(guards) > 0 {
 					toClient(append(InvalidRequest(line), '\n'))
 					continue
 				}
