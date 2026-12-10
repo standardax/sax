@@ -87,7 +87,8 @@ index, a line a section.
    WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
-   spends uncounted when a process other than its CLI calls the provider with it.
+   spends uncounted when a process other than its CLI calls the provider with it; an agy turn cut at its print
+   timeout may leave its model call in flight uncounted.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
    a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
    deep), what a spared value hides, substitutes forged with the public marker, and quadratic time for a declared
@@ -836,6 +837,12 @@ placeholder, the proxy swaps in the real key, and the call is recorded as the ha
 no guard reaches it, since a world's patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
+An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
+when it's no less than its finished steps reported, and the run stops as a timeout (in a case with a time limit, unless
+it was interrupted or already incomplete): a model call in flight at the cut may not be in it, so such a run, once
+each, can spend a call more than recorded, and the budget's later runs start on that count (`TestSessionPrintTimeout`,
+`TestSessionPrintTimeoutUnreported`, `TestSessionPrintTimeoutEvidence`, `TestHarnessTimeLimitIsATimeout`). A cut that
+reports no usage for the turn, or less than its steps, leaves its spend unknown, as before.
 
 ## Scanning a run folder (scan)
 

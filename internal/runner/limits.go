@@ -266,7 +266,7 @@ func (r *run) usdCap() (cap float64, limit string) {
 // turn whose cost is unknown stops it too: a model the price table lacks, which refuseUnpriced
 // couldn't foresee (Codex rerouted, or chose a model of its own), or a turn that ended before its
 // spend was reported. Its spend can't be counted against the cap, and counting it as $0 would let
-// it run past. A turn the run's time limit or an interrupt cut short is left to them: the run
+// it run past. A turn the run's time limit (or the harness at it: harness.ErrTimeLimit) or an interrupt cut short is left to them: the run
 // stops for that reason, its unknown spend still recorded (AgentUnpriced) for the caps after it.
 func (r *run) checkSpend() {
 	cap, limit := r.usdCap()
