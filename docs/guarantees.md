@@ -92,7 +92,7 @@ index, a line a section.
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
 5. [The sandbox](#the-sandbox): storage isn't capped on every backend; a path too deep for the host fails a copy;
-   the host bridge's IPv6 link-local address is unchecked under a runtime other than runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
+   the host bridge's IPv6 link-local address is checked only by hand under gVisor and not at all under other runtimes besides runc; on the transparent side, a missing name fails at the request, pinned certificates fail, unserved ports and UDP are
    unrecorded, a client reaching a sidecar straight is unrecorded.
 6. [On Modal](#on-modal): no sweep of a dead run; a sidecar's DNS resolves outside names; the proxy's config and
    execs' environments pass through Modal's API; the agent can tell it runs on Modal.
@@ -842,8 +842,9 @@ past every run cap, uncounted. Set a spend limit for the key with the model prov
   folder, a missing 1Password field or Secret Manager secret is refused, before the browser opens (`TestMCPAuthCommandStoresTheToken`, `TestMCPAuthCommandRefusals`,
   `TestMCPAuthRefusesAMissingFolder`, `TestMCPAuthPreflightsTheStore`, `TestPreflight`, `TestFileReferences`, `TestFileFolderChecks`, `TestFileAncestorsOthersCanWrite`, `TestWritable`,
   `TestOnePasswordWrite`, `TestOnePasswordReferencesCantCarryFlags`, `TestSecretManagerWrite`). What it prints, the
-  authorization URL, a store's errors and the run's error hold no token (`TestMCPAuthCommandStoresTheToken`,
-  `TestWriteErrorsNeverQuoteTheValue`, `TestOAuthErrorIsRedacted`). File references are refused on systems other
+  authorization URL, a store's errors and the run's error hold no token, nor Secret Manager's errors the bearer token
+  sax sent it (`TestMCPAuthCommandStoresTheToken`, `TestWriteErrorsNeverQuoteTheValue`, `TestOAuthErrorIsRedacted`,
+  `TestSecretManagerErrorScrubsTheToken`). File references are refused on systems other
   than Unix, where sax can't check a file's owner and symlinks.
 - The authorization: PKCE with S256 (a server without it is refused), a 128-bit state checked in constant time, the
   issuer checked against the callback's `iss` when present or advertised, the authorization server's metadata naming
@@ -972,6 +973,15 @@ pages.
 - A local MCP server whose client ignores the proxy variables still goes through the proxy: its container's resolver
   is the proxy, as the agent's is, and its traffic on the transparent side is `mcp:<name>` by its container's address,
   with a credential only it may use swapped (`TestMCPSidecarDocker`, `TestSourceByAddressMCP`).
+- With `SAX_DOCKER_RUNTIME` set, every container Docker's backend makes runs under that runtime: each `docker run` and
+  `docker create` sax builds passes `--runtime` (`TestEveryContainerTakesTheRuntime` reads the source for any that
+  doesn't), a runtime the daemon doesn't list stops the run, and each container the run keeps (all but the kill
+  helper and the image checks, which run once with `--rm`) is created, read back and refused under any other runtime
+  before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
+  (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
+  image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
+  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  `--pull never` (`TestProxyImage`).
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
@@ -999,11 +1009,16 @@ pages.
 - `World.SetupFiles` are gone before the first turn (`TestSetupFilesOnlyForPrepare`; `TestSetupFilesDocker`,
   Docker), and offline `Record.Exec` runs with no network (`TestOfflineExecDocker`, Docker).
 
-**Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
+**Not covered:** `SAX_DOCKER_RUNTIME` is the setting of the process that makes a container: a later `sax judge` that runs
+offline commands again uses its own, not necessarily the runtime the record names. The agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
 the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
 network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
-turns IPv6 off in the agent's container and the agent can't turn it on, but a daemon set to another runtime isn't
+turns IPv6 off in the agent's container and the agent can't turn it on. Under gVisor (`runsc`) it was checked once by
+hand, not by a test sax runs: on a Linux host, with the host's IPv6 turned on and its firewall open to IPv6, a
+container on an IPv4-only isolated `--internal` network got no IPv6 address and couldn't reach the bridge's `fe80::`
+address ("Network is unreachable"). That check didn't cover a network with IPv6 on, or a process in the container
+turning IPv6 on, and it holds for the gVisor and Docker versions it ran on; a daemon set to any other runtime isn't
 checked.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at

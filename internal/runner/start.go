@@ -260,6 +260,9 @@ func (r *run) launch(image string, pcfg []byte, env map[string]string, vars map[
 	if err := sandbox.CheckInstance(r.caps, sb); err != nil {
 		return nil, err
 	}
+	if rt, ok := sb.(interface{ Runtime() string }); ok {
+		r.rec.SandboxRuntime = rt.Runtime()
+	}
 	return sb, nil
 }
 
