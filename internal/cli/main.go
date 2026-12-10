@@ -112,15 +112,22 @@ func runCommand(c command, s *suite.Suite, args []string) (code int) {
 			code = 1
 		}
 	}()
-	if (c.name == "run" || c.name == "fix" || c.name == "pick") && !helpOrEstimate(args) {
-		if errs := s.LimitErrors(); len(errs) > 0 {
-			for _, e := range errs {
-				fmt.Fprintln(os.Stderr, "sax:", e)
-			}
-			return 2 // nothing ran: a negative or non-finite cap would be no cap
-		}
-	}
 	return c.run(Interruptible(), s, args)
+}
+
+// limitsRefused refuses a command that can spend (run, fix, pick) when a suite's spend limit is
+// invalid, right after its flags are parsed and before anything else: a negative or non-finite cap
+// would be no cap. -estimate-only (as parsed: its last value) runs nothing paid, so it isn't
+// refused; -h ends in parseFlags first.
+func limitsRefused(s *suite.Suite, estimateOnly bool) bool {
+	if estimateOnly {
+		return false
+	}
+	errs := s.LimitErrors()
+	for _, e := range errs {
+		fmt.Fprintln(os.Stderr, "sax:", e)
+	}
+	return len(errs) > 0
 }
 
 // parseFlags parses a command's flags (a flag set made with flag.ContinueOnError): ok, or the
@@ -387,6 +394,9 @@ func pickMain(ctx context.Context, s *suite.Suite, args []string) int {
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
+	if limitsRefused(s, cost.EstimateOnly) {
+		return 2
+	}
 	o.History = history
 	o.Cost = cost.Check(s.Budget)
 	if *modes != "" {
@@ -502,6 +512,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	cost.Flags(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if limitsRefused(s, cost.EstimateOnly) {
+		return 2
 	}
 	plan.Nest = ExplicitN(fs)
 	o.JudgeSel = jsel.choice()
@@ -840,16 +853,4 @@ func Interruptible() context.Context {
 		stopSignals()
 	}()
 	return ctx
-}
-
-// helpOrEstimate reports whether args ask for a command's flags or its estimate only: nothing paid
-// runs, so a suite's invalid spend limit doesn't stop them.
-func helpOrEstimate(args []string) bool {
-	for _, a := range args {
-		switch strings.TrimLeft(a, "-") {
-		case "h", "help", "estimate-only", "estimate-only=true":
-			return true
-		}
-	}
-	return false
 }

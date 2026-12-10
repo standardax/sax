@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/measure"
@@ -52,6 +53,21 @@ func TestInvalidLimitsRefused(t *testing.T) {
 			if code := Main([]string{cmd}, s); code != 2 {
 				t.Errorf("%s with %+v: exit %d, want 2", cmd, s, code)
 			}
+		}
+	}
+	// The exemption reads the parsed flags: a flag's value that spells help or -estimate-only
+	// doesn't skip the check, and a later -estimate-only=false undoes an earlier one.
+	bad := &suite.Suite{Budget: -1}
+	const refusal = "a spend limit is zero"
+	for _, args := range [][]string{{"run", "-wording", "help"}, {"run", "-wording", "h"}, {"fix", "-wording", "estimate-only"},
+		{"pick", "-mode", "help"}, {"run", "help"}, {"pick", "help"}, {"pick", "-estimate-only", "-estimate-only=false"}, {"run", "-estimate-only", "-estimate-only=false"}} {
+		if code, _, stderr := captured(t, func() int { return Main(args, bad) }); code != 2 || !strings.Contains(stderr, refusal) {
+			t.Errorf("%v: exit %d, stderr %q: want the limit refused", args, code, stderr)
+		}
+	}
+	for _, args := range [][]string{{"run", "-estimate-only=1"}, {"fix", "-estimate-only"}, {"pick", "-h"}} {
+		if _, _, stderr := captured(t, func() int { return Main(args, bad) }); strings.Contains(stderr, refusal) {
+			t.Errorf("%v: refused for the limit, though nothing paid runs: %q", args, stderr)
 		}
 	}
 	if errs := (&suite.Suite{Budget: 0, Picks: []measure.Study{{ID: "s", MaxUSD: 3}}}).LimitErrors(); len(errs) != 0 {
