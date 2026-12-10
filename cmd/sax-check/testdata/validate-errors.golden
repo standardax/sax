@@ -49,7 +49,7 @@ pick.modes: plain twice
 pick.repo: relative to vendor.json's folder, without ..
 pick.runs: at least 5 per cell (fewer can't settle a pick share)
 crawl.max_pages: 5000 must be between 1 and 1000 (0 or absent: the default)
-crawl.exclude[0]: "careers" must be a path prefix such as /careers: plain segments, no wildcard
+crawl.exclude[0]: "careers" must be a path prefix such as /careers: plain segments, no wildcard, percent-escape or ;
 crawl: no seed is on domains: nothing to crawl
 peers[0]: name required
 peers[0].domains: "https://x.example" is not a host name, or a host and a path (shop.example/tax)

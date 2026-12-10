@@ -29,8 +29,9 @@ func (c *Config) crawlScope() (*crawl.Scope, []string, error) {
 	return crawl.NewScope(c.Domains, c.Seeds(), include, exclude)
 }
 
-// excludeRE is an exclude prefix: a path of plain segments, no glob or regex characters.
-var excludeRE = regexp.MustCompile(`^(/[A-Za-z0-9._~!$&'()+,;=:@%-]+)+/?$`)
+// excludeRE is an exclude prefix: a path of plain segments, no glob or regex characters, and no
+// percent-escape or ";" (a path is compared decoded and cut at ";", so neither would ever match).
+var excludeRE = regexp.MustCompile(`^(/[A-Za-z0-9._~!$&'()+,=:@-]+)+/?$`)
 
 // validateCrawl is Validate's checks of the crawl block, each problem through bad: the caps within
 // their ceilings, exclude's prefixes plain paths, and the seeds and include_hosts in scope (on
@@ -50,7 +51,7 @@ func (c *Config) validateCrawl(bad badFunc) {
 	}
 	for i, e := range cc.Exclude {
 		if !excludeRE.MatchString(e) || slices.Contains(strings.Split(e, "/"), "..") || slices.Contains(strings.Split(e, "/"), ".") {
-			bad(fmt.Sprintf("crawl.exclude[%d]", i), "crawl.exclude[%d]: %q must be a path prefix such as /careers: plain segments, no wildcard", i, mcptool.CleanMax(e, 80))
+			bad(fmt.Sprintf("crawl.exclude[%d]", i), "crawl.exclude[%d]: %q must be a path prefix such as /careers: plain segments, no wildcard, percent-escape or ;", i, mcptool.CleanMax(e, 80))
 		}
 	}
 	sc, _, err := c.crawlScope()
