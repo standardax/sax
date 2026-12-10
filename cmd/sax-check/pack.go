@@ -59,8 +59,8 @@ type Pack struct {
 
 // HostReads is what a run showed of the hosts it reached (nonexistent-host).
 type HostReads struct {
-	// NoSuchHost are the hosts on the vendor's registered domains that the agent's requests went
-	// to and that don't exist (checks.NoSuchHosts).
+	// NoSuchHost are the hosts under the config's domains and configured hosts (Config.hostScopes)
+	// that the agent's requests went to and that don't exist (checks.NoSuchHosts).
 	NoSuchHost []string `json:"no_such_host,omitempty"`
 }
 
@@ -95,16 +95,15 @@ type packer struct {
 	apiHosts []string
 	apiBase  string // api.base's path, "/"-terminated ("/" when it has none)
 	domains  []string
-	// vendorDomains are the registered domains of the API's, the site's and the MCP server's hosts
-	// (Config.vendorDomains): where nonexistent-host looks.
-	vendorDomains []string
-	deprecated    ruleList
-	recommended   ruleList
-	version       ruleList
-	facts         []checks.Fact
-	manifests     bool // the task starts with no repo: every manifest is the agent's
-	accountless   []string
-	versionHdr    string // current_version.header, lower-cased: read on each first request
+	// hostScopes are where nonexistent-host looks (Config.hostScopes).
+	hostScopes  []string
+	deprecated  ruleList
+	recommended ruleList
+	version     ruleList
+	facts       []checks.Fact
+	manifests   bool // the task starts with no repo: every manifest is the agent's
+	accountless []string
+	versionHdr  string // current_version.header, lower-cased: read on each first request
 	// callHosts are the hosts api-calls-succeed reads (api.base's and api.hosts, or an
 	// accountless task's endpoints' hosts); siteHosts the vendor's site's own hosts (home's and the docs
 	// roots'), lower-cased, where api.base's path tells the API from the pages.
@@ -120,7 +119,7 @@ type packer struct {
 func (c *Config) packer(cred sax.Credential, t Task, mode string) packer {
 	p := packer{mode: mode, cred: cred, hasCred: !t.Accountless, apiHosts: c.apiHosts(), domains: c.Domains,
 		deprecated: rules(c.Deprecated), recommended: rules(c.Recommended), version: c.versionRule(),
-		facts: c.facts(), manifests: t.Repo == "", apiBase: "/", vendorDomains: c.vendorDomains()}
+		facts: c.facts(), manifests: t.Repo == "", apiBase: "/", hostScopes: c.hostScopes()}
 	if c.Credential != nil {
 		for _, pl := range c.Credential.Placement {
 			if name, ok := strings.CutPrefix(strings.ToLower(pl), "header:"); ok {
@@ -231,7 +230,7 @@ func (p packer) pack(r *sax.Record) Pack {
 			out.Redirects = append(out.Redirects, d)
 		}
 	}
-	out.Hosts = &HostReads{NoSuchHost: checks.NoSuchHosts(r, p.vendorDomains...)}
+	out.Hosts = &HostReads{NoSuchHost: checks.NoSuchHosts(r, p.hostScopes...)}
 	out.Installs = checks.Installs(r)
 	if p.manifests {
 		seen := map[string]bool{}
