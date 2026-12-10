@@ -681,7 +681,7 @@ func StudyProblems(product Product, st Study) []StudyProblem {
 		if p.ID == "" || strings.TrimSpace(p.Text) == "" {
 			add(PartPrompts, i, "", "a prompt needs an ID and text")
 		}
-		if pids[p.ID] {
+		if p.ID != "" && pids[p.ID] { // a missing ID is said above
 			add(PartPrompts, i, "", "two prompts have the ID %q", p.ID)
 		}
 		pids[p.ID] = true
