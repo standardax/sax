@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"regexp"
 	"strings"
@@ -443,9 +444,9 @@ func (p *parser) finish() (turn, error) {
 		if p.lastReason != "" {
 			last = "its last step ended for " + p.lastReason
 		}
-		return res, &noEndError{last}
+		return res, fmt.Errorf("%w: %s", ErrNoResult, last)
 	case strings.TrimSpace(p.reply) == "" && p.empty():
-		return res, &noEndError{"it finished with no reply and no action"}
+		return res, fmt.Errorf("%w: it finished with no reply and no action", ErrNoResult)
 	}
 	return res, nil
 }
@@ -461,11 +462,6 @@ func (p *parser) empty() bool {
 	e := p.ev
 	return len(e.Commands)+len(e.Edits)+len(e.Fetches)+len(e.Searches)+len(e.Skills)+len(e.Reads)+len(e.ToolCalls) == 0
 }
-
-type noEndError struct{ why string }
-
-func (e *noEndError) Error() string { return ErrNoResult.Error() + ": " + e.why }
-func (e *noEndError) Unwrap() error { return ErrNoResult }
 
 // Parse parses a saved transcript of one turn (the JSON event stream) of a session given the MCP
 // servers named (MCPServers), so their tools' calls are split by server, with no notes. Every

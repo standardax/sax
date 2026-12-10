@@ -185,8 +185,9 @@ func TestTurnRunsParallelCallsThroughExec(t *testing.T) {
 		{Message: llm.Message{Text: "Added milk."}, Usage: llm.Tokens{Input: 500, Output: 20}},
 	}}
 	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"/opt/sax-mcp/sax-mcp-tap", "--server", "notes", "--", "notes-cmd"}},
-		{Name: "slow", Argv: []string{"tap", "slow-cmd"}}},
-		Now(fixedNow), Prices(map[string]price.Price{"fake-model": {Input: 2, CachedInput: 0.2, Output: 10}}))
+		{Name: "slow", Argv: []string{"tap", "slow-cmd"}}})
+	s.now = fixedNow
+	s.prices = map[string]price.Price{"fake-model": {Input: 2, CachedInput: 0.2, Output: 10}}
 	defer s.Close()
 	res, err := s.Turn(context.Background(), "1", "add milk")
 	if err != nil {
@@ -268,7 +269,8 @@ func TestErrorsAndTruncation(t *testing.T) {
 	}}
 	ex := &fakeExec{servers: map[string]*fakeServer{"one": srv}}
 	m := &scripted{resps: []llm.ChatResponse{calls(call("1", "big", `{}`), call("2", "fails", `{}`), call("3", "blocked", `{}`), call("4", "nope", `{}`))}}
-	s := New(ex, m, []Server{{Name: "solo", Argv: []string{"one"}}}, Now(fixedNow))
+	s := New(ex, m, []Server{{Name: "solo", Argv: []string{"one"}}})
+	s.now = fixedNow
 	defer s.Close()
 	res, err := s.Turn(context.Background(), "1", "go")
 	if err != nil {
@@ -309,7 +311,9 @@ func TestIterationCap(t *testing.T) {
 		return out
 	}
 	m := &scripted{resps: loop(10)}
-	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"n"}}}, MaxIterations(3), Now(fixedNow))
+	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"n"}}})
+	s.maxIter = 3
+	s.now = fixedNow
 	defer s.Close()
 	res, err := s.Turn(context.Background(), "1", "loop")
 	if err != nil {
@@ -339,7 +343,9 @@ func TestBrokenServerIsLeftOut(t *testing.T) {
 	var mu sync.Mutex
 	ex := &fakeExec{servers: map[string]*fakeServer{"n": notesServer(&notes, &mu)}}
 	m := &scripted{}
-	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"n"}}, {Name: "gone", Argv: []string{"missing"}}}, Now(fixedNow), CallTimeout(5*time.Second))
+	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"n"}}, {Name: "gone", Argv: []string{"missing"}}})
+	s.now = fixedNow
+	s.timeout = 5 * time.Second
 	defer s.Close()
 	res, err := s.Turn(context.Background(), "1", "hi")
 	if err != nil {
@@ -393,7 +399,8 @@ func TestNarrations(t *testing.T) {
 	m := &scripted{resps: []llm.ChatResponse{first, {Message: llm.Message{Text: "Added milk."}}}}
 	tick := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	now := func() time.Time { tick = tick.Add(time.Second); return tick }
-	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"notes-cmd"}}}, Now(now))
+	s := New(ex, m, []Server{{Name: "notes", Argv: []string{"notes-cmd"}}})
+	s.now = now
 	defer s.Close()
 	res, err := s.Turn(context.Background(), "1", "add milk")
 	if err != nil {
@@ -437,12 +444,8 @@ func TestServerOutlivesItsTurnContext(t *testing.T) {
 	}
 }
 
-// A nil option is skipped, and a transcript line JSON can't hold still says what happened.
-func TestNilOptionAndUnwritableLine(t *testing.T) {
-	var none Option
-	if s := New(&fakeExec{}, &scripted{}, nil, none); s == nil {
-		t.Fatal("no session")
-	}
+// A transcript line JSON can't hold still says what happened.
+func TestUnwritableLine(t *testing.T) {
 	tr := &transcript{now: fixedNow}
 	tr.add("usage", map[string]any{"cost": math.NaN()})
 	if !strings.Contains(tr.b.String(), `"type":"usage"`) || !strings.Contains(tr.b.String(), "couldn't be written") {

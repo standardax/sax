@@ -52,28 +52,15 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 	if err != nil {
 		return nil, fmt.Errorf("Cursor's %s: %v", mcpFile, err)
 	}
-	for _, e := range entries {
-		if _, dup := servers[e.Name]; dup {
-			return nil, fmt.Errorf("Cursor's %s already names an MCP server %s", mcpFile, e.Name)
-		}
-		if e.URL == "" {
-			servers[e.Name] = map[string]any{"command": e.Command, "args": e.Args}
-			continue
-		}
-		s := map[string]any{"url": e.URL}
-		if len(e.Header) > 0 {
-			s["headers"] = e.Header
-		}
-		servers[e.Name] = s
+	if err := harness.MergeMCP(servers, entries, "Cursor", mcpFile, "url", true); err != nil {
+		return nil, err
 	}
 	return nil, f.WriteJSON(mcpFile, cfg)
 }
 
 // newSession is Cursor's session for a run.
 func newSession(env harness.SessionEnv) harness.Session {
-	var key Option
-	if env.Key != "" {
-		key = APIKey(env.Key)
-	}
-	return New(env.Sandbox, env.Model, WorkDir(env.WorkDir), Prices(env.Prices), key)
+	s := New(env.Sandbox, env.Model)
+	s.dir, s.prices, s.key = env.WorkDir, env.Prices, env.Key
+	return s
 }

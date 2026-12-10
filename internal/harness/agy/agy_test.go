@@ -281,7 +281,8 @@ var neon = map[string]price.Price{"gemini-4-neon-low": {Input: 3, CachedInput: 0
 
 func TestSessionTurns(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "first.jsonl"), fixture(t, "resume.jsonl")}}
-	s := New(f, "gemini-4-neon-low", Prices(neon))
+	s := New(f, "gemini-4-neon-low")
+	s.prices = neon
 	ctx := context.Background()
 	r1, err := s.Turn(ctx, "1", "Reply with exactly the word PONG.")
 	if err != nil {
@@ -426,7 +427,9 @@ func TestSessionNonzeroExitAfterSuccess(t *testing.T) {
 
 func TestSessionWorkDir(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "write_run.jsonl")}, dir: "/work/app"}
-	r, err := New(f, "m", WorkDir("/work/app")).Turn(context.Background(), "1", "hi")
+	s := New(f, "m")
+	s.dir = "/work/app"
+	r, err := s.Turn(context.Background(), "1", "hi")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,7 +537,8 @@ func TestSessionReadsAndSearchResults(t *testing.T) {
 		copied, host = append(copied, p), h
 		return os.WriteFile(h, fixture(t, "transcript_full.jsonl"), 0o600)
 	}
-	s := New(f, "gemini-4-neon-medium", Transcripts(cp, "/home/agent"))
+	s := New(f, "gemini-4-neon-medium")
+	s.Transcripts(cp, "/home/agent")
 	r, err := s.Turn(context.Background(), "1", "Quote a paperback.")
 	if err != nil {
 		t.Fatal(err)
@@ -568,7 +572,8 @@ func TestSessionReadsAndSearchResults(t *testing.T) {
 
 	// A transcript that can't be copied: the turn says so, and keeps the stream's search.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "read_search.jsonl")}}
-	s = New(f, "", Transcripts(func(context.Context, string, string) error { return errors.New("no such file") }, "/home/agent"))
+	s = New(f, "")
+	s.Transcripts(func(context.Context, string, string) error { return errors.New("no such file") }, "/home/agent")
 	r, _ = s.Turn(context.Background(), "1", "x")
 	if len(r.Events.Searches) != 1 || len(r.NoteOnce) == 0 || !strings.Contains(r.NoteOnce[0], "no such file") || r.Notes[0] != r.NoteOnce[0] {
 		t.Fatalf("searches %+v, notes %q", r.Events.Searches, r.Notes)
@@ -598,10 +603,11 @@ func TestPostTurnReadsAfterTimeout(t *testing.T) {
 	f := &ctxSandbox{fakeSandbox: fakeSandbox{t: t, turns: [][]byte{fixture(t, "read_search.jsonl")}}}
 	var readErr error
 	read := false
-	s := New(f, "gemini-4-neon-low", Transcripts(func(ctx context.Context, src, dst string) error {
+	s := New(f, "gemini-4-neon-low")
+	s.Transcripts(func(ctx context.Context, src, dst string) error {
 		read, readErr = true, ctx.Err()
 		return errors.New("no transcript here")
-	}, "/home/agent"))
+	}, "/home/agent")
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	r, _ := s.Turn(ctx, "1", "Find the docs.")
