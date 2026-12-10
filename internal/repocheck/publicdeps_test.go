@@ -39,8 +39,9 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	}
 }
 
-// scan is pure: it links only the detectors, the redactor and the substitute marker of sax, nothing that reaches the
-// network or runs a process, and itself imports nothing that reads files or the environment.
+// scan is pure: it links only the detectors, the redactor, the record's types and the substitute marker of sax,
+// nothing that reaches the network or runs a process, and neither it nor those packages import anything that reads
+// files or the environment.
 func TestScanIsPure(t *testing.T) {
 	chdirRoot(t)
 	const module = "github.com/standardax/sax"
@@ -62,13 +63,15 @@ func TestScanIsPure(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"internal/detect", "internal/redact", "internal/standin", "scan"}; !slices.Equal(got, want) {
+	if want := []string{"internal/detect", "internal/rec", "internal/redact", "internal/standin", "scan"}; !slices.Equal(got, want) {
 		t.Errorf("scan links %v, want %v", got, want)
 	}
-	for _, p := range list("-f", "{{.Imports}}", "./scan") {
-		switch p {
-		case "os", "io/fs", "path/filepath", "net", "net/http", "os/exec", "syscall":
-			t.Errorf("scan imports %s", p)
+	for _, pkg := range []string{"./scan", "./internal/detect", "./internal/rec", "./internal/redact", "./internal/standin"} {
+		for _, p := range list("-f", "{{.Imports}}", pkg) {
+			switch p {
+			case "os", "io/fs", "path/filepath", "net", "net/http", "os/exec", "syscall", "unsafe":
+				t.Errorf("%s imports %s", pkg, p)
+			}
 		}
 	}
 }

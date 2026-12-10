@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Made-up values shaped like keys, built at run time so secret scanners don't flag this file.
@@ -141,14 +142,14 @@ func TestScanRecordBodies(t *testing.T) {
 		"tool_calls":     []any{map[string]any{"tool": "t", "args": body, "result": body}},
 		"rejected_calls": []any{map[string]any{"args": body}},
 		"tools_list":     map[string]any{"pages": []any{body}, "relisted": body},
-		"graded":         map[string]any{"check": map[string]any{"requests": []any{map[string]any{"body": body}}}},
+		"graded":         map[string]any{"probe-1": map[string]any{"requests": []any{map[string]any{"body": body}}}},
 	}
 	b, _ := json.Marshal(rec)
 	fs := s.Scan("record.json", b)
 	want := []string{
 		"requests[1].body", "requests[1].resp_body", "requests[1].live_resp_body", "requests[1].frames[0].data",
 		"tool_calls[0].args", "tool_calls[0].result", "rejected_calls[0].args", "tools_list.pages[0]",
-		"tools_list.relisted", "graded.check.requests[0].body",
+		"tools_list.relisted", "graded.<key>.requests[0].body",
 	}
 	got := map[string]bool{}
 	for _, f := range fs {
@@ -270,6 +271,8 @@ func TestFindingsHoldNoSecret(t *testing.T) {
 		"record.json": `{"` + ghKey + `":"` + liveKey + `","` + random + `":{"x":"` + declaredKey + `"},"ok":[` + `"` + b64(ghKey+" ") + `"]}`,
 		"a.jsonl":     `{"` + ghKey + `":1}` + "\n" + `{"x":"` + liveKey + `"}`,
 		"t.txt":       ghKey + " " + liveKey + " " + escS + liveKey[1:],
+		// A key split across object keys, each a fragment no format matches.
+		"split.json": `{"` + ghKey[:15] + `":{"` + ghKey[15:30] + `":{"` + ghKey[30:] + `":"` + ghKey + `"}}}`,
 	}
 	secrets := []string{ghKey, liveKey, declaredKey, random}
 	for name, text := range files {
@@ -291,7 +294,7 @@ func TestFindingsHoldNoSecret(t *testing.T) {
 	for _, f := range fs {
 		paths[f.Path] = true
 	}
-	for _, p := range []string{"<key>", "<key>.x", "ok[0]"} {
+	for _, p := range []string{"<key>", "<key>.<key>", "ok[0]"} {
 		if !paths[p] {
 			t.Errorf("no finding at %q: %v", p, paths)
 		}
@@ -384,7 +387,7 @@ func TestRedactSetupNotes(t *testing.T) {
 	if !bytes.Contains(out, []byte("[redacted format/acme-key]")) {
 		t.Errorf("no marker: %s", out)
 	}
-	if len(fs) != 1 || fs[0].Form != "escaped" || fs[0].Path != "pasted" {
+	if len(fs) != 1 || fs[0].Form != "escaped" || fs[0].Path != "<key>" {
 		t.Errorf("the percent-escaped key is reported back: %+v", fs)
 	}
 	text, fs := s.Redact("notes.txt", []byte("key "+ghKey+"\n"))
@@ -423,8 +426,72 @@ func TestScannerConcurrent(t *testing.T) {
 					t.Errorf("findings %v", kinds(fs))
 					return
 				}
+				if out, fs := s.Redact("n.json", []byte(`{"k":"`+ghKey+`"}`)); len(fs) != 0 || bytes.Contains(out, []byte(ghKey)) {
+					t.Errorf("Redact: %s %v", out, kinds(fs))
+					return
+				}
 			}
 		}()
 	}
 	wg.Wait()
+}
+
+// Base64 read behind an escape, and base64 starting a URL's last path segment, is decoded too.
+func TestScanBase64BehindEscapesAndPaths(t *testing.T) {
+	s := mustNew(t, Options{})
+	enc := b64("key " + ghKey + " end")
+	if strings.ContainsAny(enc[:4], "+/") {
+		t.Fatalf("test value %q", enc)
+	}
+	esc := enc[:2] + string(rune(92)) + "u00" + fmt.Sprintf("%02x", enc[2]) + enc[3:]
+	for name, text := range map[string]string{
+		"escape in text":   "data " + esc,
+		"percent in json":  "",
+		"after a url path": "https://files.example.test/d/" + strings.TrimRight(enc, "="),
+	} {
+		file := "t.txt"
+		if name == "percent in json" {
+			file = "x.json"
+			b, _ := json.Marshal(map[string]string{"u": "https://h.example.test/?d=" + enc[:2] + "%" + fmt.Sprintf("%02X", enc[2]) + enc[3:]})
+			text = string(b)
+		}
+		if fs := s.Scan(file, []byte(text)); !has(fs, "base64", "format/gh-underscore-token-36") {
+			t.Errorf("%s: %v", name, kinds(fs))
+		}
+	}
+}
+
+// A deep document's path stays short, a file's findings stop at MaxFindings, and both come fast.
+func TestScanBounds(t *testing.T) {
+	s := mustNew(t, Options{})
+	var b strings.Builder
+	const depth = 5000
+	for i := 0; i < depth; i++ {
+		b.WriteString(`{"request":`)
+	}
+	b.WriteString("[")
+	for i := 0; i < 3*MaxFindings; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(`"` + ghKey + `"`)
+	}
+	b.WriteString("]" + strings.Repeat("}", depth))
+	start := time.Now()
+	fs := s.Scan("deep.JSON", []byte(b.String()))
+	if len(fs) != MaxFindings {
+		t.Errorf("%d findings, want MaxFindings", len(fs))
+	}
+	for _, f := range fs {
+		if len(f.Path) > maxPath+len("…") || !strings.HasPrefix(f.Path, "…") {
+			t.Fatalf("path %d bytes: %.40q", len(f.Path), f.Path)
+		}
+	}
+	text := strings.Repeat(ghKey+"\n", 3*MaxFindings) + strings.Repeat("\n", 1<<20)
+	if fs := s.Scan("many.jsonl", []byte(text)); len(fs) != MaxFindings {
+		t.Errorf("jsonl: %d findings", len(fs))
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Errorf("took %v", d)
+	}
 }

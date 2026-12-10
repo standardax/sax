@@ -88,8 +88,8 @@ index, a line a section.
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
-   a match split across strings or lines, encodings other than raw, escaped and base64 (twice deep), and what a spared
-   value hides.
+   a match glued to a token or split across strings or lines, encodings other than raw, escaped and base64 (twice
+   deep), what a spared value hides, and substitutes forged with the public marker.
 5. [MCP OAuth](#mcp-oauth-mcp-auth): a backend whose `StopProxy` doesn't wait out the grace; a refresh a sidecar
    starts after the agent's processes end; Secret Manager's old versions; the simulated person signs in only on sax's
    fake OAuth server.
@@ -819,16 +819,21 @@ past every run cap, uncounted. Set a spend limit for the key with the model prov
 
 The `scan` package checks a run folder's files, as bytes, for secrets of a known shape sax should have redacted: for a
 program that reads run folders sax wrote (an indexer, an archive) and wants to know, before it parses or shows a file,
-whether it still holds one. It finds shapes, not values: a run's real values are found only by a search for them.
+whether it still holds one. It finds shapes, not values: a run's real values are found only by a search for them. It
+catches what sax's redaction missed and a writer's mistakes; against a writer that means to hide a secret, it is best
+effort (below).
 
 - It finds the built-in formats and the declared ones (`secret_formats`) raw, escaped (JSON and JavaScript escapes,
-  HTML references, percent-escapes) and inside every base64 run, decoded, twice deep: the base64 bodies, frames, tool
-  calls' arguments and results and tools/list pages of `record.json` and `requests.jsonl` are read decoded, wherever
-  the record nests them (`TestScanFindsRaw`, `TestScanFindsEscaped`, `TestScanFindsBase64`, `TestScanRecordBodies`,
-  `TestScanRequestsJSONL`). A `.json` file is read string by string, keys and numbers too, a `.jsonl` file line by line
-  whatever a line's length, and anything that doesn't parse as text (`TestScanInvalidJSONIsText`).
-- A finding names the file, line, JSON path or offset and the format, never a byte of the match: an object key that
-  looks random or matches a format is written `<key>` in a path (`TestFindingsHoldNoSecret`).
+  HTML references, percent-escapes) and inside base64 runs, in the text or behind an escape, decoded, twice deep: the
+  base64 bodies, frames, tool calls' arguments and results and tools/list pages of `record.json` and `requests.jsonl`
+  are read decoded, wherever the record nests them (`TestScanFindsRaw`, `TestScanFindsEscaped`, `TestScanFindsBase64`,
+  `TestScanBase64BehindEscapesAndPaths`, `TestScanRecordBodies`, `TestScanRequestsJSONL`). A `.json` file is read
+  string by string, keys and numbers too, a `.jsonl` file line by line whatever a line's length, and anything that
+  doesn't parse as text (`TestScanInvalidJSONIsText`).
+- A finding names the file as given, the line, JSON path or offset and the format, never a byte of the match: a path
+  shows only the member names sax writes records with, any other key as `<key>` (`TestFindingsHoldNoSecret`).
+- A file is read in time linear in its size, and gives at most `MaxFindings` findings, each path at most 256 bytes
+  (`TestScanBounds`).
 - It spares only what it's given (a run's placeholders and substitutes, in their escaped spellings, 8 bytes or more),
   each declared format's own example, and what `not_secrets` spares of the built-in formats: a match holding a spared
   value and more is still found (`TestScanSpared`, `TestScanSparesDeclaredExamples`, `TestScanNotSecrets`). Markers sax
@@ -839,14 +844,18 @@ whether it still holds one. It finds shapes, not values: a run's real values are
 - `Scanner.Redact` replaces raw matches and returns what a scan still finds in its result, so a caller can withhold
   the file; a JSON file stays valid JSON, and Scan and Redact apply the same formats (`TestRedactSetupNotes`,
   `TestScopedFormatsAgree`).
-- It reads only the bytes it's given: no network, environment, file or process, and a Scanner is safe to share
-  (`TestScanIsPure`, `TestScannerConcurrent`).
+- It reads only the bytes it's given: no network, environment, file or process, in it or the packages it links, and
+  a Scanner is safe to share (`TestScanIsPure`, `TestScannerConcurrent`).
 
 **Not covered:** a secret with no known shape (a run's real values need a search by value); a format matched only at
-a slot or a URL path (`in`), which free text doesn't have; a match split across JSON strings or lines; encodings other
-than the three (hex, base64 wrapped across lines, base64 nested three times or more, a base64 run glued to a longer
-run of its alphabet, which may decode misaligned); and a spared value, which hides any match within it, so a caller
-spares only values it trusts. Two matches of one format in one JSON string are one finding.
+a slot or a URL path (`in`), which free text doesn't have; a prefixed format glued after a letter, digit, `_` or `-`
+(as sax's redaction reads it); a match split across JSON strings, keys or lines; a secret in a file's name; encodings
+other than the three (hex, base64 wrapped across lines, base64 nested three times or more, a base64 run glued to a
+longer run of its alphabet, which may decode misaligned). A spared value hides any match within it, and `Substitute`
+tests shape, not origin: the marker is public, so whoever writes a record can make a value it accepts, a real token
+with the marker glued on included; spare only values something else vouches for. A finding's line, index and offset
+are numbers a writer can choose. Two matches of one format in one JSON string are one finding, and past
+`MaxFindings` a file's findings aren't kept.
 
 ## MCP OAuth (mcp-auth)
 

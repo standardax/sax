@@ -9,6 +9,10 @@
 // a .jsonl file line by line: so the base64 bodies record.json and requests.jsonl hold are read decoded. A finding
 // says where a match is and which format it has, never a byte of it.
 //
+// It catches what sax's redaction missed, and a writer's mistakes; against a writer that means to hide a secret it is
+// best effort (docs/guarantees.md lists the forms it doesn't read), and what it spares is whatever the caller gives
+// it. A file's findings are at most MaxFindings, and a file is read in time linear in its size.
+//
 // The package is pure: it reads only the bytes it's given, and uses no network, environment, file or process. A
 // Scanner never changes after New, so one is safe to use from many goroutines.
 //
@@ -69,8 +73,9 @@ type Finding struct {
 	File string // the name Scan was given
 	Line int    // the 1-based line of a .jsonl file; 0 otherwise
 	// Path is the JSON path of the string holding the match ("requests[3].resp_body", "tools_list.pages[0]"), ""
-	// outside JSON. An object key that isn't a plain name (letters, digits, "_", ".", ":" and "-", up to 64), looks
-	// random or matches a format is written "<key>", and a match in a key itself is at the key's "<key>".
+	// outside JSON, at most 256 bytes (a deeper path keeps its end, after "…"). Only the member names sax writes
+	// record.json and requests.jsonl with are shown; any other object key, which a writer may have chosen, is
+	// "<key>", and so is a match in a key itself.
 	Path string
 	// Offset is the match's byte offset in the file when it was read raw outside JSON, the offset of the base64 run
 	// holding it when it was read decoded from one, and -1 otherwise (an escaped reading, a JSON string).
@@ -123,20 +128,21 @@ func New(o Options) (*Scanner, error) {
 
 // Redact replaces every raw match in b with "[redacted format/<name>]" (a .json file that is valid JSON string by
 // string, decoded and written again, so it stays the JSON it was; a .jsonl file line by line; anything else as
-// text), and returns what Scan still finds in the result: escaped and base64 forms, which it doesn't rewrite. A
-// caller keeps the result only when those findings are empty.
+// text; name read as Scan reads it), and returns what Scan still finds in the result: escaped and base64 forms,
+// which it doesn't rewrite. A caller keeps the result only when those findings are empty.
 func (s *Scanner) Redact(name string, b []byte) ([]byte, []Finding) {
 	var out []byte
-	switch {
-	case strings.HasSuffix(name, ".jsonl"):
-		for i, line := range splitLines(b) {
-			if i > 0 {
+	switch kindOf(name) {
+	case jsonLines:
+		eachLine(b, func(n, _ int, text []byte, cr string) bool {
+			if n > 1 {
 				out = append(out, '\n')
 			}
-			out = append(out, s.redactJSON(line.text)...)
-			out = append(out, line.eol...)
-		}
-	case strings.HasSuffix(name, ".json"):
+			out = append(out, s.redactJSON(text)...)
+			out = append(out, cr...)
+			return true
+		})
+	case jsonDoc:
 		out = s.redactJSON(b)
 	default:
 		out = s.red.Bytes(b)
@@ -152,7 +158,9 @@ func (s *Scanner) redactJSON(b []byte) []byte {
 // Substitute reports whether v is shaped like a substitute sax's proxy issues in place of a real token: 8 to 8,192
 // bytes of letters, digits and "._~+/=-", carrying sax's substitute marker. A hex or numeric substitute keeps its
 // alphabet and carries no marker, so it isn't one here. For a caller that spares a record's issued substitutes only
-// when they carry the marker.
+// when they carry the marker. It is a test of shape, not of origin: the marker is public, so whoever writes the
+// record can make a value that passes, a real token with the marker glued on included. Spare such values only when
+// something else vouches for the run (a search for its real values that came back clean).
 func Substitute(v string) bool {
 	if len(v) < detect.MinLen || len(v) > 8192 {
 		return false
