@@ -75,14 +75,37 @@ func worldCredSpecs(w World) []runner.CredentialSpec {
 			out[i].OnlyFrom = from
 		}
 		if len(out[i].Scope) == 0 && out[i].Flow != runner.FlowMCPOAuth { // an MCP OAuth token's scope is its bundle's URL
-			// A remote server's credential with no Scope is for the server itself.
-			for _, s := range w.MCP {
-				if s.Credential != nil && s.Credential.Name == out[i].Name && s.URL != "" {
-					if u, err := url.Parse(s.URL); err == nil && u.Host != "" {
-						out[i].Scope = append(out[i].Scope, Host(strings.ToLower(u.Host)).Any().spec())
-					}
-				}
+			for _, p := range serverScope(w, out[i].Name) {
+				out[i].Scope = append(out[i].Scope, p.spec())
 			}
+		}
+	}
+	return out
+}
+
+// serverScope is the scope of a credential the world's remote MCP servers name and World.Credentials
+// doesn't declare, when it declares none itself: each such server's host (a remote server's
+// credential with no Scope is for the server itself). worldCredSpecs gives it to the run, and the
+// manifest shows it.
+func serverScope(w World, name string) []Pattern {
+	var out []Pattern
+	for _, s := range w.MCP {
+		if s.Credential != nil && s.Credential.Name == name && s.URL != "" {
+			if u, err := url.Parse(s.URL); err == nil && u.Host != "" {
+				out = append(out, Host(strings.ToLower(u.Host)).Any())
+			}
+		}
+	}
+	return out
+}
+
+// remoteURLs are the URLs of the world's remote MCP servers that name the credential: an MCP OAuth
+// token's scope (the run checks it against the token's own resource).
+func remoteURLs(w World, name string) []string {
+	var out []string
+	for _, s := range w.MCP {
+		if s.Credential != nil && s.Credential.Name == name && s.URL != "" && !slices.Contains(out, s.URL) {
+			out = append(out, s.URL)
 		}
 	}
 	return out
