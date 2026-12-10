@@ -458,14 +458,9 @@ func validateContentTypeGuards(c *Config) error {
 		for _, p := range cr.Parts {
 			places = append(places, p.Placement...)
 		}
-		if !SwapsIntoBody(cr.Flow, cr.ShieldOnly, places) {
-			continue
+		if sw, ok := BodySwapOf(cr.Name, cr.Flow, cr.ShieldOnly, places, cr.Scope, cr.TokenURL); ok {
+			swaps = append(swaps, sw)
 		}
-		where := slices.Clone(cr.Scope)
-		if cr.TokenURL != nil {
-			where = append(where, *cr.TokenURL)
-		}
-		swaps = append(swaps, BodySwap{Credential: cr.Name, Where: where})
 	}
 	for _, g := range c.Guards {
 		if g.Server != "" {

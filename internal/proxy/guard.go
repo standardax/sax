@@ -87,24 +87,29 @@ func CheckGuardHeader(name string) error {
 	return nil
 }
 
-// BodySwap is a credential that may swap a value into a request's body (SwapsIntoBody), and where:
+// BodySwap is a credential that may swap a value into a request's body (BodySwapOf), and where:
 // its scope and token URL.
 type BodySwap struct {
 	Credential string
 	Where      []pattern.Spec
 }
 
-// SwapsIntoBody reports whether a credential of flow, with placements, may swap a value into a
-// request's body: a body placement, or a flow that obtains tokens (a refresh token's substitute
-// goes back in a refresh_token field).
-func SwapsIntoBody(flow string, shieldOnly bool, placements []string) bool {
-	if shieldOnly || flow == FlowSigning || flow == FlowMCPOAuth {
-		return false
+// BodySwapOf is credential name's BodySwap when it may swap a value into a request's body: a body
+// placement among placements, or a flow that obtains tokens (a refresh token's substitute goes
+// back in a refresh_token field). ok is false for any other.
+func BodySwapOf(name, flow string, shieldOnly bool, placements []string, scope []pattern.Spec, tokenURL *pattern.Spec) (sw BodySwap, ok bool) {
+	switch {
+	case shieldOnly || flow == FlowSigning || flow == FlowMCPOAuth:
+		return BodySwap{}, false
+	case flow == FlowClientCredentials || flow == FlowAuthCode || flow == FlowDeviceCode:
+	case !slices.ContainsFunc(placements, func(p string) bool { return strings.HasPrefix(p, placeBody+":") }):
+		return BodySwap{}, false
 	}
-	if flow == FlowClientCredentials || flow == FlowAuthCode || flow == FlowDeviceCode {
-		return true
+	sw = BodySwap{Credential: name, Where: slices.Clone(scope)}
+	if tokenURL != nil {
+		sw.Where = append(sw.Where, *tokenURL)
 	}
-	return slices.ContainsFunc(placements, func(p string) bool { return strings.HasPrefix(p, placeBody+":") })
+	return sw, true
 }
 
 // CheckContentTypeGuard refuses g's header condition on Content-Type where one of swaps may swap

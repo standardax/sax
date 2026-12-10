@@ -1253,14 +1253,9 @@ func guardHeaderFindings(c Case) []string {
 		for _, ps := range cr.Placement {
 			places = append(places, ps...)
 		}
-		if !proxy.SwapsIntoBody(cr.Flow, false, places) {
-			continue
+		if sw, ok := proxy.BodySwapOf(cr.Name, cr.Flow, false, places, cr.Scope, cr.TokenURL); ok {
+			swaps = append(swaps, sw)
 		}
-		where := slices.Clone(cr.Scope)
-		if cr.TokenURL != nil {
-			where = append(where, *cr.TokenURL)
-		}
-		swaps = append(swaps, proxy.BodySwap{Credential: cr.Name, Where: where})
 	}
 	for _, g := range c.World.Guards {
 		for _, h := range slices.Sorted(maps.Keys(g.headers)) {
