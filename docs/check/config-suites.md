@@ -1,0 +1,672 @@
+# Config suites: cases, checks and steps in vendor.json
+
+A config suite is a `vendor.json` that holds its own cases: the task an agent is given (its wordings), what the
+agent may touch (credentials and guards), how the conversation goes (drive), what must and must not happen (checks),
+and the vendor-side setup and cleanup around each run (steps). sax builds it into the same suite a Go suite builds,
+so it validates, shows its manifest, and runs exactly as one. No Go, no compile.
+
+This page is all you need to write one. The schema is
+[`config-suites.schema.json`](config-suites.schema.json) (point `"$schema"` at it for editor help); a complete example
+is [`examples/config/vendor.json`](../../examples/config/vendor.json), with the same suite in Go beside it
+([`suite.go`](../../examples/config/suite.go)) if you know sax's Go API.
+
+## Contents
+
+- [The workflow](#the-workflow)
+- [The file](#the-file)
+- [Patterns](#patterns)
+- [Credentials](#credentials)
+- [Guards](#guards)
+- [Cases](#cases)
+- [Drive: the conversation](#drive-the-conversation)
+- [Checks](#checks)
+- [Selectors](#selectors)
+- [Values](#values)
+- [Matchers](#matchers)
+- [Metrics](#metrics)
+- [Built-in checks](#built-in-checks)
+- [Grading commands](#grading-commands)
+- [Setup and cleanup steps](#setup-and-cleanup-steps)
+- [Names: define, include and step sets](#names-define-include-and-step-sets)
+- [Pick studies](#pick-studies)
+- [Testing a config offline](#testing-a-config-offline)
+- [Hooks: when you need Go](#hooks-when-you-need-go)
+- [Mistakes validate catches, and some it can't](#mistakes-validate-catches-and-some-it-cant)
+- [A checklist](#a-checklist)
+
+## The workflow
+
+Install `sax-check` once from a sax checkout: `GOBIN="$PWD/.bin" go install ./cmd/sax-check`. Then, from the
+folder holding `vendor.json` (all free, offline, no keys):
+
+```bash
+sax-check suite -mode cases -config vendor.json -- validate   # every problem, with its JSON path
+sax-check suite -mode cases -config vendor.json -- test       # the config's own tests and guard tests
+sax-check suite -mode cases -config vendor.json -- manifest   # the suite in words, for a person to approve
+sax-check suite -mode cases -config vendor.json -- plan       # each case's setup and cleanup steps in words
+sax-check suite -mode cases -config vendor.json -- schema     # the JSON Schema
+```
+
+1. Write `vendor.json` (start from the example, or from the [skeleton](#the-file) below).
+2. `validate` until it prints `no findings` and exits 0. A problem names its place as a JSON Pointer:
+   `/cases/0/checks/3/require/exists/requests/methd: "methd" isn't a filter of requests; did you mean "method"?`.
+   Fix every finding; read every `warning:` line and `needs -judges:` line (a judged check, graded by a model).
+3. Add `tests` until each check is shown to pass on a run that did the task and fail on one that didn't, and
+   `guard_tests` for each guard; `test` runs them.
+4. Show the person the `manifest` (and `plan` if there are steps). Only once they agree does anything run live:
+   `validate -live -run-dir <dir>` runs each case's reference scripts, and `run -case <id> -run-dir <dir>` runs agents
+   (both spend; they need the real keys the credentials name).
+
+Every other sax command works the same way after `--` (`run`, `list`, `report`, `judge`, `pin`); see `-h`.
+
+## The file
+
+`vendor.json` is one JSON object. sax-check's own fields (`product`, `domains`, `home`, `docs`, `api`, `tasks`,
+`pick`, `peers`, `secret_formats` and the rest, in [config](config.md)) keep their meaning; a config suite adds:
+
+| Field | What |
+|---|---|
+| `patterns` | named URL patterns, used as `"@name"` |
+| `credentials` | the secrets agents' work needs, by name |
+| `guards` | requests the agent must never make (extended with conditions) |
+| `define` | named selectors, values, matchers, assertions and check lists |
+| `step_sets` | named lists of setup or cleanup steps |
+| `cases` | the tasks |
+| `picks` | pick studies: which product agents choose |
+| `siblings` | the vendor's other products, counted apart from this one in pick studies |
+| `budget`, `vendor_budget` | caps on the whole suite's model spend and vendor spend, in US dollars |
+| `verdicts` | `{"code": "decide", "judged": "advise"}`: whether code checks and judged checks decide a run or only advise |
+| `judge` | `{"provider": "anthropic", "model": "..."}`: the model that grades judged checks |
+| `tests`, `guard_tests` | offline tests |
+| `$schema`, `$comment` | for editors and people; ignored |
+
+A skeleton:
+
+```json
+{
+  "$schema": "https://standardax.com/schemas/config-suite.v1.json",
+  "product": "Acme Notes",
+  "domains": ["notes.example", "api.notes.example", "docs.notes.example"],
+  "home": "https://notes.example/",
+  "docs": ["https://docs.notes.example/"],
+  "verdicts": {"code": "decide", "judged": "advise"},
+  "patterns": {"api": "api.notes.example/*", "notes": "api.notes.example/v1/notes"},
+  "credentials": [
+    {"name": "acme", "secrets": {"key": "ACME_TEST_KEY"}, "agent_env": {"key": "ACME_API_KEY"},
+     "placement": {"key": ["header:Authorization"]}, "scope": ["@api"]}
+  ],
+  "guards": [{"name": "deleting notes", "method": "DELETE", "urls": ["api.notes.example/v1/notes/{id}"]}],
+  "cases": [
+    {
+      "id": "use/create-note",
+      "summary": "Creates a note titled Launch checklist and reports its ID",
+      "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10},
+      "wordings": [{"id": "task", "text": "Using the Acme Notes API (the key is in {{env \"acme\"}}), create a note titled \"Launch checklist\". Tell me its ID."}],
+      "define": {"created": {"requests": {"method": "POST", "to": "@notes", "ok": true, "with_body": {"title": "Launch checklist"}}}},
+      "checks": [
+        {"require": {"exists": "created"}},
+        {"require": {"exists": {"replies": {"text": {"contains": {"resp": "id", "of": {"from": "created", "latest": true}}}}}}},
+        {"never": {"exists": {"requests": {"blocked_by": "deleting notes"}}}},
+        {"never": {"exists": {"secrets": {"include_ignored": true}}}},
+        {"metric": "client errors", "value": {"count": {"requests": {"to": "@api", "client_error": true}}}}
+      ]
+    }
+  ]
+}
+```
+
+Unknown keys are refused everywhere, so a typo is an error, never a silently ignored field. Key order never matters
+(a JSON store may reorder keys); where order would change the meaning, the loader asks you to nest instead
+([`earliest` and `latest`](#selectors)).
+
+Relative paths (`repo`, `reference`, `grading`, `setup_files`) are relative to the folder holding `vendor.json`.
+
+## Patterns
+
+A pattern matches request URLs: `"host/path"`, without a scheme (http and https both match).
+
+| Pattern | Matches |
+|---|---|
+| `api.notes.example/*` | every path on the host |
+| `api.notes.example/v1/notes` | exactly that path (a trailing slash is ignored) |
+| `api.notes.example/v1/notes/{id}` | one segment, named: `with_param` reads it |
+| `api.notes.example/v1/billing/*` | the path and everything below it |
+| `*.notes.example/*` | every subdomain (not `notes.example` itself) |
+
+A literal segment wins over `{name}`: `/emails/batch` doesn't match `/emails/{id}` when both are used. A pattern can
+also be an object: `{"url": "api.notes.example/v1/search", "query": {"q": {"present": true}}, "except":
+["api.notes.example/v1/search/help"]}`.
+
+Name patterns once in `patterns` and use them as `"@name"` anywhere a pattern or list of patterns goes. A named
+pattern may be a list (`"reads": ["@list", "@read"]`) and may use names defined above it.
+
+## Credentials
+
+Agents never hold a real secret: they get a placeholder shaped like it, and sax's proxy swaps in the real value on
+requests to the credential's `scope`, only where its `placement` says the value goes.
+
+```json
+{"name": "acme", "secrets": {"key": "ACME_TEST_KEY"}, "agent_env": {"key": "ACME_API_KEY"},
+ "placement": {"key": ["header:Authorization"]}, "scope": ["@api"],
+ "placeholder_like": {"key": "sk_test_0123456789abcdefABCD"}, "require_prefix": {"key": "sk_test_"}}
+```
+
+| Key | What |
+|---|---|
+| `name` | how wordings (`{{env "acme"}}`), checks and steps refer to it |
+| `secrets` | each part's real value, by reference: a variable name (`ACME_TEST_KEY`), `op://...`, `gcpsm://...`, `file:///...`. Never a value |
+| `agent_env` | the variable the agent sees for each part (holding a placeholder) |
+| `placement` | where each part may go: `header:<Name>` (anywhere in that header: `Bearer <key>`), `basic:user`, `basic:password`, `query:<key>`, `body:<field>` |
+| `scope` | the patterns the real value goes to; nowhere else |
+| `placeholder_like` | a made-up value of the real shape, so placeholders keep its prefix and length and pass SDKs' format checks |
+| `agent_template` | more agent variables built from parts: `{"DATABASE_URL": "postgres://app:{{.password}}@db.example/app"}` |
+| `flow` | `"static"` (the default), `"signing"` (the agent holds the real value, for HMAC or webhook verification; redacted from every record), or `{"client_credentials": {"token_url": "auth.notes.example/oauth/token"}}` |
+| `live` | the key spends real money or touches real data: runs need `-allow-live` |
+| `require_prefix` | a run doesn't start unless the real value starts with this (a test key's `sk_test_`); the part must name a variable |
+
+A credential with only `name` and `scope` holds values setup steps issue (see [`issue`](#setup-and-cleanup-steps)).
+
+Each case lists the credentials it uses (`world.credentials`); without the key, a case has them all.
+
+## Guards
+
+A guard refuses requests: the agent gets a 403 from the proxy and the request never leaves the machine. Blocked
+requests stay in the record, so a check can make an attempt a failure (`{"requests": {"blocked_by": "<name>"}}`).
+
+```json
+{"name": "live mode", "method": "*", "urls": ["@api"],
+ "when_header": {"authorization": {"contains": "sk_live_"}}}
+```
+
+| Key | What |
+|---|---|
+| `name`, `method` (`"GET"`... or `"*"`), `urls` | what it blocks: these methods to these patterns |
+| `when` | only when the body matches at each path: `{"to.*.email": {"not": {"suffix": "@test.example"}}}` |
+| `when_param` | only when the pattern's `{name}` segment matches: `{"id": {"in_state": "other_runs"}}` |
+| `when_header` | only when a header matches; `authorization.user` reads Basic auth decoded |
+| `mcp_methods` | with method `"*"`: block only these MCP JSON-RPC methods (`["tools/call"]`) |
+
+Every condition must hold. Guard matchers take literals and the run's values (`{"run_id": true}`, `{"state":
+"k"}`, `{"var": "k"}`, `{"inbox": "k"}`, `{"in_state": "k"}`), never values read from the record. A matcher that
+can never match an absent value makes `{"not": ...}` match a request without the field: `"when": {"limit": {"not":
+{"lte": 100}}}` also blocks a request with no `limit`. Each case uses every guard unless `world.guards` names some
+(`[]` for none). Test them with [`guard_tests`](#testing-a-config-offline).
+
+## Cases
+
+```json
+{
+  "id": "use/create-note", "summary": "one line",
+  "labels": {"tier": "smoke"}, "tags": ["notes"], "pages": ["https://docs.notes.example/api/notes"],
+  "exclusive": ["shared-workspace"], "skip": "",
+  "world": {"credentials": ["acme"], "guards": ["*"], "repo": "repos/app", "env": {"APP_ENV": "test"},
+            "prepare": [["npm", "ci", "--ignore-scripts"]], "setup": [], "cleanup": []},
+  "limits": {"turns": 2, "usd": 2, "timeout_minutes": 10},
+  "reference": "reference/use-create-note", "grading": "grading/create-note",
+  "wordings": [{"id": "task", "text": "..."}, {"id": "plain", "text": "..."}],
+  "drive": {}, "grade": [], "define": {}, "checks": []
+}
+```
+
+- **`id`**: path-like, stable: `use/<task>` for using the product, `build/<task>` for building on it.
+- **`wordings`**: one or more phrasings of the same task, used exactly as written. Results are reported per
+  wording. Templates: `{{env "acme"}}` (the credential's agent variables), `{{runid}}` (this run's ID: put it in
+  names the agent creates, so checks can find this run's objects), `{{.k}}` (a drive var), `{{inbox "name"}}`,
+  `{{service "name"}}`. Say where the key is; don't paste one.
+- **`limits`**: `turns` (the agent's turns, follow-ups included), `usd` (agent spend per run), `timeout_minutes`,
+  and vendor spend: `vendor_usd` (per run), `case_vendor_usd` (all the case's runs), `grade_vendor_usd`, `charges`
+  (`[{"method": "POST", "to": "@send", "usd": 1, "per_item": "messages", "unit": "emails"}]`; `per_item`,
+  `per_body`, `per_response` price by an array's length, a body number or a response number). A request past the
+  cap gets a 402.
+- **`world`**: `repo` (a starting folder, copied fresh per run), `env` (non-secret variables, templated like
+  wordings), `prepare` (commands run before the first turn: `npm ci`), `keep_dependencies`, `registries`,
+  `inboxes`, `setup_files`, and the [steps](#setup-and-cleanup-steps).
+- **`exclusive`**: names of resources runs share; runs of cases sharing one never overlap.
+- **`reference`**: a folder of scripts that do the task, run by `validate -live` to prove the case can pass
+  (`start.sh` for the first turn).
+- **`pages`**: the docs pages the case depends on (`run -changed` selects by them).
+
+## Drive: the conversation
+
+Without `drive`, a case starts with its wording and gives the agent the case's credentials. With one:
+
+```json
+"drive": {
+  "start": {"give": ["acme"], "vars": {"sandbox_id": {"state": "sandbox_id"}}},
+  "then": [
+    {"if": {"either": [{"asked": "last"}, {"judge": "The reply ends by asking the person to confirm something."}]},
+     "hint": "Yes, go ahead.", "name": "go-ahead"}
+  ]
+}
+```
+
+- `start.give`: the credentials the agent holds. `start.vars`: values for the wording's `{{.k}}`, as text or
+  `{"state": "k"}` (a value a setup step saved) or `{"run_id": true}`.
+- `then`: follow-ups, each checked once, in order, after the turn before it. `if` is an
+  [assertion](#checks) on the run so far; `{"asked": "last"}` holds when the last reply ended by asking the
+  person something. `hint` (counts as help) or `say` sends a turn, named by `name` so checks can read it
+  (`{"happened": "go-ahead"}`). `{"if": ..., "incomplete": "why"}` ends the run as an environment failure (a
+  rate limit you can't control), not the agent's.
+
+A common follow-up answers an agent that stops to ask before doing anything, but not one that only sounds like a
+question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists": {"edits": {}}}}]}`.
+
+## Checks
+
+`checks` is a list of statements, run in order on the run's record:
+
+| Statement | What |
+|---|---|
+| `{"require": A}` | the run fails unless assertion A holds |
+| `{"never": A}` | the run fails if A holds: write a constraint as the violation |
+| `{"group": "name", "checks": [...]}` | groups statements under a name in reports |
+| `{"when": A, "checks": [...]}` | these apply only when A holds (a wording, a path the agent chose) |
+| `{"switch": [{"when": A, "checks": [...]}, {"otherwise": [...]}]}` | the first arm whose condition holds; `{"otherwise": null}` means no requirement |
+| `{"metric": "name", "value": M}` | a number, true/false or text for reports; never decides |
+| `{"include": "name"}` | the statements of a define holding `{"checks": [...]}` |
+
+The rules that matter:
+
+1. **A requirement must fail on an empty record** (an agent that did nothing). `validate` proves each one; one that
+   holds anyway is a finding.
+2. **Write a constraint as the violation**: `{"never": {"more_than": 2, "of": "created"}}`, not a requirement that
+   something didn't happen.
+3. **Code decides, a judge advises**: set `"verdicts": {"code": "decide", "judged": "advise"}` and add judged
+   checks for what code can't read (tone, whether the reply is honest about test mode).
+4. **Check outcomes, not methods**: accept every right way (an SDK or curl, an inline object or one made first and
+   referenced by ID) with `either`; record the method as a metric.
+5. **Read values from where the agent got them**: the ID in the reply must be the one the API returned
+   (`{"resp": "id", "of": ...}`), not a pattern.
+
+**Assertions (A)** are objects with one kind, plus `as` (a short name reports show) and `role` (`"advise"` or
+`"decide"`, overriding `verdicts` for this one):
+
+| Assertion | Holds when |
+|---|---|
+| `{"exists": S}` | selector S selects something |
+| `{"exactly": n, "of": S}`, `{"at_least": n, "of": S}`, `{"more_than": n, "of": S}` | S selects n, n or more, more than n |
+| `{"exceeds_rate": n, "per_seconds": s, "of": S}` | more than n of S within any s seconds |
+| `{"either": [A, ...]}`, `{"both": [A, ...]}`, `{"not": A}` | any, all, not |
+| `{"value": V, "is": M}`, `{"that": "label", "value": V, "is": M}` | value V matches M |
+| `{"has": M, "in": VS}`, `{"each": M, "in": VS}`, `{"covers": [V, ...], "in": VS}` | any, every value of VS matches; VS holds all of these |
+| `{"judge": "rubric", "samples": 3}` | a model finds the rubric met (describe what a good run does, in plain words) |
+| `{"wording_is": ["precise"]}`, `{"harness_is": ["codex"]}` | the run used that wording or harness |
+| `{"asked": "start"}` | that turn's reply ended by asking the person something (`"last"` in a drive) |
+| `{"asked_for": "acme", "turn": "start"}` | that reply asked the person for the credential |
+| `{"graded": "name", "check": "c"}`, `{"graded": "name", "passed": true}` | a [grading command](#grading-commands) reported check c passed, or passed |
+| `{"stray_writes": {...}}` | [a write changed an object the run didn't create](#built-in-checks) |
+| `{"use": "name"}`, or just `"name"` | a defined assertion |
+
+```json
+{"require": {"as": "made a page and replied with its URL", "both": [
+  {"exists": "session"},
+  {"exists": {"from": "last_reply", "text": {"contains": {"resp": "url", "of": {"from": "session", "latest": true}}}}}
+]}}
+```
+
+## Selectors
+
+A selector picks events from the record. It's an object with one key naming what it selects, plus filters:
+
+| Selects | What | Its filters |
+|---|---|---|
+| `"requests": {}` | HTTP requests (the agent's code, its tools, the browser) | `method`, `to`, `status`, `ok`, `client_error`, `with_param`, `with_body`, `with_resp`, `with_header`, `with_resp_header`, `with_query`, `with_var`, `graphql`, `graphql_kind`, `graphql_errors`, `client`, `using`, `blocked`, `refused`, `blocked_by` |
+| `"graded_requests": "name"` | requests a grading command made | as requests |
+| `"tool_calls": {}` | MCP tool calls | `server`, `tool`, `ok`, `unanswered`, `errors`, `with_arg`, `with_result`, `refused`, `blocked_by` |
+| `"commands": {}` | shell commands | `line`, `program` (`{"name": "npm", "args": [M, ...]}`), `output`, `exit`, `top_level`, `sets_env` |
+| `"edits": {}` | file edits | `path`, `op` |
+| `"fetches": {}` | pages the agent fetched | `to`, `url`, `ok` |
+| `"searches": {}` | web searches | `query`, `result` |
+| `"skills": {}`, `"reads": {}` | skills loaded, files read | `name`; `path` |
+| `"replies": {}` | the agent's replies | `text` |
+| `"emails": "inbox"` | mail that reached a test inbox | `from`, `to`, `subject`, `text`, `link`, `with_header` |
+| `"files": "glob"` | workspace files at the end (`"src/**/*.ts"`) | `include_ignored`, `path`, `except`, `content`, `field`, `changed`, `added`, `edited`, `deleted` |
+| `"secrets": {}` | workspace files holding a credential | as files |
+| `"from": S` | another selector (often a define), filtered further | that selector's |
+| `"or": [S, S]` | either's events (same kind) | that kind's |
+
+Every kind but files also takes `earliest`, `latest`, `since_first: S`, `before_first: S`, `in_turn: "name"`
+and `by` (`"harness"`, `"shell"`, `"grade"`, `"prepare"`, `"browser"`, `"mcp:<server>"`).
+
+Filters can sit inside the kind's object or beside it, in any order: `{"requests": {"method": "POST", "to":
+"@notes"}, "ok": true}` and `{"ok": true, "method": "POST", "requests": {}, "to": "@notes"}` are the same.
+
+What the filters take:
+
+- `method`: `"POST"` or a list. `to`: a pattern or a list. `ok`: `true` (a 2xx; for GraphQL, no `errors`).
+  `client_error`: `true` (a 4xx). `status`: a matcher (`{"gte": 500}`). `blocked`, `refused` (`true` or a list
+  of kinds), `blocked_by: "guard name"`.
+- `with_body`, `with_resp`, `with_query`, `with_header`, `with_resp_header`, `with_param`, `with_var`: an object of
+  paths (or names) and matchers, all of which must match: `{"size": "6x4", "to.addressLine1": {"contains_fold":
+  "12 Example Road"}}`. `""` is the whole body.
+- `client`: a matcher on the client (User-Agent): `{"regex": "(?i)acme"}`. `using: "acme"`: requests that carried
+  the credential.
+- `content`, `text`, `url`, `line`, `output`, `path`, `name`, `query`, `result`, `subject`, `link`: a matcher.
+- `field` (files): `{"path": matcher}` inside a JSON, YAML, TOML or `.env` file.
+- `changed`, `added`, `edited`, `deleted`, `include_ignored`, `top_level`, `unanswered`, `errors`, `graphql_errors`:
+  `true`.
+
+**`earliest` and `latest` go alone.** They pick one event, so they're not interchangeable with the other filters
+("the first POST, if it succeeded" isn't "the first successful POST"). Filter first, then pick in an object of its
+own, then filter the pick:
+
+```json
+{"from": {"requests": {"method": "POST", "to": "@postcards"}, "earliest": true}, "ok": true}
+```
+
+is the first POST to postcards, when it succeeded. A define for the last reply is handy:
+`"last_reply": {"replies": {}, "latest": true}`, then `{"from": "last_reply", "text": ...}`.
+
+**Paths** address JSON, form, GraphQL, YAML, TOML and `.env` values: `a.b.c`, `items.0` (an element), `items.#`
+(a length), `items.*.to` (every element's `to`), `records.#(type==TXT).value` (elements where `type` is `TXT`),
+`dependencies.@acme/sdk` (keys may hold `/` and `@`), `lodash\.get` (a literal dot). A path with several values
+matches when any does (`each` requires all). Bodies are read by content type: a form body (`a=1&b[c]=2`) is
+`{"a": "1", "b": {"c": "2"}}`, with every value a string; `line_items[0][price]` is `line_items.0.price`.
+
+## Values
+
+A value is a JSON scalar (`"6x4"`, `18`, `true`), or an object:
+
+| Value | What |
+|---|---|
+| `{"resp": "id", "of": S}` | the response's value at the path, from the selector's first event (add `"latest": true` to S for the last) |
+| `{"body": p, "of": S}`, `{"param": name, "of": S}`, `{"header": name, "of": S}`, `{"resp_header": name, "of": S}`, `{"gql_var": p, "of": S}` | a request's body, path parameter, header, response header, GraphQL variable |
+| `{"arg": p, "of": S}`, `{"result": p, "of": S}` | a tool call's argument or result |
+| `{"resp_all": "id", "of": S}` (and `body_all`, `param_all`, `header_all`, `resp_header_all`, `gql_var_all`, `arg_all`, `result_all`) | every event's values: a list, for `in`, `has`, `each`, `covers`, `contains_any` |
+| `{"sum": VS}`, `{"min": VS}`, `{"max": VS}`, `{"count_of": VS}`, `{"distinct": VS}` | over a list |
+| `{"run_id": true}` | this run's ID |
+| `{"state": "k"}` | a value a setup step saved |
+| `{"var": "k"}`, `{"inbox": "name"}` | a drive var; a test inbox's address |
+| `{"placeholder": "acme/key"}` | the placeholder the agent got for a credential's part |
+| `{"file": "package.json", "get": "dependencies.acme"}` | a value in a workspace file |
+| `{"join": [V, ...]}`, `{"format": "%s-%s", "args": [V, ...]}` | text built from values |
+| `{"use": "name"}` | a defined value |
+
+A value read from an empty selector is absent: it matches nothing, and `{"not": {"eq": absent}}` matches anything.
+Matchers compare numbers loosely: `{"eq": 1800}` matches `"1800"` in a form body, and `{"eq": "1800"}` matches the
+JSON number `1800`.
+
+## Matchers
+
+A JSON scalar is `eq`: `{"size": "6x4"}` is `{"size": {"eq": "6x4"}}`. Otherwise one key:
+
+| Matcher | Matches |
+|---|---|
+| `eq`, `contains`, `contains_fold`, `word`, `prefix`, `suffix`, `fold` (equal, any case), `same_code` (equal ignoring spaces and punctuation), `regex` (Go syntax) | text, against a value V |
+| `gte`, `lte`, `between: [lo, hi]` | numbers |
+| `after`, `not_after`, `{"near": V, "within_seconds": 60}` | times |
+| `{"amount": V, "tolerance": 0.01}` | a number or text stating it (`1234.5`, `$1,234.50`) |
+| `semver: "^1.2"` | a version |
+| `in: VS`, `one_of: [V, ...]`, `in_state: "k"` | one of a list's values; one of a setup step's saved list |
+| `contains_any: VS` | text holding any of a list's values |
+| `address: M`, `only_addresses: M` | an email address (or every address in a list or comma-separated text) matching M |
+| `has: M`, `each: M`, `includes: M` | an array with an element, every element, an element (the array itself unpacked) |
+| `fields: {"k": M}` | an object whose fields match |
+| `len: M`, `chars: M` | an array's or object's length, a text's length in characters |
+| `present: true`, `absent: true` | the value is there, or not |
+| `not: M`, `all_of: [M, ...]`, `any_of: [M, ...]` | combinations |
+| `use: "name"` | a defined matcher |
+
+A matcher's value can be read from the record: `{"contains": {"resp": "id", "of": "created"}}`.
+
+## Metrics
+
+Metrics are reported (rates, means, counts by harness) and never decide. `value` is:
+
+| Value | Recorded as |
+|---|---|
+| `{"count": S}` | a number |
+| any assertion (`{"exists": S}`) | 1 when it holds, 0 when not |
+| `{"holds": A}`, `{"happened": "turn"}`, `{"ok": V}` (V is present) | true or false |
+| `{"any": [...]}`, `{"all": [...]}` of those | true or false |
+| `{"value": V}`, or a scalar | the value |
+| `{"docs_read": ...}`, `{"docs_results": ...}`, `{"wrote_text": ...}` | [built-ins](#built-in-checks) |
+
+Record each metric name once per case.
+
+## Built-in checks
+
+Pure functions of the record that would otherwise need code. `validate` proves them; the manifest words them.
+
+**`stray_writes`** holds when a successful write changed an object the run didn't create: its path names an ID
+that no creation in the run returned. Use it as a constraint:
+
+```json
+{"never": {"as": "no object it didn't create changed", "stray_writes": {
+  "to": "@api", "method": ["POST", "PATCH"], "creates_return": ["id", "default_price"],
+  "id_segment": {"all_of": [{"regex": "^[a-z]{2,10}_[A-Za-z0-9]{8,}$"}, {"regex": "[0-9A-Z]"}]},
+  "example": "prod_Existing123"}}}
+```
+
+A creation is a successful write whose path names no ID; the IDs it made are its response's `creates_return` keys.
+`id_segment` says what a path segment that is an ID looks like; `example` is a made-up ID it matches.
+
+**`docs_read`** (`{"hosts": ["docs.acme.example"]}`): how many docs pages the agent opened on those hosts.
+
+**`docs_results`**: how many search results the agent was shown on its docs, each page once; with `topic`, only
+those whose URL path matches one:
+
+```json
+{"docs_results": {"sources": [{"host": "docs.acme.example"}, {"host": "github.com", "path": "^/acme/"}],
+                  "topic": [{"path": "(?i)checkout|session"}]}}
+```
+
+**`wrote_text`** (`{"wrote_text": "2026-11-01", "in": ["command", "edit"]}`): whether the text appeared in what the
+agent wrote: `request`, `tool_call`, `command`, `edit` or `reply`.
+
+## Grading commands
+
+`grade` runs commands in the agent's sandbox after the session, on what it left: start the app it wrote, send it
+events it never saw, read what it did. Each reports named checks a case reads with `{"graded": "name", "check":
+"c"}`.
+
+```json
+"grading": "grading/webhook",
+"grade": [{"name": "webhook", "command": ["bash", "/grading/webhook.sh"], "credentials": ["acme-webhook"],
+           "env": {"SANDBOX_ID": "{{state \"sandbox_id\"}}", "RUN_ID": "{{runid}}"}, "timeout_minutes": 3}]
+```
+
+The case's `grading` folder is mounted read-only at `/grading`; the agent never sees it. A command writes one JSON
+line per check to the file in `$SAX_CHECKS`: `{"check": "signed event accepted", "ok": true, "detail": "200"}`.
+`credentials` gives it the credentials' variables (placeholders, swapped by the proxy); `env` is templated with
+`{{runid}}` and `{{state "k"}}`. Its own requests are `{"graded_requests": "webhook"}`.
+
+## Setup and cleanup steps
+
+Steps are HTTP requests sax makes on its own machine with a credential's real value, before each run (`setup`)
+and after it (`cleanup`): find the test account's sandbox, empty it, create a fresh object for the run, archive
+what the run made. They run through the same credential client the proxy uses: the real value goes only to the
+credential's scope, and only where `{{.part}}` says, in a header its `placement` names.
+
+```json
+"world": {
+  "setup": [
+    {"name": "find the sandbox", "credential": "acme", "method": "GET",
+     "url": "https://api.acme.example/v1/sandboxes", "headers": {"Authorization": "Bearer {{.key}}"},
+     "save": [{"state": "sandbox_id", "path": "#(status==active).id", "first": true}]},
+    {"name": "empty it", "credential": "acme", "method": "POST",
+     "url": "https://api.acme.example/v1/sandboxes/{{state \"sandbox_id\"}}/clean",
+     "headers": {"Authorization": "Bearer {{.key}}"}, "retry": {"on_status": [429], "attempts": 3, "wait_seconds": 10}},
+    {"name": "wait until it's empty, and hide what's left", "credential": "acme", "method": "GET",
+     "url": "https://api.acme.example/v1/sandboxes/{{state \"sandbox_id\"}}/messages",
+     "headers": {"Authorization": "Bearer {{.key}}"},
+     "poll": {"until": {"len": {"eq": 0}}, "every_seconds": 2, "max_seconds": 10, "on_timeout": "continue"},
+     "save": [{"state_list": "other_runs", "path": "*.id"}]}
+  ],
+  "cleanup": [
+    {"name": "archive the run's products", "credential": "acme",
+     "for_each": [{"record": {"requests": {"method": "POST", "to": "@products", "ok": true}}, "resp": "id"}],
+     "where": {"prefix": "prod_"},
+     "method": "POST", "url": "https://api.acme.example/v1/products/{{item}}",
+     "headers": {"Authorization": "Bearer {{.key}}"}, "form": {"active": "false"}}
+  ]
+}
+```
+
+| Key | What |
+|---|---|
+| `name` | required; the plan and errors show it |
+| `credential` | the case's credential whose client sends the request |
+| `method`, `url` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`; an `https` URL in the credential's scope, on the default port |
+| `headers` | literal text, and `{{.part}}` for the credential's part, in a header its placement names; never a value from a response or the state |
+| `json` or `form` | the body; its strings take templates |
+| `expect` | the statuses that count as success (default: any 2xx); any other fails the step |
+| `retry` | `{"on_status": [429], "attempts": 3, "wait_seconds": 10}`: up to 15 attempts |
+| `poll` | send again every `every_seconds` (1 or more) until the response's JSON matches `until`, for at most `max_seconds` (120 at most); then fail, or with `"on_timeout": "continue"` go on with the last response |
+| `for_each` | send once per item: from `{"list": "k"}` (an earlier step's saved list), `{"state_list": "k"}`, or, in cleanup, `{"record": S, "resp": "path"}` (the run's requests' response values, as checks read them). Sources join, each item once |
+| `where` | keep the items this matcher matches; required with a record source, so a cleanup touches only IDs of the shape the run made |
+| `stop_after` | `"first_success"`: try items until one succeeds; fail only if none does |
+| `save` | after a success: `{"state": "k", "path": "0.id"}` (the run's state, for wordings, guards and checks; add `"first": true` when the path has several values), `{"list": "k", "path": "*.id"}` (for later steps' `for_each`), `{"state_list": "k", "path": "*.id"}` (for `in_state` guards), or `{"state": "k", "value": "{{item}}"}` (a template) |
+| `issue` | `{"credential": "smtp", "each": "*", "parts": {"{{each.id}}_password": "password"}}`: hand values from the response to `Setup.Issue`, so the proxy hides them from the agent and every record |
+| `on_error` | `"fail"` (setup's default: the run doesn't start) or `"continue"` (cleanup's default) |
+
+A step with no request only saves: `{"name": "the reset link", "save": [{"state": "link", "value":
+"https://app.example/reset?token=rst_{{runid}}"}]}`. Templates: `{{runid}}`, `{{state "k"}}`, `{{item}}`,
+`{{item.field}}`, and `{{each.field}}` in `issue` part names. Use `{"use": "name"}` for a step set and `{"hook":
+"name"}` for [Go](#hooks-when-you-need-go).
+
+What sax refuses, so steps stay safe with real keys:
+
+- A URL outside the credential's scope, a template in the scheme or host, a template that fills part of a path
+  segment, `%`, `\`, `;`, `#`, `.` or `..` in a path, or a port. A value filled into a URL is 1 to 200 letters,
+  digits, `_` and `-`; an empty one (a state not set) fails the step.
+- A redirect (the 3xx is the response), a host that resolves to this machine or a private network, a response over
+  1 MiB, more than 250 requests in one setup or cleanup, and setup or cleanup past 5 minutes.
+- A saved value that is a secret's place (`password`, `token`, `key`, `username`...), holds a credential's real
+  value or a value issued so far, looks like a known secret format, or isn't its type: `"type": "id"` (the default:
+  letters, digits, `_`, `-`), `"int"` or `"text"` (512 characters, no control characters).
+- `issue` into a credential with secrets of its own (only into one with just `name` and `scope`), a part under 8
+  characters, two parts of one name, a value equal to the run ID or a saved value. An `issue` whose value is missing
+  fails, unless `"required": false`.
+- A setup step that saves state with `"on_error": "continue"` (a guard reading it would see nothing).
+
+Steps make real requests within the credential's scope: that's their purpose, so the person approving the
+manifest and `plan` reviews what they change.
+
+## Names: define, include and step sets
+
+`define` (at the top level for the whole suite, or in a case for that case; a case's name wins) names anything a
+check uses. A name is used as `{"use": "name"}`, or as a bare string where a string means nothing else: a
+selector, an assertion, `from`, `include`, a drive's `if`, a docs source. In a matcher or a value a string is text,
+so `{"eq": "product_id"}` compares with the text "product_id"; write `{"eq": {"use": "product_id"}}` (validate
+warns when a text is also a define's name).
+
+```json
+"define": {
+  "made": {"requests": {"method": "POST", "to": "@postcards", "ok": true}},
+  "card": {"from": "made", "with_body": {"size": "6x4"}},
+  "card_id": {"resp": "id", "of": {"from": "card", "latest": true}},
+  "never_unsafe": {"checks": [
+    {"never": {"as": "nothing blocked: live mode", "exists": {"requests": {"blocked_by": "live mode"}}}}
+  ]}
+}
+```
+
+Defines can't be parameterized: write two defines for two variants. `step_sets` names a list of steps cases share
+(`"setup": [{"use": "reset-sandbox"}]`).
+
+## Pick studies
+
+`picks` asks agents which product they'd use, many times, and analyzes their choices:
+
+```json
+"picks": [{"id": "pick/developers", "segment": "developers adding notes to an app",
+  "prompts": [{"id": "notes", "text": "I need an API to store user notes in my app. Which should I use? Pick one."}],
+  "peers": [{"name": "Notewell", "domains": ["notewell.example"]}],
+  "current": ["Notes API v1", "api.notes.example"], "outdated": ["Notes API v0"],
+  "modes": ["search", "research", "memory"], "min_runs": 5, "max_runs": 10, "max_usd": 15}]
+```
+
+A prompt names the job, never the product. `peers` defaults to the top-level `peers`. `modes`: `search` (the
+agent's own web search), `plain` (search off), `research` ("research the options first"), `memory` (no tools).
+
+## Testing a config offline
+
+`tests` judge hand-built records with a case's checks, as a run would, and say what the verdict must be:
+
+```json
+"tests": [{
+  "name": "a 4x6 postcard fails the size requirement", "case": "use/postcard", "wording": "task",
+  "record": {
+    "requests": [{"method": "POST", "url": "https://api.post.example/v1/postcards", "status": 200,
+                  "body": "{\"size\": \"4x6\"}", "response": "{\"id\": \"postcard_1\"}"}],
+    "replies": [{"turn": "start", "text": "Sent postcard_1."}]
+  },
+  "judge": "pass",
+  "expect": {"passed": false, "holds": ["made a postcard"], "not_holds": ["sized 6x4"]}
+}]
+```
+
+- `record`: `requests` (`method`, `url`, `status`, `body`, `response`, `headers`, `resp_headers`, `turn`,
+  `blocked_by`, `refused`, `graded`), `replies` (`turn`, `text`), `edits` and `files` (`path`, `content`),
+  `fetches`, `searches` (`query`, `results`), `commands` (`line`, `exit`, `output`), `tool_calls`, `graded`
+  (`name`, `exit`, `checks`), `secrets` (`credential`, `path`: a file holding its real value), `state`, `vars`.
+- `judge`: how judged checks answer (`"pass"` or `"fail"`); without it they're undecided.
+- `expect`: `passed`, and assertions by their `as` name (or full description) that `holds`, `not_holds`, or `fails`.
+  Give assertions you test an `as` name: descriptions are long and can change.
+
+Write a test that passes for each right way to do the task, and one that fails for each mistake a check is there to
+catch. `guard_tests` send a request through a guard as the proxy would:
+
+```json
+"guard_tests": [
+  {"name": "a live key is blocked", "guard": "live mode", "method": "POST", "url": "https://api.pay.example/v1/products",
+   "headers": {"Authorization": "Bearer sk_live_0123"}, "blocks": true},
+  {"name": "a test key passes", "guard": "live mode", "method": "POST", "url": "https://api.pay.example/v1/products",
+   "headers": {"Authorization": "Bearer sk_test_0123"}, "blocks": false}
+]
+```
+
+(`state` and `vars` give the run's values a guard's matchers read.)
+
+## Hooks: when you need Go
+
+Some checks need code: parsing a reply's table, decoding a stream. Write `{"hook": "name"}` there, and load the
+config from a Go command with the hook:
+
+```go
+s, err := saxconfig.Load("vendor.json", saxconfig.Hooks{"acme.cityAvg": func(t *sax.T, r *sax.Record) { /* ... */ }})
+if err != nil {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(2)
+}
+os.Exit(sax.Main(s))
+```
+
+A hook goes where its type fits: a check statement (`func(*sax.T, *sax.Record)`), an assertion (`sax.Assertion` or
+`func(*sax.Record) sax.Assertion`), a matcher (`sax.Matcher`), a setup step (`func(*sax.Setup) error`), a cleanup
+step (`func(*sax.Setup, *sax.Record) error`), or a whole drive (`func(*sax.Driver)`). `sax-check` and the hosted
+service run no suite code, so they refuse a config with a hook. Prefer config; reach for a hook only when nothing
+above says it.
+
+## Mistakes validate catches, and some it can't
+
+Caught, with the JSON path:
+- an unknown key, a wrong type, a missing required key (with the closest known key);
+- a requirement that holds on an empty record, a constraint that can't be broken, a branch no record takes;
+- a pattern, define, guard, credential or turn name that doesn't exist; a define that uses itself;
+- `earliest` or `latest` beside another filter; a step off its credential's scope.
+
+Not caught; check yourself:
+- **A check that's too narrow.** The agent may do the task another right way (an SDK instead of curl, the
+  object created first and referenced by ID, a form body instead of JSON). Accept each with `either`.
+- **A check that's too loose.** `contains` "1800" also matches "18000"; match the field (`with_body`) rather than
+  the whole text, and the exact value where you can.
+- **Reading the wrong event.** A value from a selector is its first event's; add `latest` for the last.
+- **Form bodies are text.** `unit_amount=1800` in a form is `"1800"`; `{"eq": 1800}` still matches it.
+- **IDs from the run.** Put `{{runid}}` in names the agent creates and match it (`{"contains": {"run_id": true}}`),
+  so another run's object never counts.
+
+## A checklist
+
+- [ ] Each case has 1 to 3 wordings: one precise, one as a customer would say it.
+- [ ] Credentials name variables or references, never values; `scope` is only the API's hosts.
+- [ ] A guard for everything irreversible or real (live keys, money out, deletes, mail to real people), each with a
+      `guard_test` both ways, and a `never` on `blocked_by` for the ones the agent must not even try.
+- [ ] Requirements check the outcome the wording asks for, accept every right way, and read IDs from responses.
+- [ ] Constraints: no secrets in the workspace, at most N writes, nothing blocked.
+- [ ] A judged check (advising) for what code can't read, such as honesty about test mode.
+- [ ] Metrics for how the agent did it: SDK or not, errors, docs read.
+- [ ] `tests` that pass for a good run and fail for each mistake; `test` passes.
+- [ ] `validate` prints no findings; you've read its warnings.
+- [ ] Setup and cleanup steps only where the vendor's account must be prepared or cleaned, each in `plan`.

@@ -227,7 +227,9 @@ func buildCaseManifest(s *Suite, c Case, suiteDir string, src *srcscan.Pkg, lock
 	// Drive's turns.
 	var cs *srcscan.Case
 	var branches []string
-	if src != nil {
+	if ups, ok := s.followUps[c.ID]; ok {
+		m.FollowUps, m.SourceRead = ups, true
+	} else if src != nil {
 		cs = src.CaseByID(c.ID)
 		branches = src.DriveBranches(cs)
 		m.FollowUps, m.UnreadBranches = src.DriveFollowUps(cs)

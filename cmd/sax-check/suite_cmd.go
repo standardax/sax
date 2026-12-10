@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ import (
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/saxconfig"
 )
 
 // suiteDefaultBudgetUSD is the default suite budget for sax-check suite when the forwarded
@@ -34,7 +36,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	fs := flag.NewFlagSet("sax-check suite", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
-	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick")
+	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick; cases runs vendor.json's own cases (docs/check/config-suites.md)")
 	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
 	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
 	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to check the pick prompts against: none of them may lift six words in a row of the vendor's pages")
@@ -46,12 +48,15 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <sax command> [args...]")
 		return 2
 	}
-	if !slices.Contains([]string{modeKeyed, modeKeyless, modeAccountless, modePick}, mode) {
-		fmt.Fprintf(stderr, "-mode: %q must be keyed, keyless, accountless or pick\n", mode)
+	if !slices.Contains([]string{modeKeyed, modeKeyless, modeAccountless, modePick, modeCases}, mode) {
+		fmt.Fprintf(stderr, "-mode: %q must be keyed, keyless, accountless, pick or cases\n", mode)
 		return 2
 	}
 	if abs, err := filepath.Abs(configPath); err == nil {
 		configPath = abs
+	}
+	if mode == modeCases {
+		return runCasesCmd(configPath, subArgs, stdout, stderr)
 	}
 	c, err := LoadConfig(configPath)
 	if err != nil {
@@ -433,4 +438,64 @@ func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int
 		return 2
 	}
 	return 0
+}
+
+// modeCases is sax-check suite's mode for a config suite: vendor.json's own cases, checks and
+// steps, loaded by package saxconfig (docs/check/config-suites.md).
+const modeCases = "cases"
+
+// runCasesCmd runs a sax command on the config suite at configPath, or one of the config's own:
+// test (its tests and guard tests), plan (each case's setup and cleanup steps in words) and
+// schema (the JSON Schema). It loads no hook: sax-check runs no suite code.
+func runCasesCmd(configPath string, args []string, stdout, stderr io.Writer) int {
+	if args[0] == "schema" {
+		stdout.Write(saxconfig.Schema())
+		return 0
+	}
+	c, err := saxconfig.Open(configPath, nil)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	for _, w := range c.Warnings {
+		fmt.Fprintf(stderr, "warning: %s: %s\n", w.Path, w.Message)
+	}
+	switch args[0] {
+	case "test":
+		failed := 0
+		results := append(c.RunTests(), c.RunGuardTests()...)
+		for _, r := range results {
+			mark := "ok  "
+			if len(r.Failures) > 0 {
+				mark = "FAIL"
+				failed++
+			}
+			fmt.Fprintf(stdout, "%s %s (%s)\n", mark, r.Name, r.Path)
+			for _, f := range r.Failures {
+				fmt.Fprintf(stdout, "     %s\n", f)
+			}
+		}
+		fmt.Fprintf(stdout, "%d tests, %d failed\n", len(results), failed)
+		if failed > 0 {
+			return 1
+		}
+		return 0
+	case "plan":
+		ids := slices.Sorted(maps.Keys(c.Steps))
+		for _, id := range ids {
+			fmt.Fprintln(stdout, id)
+			for _, s := range c.Steps[id] {
+				fmt.Fprintln(stdout, "  "+s)
+			}
+		}
+		if len(ids) == 0 {
+			fmt.Fprintln(stdout, "no setup or cleanup steps")
+		}
+		return 0
+	}
+	fwd := []string{args[0]}
+	if !slices.ContainsFunc(args[1:], func(a string) bool { return a == "-suite-dir" || strings.HasPrefix(a, "-suite-dir=") }) {
+		fwd = append(fwd, "-suite-dir", filepath.Dir(configPath))
+	}
+	return cli.Main(append(fwd, args[1:]...), saxhook.Suite(c.Suite))
 }

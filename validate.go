@@ -5,8 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/standardax/sax/internal/netguard"
 	"maps"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/standardax/sax/internal/detect"
@@ -44,6 +49,43 @@ func init() {
 			ce.s = hookArg[*Suite](s, "Case")
 		}
 		return ce
+	}
+	saxhook.At = func(t any, where string) { hookArg[*T](t, "At").st.at = where }
+	saxhook.InScope = func(c any, u *url.URL) bool {
+		for _, p := range hookArg[Credential](c, "InScope").Scope {
+			if _, ok := p.match(nil, u); ok {
+				return true
+			}
+		}
+		return false
+	}
+	saxhook.HoldsSecret = func(s any, v string) bool {
+		if v == "" {
+			return false
+		}
+		for _, sec := range hookArg[*Setup](s, "HoldsSecret").h.Secrets() {
+			if len(sec) >= 8 && (strings.Contains(v, sec) || len(v) >= 8 && strings.Contains(sec, v)) {
+				return true
+			}
+		}
+		return false
+	}
+	saxhook.EmptyRecord = func() any { return newFake("").record() }
+	saxhook.StepClient = func(s, c any, timeout time.Duration) (*http.Client, error) {
+		rt, err := hookArg[*Setup](s, "StepClient").h.Client(hookArg[Credential](c, "StepClient").Name)
+		if err != nil {
+			return nil, err
+		}
+		st, ok := rt.(*proxy.SwapTransport)
+		if !ok {
+			return nil, errors.New("the credential's client isn't the swap transport")
+		}
+		st.Base = publicOnly()
+		return &http.Client{Transport: st, Timeout: timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
+	}
+	saxhook.FollowUps = func(s any, byCase map[string][]srcscan.FollowUp) {
+		hookArg[*Suite](s, "FollowUps").followUps = byCase
 	}
 }
 
@@ -104,6 +146,9 @@ func offlineFindings(s *Suite, dir string) (findings, warnings []string) {
 		s = &cp
 	}
 	findings = validateSuite(s)
+	if s.fromConfig() {
+		return findings, nil // Drive and Check are built from data: no source to analyze
+	}
 	df, dw, _ := srcscan.Determinism(scan)
 	findings = append(findings, df...)
 	for _, w := range dw {
@@ -395,7 +440,32 @@ func where(r aRes) string {
 	if r.file == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s:%d: ", r.file, r.line)
+	return loc(r.file, r.line) + ": "
+}
+
+// publicOnly is a transport that dials public addresses only (netguard.Public), checked on the
+// address dialed, so a name that resolves to this machine, a private network or a cloud's metadata
+// service is refused at connect time. It uses no proxy from the environment.
+func publicOnly() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || !netguard.Public(ap.Addr().Unmap()) {
+			return errors.New("refused: not a public address")
+		}
+		return nil
+	}}
+	t.DialContext = d.DialContext
+	return t
+}
+
+// loc is file:line, or a config suite's location (line 0) as it is.
+func loc(file string, line int) string {
+	if line == 0 {
+		return file
+	}
+	return fmt.Sprintf("%s:%d", file, line)
 }
 
 func uniq(xs []string) []string {
@@ -465,7 +535,7 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 
 	for _, sw := range base.switches {
 		if !sw.hasOtherwise {
-			out = append(out, fmt.Sprintf("%s: %s:%d: a Switch without Otherwise (Otherwise(nil) says \"no requirement\": a run that takes it, with nothing else of the Check deciding, decides nothing and is incomplete)", c.ID, sw.file, sw.line))
+			out = append(out, fmt.Sprintf("%s: %s: a Switch without Otherwise (Otherwise(nil) says \"no requirement\": a run that takes it, with nothing else of the Check deciding, decides nothing and is incomplete)", c.ID, loc(sw.file, sw.line)))
 		}
 	}
 
@@ -537,12 +607,12 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 			continue
 		}
 		if a.cond.invalid != "" {
-			out = append(out, fmt.Sprintf("%s: %s:%d: a condition with a matcher that can't work as written (%s): when %s", c.ID, a.file, a.line, a.cond.invalid, a.cond.desc))
+			out = append(out, fmt.Sprintf("%s: %s: a condition with a matcher that can't work as written (%s): when %s", c.ID, loc(a.file, a.line), a.cond.invalid, a.cond.desc))
 			continue
 		}
 		if a.cond.judged {
 			judged = true
-			needs = append(needs, fmt.Sprintf("%s: %s:%d: a Branch on a judged condition, which validation can't take: when %s", c.ID, a.file, a.line, a.cond.desc))
+			needs = append(needs, fmt.Sprintf("%s: %s: a Branch on a judged condition, which validation can't take: when %s", c.ID, loc(a.file, a.line), a.cond.desc))
 			continue
 		}
 		var cands []candidate
@@ -552,7 +622,7 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 		cands = append(cands, synthCandidate("a synthesized record", armSynth(base, id)...))
 		st, notes := e.try(cands, func(st *judgeState) bool { return st.arms[id].taken }, &out)
 		if st == nil {
-			out = append(out, fmt.Sprintf("%s: %s:%d: no record takes the arm \"when %s\"; give its condition ProvedBy%s", c.ID, a.file, a.line, a.cond.desc, because(notes)))
+			out = append(out, fmt.Sprintf("%s: %s: no record takes the arm \"when %s\"; give its condition ProvedBy%s", c.ID, loc(a.file, a.line), a.cond.desc, because(notes)))
 			continue
 		}
 		for _, r := range st.results {
@@ -727,9 +797,12 @@ func toolChecks(s *Suite, suiteDir, backend string) (findings, warnings []string
 	if suiteDir == "" {
 		suiteDir = "."
 	}
-	findings, warnings, src := srcscan.Determinism(suiteDir)
-	findings = append(findings, sourceFindings(s, suiteDir)...)
-	if s != nil && len(s.cases) > 0 {
+	var src *srcscan.Pkg
+	if !s.fromConfig() {
+		findings, warnings, src = srcscan.Determinism(suiteDir)
+		findings = append(findings, sourceFindings(s, suiteDir)...)
+	}
+	if s != nil && len(s.cases) > 0 && !s.fromConfig() {
 		// The suite has cases but the source at suiteDir doesn't show them: the analyzer and
 		// every acceptance check would be off, so it's a finding, not a warning.
 		if ids, all := srcIDs(src); len(ids) == 0 {

@@ -1,0 +1,556 @@
+// Package saxconfig loads a config suite: a vendor.json with cases (docs/check/config-suites.md)
+// built into the same *sax.Suite a Go suite builds. Every check, guard, credential, drive turn,
+// grading command and setup step in the JSON becomes the sax value a Go suite would write (there's
+// no second evaluator), so validate, the manifest, saxtest and runs treat both alike.
+//
+// Load(path, nil) runs no suite code: a config that names a hook ({"hook": "name"}) is refused.
+// A suite's own command loads it with its hooks instead:
+//
+//	func main() {
+//		s, err := saxconfig.Load("vendor.json", saxconfig.Hooks{"acme.reset": reset})
+//		if err != nil {
+//			fmt.Fprintln(os.Stderr, err)
+//			os.Exit(2)
+//		}
+//		os.Exit(sax.Main(s))
+//	}
+//
+// Every problem names its place as a JSON Pointer (RFC 6901): "/cases/0/checks/3/require".
+package saxconfig
+
+import (
+	"embed"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/srcscan"
+)
+
+// Hooks are the Go a config names by {"hook": "name"}, by name. A value's type says where it may go:
+//
+//	func(t *sax.T, r *sax.Record)             a check statement
+//	sax.Assertion, func(*sax.Record) sax.Assertion  an assertion
+//	sax.Matcher                               a matcher
+//	func(*sax.Setup) error                    a setup step
+//	func(*sax.Setup, *sax.Record) error       a cleanup step
+//	func(*sax.Driver)                         a case's whole drive
+type Hooks map[string]any
+
+// Problem is one thing wrong with a config: where (a JSON Pointer into the file; "/" for the
+// whole document) and what.
+type Problem struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// Problems are every problem found, as an error: one "path: message" a line.
+type Problems []Problem
+
+// Error is the problems, one "path: message" a line.
+func (ps Problems) Error() string {
+	var b strings.Builder
+	for i, p := range ps {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(shown(p.Path) + ": " + p.Message)
+	}
+	return b.String()
+}
+
+//go:embed schema.json
+var schemaFS embed.FS
+
+// Schema is the JSON Schema (draft 2020-12) of a config suite: what editors and agents validate
+// against. The loader accepts exactly what it describes (TestSchemaMatchesLoader).
+func Schema() []byte {
+	b, _ := schemaFS.ReadFile("schema.json")
+	return b
+}
+
+// maxConfigBytes caps what Load reads.
+const maxConfigBytes = 4 << 20
+
+// Load reads the config suite at path and builds its suite, with hooks for the {"hook": ...} it
+// names (nil: none, and a hook is a problem). Relative paths in it (cases' repos, references,
+// grading folders) are relative to its folder, which is the suite's directory: run sax's commands
+// with -suite-dir set to it. The error is Problems, or a read error.
+func Load(path string, hooks Hooks) (*sax.Suite, error) {
+	c, err := Open(path, hooks)
+	if err != nil {
+		return nil, err
+	}
+	return c.Suite, nil
+}
+
+// Config is a loaded config suite: the suite, and what the config holds beyond it.
+type Config struct {
+	Suite *sax.Suite
+	// Path is the file it was read from; Vendor its sax-check fields (product, api, tasks...).
+	Path   string
+	Vendor *checkconfig.Config
+	// Steps are each case's setup and cleanup steps in words, for the plan a person approves.
+	Steps map[string][]string
+	// Hooked lists the hooks it uses, with where.
+	Hooked []string
+	// Warnings are what validate warns about: nothing fails, but something may not be what the
+	// author meant (a text that is also a define's name).
+	Warnings Problems
+
+	tests      []testCase
+	guardTests []guardTest
+	compiled   map[string][2][]*step
+	cases      map[string]sax.Case
+	creds      map[string]sax.Credential
+	guards     map[string]sax.Guard
+	stubbed    map[string]bool
+}
+
+// Open is Load, keeping the config: its tests (RunTests) and steps in words.
+func Open(path string, hooks Hooks) (*Config, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b := make([]byte, maxConfigBytes+1)
+	n, _ := readFull(f, b)
+	if n > maxConfigBytes {
+		return nil, fmt.Errorf("%s: larger than %d MiB", path, maxConfigBytes>>20)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	return Parse(b[:n], abs, hooks)
+}
+
+func readFull(f *os.File, b []byte) (int, error) {
+	n := 0
+	for n < len(b) {
+		m, err := f.Read(b[n:])
+		n += m
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+// Parse builds a config suite from its bytes; path names it in positions (and its folder is the
+// suite's directory).
+func Parse(b []byte, path string, hooks Hooks) (*Config, error) {
+	root, err := parseTree(b)
+	if err != nil {
+		return nil, Problems{{Path: "", Message: err.Error()}}
+	}
+	l := newLoader(root, path, hooks)
+	cfg := l.load()
+	if len(l.problems) > 0 {
+		return nil, l.problems
+	}
+	return cfg, nil
+}
+
+// loader is one Parse: what it has read so far, and the problems.
+type loader struct {
+	root     *node
+	path     string
+	hooks    Hooks
+	problems Problems
+
+	patterns map[string][]sax.Pattern
+	creds    map[string]sax.Credential
+	credOrd  []string
+	prefixes map[string]map[string]string // require_prefix: credential, part, prefix
+	guards   map[string]sax.Guard
+	guardOrd []string
+	suiteDef map[string]*node
+	stepSets map[string]*node
+	hooked   []string
+	steps    map[string][]string
+	compiled map[string][2][]*step // each case's setup and cleanup steps
+	sc       *scope                // the defines of the case being read
+	warnings Problems              // what validate warns about
+}
+
+func newLoader(root *node, path string, hooks Hooks) *loader {
+	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
+		creds: map[string]sax.Credential{}, prefixes: map[string]map[string]string{}, guards: map[string]sax.Guard{},
+		suiteDef: map[string]*node{}, stepSets: map[string]*node{}, steps: map[string][]string{}, compiled: map[string][2][]*step{}}
+}
+
+func (l *loader) bad(path, format string, a ...any) {
+	l.problems = append(l.problems, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
+}
+
+// where is a position as sax shows it: the file, then the JSON Pointer.
+func (l *loader) where(path string) string { return l.path + "#" + shown(path) }
+
+// object checks n is an object of the form named form and has no key the form doesn't list.
+func (l *loader) object(n *node, form string) bool {
+	if n == nil {
+		return false
+	}
+	if n.kind != 'o' {
+		l.bad(n.path, "want an object (%s), not %s", form, n.what())
+		return false
+	}
+	known := forms[form]
+	ok := true
+	for _, k := range n.keys {
+		if !contains(known, k) {
+			msg := fmt.Sprintf("unknown key %q in %s", k, form)
+			if c := closest(k, known); c != "" {
+				msg += fmt.Sprintf("; did you mean %q?", c)
+			}
+			l.bad(n.at(k), "%s", msg)
+			ok = false
+		}
+	}
+	return ok
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *loader) str(n *node) (string, bool) {
+	if n == nil {
+		return "", false
+	}
+	if n.kind != 's' {
+		l.bad(n.path, "want a string, not %s", n.what())
+		return "", false
+	}
+	return n.str, true
+}
+
+func (l *loader) strs(n *node) []string {
+	if n == nil {
+		return nil
+	}
+	if n.kind == 's' {
+		return []string{n.str}
+	}
+	if n.kind != 'a' {
+		l.bad(n.path, "want a list of strings, not %s", n.what())
+		return nil
+	}
+	var out []string
+	for _, c := range n.arr {
+		if s, ok := l.str(c); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (l *loader) num(n *node) (float64, bool) {
+	if n == nil {
+		return 0, false
+	}
+	if n.kind != 'n' {
+		l.bad(n.path, "want a number, not %s", n.what())
+		return 0, false
+	}
+	f, err := n.num.Float64()
+	if err != nil {
+		l.bad(n.path, "%v", err)
+		return 0, false
+	}
+	return f, true
+}
+
+func (l *loader) integer(n *node) (int, bool) {
+	f, ok := l.num(n)
+	if !ok {
+		return 0, false
+	}
+	if f != float64(int(f)) {
+		l.bad(n.path, "want a whole number, not %v", f)
+		return 0, false
+	}
+	return int(f), true
+}
+
+func (l *loader) boolean(n *node) (bool, bool) {
+	if n == nil {
+		return false, false
+	}
+	if n.kind != 'b' {
+		l.bad(n.path, "want true or false, not %s", n.what())
+		return false, false
+	}
+	return n.b, true
+}
+
+// isTrue reads a flag that may only be true ("ok": true).
+func (l *loader) isTrue(n *node) bool {
+	b, ok := l.boolean(n)
+	if ok && !b {
+		l.bad(n.path, "only true means anything here; leave the key out instead")
+	}
+	return ok && b
+}
+
+func (l *loader) strMap(n *node) map[string]string {
+	if n == nil {
+		return nil
+	}
+	if n.kind != 'o' {
+		l.bad(n.path, "want an object of strings, not %s", n.what())
+		return nil
+	}
+	out := map[string]string{}
+	for _, k := range n.keys {
+		if s, ok := l.str(n.obj[k]); ok {
+			out[k] = s
+		}
+	}
+	return out
+}
+
+func (l *loader) strsMap(n *node) map[string][]string {
+	if n == nil {
+		return nil
+	}
+	if n.kind != 'o' {
+		l.bad(n.path, "want an object of string lists, not %s", n.what())
+		return nil
+	}
+	out := map[string][]string{}
+	for _, k := range n.keys {
+		out[k] = l.strs(n.obj[k])
+	}
+	return out
+}
+
+// vendorKeys are the top-level keys checkconfig decodes: sax-check's vendor.json.
+var vendorKeys = []string{"product", "vendor", "aliases", "ambiguous", "domains", "home", "docs", "pages", "pricing",
+	"api", "openapi", "mcp", "credential", "current_version", "recommended", "deprecated", "packages", "facts", "tasks",
+	"accountless", "limits", "pick", "peers", "secret_formats", "not_secrets", "standards", "crawl"}
+
+func (l *loader) load() *Config {
+	root := l.root
+	if !l.object(root, "config") {
+		return nil
+	}
+	// sax-check's fields, decoded and validated as sax-check does; its problems re-pathed.
+	// A suite's domains may hold a host and a path prefix (github.com/acme), as sax.Product's do;
+	// sax-check's probe reads hosts, so checkconfig sees the plain hosts only.
+	vendor := &node{kind: 'o', obj: map[string]*node{}}
+	var domains []string
+	for _, k := range root.keys {
+		v := root.obj[k]
+		if k == "domains" && v.kind == 'a' {
+			domains = l.strs(v)
+			hosts := &node{path: v.path, kind: 'a'}
+			for _, d := range v.arr {
+				if d.kind != 's' || !strings.Contains(d.str, "/") {
+					hosts.arr = append(hosts.arr, d)
+				}
+			}
+			v = hosts
+		}
+		if contains(vendorKeys, k) || k == "guards" && !l.guardsExtended(v) {
+			vendor.keys = append(vendor.keys, k)
+			vendor.obj[k] = v
+		}
+	}
+	vc, err := checkconfig.Decode(vendor.raw())
+	if err != nil {
+		l.bad("", "%v", err)
+		return nil
+	}
+	if err := vc.Validate(); err != nil {
+		if ps, ok := err.(checkconfig.Problems); ok {
+			for _, p := range ps {
+				msg := p.Message
+				if i := strings.Index(msg, ": "); i >= 0 && strings.HasPrefix(msg, p.Field) {
+					msg = msg[i+2:]
+				}
+				l.bad(pointer(p.Field), "%s", msg)
+			}
+		} else {
+			l.bad("", "%v", err)
+		}
+	}
+
+	if d := root.get("define"); d != nil {
+		if d.kind != 'o' {
+			l.bad(d.path, "want an object of named definitions, not %s", d.what())
+		} else {
+			for _, k := range d.keys {
+				l.suiteDef[k] = d.obj[k]
+			}
+		}
+	}
+	// Patterns, credentials and guards see the suite's defines.
+	l.sc = &scope{defs: []map[string]*node{l.suiteDef}}
+	l.readPatterns(root.get("patterns"))
+	l.readCredentials(root.get("credentials"))
+	l.readGuards(root.get("guards"))
+	l.sc = nil
+	if s := root.get("step_sets"); s != nil {
+		if s.kind != 'o' {
+			l.bad(s.path, "want an object of step lists, not %s", s.what())
+		} else {
+			for _, k := range s.keys {
+				l.stepSets[k] = s.obj[k]
+			}
+		}
+	}
+
+	p := sax.Product{Name: vc.Product, Vendor: vc.Vendor, Aliases: vc.Aliases, Domains: domains, URL: vc.Home, Ambiguous: vc.Ambiguous}
+	if len(vc.Docs) > 0 {
+		p.Docs = vc.Docs[0]
+	}
+	for _, f := range vc.SecretFormats {
+		p.SecretFormats = append(p.SecretFormats, sax.SecretFormat{Name: f.Name, Pattern: f.Pattern, Example: f.Example, In: f.In, Host: f.Host})
+	}
+	for _, n := range vc.NotSecrets {
+		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern, In: n.In, Host: n.Host})
+	}
+	p.Siblings = l.readPeers(root.get("siblings"))
+
+	var opts []sax.Option
+	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}
+	var cases []sax.Case
+	followUps := map[string][]srcscan.FollowUp{}
+	if cs := root.get("cases"); cs != nil {
+		if cs.kind != 'a' {
+			l.bad(cs.path, "want a list of cases, not %s", cs.what())
+		} else {
+			seen := map[string]string{}
+			for _, cn := range cs.arr {
+				c, ups := l.readCase(cn)
+				if c.ID == "" {
+					continue
+				}
+				if at, dup := seen[c.ID]; dup {
+					l.bad(cn.at("id"), "case %q is also at %s", c.ID, at)
+					continue
+				}
+				seen[c.ID] = cn.path
+				cases = append(cases, c)
+				cfg.cases[c.ID] = c
+				followUps[c.ID] = ups
+			}
+		}
+	}
+	if len(cases) > 0 {
+		opts = append(opts, sax.Cases(cases...))
+	}
+	if ps := l.readPicks(root.get("picks"), vc); len(ps) > 0 {
+		opts = append(opts, sax.PickStudies(ps...))
+	}
+	if n := root.get("budget"); n != nil {
+		if f, ok := l.num(n); ok {
+			opts = append(opts, sax.Budget(f))
+		}
+	}
+	if n := root.get("vendor_budget"); n != nil {
+		if f, ok := l.num(n); ok {
+			opts = append(opts, sax.VendorBudget(f))
+		}
+	}
+	if n := root.get("verdicts"); n != nil && l.object(n, "verdicts") {
+		code, judged := l.role(n.get("code")), l.role(n.get("judged"))
+		if code == 0 || judged == 0 {
+			l.bad(n.path, `verdicts needs both "code" and "judged", each "decide" or "advise"`)
+		} else {
+			opts = append(opts, sax.Verdicts(code, judged))
+		}
+	}
+	if n := root.get("judge"); n != nil && l.object(n, "judge") {
+		prov, _ := l.str(n.get("provider"))
+		model := ""
+		if m := n.get("model"); m != nil {
+			model, _ = l.str(m)
+		}
+		opts = append(opts, sax.JudgeWith(prov, model))
+	}
+	cfg.tests = l.readTests(root.get("tests"), cfg.cases)
+	cfg.guardTests = l.readGuardTests(root.get("guard_tests"))
+	cfg.compiled = l.compiled
+	if len(l.problems) > 0 {
+		return nil
+	}
+	s := sax.NewSuite(p, opts...)
+	saxhook.FollowUps(s, followUps)
+	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
+	return cfg
+}
+
+// guardsExtended reports whether guards use anything sax-check's guards don't (conditions,
+// patterns by name or with queries): then the config's guards are read here, not by checkconfig.
+func (l *loader) guardsExtended(n *node) bool {
+	if n == nil || n.kind != 'a' {
+		return false
+	}
+	for _, g := range n.arr {
+		if g.kind != 'o' {
+			continue
+		}
+		for _, k := range g.keys {
+			if k == "when" || k == "when_param" || k == "when_header" {
+				return true
+			}
+		}
+		if u := g.get("urls"); u != nil && u.kind == 'a' {
+			for _, x := range u.arr {
+				if x.kind != 's' || strings.HasPrefix(x.str, "@") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (l *loader) role(n *node) sax.Role {
+	if n == nil {
+		return 0
+	}
+	s, ok := l.str(n)
+	if !ok {
+		return 0
+	}
+	switch s {
+	case "decide":
+		return sax.Decide
+	case "advise":
+		return sax.Advise
+	}
+	l.bad(n.path, `want "decide" or "advise", not %q`, s)
+	return 0
+}
+
+// pointer turns checkconfig's field names ("tasks[0].id", "pick.prompts[1]") into JSON Pointers.
+func pointer(field string) string {
+	if field == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, part := range strings.Split(field, ".") {
+		name, rest, _ := strings.Cut(part, "[")
+		b.WriteString("/" + escapePointer(name))
+		for rest != "" {
+			idx, after, _ := strings.Cut(rest, "]")
+			b.WriteString("/" + idx)
+			rest = strings.TrimPrefix(after, "[")
+		}
+	}
+	return b.String()
+}

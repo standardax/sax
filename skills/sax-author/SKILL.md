@@ -1,6 +1,6 @@
 ---
 name: sax-author
-description: Write, validate and verify a sax suite for a vendor's product (Go cases with Drive, Grade and Check, credentials and guards, references, judged assertions, pick studies). Use when asked to measure how coding agents find, pick and use a product with sax, or to add or fix cases in a suite.
+description: Write, validate and verify a sax suite for a vendor's product, as a config suite (cases, checks and setup steps in vendor.json, no Go) or in Go (cases with Drive, Grade and Check, credentials and guards, references, judged assertions, pick studies). Use when asked to measure how coding agents find, pick and use a product with sax, or to add or fix cases in a suite.
 ---
 
 # Writing a sax suite
@@ -10,6 +10,14 @@ product's real API behind a recording proxy that holds the real keys, and pick s
 they'd use. You write the suite; a person approves its manifest; sax runs it.
 
 Find sax's folder with `go list -m -f '{{.Dir}}' github.com/standardax/sax`. Everything below is relative to it.
+
+**Start with a config suite.** Write the cases in `vendor.json` and run them with `sax-check suite -mode cases
+-config vendor.json -- validate` (then `test`, `manifest`): no Go, no compile. `docs/check/config-suites.md` is the
+whole guide and `docs/check/config-suites.schema.json` the schema; `examples/config/vendor.json` is a complete
+example. Write the suite in Go (below) only when the config guide's hooks section says you need code, or the person
+asks for Go; a config can also be loaded from Go with `saxconfig.Load` and its hooks, for the one part that needs code.
+
+**A Go suite:**
 
 1. Read `docs/author/README.md`: the workflow, the layout, the recipes and what sax refuses.
 2. Copy `examples/notes` and adapt it: `cp -R <sax>/examples/notes/. <suite>/ && chmod -R u+w <suite>/` (the module

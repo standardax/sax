@@ -1,0 +1,91 @@
+package saxconfig
+
+import (
+	"github.com/standardax/sax"
+)
+
+// forms are the object forms the loader reads, each with every key it takes: the loader refuses
+// any other, and TestSchemaMatchesLoader holds schema.json to the same keys. Forms whose keys are
+// a kind and its params (assertions, matchers, values, metrics, statements) are in their own
+// tables (assertKinds, matcherKinds, valueKinds, metricKinds, stmtKinds) and selectors in filters.
+var forms = map[string][]string{
+	"config": append(append([]string(nil), vendorKeys...), "$schema", "$comment", "guards", "patterns", "credentials", "define",
+		"step_sets", "cases", "picks", "siblings", "budget", "vendor_budget", "verdicts", "judge", "tests", "guard_tests"),
+	"pattern":            {"url", "query", "except"},
+	"credential":         {"name", "secrets", "agent_env", "agent_template", "placement", "placeholder_like", "scope", "flow", "live", "require_prefix"},
+	"flow":               {"client_credentials"},
+	"client_credentials": {"token_url", "pass_tokens"},
+	"guard":              {"name", "method", "urls", "mcp_methods", "when", "when_param", "when_header"},
+	"peer":               {"name", "domains", "aliases", "ambiguous", "no_public_api", "home", "docs", "terms_bar_benchmarking"},
+	"pick":               {"id", "segment", "peers", "prompts", "current", "outdated", "modes", "repo", "followup", "no_llm_peer", "min_runs", "max_runs", "max_usd"},
+	"wording":            {"id", "text"},
+	"case": {"id", "summary", "labels", "tags", "pages", "sources", "exclusive", "skip", "reference", "grading",
+		"world", "limits", "wordings", "drive", "grade", "define", "checks"},
+	"world": {"repo", "env", "prepare", "setup_files", "keep_dependencies", "registries", "inboxes", "credentials",
+		"guards", "setup", "cleanup"},
+	"limits":       {"turns", "usd", "timeout_minutes", "vendor_usd", "case_vendor_usd", "grade_vendor_usd", "charges"},
+	"charge":       {"method", "to", "usd", "per_item", "per_body", "per_response", "unit"},
+	"drive":        {"start", "then", "hook"},
+	"drive start":  {"give", "vars"},
+	"follow-up":    {"if", "hint", "say", "incomplete", "name"},
+	"grade":        {"name", "command", "credentials", "env", "stdin", "dir", "timeout_minutes"},
+	"switch arm":   {"when", "checks", "otherwise"},
+	"program":      {"name", "args"},
+	"docs_read":    {"hosts"},
+	"docs_results": {"sources", "topic"},
+	"docs source":  {"host", "path"},
+	"verdicts":     {"code", "judged"},
+	"judge":        {"provider", "model"},
+	"stray_writes": {"to", "method", "creates_return", "id_segment", "example"},
+	"step": {"name", "credential", "method", "url", "headers", "json", "form", "expect", "retry", "poll", "for_each",
+		"where", "stop_after", "save", "issue", "on_error"},
+	"retry":           {"on_status", "attempts", "wait_seconds"},
+	"poll":            {"until", "every_seconds", "max_seconds", "on_timeout"},
+	"for_each source": {"list", "state_list", "record", "resp"},
+	"save":            {"state", "list", "state_list", "path", "value", "first", "type"},
+	"issue":           {"credential", "each", "parts", "required"},
+	"test":            {"name", "case", "wording", "harness", "record", "judge", "expect"},
+	"test record":     {"requests", "replies", "files", "fetches", "searches", "commands", "graded", "state", "vars", "tool_calls", "edits", "secrets"},
+	"test request":    {"method", "url", "status", "body", "response", "headers", "resp_headers", "turn", "blocked_by", "refused", "graded"},
+	"test secret":     {"credential", "path"},
+	"guard test":      {"name", "guard", "method", "url", "headers", "body", "state", "vars", "blocks"},
+	"test reply":      {"turn", "text"},
+	"test file":       {"path", "content"},
+	"test fetch":      {"url", "status", "turn"},
+	"test search":     {"query", "results", "turn"},
+	"test command":    {"line", "exit", "output", "turn"},
+	"test graded":     {"name", "exit", "checks"},
+	"test tool call":  {"server", "tool", "args", "result", "turn"},
+	"test edit":       {"path", "content", "turn"},
+	"test expect":     {"passed", "fails", "holds", "not_holds"},
+}
+
+// strayWrites is P1's stray_writes: checks.StrayWrites.
+func (l *loader) strayWrites(n *node) assertB {
+	if !l.object(n, "stray_writes") {
+		return nil
+	}
+	w := sax.StrayWrite{To: l.patternList(n.get("to")), CreatesReturn: l.strs(n.get("creates_return"))}
+	if m := n.get("method"); m != nil {
+		w.Methods = l.strs(m)
+	}
+	if e := n.get("example"); e != nil {
+		w.Example, _ = l.str(e)
+	}
+	if len(w.To) == 0 || len(w.CreatesReturn) == 0 || n.get("id_segment") == nil || w.Example == "" {
+		l.bad(n.path, `stray_writes needs "to", "creates_return", "id_segment" and "example"`)
+		return nil
+	}
+	mb := l.matcher(n.get("id_segment"), ctxCheck)
+	if mb == nil {
+		return nil
+	}
+	seg := mb(env{})
+	if !seg.Match(w.Example) {
+		l.bad(n.at("example"), "id_segment doesn't match the example %q", w.Example)
+		return nil
+	}
+	w.IDSegment = seg
+	a := sax.StrayWrites(w)
+	return func(env) sax.Assertion { return a }
+}

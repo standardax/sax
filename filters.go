@@ -20,6 +20,10 @@ import (
 
 // ---- patterns ----
 
+// String is the pattern as the manifest shows it: "api.example.com/v1/orders/{id}", with its query
+// conditions and exceptions in words.
+func (p Pattern) String() string { return p.text() }
+
 func (p Pattern) text() string {
 	s := p.host + p.path
 	if p.path == "" {

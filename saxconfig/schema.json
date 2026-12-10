@@ -1,0 +1,5192 @@
+{
+  "$defs": {
+    "assertion": {
+      "anyOf": [
+        {
+          "description": "a define's name",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "asked": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "asked"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "asked_for": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "turn": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "asked_for"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "at_least": {
+              "type": "integer"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "at_least"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "both": {
+              "items": {
+                "$ref": "#/$defs/assertion"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "both"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "covers": {
+              "items": {
+                "$ref": "#/$defs/value"
+              },
+              "type": "array"
+            },
+            "in": {
+              "$ref": "#/$defs/value"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "covers"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "each": {
+              "$ref": "#/$defs/matcher"
+            },
+            "in": {
+              "$ref": "#/$defs/value"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "each"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "either": {
+              "items": {
+                "$ref": "#/$defs/assertion"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "either"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "exactly": {
+              "type": "integer"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "exactly"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "exceeds_rate": {
+              "type": "integer"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "per_seconds": {
+              "type": "number"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "exceeds_rate"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "exists": {
+              "$ref": "#/$defs/selector"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "exists"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "check": {
+              "type": "string"
+            },
+            "graded": {
+              "type": "string"
+            },
+            "passed": {
+              "const": true
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "graded"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "harness_is": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "harness_is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "has": {
+              "$ref": "#/$defs/matcher"
+            },
+            "in": {
+              "$ref": "#/$defs/value"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "has"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "hook": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hook"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "judge": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "samples": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "judge"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "more_than": {
+              "type": "integer"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "more_than"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "not": {
+              "$ref": "#/$defs/assertion"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "stray_writes": {
+              "$ref": "#/$defs/stray_writes"
+            }
+          },
+          "required": [
+            "stray_writes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "is": {
+              "$ref": "#/$defs/matcher"
+            },
+            "role": {
+              "type": "string"
+            },
+            "that": {
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "that"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "use": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "use"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "is": {
+              "$ref": "#/$defs/matcher"
+            },
+            "role": {
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "wording_is": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "wording_is"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "case": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "define": {
+          "type": "object"
+        },
+        "drive": {
+          "$ref": "#/$defs/drive"
+        },
+        "exclusive": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "grade": {
+          "items": {
+            "$ref": "#/$defs/grade"
+          },
+          "type": "array"
+        },
+        "grading": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "pages": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "skip": {
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wordings": {
+          "items": {
+            "$ref": "#/$defs/wording"
+          },
+          "type": "array"
+        },
+        "world": {
+          "$ref": "#/$defs/world"
+        }
+      },
+      "required": [
+        "id",
+        "wordings",
+        "checks"
+      ],
+      "type": "object"
+    },
+    "charge": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "per_body": {
+          "type": "string"
+        },
+        "per_item": {
+          "type": "string"
+        },
+        "per_response": {
+          "type": "string"
+        },
+        "to": {
+          "$ref": "#/$defs/patterns"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "usd": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "charges": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/charge"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "use": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "use"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/statement"
+      },
+      "type": "array"
+    },
+    "client_credentials": {
+      "additionalProperties": false,
+      "properties": {
+        "pass_tokens": {
+          "type": "boolean"
+        },
+        "token_url": {
+          "$ref": "#/$defs/patterns"
+        }
+      },
+      "type": "object"
+    },
+    "config": {
+      "additionalProperties": false,
+      "properties": {
+        "$comment": {
+          "type": "string"
+        },
+        "$schema": {
+          "type": "string"
+        },
+        "accountless": {
+          "type": "object"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ambiguous": {
+          "type": "boolean"
+        },
+        "api": {
+          "type": "object"
+        },
+        "budget": {
+          "type": "number"
+        },
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/case"
+          },
+          "type": "array"
+        },
+        "crawl": {
+          "type": "object"
+        },
+        "credential": {
+          "type": "object"
+        },
+        "credentials": {
+          "items": {
+            "$ref": "#/$defs/credential"
+          },
+          "type": "array"
+        },
+        "current_version": {
+          "type": "object"
+        },
+        "define": {
+          "type": "object"
+        },
+        "deprecated": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "docs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "facts": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "guard_tests": {
+          "items": {
+            "$ref": "#/$defs/guard test"
+          },
+          "type": "array"
+        },
+        "guards": {
+          "items": {
+            "$ref": "#/$defs/guard"
+          },
+          "type": "array"
+        },
+        "home": {
+          "type": "string"
+        },
+        "judge": {
+          "$ref": "#/$defs/judge"
+        },
+        "limits": {
+          "type": "object"
+        },
+        "mcp": {
+          "type": "string"
+        },
+        "not_secrets": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "openapi": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "object"
+        },
+        "pages": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "patterns": {
+          "$ref": "#/$defs/patternsTable"
+        },
+        "peers": {
+          "items": {
+            "$ref": "#/$defs/peer"
+          },
+          "type": "array"
+        },
+        "pick": {
+          "type": "object"
+        },
+        "picks": {
+          "items": {
+            "$ref": "#/$defs/pick"
+          },
+          "type": "array"
+        },
+        "pricing": {
+          "type": "string"
+        },
+        "product": {
+          "type": "string"
+        },
+        "recommended": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "secret_formats": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "siblings": {
+          "items": {
+            "$ref": "#/$defs/peer"
+          },
+          "type": "array"
+        },
+        "standards": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "step_sets": {
+          "$ref": "#/$defs/stepSets"
+        },
+        "tasks": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tests": {
+          "items": {
+            "$ref": "#/$defs/test"
+          },
+          "type": "array"
+        },
+        "vendor": {
+          "type": "string"
+        },
+        "vendor_budget": {
+          "type": "number"
+        },
+        "verdicts": {
+          "$ref": "#/$defs/verdicts"
+        }
+      },
+      "required": [
+        "product",
+        "domains",
+        "home",
+        "docs"
+      ],
+      "type": "object"
+    },
+    "credential": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "agent_template": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "flow": {
+          "$ref": "#/$defs/flowAny"
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "placeholder_like": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "placement": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "require_prefix": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "scope": {
+          "$ref": "#/$defs/patterns"
+        },
+        "secrets": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "docs source": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "docsSources": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/docs source"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "docs_read": {
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "docs_results": {
+      "additionalProperties": false,
+      "properties": {
+        "sources": {
+          "$ref": "#/$defs/docsSources"
+        },
+        "topic": {
+          "$ref": "#/$defs/docsSources"
+        }
+      },
+      "type": "object"
+    },
+    "drive": {
+      "additionalProperties": false,
+      "properties": {
+        "hook": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/drive start"
+        },
+        "then": {
+          "items": {
+            "$ref": "#/$defs/follow-up"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "drive start": {
+      "additionalProperties": false,
+      "properties": {
+        "give": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "vars": {
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "filters commands": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "exit": {
+          "$ref": "#/$defs/matcher"
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "line": {
+          "$ref": "#/$defs/matcher"
+        },
+        "output": {
+          "$ref": "#/$defs/matcher"
+        },
+        "program": {
+          "$ref": "#/$defs/program"
+        },
+        "sets_env": {
+          "type": "string"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "top_level": {
+          "const": true
+        }
+      },
+      "type": "object"
+    },
+    "filters edits": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "op": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "path": {
+          "$ref": "#/$defs/matcher"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "type": "object"
+    },
+    "filters emails": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "from": {
+          "$ref": "#/$defs/matcher"
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "link": {
+          "$ref": "#/$defs/matcher"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "subject": {
+          "$ref": "#/$defs/matcher"
+        },
+        "text": {
+          "$ref": "#/$defs/matcher"
+        },
+        "to": {
+          "$ref": "#/$defs/matcher"
+        },
+        "with_header": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "filters fetches": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "ok": {
+          "const": true
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "to": {
+          "$ref": "#/$defs/patterns"
+        },
+        "url": {
+          "$ref": "#/$defs/matcher"
+        }
+      },
+      "type": "object"
+    },
+    "filters files": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "const": true
+        },
+        "changed": {
+          "const": true
+        },
+        "content": {
+          "$ref": "#/$defs/matcher"
+        },
+        "deleted": {
+          "const": true
+        },
+        "edited": {
+          "const": true
+        },
+        "except": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "field": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "include_ignored": {
+          "const": true
+        },
+        "path": {
+          "$ref": "#/$defs/matcher"
+        }
+      },
+      "type": "object"
+    },
+    "filters reads": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "path": {
+          "$ref": "#/$defs/matcher"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "type": "object"
+    },
+    "filters replies": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "text": {
+          "$ref": "#/$defs/matcher"
+        }
+      },
+      "type": "object"
+    },
+    "filters requests": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "blocked": {
+          "const": true
+        },
+        "blocked_by": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "client": {
+          "$ref": "#/$defs/matcher"
+        },
+        "client_error": {
+          "const": true
+        },
+        "earliest": {
+          "const": true
+        },
+        "graphql": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "graphql_errors": {
+          "const": true
+        },
+        "graphql_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "ok": {
+          "const": true
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "status": {
+          "$ref": "#/$defs/matcher"
+        },
+        "to": {
+          "$ref": "#/$defs/patterns"
+        },
+        "using": {
+          "type": "string"
+        },
+        "with_body": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_header": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_param": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_query": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_resp": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_resp_header": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_var": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "filters searches": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "query": {
+          "$ref": "#/$defs/matcher"
+        },
+        "result": {
+          "$ref": "#/$defs/matcher"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "type": "object"
+    },
+    "filters skills": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "name": {
+          "$ref": "#/$defs/matcher"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "type": "object"
+    },
+    "filters tool_calls": {
+      "additionalProperties": false,
+      "properties": {
+        "before_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "blocked_by": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "earliest": {
+          "const": true
+        },
+        "errors": {
+          "const": true
+        },
+        "in_turn": {
+          "type": "string"
+        },
+        "latest": {
+          "const": true
+        },
+        "ok": {
+          "const": true
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "server": {
+          "type": "string"
+        },
+        "since_first": {
+          "$ref": "#/$defs/selector"
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "unanswered": {
+          "const": true
+        },
+        "with_arg": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "with_result": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "flow": {
+      "additionalProperties": false,
+      "properties": {
+        "client_credentials": {
+          "$ref": "#/$defs/client_credentials"
+        }
+      },
+      "type": "object"
+    },
+    "flowAny": {
+      "anyOf": [
+        {
+          "enum": [
+            "static",
+            "signing"
+          ]
+        },
+        {
+          "$ref": "#/$defs/flow"
+        }
+      ]
+    },
+    "follow-up": {
+      "additionalProperties": false,
+      "properties": {
+        "hint": {
+          "type": "string"
+        },
+        "if": {
+          "$ref": "#/$defs/assertion"
+        },
+        "incomplete": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "say": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "if"
+      ],
+      "type": "object"
+    },
+    "for_each source": {
+      "additionalProperties": false,
+      "properties": {
+        "list": {
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/selector"
+        },
+        "resp": {
+          "type": "string"
+        },
+        "state_list": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "grade": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "credentials": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "stdin": {
+          "type": "string"
+        },
+        "timeout_minutes": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "command"
+      ],
+      "type": "object"
+    },
+    "guard": {
+      "additionalProperties": false,
+      "properties": {
+        "mcp_methods": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "method": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "urls": {
+          "$ref": "#/$defs/patterns"
+        },
+        "when": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "when_header": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "when_param": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "method",
+        "urls"
+      ],
+      "type": "object"
+    },
+    "guard test": {
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "type": "boolean"
+        },
+        "body": {
+          "type": "string"
+        },
+        "guard": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "method": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "url": {
+          "type": "string"
+        },
+        "vars": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "guard",
+        "method",
+        "url",
+        "blocks"
+      ],
+      "type": "object"
+    },
+    "issue": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "type": "string"
+        },
+        "each": {
+          "type": "string"
+        },
+        "parts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "judge": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "properties": {
+        "case_vendor_usd": {
+          "type": "number"
+        },
+        "charges": {
+          "$ref": "#/$defs/charges"
+        },
+        "grade_vendor_usd": {
+          "type": "number"
+        },
+        "timeout_minutes": {
+          "type": "number"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "usd": {
+          "type": "number"
+        },
+        "vendor_usd": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "matcher": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "absent": {
+              "const": true
+            }
+          },
+          "required": [
+            "absent"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "address"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "after": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "after"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all_of": {
+              "items": {
+                "$ref": "#/$defs/matcher"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "all_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "amount": {
+              "$ref": "#/$defs/value"
+            },
+            "tolerance": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "amount"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any_of": {
+              "items": {
+                "$ref": "#/$defs/matcher"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": [
+            "any_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "between": {
+              "items": {
+                "$ref": "#/$defs/value"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "between"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "chars": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "chars"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "contains": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "contains"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "contains_any": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "contains_any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "contains_fold": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "contains_fold"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "each": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "each"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "eq": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "eq"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fields": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fold": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "fold"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "gte": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "gte"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "has": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "has"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "hook": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hook"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "in": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "in"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "in_state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "in_state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "includes": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "includes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "len": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "len"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "lte": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "lte"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "near": {
+              "$ref": "#/$defs/value"
+            },
+            "within_seconds": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "near"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "not"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "not_after": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "not_after"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "items": {
+                "$ref": "#/$defs/value"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "one_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "only_addresses": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "only_addresses"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "prefix": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "prefix"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "present": {
+              "const": true
+            }
+          },
+          "required": [
+            "present"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "regex": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "regex"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "same_code": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "same_code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "semver": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "semver"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "suffix": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "suffix"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "use": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "use"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "word": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "word"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "metric": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/$defs/metric"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/$defs/metric"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "count": {
+              "$ref": "#/$defs/selector"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "count"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "docs_read": {
+              "$ref": "#/$defs/docs_read"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "docs_read"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "docs_results": {
+              "$ref": "#/$defs/docs_results"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "docs_results"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "happened": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "happened"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "holds": {
+              "$ref": "#/$defs/assertion"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "holds"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "ok": {
+              "$ref": "#/$defs/value"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "as": {
+              "type": "string"
+            },
+            "in": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "role": {
+              "type": "string"
+            },
+            "wrote_text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "wrote_text"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/assertion"
+        }
+      ]
+    },
+    "pattern": {
+      "additionalProperties": false,
+      "properties": {
+        "except": {
+          "$ref": "#/$defs/patterns"
+        },
+        "query": {
+          "additionalProperties": {
+            "$ref": "#/$defs/matcher"
+          },
+          "type": "object"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "patterns": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/pattern"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/pattern"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "patternsTable": {
+      "additionalProperties": {
+        "$ref": "#/$defs/patterns"
+      },
+      "type": "object"
+    },
+    "peer": {
+      "additionalProperties": false,
+      "properties": {
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ambiguous": {
+          "type": "boolean"
+        },
+        "docs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "home": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "no_public_api": {
+          "type": "boolean"
+        },
+        "terms_bar_benchmarking": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "pick": {
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "followup": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "max_runs": {
+          "type": "integer"
+        },
+        "max_usd": {
+          "type": "number"
+        },
+        "min_runs": {
+          "type": "integer"
+        },
+        "modes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "no_llm_peer": {
+          "type": "boolean"
+        },
+        "outdated": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "peers": {
+          "items": {
+            "$ref": "#/$defs/peer"
+          },
+          "type": "array"
+        },
+        "prompts": {
+          "items": {
+            "$ref": "#/$defs/wording"
+          },
+          "type": "array"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "segment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "prompts"
+      ],
+      "type": "object"
+    },
+    "poll": {
+      "additionalProperties": false,
+      "properties": {
+        "every_seconds": {
+          "type": "number"
+        },
+        "max_seconds": {
+          "type": "number"
+        },
+        "on_timeout": {
+          "type": "string"
+        },
+        "until": {
+          "$ref": "#/$defs/matcher"
+        }
+      },
+      "type": "object"
+    },
+    "program": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "$ref": "#/$defs/matcher"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "retry": {
+      "additionalProperties": false,
+      "properties": {
+        "attempts": {
+          "type": "integer"
+        },
+        "on_status": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "wait_seconds": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "save": {
+      "additionalProperties": false,
+      "properties": {
+        "first": {
+          "const": true
+        },
+        "list": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "state_list": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "selector": {
+      "anyOf": [
+        {
+          "description": "a define's name",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "commands": {
+              "$ref": "#/$defs/filters commands"
+            },
+            "earliest": {
+              "const": true
+            },
+            "exit": {
+              "$ref": "#/$defs/matcher"
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "line": {
+              "$ref": "#/$defs/matcher"
+            },
+            "output": {
+              "$ref": "#/$defs/matcher"
+            },
+            "program": {
+              "$ref": "#/$defs/program"
+            },
+            "sets_env": {
+              "type": "string"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "top_level": {
+              "const": true
+            }
+          },
+          "required": [
+            "commands"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "edits": {
+              "$ref": "#/$defs/filters edits"
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "op": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "path": {
+              "$ref": "#/$defs/matcher"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "edits"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "emails": {
+              "type": "string"
+            },
+            "from": {
+              "$ref": "#/$defs/matcher"
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "link": {
+              "$ref": "#/$defs/matcher"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "subject": {
+              "$ref": "#/$defs/matcher"
+            },
+            "text": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {
+              "$ref": "#/$defs/matcher"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "emails"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "fetches": {
+              "$ref": "#/$defs/filters fetches"
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "ok": {
+              "const": true
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "to": {
+              "$ref": "#/$defs/patterns"
+            },
+            "url": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "fetches"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "added": {
+              "const": true
+            },
+            "changed": {
+              "const": true
+            },
+            "content": {
+              "$ref": "#/$defs/matcher"
+            },
+            "deleted": {
+              "const": true
+            },
+            "edited": {
+              "const": true
+            },
+            "except": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "field": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "files": {
+              "type": "string"
+            },
+            "include_ignored": {
+              "const": true
+            },
+            "path": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "files"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "added": {
+              "const": true
+            },
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "blocked": {
+              "const": true
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "changed": {
+              "const": true
+            },
+            "client": {
+              "$ref": "#/$defs/matcher"
+            },
+            "client_error": {
+              "const": true
+            },
+            "content": {
+              "$ref": "#/$defs/matcher"
+            },
+            "deleted": {
+              "const": true
+            },
+            "earliest": {
+              "const": true
+            },
+            "edited": {
+              "const": true
+            },
+            "errors": {
+              "const": true
+            },
+            "except": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "exit": {
+              "$ref": "#/$defs/matcher"
+            },
+            "field": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "from": {
+              "$ref": "#/$defs/selector"
+            },
+            "graphql": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "graphql_errors": {
+              "const": true
+            },
+            "graphql_kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "include_ignored": {
+              "const": true
+            },
+            "latest": {
+              "const": true
+            },
+            "line": {
+              "$ref": "#/$defs/matcher"
+            },
+            "link": {
+              "$ref": "#/$defs/matcher"
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "name": {
+              "$ref": "#/$defs/matcher"
+            },
+            "ok": {
+              "const": true
+            },
+            "op": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "output": {
+              "$ref": "#/$defs/matcher"
+            },
+            "path": {
+              "$ref": "#/$defs/matcher"
+            },
+            "program": {
+              "$ref": "#/$defs/program"
+            },
+            "query": {
+              "$ref": "#/$defs/matcher"
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "result": {
+              "$ref": "#/$defs/matcher"
+            },
+            "server": {
+              "type": "string"
+            },
+            "sets_env": {
+              "type": "string"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "status": {
+              "$ref": "#/$defs/matcher"
+            },
+            "subject": {
+              "$ref": "#/$defs/matcher"
+            },
+            "text": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {},
+            "tool": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "top_level": {
+              "const": true
+            },
+            "unanswered": {
+              "const": true
+            },
+            "url": {
+              "$ref": "#/$defs/matcher"
+            },
+            "using": {
+              "type": "string"
+            },
+            "with_arg": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_body": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_param": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_query": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_result": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_var": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "blocked": {
+              "const": true
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "client": {
+              "$ref": "#/$defs/matcher"
+            },
+            "client_error": {
+              "const": true
+            },
+            "earliest": {
+              "const": true
+            },
+            "graded_requests": {
+              "type": "string"
+            },
+            "graphql": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "graphql_errors": {
+              "const": true
+            },
+            "graphql_kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "ok": {
+              "const": true
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "status": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {
+              "$ref": "#/$defs/patterns"
+            },
+            "using": {
+              "type": "string"
+            },
+            "with_body": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_param": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_query": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_var": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "graded_requests"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "added": {
+              "const": true
+            },
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "blocked": {
+              "const": true
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "changed": {
+              "const": true
+            },
+            "client": {
+              "$ref": "#/$defs/matcher"
+            },
+            "client_error": {
+              "const": true
+            },
+            "content": {
+              "$ref": "#/$defs/matcher"
+            },
+            "deleted": {
+              "const": true
+            },
+            "earliest": {
+              "const": true
+            },
+            "edited": {
+              "const": true
+            },
+            "errors": {
+              "const": true
+            },
+            "except": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "exit": {
+              "$ref": "#/$defs/matcher"
+            },
+            "field": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "from": {
+              "$ref": "#/$defs/matcher"
+            },
+            "graphql": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "graphql_errors": {
+              "const": true
+            },
+            "graphql_kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "include_ignored": {
+              "const": true
+            },
+            "latest": {
+              "const": true
+            },
+            "line": {
+              "$ref": "#/$defs/matcher"
+            },
+            "link": {
+              "$ref": "#/$defs/matcher"
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "name": {
+              "$ref": "#/$defs/matcher"
+            },
+            "ok": {
+              "const": true
+            },
+            "op": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "or": {
+              "items": {
+                "$ref": "#/$defs/selector"
+              },
+              "minItems": 2,
+              "type": "array"
+            },
+            "output": {
+              "$ref": "#/$defs/matcher"
+            },
+            "path": {
+              "$ref": "#/$defs/matcher"
+            },
+            "program": {
+              "$ref": "#/$defs/program"
+            },
+            "query": {
+              "$ref": "#/$defs/matcher"
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "result": {
+              "$ref": "#/$defs/matcher"
+            },
+            "server": {
+              "type": "string"
+            },
+            "sets_env": {
+              "type": "string"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "status": {
+              "$ref": "#/$defs/matcher"
+            },
+            "subject": {
+              "$ref": "#/$defs/matcher"
+            },
+            "text": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {},
+            "tool": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "top_level": {
+              "const": true
+            },
+            "unanswered": {
+              "const": true
+            },
+            "url": {
+              "$ref": "#/$defs/matcher"
+            },
+            "using": {
+              "type": "string"
+            },
+            "with_arg": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_body": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_param": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_query": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_result": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_var": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "or"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "path": {
+              "$ref": "#/$defs/matcher"
+            },
+            "reads": {
+              "$ref": "#/$defs/filters reads"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "reads"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "replies": {
+              "$ref": "#/$defs/filters replies"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "text": {
+              "$ref": "#/$defs/matcher"
+            }
+          },
+          "required": [
+            "replies"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "blocked": {
+              "const": true
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "client": {
+              "$ref": "#/$defs/matcher"
+            },
+            "client_error": {
+              "const": true
+            },
+            "earliest": {
+              "const": true
+            },
+            "graphql": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "graphql_errors": {
+              "const": true
+            },
+            "graphql_kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "ok": {
+              "const": true
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "requests": {
+              "$ref": "#/$defs/filters requests"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "status": {
+              "$ref": "#/$defs/matcher"
+            },
+            "to": {
+              "$ref": "#/$defs/patterns"
+            },
+            "using": {
+              "type": "string"
+            },
+            "with_body": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_param": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_query": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_resp_header": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_var": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "requests"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "query": {
+              "$ref": "#/$defs/matcher"
+            },
+            "result": {
+              "$ref": "#/$defs/matcher"
+            },
+            "searches": {
+              "$ref": "#/$defs/filters searches"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "searches"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "added": {
+              "const": true
+            },
+            "changed": {
+              "const": true
+            },
+            "content": {
+              "$ref": "#/$defs/matcher"
+            },
+            "deleted": {
+              "const": true
+            },
+            "edited": {
+              "const": true
+            },
+            "except": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "field": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "include_ignored": {
+              "const": true
+            },
+            "path": {
+              "$ref": "#/$defs/matcher"
+            },
+            "secrets": {
+              "$ref": "#/$defs/filters files"
+            }
+          },
+          "required": [
+            "secrets"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "name": {
+              "$ref": "#/$defs/matcher"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "skills": {
+              "$ref": "#/$defs/filters skills"
+            }
+          },
+          "required": [
+            "skills"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "before_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "blocked_by": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            },
+            "earliest": {
+              "const": true
+            },
+            "errors": {
+              "const": true
+            },
+            "in_turn": {
+              "type": "string"
+            },
+            "latest": {
+              "const": true
+            },
+            "ok": {
+              "const": true
+            },
+            "refused": {
+              "anyOf": [
+                {
+                  "const": true
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "server": {
+              "type": "string"
+            },
+            "since_first": {
+              "$ref": "#/$defs/selector"
+            },
+            "tool": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "tool_calls": {
+              "$ref": "#/$defs/filters tool_calls"
+            },
+            "unanswered": {
+              "const": true
+            },
+            "with_arg": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            },
+            "with_result": {
+              "additionalProperties": {
+                "$ref": "#/$defs/matcher"
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "tool_calls"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "statement": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "checks": {
+              "$ref": "#/$defs/checks"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "group"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "hook": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "hook"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "include": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "include"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "metric": {
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/metric"
+            }
+          },
+          "required": [
+            "metric"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "never": {
+              "$ref": "#/$defs/assertion"
+            }
+          },
+          "required": [
+            "never"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "require": {
+              "$ref": "#/$defs/assertion"
+            }
+          },
+          "required": [
+            "require"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "switch": {
+              "items": {
+                "$ref": "#/$defs/switch arm"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "switch"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "checks": {
+              "$ref": "#/$defs/checks"
+            },
+            "when": {
+              "$ref": "#/$defs/assertion"
+            }
+          },
+          "required": [
+            "when"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "step": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "type": "string"
+        },
+        "expect": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "for_each": {
+          "items": {
+            "$ref": "#/$defs/for_each source"
+          },
+          "type": "array"
+        },
+        "form": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "issue": {
+          "$ref": "#/$defs/issue"
+        },
+        "json": {},
+        "method": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "on_error": {
+          "type": "string"
+        },
+        "poll": {
+          "$ref": "#/$defs/poll"
+        },
+        "retry": {
+          "$ref": "#/$defs/retry"
+        },
+        "save": {
+          "items": {
+            "$ref": "#/$defs/save"
+          },
+          "type": "array"
+        },
+        "stop_after": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "where": {
+          "$ref": "#/$defs/matcher"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "stepSets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/steps"
+      },
+      "type": "object"
+    },
+    "steps": {
+      "items": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "use": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "use"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "hook": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hook"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "credential": {
+                "type": "string"
+              },
+              "expect": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "for_each": {
+                "items": {
+                  "$ref": "#/$defs/for_each source"
+                },
+                "type": "array"
+              },
+              "form": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "headers": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "issue": {
+                "$ref": "#/$defs/issue"
+              },
+              "json": {},
+              "method": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "on_error": {
+                "type": "string"
+              },
+              "poll": {
+                "$ref": "#/$defs/poll"
+              },
+              "retry": {
+                "$ref": "#/$defs/retry"
+              },
+              "save": {
+                "items": {
+                  "$ref": "#/$defs/save"
+                },
+                "type": "array"
+              },
+              "stop_after": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "where": {
+                "$ref": "#/$defs/matcher"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "stray_writes": {
+      "additionalProperties": false,
+      "properties": {
+        "creates_return": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "example": {
+          "type": "string"
+        },
+        "id_segment": {
+          "$ref": "#/$defs/matcher"
+        },
+        "method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "to": {
+          "$ref": "#/$defs/patterns"
+        }
+      },
+      "type": "object"
+    },
+    "switch arm": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "otherwise": {},
+        "when": {
+          "$ref": "#/$defs/assertion"
+        }
+      },
+      "type": "object"
+    },
+    "test": {
+      "additionalProperties": false,
+      "properties": {
+        "case": {
+          "type": "string"
+        },
+        "expect": {
+          "$ref": "#/$defs/test expect"
+        },
+        "harness": {
+          "type": "string"
+        },
+        "judge": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/test record"
+        },
+        "wording": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "case",
+        "expect"
+      ],
+      "type": "object"
+    },
+    "test command": {
+      "additionalProperties": false,
+      "properties": {
+        "exit": {
+          "type": "integer"
+        },
+        "line": {
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test edit": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test expect": {
+      "additionalProperties": false,
+      "properties": {
+        "fails": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "holds": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "not_holds": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "test fetch": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test file": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test graded": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "type": "object"
+        },
+        "exit": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test record": {
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/test command"
+          },
+          "type": "array"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/test edit"
+          },
+          "type": "array"
+        },
+        "fetches": {
+          "items": {
+            "$ref": "#/$defs/test fetch"
+          },
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/test file"
+          },
+          "type": "array"
+        },
+        "graded": {
+          "items": {
+            "$ref": "#/$defs/test graded"
+          },
+          "type": "array"
+        },
+        "replies": {
+          "items": {
+            "$ref": "#/$defs/test reply"
+          },
+          "type": "array"
+        },
+        "requests": {
+          "items": {
+            "$ref": "#/$defs/test request"
+          },
+          "type": "array"
+        },
+        "searches": {
+          "items": {
+            "$ref": "#/$defs/test search"
+          },
+          "type": "array"
+        },
+        "secrets": {
+          "items": {
+            "$ref": "#/$defs/test secret"
+          },
+          "type": "array"
+        },
+        "state": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "tool_calls": {
+          "items": {
+            "$ref": "#/$defs/test tool call"
+          },
+          "type": "array"
+        },
+        "vars": {
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "test reply": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test request": {
+      "additionalProperties": false,
+      "properties": {
+        "blocked_by": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "graded": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "method": {
+          "type": "string"
+        },
+        "refused": {
+          "type": "string"
+        },
+        "resp_headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "response": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test search": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test secret": {
+      "additionalProperties": false,
+      "properties": {
+        "credential": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "test tool call": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "arg"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "arg_all": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "arg_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "body_all": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "body_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "count_of": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "count_of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "distinct": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "distinct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "get": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "args": {
+              "items": {
+                "$ref": "#/$defs/value"
+              },
+              "type": "array"
+            },
+            "format": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "format"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "gql_var": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "gql_var"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "gql_var_all": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "gql_var_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "header": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "header"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "header_all": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "header_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "inbox": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "inbox"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "join": {
+              "items": {
+                "$ref": "#/$defs/value"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "join"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "max": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "max"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "min"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "param": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "param"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "param_all": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "param_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "placeholder": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "placeholder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "resp": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "resp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "resp_all": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "resp_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "resp_header": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "resp_header"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "resp_header_all": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "resp_header_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "result": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "of": {
+              "$ref": "#/$defs/selector"
+            },
+            "result_all": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "result_all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "run_id": {
+              "const": true
+            }
+          },
+          "required": [
+            "run_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "sum": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "required": [
+            "sum"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "use": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "use"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "var": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "var"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "verdicts": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "judged": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "wording": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "world": {
+      "additionalProperties": false,
+      "properties": {
+        "cleanup": {
+          "$ref": "#/$defs/steps"
+        },
+        "credentials": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "guards": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "inboxes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "keep_dependencies": {
+          "type": "boolean"
+        },
+        "prepare": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "registries": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "setup": {
+          "$ref": "#/$defs/steps"
+        },
+        "setup_files": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://standardax.com/schemas/config-suite.v1.json",
+  "$ref": "#/$defs/config",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "docs/check/config-suites.md. Generated from package saxconfig's tables: go test ./saxconfig -run TestSchema -update.",
+  "title": "sax config suite (vendor.json with cases)"
+}
