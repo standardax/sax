@@ -34,16 +34,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// -model and -judge-model are refused before the probe when they can't be used: exit 2.
+// -model and -classifier-model are refused before the probe when they can't be used: exit 2.
 func TestModelFlagsRefused(t *testing.T) {
 	for _, args := range [][]string{
 		{"-model", "claude-opus-5-5"}, // one model for the default three harnesses
 		{"-harness", "claude-code", "-model", "claude opus"},
 		{"-harness", "claude-code", "-model", "codex=gpt-6.2-sol"}, // not among -harness
 		{"-harness", "claude-code", "-model", "-x"},
-		{"-judge-model", "anthropic:claude-opus-5-5"}, // a provider prefix the price table lacks
-		{"-judge-model", "anthropic/claude-opus-5-5"},
-		{"-judge-model", "gpt-6.2-sol"}, // another provider's model than sax.lock's (none: anthropic)
+		{"-classifier-model", "anthropic:claude-opus-5-5"}, // a provider prefix the price table lacks
+		{"-classifier-model", "anthropic/claude-opus-5-5"},
+		{"-classifier-model", "gpt-6.2-sol"}, // another provider's model than sax.lock's (none: anthropic)
 	} {
 		var errb bytes.Buffer
 		full := append([]string{"-config", examplePath, "-run-dir", t.TempDir()}, args...)
@@ -66,7 +66,7 @@ func TestModelFlagsRefused(t *testing.T) {
 	}
 }
 
-// env-precheck checks the models -model and -judge-model choose, over sax.lock's, and builds the
+// env-precheck checks the models -model and -classifier-model choose, over sax.lock's, and builds the
 // proxy: a broken build fails it with the build's reason.
 func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	c, err := LoadConfig(examplePath)
@@ -109,13 +109,13 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	}
 	o.models = map[string]string{"opencode": "anthropic/no-such-model"}
 	failed(o, "pricing opencode", "anthropic/no-such-model")
-	// -judge-model overrides sax.lock's judge model.
+	// -classifier-model overrides sax.lock's (and its judge model is never the classifier's).
 	o = base
 	o.suiteDir = t.TempDir()
 	os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"judge":{"model":"no-such-model"}}`), 0o600)
 	o.classifierModel = "claude-sonnet-5-5"
 	if g := envPrecheck(context.Background(), c, o); gateFailed(g) {
-		t.Errorf("-judge-model didn't override sax.lock's: %+v", g)
+		t.Errorf("-classifier-model didn't override sax.lock's: %+v", g)
 	}
 	o = base
 	o.proxy = func(context.Context) error {
@@ -548,8 +548,8 @@ func TestEstimateOnly(t *testing.T) {
 
 // -classifier-provider validates text providers, overrides sax.lock's classifier provider without
 // leaking a stale model from another provider, checks a matching -classifier-model, and enriches
-// gate hints. sax.lock's judge never stands in for the classifier, and the deprecated -judge-*
-// names still choose it, with a notice.
+// gate hints. sax.lock's judge never stands in for the classifier, and the -judge-* names aren't
+// sax-check's flags.
 func TestClassifierProvider(t *testing.T) {
 	// Unknown and decision-only providers are refused before the probe (exit 2).
 	for _, p := range []string{"bogus", "openai-decisions"} {
@@ -563,15 +563,16 @@ func TestClassifierProvider(t *testing.T) {
 	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-classifier-provider", "openai", "-classifier-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 {
 		t.Errorf("mismatched classifier model: exit %d, want 2: %s", code, errb.String())
 	}
-	// The deprecated name does the same, with a notice; given beside the new one with another
-	// value, it's refused.
-	errb.Reset()
-	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", "openai", "-judge-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-judge-provider is deprecated") || !strings.Contains(errb.String(), "-classifier-model claude-opus-5-5 is a anthropic model") {
-		t.Errorf("deprecated names: exit %d: %s", code, errb.String())
+	// -judge-* names are no flags of sax-check: the classifier's are -classifier-* (exit 2).
+	for _, old := range []string{"-judge-provider", "-judge-model", "-judge-key-env"} {
+		errb.Reset()
+		if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", old, "x"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "not defined") {
+			t.Errorf("%s: exit %d: %s", old, code, errb.String())
+		}
 	}
 	errb.Reset()
-	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-model", "claude-opus-5-5", "-classifier-model", "claude-sonnet-5-5"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "the same flag") {
-		t.Errorf("both names, two values: exit %d: %s", code, errb.String())
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-classifier-provider", "openai", "-classifier-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-classifier-model claude-opus-5-5 is one of anthropic's models") {
+		t.Errorf("the mismatch's message: exit %d: %s", code, errb.String())
 	}
 	// sax.lock's judge isn't the classifier: a judge model there leaves the default.
 	dir := t.TempDir()
@@ -595,7 +596,7 @@ func TestClassifierProvider(t *testing.T) {
 	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-classifier-provider", "openai"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-classifier-model") {
 		t.Errorf("openai without -classifier-model: exit %d, err %q", code, errb.String())
 	}
-	// envPrecheck checks OPENAI_API_KEY when -judge-provider openai -judge-model gpt-6.2-sol is set, and prints actionable hints when keys/images are missing.
+	// envPrecheck checks OPENAI_API_KEY when -classifier-provider openai -classifier-model gpt-6.2-sol is set, and prints actionable hints when keys/images are missing.
 	c, err := LoadConfig(examplePath)
 	if err != nil {
 		t.Fatal(err)
