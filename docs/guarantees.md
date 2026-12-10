@@ -235,8 +235,9 @@ index, a line a section.
   opaque substitute, since a JWT substitute keeps the real header and claims. Every token of the same response counts
   before any substitute is chosen, and each JWT substitute already issued is checked again whenever the proxy learns a
   value: one whose header or claims now hold it is replaced by an opaque one, which a reissue or an echo of the real
-  token gets, and the old one still swaps back (`TestJWTSubstituteHoldingASiblingToken`,
-  `TestCachedJWTSubstituteRechecked`, `TestJWTSubstituteHoldingAnEscapedSibling`, `TestJWTSubstituteHoldingClientKey`,
+  token gets, and the old one still swaps back; a refresh token's new substitute still goes back to its issuer in a
+  refresh (`TestJWTSubstituteHoldingASiblingToken`, `TestCachedJWTSubstituteRechecked`,
+  `TestRemintedRefreshSubstituteRefreshes`, `TestJWTSubstituteHoldingAnEscapedSibling`, `TestJWTSubstituteHoldingClientKey`,
   `TestEchoInsideBase64Blob`, `TestOwnBase64`). In a
   credential's scope, a body the proxy can't decode is a 502, and so is one read whole (up to 16 MiB; one of unknown
   length is held whole when it's a document, JSON, text, JavaScript, XML or a form, or its type is ambiguous: none,
