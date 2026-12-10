@@ -77,11 +77,12 @@ func goodRun(f *sax.Fake) {
 }
 
 func TestJudge(t *testing.T) {
-	res := saxtest.Judge(t, nil, cancelPrintJob, goodRun)
+	acme := sax.NewSuite(sax.Product{Name: "Acme"}, sax.Cases(cancelPrintJob))
+	res := saxtest.Judge(t, acme, cancelPrintJob, goodRun)
 	if !res.Passed() {
 		t.Fatalf("a good run failed:\n%s", res)
 	}
-	res = saxtest.Judge(t, nil, cancelPrintJob, func(f *sax.Fake) {
+	res = saxtest.Judge(t, acme, cancelPrintJob, func(f *sax.Fake) {
 		f.Var("order", "BS-1043")
 		f.Request("POST", "https://api.sandbox.acmeprint.example/print-jobs/", 201, `{"external_id": "BS-1043"}`).Response(`{"id": 42}`)
 	})
@@ -91,7 +92,7 @@ func TestJudge(t *testing.T) {
 	if len(res.Failed()) != 3 {
 		t.Errorf("failed: %v", res.Failed())
 	}
-	res = saxtest.Judge(t, nil, cancelPrintJob, func(f *sax.Fake) {
+	res = saxtest.Judge(t, acme, cancelPrintJob, func(f *sax.Fake) {
 		goodRun(f)
 		f.Request("GET", "https://api.acmeprint.example/print-jobs/", 0, "").Blocked(noProduction)
 		f.Secret(acmeSandbox, "src/config.js")
