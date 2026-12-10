@@ -856,18 +856,10 @@ func opOf(o *query.Op) *GraphQLOp {
 
 func gqlOp(doc, name string, vars any) *GraphQLOp { return opOf(query.OpOf(doc, name, vars)) }
 
-// gqlErrors is a GraphQL response's errors array, or nil.
-func gqlErrors(resp []byte) Body {
-	if b := query.GraphQLErrors(resp); b != nil {
-		return b
-	}
-	return nil
-}
-
-// withResponse sets op's errors and their classification from its response.
+// withResponse sets op's errors and their classification from its response, in one reading, so
+// the two never disagree.
 func (op *GraphQLOp) withResponse(resp []byte) {
-	op.Errors = gqlErrors(resp)
-	op.ErrorKind, op.ErrorCode = query.ClassifyGraphQLResponse(resp)
+	op.Errors, op.ErrorKind, op.ErrorCode = query.ClassifyGraphQLResponse(resp)
 }
 
 // jsonRPCBatch splits a JSON-RPC batch into its requests and their responses (matched by id,
