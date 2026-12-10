@@ -13,7 +13,7 @@ import (
 
 // A request swapping a refresh token's substitute while token responses note where tokens came
 // from never hangs the proxy: swapItems reads the issuers under the read lock it holds, so a writer
-// queued behind it (noteIssued, issue) can't block a second read lock inside it.
+// queued behind it (issue) can't block a second read lock inside it.
 func TestSwapItemsUnderQueuedWriters(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
 	tokenURL := pattern.Spec{Host: "login.example", Path: "/oauth/token"}
@@ -39,7 +39,10 @@ func TestSwapItemsUnderQueuedWriters(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for range 20000 {
-					s.noteIssued(c, "sub-rt", "refresh_token", "auth.example/token")
+					// issue's write: the field and issuer recorded under the lock.
+					s.mu.Lock()
+					s.noteIssued(c, "sub-rt", issuance{field: "refresh_token", endpoint: "auth.example/token"})
+					s.mu.Unlock()
 				}
 			}()
 		}
