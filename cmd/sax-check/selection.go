@@ -19,22 +19,6 @@ const defaultHarnessList = "claude-code,codex,agy"
 // defaultHarnesses is defaultHarnessList's names.
 var defaultHarnesses = strings.Split(defaultHarnessList, ",")
 
-// Selection is which harnesses a sax-check run chose, and why: saved in report.json and named in
-// the estimate and the report's header.
-type Selection struct {
-	// Source is "-harness" (the flag chose them) or "default" (each default harness whose key is
-	// set, or that -harness-key-env or -model names).
-	Source    string           `json:"source"`
-	Harnesses []string         `json:"harnesses"`
-	Skipped   []SkippedHarness `json:"skipped,omitempty"`
-}
-
-// SkippedHarness is a default harness left out because its key isn't set.
-type SkippedHarness struct {
-	Harness string `json:"harness"`
-	Why     string `json:"why"` // "GEMINI_API_KEY isn't set": a variable's name, never a value
-}
-
 // harnessKeyEnv is the variable holding harness h's key: -harness-key-env's, else the harness's
 // own for its model (-model's, else sax.lock's). envPrecheck and selectHarnesses both use it, so
 // they never disagree about which variable a harness needs.
@@ -83,16 +67,16 @@ func selectHarnesses(o options, suiteDir string, getenv func(string) string) (Se
 }
 
 // warnSkipped prints one line for each skipped harness.
-func (s Selection) warnSkipped(stderr io.Writer) {
+func warnSkipped(s Selection, stderr io.Writer) {
 	for _, sk := range s.Skipped {
 		fmt.Fprintf(stderr, "sax-check: skipping %s: %s (pass -harness to choose harnesses)\n", sk.Harness, sk.Why)
 	}
 }
 
-// line is the selection as the estimate and the report's header name it: "harnesses: claude-code
+// selLine is the selection as the estimate and the report's header name it: "harnesses: claude-code
 // (skipped agy: GEMINI_API_KEY isn't set)". clean makes each text one line (a report read back
 // from disk).
-func (s Selection) line(clean func(string) string) string {
+func selLine(s Selection, clean func(string) string) string {
 	hs := make([]string, len(s.Harnesses))
 	for i, h := range s.Harnesses {
 		hs[i] = clean(h)
@@ -141,5 +125,5 @@ func harnessesLine(sel *Selection, harnesses []string) string {
 	if sel == nil {
 		sel = &Selection{Harnesses: harnesses}
 	}
-	return sel.line(func(s string) string { return s })
+	return selLine(*sel, func(s string) string { return s })
 }
