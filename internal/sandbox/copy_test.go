@@ -227,18 +227,81 @@ func TestExtractBudget(t *testing.T) {
 		name               string
 		files, size, links int
 		tooBig             bool
+		onDisk             int64 // an entry past the budget is refused before any of it is written
 	}{
-		{"within", 2, 300, 1, false},
-		{"one big file", 1, 1001, 0, true},
-		{"files together", 4, 300, 0, true},
-		{"hard links copied", 1, 300, 3, true},
-		{"too many entries", 21, 1, 0, true},
+		{"within", 2, 300, 1, false, 900},
+		{"exactly the budget", 2, 500, 0, false, 1000},
+		{"one big file", 1, 1001, 0, true, 0},
+		{"files together", 4, 300, 0, true, 900},
+		{"one byte past", 3, 334, 0, true, 668},
+		{"hard links copied", 1, 300, 3, true, 900},
+		{"too many entries", 21, 1, 0, true, 20},
 	} {
-		_, err := ExtractTree(build(tc.files, tc.size, tc.links), filepath.Join(t.TempDir(), "out"), "work")
+		out := filepath.Join(t.TempDir(), "out")
+		_, err := ExtractTree(build(tc.files, tc.size, tc.links), out, "work")
 		if got := errors.Is(err, ErrTooBig); got != tc.tooBig {
 			t.Errorf("%s: %v", tc.name, err)
 		}
+		if n := treeBytes(t, out); n != tc.onDisk {
+			t.Errorf("%s: %d bytes on disk, want %d", tc.name, n, tc.onDisk)
+		}
 	}
+	// An entry over what's left is refused before its destination is cleared: the file it would
+	// replace keeps its bytes.
+	out := filepath.Join(t.TempDir(), "out")
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "fa"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExtractTree(build(1, 1001, 0), out, "work"); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("an entry over the budget: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "fa")); err != nil || string(b) != "old" {
+		t.Errorf("the destination's file was cleared or rewritten: %d bytes, %v", len(b), err)
+	}
+	// So is a hard link past it.
+	if err := os.WriteFile(filepath.Join(out, "lc"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExtractTree(build(1, 300, 3), out, "work"); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("a hard link over the budget: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "lc")); err != nil || string(b) != "old" {
+		t.Errorf("the hard link's destination was cleared or rewritten: %d bytes, %v", len(b), err)
+	}
+	// And one file copied alone, which isn't counted as skipped.
+	var one bytes.Buffer
+	tw := tar.NewWriter(&one)
+	tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "f", Mode: 0o644, Size: 1001})
+	tw.Write(bytes.Repeat([]byte("x"), 1001))
+	tw.Close()
+	host := filepath.Join(out, "single")
+	if err := os.WriteFile(host, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if skipped, err := ExtractTree(&one, host, "f"); !errors.Is(err, ErrTooBig) || skipped != 0 {
+		t.Fatalf("one file over the budget: skipped %d, %v", skipped, err)
+	}
+	if b, err := os.ReadFile(host); err != nil || string(b) != "old" {
+		t.Errorf("the single file was cleared or rewritten: %d bytes, %v", len(b), err)
+	}
+}
+
+// treeBytes is the sum of the regular files' sizes under dir.
+func treeBytes(t *testing.T, dir string) int64 {
+	t.Helper()
+	var n int64
+	filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				n += fi.Size()
+			}
+		}
+		return nil
+	})
+	return n
 }
 
 // What an extraction leaves out is bounded too: it's read off the stream, though never written.
