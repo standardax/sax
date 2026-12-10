@@ -187,6 +187,19 @@ func TestPickChecksRecord(t *testing.T) {
 	if readPickChecks(dir) != nil {
 		t.Error("a record naming an unknown check was read")
 	}
+	os.Remove(filepath.Join(dir, pickChecksFile))
+	good := filepath.Join(t.TempDir(), "good.json")
+	writeJSON(good, pickChecks{Checks: []string{"characters"}})
+	os.Symlink(good, filepath.Join(dir, pickChecksFile))
+	if readPickChecks(dir) != nil {
+		t.Error("a record through a symlink was read")
+	}
+	os.Remove(filepath.Join(dir, pickChecksFile))
+	os.WriteFile(filepath.Join(dir, pickChecksFile), append([]byte(`{"checks": ["characters"]}`), bytes.Repeat([]byte(" "), 1<<20)...), 0o600)
+	if readPickChecks(dir) != nil {
+		t.Error("a record over 1 MiB was read")
+	}
+	os.Remove(filepath.Join(dir, pickChecksFile))
 	o := options{pickChecks: &rec}
 	env := checkedTextsEnv(o, modePick)
 	if len(env) != 1 || checkedTextsEnv(o, modeKeyless) != nil {

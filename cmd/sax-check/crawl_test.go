@@ -407,3 +407,20 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk ful
 type shortWriter struct{}
 
 func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+
+// An inventory.json that can't be written after a crawl stopped for spend still prints the spend
+// and exits 3.
+func TestCrawlInventoryWriteFailureKeepsSpend(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "inventory.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "inventory.json", "x"), []byte("x"), 0o600) // a folder that isn't empty can't be replaced
+	var errb bytes.Buffer
+	ev := &crawl.Evidence{SchemaVersion: 1, Crawler: "fake", Stopped: "spend", SpendUSD: 0.2, Jobs: 1}
+	inv := &crawl.Inventory{SchemaVersion: 1, Stopped: "spend", SpendUSD: 0.2}
+	code := finishCrawl(dir, inv, ev, nil, func(s string) string { return s }, io.Discard, &errb)
+	if code != 3 || !strings.Contains(errb.String(), "$0.2000 spent on 1 job") {
+		t.Errorf("exit %d: %s", code, errb.String())
+	}
+}

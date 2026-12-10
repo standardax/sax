@@ -187,3 +187,20 @@ func TestReadRegular(t *testing.T) {
 		t.Errorf("absent: %v", err)
 	}
 }
+
+// ReadRegularMax reads a file of at most max bytes as ReadRegular does, and refuses a longer one
+// without reading past max+1.
+func TestReadRegularMax(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "a.json"), []byte("abcd"), 0o644)
+	if b, err := ReadRegularMax(dir, "a.json", 4); err != nil || string(b) != "abcd" {
+		t.Errorf("at the limit: %q %v", b, err)
+	}
+	if _, err := ReadRegularMax(dir, "a.json", 3); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("one over: %v", err)
+	}
+	os.Symlink("a.json", filepath.Join(dir, "link.json"))
+	if _, err := ReadRegularMax(dir, "link.json", 10); !errors.Is(err, ErrNotRegular) {
+		t.Errorf("a symlink: %v", err)
+	}
+}
