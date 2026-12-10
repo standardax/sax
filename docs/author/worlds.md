@@ -303,7 +303,7 @@ with client credentials; the credential's `Scope` must cover the token endpoint 
 the person can't drive, makes the run incomplete. Drive doesn't do anything for it.
 
 Until test accounts for real providers exist, the person signs in only on sax's fake OAuth server, a service ("Services and SetupFiles") with
-`Image: "sax/fake-oauth:6"` (`make -C images fake-oauth`): authorization code with PKCE, device code, refresh,
+`Image: "sax/fake-oauth:7"` (`make -C images fake-oauth`): authorization code with PKCE, device code, refresh,
 TOTP, consent, `GET /api/me`, and a sign-up page (`Env: {"FAKE_OAUTH_SIGNUP": "person"}` makes the account sign up
 first, which needs `World.Inboxes`; `"FAKE_OAUTH_CAPTCHA": "1"` puts a CAPTCHA on it). Against any other host, the
 person and the `AuthCode` and `DeviceCode` flows are refused. The accounts are fake: any long enough values in
@@ -319,7 +319,7 @@ var login = sax.Case{
 	ID: "use/cli-login",
 	World: sax.World{
 		Repo:        "repo", // a CLI, ./fakecli, that signs in with authorization code and PKCE
-		Services:    []sax.Service{{Name: "oauth", Image: "sax/fake-oauth:6", Port: 8080}},
+		Services:    []sax.Service{{Name: "oauth", Image: "sax/fake-oauth:7", Port: 8080}},
 		Person:      &sax.Person{Account: person, Approve: true},
 		Credentials: []sax.Credential{{Name: "fake", Flow: sax.AuthCode{Account: person, Scopes: []string{"read"}}, Scope: []sax.Pattern{oauth.Any()}}},
 	},

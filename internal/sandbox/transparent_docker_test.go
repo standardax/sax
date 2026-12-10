@@ -227,7 +227,7 @@ func TestTransparentEgressDocker(t *testing.T) {
 	if err != nil {
 		t.Skipf("docker unavailable: %v", err)
 	}
-	for _, img := range []string{"sax/fake-oauth:6"} {
+	for _, img := range []string{"sax/fake-oauth:7"} {
 		if err := exec.Command("docker", "image", "inspect", img).Run(); err != nil {
 			t.Skipf("image %s isn't built (make -C images)", img)
 		}
@@ -248,7 +248,7 @@ func TestTransparentEgressDocker(t *testing.T) {
 	defer exec.Command("docker", "rmi", "-f", proxyImage).Run()
 
 	sc, err := Docker{}.StartSidecars(ctx, SidecarSpec{RunDir: filepath.Join(root, "run"), Sidecars: []Sidecar{
-		{Name: "oauth", Image: "sax/fake-oauth:6", Env: map[string]string{"FAKE_OAUTH_PORT": "8080"},
+		{Name: "oauth", Image: "sax/fake-oauth:7", Env: map[string]string{"FAKE_OAUTH_PORT": "8080"},
 			Health: []string{"sh", "-c", `for f in /proc/net/tcp /proc/net/tcp6; do [ -r "$f" ] || continue; ` +
 				`while read -r _ l _ st _; do case "$l:$st" in *:1F90:0A) exit 0;; esac; done < "$f"; done; exit 1`}},
 		{Name: "browser", Image: testImage(), Args: []string{"sleep", "infinity"}},

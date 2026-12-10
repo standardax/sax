@@ -52,7 +52,7 @@ import (
 const (
 	// FakeOAuthImage is sax's fake OAuth server (make -C images fake-oauth), a service the person
 	// may sign in on.
-	FakeOAuthImage = "sax/fake-oauth:6"
+	FakeOAuthImage = "sax/fake-oauth:7"
 	// PersonSource is the source of the person's requests.
 	PersonSource = proxy.PersonSource
 	// PersonMemory caps the person's browser container (bytes).
