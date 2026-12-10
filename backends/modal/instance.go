@@ -35,7 +35,7 @@ const (
 	agentUser   = "agent"             // the harness images' user
 	startWait   = 3 * time.Minute     // the default wait for the proxy's CA (Modal pulls the image)
 	stopWait    = 2 * time.Minute     // the longest Stop spends saving the proxy's files
-	maxProxyOut = int64(512 << 20)    // the most ReadProxyFile reads of one file
+	maxProxyOut = 512 << 20           // the most ReadProxyFile reads of one file
 )
 
 // proxyStart is the proxy sidecar's command: it waits for the binary (and the proxy mounts),
@@ -86,12 +86,12 @@ var proxyLogTail = func(ctx context.Context, in *instance) string {
 	}
 	tctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	var out bytes.Buffer
-	res, err := run(tctx, sidecarExec(in.proxy), proc{argv: []string{"tail", "-n", "20", proxyLog}, stdout: &limitWriter{w: &out, n: 16 << 10}})
+	out := sandbox.NewCapBuffer(16<<10, nil)
+	res, err := run(tctx, sidecarExec(in.proxy), proc{argv: []string{"tail", "-n", "20", proxyLog}, stdout: out})
 	if err != nil || res.ExitCode != 0 {
 		return ""
 	}
-	return strings.TrimSpace(out.String())
+	return strings.TrimSpace(string(out.Bytes()))
 }
 
 // proxyGoArgv makes the proxy's binary runnable, hands the writable mounts rw to the proxy's user
@@ -275,18 +275,8 @@ func (Backend) Start(ctx context.Context, s sandbox.Spec) (_ sandbox.Instance, e
 	if err != nil {
 		return nil, fmt.Errorf("modal: the image %s has no user %s: %v", s.Image, agentUser, err)
 	}
-	if err := copyIn(ctx, mx, s.Workspace, sandbox.AgentWork, sandbox.OwnedByAgent, in.uid, in.gid); err != nil {
-		return nil, err
-	}
-	if err := copyIn(ctx, mx, s.Home, sandbox.AgentHome, sandbox.OwnedByAgent, in.uid, in.gid); err != nil {
-		return nil, err
-	}
-	for _, m := range s.Mounts {
-		own := sandbox.OwnedByAgent
-		if m.ReadOnly {
-			own = sandbox.OwnedByRoot
-		}
-		if err := copyIn(ctx, mx, m.Host, m.Container, own, in.uid, in.gid); err != nil {
+	for _, st := range sandbox.Stage(s.Workspace, s.Home, s.Mounts) {
+		if err := copyIn(ctx, mx, st.Host, st.Container, st.Own, in.uid, in.gid); err != nil {
 			return nil, err
 		}
 	}
@@ -358,11 +348,10 @@ func (in *instance) readProxy(ctx context.Context, name string) ([]byte, error) 
 	if in.proxy == nil {
 		return nil, fs.ErrNotExist
 	}
-	var out bytes.Buffer
-	lw := &limitWriter{w: &out, n: maxProxyOut}
+	out := sandbox.NewCapBuffer(maxProxyOut, nil)
 	res, err := run(ctx, sidecarExec(in.proxy), proc{
 		argv:   []string{"sh", "-c", `[ -f "$1" ] || exit 3; exec cat -- "$1"`, "sh", proxyOut + "/" + name},
-		stdout: lw,
+		stdout: out,
 	})
 	if err != nil {
 		return nil, err
@@ -372,28 +361,10 @@ func (in *instance) readProxy(ctx context.Context, name string) ([]byte, error) 
 		return nil, fmt.Errorf("modal: the proxy's %s: %w", name, fs.ErrNotExist)
 	case res.ExitCode != 0:
 		return nil, fmt.Errorf("modal: reading the proxy's %s: exit %d: %s", name, res.ExitCode, stderrOf(res))
-	case lw.over:
+	case out.Truncated():
 		return nil, fmt.Errorf("modal: the proxy's %s is over %d bytes", name, maxProxyOut)
 	}
 	return out.Bytes(), nil
-}
-
-// limitWriter keeps at most n bytes, noting whether more came.
-type limitWriter struct {
-	w    *bytes.Buffer
-	n    int64
-	over bool
-}
-
-func (l *limitWriter) Write(p []byte) (int, error) {
-	if room := l.n - int64(l.w.Len()); int64(len(p)) > room {
-		l.over = true
-		if room > 0 {
-			l.w.Write(p[:room])
-		}
-		return len(p), nil
-	}
-	return l.w.Write(p)
 }
 
 // Exec runs argv in main as the agent's user, with no capabilities: the spec's environment, then

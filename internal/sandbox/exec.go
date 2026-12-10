@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,27 @@ import (
 	"slices"
 	"strings"
 )
+
+// dockerExec runs argv in container with docker exec: as user ("" for the image's), in opt.Dir,
+// else defaultDir ("" for the image's), with stdin when opt has any and opt.Env's variables.
+func dockerExec(ctx context.Context, container, user, defaultDir string, argv []string, opt ExecOptions) (ExecResult, error) {
+	if len(argv) == 0 {
+		return ExecResult{}, errors.New("sandbox: empty argv")
+	}
+	args := []string{"exec"}
+	if user != "" {
+		args = append(args, "-u", user)
+	}
+	if dir := cmp.Or(opt.Dir, defaultDir); dir != "" {
+		args = append(args, "-w", dir)
+	}
+	if opt.Stdin != nil || opt.StdinStream != nil {
+		args = append(args, "-i")
+	}
+	args = append(args, envArgs(opt.Env)...)
+	args = append(args, container)
+	return runExec(ctx, append(args, argv...), opt)
+}
 
 // runExec runs a docker exec command line: a non-zero exit is ExitCode, not an error.
 func runExec(ctx context.Context, args []string, opt ExecOptions) (ExecResult, error) {

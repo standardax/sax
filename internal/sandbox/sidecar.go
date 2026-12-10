@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -237,15 +236,14 @@ var healthInterval = 250 * time.Millisecond
 // dev-<id>-int, which the sandbox then joins (same id, same run label).
 type dockerSidecars struct {
 	id, internal string
-	labels       []string          // the run, owner and deadline labels of its network and containers
-	mu           sync.Mutex        // containers and order: Add may run beside Exec
-	containers   map[string]string // name -> container
-	order        []string
+	labels       []string // the run, owner and deadline labels of its network and containers
+	// containers (name -> container) and order are the group's sidecars, set before any starts and
+	// never changed.
+	containers map[string]string
+	order      []string
 }
 
 func (d *dockerSidecars) container(name string) (string, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	c, ok := d.containers[name]
 	if !ok {
 		return "", fmt.Errorf("sandbox: no sidecar %q", name)
@@ -273,6 +271,10 @@ func (Docker) StartSidecars(ctx context.Context, s SidecarSpec) (_ Sidecars, err
 	d.labels = append([]string{"--label", labelRun + "=" + id}, ownerLabels(s.Deadline)...)
 	if _, err := docker(ctx, nil, append(append([]string{"network", "create", "--internal"}, d.labels...), d.internal)...); err != nil {
 		return nil, err
+	}
+	for _, c := range s.Sidecars {
+		d.containers[c.Name] = d.containerName(c.Name)
+		d.order = append(d.order, c.Name)
 	}
 	// The sidecars start side by side (each is a few docker calls, its files copied in), then are
 	// waited for side by side: a run's startup is its slowest sidecar's, not their sum.
@@ -305,11 +307,7 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 			return fmt.Errorf("sandbox: sidecar %s: file %s: the host's %s isn't a regular file", c.Name, f.Path, filepath.Base(f.Host))
 		}
 	}
-	name := namePrefix + d.id + "-sc-" + c.Name
-	d.mu.Lock()
-	d.containers[c.Name] = name
-	d.order = append(d.order, c.Name)
-	d.mu.Unlock()
+	name := d.containerName(c.Name)
 	verb := []string{"run", "-d"}
 	if len(c.Files) > 0 {
 		verb = []string{"create"}
@@ -351,21 +349,17 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 		return err
 	}()
 	if err != nil {
-		// Nothing of it is left recorded: a later Add may use the name again. A container docker
-		// made before failing goes now.
+		// A container docker made before failing goes now.
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 		_, _ = dockerCombined(rctx, "rm", "-f", "-v", name)
 		cancel()
-		d.mu.Lock()
-		delete(d.containers, c.Name)
-		if i := slices.Index(d.order, c.Name); i >= 0 {
-			d.order = slices.Delete(d.order, i, i+1)
-		}
-		d.mu.Unlock()
 		return err
 	}
 	return nil
 }
+
+// containerName is the container of the group's sidecar name.
+func (d *dockerSidecars) containerName(name string) string { return namePrefix + d.id + "-sc-" + name }
 
 // writeSidecarFile writes f as a one-entry tar, relative to /, with its mode and owner: what
 // docker cp puts in a created sidecar. The host file is opened without following a symlink below
@@ -431,30 +425,14 @@ func (d *dockerSidecars) Exec(ctx context.Context, name string, argv []string, o
 	if err != nil {
 		return ExecResult{}, err
 	}
-	if len(argv) == 0 {
-		return ExecResult{}, errors.New("sandbox: empty argv")
-	}
-	args := []string{"exec"}
-	if opt.Dir != "" {
-		args = append(args, "-w", opt.Dir)
-	}
-	if opt.Stdin != nil || opt.StdinStream != nil {
-		args = append(args, "-i")
-	}
-	args = append(args, envArgs(opt.Env)...)
-	args = append(args, c)
-	args = append(args, argv...)
-	return runExec(ctx, args, opt)
+	return dockerExec(ctx, c, "", "", argv, opt)
 }
 
 // Stop removes the sidecars, then the internal network.
 func (d *dockerSidecars) Stop(ctx context.Context) error {
 	var errs []error
-	d.mu.Lock()
-	order, containers := slices.Clone(d.order), maps.Clone(d.containers)
-	d.mu.Unlock()
-	for _, n := range order {
-		c := containers[n]
+	for _, n := range d.order {
+		c := d.containers[n]
 		if out, err := dockerCombined(ctx, "rm", "-f", "-v", c); err != nil && !notFound(out) {
 			errs = append(errs, fmt.Errorf("sandbox: removing %s: %v: %s", c, err, strings.TrimSpace(string(out))))
 		}

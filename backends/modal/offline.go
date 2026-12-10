@@ -78,18 +78,8 @@ func (Backend) RunOffline(ctx context.Context, s sandbox.OfflineSpec) (_ sandbox
 	if err != nil {
 		return sandbox.ExecResult{}, fmt.Errorf("modal: offline: the image %s has no user %s: %v", s.Image, user, err)
 	}
-	if err := copyIn(ctx, mx, ws, sandbox.AgentWork, sandbox.OwnedByAgent, uid, gid); err != nil {
-		return sandbox.ExecResult{}, err
-	}
-	if err := copyIn(ctx, mx, home, sandbox.AgentHome, sandbox.OwnedByAgent, uid, gid); err != nil {
-		return sandbox.ExecResult{}, err
-	}
-	for _, m := range s.Mounts {
-		own := sandbox.OwnedByAgent
-		if m.ReadOnly {
-			own = sandbox.OwnedByRoot
-		}
-		if err := copyIn(ctx, mx, m.Host, m.Container, own, uid, gid); err != nil {
+	for _, st := range sandbox.Stage(ws, home, s.Mounts) {
+		if err := copyIn(ctx, mx, st.Host, st.Container, st.Own, uid, gid); err != nil {
 			return sandbox.ExecResult{}, err
 		}
 	}

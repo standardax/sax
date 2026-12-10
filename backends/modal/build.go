@@ -4,38 +4,18 @@ import (
 	"context"
 	"debug/elf"
 	"fmt"
-	"os"
-	"sync"
 
 	"github.com/standardax/sax/internal/sandbox"
 )
 
-// builds holds the linux/amd64 binaries built in this process, by directory and command.
-var builds struct {
-	mu   sync.Mutex
-	bins map[string]string
-}
-
 // buildAMD64 builds sax's cmd/<name> for linux/amd64 (Modal's platform, whatever the host's) in
-// dir, where go build resolves sax's module, into sax's build cache (sandbox.BuildGo), never a
-// run folder. Runs of one invocation share one build per directory.
+// dir, where go build resolves sax's module, into sax's build cache, never a run folder. Runs of
+// one invocation share one build per directory (sandbox.BuildLinuxFor).
 func buildAMD64(ctx context.Context, dir, name string) (string, error) {
-	key := dir + "|" + name
-	builds.mu.Lock()
-	defer builds.mu.Unlock()
-	if bin, ok := builds.bins[key]; ok {
-		if _, err := os.Stat(bin); err == nil {
-			return bin, nil
-		}
-	}
-	bin, err := sandbox.BuildGo(ctx, dir, "linux", "amd64", name, []string{"-trimpath"})
+	bin, err := sandbox.BuildLinuxFor(ctx, dir, "amd64", name)
 	if err != nil {
 		return "", fmt.Errorf("modal: %w", err)
 	}
-	if builds.bins == nil {
-		builds.bins = map[string]string{}
-	}
-	builds.bins[key] = bin
 	return bin, nil
 }
 

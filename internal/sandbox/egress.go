@@ -91,14 +91,8 @@ func containerIP(ctx context.Context, container, network string) (string, error)
 
 // addrs are the sidecars' names and their addresses on the private network.
 func (d *dockerSidecars) addrs(ctx context.Context) (map[string]string, error) {
-	d.mu.Lock()
-	cs := make(map[string]string, len(d.containers))
-	for n, c := range d.containers {
-		cs[n] = c
-	}
-	d.mu.Unlock()
 	out := map[string]string{}
-	for n, c := range cs {
+	for n, c := range d.containers {
 		ip, err := containerIP(ctx, c, d.internal)
 		if err != nil {
 			return nil, err

@@ -47,6 +47,13 @@ func buildLinux(ctx context.Context, dir, name string) (string, error) {
 	default:
 		return "", fmt.Errorf("sandbox: the Docker host's architecture %q isn't amd64 or arm64, which sax builds its proxy for", a)
 	}
+	return BuildLinuxFor(ctx, dir, arch, name)
+}
+
+// BuildLinuxFor builds cmd/<name> for linux/arch in dir, where go build resolves sax's module,
+// into sax's build cache (BuildGo), never a run folder. Builds in one process are shared, by
+// directory, arch and command, while their binary is still there; a failed build isn't kept.
+func BuildLinuxFor(ctx context.Context, dir, arch, name string) (string, error) {
 	key := dir + "|" + arch + "|" + name
 	proxyBuilds.mu.Lock()
 	defer proxyBuilds.mu.Unlock()
@@ -128,7 +135,8 @@ func BuildGo(ctx context.Context, dir, goos, goarch, name string, flags []string
 	return bin, nil
 }
 
-// proxyBuilds holds the proxy binaries built in this process, by directory and arch.
+// proxyBuilds holds the Linux binaries built in this process (BuildLinuxFor), by directory, arch
+// and command.
 var proxyBuilds struct {
 	mu   sync.Mutex
 	bins map[string]string
