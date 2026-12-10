@@ -83,6 +83,9 @@ type CrawlConf struct {
 	MaxPages     int      `json:"max_pages,omitempty"`   // default 100, at most 1,000
 	MaxMB        int      `json:"max_mb,omitempty"`      // default 32, at most 128
 	MaxMinutes   int      `json:"max_minutes,omitempty"` // default 5, at most 15
+	// MaxAgeDays is how old an inventory may be before a run warns that it's stale (default 7, at
+	// most 365): reuse only, never a crawl.
+	MaxAgeDays int `json:"max_age_days,omitempty"`
 }
 
 // API is the vendor's HTTP API.

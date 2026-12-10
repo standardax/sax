@@ -363,6 +363,7 @@ func (c *Config) crawlCap() CrawlConf {
 	cc.MaxPages = cmp.Or(cc.MaxPages, crawl.DefaultMaxPages)
 	cc.MaxMB = cmp.Or(cc.MaxMB, crawl.DefaultMaxMB)
 	cc.MaxMinutes = cmp.Or(cc.MaxMinutes, crawl.DefaultMaxMinutes)
+	cc.MaxAgeDays = cmp.Or(cc.MaxAgeDays, defaultMaxAgeDays)
 	return cc
 }
 
@@ -470,7 +471,7 @@ func (c *Config) validateCrawl(bad func(string, ...any)) {
 	for _, cp := range []struct {
 		name    string
 		v, ceil int
-	}{{"max_pages", cc.MaxPages, crawl.MaxPagesCeiling}, {"max_mb", cc.MaxMB, crawl.MaxMBCeiling}, {"max_minutes", cc.MaxMinutes, crawl.MaxMinutesCeiling}} {
+	}{{"max_pages", cc.MaxPages, crawl.MaxPagesCeiling}, {"max_mb", cc.MaxMB, crawl.MaxMBCeiling}, {"max_minutes", cc.MaxMinutes, crawl.MaxMinutesCeiling}, {"max_age_days", cc.MaxAgeDays, maxAgeDaysCeiling}} {
 		if cp.v < 0 || cp.v > cp.ceil {
 			bad("crawl.%s: %d must be between 1 and %d (0 or absent: the default)", cp.name, cp.v, cp.ceil)
 		}

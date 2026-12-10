@@ -181,7 +181,10 @@ type Report struct {
 	// PickPromptChecks are the neutrality checks the pick prompts passed before the pick study ran
 	// (pick-checks.json); nil when it didn't run, or in reports from before it.
 	PickPromptChecks *pickChecks `json:"pick_prompt_checks,omitempty"`
-	Probe            int         `json:"probe_requests"` // the requests the probe sent
+	// Inventory is the site inventory's facts and its pages' counts (inventoryblock.go): only for
+	// an inventory crawled for vendor.json's scope now; nil otherwise and in reports from before it.
+	Inventory *InventoryBlock `json:"inventory,omitempty"`
+	Probe     int             `json:"probe_requests"` // the requests the probe sent
 	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
@@ -325,6 +328,9 @@ type builder struct {
 	// read-but-lost's runs.
 	pickRead    map[string]int
 	pickHarness map[string]string
+	// taskOpened and pickOpened are, for each complete task run and each complete, classified
+	// agent pick run with a record, the pages it opened (pagesOpened): the inventory block's counts.
+	taskOpened, pickOpened []map[string]bool
 	// robotsOn and robotsIDs are the API's hosts whose robots.txt kept the probe off the API's
 	// paths, and the probe's checks it left Not tested or unsettled for it (probeWarnings).
 	robotsOn, robotsIDs []string
@@ -634,6 +640,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		counts[k].Runs++
 		tr.pack = *pk
 		b.runs = append(b.runs, tr)
+		b.taskOpened = append(b.taskOpened, pagesOpened(r.Record, ""))
 		b.nByH[h]++
 	}
 	for _, rc := range counts {
@@ -1196,6 +1203,9 @@ func (b *builder) addPickRuns(dir string, rs []results.Run) {
 		nByH[c.Harness]++
 		b.pickN[c.Harness]++
 		b.pickHarness[r.dir] = c.Harness
+		if r.rec != nil && c.Mode != "memory" {
+			b.pickOpened = append(b.pickOpened, pagesOpened(r.rec, "followup")) // after the pick, not toward it
+		}
 		if c.PickedKind == "product" {
 			b.pickProduct[c.Harness]++
 		}
