@@ -92,11 +92,11 @@ func TestRedactAndTrim(t *testing.T) {
 
 func TestSubstituteOutOfScopePassesUnchanged(t *testing.T) {
 	s := newSecrets([]Credential{ccCred(false)})
-	sub, fresh, _ := s.issue(s.creds[0], "REALTOKEN-0123456789abcdef")
+	sub, fresh, _ := s.issue(s.creds[0], "REALTOKEN-0123456789abcdef", issuance{})
 	if !fresh || sub == "REALTOKEN-0123456789abcdef" {
 		t.Fatal(sub)
 	}
-	if again, fresh, _ := s.issue(s.creds[0], "REALTOKEN-0123456789abcdef"); fresh || again != sub {
+	if again, fresh, _ := s.issue(s.creds[0], "REALTOKEN-0123456789abcdef", issuance{}); fresh || again != sub {
 		t.Errorf("reissue gave a new substitute")
 	}
 	p := &Proxy{sec: s}
@@ -151,7 +151,7 @@ func TestConfigValidate(t *testing.T) {
 func TestIssueTerminatesForUnchangeableTokens(t *testing.T) {
 	s := &secrets{}
 	c := &cred{real2sub: map[string]string{}, sub2real: map[string]string{}}
-	sub, _, _ := s.issue(c, "------------")
+	sub, _, _ := s.issue(c, "------------", issuance{})
 	if sub == "------------" || sub == "" {
 		t.Fatalf("got %q: the real value must never be its own substitute", sub)
 	}
