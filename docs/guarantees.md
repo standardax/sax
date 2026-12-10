@@ -1330,7 +1330,9 @@ guards did, and parser-differential hardening is frozen.
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
   classified (`auth`, `error`, `partial`); an auth
   failure counts as a 401 for keyless outcomes, `auth-error-clarity` and `Reply.AskedFor`, and an error with no data
-  fails `Requests.OK()` and isn't a successful call, whatever the status (`TestClassifyGraphQLResponse`,
+  fails `Requests.OK()` and isn't a successful call, whatever the status; `OK()`, `GraphQLErrors()` and the
+  classification read the response once, so a number past float64 (`1e999`) anywhere in it changes none of them
+  (`TestClassifyGraphQLResponse`,
   `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
   `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
   status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each
