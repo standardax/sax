@@ -371,6 +371,7 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 	for _, f := range show {
 		attrs := fmt.Sprintf("path=%s why=%s", attrQuote(clipLine(r.redactText(f.path), bundleFieldMax)), attrQuote(clipLine(r.redactText(f.why), bundleFieldMax)))
 		var entry string
+		linesCut := false
 		content, err := ws.fs.ReadMax(f.path, fileReadMax)
 		switch {
 		case err != nil && errors.Is(err, ErrTooLarge):
@@ -386,10 +387,10 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 				cuts = append(cuts, r.lbl(f.path)+" binary, named only")
 			} else {
 				// The content can't close its block: "</file" in it is escaped, as llm.Enclose does.
-				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(numberLines(string(content), fileMax), "file"))
-				if len(content) > fileMax {
-					cuts = append(cuts, r.lbl(f.path)+" cut by lines")
-				}
+				// The cut is the numbered text's: a file under fileMax can pass it once numbered.
+				text, cut := numberLines(string(content), fileMax)
+				entry = fmt.Sprintf("<file %s>\n%s</file>\n", attrs, llm.EscapeClose(text, "file"))
+				linesCut = cut
 			}
 		}
 		if b.Len()+len(entry) > filesMax {
@@ -397,6 +398,9 @@ func rubricFilesCut(r *Bundle, rubric string) (string, string) {
 			continue
 		}
 		b.WriteString(entry)
+		if linesCut { // only for a file shown: one left out is counted below, so the list stays bounded
+			cuts = append(cuts, r.lbl(f.path)+" cut by lines")
+		}
 	}
 	if len(left) > 0 {
 		cuts = append(cuts, fmt.Sprintf("%d files left out over the section's limit", len(left)))
@@ -459,8 +463,9 @@ func (r *Bundle) smallChanges() []smallChange {
 	return r.changes
 }
 
-// numberLines numbers a file's lines, up to max bytes, saying how many lines were left out.
-func numberLines(s string, max int) string {
+// numberLines numbers a file's lines, up to max bytes of numbered text, saying how many lines were
+// left out; cut is whether any were.
+func numberLines(s string, max int) (text string, cut bool) {
 	lines := splitLines(s)
 	var b strings.Builder
 	for i, l := range lines {
@@ -470,9 +475,9 @@ func numberLines(s string, max int) string {
 		}
 		if b.Len()+len(line) > max {
 			fmt.Fprintf(&b, "[… lines %d to %d not shown]\n", i+1, len(lines))
-			break
+			return b.String(), true
 		}
 		b.WriteString(line)
 	}
-	return b.String()
+	return b.String(), false
 }

@@ -69,7 +69,7 @@ the end of one (`src/main.tsx` finds `apps/web/src/main.tsx`; `/i/v0/e/` matches
 that many files end with shows the 3 shallowest, and git-ignored files (by the starting snapshot's rules) only an exact name. Then come the text files
 the run added or changed that are at most 4,000 bytes and not git-ignored by the starting snapshot's rules, with every rubric (after the named ones, so they're never crowded out; they serve rubrics that
 name none). Each file is
-cut by lines at 16,000 bytes, the section stops at 40,000 bytes, wrappers included, and lists what it left out (the
+cut by lines at 16,000 bytes, line numbers included (and recorded as cut whenever a line is left out), the section stops at 40,000 bytes, wrappers included, and lists what it left out (the
 first 10), binary files are named
 only, a file that can't be read says so, and no section is added when there's nothing to show. Every field is
 redacted before it's formatted or cut: with the run's redactor (the run folder's markers, `[redacted
