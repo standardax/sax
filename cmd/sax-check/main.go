@@ -89,7 +89,8 @@ func runSuite(configPath, mode string, args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	if err := checkedTextsHold(c, mode, os.Getenv(checkedTextsVar)); err != nil {
+	shas, set := os.LookupEnv(checkedTextsVar)
+	if err := checkedTextsHold(c, mode, shas, set); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}

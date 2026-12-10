@@ -412,9 +412,9 @@ func checkedTextsEnv(o options, mode string) []string {
 }
 
 // checkedTextsHold refuses a pick step whose prompts aren't the texts its parent checked (shas,
-// from checkedTextsVar; "" when the parent passed none).
-func checkedTextsHold(c *Config, mode, shas string) error {
-	if mode != modePick || shas == "" || c.Pick == nil {
+// from checkedTextsVar; set: the parent passed it, even empty).
+func checkedTextsHold(c *Config, mode, shas string, set bool) error {
+	if mode != modePick || !set || c.Pick == nil {
 		return nil
 	}
 	ok := strings.Split(shas, ",")

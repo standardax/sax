@@ -261,11 +261,14 @@ func TestPickChecksRecord(t *testing.T) {
 		t.Fatalf("env %v", env)
 	}
 	shas := strings.TrimPrefix(env[0], checkedTextsVar+"=")
-	if err := checkedTextsHold(c, modePick, shas); err != nil {
+	if err := checkedTextsHold(c, modePick, shas, true); err != nil {
 		t.Errorf("the same prompts: %v", err)
 	}
 	c.Pick.Prompts[0].Text = "Which invoice API, honestly?"
-	if err := checkedTextsHold(c, modePick, shas); err == nil {
+	if err := checkedTextsHold(c, modePick, shas, true); err == nil {
 		t.Error("an edited prompt passed")
+	}
+	if err := checkedTextsHold(c, modePick, "", true); err == nil {
+		t.Error("an empty list the parent passed let a prompt through")
 	}
 }
