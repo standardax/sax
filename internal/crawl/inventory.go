@@ -71,11 +71,14 @@ type Facts struct {
 	Seeds                     map[string]string
 	MCPHost, APIBase, OpenAPI string
 	Formats                   detect.Config
+	// key is the crawler's key (Options.Key), scrubbed with the rest before a title or excerpt is cut.
+	key *redact.Redactor
 }
 
 // Entries are the inventory's entries for kept pages, in order.
 func Entries(kept []Kept, f Facts) []Entry {
-	scrub := Scrub(f.Formats)
+	formats := Scrub(f.Formats)
+	scrub := func(s string) string { return formats(f.key.String(s)) }
 	out := []Entry{}
 	for _, k := range kept {
 		page := string(k.Body)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/redact"
 )
 
 // The crawl's caps (vendor.json's crawl block): each default and the most it may be set to.
@@ -116,12 +117,14 @@ type Evidence struct {
 const maxCallLines = 20000
 
 // callLines are a crawler's own lines as crawl.json keeps them: calls only, each its method, the
-// path's template and the job's ID cleaned and cut, its status and bytes; never a URL or reason.
-func callLines(ls []Line) []Line {
+// path's template and the job's ID cleaned, scrubbed of the crawler's key and cut, its status and
+// bytes; never a URL or reason.
+func callLines(ls []Line, key *redact.Redactor) []Line {
+	field := func(s string, n int) string { return cut(key.String(mcptool.CleanMax(s, -1)), n) }
 	out := []Line{}
 	for _, l := range ls[:min(len(ls), maxCallLines)] {
-		out = append(out, Line{Kind: "call", Method: mcptool.CleanMax(l.Method, 10), Path: mcptool.CleanMax(l.Path, 100),
-			Job: mcptool.CleanMax(l.Job, 128), Status: l.Status, Bytes: l.Bytes})
+		out = append(out, Line{Kind: "call", Method: field(l.Method, 10), Path: field(l.Path, 100), Job: field(l.Job, 128),
+			Status: l.Status, Bytes: l.Bytes})
 	}
 	return out
 }
@@ -145,6 +148,10 @@ type Options struct {
 	Facts       Facts
 	Now         time.Time
 	ContentHash string
+	// Key is a hosted crawler's key, "" for none: scrubbed from everything the crawl writes after
+	// sax's own decoding and cleaning (a path's escapes, a page's entities, dropped format
+	// characters), and a page whose URL holds it isn't kept.
+	Key Key
 }
 
 // Run asks c to crawl, filters what it returns and builds the inventory. A crawler's error with no
@@ -160,17 +167,34 @@ func Run(ctx context.Context, c Crawler, o Options) (*Inventory, *Evidence, erro
 		j.Deadline = dl
 	}
 	res, err := c.Crawl(ctx, j)
-	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Stopped: res.Stopped, Lines: callLines(res.Evidence),
-		SpendUSD: res.SpendUSD, Jobs: res.Jobs}
+	key := keyRedactor(o.Key)
+	if err != nil && key.String(err.Error()) != err.Error() {
+		err = errors.New(key.String(err.Error()))
+	}
+	ev := &Evidence{SchemaVersion: 1, Crawler: o.Crawler, Lines: callLines(res.Evidence, key), SpendUSD: res.SpendUSD,
+		Jobs: res.Jobs}
+	if slices.Contains(stops, res.Stopped) {
+		ev.Stopped = res.Stopped
+	}
 	if err != nil && len(res.Pages) == 0 {
 		return nil, ev, err
 	}
-	f := Filter(res, o.Scope, o.Limits)
+	f := Filter(res, o.Scope.withKey(key), o.Limits)
+	facts := o.Facts
+	facts.key = key
 	ev.Lines, ev.OffScopeHosts, ev.LinesDropped = append(ev.Lines, f.Lines...), f.OffScopeHosts, f.LinesDropped
 	inv := &Inventory{SchemaVersion: 1, CrawledAt: o.Now.UTC().Format(time.RFC3339), Crawler: o.Crawler,
 		ContentHash: o.ContentHash, Stopped: stopped(res.Stopped, f), Requests: res.Requests, Credits: res.Credits,
-		Bytes: res.Bytes, SpendUSD: res.SpendUSD, Skipped: f.Skipped, Pages: Entries(f.Kept, o.Facts)}
+		Bytes: res.Bytes, SpendUSD: res.SpendUSD, Skipped: f.Skipped, Pages: Entries(f.Kept, facts)}
 	return inv, ev, err
+}
+
+// keyRedactor replaces a crawler key's forms (raw, escaped, JSON, base64); nil for no key.
+func keyRedactor(k Key) *redact.Redactor {
+	if k == "" {
+		return nil
+	}
+	return redact.New([]redact.Set{{{Value: string(k)}}}, redact.Options{})
 }
 
 // stopped is the crawl's stop: the crawler's, a value it doesn't know read as done, and done read

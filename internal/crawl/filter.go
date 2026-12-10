@@ -11,6 +11,7 @@ import (
 
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/probe"
+	"github.com/standardax/sax/internal/redact"
 )
 
 // Limits are the caps on what's kept: pages, and the bytes of their bodies.
@@ -106,13 +107,17 @@ func Filter(res Result, sc *Scope, lim Limits) Filtered {
 			}
 		}
 		if why == "out_of_scope" {
-			if u, err := url.Parse(p.URL); err == nil && isHost(canonHost(u.Hostname())) && sc.OnDomains(u.Hostname()) {
-				off[canonHost(u.Hostname())] = true
+			// The host decoded, scrubbed of the key before it's lowercased: a host holding it isn't a
+			// host name. A host in scope isn't listed.
+			if u, err := url.Parse(p.URL); err == nil {
+				if h := canonHost(sc.key.String(u.Hostname())); isHost(h) && sc.OnDomains(h) && !sc.hosts[h] {
+					off[h] = true
+				}
 			}
 		}
 		if why != "" {
 			f.Skipped[why]++
-			f.addLine(Line{Kind: "page", URL: droppedURL(p.URL), Status: p.Status, Reason: why}, lim)
+			f.addLine(Line{Kind: "page", URL: droppedURL(p.URL, sc.key), Status: p.Status, Reason: why}, lim)
 			continue
 		}
 		seen[k.URL] = true
@@ -273,12 +278,16 @@ func splitDirectives(s string) []string {
 	return out
 }
 
-// droppedURL is a dropped page's URL as crawl.json keeps it: scheme, host and path only, cleaned and
-// cut at 200 bytes.
-func droppedURL(raw string) string {
+// droppedURL is a dropped page's URL as crawl.json keeps it: scheme, host and path only, cleaned,
+// scrubbed of the crawler's key (in the path decoded too), then cut at 200 bytes.
+func droppedURL(raw string, key *redact.Redactor) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Opaque != "" {
 		return ""
 	}
-	return mcptool.CleanMax(u.Scheme+"://"+u.Host+u.EscapedPath(), 200)
+	p := u.EscapedPath()
+	if key.String(u.Path) != u.Path {
+		p = (&url.URL{Path: key.String(u.Path)}).EscapedPath() // the key, percent-escaped
+	}
+	return cut(key.String(mcptool.CleanMax(u.Scheme+"://"+u.Host+p, -1)), 200)
 }
