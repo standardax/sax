@@ -226,11 +226,11 @@ func pickAgentUSD(mode string, repo bool) float64 {
 
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
 // mean length; with pick.followup, the follow-up's own call too), 0 without a pick study or a price for its model (refuseBeforeProbe and envPrecheck refuse that).
-func classifierRunUSD(c *Config, suiteDir, judgeProvider, judgeModel string) float64 {
+func classifierRunUSD(c *Config, suiteDir, classifierProvider, classifierModel string) float64 {
 	if c.Pick == nil || len(c.Pick.Prompts) == 0 {
 		return 0
 	}
-	_, model := classifier(suiteDir, judgeProvider, judgeModel)
+	_, model := classifier(suiteDir, classifierProvider, classifierModel)
 	p, ok := price.Default()[model]
 	if !ok {
 		return 0
@@ -289,7 +289,7 @@ func runEstimateOnly(c *Config, o options, sel Selection, mode string, warns []s
 		}
 	}
 	modes, pick := planSteps(c, o, mode)
-	est := c.estimate(splitHarnesses(o.harness), o.n, modes, pick, historyOf(prior), classifierRunUSD(c, filepath.Dir(o.config), o.judgeProvider, o.judgeModel), runModels(o, filepath.Dir(o.config)))
+	est := c.estimate(splitHarnesses(o.harness), o.n, modes, pick, historyOf(prior), classifierRunUSD(c, filepath.Dir(o.config), o.classifierProvider, o.classifierModel), runModels(o, filepath.Dir(o.config)))
 	total := est.total()
 	fits := total <= o.maxUSD
 	if o.maxUSD == 0 {

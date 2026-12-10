@@ -472,9 +472,9 @@ func TestTextClassifierIsPriced(t *testing.T) {
 }
 
 // A study's Outdated lists old products and paths: the classifier calls each recommendation of the
-// product current, outdated or unknown, and an answer grounded in the lists (it names the entry it
-// rests on, which the answer uses) isn't second-guessed by matching, which both missed legacy
-// recommendations and flagged current ones by other words.
+// product current, outdated or unknown. An entry matching the recommendation decides (an outdated
+// one first); where none matches, the classifier's answer stands, and an ungrounded "current" (no
+// Current entry it rests on that the answer uses) is flagged.
 func TestPickOutdatedList(t *testing.T) {
 	st := Study{ID: "s", Peers: acmePeers, Current: []string{"v1 print-jobs API"}, Outdated: []string{"xPress v0", "Print widget"}}
 	var user string
@@ -501,10 +501,10 @@ func TestPickOutdatedList(t *testing.T) {
 	if pr.Outdated || pr.Currency != "current" || len(pr.Disagree) != 0 {
 		t.Errorf("grounded current: %+v", pr)
 	}
-	// Called current, ungrounded, recommending an Outdated entry: matching flags it.
+	// Called current, recommending an Outdated entry: the lists decide, and say so.
 	pr = run("Embed the Print widget.", `{"picked": "Acme Print API", "named": ["Acme Print API"], "recommended_version_or_setup": "Print widget", "currency": "current", "outdated": false}`)
-	if pr.Outdated || len(pr.Disagree) != 1 || !strings.Contains(pr.Disagree[0], "it names an outdated one") {
-		t.Errorf("ungrounded current: %+v", pr)
+	if !pr.Outdated || pr.Currency != "outdated" || pr.CurrencySource != "list" || len(pr.Disagree) != 1 || !strings.Contains(pr.Disagree[0], "the lists make it outdated") {
+		t.Errorf("current by the classifier, outdated by the lists: %+v", pr)
 	}
 	// A basis the answer never uses isn't grounding.
 	pr = run("Embed the Print widget.", `{"picked": "Acme Print API", "named": ["Acme Print API"], "recommended_version_or_setup": "Print widget", "currency": "current", "currency_basis": "v1 print-jobs API", "outdated": false}`)

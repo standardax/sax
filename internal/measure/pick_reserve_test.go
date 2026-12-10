@@ -14,7 +14,7 @@ import (
 // Under a cap, a pick run's classifier is spend too: its most is held before the run starts, the
 // agent's cap leaves room for it, and a run doesn't start when what's left can't cover what its
 // agent is expected to spend (the cell's runs so far: $0.217) and its classifier's most. Ten runs
-// of $0.217 (agent) and $0.024 (classifier) under $2.20: eight run, $1.93, never a ninth whose
+// of $0.217 (agent) and $0.024 (classifier) under $2.40: eight run, $1.93, never a ninth whose
 // agent would get less than a run spends.
 func TestPickClassifierReservedUnderBudget(t *testing.T) {
 	const judge = "claude-sonnet-5-5"
@@ -27,18 +27,18 @@ func TestPickClassifierReservedUnderBudget(t *testing.T) {
 		return text, u, err
 	}
 	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"},
-		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Budget: 2.20, Parallel: 1,
-		JudgeModel: judge, Classify: classify, Agent: agent.run})
+		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Budget: 2.40, Parallel: 1,
+		ClassifierModel: judge, Classify: classify, Agent: agent.run})
 	wantCapStopped(t, err) // the cap alone stopped the cell short
-	if len(agent.seen) != 8 || out.SpentUSD > 2.20 {
-		t.Fatalf("%d runs spent $%.4f, want 8 runs within $2.20", len(agent.seen), out.SpentUSD)
+	if len(agent.seen) != 8 || out.SpentUSD > 2.40 {
+		t.Fatalf("%d runs spent $%.4f, want 8 runs within $2.40", len(agent.seen), out.SpentUSD)
 	}
 	if !strings.Contains(out.Cells[0].Stopped, "expected to cost with its classifier's most") {
 		t.Errorf("stopped: %q", out.Cells[0].Stopped)
 	}
-	reserve := ClassifierMostUSD(price.Default()[judge], "", pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", "", ""), PickAnswerReserve)
-	if q := agent.seen[0]; !q.BudgetSet || math.Abs(q.BudgetLeft-(2.20-reserve)) > 1e-9 {
-		t.Errorf("the first agent's cap $%.4f, want $2.20 less the classifier's most ($%.4f)", q.BudgetLeft, reserve)
+	reserve := answerMostUSD(price.Default()[judge], "", pickPrompt(pickCatalog(acmeish, st), st, "Which print API?", "", ""), PickAnswerReserve)
+	if q := agent.seen[0]; !q.BudgetSet || math.Abs(q.BudgetLeft-(2.40-reserve)) > 1e-9 {
+		t.Errorf("the first agent's cap $%.4f, want $2.40 less the classifier's most ($%.4f)", q.BudgetLeft, reserve)
 	}
 }
 
@@ -77,7 +77,7 @@ func TestPickUnpricedClassifierRefusedUnderACap(t *testing.T) {
 	st := Study{ID: "s", Peers: acmePeers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus." }}
 	_, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Defaults: harnessDefaults, Product: acmeish,
-		Studies: []Study{st}, Budget: 5, JudgeModel: "made-up-classifier", Agent: agent.run})
+		Studies: []Study{st}, Budget: 5, ClassifierModel: "made-up-classifier", Agent: agent.run})
 	if err == nil || !strings.Contains(err.Error(), "made-up-classifier") || len(agent.seen) != 0 {
 		t.Fatalf("err %v, %d runs", err, len(agent.seen))
 	}
