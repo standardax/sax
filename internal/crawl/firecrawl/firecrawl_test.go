@@ -45,7 +45,7 @@ type fake struct {
 	next      func(i int) string // the next link after chunk i ("" none; default the real shape)
 	polls     int
 	echoKey   bool
-	completed int // the pages the job reports completed (default 3)
+	completed any // the pages the job reports completed (default 3)
 	readDone  int // the pages a read (a call with a skip) reports completed (default completed)
 }
 
@@ -128,7 +128,7 @@ func (f *fake) get(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	completed := f.completed
-	if completed == 0 {
+	if completed == nil {
 		completed = 3
 	}
 	if r.URL.Query().Get("skip") != "" && f.readDone != 0 {
@@ -381,6 +381,10 @@ func TestFirecrawlDeadlineAndCtrlC(t *testing.T) {
 	if !errors.Is(err, context.Canceled) && !strings.Contains(fmt.Sprint(err), "interrupted") || f.count("DELETE") != 1 || reads != 0 || len(res.Pages) != 0 {
 		t.Errorf("ctrl-c: err %v, deletes %d, reads %d, pages %d", err, f.count("DELETE"), reads, len(res.Pages))
 	}
+	// The interrupted job keeps its reservation spent, its count and its stop.
+	if res.Jobs != 1 || res.SpendUSD != 0.05 || res.Stopped != "time" {
+		t.Errorf("ctrl-c: jobs %d, spend %v, stopped %q", res.Jobs, res.SpendUSD, res.Stopped)
+	}
 }
 
 // A poll past the limit's credits cancels a running job; a completed one over it is read and
@@ -421,6 +425,18 @@ func TestFirecrawlOverrun(t *testing.T) {
 	res, err = s.Crawl(context.Background(), testJob(clk))
 	if err != nil || res.Stopped != "spend" || res.SpendUSD != 0.07 {
 		t.Errorf("completed on the read: err %v stopped %q spend %v", err, res.Stopped, res.SpendUSD)
+	}
+	// A count written as a float, or past an int's range, is read and saturates.
+	for _, c := range []struct {
+		completed any
+		spend     float64
+	}{{json.RawMessage("1e2"), 0.5}, {json.RawMessage("1e30"), 5e6}} {
+		f = &fake{chunks: goodChunks(), statuses: []string{"scraping"}, credits: "omit", completed: c.completed}
+		s, clk = newFake(t, f)
+		res, err = s.Crawl(context.Background(), testJob(clk))
+		if err != nil || res.Stopped != "spend" || res.SpendUSD != c.spend {
+			t.Errorf("completed %s: err %v stopped %q spend %v", c.completed, err, res.Stopped, res.SpendUSD)
+		}
 	}
 	// Two hosts: the first job past its limit ends the crawl; the second is never created.
 	f = &fake{chunks: goodChunks(), statuses: []string{"scraping"}, credits: "omit", completed: 12}

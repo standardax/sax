@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -180,6 +181,16 @@ func TestCrawlErrorRecordsSpend(t *testing.T) {
 		if err := json.Unmarshal(b, &ev); err != nil || ev.SpendUSD != 0.15 || ev.Jobs != 2 || ev.Stopped != c.stopped {
 			t.Errorf("%s: crawl.json %s", c.stopped, b)
 		}
+	}
+}
+
+// A crawl.json that can't be written still leaves the spend printed and a spend stop's exit 3.
+func TestCrawlEvidenceWriteFailureKeepsSpend(t *testing.T) {
+	var errb bytes.Buffer
+	ev := &crawl.Evidence{SchemaVersion: 1, Crawler: "fake", Stopped: "spend", SpendUSD: 0.2, Jobs: 1}
+	code := finishCrawl(filepath.Join(t.TempDir(), "missing"), nil, ev, nil, func(s string) string { return s }, io.Discard, &errb)
+	if code != 3 || !strings.Contains(errb.String(), "$0.2000 spent on 1 job") {
+		t.Errorf("exit %d: %s", code, errb.String())
 	}
 }
 

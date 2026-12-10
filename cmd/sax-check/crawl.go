@@ -207,7 +207,7 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 	if ev != nil {
 		if werr := writeJSONAtomic(filepath.Join(runDir, "crawl.json"), ev); werr != nil {
 			fmt.Fprintln(stderr, werr)
-			return 1
+			return failedSpend(ev, stderr)
 		}
 	}
 	switch {
@@ -219,18 +219,7 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 		return 1
 	case err != nil:
 		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(scrub(err.Error()), 500))
-		if ev != nil && (ev.Jobs > 0 || ev.SpendUSD > 0) {
-			jobs := "jobs"
-			if ev.Jobs == 1 {
-				jobs = "job"
-			}
-			fmt.Fprintf(stderr, "sax-check crawl: $%.4f spent on %d %s\n", ev.SpendUSD, ev.Jobs, jobs)
-		}
-		if ev != nil && ev.Stopped == "spend" {
-			fmt.Fprintln(stderr, "sax-check crawl: stopped for spend: a job was billed past its reservation or -max-usd")
-			return 3
-		}
-		return 1
+		return failedSpend(ev, stderr)
 	}
 	if err := writeJSONAtomic(filepath.Join(runDir, "inventory.json"), inv); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -245,6 +234,26 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 		return 3
 	}
 	return 0
+}
+
+// failedSpend prints what a failed crawl spent, when a hosted job ran, and is its exit: 3 when it
+// was stopped for spend, else 1.
+func failedSpend(ev *crawl.Evidence, stderr io.Writer) int {
+	if ev == nil {
+		return 1
+	}
+	if ev.Jobs > 0 || ev.SpendUSD > 0 {
+		jobs := "jobs"
+		if ev.Jobs == 1 {
+			jobs = "job"
+		}
+		fmt.Fprintf(stderr, "sax-check crawl: $%.4f spent on %d %s\n", ev.SpendUSD, ev.Jobs, jobs)
+	}
+	if ev.Stopped == "spend" {
+		fmt.Fprintln(stderr, "sax-check crawl: stopped for spend: a job was billed past its reservation or -max-usd")
+		return 3
+	}
+	return 1
 }
 
 // stopWhat names what a crawl that made no job ran out of, from its evidence's stop.

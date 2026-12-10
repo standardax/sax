@@ -188,7 +188,7 @@ func TestJobsBilledPastTheBudget(t *testing.T) {
 // starts.
 func TestJobsCompletedPastTheLimit(t *testing.T) {
 	s, jobs := jobsService(Micros(1), func(sj ServiceJob) (JobResult, error) {
-		return JobResult{CompletedPages: sj.Limit + 5, Result: Result{Stopped: "spend"}}, nil
+		return JobResult{CompletedPages: sj.Limit + 5}, nil
 	})
 	var warns []string
 	s.Warn = func(w string) { warns = append(warns, w) }

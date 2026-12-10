@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -164,13 +165,13 @@ var jobIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-
 type statusAnswer struct {
 	Status      string   `json:"status"`
 	CreditsUsed *float64 `json:"creditsUsed"`
-	Completed   int      `json:"completed"`
+	Completed   *float64 `json:"completed"`
 }
 
 // pagesAnswer is GET /v2/crawl/{id} read for its pages, after the job ended.
 type pagesAnswer struct {
 	CreditsUsed *float64 `json:"creditsUsed"`
-	Completed   int      `json:"completed"`
+	Completed   *float64 `json:"completed"`
 	Next        string   `json:"next"`
 	Data        []struct {
 		RawHTML  string `json:"rawHtml"`
@@ -309,7 +310,7 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 		j.completed(st.Completed)
 		switch st.Status {
 		case "scraping":
-			if c := st.CreditsUsed; c != nil && *c > float64(j.sj.Limit)*CreditsPerPage || st.Completed > j.sj.Limit {
+			if c := st.CreditsUsed; c != nil && *c > float64(j.sj.Limit)*CreditsPerPage || j.jr.CompletedPages > j.sj.Limit {
 				j.cancel()
 				j.jr.Stopped = "spend"
 				return j.jr, nil
@@ -334,10 +335,13 @@ func (j *job) credits(c *float64) {
 	}
 }
 
-// completed keeps the most pages the job was reported to have completed: charged like pages
-// returned (crawl.Service), so a later lower count can't shrink the charge.
-func (j *job) completed(n int) {
-	j.jr.CompletedPages = max(j.jr.CompletedPages, n)
+// completed keeps the most pages the job was reported to have completed, a number read as any JSON
+// number (1e3 too), saturating at a billion: charged like pages returned (crawl.Service), so a
+// later lower count can't shrink the charge. A count that isn't positive is ignored.
+func (j *job) completed(c *float64) {
+	if c != nil && !math.IsNaN(*c) && *c > 0 {
+		j.jr.CompletedPages = max(j.jr.CompletedPages, int(min(*c, 1e9)))
+	}
 }
 
 // untilDeadline is d, or less when the job's deadline comes first.

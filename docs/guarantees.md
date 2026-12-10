@@ -1648,7 +1648,8 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`,
   `TestJobsCompletedPastTheLimit`, `TestJobsSpendStopEndsTheCrawl`, `TestJobsErrorAfterOverbilling`,
   `TestJobsCanceledKeepsSpend`, `TestCreateNotRetried`, `TestFirecrawlOverrun`, `TestFirecrawlStatuses`,
-  `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestRunErrorNoPages`).
+  `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestCrawlEvidenceWriteFailureKeepsSpend`,
+  `TestRunErrorNoPages`, `TestFirecrawlDeadlineAndCtrlC`).
 - A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, `2 × limit`
   pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
   70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it
@@ -1665,7 +1666,8 @@ stays in the run folder. A hosted service's own conduct is trusted, not checked:
 rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
-sax-check leaves running runs until its page limit ends it. A key in an environment variable is readable by whatever
+sax-check leaves running runs until its page limit ends it; a sax-check killed outright (not interrupted) leaves
+`crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
 is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,
