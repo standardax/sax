@@ -103,9 +103,16 @@ type Classification struct {
 	Outdated   bool     `json:"outdated,omitempty"`                     // the classifier found the recommendation outdated
 	// Currency is the recommendation's, for a pick of the product in a study with Current or
 	// Outdated: "current", "outdated" or "unknown".
-	Currency string        `json:"currency,omitempty"`
-	Judge    *PickJudgment `json:"judge,omitempty"`   // the classifier's answer as given
-	Matched  []string      `json:"matched,omitempty"` // listed products name, alias and domain matching found (in the answer, then the follow-up)
+	Currency string `json:"currency,omitempty"`
+	// CurrencySource is where Currency comes from: "list" when an entry of Current or Outdated
+	// matched the recommendation (those decide), "model" when none did and the classifier's
+	// stands; empty without a currency, and in classifications from before it was recorded.
+	CurrencySource string `json:"currency_source,omitempty"`
+	// ClassifierModel is the classifier's model that made this classification; empty in
+	// classifications from before it was recorded.
+	ClassifierModel string        `json:"classifier_model,omitempty"`
+	Judge           *PickJudgment `json:"judge,omitempty"`   // the classifier's answer as given
+	Matched         []string      `json:"matched,omitempty"` // listed products name, alias and domain matching found (in the answer, then the follow-up)
 	// Cited are the pages the answer links to, then the follow-up's (Markdown links and
 	// autolinks): matching leaves their titles and URLs out.
 	Cited      []string `json:"cited,omitempty"`
@@ -129,9 +136,12 @@ type PickOutput struct {
 	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
 	// a file without one isn't read.
 	SchemaVersion int        `json:"schema_version,omitempty"`
-	Cells         []PickCell `json:"cells"`           // each study, prompt, harness and mode's runs, aggregated
-	SpentUSD      float64    `json:"cost_usd"`        // what the pick runs and their classifying spent
-	Notes         []string   `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
+	Cells         []PickCell `json:"cells"`    // each study, prompt, harness and mode's runs, aggregated
+	SpentUSD      float64    `json:"cost_usd"` // what the pick runs and their classifying spent
+	// ClassifierModel is the classifier's model this pick or -reclassify classified with (each
+	// classification.json names its own); empty in files from before it was recorded.
+	ClassifierModel string   `json:"classifier_model,omitempty"`
+	Notes           []string `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
 }
 
 // PickCell aggregates the runs of one study, prompt, harness and mode.

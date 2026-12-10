@@ -17,4 +17,4 @@ Which agents `sax-check` runs, and what happens when a key is missing. [sax-chec
   never fails a run whose `-harness` leaves out agy; sax-check reads only the variables of the harnesses that run,
   and only whether they're set, never their values.
 - Skipping `claude-code` doesn't move the pick study's classifier, which reads `ANTHROPIC_API_KEY` by default: pass
-  `-judge-provider`, `-judge-model` and `-judge-key-env`, or `-no-pick`.
+  `-classifier-provider`, `-classifier-model` and `-classifier-key-env`, or `-no-pick`.
