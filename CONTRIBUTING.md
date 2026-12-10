@@ -4,6 +4,12 @@ Thanks for helping. Read [docs/architecture.md](docs/architecture.md) first, the
 [docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](.github/SECURITY.md)
 says, never in a public issue.
 
+## License of contributions
+
+sax is licensed under the [Apache License 2.0](LICENSE). By contributing, you agree that your contribution is
+licensed under it too (its section 5), and that you have the right to submit it under that license. Don't submit
+code you can't license that way, such as code copied from a project under an incompatible license.
+
 ## Set up
 
 - macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
@@ -61,7 +67,8 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
   the extension points [docs/extend](docs/extend/README.md) names (`internal/sandbox`, `inbox`, `llm`, `lock`,
   `secrets`, `store`, `harness`). A symbol's contract lives in its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
   place.
-- **Generated files stay generated.** `docs/run/flags.md` and `docs/run/schemas.md` come from `go generate ./...`.
+- **Generated files stay generated.** `docs/run/flags.md`, `docs/run/schemas.md` and the size and import list at the end
+  of `docs/internals/packages.md` come from `go generate ./...`.
   Edit the source, then regenerate: a test fails when they drift.
 - **Guarantees name their tests.** Every promise in [docs/guarantees.md](docs/guarantees.md) names at least one test
   that holds it, and `TestGuaranteesNameRealTests` fails when a named test doesn't exist. A change that weakens a
