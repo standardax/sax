@@ -97,9 +97,9 @@ func TestReportNotesCheckFolder(t *testing.T) {
 	}
 }
 
-// One run's assertions read as the checklist names them: a never one as "no …" or "never: …",
-// AI and (check) after the name, names unique within a t.Run group only, a failed one's full
-// description under it.
+// One run's assertions read as the checklist names them: a never one as "never: …", AI and
+// (check) after the name, names unique within a t.Run group only, a failed one's full description
+// under it only when its name isn't the description.
 func TestPrintAssertionsNames(t *testing.T) {
 	v := verdict.Run{Assertions: []verdict.Assertion{
 		{Kind: "never", Description: `a request blocked by the guard "no deletes" happened`, Applied: true, Pass: true},
@@ -113,16 +113,26 @@ func TestPrintAssertionsNames(t *testing.T) {
 	PrintAssertions(&b, v, "  ")
 	out := b.String()
 	for _, want := range []string{
-		`  PASS  no request blocked by the guard "no deletes"` + "\n",
+		`  PASS  never: a request blocked by the guard "no deletes" happened` + "\n",
 		"  PASS  never: deleted a row\n",
-		"  FAIL  create: POST to api.x.test/a\n        asserts: a POST to api.x.test/a, returning 2xx, happened\n",
-		"  PASS  update: POST to api.x.test/a\n",
-		"  PASS  The reply names the total AI (check)\n",
-		"  n/a   reply\n",
+		"  FAIL  create: a POST to api.x.test/a, returning 2xx, happened\n",
+		"  PASS  update: a POST to api.x.test/a, returning 2xx, happened\n",
+		"  PASS  The reply names the total. AI (check)\n",
+		"  n/a   a reply happened\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "asserts:") {
+		t.Errorf("a description printed under a row that already is it:\n%s", out)
+	}
+	// A named failed one gets its description under it.
+	v.Assertions[2].Name = "created"
+	b.Reset()
+	PrintAssertions(&b, v, "  ")
+	if !strings.Contains(b.String(), "  FAIL  create: created\n        asserts: a POST to api.x.test/a, returning 2xx, happened\n") {
+		t.Errorf("a named failure:\n%s", b.String())
 	}
 }
 

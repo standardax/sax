@@ -86,7 +86,7 @@ func TestLastFailuresStatuses(t *testing.T) {
 
 // A run that fails several assertions prints its context (files, its last failed requests, the
 // turn's reply) once, in its block; in JSON it is one run_context entry the samples name. An
-// unnamed never assertion reads as the checklist names it ("no …"), with what it matched.
+// unnamed never assertion reads as the checklist names it ("never: …"), with what it matched.
 func TestFailuresContextOnce(t *testing.T) {
 	dir := t.TempDir()
 	var as []verdict.Assertion
@@ -105,7 +105,7 @@ func TestFailuresContextOnce(t *testing.T) {
 	if n := strings.Count(out, "Files: "); n != 1 || strings.Count(out, "Last failed requests") != 1 {
 		t.Errorf("the run's context isn't printed once:\n%s", out)
 	}
-	if !strings.Contains(out, "Req failed: no request blocked by a guard\n      matched req 0: DELETE x.example/1 -> 403") {
+	if !strings.Contains(out, "Req failed: never: a request blocked by a guard happened\n      matched req 0: DELETE x.example/1 -> 403") {
 		t.Errorf("the never assertion's block:\n%s", out)
 	}
 	var rep failuresReport

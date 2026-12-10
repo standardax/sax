@@ -128,8 +128,8 @@ func printChanges(w io.Writer, rows []AssertionDelta, g textfmt.Glyphs, verdicts
 	}
 }
 
-// shortLabel is a row's name as the checklist shows it: the suite's (Assertion.As), else one
-// derived from the description, under its t.Run groups.
+// shortLabel is a row's name as the checklist shows it: the suite's (Assertion.As), else its
+// description (shortName), under its t.Run groups.
 func shortLabel(d AssertionDelta, ell string) string {
 	s := d.Name
 	if s == "" {

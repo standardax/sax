@@ -74,8 +74,8 @@ violation.
 7. **Never print keys,** in the suite, the references, grading scripts, commits or your messages. Keys live in
    environment variables named by `Secrets`; references and grading scripts read the agent's placeholders.
 8. **Name every requirement and check.** `.As("short name")`, called last, is the row the report shows;
-   without it the report derives a name from the description, which for a request with several body conditions
-   or an `Either` of two flows reads poorly. Name what passing means, in a few words:
+   without it the row is the description, cut to fit, which for a request with several body conditions or an
+   `Either` of two flows reads poorly. Name what passing means, in a few words:
    `t.Require(sessions.WithBody("line_items.0.price", sax.Eq(priceID)).Exists().As("session uses the run's price"))`,
    `t.Never(r.Requests().BlockedBy(noLive).Exists().As("no live-mode call"))`. The manifest shows the name;
    `manifest -v` shows it beside the full description.

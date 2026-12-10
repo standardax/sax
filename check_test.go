@@ -837,7 +837,7 @@ func TestPrintRunShowsSourceRoleAndReason(t *testing.T) {
 	measure.PrintRun(&b, r.r, v)
 	out := b.String()
 	// Each assertion by the checklist's name: its group, AI for a judged one, (check) for an advising one.
-	for _, want := range []string{"PASS  quote: reply\n", "FAIL  quote: The reply explains the substitution AI (check)\n", "reason: it never explains", "note    disagreement", "PASSED"} {
+	for _, want := range []string{"PASS  quote: a reply happened\n", "FAIL  quote: The reply explains the substitution. AI (check)\n", "reason: it never explains", "note    disagreement", "PASSED"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printRun lacks %q:\n%s", want, out)
 		}

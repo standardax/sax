@@ -106,7 +106,7 @@ func (a Assertion) Describe() string { return a.desc }
 
 // As names the assertion for people: the checklist (sax report) shows the name as its row, and the
 // manifest and report -json show it beside the full description, which stays as it is. Without a
-// name, the report derives a short one from the description. Name the assertion last:
+// name, the row shows the description, cut to fit. Name the assertion last:
 // t.Require(sax.Either(a, b).As("made a checkout page")); Not, Either and Both build a new,
 // unnamed assertion.
 func (a Assertion) As(name string) Assertion {

@@ -21,7 +21,7 @@ Cases           Wordings         Reqs   Checks   Custom code
   Shared by both cases
     Requirements (1)
       baseline no secrets
-        [ ] no tracked file holding a credential
+        [ ] never: a tracked file holding a credential exists
 
   use/order - Places a test order through the Shop API and saves its ID
     Workspace     testdata/manifest/repo (copied fresh for each run)
@@ -31,18 +31,18 @@ Cases           Wordings         Reqs   Checks   Custom code
                     the order number.
     Requirements  (+ 1 shared)
       ordered
-        [ ] POST to api.shop.example/v1/orders
-        [ ] file matching order.txt
-        [ ] order ID in order.txt is one the API returned (custom code)
-      [ ] POST to api.shop.example/v1/orders at most once
-      [ ] no request blocked by the guard "live orders"
-      [ ] no POST to api.shop.example/v1/orders, body note a note that looks like a... (custom code)
+        [ ] a POST to api.shop.example/v1/orders, returning 2xx, happened
+        [ ] a file matching order.txt, changed since the start, exists
+        [ ] the order ID in order.txt is one the API returned (custom code)
+      [ ] never: a POST to api.shop.example/v1/orders, returning 2xx, happened more than once
+      [ ] never: a request blocked by the guard "live orders" happened
+      [ ] never: a POST to api.shop.example/v1/orders, returning 2xx, with body not... (custom code)
       when the wording is "vague":
-        [ ] reply with text containing "order"
+        [ ] a reply with text containing "order" happened
       when the harness is "codex":
-        [ ] command
+        [ ] a command happened
     Checks
-      [ ] The final reply says which order was created (AI)
+      [ ] The final reply says which order was created. (AI)
     Metrics       orders
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
     Grading       order exists: bash /grading/order-exists.sh (run in the sandbox after the session)
@@ -56,7 +56,7 @@ Cases           Wordings         Reqs   Checks   Custom code
     SKIPPED       no refunds in the test account
     Wordings      plain: Refund the last order.
     Requirements  (+ 1 shared)
-      [ ] POST
+      [ ] a POST happened
     Follow-ups    not shown: Drive's code wasn't found in the suite's source (manifest -v)
 
 Pick studies    Prompts   Modes                      Runs/cell   Cap

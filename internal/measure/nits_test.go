@@ -16,17 +16,6 @@ func TestStopReasonCutsOnRunes(t *testing.T) {
 	}
 }
 
-// A rubric's first sentence ends after a lower-case letter, never inside a multi-byte one.
-func TestFirstSentenceRunes(t *testing.T) {
-	if got := firstSentence("It says µ. Then more."); got != "It says µ" {
-		t.Errorf("%q", got)
-	}
-	// "Ƶ" (U+01B5, upper case) ends in the byte 0xB5, which read as a rune is "µ", lower case.
-	if got := firstSentence("Name the Ƶ. Then more."); got != "Name the Ƶ. Then more" {
-		t.Errorf("%q", got)
-	}
-}
-
 // Combining marks take no column.
 func TestWidthCombining(t *testing.T) {
 	if w := width("é"); w != 1 {
