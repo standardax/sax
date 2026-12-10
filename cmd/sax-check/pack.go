@@ -68,13 +68,27 @@ type Pack struct {
 func (p *Pack) dropConnects() {
 	p.First = slices.DeleteFunc(p.First, func(fr checks.FirstRequest) bool { return strings.HasPrefix(fr.Endpoint, "CONNECT ") })
 	if a := p.API; a != nil {
-		n := len(a.Unresolved) + len(a.Recovered)
+		// Each CONNECT endpoint (one per host) counted once in Endpoints, wherever it's listed.
+		hosts := map[string]bool{}
+		for _, u := range a.Unresolved {
+			if u.Method == "CONNECT" {
+				hosts[strings.ToLower(u.Host)] = true
+			}
+		}
+		for _, c := range a.Recovered {
+			if c.Method == "CONNECT" {
+				hosts[strings.ToLower(c.Host)] = true
+			}
+		}
+		for _, c := range a.Served {
+			if c.Method == "CONNECT" {
+				hosts[strings.ToLower(c.Host)] = true
+			}
+		}
 		a.Unresolved = slices.DeleteFunc(a.Unresolved, func(u Unresolved) bool { return u.Method == "CONNECT" })
 		a.Recovered = slices.DeleteFunc(a.Recovered, func(c checks.Call) bool { return c.Method == "CONNECT" })
-		served := len(a.Served)
 		a.Served = slices.DeleteFunc(a.Served, func(c ServedCall) bool { return c.Method == "CONNECT" })
-		// A CONNECT endpoint is in Served (a 200) or in Unresolved or Recovered, once.
-		a.Endpoints = max(0, a.Endpoints-(served-len(a.Served))-(n-len(a.Unresolved)-len(a.Recovered)))
+		a.Endpoints = max(0, a.Endpoints-len(hosts))
 	}
 }
 

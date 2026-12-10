@@ -1108,7 +1108,7 @@ checked. Under gVisor, the grading snapshot's own check for a live process of th
 thread whose group leader exited (gVisor's `/proc` can leave it out); the kill before it stops such a thread with
 `kill -1`.
 
-**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`).
+**Not covered:** a client that trusts only a CA bundle of its own (an SDK that ships one and passes it to its HTTP library, ignoring `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE`) fails its TLS handshake with the proxy, so its requests never reach the vendor. No setting the agent's environment can give changes such a bundle. The record keeps the CONNECT that carried no request (none on the transparent side), and `sax-check` reads it as a run that didn't reach the API, never a call: Not settled in `api-calls-succeed` for a keyed or accountless run, and keyless, the checks that read the API's requests aren't tested (`TestConnectIsNotACall`, `TestTunnelOnlyRunDidntReachAPI`).
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where

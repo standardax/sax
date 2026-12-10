@@ -5,6 +5,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"slices"
 	"sort"
@@ -399,7 +400,7 @@ func keyedFirst(r taskRun) bool {
 // guard's block, nor a request sax refused before it left), or the API refused one for its key.
 func reachedAPI(r taskRun) bool {
 	return len(r.pack.AuthAnswers) > 0 || slices.ContainsFunc(r.pack.First, func(fr checks.FirstRequest) bool {
-		return fr.Blocked == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused))
+		return fr.Status != 0 && fr.Blocked == "" && (fr.Refused == "" || saxrec.RefusedResponseKind(fr.Refused))
 	})
 }
 
@@ -408,8 +409,10 @@ func (b *builder) anyApplies(id string) bool {
 	return slices.ContainsFunc(b.runs, func(r taskRun) bool { return applies(id, r) })
 }
 
-// unreachedWhy is why no run measured a check that reads the API's requests.
+// unreachedWhy is why no run measured a check that reads the API's requests: what the check
+// needed, and, when no run sent the API anything, the connections that carried no request.
 func (b *builder) unreachedWhy(id string) string {
+	sent := slices.ContainsFunc(b.runs, func(r taskRun) bool { return len(r.pack.First) > 0 })
 	var hs []string
 	for _, r := range b.runs {
 		for _, h := range r.pack.TunnelOnly {
@@ -418,15 +421,33 @@ func (b *builder) unreachedWhy(id string) string {
 			}
 		}
 	}
-	sort.Strings(hs)
-	switch {
-	case len(hs) > 0:
-		return "no run reached the API: agents' clients opened a connection to " + strings.Join(hs, ", ") +
+	if !sent && len(hs) > 0 {
+		return "no run reached the API: agents' clients opened a connection to " + capHosts(hs) +
 			" and sent no request through it (" + tunnelWhy + ")"
-	case id == checkcatalog.Agent404s:
+	}
+	switch id {
+	case checkcatalog.Agent404s:
 		return "no run opened the docs or sent a request to the API"
+	case checkcatalog.AuthConventionMatch:
+		if sent {
+			return "no run sent the key to the API"
+		}
+	case checkcatalog.KeyedExecutionFriction, checkcatalog.AuthErrorStatus, checkcatalog.AuthErrorClarity:
+		if sent {
+			return "no run's request to the API got its answer"
+		}
 	}
 	return "no run sent a request to the API"
+}
+
+// capHosts is hosts sorted, at most 5 and how many more.
+func capHosts(hs []string) string {
+	hs = slices.Clone(hs)
+	sort.Strings(hs)
+	if len(hs) > 5 {
+		hs = append(hs[:5], fmt.Sprintf("and %d more", len(hs)-5))
+	}
+	return strings.Join(hs, ", ")
 }
 
 // seen is, for a fact counted per run, whether run r showed it ("", false for a fact

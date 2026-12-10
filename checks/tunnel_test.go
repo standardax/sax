@@ -35,10 +35,10 @@ func TestConnectIsNotACall(t *testing.T) {
 	}
 }
 
-// EmptyTunnels names only hosts the agent's requests never reached over HTTPS: a host a later
-// request got to isn't one (a plain-HTTP one doesn't count), nor is a CONNECT refused or whose
-// lookup failed, the harness's tools' (its fetch), World.Prepare's, or a host not named (hosts are
-// exact, or "*." for subdomains).
+// EmptyTunnels names only hosts no request reached over HTTPS: a host a later request got to
+// isn't one (a plain-HTTP one doesn't count; the harness's fetch tool's does, since a CONNECT line
+// can't say whose it is), nor is a CONNECT refused or whose lookup failed, World.Prepare's, or a
+// host not named (hosts are exact, or "*." for subdomains).
 func TestEmptyTunnels(t *testing.T) {
 	nx := req(2, "CONNECT", "https://gone.vendor.test:443", 502, "", nil)
 	nx.Lookup = rec.LookupNoSuchHost
@@ -46,7 +46,7 @@ func TestEmptyTunnels(t *testing.T) {
 	refused.Refused = rec.RefusedAddress
 	prepare := req(5, "CONNECT", "https://seed.vendor.test:443", 200, "", nil)
 	prepare.Source = "prepare"
-	fetch := req(6, "CONNECT", "https://docs.vendor.test:443", 200, "", nil)
+	fetch := req(13, "GET", "https://docs.vendor.test/guide", 200, "", nil)
 	fetch.Source = "harness"
 	r := rec.Record{Requests: []rec.Request{
 		req(1, "CONNECT", "https://api.vendor.test:443", 200, "", nil),
@@ -56,6 +56,7 @@ func TestEmptyTunnels(t *testing.T) {
 		req(10, "GET", "http://uploads.vendor.test/", 301, "", nil),        // plain HTTP: not the tunnel's
 		req(11, "CONNECT", "https://eu.files.vendor.test:443", 200, "", nil),
 		req(12, "CONNECT", "https://www.vendor.test:443", 200, "", nil), // not named
+		req(6, "CONNECT", "https://docs.vendor.test:443", 200, "", nil), // a spare tunnel of the fetch tool's
 		nx, refused, prepare, fetch,
 	}}
 	hosts := []string{"api.vendor.test", "uploads.vendor.test", "*.files.vendor.test", "gone.vendor.test", "intranet.vendor.test", "seed.vendor.test", "docs.vendor.test"}

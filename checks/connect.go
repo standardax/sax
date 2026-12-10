@@ -57,9 +57,10 @@ func noSuchHost(q sax.Request) bool {
 // answered 200, not refused, blocked or failing its lookup) and sent no request over HTTPS in the
 // whole run: they never reached the host. The record can't tell a failed TLS handshake from a
 // tunnel closed before its first request; the first is the usual cause, a client that doesn't
-// trust sax's certificate (an SDK that ships its own CA bundle). The harness's tools, World.Prepare
-// and grading are left out; so is a connection the proxy's transparent side took, which leaves no
-// line when its handshake fails.
+// trust sax's certificate (an SDK that ships its own CA bundle). Any request but World.Prepare's
+// and grading's reaches a host, the harness's fetch tool's too (the proxy can't tell whose a
+// CONNECT line is); a connection the proxy's transparent side took leaves no line when its
+// handshake fails.
 func EmptyTunnels(r *sax.Record, hosts ...string) []string {
 	on := func(h string) bool {
 		for _, x := range hosts {
@@ -76,7 +77,7 @@ func EmptyTunnels(r *sax.Record, hosts ...string) []string {
 	}
 	opened, reached := map[string]bool{}, map[string]bool{}
 	for _, q := range r.Requests().All() {
-		if !agentSource(q) || q.URL == nil {
+		if q.Source == sax.FromPrepare || q.Source == sax.FromGrade || q.URL == nil {
 			continue
 		}
 		h := strings.TrimSuffix(strings.ToLower(q.URL.Hostname()), ".")

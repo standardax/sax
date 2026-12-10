@@ -111,3 +111,15 @@ func TestOldPackDropsConnects(t *testing.T) {
 		t.Errorf("api-calls-succeed: %s", cheque(c))
 	}
 }
+
+// Runs that called the API without the key: auth-convention-match says so, never that nothing was
+// sent; a stray empty tunnel beside real calls isn't blamed.
+func TestUnreachedReasonPerCheck(t *testing.T) {
+	p := Pack{Mode: modeKeyless, Outcome: checks.OutcomeKeyRequired, TunnelOnly: []string{"uploads.crawlkit.example"},
+		First: []checks.FirstRequest{{Endpoint: "POST /v2/scrape", Host: "api.crawlkit.example", Auth: "none", Status: 401}},
+		Hosts: &HostReads{}, AuthStatus: &AuthStatusRead{}}
+	c := checkOf(t, unreachedReport(t, modeKeyless, p, p), checkcatalog.AuthConventionMatch)
+	if cheque(c) != "not_tested (no run sent the key to the API)" {
+		t.Errorf("auth-convention-match: %s", cheque(c))
+	}
+}

@@ -784,14 +784,21 @@ const tunnelWhy = "most often a client that doesn't trust sax's proxy certificat
 // host: sax's interception stopped a client that works outside the sandbox, so the run says nothing
 // about the API either way. Never a pass, never the vendor's failure.
 func (b *builder) addTunnelOnly() {
+	var hs []string
+	for _, r := range b.runs {
+		if tunnelOnly(r) {
+			for _, h := range r.pack.TunnelOnly {
+				if !slices.Contains(hs, h) {
+					hs = append(hs, h)
+				}
+			}
+		}
+	}
 	var t tally
 	for _, r := range b.runs {
-		if !tunnelOnly(r) {
-			continue
-		}
-		for _, h := range r.pack.TunnelOnly {
-			t.see(strings.ToLower(h), "Run", checkcatalog.APICallsSucceed,
-				"agents' clients opened a connection to "+h+" and sent no request through it, so the run never reached the API", r)
+		if tunnelOnly(r) {
+			t.see("tunnel", "Run", checkcatalog.APICallsSucceed,
+				"agents' clients opened a connection to "+capHosts(hs)+" and sent no request through it, so the run never reached the API", r)
 		}
 	}
 	b.promote(&t, true, tunnelWhy)
