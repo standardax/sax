@@ -114,7 +114,7 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 			return Result{}, fmt.Errorf("%w: a crawl service is never sent a host that isn't public", err)
 		}
 	}
-	red := redact.New([]redact.Set{{{Value: string(s.Key)}}}, redact.Options{})
+	red := keyRedactor(s.Key)
 	var out Result
 	out.Skipped = map[string]int{}
 	left, spent := s.Budget, int64(0)
@@ -150,7 +150,7 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		left -= reserved
 		jr, err := s.Run(ctx, sj, func(ls []Line) {
 			if s.Evidence != nil {
-				s.Evidence(callLines(append(slices.Clone(out.Evidence), redactLines(red, ls)...)))
+				s.Evidence(callLines(append(slices.Clone(out.Evidence), redactLines(red, ls)...), red))
 			}
 		})
 		redactJob(red, &jr)

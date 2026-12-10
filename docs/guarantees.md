@@ -1668,7 +1668,14 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   `TestServiceTransport`, `TestCrawlFirecrawlFake`). The key is read only after the flags and `vendor.json` are checked, is refused when
   unset, short or not printable ASCII, and is never printed, nor echoed when pasted where its reference belongs
   (`TestCrawlServiceFlags`, `TestCrawlCheck`, `TestCrawlerKeyRefusals`); it is redacted from every page, URL, error and `crawl.json` line before
-  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`).
+  the filter sees them (`TestCrawlerKeyRedacted`, `TestJobsErrorRedactsAndKeepsReservation`), and again after the
+  crawl's own decoding and cleaning (a path's percent-escapes, HTML character references, dropped control and format
+  characters), before any title, excerpt, URL, line or error is cut (a body that may have been cut at 4 MiB loses
+  its last word); a page
+  whose canonical URL holds it, or the marker its replacement left, isn't kept, nor is a host holding it listed,
+  and sax-check crawl's output is scrubbed of it as written (`TestCrawlKeyScrubbedAfterNormalization`,
+  `TestCrawlKeyAcrossCuts`, `TestCrawlKeyAtAHostedBodysCut`, `TestCrawlKeyScrubbedEndToEnd`, `TestCrawlErrorScrubbedBeforeCut`,
+  `TestKeyScrubbedWriter`).
 - sax requests no URL a service returned: a next page is rebuilt from the origin, the job's ID and a growing number,
   and anything else ends the read (`TestFirecrawlNext`). It sends a service only the fields its plugin fixes, never
   headers, cookies, actions, scripts, prompts or webhooks (`TestFirecrawlCreateBody`), and never a host that doesn't
@@ -1706,6 +1713,6 @@ sax-check leaves running runs until its page limit ends it; a sax-check killed o
 `crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
-is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,
-isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
+is redacted in the encodings sax knows and those the crawl itself decodes; one in another encoding (a case change, a
+form no step decodes) isn't caught. A hosted crawl downloads up to its calls times 16 MiB, more than `max_mb`, which counts the pages kept;
 and a failed read of a finished job's pages discards them, though they were charged.
