@@ -74,6 +74,9 @@ func fixMain(ctx context.Context, w io.Writer, s *suite.Suite, args []string) in
 	if code, ok := parseFlagsTo(fs, args, w, os.Stderr); !ok {
 		return code
 	}
+	if limitsRefused(s, a.Cost.EstimateOnly) {
+		return 2
+	}
 	a.O.JudgeSel = jsel.choice()
 	if _, err := RunFix(ctx, w, s, a, RunSuiteCase); err != nil {
 		code := ExitCode(err)
