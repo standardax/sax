@@ -264,6 +264,9 @@ func packageArgs(args, tool, reg string, runner bool) []string {
 	fields, quoted := shellFields(dropRedirects(args))
 	for i := 0; i < len(fields); i++ {
 		a := strings.TrimSpace(fields[i])
+		if j := strings.IndexAny(a, "<>"); j > 0 && !quoted[i] {
+			a = a[:j] // a redirection glued to the word (pay>install.log): the shell's, not the name's
+		}
 		if strings.HasPrefix(a, "-") {
 			if valueFlags[a] && (a != "-w" || strings.HasPrefix(tool, "npm")) {
 				i++
