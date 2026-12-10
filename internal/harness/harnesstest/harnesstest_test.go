@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/harness"
-	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -51,7 +50,7 @@ func (broken) Close() {}
 func register(name string, rank int, b broken) {
 	harness.Register(harness.Def{Name: name, Rank: rank, Agent: true, CLI: "broken",
 		Defaults: harness.Defaults{Image: "broken:1", KeyEnv: "BROKEN_KEY"},
-		KeyVar:   "BROKEN_KEY", KeyScope: []pattern.Spec{{Host: "api.broken.dev", Path: "/*"}}, Hosts: []string{"api.broken.dev"},
+		KeyVar:   "BROKEN_KEY", KeyScope: []harness.Scope{{Host: "api.broken.dev", Path: "/*"}}, Hosts: []string{"api.broken.dev"},
 		NewSession: func(env harness.SessionEnv) harness.Session { b.env = env; return b }})
 }
 
@@ -67,7 +66,7 @@ func TestBrokenHarnessChild(t *testing.T) {
 		Run(t, "broken-usage", Fixtures{Dir: "testdata"})
 	case "def":
 		harness.Register(harness.Def{Name: "broken-def", Rank: 1, Agent: true, CLI: "broken", Defaults: harness.Defaults{Image: "broken:1"},
-			KeyVar: "BROKEN_KEY", KeyScope: []pattern.Spec{{Host: "api.broken.dev"}}, Hosts: []string{"api.broken.dev"},
+			KeyVar: "BROKEN_KEY", KeyScope: []harness.Scope{{Host: "api.broken.dev"}}, Hosts: []string{"api.broken.dev"},
 			NewSession: func(env harness.SessionEnv) harness.Session { return broken{env: env} }})
 		Run(t, "broken-def", Fixtures{Dir: "testdata"})
 	default:
