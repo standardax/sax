@@ -1,7 +1,6 @@
 package sandbox
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os/exec"
@@ -29,35 +28,15 @@ func (d *dockerSidecars) Logs(ctx context.Context, name string) ([]byte, error) 
 	}
 	lctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	w := &logCap{cap: SidecarLogCap, full: cancel}
+	w := NewCapBuffer(SidecarLogCap, cancel)
 	cmd := exec.CommandContext(lctx, "docker", "logs", c)
 	cmd.Stdout, cmd.Stderr = w, w
 	err = cmd.Run()
-	if w.cut {
-		return append(w.b.Bytes(), fmt.Sprintf("\n[sax: the log was cut at %d bytes]\n", SidecarLogCap)...), nil
+	if w.Truncated() {
+		return append(w.Bytes(), fmt.Sprintf("\n[sax: the log was cut at %d bytes]\n", SidecarLogCap)...), nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("sandbox: the logs of sidecar %s: %v: %s", name, err, strings.TrimSpace(w.b.String()))
+		return nil, fmt.Errorf("sandbox: the logs of sidecar %s: %v: %s", name, err, strings.TrimSpace(string(w.Bytes())))
 	}
-	return w.b.Bytes(), nil
-}
-
-// logCap keeps the first cap bytes written to it; past them it calls full (stopping the reader).
-type logCap struct {
-	b    bytes.Buffer
-	cap  int
-	cut  bool
-	full func()
-}
-
-func (l *logCap) Write(p []byte) (int, error) {
-	if room := l.cap - l.b.Len(); len(p) > room {
-		l.b.Write(p[:max(room, 0)])
-		if !l.cut {
-			l.cut = true
-			l.full()
-		}
-		return len(p), nil
-	}
-	return l.b.Write(p)
+	return w.Bytes(), nil
 }

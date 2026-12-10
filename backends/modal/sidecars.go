@@ -18,9 +18,9 @@ type group struct {
 	sb    *modal.Sandbox
 	image string // the agent's image, main's
 
-	stopMu   sync.Mutex // held through Stop: a second Stop waits for the first
-	mu       sync.Mutex // sidecars, stopped
+	// sidecars are made one by one before StartSidecars returns the group, never changed after.
 	sidecars map[string]*modal.SidecarContainer
+	stopMu   sync.Mutex // held through Stop: a second Stop waits for the first; guards stopped
 	stopped  bool
 }
 
@@ -101,15 +101,11 @@ func (g *group) create(ctx context.Context, c sandbox.Sidecar) error {
 	if err != nil {
 		return fmt.Errorf("modal: starting sidecar %s: %w", c.Name, err)
 	}
-	g.mu.Lock()
 	g.sidecars[c.Name] = sc
-	g.mu.Unlock()
 	return nil
 }
 
 func (g *group) sidecar(name string) (*modal.SidecarContainer, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	sc, ok := g.sidecars[name]
 	if !ok {
 		return nil, fmt.Errorf("modal: no sidecar %q", name)
@@ -161,17 +157,12 @@ func (g *group) Exec(ctx context.Context, name string, argv []string, opt sandbo
 func (g *group) Stop(ctx context.Context) error {
 	g.stopMu.Lock()
 	defer g.stopMu.Unlock()
-	g.mu.Lock()
-	stopped := g.stopped
-	g.mu.Unlock()
-	if stopped {
+	if g.stopped {
 		return nil
 	}
 	if err := terminateSandbox(ctx, g.sb); err != nil {
 		return err // the next Stop tries again
 	}
-	g.mu.Lock()
 	g.stopped = true
-	g.mu.Unlock()
 	return nil
 }
