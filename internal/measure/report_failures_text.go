@@ -1,12 +1,12 @@
 package measure
 
-// report -failures' text: per case, the two-line header, a table of only the requirements and
-// checks that failed (per harness, with Passed), then the evidence by run: one block per failing
-// run (its failed requirements, its last failed requests and commands once, each failed check's
-// and evidenced requirement's judge reason, matched events or grading outcome, its reply and its
-// files), runs that failed only checks last; then the runs not counted, the Base: the run labels
-// are relative to, and the Cost: and Sample: footer. Past failuresCap, whole run blocks are left
-// out from the end, and a last line says how many.
+// report -failures' text, by assertion as -json is: per case with a failure or a run not counted,
+// the two-line header, a table of only the requirements and checks that failed (per harness, with
+// Passed), then each failing assertion with its sample runs (the evidence -json holds: what it
+// matched, or the run's last failed requests and commands, a judge's reason, a grading command's
+// outcome, the turn's reply and the run's files), the runs not counted, and the Cost: and Sample:
+// footer. RunFailures cuts the report to failuresCap on these bytes (dropOne); a last line says
+// when it did.
 
 import (
 	"bytes"
@@ -14,306 +14,143 @@ import (
 	"io"
 	"path"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
 
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
 )
 
-// failedItem is one assertion a run failed, with the run's sample of it.
-type failedItem struct {
-	f *failure
-	s failureSample
+// caseHead is what a case's header, table and footer say, from every run read (before any cut).
+type caseHead struct {
+	groups                   []groupReport // the case's runs, one per harness
+	read                     int           // runs read, not counted ones too
+	failedReqs, failedChecks int           // runs that failed a requirement, a check
+	notCounted               int
 }
 
-// runEvidence is one failing run's block.
-type runEvidence struct {
-	dir   string
-	ctx   *runContext
-	order int // the run's place among the runs read
-	reqs  []failedItem
-	// checks are the advising assertions the run failed.
-	checks []failedItem
-}
-
-// caseFailures is one case's part of the text.
-type caseFailures struct {
-	id         string
-	groups     []groupReport // the case's runs, one per harness
-	runs       []*runEvidence
-	notCounted []notCountedRun
-	read       int    // runs read, not counted ones too
-	base       string // what run labels are relative to: "" when they're printed in full
-}
-
-// textFailures is the text of report -failures, at most failuresCap bytes. local is whether the
-// runs are on the local disk (else no Base: line: a remote store's run IDs print in full).
-func textFailures(rep failuresReport, runs []reportRun, local bool, o ReportOptions) []byte {
-	cases := failureCases(rep, runs, local)
-	g := textfmt.For(o.ASCII)
-	total, notCounted := 0, 0
-	for _, c := range cases {
-		total += len(c.runs)
-		notCounted += len(c.notCounted)
-	}
-	cut := failuresCut{runs: total, notCounted: true, cases: len(cases)}
-	render := func(k failuresCut) []byte {
-		var b bytes.Buffer
-		printFailureCases(&b, cases, len(runs), g, o.Verbose, k)
-		// What was left out: run blocks of the cases printed, the runs not counted, whole cases.
-		var left []string
-		shown := 0
-		for _, c := range cases[:k.cases] {
-			shown += len(c.runs)
+// failureHeads are the cases' heads, by case ID.
+func failureHeads(runs []reportRun) map[string]*caseHead {
+	heads := map[string]*caseHead{}
+	head := func(id string) *caseHead {
+		if heads[id] == nil {
+			heads[id] = &caseHead{}
 		}
-		if n := shown - min(k.runs, shown); n > 0 {
-			left = append(left, textfmt.Plural(n, "run block"))
-		}
-		if !k.notCounted && notCounted > 0 {
-			left = append(left, "the runs not counted")
-		}
-		if n := len(cases) - k.cases; n > 0 {
-			left = append(left, textfmt.Plural(n, "more case"))
-		}
-		if len(left) > 0 {
-			what := strings.Join(left, ", ")
-			if n := len(left); n > 1 {
-				what = strings.Join(left[:n-1], ", ") + " and " + left[n-1]
-			}
-			fmt.Fprintln(&b)
-			say(&b, "Truncated: "+what+" left out to keep this under 32 KiB; -json or each run's record.json has the rest.")
-		}
-		return b.Bytes()
-	}
-	out := render(cut)
-	if len(out) <= failuresCap {
-		return out
-	}
-	// The fewest whole run blocks left out (from the end) that fit; then the runs not counted;
-	// then whole cases, the last first. The tables above stay exact.
-	fits := func(k failuresCut) bool { return len(render(k)) <= failuresCap }
-	cut.runs = lastFit(total, func(n int) bool { k := cut; k.runs = n; return fits(k) })
-	if !fits(cut) {
-		cut.notCounted = false
-	}
-	if !fits(cut) {
-		cut.cases = lastFit(len(cases), func(n int) bool { k := cut; k.cases = n; return fits(k) })
-	}
-	return render(cut)
-}
-
-// failuresCut is what of the text is printed: the first runs run blocks, the runs not counted or
-// not, and the first cases cases.
-type failuresCut struct {
-	runs       int
-	notCounted bool
-	cases      int
-}
-
-// lastFit is the largest n in [0, max] that ok accepts, ok being true up to some n and false past
-// it (0 when it accepts none).
-func lastFit(most int, ok func(int) bool) int {
-	lo, hi := 0, most // ok(lo) is assumed; the answer is in [lo, hi]
-	for lo < hi {
-		mid := (lo + hi + 1) / 2
-		if ok(mid) {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
-	}
-	return lo
-}
-
-// failureCases groups the report's failures by case, then by run: cases in order, each run's block
-// with the requirements and checks it failed, runs that failed a requirement first, then in the
-// order they were read.
-func failureCases(rep failuresReport, runs []reportRun, local bool) []*caseFailures {
-	order := map[string]int{}
-	byCase := map[string]*caseFailures{}
-	var cases []*caseFailures
-	caseOf := func(id string) *caseFailures {
-		c := byCase[id]
-		if c == nil {
-			c = &caseFailures{id: id}
-			byCase[id] = c
-			cases = append(cases, c)
-		}
-		return c
-	}
-	dirs := map[string][]string{}
-	harnesses := map[string]map[string]bool{}
-	for i, r := range runs {
-		order[r.Dir] = i
-		dirs[r.Case] = append(dirs[r.Case], r.Dir)
-		if harnesses[r.Case] == nil {
-			harnesses[r.Case] = map[string]bool{}
-		}
-		harnesses[r.Case][r.Harness] = true
+		return heads[id]
 	}
 	for _, gr := range buildReport(runs, nil, "case").Groups {
-		c := caseOf(gr.Group)
-		c.groups = append(c.groups, gr)
-		c.read += gr.Runs
+		h := head(gr.Group)
+		h.groups = append(h.groups, gr)
+		h.read += gr.Runs
 	}
-	byDir := map[string]*runEvidence{}
-	for i := range rep.Failures {
-		f := &rep.Failures[i]
-		c := caseOf(f.Case)
-		for _, s := range f.Samples {
-			ev := byDir[s.Dir]
-			if ev == nil {
-				ev = &runEvidence{dir: s.Dir, ctx: rep.contexts[s.Dir], order: order[s.Dir]}
-				byDir[s.Dir] = ev
-				c.runs = append(c.runs, ev)
+	for _, r := range runs {
+		h := head(r.Case)
+		if r.Error != "" || r.Incomplete != "" {
+			h.notCounted++
+			continue
+		}
+		var req, chk bool
+		for _, a := range r.Assertions {
+			if a.Applied && (!a.Pass || a.Undecided) {
+				req = req || a.Role != verdict.RoleAdvises
+				chk = chk || a.Role == verdict.RoleAdvises
 			}
-			if f.Role == verdict.RoleAdvises {
-				ev.checks = append(ev.checks, failedItem{f, s})
-			} else {
-				ev.reqs = append(ev.reqs, failedItem{f, s})
-			}
+		}
+		if req {
+			h.failedReqs++
+		}
+		if chk {
+			h.failedChecks++
+		}
+	}
+	return heads
+}
+
+// textFailures is the text of rep; heads are the cases' heads (failureHeads) and read the runs read.
+func textFailures(rep failuresReport, heads map[string]*caseHead, read int, o ReportOptions) []byte {
+	g := textfmt.For(o.ASCII)
+	var ids []string
+	seen := map[string]bool{}
+	for _, f := range rep.Failures {
+		if !seen[f.Case] {
+			seen[f.Case] = true
+			ids = append(ids, f.Case)
 		}
 	}
 	for _, n := range rep.NotCounted {
-		c := caseOf(n.Case)
-		c.notCounted = append(c.notCounted, n)
-	}
-	var out []*caseFailures
-	for _, c := range cases {
-		if len(c.runs)+len(c.notCounted) == 0 {
-			continue // every run of it passed: nothing to show
-		}
-		slices.SortStableFunc(c.runs, func(a, b *runEvidence) int {
-			if (len(a.reqs) > 0) != (len(b.reqs) > 0) {
-				if len(a.reqs) > 0 {
-					return -1
-				}
-				return 1
-			}
-			return a.order - b.order
-		})
-		if local {
-			c.base = commonParent(dirs[c.id])
-			// One harness's folder: its name stays in the labels ("codex/0", not "0").
-			if b := filepath.Base(c.base); len(harnesses[c.id]) == 1 && harnesses[c.id][b] && c.base != "" {
-				if up := filepath.Dir(c.base); up != "." && filepath.Dir(up) != up {
-					c.base = up
-				}
-			}
-		}
-		out = append(out, c)
-	}
-	slices.SortStableFunc(out, func(a, b *caseFailures) int { return strings.Compare(a.id, b.id) })
-	return out
-}
-
-// commonParent is the folder every one of dirs is in (each a run's folder): the deepest common
-// ancestor of their parents, "" when they share none but the root or the current folder.
-func commonParent(dirs []string) string {
-	if len(dirs) == 0 {
-		return ""
-	}
-	p := filepath.Dir(filepath.Clean(dirs[0]))
-	for _, d := range dirs[1:] {
-		d = filepath.Clean(d)
-		for p != "." && !strings.HasPrefix(d, strings.TrimSuffix(p, string(filepath.Separator))+string(filepath.Separator)) {
-			if q := filepath.Dir(p); q != p {
-				p = q
-			} else {
-				return ""
-			}
+		if !seen[n.Case] {
+			seen[n.Case] = true
+			ids = append(ids, n.Case)
 		}
 	}
-	if p == "." || filepath.Dir(p) == p {
-		return ""
+	sort.Strings(ids)
+	var b bytes.Buffer
+	if len(ids) == 0 && !rep.Truncated {
+		say(&b, textfmt.Plural(read, "run")+" read "+g.Sep+" no failed requirements or checks")
 	}
-	return p
-}
-
-// label is a run's folder as the text names it: relative to the case's Base when there is one.
-func (c *caseFailures) label(dir string) string {
-	if c.base == "" {
-		return dir
-	}
-	if rel, err := filepath.Rel(c.base, dir); err == nil && !strings.HasPrefix(rel, "..") {
-		return filepath.ToSlash(rel)
-	}
-	return dir
-}
-
-// printFailureCases prints the cases' parts as k cuts them; read is the runs read in all.
-func printFailureCases(w io.Writer, cases []*caseFailures, read int, g textfmt.Glyphs, verbose bool, k failuresCut) {
-	if len(cases) == 0 {
-		say(w, textfmt.Plural(read, "run")+" read "+g.Sep+" no failed requirements or checks")
-		return
-	}
-	left := k.runs
-	for i, c := range cases {
-		if i == k.cases {
-			break
-		}
+	for i, id := range ids {
 		if i > 0 {
-			fmt.Fprintln(w)
+			fmt.Fprintln(&b)
 		}
-		n := min(left, len(c.runs))
-		left -= n
-		printCaseFailures(w, c, g, verbose, c.runs[:n], k.notCounted)
+		h := heads[id]
+		if h == nil {
+			h = &caseHead{}
+		}
+		printCaseFailures(&b, rep, id, h, g, o.Verbose)
 	}
+	if rep.Truncated {
+		if len(ids) > 0 {
+			fmt.Fprintln(&b)
+		}
+		say(&b, "Truncated: sample runs, runs not counted or whole failures were left out to keep this under 32 KiB; each run's record.json has the rest.")
+	}
+	return b.Bytes()
 }
 
-// printCaseFailures prints one case's part, with the run blocks of shown.
-func printCaseFailures(w io.Writer, c *caseFailures, g textfmt.Glyphs, verbose bool, shown []*runEvidence, notCounted bool) {
-	failedReqs, failedChecks := 0, 0
-	for _, r := range c.runs {
-		if len(r.reqs) > 0 {
-			failedReqs++
-		}
-		if len(r.checks) > 0 {
-			failedChecks++
-		}
+// printCaseFailures prints one case's part.
+func printCaseFailures(w io.Writer, rep failuresReport, id string, h *caseHead, g textfmt.Glyphs, verbose bool) {
+	meta := []string{textfmt.Plural(h.read, "run") + " read"}
+	if h.failedReqs > 0 {
+		meta = append(meta, textfmt.Plural(h.failedReqs, "run")+" failed requirements")
 	}
-	meta := []string{textfmt.Plural(c.read, "run") + " read"}
-	if failedReqs > 0 {
-		meta = append(meta, textfmt.Plural(failedReqs, "run")+" failed requirements")
+	if h.failedChecks > 0 {
+		meta = append(meta, textfmt.Plural(h.failedChecks, "run")+" failed checks")
 	}
-	if failedChecks > 0 {
-		meta = append(meta, textfmt.Plural(failedChecks, "run")+" failed checks")
+	if h.notCounted > 0 {
+		meta = append(meta, fmt.Sprintf("%d not counted", h.notCounted))
 	}
-	if len(c.notCounted) > 0 {
-		meta = append(meta, fmt.Sprintf("%d not counted", len(c.notCounted)))
-	}
-	textfmt.Header(w, g, c.id+" "+titleDash(g)+" Failures", append(meta, datesAndRevs(c.groups)...)...)
+	textfmt.Header(w, g, id+" "+titleDash(g)+" Failures", append(meta, datesAndRevs(h.groups)...)...)
 	fmt.Fprintln(w)
-	if len(c.runs) == 0 {
+	if h.failedReqs+h.failedChecks == 0 {
 		fmt.Fprintln(w, "No failed requirements or checks.")
 	} else {
-		failedTable(w, c.groups, g, verbose)
+		failedTable(w, h.groups, g, verbose)
 	}
-	if len(shown) > 0 {
-		fmt.Fprintln(w)
-		fmt.Fprintln(w, "Evidence by run")
-		for _, r := range shown {
+	for i := range rep.Failures {
+		if f := &rep.Failures[i]; f.Case == id {
 			fmt.Fprintln(w)
-			printRunEvidence(w, c, r, g)
+			printFailure(w, f, rep.contexts, g)
 		}
 	}
-	if len(c.notCounted) > 0 && notCounted {
+	var nc []notCountedRun
+	for _, n := range rep.NotCounted {
+		if n.Case == id {
+			nc = append(nc, n)
+		}
+	}
+	if len(nc) > 0 {
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "Not counted")
-		for _, n := range c.notCounted {
-			writeWrapped(w, c.label(n.Dir)+" "+g.Sep+" "+n.Why, "  ", "    ")
+		for _, n := range nc {
+			writeWrapped(w, n.Dir+" "+g.Sep+" "+n.Why, "  ", "    ")
 		}
 	}
 	fmt.Fprintln(w)
-	if c.base != "" {
-		writeWrapped(w, c.base+string(filepath.Separator), "Base:   ", strings.Repeat(" ", 8))
-	}
 	more := "rules: -v " + g.Sep + " raw JSON: -json"
 	if verbose {
 		more = "raw JSON: -json"
 	}
-	textfmt.Footer(w, "Cost", costLine(c.groups, g), "Sample", sampleLine(c.groups, selCounts{}, g, true)+" "+g.Sep+" "+more)
+	textfmt.Footer(w, "Cost", costLine(h.groups, g), "Sample", sampleLine(h.groups, selCounts{}, g, true)+" "+g.Sep+" "+more)
 }
 
 // failedTable is the case's checklist with only the requirements and checks that failed (or that
@@ -356,135 +193,72 @@ func failedTable(w io.Writer, groups []groupReport, g textfmt.Glyphs, verbose bo
 	t.print(w, g.Ellipsis)
 }
 
-// printRunEvidence prints a failing run's block.
-func printRunEvidence(w io.Writer, c *caseFailures, r *runEvidence, g textfmt.Glyphs) {
-	head := []string{c.label(r.dir)}
-	if x := r.ctx; x != nil {
-		if x.Harness != "" && !slices.Contains(strings.Split(head[0], "/"), x.Harness) {
-			head = append(head, x.Harness) // the label doesn't name it
-		}
-		if x.Model != "" {
-			head = append(head, x.Model)
-		}
-		if x.Wording != "" {
-			head = append(head, "wording: "+x.Wording)
-		}
+// printFailure prints a failing assertion: what it is and in how many runs it failed, then each
+// sample run's evidence; contexts are the runs' contexts.
+func printFailure(w io.Writer, f *failure, contexts map[string]*runContext, g textfmt.Glyphs) {
+	what := "failed"
+	switch {
+	case f.undecided == f.Failed:
+		what = "undecided"
+	case f.undecided > 0:
+		what = "failed or undecided"
 	}
-	head = append(head, runStatus(r, g))
-	writeWrapped(w, strings.Join(head, " "+g.Sep+" "), "  ", "    ")
-	if len(r.reqs) > 0 {
-		var names []string
-		for _, it := range r.reqs {
-			names = append(names, itemName(it.f))
-		}
-		writeWrapped(w, strings.Join(names, " "+g.Sep+" "), "    Failed reqs:  ", strings.Repeat(" ", 18))
+	kind := "Req "
+	if f.Role == verdict.RoleAdvises {
+		kind = "Check "
 	}
-	// The run's last failed requests and commands, once: every require that matched nothing names
-	// the same.
-	var turns []string
-	addTurn := func(t string) {
-		if t != "" && !slices.Contains(turns, t) {
-			turns = append(turns, t)
-		}
+	writeWrapped(w, kind+what+": "+itemName(f)+" "+g.Sep+" "+fmt.Sprintf("%d of %s", f.Failed, textfmt.Plural(f.Applied, "run")), "", "  ")
+	if len(f.Samples) < f.Failed {
+		fmt.Fprintf(w, "  %d of %s shown\n", len(f.Samples), textfmt.Plural(f.Failed, "failing run"))
 	}
-	all := append(append([]failedItem{}, r.reqs...), r.checks...)
-	for _, it := range all {
-		if len(it.s.Instead) > 0 {
-			printLastFailures(w, it.s.Instead)
-			break
-		}
+	for _, s := range f.Samples {
+		printSample(w, s, contexts[s.Dir], g)
 	}
-	for _, it := range all {
-		addTurn(it.s.Turn)
-		own := it.s.Undecided || it.s.Reason != "" || len(it.s.Evidence) > 0 || len(it.s.Matched) > 0 || it.s.Grading != nil
-		if it.f.Role != verdict.RoleAdvises && !own {
-			continue // named above, its evidence the last failures
-		}
-		what := "Req"
-		if it.f.Role == verdict.RoleAdvises {
-			what = "Check"
-		}
-		if it.s.Undecided {
-			what += " undecided: "
-		} else {
-			what += " failed: "
-		}
-		writeWrapped(w, what+itemName(it.f), "    ", "      ")
-		printItemEvidence(w, it.s, g)
-	}
-	for _, t := range turns {
-		reply := ""
-		if r.ctx != nil {
-			reply = r.ctx.Turns[t].Reply
-		}
-		if strings.TrimSpace(reply) == "" {
-			fmt.Fprintf(w, "    Reply (turn %s): none\n", t)
-			continue
-		}
-		fmt.Fprintf(w, "    Reply (turn %s):\n", t)
-		for _, l := range strings.Split(reply, "\n") {
-			if strings.TrimSpace(l) != "" {
-				writeWrapped(w, l, "      ", "      ")
+}
+
+// printSample prints one run's evidence for a failing assertion: its folder, then its harness,
+// model and wording, the evidence, the turn's reply and the files in its folder.
+func printSample(w io.Writer, s failureSample, x *runContext, g textfmt.Glyphs) {
+	fmt.Fprintln(w, "  "+s.Dir)
+	var who []string
+	if x != nil {
+		for _, p := range []string{x.Harness, x.Model} {
+			if p != "" {
+				who = append(who, p)
 			}
 		}
+		if x.Wording != "" {
+			who = append(who, "wording:"+nbsp+x.Wording)
+		}
+	}
+	if len(who) > 0 {
+		writeWrapped(w, strings.Join(who, " "+g.Sep+" "), "    ", "      ")
+	}
+	printItemEvidence(w, s, g)
+	if len(s.Instead) > 0 {
+		printLastFailures(w, s.Instead)
 	}
 	files := []string{"record.json", "verdict.json"}
-	for _, t := range turns {
-		if r.ctx != nil && r.ctx.Turns[t].File != "" {
-			files = append(files, "turns/"+path.Base(filepath.ToSlash(r.ctx.Turns[t].File)))
+	if s.Turn != "" && x != nil {
+		t := x.Turns[s.Turn]
+		if strings.TrimSpace(t.Reply) == "" {
+			fmt.Fprintf(w, "    Reply (turn %s): none\n", s.Turn)
+		} else {
+			fmt.Fprintf(w, "    Reply (turn %s):\n", s.Turn)
+			for _, l := range strings.Split(t.Reply, "\n") {
+				if strings.TrimSpace(l) != "" {
+					writeWrapped(w, l, "      ", "      ")
+				}
+			}
+		}
+		if t.File != "" {
+			files = append(files, "turns/"+path.Base(filepath.ToSlash(t.File)))
 		}
 	}
-	writeWrapped(w, "Files: "+c.label(r.dir)+"/{"+strings.Join(files, ", ")+"}", "    ", "      ")
+	writeWrapped(w, "Files: "+strings.Join(files, ", "), "    ", "      ")
 }
 
-// runStatus is the end of a run block's first line: what it failed ("❌ failed 3 requirements, 1
-// check"), "✅ passed requirements" first when it failed only checks.
-func runStatus(r *runEvidence, g textfmt.Glyphs) string {
-	var reqF, reqU, chkF, chkU int
-	for _, it := range r.reqs {
-		if it.s.Undecided {
-			reqU++
-		} else {
-			reqF++
-		}
-	}
-	for _, it := range r.checks {
-		if it.s.Undecided {
-			chkU++
-		} else {
-			chkF++
-		}
-	}
-	what := func(reqs, checks int) string {
-		var p []string
-		if reqs > 0 {
-			p = append(p, textfmt.Plural(reqs, "requirement"))
-		}
-		if checks > 0 {
-			p = append(p, textfmt.Plural(checks, "check"))
-		}
-		return strings.Join(p, ", ")
-	}
-	var parts []string
-	if reqF+chkF > 0 {
-		parts = append(parts, "failed "+what(reqF, chkF))
-	}
-	if reqU+chkU > 0 {
-		parts = append(parts, "undecided "+what(reqU, chkU))
-	}
-	mark := g.Fail
-	if reqF+chkF == 0 {
-		mark = g.Unsure
-	}
-	s := mark + " " + strings.Join(parts, ", ")
-	if len(r.reqs) == 0 {
-		s = g.Pass + " passed requirements " + g.Sep + " " + s
-	}
-	return s
-}
-
-// itemName is a failed assertion's name in a run block: its t.Run groups, its name, and "(AI)"
-// for a judged one.
+// itemName is a failed assertion's name: its t.Run groups, its name, and "(AI)" for a judged one.
 func itemName(f *failure) string {
 	s := failureLabel(*f)
 	if len(f.Group) > 0 {
@@ -526,10 +300,10 @@ func printLastFailures(w io.Writer, items []evidenceItem) {
 	}
 }
 
-// printItemEvidence prints a failed assertion's own evidence in a run block: undecided, the
-// judge's reason and evidence, its matched events and a grading command's outcome.
+// printItemEvidence prints a sample's own evidence: undecided, the judge's reason and evidence, its
+// matched events and a grading command's outcome.
 func printItemEvidence(w io.Writer, s failureSample, g textfmt.Glyphs) {
-	const in = "      "
+	const in = "    "
 	if s.Undecided {
 		fmt.Fprintln(w, in+"undecided: the judge gave no verdict")
 	}
@@ -566,7 +340,7 @@ func printItemEvidence(w io.Writer, s failureSample, g textfmt.Glyphs) {
 	}
 }
 
-// eventLabel is an event's kind and index as a run block names it: "req 11", "cmd 0".
+// eventLabel is an event's kind and index as the text names it: "req 11", "cmd 0".
 func eventLabel(it evidenceItem) string {
 	s := it.Kind
 	switch s {

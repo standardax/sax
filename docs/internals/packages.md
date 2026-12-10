@@ -317,7 +317,7 @@ by label, tag, page, `-changed`; one run per case), `stats.go` (Wilson intervals
 `Assertion.As` names, else their descriptions, unique in a block and fitted to the label column; `report_pick.go` and
 `report_fix.go`, the same for pick studies and fix), `report_runs.go` (`report -runs`: each run as a line of JSON,
 the raw values behind the checklist's averages), `report_failures.go` (`report -failures`: each failing assertion's
-evidence, bounded and redacted; `report_failures_text.go`, its text, by run), `report_compare.go` (what changed between two sets of runs: fix's "What changed"
+evidence, bounded and redacted; `report_failures_text.go`, its text, by assertion), `report_compare.go` (what changed between two sets of runs: fix's "What changed"
 and `report -compare`), `estimate.go` (the estimates and `CostCheck`, the refusal past `-max-usd`), and pick
 studies in four files: `pick_catalog.go` (the products an answer may name: the product with its vendor's own
 products, siblings, peers and the built-in general LLM API peer; and name, alias and domain matching),

@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,6 +87,7 @@ type failure struct {
 	Applied     int             `json:"applied"` // runs it applied in
 	Samples     []failureSample `json:"samples"`
 	order       int
+	undecided   int // of the Failed runs, those where it was undecided
 }
 
 // failureSample is one run's evidence for a failed assertion; what's about the run (who ran it, its
@@ -164,16 +166,8 @@ func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs
 	if err != nil {
 		return err
 	}
-	samples := failureSamples
-	if !o.JSON {
-		samples = 0 // the text shows every failing run, whole runs left out past the cap
-	}
-	rep, err := buildFailures(ctx, st, runs, s.Formats, samples)
+	rep, err := buildFailures(ctx, st, runs, s.Formats)
 	if err != nil {
-		return err
-	}
-	if !o.JSON {
-		_, err = w.Write(textFailures(rep, runs, st.Name() == "local", o))
 		return err
 	}
 	render := func(r failuresReport) []byte {
@@ -181,13 +175,45 @@ func RunFailures(ctx context.Context, w io.Writer, s Suite, st store.Store, dirs
 		b, _ := json.MarshalIndent(r, "", "  ")
 		return append(b, '\n')
 	}
+	if !o.JSON {
+		heads := failureHeads(runs)
+		render = func(r failuresReport) []byte { return textFailures(r, heads, len(runs), o) }
+	}
+	// The cap holds on the bytes written: every text in rep was cleaned before it was cut.
 	out := render(rep)
-	for len(out) > failuresCap && dropOne(&rep) {
-		rep.Truncated = true
-		out = render(rep)
+	if len(out) > failuresCap {
+		out = render(fitted(rep, render))
 	}
 	_, err = w.Write(out)
 	return err
+}
+
+// fitted is rep with the fewest drops (dropOne, in its order) that render within failuresCap, or
+// with everything dropped when none do. Fewer drops never render shorter, so the fewest is found
+// by halving.
+func fitted(rep failuresReport, render func(failuresReport) []byte) failuresReport {
+	cut := func(k int) failuresReport {
+		r := rep
+		r.Failures = slices.Clone(rep.Failures) // dropOne shortens the samples of these copies only
+		r.Truncated = true
+		for range k {
+			dropOne(&r)
+		}
+		return r
+	}
+	most := len(rep.Failures) + len(rep.NotCounted)
+	for _, f := range rep.Failures {
+		most += len(f.Samples)
+	}
+	lo, hi := 1, most // the answer is in [lo, hi]: most drops everything
+	for lo < hi {
+		if mid := (lo + hi) / 2; len(render(cut(mid))) <= failuresCap {
+			hi = mid
+		} else {
+			lo = mid + 1
+		}
+	}
+	return cut(lo)
 }
 
 // referencedContext is r's run context for the samples it holds: each sample's run, with only the
@@ -251,9 +277,8 @@ func dropSample(r *failuresReport) bool {
 	return true
 }
 
-// buildFailures collects the failing assertions of runs, with up to samples sample runs each (every
-// failing run for 0).
-func buildFailures(ctx context.Context, st store.Store, runs []reportRun, formats detect.Config, samples int) (failuresReport, error) {
+// buildFailures collects the failing assertions of runs, with up to failureSamples sample runs each.
+func buildFailures(ctx context.Context, st store.Store, runs []reportRun, formats detect.Config) (failuresReport, error) {
 	pats := formats
 	rep := failuresReport{SchemaVersion: OutputVersion, Runs: len(runs), Failures: []failure{}, Paths: maps.Clone(failurePaths),
 		contexts: map[string]*runContext{}}
@@ -323,7 +348,10 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, format
 		for _, a := range failed {
 			f := byKey[failureKey(r.Case, a)]
 			f.Failed++
-			if samples == 0 || len(f.Samples) < samples {
+			if a.Undecided {
+				f.undecided++
+			}
+			if len(f.Samples) < failureSamples {
 				f.Samples = append(f.Samples, cl.sampleOf(r, a, record, turnFiles, ctx))
 			}
 		}

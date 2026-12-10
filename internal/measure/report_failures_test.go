@@ -84,9 +84,10 @@ func TestLastFailuresStatuses(t *testing.T) {
 	}
 }
 
-// A run that fails several assertions prints its context (files, its last failed requests, the
-// turn's reply) once, in its block; in JSON it is one run_context entry the samples name. An
-// unnamed never assertion reads as the checklist names it ("never: …"), with what it matched.
+// A run that fails several assertions is one run_context entry in JSON, the samples naming it;
+// the text, by assertion, prints its context (the reply, its files, its last failed requests for a
+// require that matched nothing) under each failure. An unnamed never assertion reads as the
+// checklist names it ("never: …"), with what it matched.
 func TestFailuresContextOnce(t *testing.T) {
 	dir := t.TempDir()
 	var as []verdict.Assertion
@@ -99,13 +100,13 @@ func TestFailuresContextOnce(t *testing.T) {
 		Requests: []rec.Request{{Method: "DELETE", URL: "https://x.example/1", Status: 403, Blocked: "no deletes", Turn: "start"}},
 		Turns:    []rec.Turn{{N: 1, Name: "start", Reply: "a reply worth reading once"}}}, &verdict.Run{Assertions: as})
 	out := failuresText(t, store.Local{}, []string{dir}, false)
-	if n := strings.Count(out, "a reply worth reading once"); n != 1 {
-		t.Errorf("the reply is printed %d times:\n%s", n, out)
+	if n := strings.Count(out, "a reply worth reading once"); n != 3 {
+		t.Errorf("the reply is printed %d times, not once per failure:\n%s", n, out)
 	}
-	if n := strings.Count(out, "Files: "); n != 1 || strings.Count(out, "Last failed requests") != 1 {
-		t.Errorf("the run's context isn't printed once:\n%s", out)
+	if n := strings.Count(out, "Files: "); n != 3 || strings.Count(out, "Last failed requests") != 2 {
+		t.Errorf("each failure's sample doesn't hold its run's context:\n%s", out)
 	}
-	if !strings.Contains(out, "Req failed: never: a request blocked by a guard happened\n      matched req 0: DELETE x.example/1 -> 403") {
+	if !strings.Contains(out, "Req failed: never: a request blocked by a guard happened · 1 of 1 run\n  "+filepath.Join(dir, "r")+"\n    codex\n    matched req 0: DELETE x.example/1 -> 403") {
 		t.Errorf("the never assertion's block:\n%s", out)
 	}
 	var rep failuresReport

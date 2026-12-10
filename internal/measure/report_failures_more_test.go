@@ -142,7 +142,7 @@ func TestFailuresTurnFileThroughStore(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "turns", "1-start.jsonl"), []byte("{}\n"), 0o644)
 	st := relocated{id: "remote/runs", dir: dir}
 	out := failuresText(t, st, []string{"remote/runs"}, false)
-	if !strings.Contains(out, "Base:   remote/runs/\n") || !strings.Contains(out, "Files: r/{record.json, verdict.json, turns/1-start.jsonl}") {
+	if !strings.Contains(out, "\n  remote/runs/r\n") || !strings.Contains(out, "Files: record.json, verdict.json, turns/1-start.jsonl\n") {
 		t.Errorf("no turn file:\n%s", out)
 	}
 }
