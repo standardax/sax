@@ -83,7 +83,8 @@ index, a line a section.
    answers the MCP recorders couldn't read recorded as unanswered errors, older records' unanswered calls read as OK,
    and Grade's view lacking the calls read after the proxy stops; tool calls at another path of a remote server's host
    or over an unguarded WebSocket unread, and a message no one could read making a run incomplete whoever sent it; a
-   request posing as Claude Code's fetch tool, for a page a WebFetch asked for, labelled the harness's; a local MCP server counted as started by a call
+   request posing as Claude Code's fetch tool, for the exact URL a WebFetch asked for, labelled the harness's, and a
+   WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
    from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
    spends uncounted when a process other than its CLI calls the provider with it.
@@ -555,9 +556,11 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - Every request the agent, its processes, its MCP servers or its browser makes goes through the proxy and is
   recorded, with its source. A request is the harness's fetch tool's (`FromHarness`, which checks leave out of the
   agent's calls) only when the transcript confirms it: Claude Code's user agent alone never is, since any process can
-  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for a
-  page (host, path and query) a WebFetch in the transcript asked for at most 2 minutes before (5s after, for clock
-  skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
+  send it; a GET or HEAD with it and no credential the proxy knows (no placeholder, `Authorization` or `Cookie`) counts only for
+  exactly the URL a WebFetch in the transcript asked for (its host lower-cased, without a trailing dot or the scheme's
+  default port; its path and query as written; its fragment dropped; or the same URL upgraded from http to https, as
+  the tool upgrades it) at most 2 minutes
+  before (5s after, for clock skew), one request per ask, or a same-host redirect (`www.` aside) such a request got, so a process posing as Claude Code has its
   credentialed calls, and any call for a page no WebFetch asked for, counted as the agent's
   (`TestClaudeUserFetchIsTheHarnesss`). Every process of the agent's user is stopped, and checked gone, before the record is
   collected and before each grading command, none kept (a process counts until none of its threads is live with
@@ -770,9 +773,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestGradingTrustWarnings`, `TestGradingTrustWarningsGlue`).
 
 **Not covered:** a grading command that runs code the agent wrote can write passing checks for it (below). Under
-Claude Code, a process sending its fetch tool's user agent, with no credential, for a page a WebFetch asked for in
+Claude Code, a process sending its fetch tool's user agent, with no credential, for the exact URL a WebFetch asked for in
 the 2 minutes before (or a same-host redirect such a request got) is labelled the harness's and left out of the
-agent's calls; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
+agent's calls; a WebFetch whose URL the tool sends in another form than written (an internationalized host, a dot segment it resolves, a character it encodes) leaves its request the agent's; a WebFetch that sends nothing (Claude Code's cache answered it) leaves such an ask unclaimed, and a
 request that comes before the tool's own takes it, making the tool's request the agent's (pinned in
 `TestClaudeUserFetchIsTheHarnesss`). A WebFetch that starts more than 2 minutes after its tool call (queued behind
 a long command) counts as the agent's. A remote MCP
