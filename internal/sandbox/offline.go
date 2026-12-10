@@ -198,10 +198,6 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 	if err != nil {
 		return ExecResult{}, err
 	}
-	dir := s.Dir
-	if dir == "" {
-		dir = containerWork
-	}
 	timeout := s.Timeout
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
@@ -254,18 +250,8 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 		return ExecResult{}, err
 	}
 	// docker cp -a makes what it copies the container's user's (--user), whatever the tar says.
-	if err := copyTree(rctx, name, "/", ws, strings.TrimPrefix(containerWork, "/"), OwnedByAgent, 0, 0, true); err != nil {
-		return ExecResult{}, err
-	}
-	if err := copyTree(rctx, name, "/", home, strings.TrimPrefix(containerHome, "/"), OwnedByAgent, 0, 0, true); err != nil {
-		return ExecResult{}, err
-	}
-	for _, m := range s.Mounts {
-		own := OwnedByAgent
-		if m.ReadOnly {
-			own = OwnedByRoot
-		}
-		if err := copyTree(rctx, name, "/", m.Host, strings.TrimPrefix(m.Container, "/"), own, 0, 0, own == OwnedByAgent); err != nil {
+	for _, st := range Stage(ws, home, s.Mounts) {
+		if err := copyTree(rctx, name, "/", st.Host, strings.TrimPrefix(st.Container, "/"), st.Own, 0, 0, st.Own == OwnedByAgent); err != nil {
 			return ExecResult{}, err
 		}
 	}
@@ -276,14 +262,7 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 		return ExecResult{}, err
 	}
 
-	eargs := []string{"exec", "-u", user, "-w", dir}
-	if s.Stdin != nil {
-		eargs = append(eargs, "-i")
-	}
-	eargs = append(eargs, envArgs(env)...)
-	eargs = append(eargs, name)
-	eargs = append(eargs, s.Argv...)
-	res, err := runExec(rctx, eargs, ExecOptions{Env: env, Stdin: s.Stdin})
+	res, err := dockerExec(rctx, name, user, containerWork, s.Argv, ExecOptions{Env: env, Stdin: s.Stdin, Dir: s.Dir})
 	if err != nil {
 		if rctx.Err() != nil {
 			return timedOut(res)

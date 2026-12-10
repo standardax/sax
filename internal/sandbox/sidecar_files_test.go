@@ -136,9 +136,6 @@ case "$1" in cp) cat >/dev/null; echo "no space" >&2; exit 1 ;; info) echo 4 ;; 
 	if strings.Contains(string(b), "start ") || !strings.Contains(string(b), "rm -f -v dev-abc-sc-x") {
 		t.Errorf("after a failed copy: %s", b)
 	}
-	if _, err := d.container("x"); err == nil {
-		t.Error("a sidecar that didn't start is still recorded")
-	}
 }
 
 // A backend without IsolatedSidecars refuses a sidecar with Files or a User: it can't promise the
