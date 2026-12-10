@@ -49,6 +49,7 @@ sax's internals ([internals](../internals/README.md)).
 - **Read results from your own program:** run the suite's command as a child process, then
   `results.LoadSelection(dir)` and `results.Walk(dir)` (`go doc github.com/standardax/sax/results`).
   [the run folder](results.md#reading-results-githubcomstandardaxsaxresults).
+- **Scan a run folder for secrets:** package `scan`. [guarantees](../guarantees.md#scanning-a-run-folder-scan).
 - **Keep runs in Cloud Storage:** `-store gs://bucket/prefix` on `run`, `report` and `judge`, once the suite links
   `integrations/gcp` (`import _ "github.com/standardax/sax/integrations/gcp"` in its `main`). `fix` and `pick` keep their runs in their local `-run-dir` (copy the folder to keep it).
   [storage](../extend/storage.md).

@@ -64,6 +64,7 @@ func TestStartEnforcesTheRuntime(t *testing.T) {
 	t.Run("passed and checked", func(t *testing.T) {
 		log := fakeDocker(t)
 		t.Setenv(RuntimeEnv, "runsc")
+		t.Setenv(DNSEnv, "1.1.1.1")
 		sb, err := Start(ctx, newSpec(t))
 		if err != nil {
 			t.Fatal(err)
@@ -100,6 +101,7 @@ func TestStartEnforcesTheRuntime(t *testing.T) {
 		t.Run("another runtime is refused"+which, func(t *testing.T) {
 			log := fakeDocker(t)
 			t.Setenv(RuntimeEnv, "runsc")
+			t.Setenv(DNSEnv, "1.1.1.1")
 			t.Setenv("FAKE_WRONG_RUNTIME", which)
 			if _, err := Start(ctx, newSpec(t)); err == nil || !strings.Contains(err.Error(), `runs under runtime "wrong", not SAX_DOCKER_RUNTIME=runsc`) {
 				t.Fatalf("Start: %v", err)
@@ -154,7 +156,7 @@ func TestProxyImage(t *testing.T) {
 	if img, _, _ := proxyImage("spec/img:1"); img != "spec/img:1" {
 		t.Errorf("the spec's doesn't win: %q", img)
 	}
-	for _, bad := range []string{"sax/proxy-base:3", "@" + fakeDigest, "-x@" + fakeDigest, "a b@" + fakeDigest, "x@sha256:abc", "x@sha256:" + strings.ToUpper(fakeDigest[7:])} {
+	for _, bad := range []string{"sax/proxy-base:3", "@" + fakeDigest, "-x@" + fakeDigest, "a b@" + fakeDigest, "x@sha256:abc", "x@sha256:" + strings.ToUpper(fakeDigest[7:]), "x/@" + fakeDigest, "x:tag:extra@" + fakeDigest} {
 		t.Setenv(ProxyImageEnv, bad)
 		if _, _, err := proxyImage(""); err == nil {
 			t.Errorf("%q taken", bad)
