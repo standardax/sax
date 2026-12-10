@@ -58,6 +58,9 @@ func DocsResults(r *sax.Record, sources []DocsSource, topics ...DocsSource) int 
 // "request", "tool_call", "reply").
 func WroteText(r *sax.Record, fact Fact, in ...string) bool {
 	use := UsedDocs(r, fact)
+	if len(use.Facts) == 0 {
+		return false
+	}
 	for _, where := range use.Facts[0].In {
 		if slices.Contains(in, where) {
 			return true
