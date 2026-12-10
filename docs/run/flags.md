@@ -186,6 +186,12 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
 ```text
   -agent-resources value
     	raise or lift the agent's container's limits: memory=16g,pids=8192,cpus=8,disk=64g, any of them, "none" for no limit (default: memory=8g,pids=4096,cpus=4,disk=32g, disk where the sandbox can cap it; a heavy build may need more)
+  -classifier-key-env string
+    	the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+  -classifier-model string
+    	the pick classifier's model (default: sax.lock's classifier model, else the provider's: claude-opus-5-5 for anthropic; never the judge's)
+  -classifier-provider string
+    	the pick classifier's model provider, one that writes text: anthropic, gemini, openai (default: sax.lock's classifier provider, else anthropic; never the judge's)
   -estimate-only
     	print the estimate and exit without running anything
   -harness string
@@ -197,11 +203,11 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -image string
     	the agent image, or harness=image,...
   -judge-key-env string
-    	the classifier's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)
+    	deprecated: -classifier-key-env
   -judge-model string
-    	the classifier's model (default: sax.lock's judge model, else the provider's: claude-opus-5-5 for anthropic)
+    	deprecated: -classifier-model
   -judge-provider string
-    	the classifier's model provider, one that writes text: anthropic, gemini, openai (default: sax.lock's judge provider, else anthropic)
+    	deprecated: -classifier-provider
   -max-usd value
     	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one
   -mode string
