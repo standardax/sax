@@ -240,10 +240,11 @@ func (c *ServiceClient) Do(ctx context.Context, method, tmpl, path string, query
 	b, err := io.ReadAll(io.LimitReader(resp.Body, ServiceAnswerMax+1))
 	n := int64(len(b))
 	switch {
+	case resp.StatusCode == 401 || resp.StatusCode == 403:
+		// Refused, whatever its body: a body cut short doesn't make it an unknown outcome.
+		return resp.StatusCode, n, fmt.Errorf("%s %s: %w", method, tmpl, ErrUnauthorized)
 	case err != nil:
 		return resp.StatusCode, n, fmt.Errorf("%s %s: reading the answer: %w", method, tmpl, transportError(err))
-	case resp.StatusCode == 401 || resp.StatusCode == 403:
-		return resp.StatusCode, n, fmt.Errorf("%s %s: %w", method, tmpl, ErrUnauthorized)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return resp.StatusCode, n, &StatusError{Method: method, Path: tmpl, Status: resp.StatusCode}
 	case n > ServiceAnswerMax:

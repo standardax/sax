@@ -289,7 +289,7 @@ func redactJob(r *redact.Redactor, jr *JobResult) {
 		p.ContentType, p.XRobots = r.String(p.ContentType), r.String(p.XRobots)
 		p.Body = r.Bytes(p.Body)
 		if len(p.Body) > PageMaxBody {
-			p.Body, p.Truncated = r.TrimPartial(p.Body[:PageMaxBody]), true
+			p.Body, p.Truncated, p.cut = r.TrimPartial(p.Body[:PageMaxBody]), true, true
 		}
 		jr.Pages[i] = p
 	}

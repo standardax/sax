@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-var updateGolden = flag.Bool("update", false, "rewrite docs/internals/packages.md's sizes and dependencies")
+var updateGolden = flag.Bool("update", false, "rewrite the generated list of sizes and imports in docs/internals/packages.md (go generate ./...)")
 
 // chdirRoot makes the module's root the test's working directory, so its relative paths read the
 // files they name there. t.Chdir, inside the test, lets go test's cache see what the test reads.

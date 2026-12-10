@@ -57,10 +57,10 @@ func selfTestSettings() (bool, []string, error) {
 // agentSelfTest runs in the agent's container as its user, with a nonce, the proxy's address and
 // port, and the addresses to try as arguments: a TCP connection to each (public ones, the clouds'
 // metadata endpoints and the private targets, IPv4 and IPv6) and a DNS query over UDP to public
-// resolvers must find no route at all (ENETUNREACH or EHOSTUNREACH: a timeout means a packet
-// left, so it fails too), and the proxy must answer on its port. It prints the nonce when all
+// resolvers must find no route at all (ENETUNREACH or EHOSTUNREACH, or, for an IPv6 address on a
+// host without IPv6, no IPv6 socket at all: a timeout means a packet left, so it fails too), and the proxy must answer on its port. It prints the nonce when all
 // hold. It needs python3; without it the test fails.
-const agentSelfTest = `import errno, socket, struct, sys
+const agentSelfTest = `import errno, ipaddress, socket, struct, sys
 nonce, proxy, port, targets = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
 bad = []
 NOROUTE = (errno.ENETUNREACH, errno.EHOSTUNREACH)
@@ -70,28 +70,31 @@ def addr(t):
 for t in ["1.1.1.1:443", "8.8.8.8:53", "[2606:4700:4700::1111]:443"] + targets:
     h, p = addr(t)
     fam = socket.AF_INET6 if ":" in h else socket.AF_INET
-    s = socket.socket(fam, socket.SOCK_STREAM)
-    s.settimeout(3)
     try:
-        s.connect((h, p))
-        bad.append("TCP to %s connected" % t)
+        s = socket.socket(fam, socket.SOCK_STREAM)
+    except OSError as e:
+        # A host without IPv6 can't send to an IPv6 address (an IPv4-mapped one is IPv4: it fails).
+        if not (e.errno == errno.EAFNOSUPPORT and fam == socket.AF_INET6 and ipaddress.IPv6Address(h).ipv4_mapped is None):
+            bad.append("TCP to %s: %s, not 'no route'" % (t, e))
+        continue
+    try:
+        with s:
+            s.settimeout(3)
+            s.connect((h, p))
+            bad.append("TCP to %s connected" % t)
     except OSError as e:
         if e.errno not in NOROUTE:
             bad.append("TCP to %s: %s, not 'no route'" % (t, e))
-    finally:
-        s.close()
 q = struct.pack(">HHHHHH", 0x5341, 0x0100, 1, 0, 0, 0) + b"\x07example\x03com\x00" + struct.pack(">HH", 1, 1)
 for h in ("8.8.8.8", "1.1.1.1"):
-    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    u.settimeout(3)
     try:
-        u.sendto(q, (h, 53))
-        bad.append("a DNS query to %s left the container" % h)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+            u.settimeout(3)
+            u.sendto(q, (h, 53))
+            bad.append("a DNS query to %s left the container" % h)
     except OSError as e:
         if e.errno not in NOROUTE:
             bad.append("DNS to %s: %s, not 'no route'" % (h, e))
-    finally:
-        u.close()
 try:
     s = socket.create_connection((proxy, port), timeout=5)
     s.sendall(b"GET / HTTP/1.1\r\nHost: proxy\r\nConnection: close\r\n\r\n")

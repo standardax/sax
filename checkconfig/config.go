@@ -5,6 +5,12 @@
 // runs no program: a caller passes what those would give (the harnesses, the models, the classifier,
 // the prices, the day).
 //
+// Validate refuses every pick study sax-check's pick step would refuse (measure's rules for a study,
+// applied to the study sax-check builds), so a refusal comes before a task run spends. sax-check
+// alone adds what reads files or depends on its flags: pick.repo and tasks[].repo as folders, and
+// the starter folder naming the product; the echo check of the prompts against the crawl's
+// inventory; and the classifier's provider, model and price.
+//
 // Validate says whether a vendor.json is well formed, not whether its author may set each field:
 // credential.secret names a secret the runs read, limits set the runs' own caps, api's hosts are
 // where the key goes. A program taking vendor.json from someone else applies its own policy to
@@ -18,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -32,6 +39,7 @@ import (
 	"github.com/standardax/sax/internal/harness"
 	_ "github.com/standardax/sax/internal/harness/builtin" // the harnesses the precheck looks up
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/measure"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/secrets"
@@ -356,16 +364,15 @@ func (c *Config) validatePick(bad badFunc) {
 	if p == nil {
 		return
 	}
-	if len(p.Prompts) == 0 {
-		bad("pick.prompts", "pick.prompts: at least one")
-	}
-	if len(c.Peers) == 0 {
-		bad("pick", "pick: needs peers")
+	for _, sp := range measure.StudyProblems(c.pickProduct(), c.pickStudy()) {
+		if field := studyField(sp); field != "" {
+			bad(field, "%s: %s", field, mcptool.CleanMax(sp.Text, 300)) // its quotes of the config cut short
+		}
 	}
 	for i, pr := range p.Prompts {
 		at := fmt.Sprintf("pick.prompts[%d]", i)
-		if !idRE.MatchString(pr.ID) || pr.Text == "" {
-			bad(at, "%s: id (lower case) and text required", at)
+		if pr.ID != "" && !idRE.MatchString(pr.ID) {
+			bad(at, "%s: id %q: lower-case letters, digits and -", at, mcptool.CleanMax(pr.ID, 40))
 		}
 		if why := promptCharacters(pr.Text); why != "" {
 			bad(at, "%s (%s): holds %s; write it in plain characters", at, pr.ID, why)
@@ -388,12 +395,88 @@ func (c *Config) validatePick(bad badFunc) {
 		}
 		seen[m] = true
 	}
-	if p.Repo != "" && !filepath.IsLocal(p.Repo) {
+	if p.Repo != "" && !localPath(p.Repo) {
 		bad("pick.repo", "pick.repo: relative to vendor.json's folder, without ..")
 	}
 	if p.Runs != 0 && p.Runs < 5 {
 		bad("pick.runs", "pick.runs: at least 5 per cell (fewer can't settle a pick share)")
 	}
+	if p.Runs > maxPickRuns {
+		bad("pick.runs", "pick.runs: at most %d per cell", maxPickRuns)
+	}
+}
+
+// maxPickRuns is the most pick.runs may ask for.
+const maxPickRuns = 1000
+
+// localPath reports whether a repo path is relative to vendor.json's folder and stays in it, on
+// any system: not absolute, "/" as its separator (never a backslash), and no element of dots and spaces
+// alone but "." (".." and the forms Windows reads as it). pick.repo and tasks[].repo take the same
+// rule.
+func localPath(p string) bool {
+	if !filepath.IsLocal(p) || strings.Contains(p, `\`) {
+		return false
+	}
+	for _, e := range strings.Split(p, "/") {
+		if e != "." && e != "" && strings.TrimRight(e, ". ") == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// pickStudy is the pick study as sax-check's pick step builds it, for the checks that step makes
+// (measure.StudyProblems); its ID doesn't matter to them.
+func (c *Config) pickStudy() measure.Study {
+	p := c.Pick
+	st := measure.Study{ID: "pick", Segment: p.Segment, Current: p.Current, Outdated: p.Outdated, Repo: p.Repo,
+		Followup: p.Followup, MinRuns: max(p.Runs, 5)}
+	for _, pr := range p.Prompts {
+		st.Prompts = append(st.Prompts, measure.Prompt{ID: pr.ID, Text: pr.Text})
+	}
+	for _, pe := range c.Peers {
+		st.Peers = append(st.Peers, measure.Peer{Name: pe.Name, Domains: pe.Domains, Aliases: pe.Aliases, Ambiguous: pe.Ambiguous})
+	}
+	return st
+}
+
+// pickProduct is the product as the pick step matches it.
+func (c *Config) pickProduct() measure.Product {
+	return measure.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous}
+}
+
+// studyField is the vendor.json field a pick step's problem is about, "" for one Validate
+// already reports on its field (a product or peer without a name, an ambiguous peer with nothing
+// to match it by).
+func studyField(sp measure.StudyProblem) string {
+	switch sp.Kind {
+	case measure.KindNoName, measure.KindAmbiguousNoCue, measure.KindProductUnnamed:
+		return ""
+	}
+	at := func(list string) string {
+		if sp.Index < 0 {
+			return list
+		}
+		return fmt.Sprintf("%s[%d]", list, sp.Index)
+	}
+	switch sp.Part {
+	case measure.PartPrompts:
+		return at("pick.prompts")
+	case measure.PartPeers:
+		if sp.Index < 0 {
+			return "pick" // no peers to pick among
+		}
+		return at("peers")
+	case measure.PartOutdated:
+		return at("pick.outdated")
+	case measure.PartRuns:
+		return "pick.runs"
+	case measure.PartRepo:
+		return "pick.repo"
+	case measure.PartProduct:
+		return "product"
+	}
+	return "pick"
 }
 
 var (
@@ -697,7 +780,7 @@ func (c *Config) validate(bad badFunc) {
 		if t.Accountless && c.Accountless == nil {
 			bad(at, "tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
 		}
-		if t.Repo != "" && (strings.HasPrefix(t.Repo, "/") || strings.Contains(t.Repo, "..")) {
+		if t.Repo != "" && !localPath(t.Repo) {
 			bad(at+".repo", "tasks[%d].repo: relative to vendor.json's folder, without ..", i)
 		}
 		if t.Expect != nil {
@@ -936,6 +1019,8 @@ func (c *Config) validateEndpoints(bad badFunc) {
 	}
 	if l := c.Limits; l != nil && (l.USD < 0 || l.Turns < 0 || l.TimeoutMinutes < 0) {
 		bad("limits", "limits: usd, turns and timeout_minutes can't be negative (leave one out for its default)")
+	} else if l != nil && (math.IsNaN(l.USD) || math.IsInf(l.USD, 0)) {
+		bad("limits", "limits: usd is %v: a number of dollars", l.USD)
 	}
 	for i, g := range c.Guards {
 		at := fmt.Sprintf("guards[%d]", i)
