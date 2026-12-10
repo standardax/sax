@@ -322,10 +322,12 @@ by label, tag, page, `-changed`; one run per case), `stats.go` (Wilson intervals
 the raw values behind the checklist's averages), `report_failures.go` (`report -failures`: each failing assertion's
 evidence, bounded and redacted; `report_failures_text.go`, its text, by assertion), `report_compare.go` (what changed between two sets of runs: fix's "What changed"
 and `report -compare`), `estimate.go` (the estimates and `CostCheck`, the refusal past `-max-usd`), and pick
-studies in four files: `pick_catalog.go` (the products an answer may name: the product with its vendor's own
+studies in five files: `pick_catalog.go` (the products an answer may name: the product with its vendor's own
 products, siblings, peers and the built-in general LLM API peer; and name, alias and domain matching),
 `pick_classify.go` (the model classifier, which decides what an answer picks and names, each name's type and role, so
 libraries, benchmarks and the like and absent mentions never count; matching only flags where it disagrees),
+`pick_listmatch.go` (the study's `Current` and `Outdated` entries against the recommendation: words and versions,
+SDK entries, a more precise `Current` entry over an `Outdated` one),
 `pick_run.go` (search mode, every study's, falling back to plain on a harness without web search of its own; plain
 mode with the harness's own web search off where it can be, research and memory modes, the
 memory baseline's clients by harness or model, the findings) and `pick_aggregate.go` (cells split by web search,
