@@ -265,7 +265,11 @@ func storageOptTaken(ctx context.Context, image string, labels []string) bool {
 	}
 	ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	args := append([]string{"create", "--storage-opt", "size=1g"}, labels...)
+	rtArgs, err := RuntimeArgs(ictx)
+	if err != nil {
+		return false
+	}
+	args := append(append([]string{"create", "--storage-opt", "size=1g"}, rtArgs...), labels...)
 	out, err := docker(ictx, nil, append(args, image, "true")...)
 	if err == nil {
 		storageKnown, storageTaken = true, true

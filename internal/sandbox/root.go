@@ -102,8 +102,12 @@ func (s *Sandbox) killFromHelper(ctx context.Context) error {
 	}
 	// Named like the run's other containers, so SweepContainers finds it if sax dies between
 	// docker run's create and start.
+	rtArgs, err := RuntimeArgs(ctx)
+	if err != nil {
+		return err
+	}
 	name := strings.TrimSuffix(s.agent, "-agent") + "-kill-" + newID()
-	args := append([]string{"run", "--rm", "--name", name, "--pid", "container:" + s.agent}, s.labels...)
+	args := append(append([]string{"run", "--rm", "--name", name, "--pid", "container:" + s.agent}, rtArgs...), s.labels...)
 	args = append(args,
 		"--network", "none", "--user", "0:0",
 		"--cap-drop", "ALL", "--cap-add", "KILL", "--security-opt", "no-new-privileges",
@@ -114,6 +118,10 @@ func (s *Sandbox) killFromHelper(ctx context.Context) error {
 	_, err = docker(ctx, nil, args...)
 	return err
 }
+
+// Runtime is the Docker runtime the sandbox's containers run under (EffectiveRuntime): what the
+// run's record keeps.
+func (s *Sandbox) Runtime() string { return s.runtime }
 
 // killHelperPIDs is the kill helper's process limit: its shell, a sleep and kill at a time.
 const killHelperPIDs = 64
