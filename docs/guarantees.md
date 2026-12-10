@@ -882,6 +882,15 @@ pages.
   `TestEmbeddedDNSCheckDocker`, `TestEmbeddedDNSCheckSeesAnswers`). A connection to an address finds no route, and of the proxy's ports only 80, 443,
   `World.Ports`, 53 and the explicit proxy's answer (`TestSandbox`, "no direct egress"; `TestTransparentEgressDocker`,
   Docker; `TestStartPointsResolverAtProxy`, `TestCheckResolvConf`, `TestDNSAnswers`, `TestDNSServesTheArrivalAddress`).
+- The host has no address on the run's private network, so the agent can't reach a service on the Docker host (a
+  database, an admin port, the daemon's TCP socket) around the proxy. A plain `--internal` network keeps the gateway
+  address on the host's bridge, and on a Linux host a container on it reaches every host service listening on any
+  address there; sax creates the agent's and the sidecars' network in Docker's gateway mode `isolated` (IPv4 and
+  IPv6), which gives the host no address on it. Start reads the network back and refuses, removing it, unless it's
+  internal and has no gateway: Docker 27 refuses the mode and older engines ignore it, so an engine before Docker 28.0
+  (Docker Desktop before 4.39) is refused with that minimum (`TestCreateInternalNetwork`,
+  `TestRunNetworksAreIsolated`; `TestSandbox`, "no direct egress", which tries the run network's gateway address at a
+  listener on every address of the test's host, and `TestSidecarsRunUnderInit`, Docker).
 - HTTP clients reach their hosts through the proxy and are recorded, whether they honor the proxy variables or not:
   those that do on a laptop (Node's fetch and global agents and, through the images' preload, the agents programs
   make themselves: a keep-alive agent, stripe-node's transport, agentkeepalive's subclass, an old-style subclass,
@@ -969,7 +978,10 @@ pages.
 
 **Not covered:** the agent's storage where the sandbox can't cap it (Docker Desktop, overlay2 on ext4, Modal): an agent
 can fill the daemon's disk, which stops other runs on it (the run notes the missing limit, above). A path too deep for
-the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do.
+the host (`ENAMETOOLONG`) fails a snapshot's copy as two folded names do. The host's bridge for an IPv4-only run
+network keeps an IPv6 link-local address; with Docker's default runtime (runc) the agent can't reach it, since Docker
+turns IPv6 off in the agent's container and the agent can't turn it on, but a daemon set to another runtime isn't
+checked.
 
 **Not covered, by design, on the transparent side:** a host name that doesn't exist resolves (to the proxy) and fails at
 the request with a 502 (its TLS handshake succeeds, with a certificate the proxy makes for any valid name), where

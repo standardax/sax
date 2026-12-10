@@ -137,6 +137,7 @@ func TestStartWritesNoRealValue(t *testing.T) {
 	}
 	fake := t.TempDir()
 	script := `#!/bin/sh
+if [ "$1 $2" = "network inspect" ]; then echo '{"internal":true,"ipam":[{"Subnet":"172.20.0.0/16"}]}'; exit 0; fi
 if [ "$1" = create ]; then
   if grep -rqF "$FAKE_SECRET" "$FAKE_RUNDIR"; then echo leak > "$FAKE_SEEN/disk"; fi
   case "$*" in *"$FAKE_SECRET"*) echo leak > "$FAKE_SEEN/args";; esac

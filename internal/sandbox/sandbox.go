@@ -4,8 +4,9 @@
 // learn its peers' names through Docker's DNS; the label ai.standardax.sax.run=<id>, which it
 // can't see, marks them for the host):
 //
-//   - an internal network (docker network create --internal): no gateway, no route out, only
-//     Docker's embedded DNS for the members' names;
+//   - an internal network (docker network create --internal, in gateway mode isolated:
+//     netcreate.go): no gateway, no route out, no address of the host's, only Docker's embedded
+//     DNS for the members' names;
 //   - an egress network, a normal bridge;
 //   - the proxy container, on both networks (alias "proxy" on the internal one), running the
 //     linux sax-proxy binary copied into its own volume (proxyout.go), its config (every
@@ -366,7 +367,7 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	// process's sweep tell a dead run's leftovers from a live run's (SweepContainers).
 	sb.labels = append([]string{"--label", labelRun + "=" + id}, ownerLabels(s.Deadline)...)
 	if !sb.sharedNet {
-		if _, err := docker(ctx, nil, append(append([]string{"network", "create", "--internal"}, sb.labels...), sb.internal)...); err != nil {
+		if err := createInternalNetwork(ctx, sb.labels, sb.internal); err != nil {
 			return nil, err
 		}
 	}

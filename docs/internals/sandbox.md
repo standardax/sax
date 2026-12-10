@@ -38,8 +38,10 @@ user `agent`, a random hostname and the CA at `/etc/ssl/proxy`, as in an ordinar
 company proxy. Reference scripts and grading commands get `SAX_RUN_ID`, `SAX_CASE` and the like in their own Exec's
 environment, never the container's.
 
-As built: the networks are `dev-<id>-int` (`docker network create --internal`: no gateway, so no route
-out, and Docker's DNS resolves only the members; the agent's resolver is the proxy, above) and `dev-<id>-ext` (a normal bridge), labelled
+As built: the networks are `dev-<id>-int` (`docker network create --internal` in gateway mode `isolated`,
+`netcreate.go`: no gateway, so no route out and no address of the host's to reach its services at, and Docker's DNS
+resolves only the members; the agent's resolver is the proxy, above; Start reads the network back and refuses an
+engine that kept a gateway, so Docker 28.0 or later) and `dev-<id>-ext` (a normal bridge), labelled
 `ai.standardax.sax.run=<id>` (the agent can't read labels). The proxy container
 (`dev-<id>-proxy`, image `ProxyImage`, run as `nobody` (65534), read-only root, all capabilities dropped,
 `no-new-privileges`, `net.ipv4.ip_unprivileged_port_start=53`) takes no host path: its one writable place is an anonymous volume at `/sax` (`-v /sax`, Docker's,
