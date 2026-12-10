@@ -183,7 +183,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   exits 1 (a follow-up it couldn't be reached for leaves the run classified from its answer, a disagreement saying
   so, and stops the cell the same way). A negative or non-finite spend
   limit anywhere in the suite stops `run`, `fix` and `pick` before anything runs (exit 2; `-h` and `-estimate-only`
-  still work). With a cap, a classifier model without a price is refused before any run. Each
+  still work, read from the parsed flags: a flag's value such as `-wording help` doesn't count, and the last
+  `-estimate-only=` given wins). With a cap, a classifier model without a price is refused before any run. Each
   run's `classification.json` has `agent_usd` (its agent run's `agent_usd`, or the memory call's), `judge_usd` (its
   classifying, priced by the classifier's model; `judge_unpriced` names a model the table lacks) and `cost_usd`, their
   sum, which counts toward the caps (`followup_usd` is the follow-up turn's part of `agent_usd`); a cell's `cost_usd`, `agent_usd` and `judge_usd` total its runs'. An agent run's `record.json` carries the same `judge_usd`,

@@ -700,6 +700,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   unknown under it, without `-yes`; under `-max-usd 0` anything paid, `-yes` or not: they exit 3, and never wait for an answer without a
   terminal. `-estimate-only` starts nothing and exits 0 (`TestRunRefusedForCost`, `TestFixRefusedForCost`,
   `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`, `TestCostCheck`).
+- `run`, `fix` and `pick` start nothing when a spend limit in the suite is negative or not a finite number (it would
+  be no cap): they exit 2 right after reading their flags, unless the parsed `-estimate-only` is true; a flag's
+  value that spells `help` or `estimate-only` doesn't exempt them (`TestInvalidLimitsRefused`).
 - `report -failures` prints at most 32 KiB, every text it takes from a record (excerpts, commands, paths, tool
   names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
   cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
@@ -1330,7 +1333,9 @@ guards did, and parser-differential hardening is frozen.
   never read as GraphQL. A request sax reads as GraphQL whose response carries a top-level `errors` array is
   classified (`auth`, `error`, `partial`); an auth
   failure counts as a 401 for keyless outcomes, `auth-error-clarity` and `Reply.AskedFor`, and an error with no data
-  fails `Requests.OK()` and isn't a successful call, whatever the status (`TestClassifyGraphQLResponse`,
+  fails `Requests.OK()` and isn't a successful call, whatever the status; `OK()`, `GraphQLErrors()` and the
+  classification read the response once, so a number past float64 (`1e999`) anywhere in it changes none of them
+  (`TestClassifyGraphQLResponse`,
   `TestGraphQLErrorKinds`, `TestKeylessOutcomeGraphQL`, `TestAuthAnswersGraphQL`, `TestExecutionFrictionGraphQL`,
   `TestAskedForGraphQLAuthFailure`). A REST body with a `query` string, or a 200 with an `errors` key, keeps its
   status's meaning (`TestRESTErrorsAreNotGraphQL`, `TestKeylessOutcomeRESTErrorsKey`). Batches classify each

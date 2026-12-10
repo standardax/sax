@@ -846,20 +846,6 @@ func OpOf(doc, name string, vars any) *Op {
 	return op
 }
 
-// GraphQLErrors is a GraphQL response's errors array, or nil.
-func GraphQLErrors(resp []byte) []byte {
-	var obj map[string]any
-	if json.Unmarshal(resp, &obj) != nil {
-		return nil
-	}
-	errs, ok := obj["errors"].([]any)
-	if !ok || len(errs) == 0 {
-		return nil
-	}
-	b, _ := json.Marshal(errs)
-	return b
-}
-
 // ---- JSON-RPC batches ----
 
 // JSONRPCID is a JSON-RPC id in canonical form, so that spellings of one value (1 and 1.0, "a" and

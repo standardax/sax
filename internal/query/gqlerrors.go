@@ -1,6 +1,7 @@
 package query
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -79,8 +80,9 @@ func normCode(s string) string {
 
 // ClassifyGraphQLResponse classifies a GraphQL response by its top-level errors array, for a
 // request already read as GraphQL (never call it for any other: a REST body may hold "errors"
-// too). It returns "" when resp isn't a JSON object or has no non-empty errors array (a body cut
-// short by the record's cap isn't JSON), else:
+// too). errs is the response's errors array, its own bytes. It returns nil and "" when resp isn't a
+// JSON object or has no non-empty errors array (a body cut short by the record's cap isn't JSON),
+// else the array and:
 //
 //   - GraphQLAuth when an error is an auth error and no data came back ("data" absent, null, or
 //     an object whose every value is null: a nullable root field's error leaves it null);
@@ -94,18 +96,21 @@ func normCode(s string) string {
 // a catch-all one, when its message matches gqlAuthMessageRE. code is the auth code as the server
 // wrote it, "status 401" or "status 403", or "message", when an error is an auth error (a partial
 // answer's too, so one carrying an auth error can be told from another); otherwise the first
-// error's first code, or "". Control characters are dropped and it is cut to 64 bytes.
-func ClassifyGraphQLResponse(resp []byte) (kind, code string) {
+// error's first code, or "". Control characters are dropped and it is cut to 64 bytes. Every
+// part is read without decoding a number, so one past float64 (1e999) anywhere in the body
+// changes nothing.
+func ClassifyGraphQLResponse(resp []byte) (errs []byte, kind, code string) {
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(resp, &obj) != nil {
-		return "", ""
+		return nil, "", ""
 	}
-	var errs []json.RawMessage
-	if json.Unmarshal(obj["errors"], &errs) != nil || len(errs) == 0 {
-		return "", ""
+	var items []json.RawMessage
+	if json.Unmarshal(obj["errors"], &items) != nil || len(items) == 0 {
+		return nil, "", ""
 	}
+	errs = obj["errors"]
 	authCode, firstCode := "", ""
-	for i, raw := range errs {
+	for i, raw := range items {
 		a, codes := gqlAuthError(raw)
 		if i == 0 && len(codes) > 0 {
 			firstCode = codes[0]
@@ -121,11 +126,11 @@ func ClassifyGraphQLResponse(resp []byte) (kind, code string) {
 	code = cleanCode(code)
 	switch {
 	case gqlDataCameBack(obj["data"]):
-		return GraphQLPartial, code
+		return errs, GraphQLPartial, code
 	case authCode != "":
-		return GraphQLAuth, code
+		return errs, GraphQLAuth, code
 	}
-	return GraphQLFailed, code
+	return errs, GraphQLFailed, code
 }
 
 // cleanCode is a server's code as a report may print it: control characters dropped, cut to 64
@@ -147,19 +152,15 @@ func cleanCode(s string) string {
 // gqlDataCameBack reports whether a response's data holds anything: not absent, null, or an
 // object of nulls.
 func gqlDataCameBack(raw json.RawMessage) bool {
-	if len(raw) == 0 {
+	if raw = bytes.TrimSpace(raw); len(raw) == 0 || string(raw) == "null" {
 		return false
 	}
-	var v any
-	if json.Unmarshal(raw, &v) != nil || v == nil {
-		return false
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return true
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return json.Valid(raw) // a list or a scalar is data; a body that isn't JSON isn't
 	}
 	for _, x := range m {
-		if x != nil {
+		if string(bytes.TrimSpace(x)) != "null" {
 			return true
 		}
 	}
@@ -170,7 +171,9 @@ func gqlDataCameBack(raw json.RawMessage) bool {
 // isn't one) and every code it carries, in the order read.
 func gqlAuthError(raw json.RawMessage) (auth string, codes []string) {
 	var e map[string]any
-	if json.Unmarshal(raw, &e) != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber() // a number past float64 elsewhere in the error doesn't hide its code
+	if dec.Decode(&e) != nil {
 		return "", nil
 	}
 	ext, _ := e["extensions"].(map[string]any)
@@ -210,8 +213,10 @@ func gqlAuthError(raw json.RawMessage) (auth string, codes []string) {
 			statuses = append(statuses, h["status"])
 		}
 		for _, s := range statuses {
-			if n, ok := s.(float64); ok && (n == 401 || n == 403) {
-				return "status " + strconv.Itoa(int(n)), codes
+			if n, ok := s.(json.Number); ok {
+				if f, err := n.Float64(); err == nil && (f == 401 || f == 403) {
+					return "status " + strconv.Itoa(int(f)), codes
+				}
 			}
 		}
 	}

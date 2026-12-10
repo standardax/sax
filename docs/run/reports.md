@@ -183,7 +183,8 @@ paired runs with a stopping rule, use `fix`.
 ## -runs <file>
 
 **`-runs <file>`** (or `-runs -`, to stdout in place of the report) writes each case run as one line of JSON (JSON
-Lines, 0600), in the order the report reads them, for jq, pandas (`json_normalize`) or a spreadsheet: `case`,
+Lines, 0600, replacing a file already at the path, or a symlink to one, never writing into it; a path that
+isn't a file, such as `/dev/stdout`, is refused: use `-runs -`), in the order the report reads them, for jq, pandas (`json_normalize`) or a spreadsheet: `case`,
 `harness`, `model`, `wording`, `dir`, `started`, `suite_commit`, `suite_dirty`, `case_hash`, `passed`, `complete`,
 `incomplete`, `stopped`, `error`, `cost_usd`, `agent_usd`, `judge_usd`, `unpriced`, `judge_unpriced`; `assertions`,
 keyed by the row's name (unique in the run), each `{"id", "kind", "role", "outcome"}` (`pass`, `fail`, `undecided` or
@@ -240,8 +241,9 @@ the suite for a person to approve. By default it prints a summary (`internal/man
 - **The header:** `manifest — <suite>`, then its cases and pick studies, `suite rev <commit>[-dirty]` (the suite
   directory's git commit), `lock <harness> <version>, …` (what `sax.lock` pins) or `unpinned`, `accepted <rev>`
   (the revision `sax.manifest.json` was written at) or `not accepted`, and `sax <rev>` (the sax that printed it).
-- **Scope & safeguards:** credentials (name, flow, `→` its scope `only`, when Drive doesn't give it at the
-  start; then what the agent sees: placeholders, real tokens or the real secret), Blocked (each guard in a line:
+- **Scope & safeguards:** credentials (name, flow, `→` its scope `only` (the one the run uses: as declared, else
+  for a credential only remote MCP servers name, each server's host, or for an MCP OAuth token its server's URL),
+  when Drive doesn't give it at the start; then what the agent sees: placeholders, real tokens or the real secret), Blocked (each guard in a line:
   its name, method and patterns, `except` its exceptions, written as paths when on the blocked host, and its
   conditions), Caps per run (turns, agent spend, time, vendor spend per run and per run folder, or `no vendor
   spend`), Vendor prices, Host code (Reset, Cleanup), MCP servers, Services, Also (inboxes, person, browser),
