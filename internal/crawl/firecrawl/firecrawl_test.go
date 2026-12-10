@@ -49,6 +49,7 @@ type fake struct {
 	readDone   int  // the pages a page read reports completed (default completed)
 	pollData   bool // a poll's answer carries the first pages too, as a bare GET's does
 	refuseSkip int  // a poll with a skip is answered with this status (400, 422)
+	bareIsPoll bool // a GET with no skip is a poll too (sax polls bare after a refused skip)
 }
 
 type entry struct {
@@ -111,7 +112,7 @@ func (f *fake) get(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"success": false, "error": "skip out of range"}`)
 		return
 	}
-	if skip == "" && f.refuseSkip != 0 && f.polls < 100 {
+	if skip == "" && (f.refuseSkip != 0 || f.bareIsPoll) && f.polls < 100 {
 		poll = true // after a refused skip, sax polls bare: count these as polls until the job ends
 	}
 	if poll && f.pollData {
@@ -481,8 +482,8 @@ func TestFirecrawlStatuses(t *testing.T) {
 	}
 	f = &fake{pollCodes: []int{401}}
 	s, clk = newFake(t, f)
-	if _, err := s.Crawl(context.Background(), testJob(clk)); !errors.Is(err, crawl.ErrUnauthorized) || len(f.requests()) != 2 {
-		t.Errorf("401: err %v, %d requests", err, len(f.requests()))
+	if res, err := s.Crawl(context.Background(), testJob(clk)); !errors.Is(err, crawl.ErrUnauthorized) || len(f.requests()) != 2 || res.SpendUSD != 0.05 || res.Jobs != 1 {
+		t.Errorf("401 on a poll: err %v, %d requests, spend %v, jobs %d", err, len(f.requests()), res.SpendUSD, res.Jobs)
 	}
 	f = &fake{chunks: goodChunks(), pollCodes: []int{502, 503, 429, 500}}
 	s, clk = newFake(t, f)
@@ -694,14 +695,34 @@ func TestFirecrawlPollsSkipThePages(t *testing.T) {
 	}
 }
 
-// Firecrawl refusing a poll's skip (400 or 422) makes the job's later polls bare, as before the
-// skip: the crawl still completes.
+// Firecrawl refusing a poll's skip (a 4xx other than 401, 403 or 429) before any skip poll worked
+// makes the job's later polls bare, as before the skip: one skip poll, then bare ones, and the crawl
+// completes. A service that refuses every poll gets one skip poll and one bare one, then the job is
+// canceled and its reservation kept: no loop.
 func TestFirecrawlPollSkipRefused(t *testing.T) {
-	for _, code := range []int{400, 422} {
+	for _, code := range []int{400, 404, 422} {
 		f := &fake{chunks: goodChunks(), refuseSkip: code}
 		s, clk := newFake(t, f)
-		if res, err := s.Crawl(context.Background(), testJob(clk)); err != nil || len(res.Pages) != 3 {
+		res, err := s.Crawl(context.Background(), testJob(clk))
+		if err != nil || len(res.Pages) != 3 {
 			t.Errorf("%d: err %v, %d pages", code, err, len(res.Pages))
 		}
+		var skips, bare int
+		for _, r := range f.requests() {
+			if r.method == "GET" && strings.Contains(r.query, "skip=21") {
+				skips++
+			} else if r.method == "GET" && r.query == "" {
+				bare++
+			}
+		}
+		if skips != 1 || bare < 2 {
+			t.Errorf("%d: %d skip polls, %d bare GETs", code, skips, bare)
+		}
+	}
+	f := &fake{pollCodes: []int{400, 400}, bareIsPoll: true}
+	s, clk := newFake(t, f)
+	res, err := s.Crawl(context.Background(), testJob(clk))
+	if err == nil || f.count("GET") != 2 || f.count("DELETE") != 1 || res.SpendUSD != 0.05 {
+		t.Errorf("every poll refused: err %v, %d GETs, %d DELETEs, spend %v", err, f.count("GET"), f.count("DELETE"), res.SpendUSD)
 	}
 }

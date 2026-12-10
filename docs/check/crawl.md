@@ -120,7 +120,7 @@ studies and solution pages, each only `url`, `untrusted_title` and `untrusted_te
 - **Jobs:** one per seed host (a host and its `www.` pair are one), the home page's first, then each `include_hosts`
   entry's at its root, sharing `max_pages` and `max_minutes`; a host that doesn't resolve to public addresses is
   refused before any job. sax polls each job (at most 1,000 times, each poll asking for no pages: it skips past every
-  page the job can return, and polls without the skip if Firecrawl refuses it) and never registers a webhook; it reads at most the
+  page the job can return, and polls without the skip if Firecrawl refuses it before it ever worked) and never registers a webhook; it reads at most the
   page limit plus 100 pages of results. At a job's deadline sax cancels it and reads
   what it finished, within 70 seconds; on Ctrl-C it cancels it and reads nothing.
 - **What Firecrawl is trusted with:** robots.txt (sax sends `ignoreRobotsTxt: false`), pacing, rendering, retries, its

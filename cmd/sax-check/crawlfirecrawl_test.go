@@ -232,7 +232,7 @@ func TestCrawlRefusedKey(t *testing.T) {
 	cfg := writeConfig(t, func(m map[string]any) { m["docs"] = []any{m["home"]}; delete(m, "pages"); delete(m, "pricing") })
 	dir := t.TempDir()
 	code, out, errs := runCrawl(t, "crawl", "-config", cfg, "-run-dir", dir, "-crawler", "firecrawl", "-max-usd", "1")
-	if code != 1 || strings.Contains(errs, "spent") || strings.Contains(errs, "may be running") || !strings.Contains(errs, "refused the key") ||
+	if code != 1 || f.posts != 1 || strings.Contains(errs, "spent") || strings.Contains(errs, "may be running") || !strings.Contains(errs, "refused the key") ||
 		!strings.Contains(errs, "from 1 seed with") {
 		t.Errorf("exit %d: %s%s", code, out, errs)
 	}

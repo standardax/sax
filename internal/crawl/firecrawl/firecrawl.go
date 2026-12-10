@@ -192,9 +192,10 @@ type job struct {
 	sj           crawl.ServiceJob
 	jr           crawl.JobResult
 	reads, polls int
-	// bare: polls send no skip, after Firecrawl refused one past the pages (400 or 422): a poll
-	// then downloads the pages done so far, as before, and ignores them.
-	bare bool
+	// bare: polls send no skip, after Firecrawl refused one (a 4xx other than 401, 403 or 429)
+	// before any skip poll worked: a poll then downloads the pages done so far, as before, and
+	// ignores them. skipOK: a skip poll worked.
+	bare, skipOK bool
 }
 
 // maxPolls is the most status polls of one job: more than max_minutes' ceiling allows at pollEvery.
@@ -243,7 +244,7 @@ func (r *runner) run(ctx context.Context, sj crawl.ServiceJob, evidence func([]c
 	_, err := j.call(ctx, http.MethodPost, "/v2/crawl", "/v2/crawl", nil, body(sj), &created)
 	if errors.Is(err, crawl.ErrUnauthorized) {
 		// The key was refused: no job was made (crawl.Service charges it nothing).
-		return j.jr, fmt.Errorf("creating the crawl job for %s: %w", mcptool.CleanMax(sj.Seed, 200), err)
+		return j.jr, fmt.Errorf("creating the crawl job for %s: %w (%w)", mcptool.CleanMax(sj.Seed, 200), err, crawl.ErrNotCreated)
 	}
 	if err != nil || !jobIDRE.MatchString(created.ID) {
 		why := "an ID that isn't Firecrawl's"
@@ -297,11 +298,12 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 			continue // the deadline: cancel and read at the loop's top
 		}
 		switch {
-		case (code == 400 || code == 422) && !j.bare:
-			j.bare = true // its skip refused: poll without one from now on
+		case !j.bare && !j.skipOK && err != nil && code >= 400 && code < 500 && code != 429 && !errors.Is(err, crawl.ErrUnauthorized):
+			j.bare = true // its skip refused before one worked: poll without one from now on
 			continue
 		case err == nil:
 			wait, failures = pollEvery, 0
+			j.skipOK = j.skipOK || !j.bare
 		case errors.Is(err, crawl.ErrUnauthorized):
 			return j.jr, err
 		case code == 429 || code >= 500 || code == 0 && !errors.Is(err, errCallCap) && ctx.Err() == nil:
