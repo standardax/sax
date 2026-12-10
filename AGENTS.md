@@ -16,8 +16,9 @@ files before editing:
 
 - Run `gofmt -l .`, `go vet ./...`, and `go test ./...` from the repository root (and `go test -tags docker -p 1` on
   affected packages when changing the sandbox, proxy, harnesses or images).
-- Run `go generate ./...` when flags or schemas change; update goldens (`TestCLIGolden`, `TestPackagesDoc`,
-  `TestImageInputsMoveTheTag`, `results`' `TestSurface`) only when the change is intended.
+- Run `go generate ./...` when flags, schemas or packages change (it also rewrites the size and import list in
+  `docs/internals/packages.md`); update goldens (`TestCLIGolden`, `TestImageInputsMoveTheTag`, `results`' `TestSurface`)
+  only when the change is intended.
 - Follow [Issues and pull requests](CONTRIBUTING.md#issues-and-pull-requests) in `CONTRIBUTING.md` for every commit
   message, issue, PR description and comment:
   - Stand alone for an outside reader: no private repo, mirror, export, issue or research-note names or links.
