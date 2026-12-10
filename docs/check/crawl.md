@@ -58,7 +58,11 @@ out, in the inventory's `skipped`:
 A body is read up to 4 MiB; a path is judged decoded (`/%6Cogin` is `/login`) and kept in its plain form. `nosnippet` and `max-snippet:0` empty a page's excerpt, and `max-snippet:N` cuts it.
 
 The caps: `max_pages` (100, at most 1,000), `max_mb` of kept page bodies (32, at most 128) and `max_minutes` (5, at
-most 15). `stopped` says what ended the crawl: `done`, `pages`, `bytes`, `time`, or the crawler's own reason.
+most 15). `stopped` says what ended the crawl: `done`, `pages`, `bytes`, `time`, or the crawler's own reason. Under
+a hosted crawler, `max_mb` also caps the page bodies it collects before the filter, dropped pages included, so large
+pages left out early can stop a job before later ones that would have been kept; the inventory's `bytes` counts what
+was collected, and a page Firecrawl reports with no status or an error is counted in `skipped`'s `status` without a
+line in `crawl.json`.
 
 ## The files
 
