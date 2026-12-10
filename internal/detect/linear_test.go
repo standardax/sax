@@ -2,6 +2,8 @@ package detect
 
 import (
 	"math/rand/v2"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -9,11 +11,12 @@ import (
 
 // Spans' time grows (nearly) linearly with the number of candidates, markers and spared values: each candidate is
 // checked against the markers, the Keep values' occurrences and the known spans by a search, not a walk over all of
-// them. The test compares the fastest times for n and 16n repetitions, interleaved so a busy machine slows both:
-// n log n work takes about 16 to 22 times as long, quadratic work about 256 times. The bound leaves room for a noisy
-// machine and the race detector.
+// them. The test compares the fastest times for n and 32n repetitions, interleaved so a busy machine slows both, with
+// the garbage collector off while it times: n log n work takes about 32 to 45 times as long, quadratic work about
+// 1,000 times. The bound leaves room on both sides for a loaded machine and the race detector.
 func TestSpansTimeIsLinear(t *testing.T) {
 	const spare, spare2 = "spare-value-0123456789", "value-0123456789-also"
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	k := lit{v: "KEYKEYKEY1", kind: "format/k", known: true}
 	for name, c := range map[string]struct {
 		set  *Set
@@ -27,17 +30,18 @@ func TestSpansTimeIsLinear(t *testing.T) {
 			"KNOWNKNOWN UNKNOWN123 ",
 		},
 	} {
-		small, large := strings.Repeat(c.unit, 2000), strings.Repeat(c.unit, 32000)
+		small, large := strings.Repeat(c.unit, 1000), strings.Repeat(c.unit, 32000)
 		c.set.Spans(small, Position{}) // warm up
 		ts, tl := time.Duration(1<<63-1), time.Duration(1<<63-1)
 		for range 5 {
 			ts = min(ts, timeSpans(c.set, small))
 			tl = min(tl, timeSpans(c.set, large))
+			runtime.GC()
 		}
 		ratio := float64(tl) / float64(max(ts, 10*time.Microsecond))
 		t.Logf("%s: %d bytes in %v, %d bytes in %v (×%.1f)", name, len(small), ts, len(large), tl, ratio)
-		if ratio > 64 {
-			t.Errorf("%s: 16 times the input took %.1f times as long (%v, then %v): not linear", name, ratio, ts, tl)
+		if ratio > 200 {
+			t.Errorf("%s: 32 times the input took %.1f times as long (%v, then %v): not linear", name, ratio, ts, tl)
 		}
 	}
 }
