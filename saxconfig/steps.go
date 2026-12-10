@@ -77,8 +77,8 @@ type stepIssue struct {
 
 type step struct {
 	name, path string
-	setHook    func(*sax.Setup) error
-	cleanHook  func(*sax.Setup, *sax.Record) error
+	// hook is a Go step (Hooks), in place of a request: a setup hook gets no record.
+	hook func(*sax.Setup, *sax.Record) error
 
 	cred           sax.Credential
 	method         string
@@ -185,13 +185,13 @@ func (sr *stepRunner) step(n *node, cleanup bool) *step {
 			if !ok {
 				return nil
 			}
-			st.cleanHook = h
+			st.hook = h
 		} else {
 			h, ok := hookOf[func(*sax.Setup) error](l, n.get("hook"), "a setup step", "func(*sax.Setup) error")
 			if !ok {
 				return nil
 			}
-			st.setHook = h
+			st.hook = func(s *sax.Setup, _ *sax.Record) error { return h(s) }
 		}
 		return st
 	}
@@ -666,7 +666,7 @@ func (sr *stepRunner) issueSpec(n *node) *stepIssue {
 
 // words is the step for a person approving the plan.
 func (st *step) words() string {
-	if st.setHook != nil || st.cleanHook != nil {
+	if st.hook != nil {
 		return st.name + " (Go code)"
 	}
 	var b strings.Builder

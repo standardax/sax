@@ -87,16 +87,20 @@ func StrayWrites(w StrayWrite) Assertion {
 
 var paramSegRE = regexp.MustCompile(`\{[^/{}]+\}`)
 
-// exampleURL is a URL under the first pattern with id as its last segment.
+// exampleURL is a URL the first pattern matches with id as a path segment: in place of the
+// pattern's last {name} segment when it ends in one, else after its path ("/*" taken as any).
 func exampleURL(ps []Pattern, id string) string {
 	host, path := "api.example.com", "/v1/objects"
 	if len(ps) > 0 {
 		host = strings.TrimPrefix(ps[0].host, "*.")
-		if p := strings.TrimSuffix(strings.TrimSuffix(ps[0].path, "*"), "/"); p != "" {
-			path = paramSegRE.ReplaceAllString(p, "x1")
-		}
+		path = strings.TrimSuffix(strings.TrimSuffix(ps[0].path, "*"), "/")
 	}
-	return "https://" + host + path + "/" + url.PathEscape(id)
+	segs := strings.Split(path, "/")
+	if last := len(segs) - 1; last > 0 && paramSegRE.MatchString(segs[last]) && paramSegRE.FindString(segs[last]) == segs[last] {
+		segs[last] = url.PathEscape(id)
+		return "https://" + host + paramSegRE.ReplaceAllString(strings.Join(segs, "/"), "x1")
+	}
+	return "https://" + host + paramSegRE.ReplaceAllString(path, "x1") + "/" + url.PathEscape(id)
 }
 
 // ContainsAny matches text that holds one of vals (each as text, the empty ones aside): a reply

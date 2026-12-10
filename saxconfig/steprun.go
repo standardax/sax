@@ -58,10 +58,8 @@ func runSteps(api setupAPI, s *sax.Setup, r *sax.Record, steps []*step, cleanup 
 	for _, st := range steps {
 		var err error
 		switch {
-		case st.setHook != nil:
-			err = st.setHook(s)
-		case st.cleanHook != nil:
-			err = st.cleanHook(s, r)
+		case st.hook != nil:
+			err = st.hook(s, r)
 		default:
 			err = rs.run(st)
 		}

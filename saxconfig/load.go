@@ -341,14 +341,42 @@ var vendorKeys = []string{"product", "vendor", "aliases", "ambiguous", "domains"
 	"api", "openapi", "mcp", "credential", "current_version", "recommended", "deprecated", "packages", "facts", "tasks",
 	"accountless", "limits", "pick", "peers", "secret_formats", "not_secrets", "standards", "crawl"}
 
+// load reads the config in phases, each its own function: sax-check's fields, the shared parts
+// (defines, patterns, credentials, guards, step sets), the product, the cases, and the suite's
+// options; then, with no problem found, it builds the suite.
 func (l *loader) load() *Config {
-	root := l.root
-	if !l.object(root, "config") {
+	if !l.object(l.root, "config") {
 		return nil
 	}
-	// sax-check's fields, decoded and validated as sax-check does; its problems re-pathed.
-	// A suite's domains may hold a host and a path prefix (github.com/acme), as sax.Product's do;
-	// sax-check's probe reads hosts, so checkconfig sees the plain hosts only.
+	vc, domains := l.readVendor()
+	if vc == nil {
+		return nil
+	}
+	l.readShared()
+	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}
+	cases, followUps := l.readCases(cfg)
+	opts := l.suiteOptions(vc)
+	if len(cases) > 0 {
+		opts = append([]sax.Option{sax.Cases(cases...)}, opts...)
+	}
+	cfg.tests = l.readTests(l.root.get("tests"), cfg.cases)
+	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
+	cfg.compiled = l.compiled
+	if len(l.problems) > 0 {
+		return nil
+	}
+	s := sax.NewSuite(l.product(vc, domains), opts...)
+	saxhook.FollowUps(s, followUps)
+	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
+	return cfg
+}
+
+// readVendor decodes and validates sax-check's fields as sax-check does, its problems re-pathed,
+// and returns them with the suite's domains. A suite's domains may hold a host and a path prefix
+// (github.com/acme), as sax.Product's do; sax-check's probe reads hosts, so checkconfig sees the
+// plain hosts only.
+func (l *loader) readVendor() (*checkconfig.Config, []string) {
+	root := l.root
 	vendor := &node{kind: 'o', obj: map[string]*node{}}
 	var domains []string
 	for _, k := range root.keys {
@@ -371,7 +399,7 @@ func (l *loader) load() *Config {
 	vc, err := checkconfig.Decode(vendor.raw())
 	if err != nil {
 		l.bad("", "%v", err)
-		return nil
+		return nil, nil
 	}
 	if err := vc.Validate(); err != nil {
 		if ps, ok := err.(checkconfig.Problems); ok {
@@ -386,7 +414,13 @@ func (l *loader) load() *Config {
 			l.bad("", "%v", err)
 		}
 	}
+	return vc, domains
+}
 
+// readShared reads what cases share: the suite's defines, then patterns, credentials and guards
+// (which may use the defines), and the step sets.
+func (l *loader) readShared() {
+	root := l.root
 	if d := root.get("define"); d != nil {
 		if d.kind != 'o' {
 			l.bad(d.path, "want an object of named definitions, not %s", d.what())
@@ -396,7 +430,6 @@ func (l *loader) load() *Config {
 			}
 		}
 	}
-	// Patterns, credentials and guards see the suite's defines.
 	l.sc = &scope{defs: []map[string]*node{l.suiteDef}}
 	l.readPatterns(root.get("patterns"))
 	l.readCredentials(root.get("credentials"))
@@ -411,7 +444,10 @@ func (l *loader) load() *Config {
 			}
 		}
 	}
+}
 
+// product is the suite's sax.Product.
+func (l *loader) product(vc *checkconfig.Config, domains []string) sax.Product {
 	p := sax.Product{Name: vc.Product, Vendor: vc.Vendor, Aliases: vc.Aliases, Domains: domains, URL: vc.Home, Ambiguous: vc.Ambiguous}
 	if len(vc.Docs) > 0 {
 		p.Docs = vc.Docs[0]
@@ -422,36 +458,45 @@ func (l *loader) load() *Config {
 	for _, n := range vc.NotSecrets {
 		p.NotSecrets = append(p.NotSecrets, sax.NotSecret{Pattern: n.Pattern, In: n.In, Host: n.Host})
 	}
-	p.Siblings = l.readPeers(root.get("siblings"))
+	p.Siblings = l.readPeers(l.root.get("siblings"))
+	return p
+}
 
-	var opts []sax.Option
-	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}}
+// readCases reads the cases, each ID once, into cfg, with each one's drive follow-ups in words.
+func (l *loader) readCases(cfg *Config) ([]sax.Case, map[string][]srcscan.FollowUp) {
 	var cases []sax.Case
 	followUps := map[string][]srcscan.FollowUp{}
-	if cs := root.get("cases"); cs != nil {
-		if cs.kind != 'a' {
-			l.bad(cs.path, "want a list of cases, not %s", cs.what())
-		} else {
-			seen := map[string]string{}
-			for _, cn := range cs.arr {
-				c, ups := l.readCase(cn)
-				if c.ID == "" {
-					continue
-				}
-				if at, dup := seen[c.ID]; dup {
-					l.bad(cn.at("id"), "case %q is also at %s", c.ID, at)
-					continue
-				}
-				seen[c.ID] = cn.path
-				cases = append(cases, c)
-				cfg.cases[c.ID] = c
-				followUps[c.ID] = ups
-			}
+	cs := l.root.get("cases")
+	if cs == nil {
+		return nil, followUps
+	}
+	if cs.kind != 'a' {
+		l.bad(cs.path, "want a list of cases, not %s", cs.what())
+		return nil, followUps
+	}
+	seen := map[string]string{}
+	for _, cn := range cs.arr {
+		c, ups := l.readCase(cn)
+		if c.ID == "" {
+			continue
 		}
+		if at, dup := seen[c.ID]; dup {
+			l.bad(cn.at("id"), "case %q is also at %s", c.ID, at)
+			continue
+		}
+		seen[c.ID] = cn.path
+		cases = append(cases, c)
+		cfg.cases[c.ID] = c
+		followUps[c.ID] = ups
 	}
-	if len(cases) > 0 {
-		opts = append(opts, sax.Cases(cases...))
-	}
+	return cases, followUps
+}
+
+// suiteOptions are the suite's options beside its cases: pick studies, budgets, verdict roles,
+// the judge.
+func (l *loader) suiteOptions(vc *checkconfig.Config) []sax.Option {
+	root := l.root
+	var opts []sax.Option
 	if ps := l.readPicks(root.get("picks"), vc); len(ps) > 0 {
 		opts = append(opts, sax.PickStudies(ps...))
 	}
@@ -481,16 +526,7 @@ func (l *loader) load() *Config {
 		}
 		opts = append(opts, sax.JudgeWith(prov, model))
 	}
-	cfg.tests = l.readTests(root.get("tests"), cfg.cases)
-	cfg.guardTests = l.readGuardTests(root.get("guard_tests"))
-	cfg.compiled = l.compiled
-	if len(l.problems) > 0 {
-		return nil
-	}
-	s := sax.NewSuite(p, opts...)
-	saxhook.FollowUps(s, followUps)
-	cfg.Suite, cfg.Steps, cfg.Hooked, cfg.creds, cfg.guards, cfg.Warnings = s, l.steps, l.hooked, l.creds, l.guards, l.warnings
-	return cfg
+	return opts
 }
 
 // guardsExtended reports whether guards use anything sax-check's guards don't (conditions,

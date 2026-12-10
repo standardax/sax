@@ -57,7 +57,6 @@ var longFuncs = map[string]struct {
 	"saxconfig/values.go:loader.matcher":               {200, "one case per matcher of the config's JSON, each the sax matcher it builds"},
 	"saxconfig/values.go:loader.value":                 {170, "one case per value of the config's JSON, each the sax value it reads"},
 	"saxconfig/steps.go:stepRunner.request":            {180, "a step's request read and refused key by key: method, URL, headers, body, expect, retry, poll"},
-	"saxconfig/load.go:loader.load":                    {160, "vendor.json's top level, field by field in the file's order"},
 }
 
 func TestFunctionLengths(t *testing.T) {
