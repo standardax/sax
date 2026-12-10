@@ -338,7 +338,9 @@ func realNote(c Cred) string {
 // says so), the proxy sends nowhere.
 func scopeText(c Cred) string {
 	switch {
-	case c.AgentGets == agentGetsReal:
+	case c.AgentGets == AgentGetsReal && len(c.Scope) > 0:
+		return "the proxy sends it nowhere (declared for " + joinOr(c.Scope, "or") + ")"
+	case c.AgentGets == AgentGetsReal:
 		return "the proxy sends it nowhere"
 	case len(c.Scope) == 0:
 		return "no scope"
@@ -346,15 +348,24 @@ func scopeText(c Cred) string {
 	return "used on " + joinOr(c.Scope, "or")
 }
 
-// agentGetsReal is Cred.AgentGets for a signing secret: the agent holds the real one.
-const agentGetsReal = "the real secret"
+// AgentGetsReal is Cred.AgentGets for a signing secret: the agent holds the real one.
+const AgentGetsReal = "the real secret"
 
-// flowText is a credential's flow, with a client-credentials flow's token URL.
+// flowText is a credential's flow, with a client-credentials flow's token URL and where each part
+// is read from.
 func flowText(c Cred) string {
+	s := c.Flow
 	if c.TokenURL != "" {
-		return c.Flow + ", exchanged at " + c.TokenURL
+		s += ", exchanged at " + c.TokenURL
 	}
-	return c.Flow
+	var parts []string
+	for _, p := range slices.Sorted(maps.Keys(c.Secrets)) {
+		parts = append(parts, p+" from "+c.Secrets[p])
+	}
+	if len(parts) > 0 {
+		s += ", read " + strings.Join(parts, ", ")
+	}
+	return s
 }
 
 // tokenURLOf is credential name's token URL as an accepted snapshot from before Cred.TokenURL
@@ -365,7 +376,7 @@ func tokenURLOf(texts []string, name string) (string, bool) {
 	for _, t := range texts {
 		if rest, ok := strings.CutPrefix(t, prefix); ok {
 			end := len(rest)
-			for _, sep := range []string{"; ", ". The agent gets "} {
+			for _, sep := range []string{"; parts ", "; the agent also sees ", "; used on ", ". The agent gets "} {
 				if i := strings.Index(rest, sep); i >= 0 && i < end {
 					end = i
 				}
@@ -459,13 +470,17 @@ func diffCredentials(d *Diff, id string, o, c Case) {
 		}
 		diffTokenURL(d, id, o, oc, cr)
 		for _, part := range slices.Sorted(maps.Keys(cr.Secrets)) {
-			// A snapshot from before Cred.Secrets says nothing of them: no change to show.
-			if was, ok := oc.Secrets[part]; ok && was != cr.Secrets[part] || oc.Secrets != nil && !ok {
+			was, ok := oc.Secrets[part]
+			if oc.Secrets == nil {
+				// A version from before Cred.Secrets (or with no parts): read from its text.
+				was, ok = refOf(o.World.Credentials, cr.Name, part)
+			}
+			if !ok || was != cr.Secrets[part] {
 				d.flag("%s: credential %s part %s read from: %s %s %s", id, cr.Name, part, orNone(was), arrowText, cr.Secrets[part])
 			}
 		}
 		for _, part := range slices.Sorted(maps.Keys(oc.Secrets)) {
-			if _, ok := cr.Secrets[part]; !ok && cr.Secrets != nil {
+			if _, ok := cr.Secrets[part]; !ok {
 				d.add("-", "%s: credential %s part %s (read from %s)", id, cr.Name, part, oc.Secrets[part])
 			}
 		}
@@ -480,6 +495,33 @@ func diffCredentials(d *Diff, id string, o, c Case) {
 	}
 }
 
+// refOf is credential name's part's secret reference as an accepted snapshot from before
+// Cred.Secrets says it, in its credential text ("<name>: …; parts <part> (read from <ref>; …), …"),
+// and whether it says one.
+func refOf(texts []string, name, part string) (string, bool) {
+	for _, t := range texts {
+		if !strings.HasPrefix(t, name+": ") {
+			continue
+		}
+		_, rest, ok := strings.Cut(t, "; parts ")
+		for ok {
+			var p string
+			if p, rest, ok = strings.Cut(rest, " (read from "); !ok {
+				break
+			}
+			end := strings.IndexAny(rest, ";)")
+			if end < 0 {
+				break
+			}
+			if strings.TrimPrefix(p, ", ") == part {
+				return rest[:end], true
+			}
+			_, rest, ok = strings.Cut(rest, "), ")
+		}
+	}
+	return "", false
+}
+
 // diffTokenURL says when a credential's token URL changed, where the proxy swaps its real secret
 // in: a new one is flagged, none any more is a change. An accepted snapshot from before
 // Cred.TokenURL is read from its credential text.
@@ -488,7 +530,9 @@ func diffTokenURL(d *Diff, id string, o Case, oc, cr Cred) {
 	if was == "" && oc.Flow == cr.Flow && cr.TokenURL != "" {
 		u, ok := tokenURLOf(o.World.Credentials, cr.Name)
 		if !ok {
-			return // nothing to compare with
+			// Nothing to compare with: flagged, never passed over.
+			d.flag("%s: credential %s token URL: not recorded in the accepted version %s %s", id, cr.Name, arrowText, cr.TokenURL)
+			return
 		}
 		was = u
 	}

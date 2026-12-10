@@ -37,6 +37,47 @@ type Matcher struct {
 	re *regexp.Regexp
 }
 
+// Clone is a copy of m that compiling or changing can't touch m through: its Value's and Values'
+// maps and slices (JSON-shaped), and Of all the way down, are its own. The compiled expression, which
+// nothing changes once made, is shared.
+func (m Matcher) Clone() Matcher {
+	m.Value = cloneJSON(m.Value)
+	if m.Values != nil {
+		vs := make([]any, len(m.Values))
+		for i, v := range m.Values {
+			vs[i] = cloneJSON(v)
+		}
+		m.Values = vs
+	}
+	if m.Of != nil {
+		of := make([]Matcher, len(m.Of))
+		for i, o := range m.Of {
+			of[i] = o.Clone()
+		}
+		m.Of = of
+	}
+	return m
+}
+
+// cloneJSON copies a JSON-shaped value's maps and slices; anything else is returned as it is.
+func cloneJSON(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = cloneJSON(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = cloneJSON(e)
+		}
+		return out
+	}
+	return v
+}
+
 // Ops are the operations a Matcher may have.
 var Ops = []string{"eq", "one_of", "contains", "contains_fold", "prefix", "suffix", "fold", "regex", "present", "absent",
 	"address", "has", "includes", "each", "not", "all_of", "any_of", "none", "only_addresses"}

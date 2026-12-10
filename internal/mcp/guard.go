@@ -34,23 +34,15 @@ func cloneGuards(gs []Guard) []Guard {
 }
 
 // CloneGuard is a copy of g that compiling (Validate) or changing it can't touch g through: its
-// tools, its conditions, and each matcher's Values and Of all the way down are its own.
+// tools, its conditions, and each matcher's values and Of all the way down are its own
+// (query.Matcher.Clone).
 func CloneGuard(g Guard) Guard {
 	g.Tools = slices.Clone(g.Tools)
 	g.Args = slices.Clone(g.Args)
 	for j := range g.Args {
-		g.Args[j].Match = cloneMatcher(g.Args[j].Match)
+		g.Args[j].Match = g.Args[j].Match.Clone()
 	}
 	return g
-}
-
-func cloneMatcher(m query.Matcher) query.Matcher {
-	m.Values = slices.Clone(m.Values)
-	m.Of = slices.Clone(m.Of)
-	for i := range m.Of {
-		m.Of[i] = cloneMatcher(m.Of[i])
-	}
-	return m
 }
 
 // Validate checks g and compiles its matchers.

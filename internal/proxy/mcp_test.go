@@ -291,7 +291,8 @@ func TestToolGuardsCompiledOnce(t *testing.T) {
 // nested matchers or their values leaves the config's guard as it was.
 func TestToolGuardCopiesDeeply(t *testing.T) {
 	g := Guard{Name: "no prod", Server: "*", Tools: []string{"deploy"}, Args: []Cond{{Path: "env", Match: query.Matcher{Op: "any_of",
-		Of: []query.Matcher{{Op: "regex", Value: "^prod"}, {Op: "one_of", Values: []any{"live"}}}}}}}
+		Of: []query.Matcher{{Op: "regex", Value: "^prod"}, {Op: "one_of", Values: []any{"live", map[string]any{"tier": "prod"}}},
+			{Op: "eq", Value: map[string]any{"role": "admin"}}}}}}}
 	tg := g.ToolGuard()
 	if err := tg.Validate(); err != nil {
 		t.Fatal(err)
@@ -299,7 +300,10 @@ func TestToolGuardCopiesDeeply(t *testing.T) {
 	tg.Tools[0] = "x"
 	tg.Args[0].Match.Of[0].Value = "^dev"
 	tg.Args[0].Match.Of[1].Values[0] = "test"
-	if g.Tools[0] != "deploy" || g.Args[0].Match.Of[0].Value != "^prod" || g.Args[0].Match.Of[1].Values[0] != "live" {
+	tg.Args[0].Match.Of[1].Values[1].(map[string]any)["tier"] = "dev"
+	tg.Args[0].Match.Of[2].Value.(map[string]any)["role"] = "user"
+	if g.Tools[0] != "deploy" || g.Args[0].Match.Of[0].Value != "^prod" || g.Args[0].Match.Of[1].Values[0] != "live" ||
+		g.Args[0].Match.Of[1].Values[1].(map[string]any)["tier"] != "prod" || g.Args[0].Match.Of[2].Value.(map[string]any)["role"] != "admin" {
 		t.Errorf("the config's guard changed: %+v", g)
 	}
 }

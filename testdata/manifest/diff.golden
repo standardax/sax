@@ -2,8 +2,8 @@ Shop suite: changes since old.json
 
 Flagged: wider access or weaker guards
   ! use/order: credential shop scope widened: + api.shop.example/*
-  ! use/order: new credential shop-webhooks: signing secret, the proxy sends it nowhere; the agent
-    gets the real secret
+  ! use/order: new credential shop-webhooks: signing secret, read secret from SHOP_WEBHOOK_SECRET,
+    the proxy sends it nowhere; the agent gets the real secret
   ! use/order: guard "refunds" removed (it blocked api.shop.example/v1/refunds)
 
 Changed

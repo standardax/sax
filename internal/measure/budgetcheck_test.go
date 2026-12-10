@@ -40,6 +40,13 @@ func TestBadBudgetsRefused(t *testing.T) {
 			}
 		}
 	}
+	for _, cs := range []CaseMeta{{ID: "a", VendorUSD: -1}, {ID: "a", VendorUSD: math.NaN()}, {ID: "a", LimitUSD: math.Inf(1)}} {
+		s := Suite{Cases: []CaseMeta{cs}}
+		var r *Refused
+		if err := RunChosen(context.Background(), &bytes.Buffer{}, s, Chosen{Run: all(s)}, "", "claude-code", "", run); !errors.As(err, &r) {
+			t.Errorf("RunChosen, case %+v: %v", cs, err)
+		}
+	}
 	if ran > 0 {
 		t.Errorf("%d runs made with a bad budget", ran)
 	}

@@ -599,7 +599,7 @@ func (p *pickSource) finished(j *job) {
 // that couldn't be saved or pick.json that couldn't be written is a RunFailed (exit 1).
 func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error) {
 	var out PickResult
-	if err := budgetsRefused(o.Budget, 0); err != nil {
+	if err := budgetsRefused(Suite{Budget: o.Budget}, nil); err != nil {
 		return out, err
 	}
 	if o.RunDir == "" && !o.Cost.EstimateOnly { // an estimate alone needs no folder

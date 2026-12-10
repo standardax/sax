@@ -15,6 +15,7 @@ import (
 
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/manifest"
+	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runner"
@@ -464,7 +465,7 @@ func credentialText(c Credential, given bool) string {
 	}
 	var parts []string
 	for _, p := range slices.Sorted(maps.Keys(c.Secrets)) {
-		s := p + " (read from " + c.Secrets[p]
+		s := p + " (read from " + secrets.Shown(c.Secrets[p])
 		if v, ok := c.AgentEnv[p]; ok {
 			s += "; the agent sees " + v
 		}
@@ -597,7 +598,13 @@ func limitsText(l Limits) string {
 func credSpecsOf(w World, dry dryResult) []manifest.Cred {
 	var out []manifest.Cred
 	for _, c := range worldCredentials(w) {
-		s := manifest.Cred{Name: c.Name, AgentGets: "placeholders", Live: c.Live, Placement: c.Placement, Secrets: c.Secrets}
+		s := manifest.Cred{Name: c.Name, AgentGets: "placeholders", Live: c.Live, Placement: c.Placement}
+		for part, ref := range c.Secrets {
+			if s.Secrets == nil {
+				s.Secrets = map[string]string{}
+			}
+			s.Secrets[part] = secrets.Shown(ref) // a value given where a reference belongs is never shown
+		}
 		switch f := c.Flow.(type) {
 		case nil, StaticKey:
 			s.Flow = "static key"
@@ -616,7 +623,7 @@ func credSpecsOf(w World, dry dryResult) []manifest.Cred {
 		case MCPOAuth:
 			s.Flow = "MCP OAuth token (mcp-auth)"
 		case Signing:
-			s.Flow, s.AgentGets = "signing secret", "the real secret"
+			s.Flow, s.AgentGets = "signing secret", manifest.AgentGetsReal
 		default:
 			s.Flow = fmt.Sprintf("flow %T", f)
 		}

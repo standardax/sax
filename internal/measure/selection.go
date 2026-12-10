@@ -443,11 +443,11 @@ type selRow struct {
 // when a run couldn't be made (Made), a budget or an interruption left cases unrun or the
 // selection couldn't be saved. A failed run is a result.
 func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, harness, group string, run RunFunc) error {
+	if err := budgetsRefused(s, ch.Run); err != nil {
+		return err
+	}
 	if runDir == "" {
 		return errors.New("a run folder is required")
-	}
-	if err := budgetsRefused(s.Budget, s.VendorBudget); err != nil {
-		return err
 	}
 	if cl := s.caseClashes(); len(cl) > 0 {
 		return &Refused{Err: errors.New("cases " + strings.Join(cl, "; "))}
@@ -665,16 +665,24 @@ func (s Suite) metas(at []int) []CaseMeta {
 	return out
 }
 
-// budgetsRefused refuses a suite's Budget or VendorBudget that isn't zero (none) or a finite
-// positive amount: a direct Go caller's -1 or NaN would otherwise cap nothing, since every check
-// is "Budget > 0".
-func budgetsRefused(budget, vendor float64) error {
-	for _, b := range []struct {
+// budgetsRefused refuses a suite's Budget or VendorBudget, or a chosen case's spend limit or vendor
+// cap, that isn't zero (none) or a finite positive amount: a direct Go caller's -1 or NaN would
+// otherwise cap nothing, since every check is "> 0".
+func budgetsRefused(s Suite, cases []int) error {
+	type cap struct {
 		what string
 		usd  float64
-	}{{"budget", budget}, {"vendor budget", vendor}} {
-		if !(b.usd >= 0) || math.IsInf(b.usd, 0) {
-			return &Refused{Err: fmt.Errorf("the suite's %s ($%v) must be zero (none) or more", b.what, b.usd)}
+	}
+	caps := []cap{{"the suite's budget", s.Budget}, {"the suite's vendor budget", s.VendorBudget}}
+	for _, i := range cases {
+		if i >= 0 && i < len(s.Cases) {
+			c := s.Cases[i]
+			caps = append(caps, cap{c.ID + "'s spend limit", c.LimitUSD}, cap{c.ID + "'s vendor cap", c.VendorUSD})
+		}
+	}
+	for _, c := range caps {
+		if !(c.usd >= 0) || math.IsInf(c.usd, 0) {
+			return &Refused{Err: fmt.Errorf("%s ($%v) must be zero (none) or more", c.what, c.usd)}
 		}
 	}
 	return nil

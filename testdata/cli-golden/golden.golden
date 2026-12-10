@@ -1508,7 +1508,8 @@ note: the case's literal wasn't found in $TMP/suite's source, so the hash covers
 Golden API suite: changes since accepted version (sax.manifest.json)
 
 Flagged: wider access or weaker guards
-  ! golden/fail: credential golden-api: static key, used on api.golden.example/*
+  ! golden/fail: credential golden-api: static key, read key from SAX_GOLDEN_API_KEY, used on
+    api.golden.example/*
 
 Changed
   + case golden/fail: Calls the API

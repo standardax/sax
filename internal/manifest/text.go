@@ -393,8 +393,8 @@ func printScope(w io.Writer, m Manifest, g textfmt.Glyphs) {
 func credLine(c Cred, g textfmt.Glyphs) string {
 	s := c.Name + ": " + c.Flow + " " + g.Arrow + " "
 	switch {
-	case c.AgentGets == agentGetsReal:
-		s += "held by the agent, which signs with it; the proxy sends it nowhere"
+	case c.AgentGets == AgentGetsReal:
+		s += "held by the agent, which signs with it; " + scopeText(c)
 	case len(c.Scope) == 0:
 		s += "no scope (used nowhere)"
 	default:
