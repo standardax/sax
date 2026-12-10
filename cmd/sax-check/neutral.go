@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -217,8 +216,9 @@ func pickEcho(c *Config, runDir string) (pickChecks, []string, error) {
 
 // readPickChecks is runDir's pick-checks.json, nil when there's none or it can't be read.
 func readPickChecks(runDir string) *pickChecks {
-	b, err := os.ReadFile(filepath.Join(runDir, pickChecksFile))
-	if err != nil || len(b) > 1<<20 {
+	// A regular file of at most 1 MiB: never through a symlink, nor blocking on a FIFO.
+	b, err := runfiles.ReadRegularMax(runDir, pickChecksFile, 1<<20)
+	if err != nil {
 		return nil
 	}
 	var rec pickChecks
@@ -271,7 +271,7 @@ func writePickChecks(o options, stopped bool, warn func(string)) {
 	if o.pickChecks == nil || stopped {
 		return
 	}
-	if err := writeJSON(filepath.Join(o.runDir, pickChecksFile), o.pickChecks); err != nil {
+	if err := writeJSONAtomic(filepath.Join(o.runDir, pickChecksFile), o.pickChecks); err != nil {
 		warn(fmt.Sprintf("can't write %s: %v", pickChecksFile, err))
 	}
 }

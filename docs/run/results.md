@@ -108,7 +108,7 @@ A program that holds a run folder's files as bytes (from a store, say) reads the
 `DecodePick`, `DecodeFix`, `DecodeVendorSpend` and `DecodeJudgments` what sax's own readers of those files refuse; a
 newer version is `ErrNewerSchema` (`errors.Is`). `CommittedRuns` and `StartedRuns` find the runs among a folder's
 paths as `Walk` does, `Skipped` is the stores' rule for a path relative to a run's folder (`BuildDir`, `.build/` at the
-top of sax-check's folder, is never part of a run), and `ReadRegular` reads a file as sax's readers do. `SpendOf(run)`
+top of sax-check's folder, is never part of a run), and `ReadRegular` reads a file as sax's readers do (`ReadRegularMax`, at most a size you set, for a file you don't trust). `SpendOf(run)`
 is a run's spend as the spend cap counts it, once per run's folder: the agent's part (`AgentUSD`) and the judge's or
 classifier's (`JudgeUSD`), each known or not, as the files say; it checks nothing, so a reader of files it doesn't
 trust checks them. sax-check's `report.json` is `results.Report` (`DecodeReport`): it carries `schema_version` too,

@@ -28,6 +28,7 @@ const VerdictFile untyped string = "verdict.json"
 var ErrNewerSchema error
 var ErrNoRun error
 var ErrNotRegular error
+var ErrTooLarge error
 
 func AssertionID(Assertion) string
 func AssertionOutcome(Assertion) string
@@ -44,6 +45,7 @@ func DecodeVerdict([]byte) (*Verdict, error)
 func Load(string) (Run, error)
 func LoadSelection(string) (*Selection, error)
 func ReadRegular(string, string) ([]byte, error)
+func ReadRegularMax(string, string, int64) ([]byte, error)
 func Skipped(string) bool
 func SpendOf(Run) (RunSpend, bool)
 func StartedRuns([]string) []string

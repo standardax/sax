@@ -304,7 +304,8 @@ func checkBuildIgnored(cfgDir string) error {
 }
 
 // suiteBudgetOption sets sax.Budget from -max-usd (if positive), or suiteDefaultBudgetUSD for paid
-// commands (run, fix, pick) when no -max-usd was passed, so sax-check suite never runs uncapped.
+// commands (run, fix, pick) when no -max-usd was passed, so those never run uncapped (judge takes no
+// budget).
 func suiteBudgetOption(cmd string, args []string) ([]sax.Option, error) {
 	raw, present, err := singleFlagValue(args, "max-usd")
 	if err != nil {

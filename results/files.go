@@ -78,6 +78,9 @@ var ErrNewerSchema = verdict.ErrNewerSchema
 // folder).
 var ErrNotRegular = runfiles.ErrNotRegular
 
+// ErrTooLarge is ReadRegularMax's error for a file longer than its limit.
+var ErrTooLarge = runfiles.ErrTooLarge
+
 // DecodeRecord decodes record.json's bytes as Load reads the file: JSON null, a file without
 // SchemaVersion or with another one is an error (a newer one ErrNewerSchema).
 func DecodeRecord(b []byte) (*Record, error) { return decode[Record](b) }
@@ -152,8 +155,15 @@ func StartedRuns(files []string) []string { return runfiles.StartedRuns(files) }
 // ReadRegular reads name inside dir as sax's own readers do: a regular file only, never through
 // a symlink at its name nor blocking on a FIFO (ErrNotRegular; off unix, a FIFO isn't refused before
 // it's opened), the file opened the one checked, and never outside dir. It reads the whole file:
-// bound its size before calling it on a file you don't trust.
+// for a file you don't trust, use ReadRegularMax.
 func ReadRegular(dir, name string) ([]byte, error) { return runfiles.ReadRegular(dir, name) }
+
+// ReadRegularMax is ReadRegular reading at most max bytes of the file it opened: a longer one is
+// ErrTooLarge, read no further than a byte past max, whatever it grows to meanwhile. A negative
+// max is an error.
+func ReadRegularMax(dir, name string, max int64) ([]byte, error) {
+	return runfiles.ReadRegularMax(dir, name, max)
+}
 
 // BuildDir is sax-check's build module, at the top of its run folder: never part of a run.
 const BuildDir = ".build"

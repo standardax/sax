@@ -2,8 +2,10 @@ package runfiles
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -234,10 +236,44 @@ func proxyCA(dir string) (bool, error) {
 // ErrNotRegular is a run's file that isn't a regular file (a symlink, a FIFO, a folder).
 var ErrNotRegular = errors.New("not a regular file")
 
+// ErrTooLarge is a run's file longer than its reader's limit (ReadRegularMax).
+var ErrTooLarge = errors.New("file too large")
+
 // ReadRegular reads name inside dir: Lstat'ed as a regular file, opened without following a
 // symlink or blocking on a FIFO (openNoFollow), and the same file as the one Lstat'ed. A file
 // that isn't regular is ErrNotRegular; a missing one is fs.ErrNotExist.
 func ReadRegular(dir, name string) ([]byte, error) {
+	f, err := openRegular(dir, name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+// ReadRegularMax is ReadRegular reading at most max bytes: a longer file is ErrTooLarge, read no
+// further than one byte past max, whatever it grows to while it's read.
+func ReadRegularMax(dir, name string, max int64) ([]byte, error) {
+	if max < 0 || max == math.MaxInt64 {
+		return nil, fmt.Errorf("reading %s: a limit of %d bytes", name, max)
+	}
+	f, err := openRegular(dir, name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, ErrTooLarge
+	}
+	return b, nil
+}
+
+// openRegular opens name inside dir as ReadRegular reads it.
+func openRegular(dir, name string) (*os.File, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -254,13 +290,14 @@ func ReadRegular(dir, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	fi2, err := f.Stat()
 	if err != nil {
+		f.Close()
 		return nil, err
 	}
 	if !fi2.Mode().IsRegular() || !os.SameFile(fi, fi2) {
+		f.Close()
 		return nil, ErrNotRegular
 	}
-	return io.ReadAll(f)
+	return f, nil
 }

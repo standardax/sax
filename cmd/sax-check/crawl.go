@@ -271,7 +271,7 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 	}
 	if err := writeJSONAtomic(filepath.Join(runDir, "inventory.json"), inv); err != nil {
 		fmt.Fprintln(stderr, err)
-		return 1
+		return failedSpend(ev, stderr)
 	}
 	printInventory(stdout, inv)
 	if len(ev.OffScopeHosts) > 0 {
