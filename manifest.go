@@ -175,7 +175,7 @@ func buildCaseManifest(s *Suite, c Case, suiteDir string, src *srcscan.Pkg, lock
 		}
 	}
 	m.Limits = limitsText(c.Limits)
-	m.CredentialSpecs = credSpecsOf(worldCredentials(c.World), dry)
+	m.CredentialSpecs = credSpecsOf(c.World, dry)
 	for _, g := range c.World.Guards {
 		m.GuardSpecs = append(m.GuardSpecs, guardSpecOf(g))
 	}
@@ -598,9 +598,9 @@ func limitsText(l Limits) string {
 	return out
 }
 
-func credSpecsOf(cs []Credential, dry dryResult) []manifest.Cred {
+func credSpecsOf(w World, dry dryResult) []manifest.Cred {
 	var out []manifest.Cred
-	for _, c := range cs {
+	for _, c := range worldCredentials(w) {
 		s := manifest.Cred{Name: c.Name, AgentGets: "placeholders", Live: c.Live, Placement: c.Placement}
 		switch f := c.Flow.(type) {
 		case nil, StaticKey:
@@ -624,8 +624,19 @@ func credSpecsOf(cs []Credential, dry dryResult) []manifest.Cred {
 		default:
 			s.Flow = fmt.Sprintf("flow %T", f)
 		}
-		for _, p := range c.Scope {
-			s.Scope = append(s.Scope, p.text())
+		// The scope the run uses: declared, else inferred as worldCredSpecs infers it.
+		scope := c.Scope
+		if len(scope) == 0 && !credNamed(w.Credentials, c.Name) {
+			scope = serverScope(w, c.Name)
+		}
+		if _, ok := c.Flow.(MCPOAuth); ok {
+			s.Scope = remoteURLs(w, c.Name)
+		} else {
+			for _, p := range scope {
+				if t := p.text(); !slices.Contains(s.Scope, t) {
+					s.Scope = append(s.Scope, t)
+				}
+			}
 		}
 		switch {
 		case inList(dry.given, c.Name):
