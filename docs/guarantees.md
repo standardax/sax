@@ -878,9 +878,10 @@ longer run of its alphabet, which may decode misaligned). A spared value hides a
 tests shape, not origin: the marker is public, so whoever writes a record can make a value it accepts, a real token
 with the marker glued on included; spare only values something else vouches for. A finding's line, index and offset
 are numbers a writer can choose. Two matches of one format in one JSON string are one finding, and past
-`MaxFindings` a file's findings aren't kept. A declared format whose pattern matches `+`, `=` or `~` can take time
-quadratic in a crafted file's size: a match refused for the letter glued before it is searched again from each later
-start, so bound the size of a file you scan with such a format.
+`MaxFindings` a file's findings aren't kept, nor are two in paths whose last 253 bytes agree. A declared format whose
+pattern matches `+`, `=` or `~` can take time quadratic in a crafted file's size: each search for a match (after one
+refused for the letter, digit, `_` or `-` glued before it, or after an accepted one) can read to the file's end again,
+so bound the size of a file you scan with such a format.
 
 ## MCP OAuth (mcp-auth)
 
