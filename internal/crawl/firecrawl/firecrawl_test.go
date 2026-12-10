@@ -45,6 +45,8 @@ type fake struct {
 	next      func(i int) string // the next link after chunk i ("" none; default the real shape)
 	polls     int
 	echoKey   bool
+	completed int // the pages the job reports completed (default 3)
+	readDone  int // the pages a read (a call with a skip) reports completed (default completed)
 }
 
 type entry struct {
@@ -125,7 +127,14 @@ func (f *fake) get(w http.ResponseWriter, r *http.Request) {
 			data = append(data, map[string]any{"rawHtml": html, "markdown": "ignored", "metadata": m})
 		}
 	}
-	ans := map[string]any{"status": st, "total": 9, "completed": 3, "data": data}
+	completed := f.completed
+	if completed == 0 {
+		completed = 3
+	}
+	if r.URL.Query().Get("skip") != "" && f.readDone != 0 {
+		completed = f.readDone
+	}
+	ans := map[string]any{"status": st, "total": 9, "completed": completed, "data": data}
 	if f.credits != "omit" {
 		ans["creditsUsed"] = f.creditsValue()
 	}
@@ -390,6 +399,37 @@ func TestFirecrawlOverrun(t *testing.T) {
 	res, err = s.Crawl(context.Background(), testJob(clk))
 	if err != nil || f.count("DELETE") != 0 || len(res.Pages) != 3 || res.SpendUSD != 0.15 || len(warns) != 1 {
 		t.Errorf("completed: err %v deletes %d pages %d spend %v warns %q", err, f.count("DELETE"), len(res.Pages), res.SpendUSD, warns)
+	}
+	// Completed pages past the limit, with no count: charged at the page price, the crawl stopped.
+	f = &fake{chunks: goodChunks(), statuses: []string{"scraping"}, credits: "omit", completed: 12}
+	s, clk = newFake(t, f)
+	warns = nil
+	s.Warn = func(w string) { warns = append(warns, w) }
+	res, err = s.Crawl(context.Background(), testJob(clk))
+	if err != nil || res.Stopped != "spend" || f.count("DELETE") != 1 || res.SpendUSD != 0.06 || len(warns) != 1 {
+		t.Errorf("running, no count: err %v stopped %q deletes %d spend %v warns %q", err, res.Stopped, f.count("DELETE"), res.SpendUSD, warns)
+	}
+	f = &fake{chunks: goodChunks(), statuses: []string{"completed"}, credits: "omit", completed: 15}
+	s, clk = newFake(t, f)
+	res, err = s.Crawl(context.Background(), testJob(clk))
+	if err != nil || res.Stopped != "spend" || len(res.Pages) != 3 || res.SpendUSD != 0.075 {
+		t.Errorf("completed, no count: err %v stopped %q pages %d spend %v", err, res.Stopped, len(res.Pages), res.SpendUSD)
+	}
+	// The page read's completed count is charged too: the highest seen, 14 over the poll's 3.
+	f = &fake{chunks: goodChunks(), statuses: []string{"completed"}, credits: "omit", readDone: 14}
+	s, clk = newFake(t, f)
+	res, err = s.Crawl(context.Background(), testJob(clk))
+	if err != nil || res.Stopped != "spend" || res.SpendUSD != 0.07 {
+		t.Errorf("completed on the read: err %v stopped %q spend %v", err, res.Stopped, res.SpendUSD)
+	}
+	// Two hosts: the first job past its limit ends the crawl; the second is never created.
+	f = &fake{chunks: goodChunks(), statuses: []string{"scraping"}, credits: "omit", completed: 12}
+	s, clk = newFake(t, f)
+	j := testJob(clk)
+	j.Seeds, j.Hosts, j.MaxPages = append(j.Seeds, "https://docs.acme.example/"), append(j.Hosts, "docs.acme.example"), 20
+	res, err = s.Crawl(context.Background(), j)
+	if err != nil || res.Stopped != "spend" || f.count("POST") != 1 || f.count("DELETE") != 1 || res.SpendUSD != 0.06 {
+		t.Errorf("two hosts: err %v stopped %q posts %d deletes %d spend %v", err, res.Stopped, f.count("POST"), f.count("DELETE"), res.SpendUSD)
 	}
 }
 

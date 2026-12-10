@@ -70,6 +70,12 @@ func TestSpendCharges(t *testing.T) {
 		{"canceled under", JobResult{Returned: 10, Credits: credits(10)}, 500000, 500000, false},
 		{"canceled over", JobResult{Returned: 10, Credits: credits(150)}, 500000, 750000, true},
 		{"huge count saturates", JobResult{Credits: credits(1e300)}, 500000, int64(maxCredits) * 5000, true},
+		{"completed pages over, no count", JobResult{Returned: 0, CompletedPages: 120}, 500000, 600000, true},
+		{"completed pages under, no count", JobResult{Completed: true, Returned: 10, CompletedPages: 90}, 500000, 500000, false},
+		{"completed pages past the count", JobResult{Completed: true, Returned: 10, CompletedPages: 130, Credits: credits(110)}, 500000, 650000, true},
+		{"completed pages past a lower count", JobResult{CompletedPages: 120, Credits: credits(50)}, 500000, 600000, true},
+		{"negative completed pages", JobResult{CompletedPages: -5}, 500000, 500000, false},
+		{"huge completed saturates", JobResult{CompletedPages: math.MaxInt}, 500000, int64(maxCredits) * 5000, true},
 	} {
 		s := &Service{Price: testPrice}
 		if got := s.charge(c.jr, c.reserved); got != c.want {
@@ -174,5 +180,65 @@ func TestJobsBilledPastTheBudget(t *testing.T) {
 	res, err := s.Crawl(context.Background(), Job{Seeds: []string{"https://acme.example/"}, Hosts: []string{"acme.example"}, MaxPages: 10, MaxBytes: 1 << 20})
 	if err != nil || res.Stopped != "spend" || res.SpendUSD != 0.2 {
 		t.Errorf("err %v stopped %q spend %v", err, res.Stopped, res.SpendUSD)
+	}
+}
+
+// A job the service reports completing more pages than its limit, with no count, is charged its
+// completed pages at the page price, warned about, and ends the crawl: the next host's job never
+// starts.
+func TestJobsCompletedPastTheLimit(t *testing.T) {
+	s, jobs := jobsService(Micros(1), func(sj ServiceJob) (JobResult, error) {
+		return JobResult{CompletedPages: sj.Limit + 5, Result: Result{Stopped: "spend"}}, nil
+	})
+	var warns []string
+	s.Warn = func(w string) { warns = append(warns, w) }
+	res, err := s.Crawl(context.Background(), Job{Seeds: []string{"https://acme.example/", "https://docs.acme.example/"},
+		Hosts: []string{"acme.example", "docs.acme.example"}, MaxPages: 14, MaxBytes: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := *jobs; len(g) != 1 || g[0].Limit != 7 {
+		t.Errorf("jobs: %+v", g)
+	}
+	if len(warns) != 1 || res.SpendUSD != 0.06 || res.Stopped != "spend" || res.Jobs != 1 {
+		t.Errorf("warnings %q, spend %v, stopped %q, jobs %d", warns, res.SpendUSD, res.Stopped, res.Jobs)
+	}
+}
+
+// A job stopped for spend ends the crawl even when its charge fits its reservation.
+func TestJobsSpendStopEndsTheCrawl(t *testing.T) {
+	s, jobs := jobsService(Micros(1), func(sj ServiceJob) (JobResult, error) {
+		return JobResult{Result: Result{Stopped: "spend"}}, nil
+	})
+	res, err := s.Crawl(context.Background(), Job{Seeds: []string{"https://acme.example/", "https://docs.acme.example/"},
+		Hosts: []string{"acme.example", "docs.acme.example"}, MaxPages: 14, MaxBytes: 1 << 20})
+	if err != nil || len(*jobs) != 1 || res.Stopped != "spend" || res.SpendUSD != 0.035 {
+		t.Errorf("err %v, %d jobs, stopped %q, spend %v", err, len(*jobs), res.Stopped, res.SpendUSD)
+	}
+}
+
+// A job's error after it was billed past its reservation still counts the spend and the stop.
+func TestJobsErrorAfterOverbilling(t *testing.T) {
+	s, jobs := jobsService(Micros(1), func(sj ServiceJob) (JobResult, error) {
+		return JobResult{CompletedPages: 30}, errors.New("reading the job's pages: timed out")
+	})
+	res, err := s.Crawl(context.Background(), Job{Seeds: []string{"https://acme.example/", "https://docs.acme.example/"},
+		Hosts: []string{"acme.example", "docs.acme.example"}, MaxPages: 14, MaxBytes: 1 << 20})
+	if err == nil || len(*jobs) != 1 || res.Stopped != "spend" || res.SpendUSD != 0.15 || res.Jobs != 1 {
+		t.Errorf("err %v, %d jobs, stopped %q, spend %v, jobs %d", err, len(*jobs), res.Stopped, res.SpendUSD, res.Jobs)
+	}
+}
+
+// A crawl canceled between jobs keeps what the finished jobs spent.
+func TestJobsCanceledKeepsSpend(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	s, jobs := jobsService(Micros(1), func(sj ServiceJob) (JobResult, error) {
+		cancel()
+		return JobResult{Completed: true, Returned: 2, Result: Result{Stopped: "done"}}, nil
+	})
+	res, err := s.Crawl(ctx, Job{Seeds: []string{"https://acme.example/", "https://docs.acme.example/"},
+		Hosts: []string{"acme.example", "docs.acme.example"}, MaxPages: 14, MaxBytes: 1 << 20})
+	if !errors.Is(err, context.Canceled) || len(*jobs) != 1 || res.Jobs != 1 || res.SpendUSD != 0.035 {
+		t.Errorf("err %v, %d jobs, jobs %d, spend %v", err, len(*jobs), res.Jobs, res.SpendUSD)
 	}
 }

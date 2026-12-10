@@ -170,6 +170,7 @@ type statusAnswer struct {
 // pagesAnswer is GET /v2/crawl/{id} read for its pages, after the job ended.
 type pagesAnswer struct {
 	CreditsUsed *float64 `json:"creditsUsed"`
+	Completed   int      `json:"completed"`
 	Next        string   `json:"next"`
 	Data        []struct {
 		RawHTML  string `json:"rawHtml"`
@@ -305,6 +306,7 @@ func (j *job) poll(ctx context.Context) (crawl.JobResult, error) {
 			return j.jr, fmt.Errorf("polling the job: %w", err)
 		}
 		j.credits(st.CreditsUsed)
+		j.completed(st.Completed)
 		switch st.Status {
 		case "scraping":
 			if c := st.CreditsUsed; c != nil && *c > float64(j.sj.Limit)*CreditsPerPage || st.Completed > j.sj.Limit {
@@ -332,6 +334,12 @@ func (j *job) credits(c *float64) {
 	}
 }
 
+// completed keeps the most pages the job was reported to have completed: charged like pages
+// returned (crawl.Service), so a later lower count can't shrink the charge.
+func (j *job) completed(n int) {
+	j.jr.CompletedPages = max(j.jr.CompletedPages, n)
+}
+
 // untilDeadline is d, or less when the job's deadline comes first.
 func (j *job) untilDeadline(d time.Duration) time.Duration {
 	if j.sj.Deadline.IsZero() {
@@ -352,6 +360,7 @@ func (j *job) read(ctx context.Context) error {
 			return fmt.Errorf("reading the job's pages: %w", err)
 		}
 		j.credits(pg.CreditsUsed)
+		j.completed(pg.Completed)
 		for _, e := range pg.Data {
 			if j.jr.Returned >= 2*j.sj.Limit {
 				return nil

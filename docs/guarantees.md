@@ -1640,11 +1640,15 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 - A hosted crawl spends within `-max-usd`, which it requires (at most $1,000, rounded down to the micro-dollar): each
   job's page limit, sent to the service, is reserved at the plugin's price before the job is created and never
   refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
-  retried; a count or a page count above a job's reservation is charged in full, warned about, and ends the crawl,
-  and a crawl billed past `-max-usd` exits 3; a running job past its limit is canceled; a budget
-  under one page creates no job, writes no inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`,
-  `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`, `TestCreateNotRetried`,
-  `TestFirecrawlOverrun`, `TestFirecrawlStatuses`, `TestCrawlSpendExit3`).
+  retried; a count, a count of pages returned or a count of pages the service reports completed above a job's
+  reservation is charged in full (completed pages at the page price, with no credit count too), warned about, and
+  ends the crawl before another job is created, as does a running job canceled past its limit; a crawl billed past
+  `-max-usd` exits 3, failed or not; a failed or interrupted crawl keeps what it spent, prints it and writes it to
+  `crawl.json` (`spend_usd`, `jobs`); a budget under one page creates no job, writes no inventory and exits 3
+  (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`,
+  `TestJobsCompletedPastTheLimit`, `TestJobsSpendStopEndsTheCrawl`, `TestJobsErrorAfterOverbilling`,
+  `TestJobsCanceledKeepsSpend`, `TestCreateNotRetried`, `TestFirecrawlOverrun`, `TestFirecrawlStatuses`,
+  `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestRunErrorNoPages`).
 - A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, `2 × limit`
   pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
   70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it

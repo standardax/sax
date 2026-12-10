@@ -82,9 +82,10 @@ func serviceNames() []string {
 //	sax-check crawl -config vendor.json -run-dir dir -crawler name [-crawler-secret ref] [-max-usd N]
 //	sax-check crawl -check
 //
-// Exit codes: 0 written; 2 a bad flag, config or key; 3 a hosted crawl stopped for its budget (an
-// inventory.json already in the folder kept when no job ran); 1 the crawler failed (crawl.json is
-// written, an inventory.json already in the folder kept).
+// Exit codes: 0 written; 2 a bad flag, config or key; 3 a hosted crawl stopped for, or billed past,
+// its budget, failed or not (an inventory.json already in the folder kept when no job ran or the
+// crawl failed); 1 the crawler failed otherwise (crawl.json is written, with what a paid crawl
+// spent, and an inventory.json already in the folder kept).
 func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var f crawlFlags
 	fs := flag.NewFlagSet("sax-check crawl", flag.ContinueOnError)
@@ -200,7 +201,8 @@ func (svc crawlService) crawler(ctx context.Context, f crawlFlags, stderr io.Wri
 }
 
 // finishCrawl writes what a crawl gave and says how it went: crawl.json always; inventory.json only
-// when the crawl succeeded; exit 3 when a hosted crawl stopped for its budget.
+// when the crawl succeeded; what a paid crawl spent, failed or not; exit 3 when a hosted crawl
+// stopped for, or was billed past, its budget, even when it also failed.
 func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err error, scrub func(string) string, stdout, stderr io.Writer) int {
 	if ev != nil {
 		if werr := writeJSONAtomic(filepath.Join(runDir, "crawl.json"), ev); werr != nil {
@@ -217,6 +219,17 @@ func finishCrawl(runDir string, inv *crawl.Inventory, ev *crawl.Evidence, err er
 		return 1
 	case err != nil:
 		fmt.Fprintf(stderr, "sax-check crawl: %s; crawl.json has what happened, and inventory.json wasn't written\n", mcptool.CleanMax(scrub(err.Error()), 500))
+		if ev != nil && (ev.Jobs > 0 || ev.SpendUSD > 0) {
+			jobs := "jobs"
+			if ev.Jobs == 1 {
+				jobs = "job"
+			}
+			fmt.Fprintf(stderr, "sax-check crawl: $%.4f spent on %d %s\n", ev.SpendUSD, ev.Jobs, jobs)
+		}
+		if ev != nil && ev.Stopped == "spend" {
+			fmt.Fprintln(stderr, "sax-check crawl: stopped for spend: a job was billed past its reservation or -max-usd")
+			return 3
+		}
 		return 1
 	}
 	if err := writeJSONAtomic(filepath.Join(runDir, "inventory.json"), inv); err != nil {
