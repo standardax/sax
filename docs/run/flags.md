@@ -202,12 +202,6 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	a folder of saved pick runs, for the cost estimate (repeatable)
   -image string
     	the agent image, or harness=image,...
-  -judge-key-env string
-    	deprecated: -classifier-key-env
-  -judge-model string
-    	deprecated: -classifier-model
-  -judge-provider string
-    	deprecated: -classifier-provider
   -max-usd value
     	refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider
   -mode string

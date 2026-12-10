@@ -200,7 +200,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		return o, code, false
 	}
 	fs.Visit(func(f *flag.Flag) { o.harnessSet = o.harnessSet || f.Name == "harness" })
-	if err := cf.Resolve(fs, stderr); err != nil {
+	if err := cf.Check(); err != nil {
 		fmt.Fprintln(stderr, err)
 		return o, 2, false
 	}
