@@ -33,13 +33,13 @@ func promptCharacters(text string) string {
 	for _, r := range text {
 		switch {
 		case r == '\t' || r == '\n' || r == '\r':
-		case unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r):
-			return fmt.Sprintf("a control or format character (U+%04X)", r)
-		case r >= 0xFF00 && r <= 0xFFEF:
-			return fmt.Sprintf("a fullwidth or halfwidth form (U+%04X)", r)
+		case unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) || invisible(r):
+			return fmt.Sprintf("a control, format or invisible character (U+%04X)", r)
+		case lookalike(r):
+			return fmt.Sprintf("a styled look-alike of a letter or digit (U+%04X)", r)
 		}
 	}
-	for _, w := range strings.Fields(text) {
+	for _, w := range letterRuns(text) {
 		latin, other := false, false
 		for _, r := range w {
 			latin = latin || unicode.Is(unicode.Latin, r)
@@ -52,37 +52,78 @@ func promptCharacters(text string) string {
 	return ""
 }
 
+// invisible reports whether r draws nothing though it isn't a format character: variation
+// selectors, the combining grapheme joiner, Hangul fillers, the braille blank, line and paragraph
+// separators.
+func invisible(r rune) bool {
+	return r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE01EF || r == 0x034F || r == 0x115F || r == 0x1160 ||
+		r == 0x3164 || r == 0xFFA0 || r == 0x2800 || r == 0x2028 || r == 0x2029
+}
+
+// lookalike reports whether r is a styled form of a Latin letter or digit, which spells a name a
+// word match misses: fullwidth letters and digits, mathematical alphanumerics, enclosed and
+// parenthesized letters and digits, letterlike symbols and Latin presentation forms (ligatures).
+// Fullwidth punctuation, which CJK text uses, passes.
+func lookalike(r rune) bool {
+	return r >= 0xFF10 && r <= 0xFF19 || r >= 0xFF21 && r <= 0xFF3A || r >= 0xFF41 && r <= 0xFF5A ||
+		r >= 0x1D400 && r <= 0x1D7FF || r >= 0x2460 && r <= 0x24FF || r >= 0x1F100 && r <= 0x1F1FF ||
+		r >= 0x2100 && r <= 0x214F || r >= 0xFB00 && r <= 0xFB06
+}
+
+// letterRuns are text's runs of letters and combining marks ("API-сервис" is two).
+func letterRuns(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.Is(unicode.Mn, r) })
+}
+
 // promptNames is what in text names the product, "" when nothing does: its name, vendor, an alias
 // or a domain host (internal/srcscan's matcher: whole words, folded, except an ambiguous name and
 // vendor), a two-label domain's first label ("acme" of acme.example; none under ambiguous), and,
 // unless ambiguous, a word that is one of those one-word names with its inner punctuation removed
 // ("Ac-me"), for names of at least 3 letters and digits. Words are never joined across spaces.
 func promptNames(text string, c *Config) string {
+	// White space of any kind and length reads as one space, so "Atlas  Pay" is "Atlas Pay".
+	text = strings.Join(strings.Fields(text), " ")
 	p := srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous}
 	if hit := srcscan.Mention(p, text); hit != "" {
 		return hit
 	}
-	if c.Ambiguous {
-		return ""
+	names := append([]string{c.Product, c.Vendor}, c.Aliases...)
+	if !c.Ambiguous {
+		labels := domainLabels(c.Domains)
+		if hit := srcscan.Mention(srcscan.Product{Aliases: labels}, text); hit != "" {
+			return hit
+		}
+		names = append(names, labels...)
 	}
-	labels := domainLabels(c.Domains)
-	if hit := srcscan.Mention(srcscan.Product{Aliases: labels}, text); hit != "" {
-		return hit
+	// A name of at least 3 letters and digits, spelled with punctuation or without its spaces
+	// ("Ac-me", "Atlas-Pay", "AtlasPay"): folded, but as written under ambiguous.
+	key := lettersAndDigits
+	if c.Ambiguous {
+		key = keepCase
 	}
 	var bare []string
-	for _, n := range append(append([]string{c.Product, c.Vendor}, c.Aliases...), labels...) {
-		if len(strings.Fields(n)) == 1 {
-			if k := lettersAndDigits(n); len([]rune(k)) >= 3 {
-				bare = append(bare, k)
-			}
+	for _, n := range names {
+		if k := key(n); len([]rune(k)) >= 3 {
+			bare = append(bare, k)
 		}
 	}
 	for _, w := range strings.Fields(text) {
-		if slices.Contains(bare, lettersAndDigits(w)) {
+		if slices.Contains(bare, key(w)) {
 			return w
 		}
 	}
 	return ""
+}
+
+// keepCase is s with everything but its letters and digits removed, its case kept.
+func keepCase(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // domainLabels are the first labels of the two-label domains (after a leading www.): acme of
@@ -150,9 +191,13 @@ func promptEcho(text string, inv *crawl.Inventory) (run, url string) {
 	return "", ""
 }
 
+// echoWords are s's words, lower-cased: its runs of letters, digits and inner apostrophes ("don't"),
+// so "days—to" is two words, as "days to" is.
 func echoWords(s string) []string {
 	var out []string
-	for _, w := range strings.Fields(s) {
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' && r != '’'
+	}) {
 		if k := lettersAndDigits(w); k != "" {
 			out = append(out, k)
 		}
@@ -192,6 +237,10 @@ type pickChecks struct {
 	Checks               []string      `json:"checks"`
 	Prompts              []checkedText `json:"prompts"`
 	InventoryContentHash string        `json:"inventory_content_hash,omitempty"`
+	// PagesCompared is how many of the inventory's pages the echo check read (home, case study,
+	// solution, comparison and pricing pages); InventoryStopped why its crawl ended.
+	PagesCompared    int    `json:"pages_compared,omitempty"`
+	InventoryStopped string `json:"inventory_stopped,omitempty"`
 	// EchoSkipped says why the echo check didn't run, when it didn't.
 	EchoSkipped string `json:"echo_skipped,omitempty"`
 }
@@ -220,6 +269,16 @@ func (rec *pickChecks) covers(runs []*results.Classification) bool {
 	return true
 }
 
+// Why the echo check didn't run, as the record says it.
+const (
+	echoNoRunDir    = "no run folder"
+	echoNoInventory = "no inventory"
+	echoNoPages     = "the inventory has no home, case study, solution, comparison or pricing page"
+)
+
+// checkNames are the checks a record may name.
+var checkNames = []string{"characters", "names", "echo"}
+
 // pickChecksFile is where the main command keeps the record when its pick step runs: in the run
 // folder, outside pick/, so -report reads it whatever later runs wrote report.json.
 const pickChecksFile = "pick-checks.json"
@@ -235,14 +294,23 @@ func echoCheck(c *Config, inv *crawl.Inventory, why string) (pickChecks, error) 
 		rec.EchoSkipped = why
 		return rec, nil
 	}
+	for _, e := range inv.Pages {
+		if slices.Contains(echoKinds, e.Kind) {
+			rec.PagesCompared++
+		}
+	}
+	if rec.PagesCompared == 0 {
+		rec.EchoSkipped = echoNoPages
+		return rec, nil
+	}
 	for _, pr := range c.Pick.Prompts {
 		if run, url := promptEcho(pr.Text, inv); run != "" {
-			return rec, fmt.Errorf("pick.prompts %s shares %q with %q, a page of the vendor's site: write the buyer's situation in your own words",
-				pr.ID, mcptool.CleanMax(run, 120), mcptool.CleanMax(url, 200))
+			return rec, fmt.Errorf("pick.prompts %s shares %q with a page of the vendor's site (%s, untrusted): write the buyer's situation in your own words",
+				pr.ID, mcptool.CleanMax(run, 120), mcptool.CleanMax(url, 80))
 		}
 	}
 	rec.Checks = append(rec.Checks, "echo")
-	rec.InventoryContentHash = inv.ContentHash
+	rec.InventoryContentHash, rec.InventoryStopped = inv.ContentHash, inv.Stopped
 	return rec, nil
 }
 
@@ -252,14 +320,14 @@ func echoCheck(c *Config, inv *crawl.Inventory, why string) (pickChecks, error) 
 // is never read.
 func pickEcho(c *Config, runDir string) (pickChecks, []string, error) {
 	if runDir == "" {
-		rec, _ := echoCheck(c, nil, "no -run-dir: the pick prompts' echo check didn't run (pass the -run-dir sax-check crawl wrote its inventory to)")
-		return rec, []string{rec.EchoSkipped}, nil
+		rec, _ := echoCheck(c, nil, echoNoRunDir)
+		return rec, []string{"no -run-dir: the pick prompts' echo check didn't run (pass the -run-dir sax-check crawl wrote its inventory to)"}, nil
 	}
 	path := filepath.Join(runDir, "inventory.json")
 	inv, err := crawl.Read(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		rec, _ := echoCheck(c, nil, "no inventory in "+runDir+": the pick prompts' echo check didn't run (sax-check crawl writes one)")
-		return rec, []string{rec.EchoSkipped}, nil
+		rec, _ := echoCheck(c, nil, echoNoInventory)
+		return rec, []string{"no inventory in " + runDir + ": the pick prompts' echo check didn't run (sax-check crawl writes one)"}, nil
 	}
 	if err != nil {
 		return pickChecks{}, nil, fmt.Errorf("the pick prompts' echo check: %v", err)
@@ -284,6 +352,11 @@ func readPickChecks(runDir string) *pickChecks {
 	var rec pickChecks
 	if json.Unmarshal(b, &rec) != nil {
 		return nil
+	}
+	for _, ch := range rec.Checks {
+		if !slices.Contains(checkNames, ch) {
+			return nil
+		}
 	}
 	return &rec
 }
@@ -319,4 +392,36 @@ func writePickChecks(o options, stopped bool, warn func(string)) {
 	if err := writeJSON(filepath.Join(o.runDir, pickChecksFile), o.pickChecks); err != nil {
 		warn(fmt.Sprintf("can't write %s: %v", pickChecksFile, err))
 	}
+}
+
+// checkedTextsVar carries, to the main command's pick step, the SHA-256 of each prompt text the
+// parent checked: the step reads vendor.json again, and a prompt edited since is refused, never
+// sent unchecked.
+const checkedTextsVar = "SAX_CHECK_PICK_TEXTS"
+
+// checkedTextsEnv is the pick step's checkedTextsVar, none for another step.
+func checkedTextsEnv(o options, mode string) []string {
+	if mode != modePick || o.pickChecks == nil {
+		return nil
+	}
+	var shas []string
+	for _, p := range o.pickChecks.Prompts {
+		shas = append(shas, p.SHA256)
+	}
+	return []string{checkedTextsVar + "=" + strings.Join(shas, ",")}
+}
+
+// checkedTextsHold refuses a pick step whose prompts aren't the texts its parent checked (shas,
+// from checkedTextsVar; "" when the parent passed none).
+func checkedTextsHold(c *Config, mode, shas string) error {
+	if mode != modePick || shas == "" || c.Pick == nil {
+		return nil
+	}
+	ok := strings.Split(shas, ",")
+	for _, pr := range c.Pick.Prompts {
+		if !slices.Contains(ok, textSHA(pr.Text)) {
+			return fmt.Errorf("pick.prompts %s changed after sax-check checked it: run sax-check again", pr.ID)
+		}
+	}
+	return nil
 }

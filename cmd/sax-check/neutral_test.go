@@ -28,7 +28,13 @@ func TestPromptCharacters(t *testing.T) {
 		{"escape \x1b[31m", "U+001B"},
 		{"fullＡwidth", "U+FF21"},
 		{"pаyments API", "mixes Latin with Cyrillic or Greek"},
-		{"\u03b1\u03b2\u03b3 tools", ""}, // a Greek-only word
+		{"\u03b1\u03b2\u03b3 tools", ""},          // a Greek-only word
+		{"Нужен API-сервис для счетов", ""},       // Latin and Cyrillic in separate runs
+		{"我们用 Next.js\uff0c哪个发票 API 好\uff1f", ""}, // fullwidth punctuation
+		{"use \U0001d412\U0001d42d\U0001d42b\U0001d422\U0001d429\U0001d41e", "U+1D412"},
+		{"pick \u24c8tripe", "U+24C8"},
+		{"variation\ufe0f selector", "U+FE0F"},
+		{"hangul\u3164filler", "U+3164"},
 	} {
 		if got := promptCharacters(c.text); c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
 			t.Errorf("promptCharacters(%q) = %q, want %q", c.text, got, c.want)
@@ -51,6 +57,10 @@ func TestPromptNames(t *testing.T) {
 		{"at last a decent API", ""},
 		{"hosted on github", ""},
 		{"the atlaspay api", "atlaspay api"},
+		{"is Atlas  Pay good", "Atlas Pay"},
+		{"is Atlas\u00a0Pay good", "Atlas Pay"},
+		{"try Atlas-Pay", "Atlas-Pay"},
+		{"try AtlasPay", "AtlasPay"},
 	} {
 		if got := promptNames(x.text, c); x.want == "" && got != "" || x.want != "" && !strings.Contains(strings.ToLower(got), strings.ToLower(x.want)) {
 			t.Errorf("promptNames(%q) = %q, want %q", x.text, got, x.want)
@@ -66,8 +76,8 @@ func TestPromptNames(t *testing.T) {
 	}
 	// ambiguous: the bare name and vendor only as written, no label, no stripping.
 	r := &Config{Product: "Render", Domains: []string{"render.example"}, Ambiguous: true}
-	for text, want := range map[string]bool{"render the page": false, "server-side rendering": false, "Ren-der": false,
-		"Use Render for it": true, "see render.example": true} {
+	for text, want := range map[string]bool{"render the page": false, "server-side rendering": false, "ren-der": false,
+		"Ren-der": true, "Use Render for it": true, "see render.example": true} {
 		if got := promptNames(text, r) != ""; got != want {
 			t.Errorf("ambiguous %q: named %v, want %v", text, got, want)
 		}
@@ -95,6 +105,7 @@ func TestPromptEcho(t *testing.T) {
 		{"I want to extract invoice totals and line items from scanned PDFs", false}, // a docs page
 		{"help finance teams close their books faster", false},                       // an "other" page
 		{"Which API cuts reconciliation time?", false},
+		{"How do I cut month-end reconciliation time from five days?", true},
 	} {
 		run, url := promptEcho(x.text, inv)
 		if (run != "") != x.echo || x.echo && url != "https://acme.example/customers/riverbank" {
@@ -223,5 +234,38 @@ func TestPickChecksInTheReport(t *testing.T) {
 	cl("Which invoice API should I use?")
 	if got := report(); got != nil {
 		t.Errorf("another prompt's runs, yet %+v", got)
+	}
+}
+
+// A record says echo only when the inventory had a page to compare, and names how many it read;
+// one read back must name only known checks. The pick step refuses prompts edited after the
+// parent checked them.
+func TestPickChecksRecord(t *testing.T) {
+	c := &Config{Product: "Acme Extract", Pick: &Pick{Prompts: []PromptID{{ID: "p", Text: "Which invoice API?"}}}}
+	rec, err := echoCheck(c, &crawl.Inventory{Pages: []crawl.Entry{{URL: "https://acme.example/docs", Kind: "docs"}}}, "")
+	if err != nil || slices.Contains(rec.Checks, "echo") || rec.EchoSkipped != echoNoPages {
+		t.Errorf("no comparable page: %+v %v", rec, err)
+	}
+	rec, _ = echoCheck(c, &crawl.Inventory{Stopped: "spend", Pages: []crawl.Entry{{URL: "https://acme.example/", Kind: "home", Excerpt: "x"}}}, "")
+	if !slices.Contains(rec.Checks, "echo") || rec.PagesCompared != 1 || rec.InventoryStopped != "spend" {
+		t.Errorf("one page: %+v", rec)
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, pickChecksFile), []byte(`{"checks": ["characters", "telepathy"]}`), 0o600)
+	if readPickChecks(dir) != nil {
+		t.Error("a record naming an unknown check was read")
+	}
+	o := options{pickChecks: &rec}
+	env := checkedTextsEnv(o, modePick)
+	if len(env) != 1 || checkedTextsEnv(o, modeKeyless) != nil {
+		t.Fatalf("env %v", env)
+	}
+	shas := strings.TrimPrefix(env[0], checkedTextsVar+"=")
+	if err := checkedTextsHold(c, modePick, shas); err != nil {
+		t.Errorf("the same prompts: %v", err)
+	}
+	c.Pick.Prompts[0].Text = "Which invoice API, honestly?"
+	if err := checkedTextsHold(c, modePick, shas); err == nil {
+		t.Error("an edited prompt passed")
 	}
 }

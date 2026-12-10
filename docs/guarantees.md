@@ -1690,13 +1690,16 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
   finished, Ctrl-C canceling it unread (`TestFirecrawlDeadlineAndCtrlC`, `TestJobsTimeLeft`). A failed call's error
   names a fixed class of failure, never text the network or the service chose (`TestServiceClient`).
 
-**Measurement integrity, listed apart:** a pick prompt is refused when it holds a control or format character, a
-fullwidth form or a word mixing scripts, names the product (its name, vendor, an alias, a domain or a two-label
-domain's label, punctuation inside a word included), or shares six words in a row, four of them not stop words, with
-a home, case study, solution, comparison or pricing page of the run folder's inventory; the echo check runs before
+**Measurement integrity, listed apart:** a pick prompt is refused when it holds a control, format or invisible
+character, a styled look-alike of a letter or digit (fullwidth, mathematical, enclosed, letterlike, a ligature) or a
+word mixing Latin with Cyrillic or Greek letters, names the product (its name, vendor, an alias, a domain or a
+two-label domain's label, with any spacing, punctuation inside the name or its spaces dropped; under `ambiguous`, the
+name and vendor as written, and no label), or shares six words in a row, four of them not stop words, with a home,
+case study, solution, comparison or pricing page of the run folder's inventory; the pick step refuses a prompt edited
+after the check; the echo check runs before
 any step, `-estimate-only` included, never reads the working folder, and an inventory it can't read is refused; and
 `report.json` records which checks ran and the inventory's `content_hash`, only for runs that sent the prompt texts checked (`TestPromptCharacters`, `TestPromptNames`,
-`TestPromptEcho`, `TestPickEchoCommands`, `TestPickChecksInTheReport`).
+`TestPromptEcho`, `TestPickEchoCommands`, `TestPickChecksInTheReport`, `TestPickChecksRecord`).
 
 **Not covered:** sign-in detection is heuristic (a wall drawn by JavaScript, or a page personalized by IP, may be
 inventoried), and so is a bot wall's (a challenge page no marker recognizes is kept); what a crawler doesn't report
@@ -1709,8 +1712,11 @@ rendering, subresource loads, user agent, addresses, caching and retention, and 
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
 sax-check leaves running runs until its page limit ends it; a sax-check killed outright (not interrupted) leaves
-`crawl.json` with its jobs' IDs but not their spend. The neutrality check stops lifted wording, not paraphrase, and
-without an inventory the echo check doesn't run (the record says so). What a setup agent does after reading crawled
+`crawl.json` with its jobs' IDs but not their spend. The neutrality check stops lifted wording, not paraphrase; it
+doesn't normalize Unicode, so a look-alike from another script spelling a whole word, or a decomposed accent, can name
+the product; a name joined to another word ("AcmeAPI") passes; text without spaces between words (Chinese, Japanese,
+Thai) is never echoed; and without an inventory, or one with no page to compare, the echo check doesn't run (the
+record says so). What a setup agent does after reading crawled
 text is its harness's and the operator's approvals' to bound, not sax's: the setup skill's labels and its one field to
 change narrow it. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,

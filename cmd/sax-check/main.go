@@ -89,6 +89,10 @@ func runSuite(configPath, mode string, args []string) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	if err := checkedTextsHold(c, mode, os.Getenv(checkedTextsVar)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	os.Args = append([]string{"sax-check " + mode}, args...)
 	// sax.Main is cli.Main over the suite lowered: lowered here, so a keyed suite's runs also list
 	// the mcp server's tools (keyedlist.go).
@@ -679,7 +683,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		full = append(full, "-suite-dir", buildDir, "-max-usd", strconv.FormatFloat(left, 'f', 2, 64), "-yes")
 		cmd := childCommand(ctx, exe, full...)
 		cmd.Stdout, cmd.Stderr = stderr, stderr
-		cmd.Env = childEnv(c)
+		cmd.Env = append(childEnv(c), checkedTextsEnv(o, m)...)
 		err := cmd.Run()
 		rs, werr := walkRuns(o.runDir)
 		started, lerr := startedRuns(o.runDir) // a run listing that fails: whether it started one is unknown

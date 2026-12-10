@@ -195,12 +195,14 @@ pick rows read Not configured.
 - A prompt names the job, never your product. Write it from one buyer's specific situation (their stack, a
   constraint, a price point), never a broad category question: that mostly returns the category's best-known
   products, whoever is measured. Three checks refuse a prompt (exit 2):
-  - **Characters:** a control or format character (zero-width, bidi), a fullwidth form, or a word mixing Latin with
-    Cyrillic or Greek letters.
+  - **Characters:** a control, format or invisible character (zero-width, bidi, a variation selector), a styled
+    look-alike of a letter or digit (fullwidth, mathematical, enclosed, a ligature), or a word mixing Latin with
+    Cyrillic or Greek letters. Fullwidth punctuation, as in Chinese or Japanese text, passes.
   - **Names:** the product, `vendor`, an alias, a `domains` host, or a two-label domain's first label (`acme` of
-    `acme.example`; `acme.github.io` gives none), as whole words in any case, and a one-word name of three or more
-    letters with punctuation inside it ("Ac-me"). With `ambiguous`, the name and vendor count only as written, and no
-    label or punctuation is checked. `current` and `outdated` aren't checked.
+    `acme.example`; `acme.github.io` gives none), as whole words in any case and with any spacing, and a name of
+    three or more letters spelled with punctuation inside it or without its spaces ("Ac-me", "AtlasPay"). With
+    `ambiguous`, the name and vendor count only as written (case kept, "Ren-der" too), and no label is checked.
+    `current` and `outdated` aren't checked.
   - **Echo:** six words in a row, four of them not stop words, shared with the title or excerpt of a home, case
     study, solution, comparison or pricing page in the run folder's `inventory.json` ([the crawl](crawl.md)). It runs
     before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, or without

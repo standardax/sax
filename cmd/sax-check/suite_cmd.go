@@ -405,8 +405,8 @@ func singleBoolFlag(args []string, name string) (bool, bool, error) {
 // a note that it didn't run. -inventory with another mode, or a file that can't be read, is refused
 // (exit 2). A suite's -run-dir is its pick folder, so only -inventory names an inventory.
 func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int {
-	if inventory != "" && mode != modePick {
-		fmt.Fprintln(stderr, "-inventory goes with -mode pick")
+	if inventory != "" && (mode != modePick || cmdName != "pick") {
+		fmt.Fprintln(stderr, "-inventory goes with -mode pick and the pick command")
 		return 2
 	}
 	if mode != modePick || cmdName != "pick" || c.Pick == nil {
