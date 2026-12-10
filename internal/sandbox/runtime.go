@@ -56,14 +56,18 @@ type daemonRuntimes struct {
 var (
 	runtimesMu    sync.Mutex
 	runtimesKnown *daemonRuntimes // read once per daemon; a failed read is tried again
+	runtimesOf    string          // the daemon runtimesKnown is (daemonKey)
 )
 
-// readRuntimes asks the daemon for its runtimes and default, once (a daemon that can't be read is
-// asked again next time).
+// daemonKey names the daemon the docker CLI talks to, as far as its environment says.
+func daemonKey() string { return os.Getenv("DOCKER_HOST") + "\x00" + os.Getenv("DOCKER_CONTEXT") }
+
+// readRuntimes asks the daemon for its runtimes and default, once per daemon (one that can't be
+// read is asked again next time).
 func readRuntimes(ctx context.Context) (*daemonRuntimes, error) {
 	runtimesMu.Lock()
 	defer runtimesMu.Unlock()
-	if runtimesKnown != nil {
+	if runtimesKnown != nil && runtimesOf == daemonKey() {
 		return runtimesKnown, nil
 	}
 	ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -76,7 +80,7 @@ func readRuntimes(ctx context.Context) (*daemonRuntimes, error) {
 	if err := json.Unmarshal(out, &d); err != nil {
 		return nil, fmt.Errorf("sandbox: reading the Docker daemon's runtimes: %v", err)
 	}
-	runtimesKnown = &d
+	runtimesKnown, runtimesOf = &d, daemonKey()
 	return &d, nil
 }
 

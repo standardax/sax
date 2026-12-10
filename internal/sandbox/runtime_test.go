@@ -351,3 +351,19 @@ func lit(e ast.Expr) string {
 	}
 	return ""
 }
+
+// The daemon's runtimes are asked again when DOCKER_HOST names another daemon.
+func TestRuntimesPerDaemon(t *testing.T) {
+	scriptDocker(t, `echo "{\"Default\":\"$FAKE_DEFAULT\",\"Runtimes\":{}}"`)
+	t.Setenv(RuntimeEnv, "")
+	t.Setenv("DOCKER_HOST", "unix:///a.sock")
+	t.Setenv("FAKE_DEFAULT", "runc")
+	if got := EffectiveRuntime(context.Background()); got != "runc" {
+		t.Fatalf("first daemon: %q", got)
+	}
+	t.Setenv("DOCKER_HOST", "unix:///b.sock")
+	t.Setenv("FAKE_DEFAULT", "runsc")
+	if got := EffectiveRuntime(context.Background()); got != "runsc" {
+		t.Errorf("second daemon: %q, want its own default", got)
+	}
+}
