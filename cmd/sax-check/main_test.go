@@ -497,10 +497,10 @@ func TestEnvPrecheck(t *testing.T) {
 			c.Guards = append(c.Guards, GuardConf{Name: "x", Method: "GET", URLs: []string{"docs.acme.example/*"}})
 		},
 		"unknown harness": func(o *gateOptions, c *Config) { o.harnesses = []string{"claude-code", "no-such-harness"} },
-		// The classifier's model is sax.lock's when it names one, priced like any.
+		// The classifier's model is sax.lock's classifier's when it names one, priced like any.
 		"unpriced classifier": func(o *gateOptions, c *Config) {
 			o.pick = true
-			os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"judge":{"model":"no-such-model"}}`), 0o600)
+			os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"classifier":{"model":"no-such-model"}}`), 0o600)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

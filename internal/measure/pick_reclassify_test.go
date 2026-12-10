@@ -61,7 +61,7 @@ func TestReclassifySavedAnswers(t *testing.T) {
 	}
 	// Past a cap it can't price, nothing is classified.
 	cfg.Cost = CostCheck{MaxUSD: 0.01}
-	cfg.JudgeModel = "no-such-model"
+	cfg.ClassifierModel = "no-such-model"
 	if _, err := Reclassify(context.Background(), &bytes.Buffer{}, cfg); err == nil {
 		t.Error("an unknown estimate under a cap ran")
 	}
@@ -109,7 +109,7 @@ func TestReclassifyUnpricedUnderBudget(t *testing.T) {
 		u.ByModel = map[string]llm.Usage{"anthropic/not-in-table": u}
 		return `{"picked":"Acme","named":[{"name":"Acme","type":"product","role":"recommended"}]}`, u, nil
 	}
-	cfg := PickConfig{RunDir: dir, JudgeModel: "not-in-table", Product: Product{Name: "Acme"},
+	cfg := PickConfig{RunDir: dir, ClassifierModel: "not-in-table", Product: Product{Name: "Acme"},
 		Studies: []Study{{ID: "s", Prompts: []Prompt{{ID: "p", Text: "q"}}, Peers: []Peer{{Name: "Inkhaus"}}}},
 		Budget:  0.0001, Classify: classify, Cost: CostCheck{MaxUSD: 0.0001, Capped: true, Bound: 0.0001}}
 	var w bytes.Buffer
@@ -126,7 +126,7 @@ func TestReclassifyUnpricedUnderBudget(t *testing.T) {
 	}
 }
 
-// -estimate-only needs no judge's key: pick and -reclassify print their estimate and stop before
+// -estimate-only needs no classifier's key: pick and -reclassify print their estimate and stop before
 // the classifier is made.
 func TestPickEstimateOnlyNeedsNoKey(t *testing.T) {
 	t.Setenv("SAX_TEST_UNSET_JUDGE_KEY", "")
@@ -135,10 +135,10 @@ func TestPickEstimateOnlyNeedsNoKey(t *testing.T) {
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(id, text string, i int) string { return "Acme." }}
 	root := t.TempDir()
 	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Defaults: harnessDefaults, Product: acmeish,
-		Studies: []Study{st}, Parallel: 1, Agent: agent.run, JudgeProvider: "anthropic", JudgeKeyEnv: "SAX_TEST_UNSET_JUDGE_KEY",
+		Studies: []Study{st}, Parallel: 1, Agent: agent.run, ClassifierProvider: "anthropic", ClassifierKeyEnv: "SAX_TEST_UNSET_JUDGE_KEY",
 		Cost: CostCheck{EstimateOnly: true}}
 	if _, err := RunPicks(context.Background(), &bytes.Buffer{}, cfg); !errors.Is(err, ErrEstimateOnly) {
-		t.Errorf("pick -estimate-only without the judge's key: %v", err)
+		t.Errorf("pick -estimate-only without the classifier's key: %v", err)
 	}
 	cfg.Cost, cfg.Classify = CostCheck{}, stubPickClassifier
 	if _, err := RunPicks(context.Background(), &bytes.Buffer{}, cfg); err != nil {
@@ -146,12 +146,12 @@ func TestPickEstimateOnlyNeedsNoKey(t *testing.T) {
 	}
 	cfg.Cost, cfg.Classify = CostCheck{EstimateOnly: true}, nil
 	if _, err := Reclassify(context.Background(), &bytes.Buffer{}, cfg); !errors.Is(err, ErrEstimateOnly) {
-		t.Errorf("-reclassify -estimate-only without the judge's key: %v", err)
+		t.Errorf("-reclassify -estimate-only without the classifier's key: %v", err)
 	}
 	// Run for real, the missing key still stops it before any call.
 	cfg.Cost = CostCheck{}
-	if _, err := Reclassify(context.Background(), &bytes.Buffer{}, cfg); err == nil || !strings.Contains(err.Error(), "judge's key") {
-		t.Errorf("-reclassify without the judge's key: %v", err)
+	if _, err := Reclassify(context.Background(), &bytes.Buffer{}, cfg); err == nil || !strings.Contains(err.Error(), "classifier's key") {
+		t.Errorf("-reclassify without the classifier's key: %v", err)
 	}
 }
 
@@ -205,7 +205,7 @@ func TestReclassifyCountsEachCall(t *testing.T) {
 	if _, err := RunPicks(context.Background(), &bytes.Buffer{}, cfg); err != nil {
 		t.Fatal(err)
 	}
-	cfg.Agent, cfg.Budget, cfg.JudgeModel = nil, 100, "claude-opus-5-5"
+	cfg.Agent, cfg.Budget, cfg.ClassifierModel = nil, 100, "claude-opus-5-5"
 	out, err := Reclassify(context.Background(), &bytes.Buffer{}, cfg)
 	if want := (100_000*4.0 + 50_000*20.0) / 1e6; err != nil || out.SpentUSD < want-1e-9 || out.SpentUSD > want+1e-9 {
 		t.Fatalf("spent %v, want %v (%v)", out.SpentUSD, want, err)
