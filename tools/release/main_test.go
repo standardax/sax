@@ -134,6 +134,24 @@ func TestSameRootInASubfolder(t *testing.T) {
 	if err := sameRoot("v1.0.0"); err == nil || !strings.Contains(err.Error(), "x.go") || strings.Contains(err.Error(), "sax/x.go") {
 		t.Errorf("a change in the module outside backends/modal: %v", err)
 	}
+	// A move across the boundary changes the root too: the path it left is named. So is a change
+	// in a sibling folder whose name only starts with modal.
+	write("sax/root.go", "package root\n\nfunc A() {}\n")
+	run(repo, "add", "-A")
+	run(repo, "commit", "-q", "-m", "four")
+	run(repo, "tag", "v1.0.2")
+	run(repo, "mv", "sax/root.go", "sax/backends/modal/root.go")
+	run(repo, "commit", "-q", "-m", "five")
+	if err := sameRoot("v1.0.2"); err == nil || !strings.Contains(err.Error(), "root.go") || strings.Contains(err.Error(), "backends/modal/root.go") {
+		t.Errorf("a file moved from the root into backends/modal: %v", err)
+	}
+	run(repo, "tag", "v1.0.3")
+	write("sax/backends/modalx/y.go", "package y\n")
+	run(repo, "add", "-A")
+	run(repo, "commit", "-q", "-m", "six")
+	if err := sameRoot("v1.0.3"); err == nil || !strings.Contains(err.Error(), "backends/modalx/y.go") {
+		t.Errorf("a change in backends/modalx: %v", err)
+	}
 }
 
 // tagRoot refuses a release whose CI example pins SAX_REF to anything but a full commit already

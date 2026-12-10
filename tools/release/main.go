@@ -294,8 +294,9 @@ func checkModule(mod, sum []byte, v string) error {
 // two commits wouldn't hold the same sax.
 func sameRoot(v string) error {
 	// --relative: paths from the module's root, and only those under it, wherever the
-	// repository's root is.
-	out, err := git("diff", "--name-only", "--relative", v, "HEAD")
+	// repository's root is. --no-renames: a rename lists both its paths, so a file moved into
+	// backends/modal names the path it left.
+	out, err := git("diff", "--name-only", "--no-renames", "--relative", v, "HEAD")
 	if err != nil {
 		return err
 	}
