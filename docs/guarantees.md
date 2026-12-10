@@ -1533,8 +1533,9 @@ envelope ([sax-check](check/README.md)):
 - Nothing spends before the gate and the estimate: env-precheck blocks every agent run on a failure, and an estimate
   over `-max-usd` exits 3 before any run (`TestEnvPrecheck`, `TestEstimateRefusal`). The estimate is an expected
   figure (each run as a typical one at its model's price, a task run never above `limits.usd`, or from earlier runs of
-  the same model only; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
-  `TestPrintPickEstimateByModel`, `TestSameModel`), not the cap: once it fits, each step is passed `-yes`, so its
+  the same model only, a pick run's agent only from runs with the follow-up as configured and its classifying at
+  today's classifier; `TestTaskEstimateTypical`, `TestPickEstimateByRepo`, `TestHistoryByModel`,
+  `TestPickHistoryFollowupAndClassifier`, `TestPrintPickEstimateByModel`, `TestSameModel`), not the cap: once it fits, each step is passed `-yes`, so its
   own estimate (task runs at their cap) doesn't refuse it (`TestStepsPassedYes`). Each step, the pick study
   included, runs with what's left of `-max-usd` as its suite's Budget, the cap the runs' spend is checked against
   (`TestStepBudget`), counting only this invocation's runs (`TestReusedRunDirSpendNotCounted`); `-max-usd 0` runs
