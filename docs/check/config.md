@@ -208,8 +208,8 @@ pick rows read Not configured.
 - `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use
   (never why it picked); the reply and its spend are kept in the run, the pick is classified from the answer alone
   (the follow-up is classified apart, for the products it compares), and the estimate counts each agent run twice
-  and its classification as two calls (once `-run-dir` holds pick runs, their own cost is the estimate, whether or not they had
-  a follow-up).
+  and its classification as two calls (once `-run-dir` holds pick runs with a follow-up, their agents' cost is the
+  agent's estimate; runs without one aren't used).
 - Each `pick-share` row counts, per prompt, harness and mode, the answers that picked the product and the top
   pick, then the products recommended (a stack's parts too) and those only compared, then, when the runs have
   something to count, the runs whose web search results showed the product (of those that searched), that opened a
