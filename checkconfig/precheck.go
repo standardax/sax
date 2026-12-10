@@ -16,7 +16,8 @@ import (
 // harnesses that will run and the day now: guards that block reading the docs or home page
 // (BlockedPages), what a harness refuses (HarnessRefusals), and as warnings the entries expired
 // by now (Expired) and a key of unknown shape (KeyShapeWarnings, on credential). It leaves out
-// what sax-check's flags and sax.lock decide (-keyed, -allow-live, the models' prices).
+// what sax-check's flags and sax.lock decide (-keyed, -allow-live, the models' prices). It reads
+// a Config Validate accepted.
 func (c *Config) Precheck(harnesses []string, now time.Time) []Problem {
 	out := append(c.BlockedPages(), c.HarnessRefusals(harnesses)...)
 	out = append(out, c.Expired(now)...)

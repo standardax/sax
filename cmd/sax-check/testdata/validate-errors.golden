@@ -2,7 +2,7 @@ domains: "quill mark.example" is not a host name
 domains: "" is not a host name
 standards: "agentready" named twice
 home: "http://quillmark.example/" must be an https URL (without a user or password)
-docs[0]: "https://user:pw@docs.quillmark.example/" must be an https URL (without a user or password)
+docs[0]: "https://…@docs.quillmark.example/" must be an https URL (without a user or password)
 pages[0]: required
 pricing: "ftp://quillmark.example/pricing" must be an https URL (without a user or password)
 api.base: required
@@ -12,7 +12,7 @@ api.auth: "none" is what a request carrying no key records, not a way to send on
 api.auth: "header" needs a name: header:<name>
 api.auth: "Bearer" isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)
 api.auth: "bogus!" (in "token+bogus!") isn't an auth form (bearer, basic, body, path, userinfo, header:<name>, query:<name>, or another Authorization scheme in lower case such as token, joined by +)
-credential.env: "lower" must be an upper-case variable name
+credential.env: (a value of 5 characters, not shown) must be an upper-case variable name
 credential.example "<example>" doesn't start with key_prefix "zz_"
 credential.example: at least 16 characters, shaped like a real key
 secret_formats[0]: secret format name "": lower-case letters, digits, _ and - only, 1 to 64 characters

@@ -1,7 +1,13 @@
 // Package checkconfig is sax-check's vendor.json (docs/check/config.md) for programs: decoding it
 // from bytes, validating it with a problem per field, and the refusals sax-check's precheck makes
-// without the network. It reads no file, environment variable or clock, dials nothing and runs no
-// program: a caller passes what those would give (the harnesses, the day).
+// without the network. Its own code reads no file, environment variable or clock, dials nothing and
+// runs no program: a caller passes what those would give (the harnesses, the day).
+//
+// Validate says whether a vendor.json is well formed, not whether its author may set each field:
+// credential.secret names a secret the runs read, limits set the runs' own caps, api's hosts are
+// where the key goes. A program taking vendor.json from someone else applies its own policy to
+// those fields, caps the bytes it decodes, and keeps the Config it decoded (re-encoded), never the
+// bytes: encoding/json takes the last of two keys that differ only in case or repeat.
 package checkconfig
 
 import (
@@ -14,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -24,6 +31,7 @@ import (
 	_ "github.com/standardax/sax/internal/harness/builtin" // the harnesses the precheck looks up
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // SecretFormat is a secret_formats entry: the shape of a vendor secret sax's built-in formats
@@ -527,7 +535,7 @@ func (c *Config) validate(bad badFunc) {
 		}
 		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-			bad(field, "%s: %q must be an https URL (without a user or password)", field, raw)
+			bad(field, "%s: %q must be an https URL (without a user or password)", field, shownURL(raw))
 		}
 	}
 	if c.Standards != nil {
@@ -566,7 +574,7 @@ func (c *Config) validate(bad badFunc) {
 			bad("credential.name", "credential.name: %q is a kind of sax's own markers: name it after the product", cr.Name)
 		}
 		if !envRE.MatchString(cr.Env) {
-			bad("credential.env", "credential.env: %q must be an upper-case variable name", cr.Env)
+			bad("credential.env", "credential.env: %s must be an upper-case variable name", shownRef(cr.Env))
 		}
 		if c.API == nil {
 			bad("credential", "credential: needs api (the hosts the key is for)")
@@ -813,6 +821,34 @@ func keep[T any](list []T, name string, gone map[string]bool) []T {
 		}
 	}
 	return out
+}
+
+// shownURL is how a problem names a URL: as written, but with "…" for a user and password or a
+// query, which may hold a credential.
+func shownURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.User == nil && u.RawQuery == "" {
+		return raw
+	}
+	shown := *u
+	shown.User, shown.RawQuery, shown.ForceQuery = nil, "", u.RawQuery != ""
+	out := shown.String()
+	if u.User != nil {
+		out = strings.Replace(out, "://", "://…@", 1)
+	}
+	if u.RawQuery != "" {
+		out = strings.Replace(out, "?", "?…", 1)
+	}
+	return out
+}
+
+// shownRef is how a problem names a variable's name that may be a pasted key: quoted when it reads
+// as a name, else its length alone (secrets.Shown).
+func shownRef(ref string) string {
+	if s := secrets.Shown(ref); s != ref {
+		return s
+	}
+	return strconv.Quote(ref)
 }
 
 // IsEnvName reports whether s is an upper-case variable name, as credential.env must be.

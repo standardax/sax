@@ -83,3 +83,29 @@ func messages(ps []Problem) []string {
 	}
 	return out
 }
+
+// A problem never repeats a credential its field may hold: a URL's user, password or query, or a
+// key pasted into credential.env, which a service's logs would keep.
+func TestProblemsNeverEchoCredentials(t *testing.T) {
+	key := "sk_live_" + strings.Repeat("7f3a9c", 5)
+	c, err := Decode([]byte(`{"product":"Quillmark","domains":["quillmark.example"],
+		"home":"https://admin:` + key + `@quillmark.example/",
+		"docs":["http://docs.quillmark.example/?token=` + key + `"],
+		"api":{"base":"https://api.quillmark.example"},
+		"credential":{"env":"` + key + `","placement":["header:Authorization"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.Validate()
+	if err == nil {
+		t.Fatal("validated")
+	}
+	if strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "admin") {
+		t.Errorf("a credential in a message:\n%v", err)
+	}
+	for _, want := range []string{`home: "https://…@quillmark.example/" must be an https URL`, `docs[0]: "http://docs.quillmark.example/?…" must be`, "credential.env: (a value of 38 characters, not shown) must be"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("no %q in:\n%v", want, err)
+		}
+	}
+}
