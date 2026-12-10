@@ -107,7 +107,7 @@ func TestSubstituteOutOfScopePassesUnchanged(t *testing.T) {
 		t.Errorf("scope or token URL not in scope")
 	}
 	h := http.Header{"Authorization": {"Bearer " + sub}}
-	newPlacedSwap(s.swapItems(s.creds, func(*cred) bool { return false })).headers(h)
+	newPlacedSwap(s.swapItems(s.creds, "", "", "", nil)).headers(h)
 	if h.Get("Authorization") != "Bearer REALTOKEN-0123456789abcdef" {
 		t.Errorf("bearer swap: %q", h.Get("Authorization"))
 	}
