@@ -43,15 +43,15 @@ func TestPickModesConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	ps := c.pickStudy(".", ".")
-	if !ps.PlainTwin || ps.ResearchTwin || !slices.Equal(c.Pick.pickModes(), []string{"plain", "search"}) {
+	if !ps.PlainTwin || ps.ResearchTwin || !slices.Equal(c.Pick.PickModes(), []string{"plain", "search"}) {
 		t.Errorf("study %+v", ps)
 	}
 	if est := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, nil); est.pickRuns != len(c.Pick.Prompts)*5*2 {
 		t.Errorf("estimate %+v: two modes' runs", est)
 	}
 	c.Pick.Modes = []string{"search", "research"}
-	if !slices.Equal(c.Pick.pickModes(), []string{"search", "research"}) || !c.pickStudy(".", ".").ResearchTwin {
-		t.Errorf("search and research: %v", c.Pick.pickModes())
+	if !slices.Equal(c.Pick.PickModes(), []string{"search", "research"}) || !c.pickStudy(".", ".").ResearchTwin {
+		t.Errorf("search and research: %v", c.Pick.PickModes())
 	}
 	if args := pickStepArgs(options{runDir: t.TempDir()}, []string{"claude-code"}, c.Pick); !strings.Contains(strings.Join(args, " "), "-mode search,research") {
 		t.Errorf("search and research not passed: %q", args)
@@ -165,7 +165,7 @@ func TestPickFollowupConfig(t *testing.T) {
 		t.Errorf("a classification $%v with the follow-up, $%v without", classifyWith, classifyWithout)
 	}
 	var more float64
-	for _, m := range c.Pick.pickModes() {
+	for _, m := range c.Pick.PickModes() {
 		more += measure.PickRunTypicalUSD(p, m, true, false) - measure.PickRunTypicalUSD(p, m, false, false) + classifyWith - classifyWithout
 	}
 	if k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5)); math.Abs(with.total()-without.total()-k*more) > 1e-9 {
@@ -182,14 +182,14 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Pick.Modes != nil || !slices.Equal(c.Pick.pickModes(), []string{"search"}) {
-		t.Fatalf("default modes %v", c.Pick.pickModes())
+	if c.Pick.Modes != nil || !slices.Equal(c.Pick.PickModes(), []string{"search"}) {
+		t.Fatalf("default modes %v", c.Pick.PickModes())
 	}
 	if ps := c.pickStudy(".", "."); ps.PlainTwin || ps.ResearchTwin {
 		t.Errorf("default study %+v", ps)
 	}
-	if !slices.Equal(c.Pick.modesOn("claude-code"), []string{"search"}) || !slices.Equal(c.Pick.modesOn("chat"), []string{"plain"}) {
-		t.Errorf("modes on claude-code %v, on chat %v", c.Pick.modesOn("claude-code"), c.Pick.modesOn("chat"))
+	if !slices.Equal(c.Pick.ModesOn("claude-code"), []string{"search"}) || !slices.Equal(c.Pick.ModesOn("chat"), []string{"plain"}) {
+		t.Errorf("modes on claude-code %v, on chat %v", c.Pick.ModesOn("claude-code"), c.Pick.ModesOn("chat"))
 	}
 	if args := pickStepArgs(options{runDir: t.TempDir()}, []string{"claude-code", "chat"}, c.Pick); slices.Contains(args, "-mode") {
 		t.Errorf("the default passes -mode: %q", args)

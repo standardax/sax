@@ -96,10 +96,10 @@ func TestKeyedMCPGuardWarnings(t *testing.T) {
 
 // The docs-hosts precheck never counts a guard with mcp_methods: it doesn't block reading a page.
 func TestDocsHostsSkipsMCPMethodGuards(t *testing.T) {
-	if guardBlocksPages(GuardConf{Name: "m", Method: "*", URLs: []string{"docs.acme.example/*"}, MCPMethods: []string{"tools/call"}}) {
+	if (GuardConf{Name: "m", Method: "*", URLs: []string{"docs.acme.example/*"}, MCPMethods: []string{"tools/call"}}).BlocksPages() {
 		t.Error("an mcp_methods guard counts as blocking the docs")
 	}
-	if !guardBlocksPages(GuardConf{Name: "m", Method: "*", URLs: []string{"docs.acme.example/*"}}) {
+	if !(GuardConf{Name: "m", Method: "*", URLs: []string{"docs.acme.example/*"}}).BlocksPages() {
 		t.Error("a whole-host guard doesn't count")
 	}
 }

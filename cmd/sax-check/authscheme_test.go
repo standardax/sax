@@ -65,7 +65,7 @@ func TestAuthSchemeForms(t *testing.T) {
 		}))
 		if err != nil {
 			t.Errorf("api.auth %q with a placement: %v", w, err)
-		} else if got := c.keyPlacement(); !slices.Equal(got, []string{"query:api_key"}) {
+		} else if got := c.KeyPlacement(); !slices.Equal(got, []string{"query:api_key"}) {
 			t.Errorf("api.auth %q placement %v", w, got)
 		}
 	}
@@ -87,7 +87,7 @@ func TestAuthSchemePlacement(t *testing.T) {
 	}
 	for _, c := range cases {
 		cfg := &Config{API: &API{Auth: c.auth}, Credential: &Cred{Env: "ACME_API_KEY"}}
-		if got := cfg.keyPlacement(); !slices.Equal(got, c.want) {
+		if got := cfg.KeyPlacement(); !slices.Equal(got, c.want) {
 			t.Errorf("api.auth %q: placement %v, want %v", c.auth, got, c.want)
 		}
 	}
@@ -129,7 +129,7 @@ func TestAuthSchemeRoundTrip(t *testing.T) {
 		if got[0].Auth != strings.ToLower(scheme) || forms != nil {
 			t.Errorf("%s: recorded %q, api.auth refuses it: %v", scheme, got[0].Auth, forms)
 		}
-		if p := cfg.keyPlacement(); !slices.Equal(p, []string{"header:Authorization"}) {
+		if p := cfg.KeyPlacement(); !slices.Equal(p, []string{"header:Authorization"}) {
 			t.Errorf("%s: placement %v", scheme, p)
 		}
 	}

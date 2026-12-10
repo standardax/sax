@@ -87,7 +87,7 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	}
 	forwarded := plan.forwarded(suiteDir)
 	if mode == modeKeyless {
-		defer withStandInEnv(c.standIn())()
+		defer withStandInEnv(c.StandIn())()
 	}
 	return cli.Main(forwarded, saxhook.Suite(buildSuiteWithAssert(c, cfgDir, suiteDir, mode, assertID, plan.opts...)))
 }

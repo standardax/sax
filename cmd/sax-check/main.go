@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
 	// vendor.json's Secret is a variable name, op:// or gcpsm:// (config.go): sax-check links
 	// the integrations those references need.
 	_ "github.com/standardax/sax/integrations/gcp"
@@ -207,7 +208,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		}
 		h, v, ok := strings.Cut(kv, "=")
 		h, v = strings.TrimSpace(h), strings.TrimSpace(v)
-		if !ok || !envRE.MatchString(v) {
+		if !ok || !checkconfig.IsEnvName(v) {
 			// Never the entry itself: it's most often the key, pasted where its variable belongs.
 			who := "an entry"
 			if _, known := harness.CLI(h); ok && known {
@@ -226,7 +227,7 @@ func parseOptions(args []string, stdout, stderr io.Writer) (o options, code int,
 		fmt.Fprintln(stderr, err)
 		return o, 2, false
 	}
-	if o.classifierKeyEnv != "" && !envRE.MatchString(o.classifierKeyEnv) {
+	if o.classifierKeyEnv != "" && !checkconfig.IsEnvName(o.classifierKeyEnv) {
 		fmt.Fprintln(stderr, "-classifier-key-env must be a variable name")
 		return o, 2, false
 	}
@@ -496,7 +497,7 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 // childEnv is a child sax's environment: this one's, and the keyless stand-in key, which a
 // keyless case's credential names (a judge reads it to redact, as a run does).
 func childEnv(c *Config) []string {
-	return append(os.Environ(), standInEnv+"="+c.standIn())
+	return append(os.Environ(), standInEnv+"="+c.StandIn())
 }
 
 // readPrevious reads a run folder's probe.json, and from its report.json what -report can't
@@ -570,7 +571,7 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, t
 			out = append(out, ps)
 			continue
 		}
-		home := p.probeHome()
+		home := probeHome(p)
 		if home == "" && len(p.Docs) == 0 {
 			ps.Skipped = "no home, docs or domains to read"
 			out = append(out, ps)
@@ -581,7 +582,7 @@ func probePeers(ctx context.Context, pc *probe.Client, c *Config, barred bool, t
 			break // interrupted: no more peers
 		}
 		pctx, cancel := context.WithTimeout(ctx, probeTimeout(timeout))
-		rep := probe.Run(pctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: p.hostDomains(), FindChooseOnly: true})
+		rep := probe.Run(pctx, pc, probe.Target{Main: home, Docs: p.Docs, Domains: hostDomains(p), FindChooseOnly: true})
 		cancel()
 		if deadlineCut(rep) > 0 {
 			warns = append(warns, fmt.Sprintf("%s: the probe's deadline passed before it finished; raise -probe-timeout", p.Name))
@@ -991,12 +992,11 @@ func refuseForHarnesses(c *Config, o options, stderr io.Writer) int {
 	if o.staticOnly || o.reportOnly {
 		return 0
 	}
-	if !o.noPick && c.Pick != nil && slices.Contains(c.Pick.Modes, "search") {
-		for _, h := range splitHarnesses(o.harness) {
-			if harness.WebSearch(h, false) == "off" {
-				fmt.Fprintf(stderr, "pick.modes has search, which needs the agent's own web search: %s has none (leave it out of -harness, or search out of pick.modes)\n", h)
-				return 2
-			}
+	if !o.noPick {
+		// -harness's names were checked already (checkHarnesses): every refusal is the pick study's.
+		if ps := c.HarnessRefusals(splitHarnesses(o.harness)); len(ps) > 0 {
+			fmt.Fprintln(stderr, ps[0].Message+" (leave it out of -harness, or search out of pick.modes)")
+			return 2
 		}
 	}
 	if o.maxUSD == 0 && !o.estimateOnly {

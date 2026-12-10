@@ -1,8 +1,8 @@
 # vendor.json
 
-`sax-check -config vendor.json` reads one JSON object. Unknown fields are refused, so a typo isn't silently ignored,
-and every problem is reported at once. Paths are relative to the file's folder. A runnable example with every
-section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
+`sax-check -config vendor.json` reads one JSON object. Unknown fields, and anything after the object, are refused, so
+a typo isn't silently ignored, and every problem is reported at once. Paths are relative to the file's folder. A
+runnable example with every section: [`examples/check/vendor.json`](../../examples/check/vendor.json), validated offline by
 `TestExampleConfigValidates`.
 
 ## The product
@@ -248,3 +248,12 @@ pick rows read Not configured.
   out `/careers/eng`).
 - `max_pages` (default 100, at most 1,000), `max_mb` of kept pages (and of collected ones under a hosted crawler; 32, at most 128) and `max_minutes` (5, at most
   15) cap the crawl; 0 is the default.
+
+## Checking vendor.json from a program
+
+Package `checkconfig` is this file for Go programs, such as a service that edits it. `checkconfig.Decode` reads it
+from bytes, refusing unknown fields; `Validate` returns every problem as a `checkconfig.Problems`, each with the
+field at fault (`pick.prompts[2]`), a code and the message sax-check prints. `Precheck` adds what sax-check refuses
+before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
+harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a
+warning). It reads no file, variable or clock, and dials nothing (`TestPackageDoesNoIO`).

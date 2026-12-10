@@ -143,10 +143,10 @@ func TestAPICallsSucceedExpect(t *testing.T) {
 	}
 	// Several entries match: any of their statuses, sorted, each once.
 	e := &Expect{Status: []int{200}, Endpoints: map[string][]int{"DELETE /v2/jobs/{id}": {404, 204}, "* /v2/jobs/*": {204}}}
-	if got := want(e.statuses("DELETE", "/v2/jobs/{id}")); got != "204 or 404" {
+	if got := want(statuses(e, "DELETE", "/v2/jobs/{id}")); got != "204 or 404" {
 		t.Errorf("want %q", got)
 	}
-	if got := want(e.statuses("GET", "/v2/usage")); got != "200" {
+	if got := want(statuses(e, "GET", "/v2/usage")); got != "200" {
 		t.Errorf("want %q", got)
 	}
 }

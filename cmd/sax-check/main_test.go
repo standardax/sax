@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/probe"
@@ -887,7 +888,7 @@ func TestGuardCovers(t *testing.T) {
 		{"docs.acme.example:08443/*", "https://docs.acme.example:8443/", true},
 		{"docs.acme.example", "https://docs.acme.example/anything", true},
 	} {
-		if got := guardCovers(tc.guard, tc.page); got != tc.want {
+		if got := checkconfig.GuardCovers(tc.guard, tc.page); got != tc.want {
 			t.Errorf("%s on %s: %v", tc.guard, tc.page, got)
 		}
 	}
@@ -944,7 +945,7 @@ func TestPeerProbeHome(t *testing.T) {
 		{PeerConf{Domains: []string{"shop.example/tax/"}}, "https://shop.example/tax"},
 		{PeerConf{}, ""},
 	} {
-		if got := c.p.probeHome(); got != c.want {
+		if got := probeHome(c.p); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.p, got, c.want)
 		}
 	}
@@ -1091,7 +1092,7 @@ func TestVersionHeaderByName(t *testing.T) {
 func TestChildEnvHasStandIn(t *testing.T) {
 	c := crawlkit(t)
 	env := childEnv(c)
-	if !slices.Contains(env, standInEnv+"="+c.standIn()) {
+	if !slices.Contains(env, standInEnv+"="+c.StandIn()) {
 		t.Errorf("no stand-in in %d variables", len(env))
 	}
 }
@@ -1192,23 +1193,11 @@ func TestTextPlainAndPrecheck(t *testing.T) {
 	}
 }
 
-// sax-check's config and flags: -harness names are trimmed and checked,
-// a product is named as a word, a bad guard pattern is refused at
-// load, and the shared report's key prefix stops at the first separator.
+// sax-check's config and flags: -harness names are trimmed and checked, and the shared report's
+// key prefix stops at the first separator (checkconfig's TestConfigEdges has the config's own).
 func TestCheckConfigEdges(t *testing.T) {
 	if checkHarnesses("claude-code, codex") != nil || checkHarnesses("claude-code,,codex") == nil || checkHarnesses("nope") == nil {
 		t.Error("-harness parsing")
-	}
-	for _, c := range []struct {
-		text, product string
-		want          bool
-	}{{"a search API", "Arc", false}, {"use PostgreSQL", "Post", false}, {"Use Arc's API", "arc", true}, {"try C++ for it", "C++", true}} {
-		if got := namesProduct(c.text, c.product); got != c.want {
-			t.Errorf("namesProduct(%q, %q) = %v", c.text, c.product, got)
-		}
-	}
-	if checkHostPath("api.example.com:0/v1/*") == nil || checkHostPath("api.example.com/v1/*/x") == nil || checkHostPath("api.example.com/v1/*") != nil {
-		t.Error("guard patterns")
 	}
 	cr := &Cred{Example: "sk_live_1234567890abcdef"}
 	if got := keyPrefixOf(&Config{Credential: cr}); got != "sk_" {
