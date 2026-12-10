@@ -13,7 +13,7 @@ import (
 // error): before anything is copied into the agent's container, Start checks from inside it that
 // it has no way out but the proxy, and from the proxy's container that the cloud's metadata
 // server and SelfTestPrivateEnv's addresses can't be reached. Any failure refuses the run. It
-// checks the host's firewall and the engine as they are, for a host such as a pool VM whose
+// checks the host's firewall and the engine as they are, for a host such as a cloud VM whose
 // isolation rests on them.
 const SelfTestEnv = "SAX_DOCKER_SELFTEST"
 
