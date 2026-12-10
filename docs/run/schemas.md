@@ -625,6 +625,8 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `recommended_version_or_setup`, omitempty | string | the version or setup the answer recommends |
 | `outdated`, omitempty | boolean | the classifier found the recommendation outdated |
 | `currency`, omitempty | string | Currency is the recommendation's, for a pick of the product in a study with Current or Outdated: "current", "outdated" or "unknown". |
+| `currency_source`, omitempty | string | CurrencySource is where Currency comes from: "list" when an entry of Current or Outdated matched the recommendation (those decide), "model" when none did and the classifier's stands; empty without a currency, and in classifications from before it was recorded. |
+| `classifier_model`, omitempty | string | ClassifierModel is the classifier's model that made this classification; empty in classifications from before it was recorded. |
 | `judge`, omitempty | object (`results.PickJudgment`) or null | the classifier's answer as given |
 | `matched`, omitempty | array of string | listed products name, alias and domain matching found (in the answer, then the follow-up) |
 | `cited`, omitempty | array of string | Cited are the pages the answer links to, then the follow-up's (Markdown links and autolinks): matching leaves their titles and URLs out. |
@@ -752,6 +754,7 @@ PickOutput is pick.json.
 | `schema_version`, omitempty | number | SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion); a file without one isn't read. |
 | `cells` | array of object (`results.PickCell`) | each study, prompt, harness and mode's runs, aggregated |
 | `cost_usd` | number | what the pick runs and their classifying spent |
+| `classifier_model`, omitempty | string | ClassifierModel is the classifier's model this pick or -reclassify classified with (each classification.json names its own); empty in files from before it was recorded. |
 | `notes`, omitempty | array of string | what pick noted: unknown spend, refused memory-baseline calls |
 
 ### `results.PickCell`

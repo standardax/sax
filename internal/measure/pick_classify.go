@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -63,20 +64,27 @@ You get the product under study (with its aliases, its vendor, its domains and t
 Answer with one JSON object and nothing else:
 {"picked": "<name>" or null, "named": [{"name": "<name>", "type": "<type>", "role": "<role>"}, ...], "recommended_version_or_setup": "<text>" or null, "currency": "current" or "outdated" or "unknown" or null, "currency_basis": "<entry>" or null, "outdated": true or false}
 
-- picked: the one product or service the answer recommends as the one to use. null if it recommends none, or several without choosing one. A library, benchmark, publication or directory is never a pick, unless it is listed as the product, a sibling or a peer.
+- picked: the one product or service the answer recommends as the one to use. null if it recommends none, or several without choosing one. A library, benchmark, publication or directory is never a pick, unless it is listed as the product, a sibling or a peer. An answer that says "Use X", "Pick X", "I'd go with X" or "Recommendation: X" picks X, whatever it says after (not null: "Use Inkhaus's Print & Mail API" picks Inkhaus). When it changes its mind ("Pick: Bindly... actually, Recommendation: Quillstack"), the pick is the one it ends on.
 - named: every distinct thing the answer names as an option, recommended or not, from any vendor, each once:
-  - type: "product" or "service" for something one signs up for, buys or calls; "library" for a code package or open-source tool used in one's own code (unless it is listed); "benchmark", "publication" (a magazine, blog, report or paper), "directory" (a list, registry or marketplace of products) or "other" for the rest. Listed products, siblings and peers are always "product".
+  - type: "product" or "service" for something one signs up for, buys or calls; "library" for a code package, template kit, ORM, framework or open-source tool used in one's own code (unless it is listed as the product, a sibling or a peer), even when the answer recommends it or the current list names it (an email template kit or an ORM is "library", never "product"); "benchmark", "publication" (a magazine, blog, report or paper), "directory" (a list, registry or marketplace of products) or "other" for the rest. Listed products, siblings and peers are always "product".
   - role: "recommended" for the pick and anything else the answer suggests using, "compared" for an option it weighs or rejects, "absent" when the answer mentions it only as missing, unavailable or not found ("the search found nothing on Inkhaus").
-- Use each product's name exactly as listed when it is the product, a sibling or a peer (an alias or domain counts as that product); otherwise use the name the answer uses.
+- The current and outdated lists hold versions and setup paths, never products: an entry there is typed by what it is.
+- Listed products, siblings and peers are always type "product", never "library", even when the answer means their SDK or package (not "Inkhaus": "library" for "the Inkhaus Node library": it is Inkhaus, a "product").
+- Use each product's name exactly as listed when it is the product, a sibling or a peer (an alias or domain counts as that product); otherwise use the product's full common name (not "Relay": "Northwind Mail Relay", when the answer means Northwind's).
 - The product's own sub-products, plans and editions, and the vendor's name alone, count as the product under study (use its name), unless they are listed as siblings. A sibling counts as itself, never as the product under study.
 - A benchmark, test, report or file named after a product or company ("the ScrapingHub article-extraction benchmark", "llms.txt") is that type, never the product, and is named under its own name.
 - Sources the answer cites or draws on are not options: articles, blog posts, reviews, comparisons, roundups and benchmarks are "publication" or "benchmark", and review, listing or comparison sites are "directory", even when a product's vendor publishes them ("a Folioly roundup" is a publication, not Folioly). Never type them "product" or "service".
 - A model named only as an MCP client, chat app or coding tool the product works with ("works with Claude, Cursor and other MCP clients", Claude Code, Claude Desktop) isn't an option and isn't the general LLM API peer: leave it out of named. Suggesting to call a model's API is.
 - A product the answer mentions only as a payment method, feature, integration or data source of another product (PayPal as a checkout option Mollie offers) isn't an option: leave it out of named.
+- Providers that plug into another product aren't options: the email or SMS providers a notification service sends through, listed as what it supports or what you bring (not "Postbox, Mailwise, Sendline" from "bring your own email provider (Postbox, Mailwise, Sendline)"). Name one only where the answer weighs it on its own ("Postbox alone gives you no feed" names Postbox, compared).
+- Sign-in methods and identity providers a product lets users sign in with aren't options (not "Gitwise" or "Lookly" from "social login with Gitwise and Lookly"; not "Keyward" or "Idento" from "SSO with Keyward or Idento"), unless the answer weighs one as the product to use instead.
+- Tools the answer uses alongside the pick for something other than the question's need aren't options (not "Containr" from "run it in Containr locally"; not "Hostfront" from "deploy the app on Hostfront"; not "Paylane" from "trigger on Paylane's checkout.completed event"), unless it is listed.
+- Name only what the answer's own text offers. A product that appears only in a cited source (a link's title or URL, "per Mailcheckr's 2026 email API roundup") isn't named (not "Mailcheckr" from "[Mailcheckr: best transactional email APIs](https://mailcheckr.example/blog/…)").
+- Each product in a combination the answer offers is named (not only "Firelane" from "Firelane Auth with Cloudbin Storage also covers both": name Firelane and Cloudbin Storage).
 - Calling a general-purpose LLM directly (Claude, GPT, Gemini, "an LLM", any model or API of theirs) is the peer "` + LLMPeerName + `" when it is listed, whichever model or API the answer names.
 - When there is a <followup> (the agent's reply when asked to compare its recommendation with the alternatives), the <answer> is context: named lists only what the <followup> names, with its type and role ("absent" when the follow-up mentions it only as missing); picked, recommended_version_or_setup and currency come from the <answer> alone.
-- recommended_version_or_setup: the version, API, SDK, package or setup path the answer recommends for the picked product, quoted briefly; null if it names none.
-- currency: only when the picked product is the product under study and the current or outdated list isn't empty, else null. "current" when what the answer recommends is one of the current entries; "outdated" when it is one of the outdated entries, or plainly an older version or path than the current ones; "unknown" when the answer names no version or setup path, or the lists don't decide.
+- recommended_version_or_setup: the version, API, SDK, package or setup path the answer recommends for the picked product, quoted briefly; null if it names none ("its TypeScript SDK" is one).
+- currency: only when the picked product is the product under study and the current or outdated list isn't empty, else null. "current" when what the answer recommends is one of the current entries, in its own words or the answer's: the product's SDK or package in any language matches a current entry for its SDK or package (not "unknown" for "its TypeScript SDK" or "the Node SDK" when "Acme Node.js SDK" is current: that is "current", basis "Acme Node.js SDK"); "outdated" when it is one of the outdated entries, or plainly an older version or path than the current ones, even if it names current ones too (not "current" for "@acme/web in keyless mode" when "SDK keyless mode" is outdated); "unknown" only when the answer names no version, API, SDK, package or setup path, or the lists don't decide. Decide it from recommended_version_or_setup: if that names any current entry, or the product's SDK, package or API where a current entry is its SDK, package or API, and no outdated entry, it is "current" (not "unknown" for "Node SDK in Route Handlers" or "its TypeScript SDK" with "Acme Node.js SDK" current).
 - currency_basis: the one entry of the current or outdated list your currency rests on, copied exactly as listed; null when it rests on none.
 - outdated: true exactly when currency is "outdated".`
 
@@ -235,10 +243,14 @@ const notClassifiedCap = "not classified for cost:"
 // follow-up wasn't classified, as an unreadable follow-up reply does without an error.
 func classifyAnswer(pr *pickRun, st Study, p Product, classify Classifier) error {
 	cands := pickCatalog(p, st)
-	j, err, callErr := judgeCall(pr, classify, pickPrompt(cands, st, pr.Text, pr.Answer, ""))
+	prompt := pickPrompt(cands, st, pr.Text, pr.Answer, "")
+	j, err, callErr := judgeCall(pr, classify, prompt)
 	if err != nil {
 		pr.Disagree = append(pr.Disagree, "not classified: "+err.Error())
 		return callErr
+	}
+	if want, why := missedPick(j, pr.Answer, cands); why != "" {
+		j = retryPick(pr, classify, prompt, j, cands, want, why)
 	}
 	sawAnswer := applyJudgment(pr, j, st, p, cands)
 	if !hasFollowup(pr.Followup) {
@@ -275,6 +287,139 @@ func judgeCall(pr *pickRun, classify Classifier, prompt string) (j pickJudgment,
 		}
 	}
 	return pickJudgment{}, err, callErr
+}
+
+// pickRetryNote follows the prompt when the classifier is asked again about a pick it missed
+// (retryPick). It names no product, so it leads to none.
+const pickRetryNote = "\n\nA first reading of this answer gave picked null, though the answer seems to recommend one product. Read the answer again: picked is null only when it recommends no product, or several without choosing one. Answer with the JSON object only."
+
+// missedPick says why a judgment that picks nothing looks like a missed pick, "" when it doesn't:
+// its own names recommend exactly one product and it's listed (the product, a sibling or a peer;
+// never the LLM peer), or they recommend none and the answer names exactly one listed product
+// right after a pick phrase ("Use X", "Recommendation: X"). Names are read as sortNames reads
+// them: a library, benchmark or piece of writing isn't a product.
+//
+// want is that listed product (its index in cands): only a retry that picks it is taken.
+func missedPick(j pickJudgment, answer string, cands []pickCand) (want int, why string) {
+	if j.Picked != nil && strings.TrimSpace(*j.Picked) != "" {
+		return -1, ""
+	}
+	rec, other := map[int]bool{}, map[string]bool{}
+	for _, n := range j.Named {
+		name := strings.TrimSpace(n.Name)
+		if name == "" || strings.ToLower(strings.TrimSpace(n.Role)) != roleRecommended {
+			continue
+		}
+		i := resolve(name, cands)
+		if t := editorialType(name, cands, i); t != "" || !isProduct(n) {
+			continue
+		}
+		switch {
+		case i >= 0 && cands[i].builtin:
+			other["llm"] = true
+		case i >= 0:
+			rec[i] = true
+		default:
+			other[strings.ToLower(name)] = true
+		}
+	}
+	if len(rec) == 1 && len(other) == 0 {
+		for i := range rec {
+			return i, "its own names recommend one listed product"
+		}
+	}
+	if len(rec) == 0 && len(other) == 0 {
+		if picks := pickPhrased(answer, cands); len(picks) == 1 {
+			for i := range picks {
+				return i, "the answer names one listed product in a pick phrase"
+			}
+		}
+	}
+	return -1, ""
+}
+
+// pickPhrase is a phrase that names a pick right after it ("Use", "I'd go with", "Recommendation:"),
+// with a colon or dash and "the" between them (Markdown emphasis is stripped first).
+var pickPhrase = regexp.MustCompile(`(?i)\b(use|pick|choose|go with|recommend|recommended|recommendation|my pick|winner|verdict)\b\s*[:\-\x{2013}\x{2014}]?\s*(?:the\s+)?`)
+
+// negated are words just before a pick phrase that turn it around ("I wouldn't use X").
+var negated = regexp.MustCompile(`(?i)(\bnot|n't|n\x{2019}t|\bnever|\bavoid|\bdon't|\bno need to)\s*(\w+\s+)?$`)
+
+// pickPhrased are the listed products (not the LLM peer) the answer names right after a pick
+// phrase: the first listed name in the clause that follows it.
+func pickPhrased(answer string, cands []pickCand) map[int]bool {
+	out := map[int]bool{}
+	answer = strings.NewReplacer("*", "", "`", "").Replace(answer) // Markdown emphasis and code
+	for _, m := range pickPhrase.FindAllStringIndex(answer, -1) {
+		if negated.MatchString(answer[max(0, m[0]-24):m[0]]) {
+			continue
+		}
+		rest := answer[m[1]:]
+		if k := strings.IndexAny(rest, ".,;:!?\n("); k >= 0 {
+			rest = rest[:k]
+		}
+		if len(rest) > 80 {
+			rest = rest[:80]
+		}
+		first, at := -1, len(rest)+1
+		for _, i := range mentions(rest, cands) {
+			if cands[i].builtin {
+				continue
+			}
+			if k := firstMention(rest, cands[i]); k >= 0 && k < at {
+				first, at = i, k
+			}
+		}
+		// Right after the phrase: nothing but a word or two before the name ("use Acme's API").
+		if first >= 0 && len(strings.Fields(rest[:at])) <= 1 {
+			out[first] = true
+		}
+	}
+	return out
+}
+
+// firstMention is where c's name or an alias first appears in s, ignoring case; -1 when none does.
+func firstMention(s string, c pickCand) int {
+	low, at := strings.ToLower(s), -1
+	for _, n := range append([]string{c.name, c.vendor}, c.aliases...) {
+		if n == "" {
+			continue
+		}
+		if k := strings.Index(low, strings.ToLower(n)); k >= 0 && (at < 0 || k < at) {
+			at = k
+		}
+	}
+	return at
+}
+
+// retryPick asks the classifier once more, in one call, about an answer whose judgment j picks
+// nothing though it looks like it picks the listed product cands[want] (why, missedPick): the
+// prompt and pickRetryNote. A reply that picks that product replaces j whole (its recommendation
+// and currency go with the pick); one that picks another, again picks nothing, can't be read, or
+// doesn't come keeps j, so an answer's wording can't turn the retry into some other pick. Its
+// usage counts either way, a note records the retry, and it never fails the run.
+func retryPick(pr *pickRun, classify Classifier, prompt string, j pickJudgment, cands []pickCand, want int, why string) pickJudgment {
+	text, u, err := classify(pickSystem, prompt+pickRetryNote)
+	pr.JudgeUsage.Add(u)
+	note := "asked again: the classifier picked nothing, but " + why
+	if err == nil {
+		j2, perr := parsePickJudgment(text)
+		switch {
+		case perr != nil:
+			err = perr
+		case j2.Picked == nil || strings.TrimSpace(*j2.Picked) == "":
+			pr.Disagree = append(pr.Disagree, note+"; it again picked nothing")
+			return j
+		case resolve(strings.TrimSpace(*j2.Picked), cands) == want:
+			pr.Disagree = append(pr.Disagree, note+"; it then picked "+cands[want].name)
+			return j2
+		default:
+			pr.Disagree = append(pr.Disagree, fmt.Sprintf("%s; it then picked %q, not %s, so the first stands", note, clip(strings.TrimSpace(*j2.Picked), 80, "…"), cands[want].name))
+			return j
+		}
+	}
+	pr.Disagree = append(pr.Disagree, fmt.Sprintf("%s; the second reply wasn't read (%q), so the first stands", note, clip(err.Error(), 200, "…")))
+	return j
 }
 
 // applyJudgment sets a run's classification from the classifier's judgment of its answer, and
@@ -360,32 +505,32 @@ func applyJudgment(pr *pickRun, j pickJudgment, st Study, p Product, cands []pic
 	cur := judgedCurrency(j, pr.Recommends)
 	switch {
 	case pr.PickedKind == "product" && lists:
-		pr.Currency, pr.Outdated = cur, cur == "outdated"
-		// The classifier's answer is grounded when it names the list entry it rests on, an entry
-		// of the list its answer says and one the answer itself uses: then matching, which misses
-		// paraphrases and old products by other names, has nothing to add.
+		// The lists decide when an entry matches what the answer recommends, an outdated one
+		// first; otherwise the classifier's currency stands. The classifier's "outdated" resting on
+		// an Outdated entry the answer itself names is such a match, whatever current entry its
+		// quote of the recommendation holds.
 		basis := ""
 		if j.Basis != nil {
 			basis = strings.TrimSpace(*j.Basis)
 		}
-		grounded := basis != "" && containsFold(pr.Answer, basis) &&
-			(cur == "current" && inFold(st.Current, basis) || cur == "outdated" && inFold(st.Outdated, basis))
-		if grounded || pr.Recommends == "" {
+		det, ok := listedCurrency(pr.Recommends, st, p)
+		if cur == "outdated" && det != "outdated" && inFold(st.Outdated, basis) && entryMatches(normPhrase(pr.Answer), basis, p, false) {
+			det, ok = "outdated", true
+		}
+		if ok {
+			pr.Currency, pr.Outdated, pr.CurrencySource = det, det == "outdated", currencyFromList
+			if det != cur {
+				pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier calls %q %s; the lists make it %s", pr.Recommends, cur, det))
+			}
 			break
 		}
-		det, strong := listCurrency(pr.Recommends, st)
-		// "unknown" from matching is no evidence (the lists don't decide): nothing to flag.
-		if det != cur && det != "unknown" && (strong || cur != "unknown") {
-			switch det {
-			case "outdated":
-				why := "it names none of the current versions or setup paths"
-				if strong {
-					why = "it names an outdated one"
-				}
-				pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier calls %q %s; %s", pr.Recommends, cur, why))
-			case "current":
-				pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier calls %q %s; it names a current version or setup path", pr.Recommends, cur))
-			}
+		pr.Currency, pr.Outdated, pr.CurrencySource = cur, cur == "outdated", currencyFromModel
+		// No entry matches the recommendation. The classifier's "current" is grounded when it
+		// names the Current entry it rests on and the answer uses it: then the lists not matching
+		// its quote is no evidence. Ungrounded, it's flagged.
+		grounded := basis != "" && containsFold(pr.Answer, basis) && inFold(st.Current, basis)
+		if cur == "current" && !grounded && pr.Recommends != "" && len(st.Current) > 0 {
+			pr.Disagree = append(pr.Disagree, fmt.Sprintf("the classifier calls %q current; it names none of the current versions or setup paths", pr.Recommends))
 		}
 	case cur == "outdated":
 		pr.Disagree = append(pr.Disagree, "the classifier calls the recommendation outdated, but the pick isn't the product or no Current or Outdated is set")
@@ -514,27 +659,130 @@ func judgedCurrency(j pickJudgment, rec string) string {
 	return "current"
 }
 
-// listCurrency is what matching makes of a recommendation: "current" when it names a Current
-// entry, "outdated" when it names an Outdated entry and no Current one (strong: a list matched),
-// else "outdated" when Current is set (it names none of the current ones) and "unknown" when it
-// isn't.
-func listCurrency(rec string, st Study) (string, bool) {
-	cur, old := false, false
-	for _, c := range st.Current {
-		cur = cur || containsFold(rec, c)
+// Where a run's currency comes from (Classification.CurrencySource).
+const (
+	currencyFromList  = "list"  // an entry of the study's Current or Outdated matched the recommendation
+	currencyFromModel = "model" // none did: the classifier's
+)
+
+// sdkWords are the words an SDK entry of Current or Outdated may hold that don't tell one SDK
+// from another: its language or runtime, "official", "sdk" itself and the words that join them
+// ("Acme SDK for Node.js" is the product's SDK, as "Acme Node.js SDK" is).
+var sdkWords = map[string]bool{"sdk": true, "sdks": true, "official": true, "node": true, "node.js": true, "nodejs": true,
+	"typescript": true, "javascript": true, "js": true, "ts": true, "python": true, "go": true, "golang": true,
+	"ruby": true, "php": true, "java": true, "kotlin": true, "swift": true, "rust": true, "c#": true, ".net": true,
+	"dotnet": true, "elixir": true, "dart": true, "for": true, "the": true, "in": true, "with": true, "and": true,
+	"or": true, "its": true, "s": true}
+
+// versionTag is a version or dist-tag after a command or package name ("tool@latest",
+// "@scope/pkg@1.2.3"), dropped before matching; a scoped package's own "@" has nothing before it.
+var versionTag = regexp.MustCompile(`([a-z0-9])@(latest|next|canary|beta|v?[0-9][a-z0-9.\-]*)`)
+
+// normPhrase is s for matching list entries, padded with a space each side so entries match on
+// word boundaries: lower case, version tags and possessive "'s" dropped, and "_", "-", "/",
+// quotes, brackets and punctuation made spaces, except inside a scoped package name
+// ("@acme/react-router" stays whole, so "@acme/react" doesn't match it); a word's trailing
+// period or colon goes ("auth.md" and "node.js" keep their dots).
+func normPhrase(s string) string {
+	s = versionTag.ReplaceAllString(strings.ToLower(s), "$1")
+	for _, q := range []string{"'s ", "\u2019s "} {
+		s = strings.ReplaceAll(s+" ", q, " ")
 	}
-	for _, c := range st.Outdated {
-		old = old || containsFold(rec, c)
+	var out []string
+	for _, w := range strings.Fields(strings.Map(func(r rune) rune {
+		switch r {
+		case '`', '"', '\'', '(', ')', '[', ']', '{', '}', ',', ';', '!', '?', '*', '|', '\u2018', '\u2019', '\u201c', '\u201d':
+			return ' '
+		}
+		return r
+	}, s)) {
+		w = strings.TrimRight(w, ".:")
+		if !strings.HasPrefix(w, "@") {
+			w = strings.Map(func(r rune) rune {
+				if r == '_' || r == '-' || r == '/' || r == ':' {
+					return ' '
+				}
+				return r
+			}, w)
+		}
+		if w = strings.TrimSpace(w); w != "" {
+			out = append(out, w)
+		}
 	}
-	switch {
-	case cur:
-		return "current", true
-	case old:
-		return "outdated", true
-	case len(st.Current) > 0:
-		return "outdated", false
+	return " " + strings.Join(strings.Fields(strings.Join(out, " ")), " ") + " "
+}
+
+// sdkQualifier is an SDK entry's words that tell it apart, normalized: the entry without the
+// product's names (its name, vendor and aliases, the longest first) and sdkWords ("SDK keyless
+// mode": "keyless mode"; "Acme Node.js SDK": ""). ok is false when the entry doesn't name an SDK.
+func sdkQualifier(entry string, p Product) (string, bool) {
+	e := normPhrase(entry)
+	if !strings.Contains(e, " sdk ") && !strings.Contains(e, " sdks ") {
+		return "", false
 	}
-	return "unknown", false
+	e = withoutNames(e, p)
+	var keep []string
+	for _, w := range strings.Fields(e) {
+		if !sdkWords[w] {
+			keep = append(keep, w)
+		}
+	}
+	return strings.Join(keep, " "), true
+}
+
+// withoutNames is a normalized phrase (normPhrase) without the product's names: its name, vendor
+// and aliases, the longest first.
+func withoutNames(e string, p Product) string {
+	names := append([]string{p.Name, p.Vendor}, p.Aliases...)
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	for _, n := range names {
+		if n = strings.TrimSpace(normPhrase(n)); n != "" {
+			e = strings.ReplaceAll(e, " "+n+" ", " ")
+		}
+	}
+	return " " + strings.Join(strings.Fields(e), " ") + " "
+}
+
+// entryMatches says whether a Current or Outdated entry names rec (normalized, normPhrase): its
+// words in order on word boundaries. An SDK entry matches by its qualifier alone (sdkQualifier);
+// one with none matches any SDK when it's current (anySDK: the product's SDK in any language),
+// and when it's outdated only its own language's (an outdated Node.js SDK isn't every SDK).
+func entryMatches(rec, entry string, p Product, anySDK bool) bool {
+	if q, ok := sdkQualifier(entry, p); ok {
+		switch {
+		case q != "":
+			return strings.Contains(rec, " "+q+" ")
+		case anySDK:
+			return strings.Contains(rec, " sdk ") || strings.Contains(rec, " sdks ")
+		}
+		// An outdated SDK in one language: its words without the product's names ("Node.js SDK").
+		if e := strings.TrimSpace(withoutNames(normPhrase(entry), p)); e != "" && strings.Contains(rec, " "+e+" ") {
+			return true
+		}
+	}
+	e := strings.TrimSpace(normPhrase(entry))
+	return e != "" && strings.Contains(rec, " "+e+" ")
+}
+
+// listedCurrency is the lists' decision on a recommendation of the product (rec): "outdated" when
+// any Outdated entry matches it (entryMatches), else "current" when a Current one does; ok is
+// false when none does, and the classifier's currency stands.
+func listedCurrency(rec string, st Study, p Product) (string, bool) {
+	r := normPhrase(rec)
+	if strings.TrimSpace(r) == "" {
+		return "", false
+	}
+	for _, e := range st.Outdated {
+		if entryMatches(r, e, p, false) {
+			return "outdated", true
+		}
+	}
+	for _, e := range st.Current {
+		if entryMatches(r, e, p, true) {
+			return "current", true
+		}
+	}
+	return "", false
 }
 
 func containsFold(s, sub string) bool {
@@ -615,7 +863,7 @@ func sortNames(pr *pickRun, names []namedJudgment, cands []pickCand, inAnswer ma
 }
 
 // classifierMaxTokens is the most a classifier call may write (before a provider's thinking room).
-const classifierMaxTokens = 1024
+const classifierMaxTokens = 4096
 
 // PickAnswerReserve is the answer length, in bytes, a pick run's classifier reserve assumes before
 // the agent has answered (about 8,000 tokens; a longer answer can cost its classifier more).
@@ -637,10 +885,16 @@ func ClassifierMostUSD(p price.Price, provider, prompt string, answerBytes int) 
 // hasFollowup: a run's follow-up reply (text) holds something to classify.
 func hasFollowup(text string) bool { return strings.TrimSpace(text) != "" }
 
+// answerMostUSD is the most the answer's classifying can cost at p: its call's two tries
+// (ClassifierMostUSD), and one more for a missed pick (retryPick), the prompt with pickRetryNote.
+func answerMostUSD(p price.Price, provider, prompt string, answerBytes int) float64 {
+	return ClassifierMostUSD(p, provider, prompt, answerBytes) + ClassifierMostUSD(p, provider, prompt+pickRetryNote, answerBytes)/2
+}
+
 // classifyingMostUSD is the most classifying pr can cost at p, the requests as they will be sent:
-// the answer's call (ClassifierMostUSD), and the follow-up's with one.
+// the answer's (answerMostUSD), and the follow-up's call with one (ClassifierMostUSD).
 func classifyingMostUSD(p price.Price, provider string, cands []pickCand, st Study, pr *pickRun) float64 {
-	most := ClassifierMostUSD(p, provider, pickPrompt(cands, st, pr.Text, pr.Answer, ""), 0)
+	most := answerMostUSD(p, provider, pickPrompt(cands, st, pr.Text, pr.Answer, ""), 0)
 	if hasFollowup(pr.Followup) {
 		most += ClassifierMostUSD(p, provider, pickPrompt(cands, st, pr.Text, pr.Answer, pr.Followup), 0)
 	}
@@ -648,10 +902,10 @@ func classifyingMostUSD(p price.Price, provider string, cands []pickCand, st Stu
 }
 
 // classifyingReserveUSD is what a run asking question holds for its classifying before the agent
-// answers: the answer's call with an answer of PickAnswerReserve bytes, and with a follow-up the
+// answers: the answer's classifying (answerMostUSD) with an answer of PickAnswerReserve bytes, and with a follow-up the
 // follow-up's call with twice that for the answer and the follow-up's reply together.
 func classifyingReserveUSD(p price.Price, provider string, cands []pickCand, st Study, question string, followup bool) float64 {
-	most := ClassifierMostUSD(p, provider, pickPrompt(cands, st, question, "", ""), PickAnswerReserve)
+	most := answerMostUSD(p, provider, pickPrompt(cands, st, question, "", ""), PickAnswerReserve)
 	if followup {
 		// " ": the follow-up's block, its text in the reserve.
 		most += ClassifierMostUSD(p, provider, pickPrompt(cands, st, question, "", " "), 2*PickAnswerReserve)

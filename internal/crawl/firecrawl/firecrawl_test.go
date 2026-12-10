@@ -34,19 +34,22 @@ type recorded struct {
 
 // fake is a local stand-in for Firecrawl's v2 crawl API. Each knob shapes one answer.
 type fake struct {
-	mu        sync.Mutex
-	reqs      []recorded
-	createSt  int      // POST /v2/crawl's status (default 200)
-	id        string   // the ID create answers (default testID)
-	statuses  []string // poll statuses in turn; the last repeats (default completed)
-	pollCodes []int    // poll HTTP statuses in turn before the statuses (5xx, 429)
-	credits   any      // creditsUsed (default the pages' count); "omit" leaves it out
-	chunks    [][]entry
-	next      func(i int) string // the next link after chunk i ("" none; default the real shape)
-	polls     int
-	echoKey   bool
-	completed any // the pages the job reports completed (default 3)
-	readDone  int // the pages a read (a call with a skip) reports completed (default completed)
+	mu         sync.Mutex
+	reqs       []recorded
+	createSt   int      // POST /v2/crawl's status (default 200)
+	id         string   // the ID create answers (default testID)
+	statuses   []string // poll statuses in turn; the last repeats (default completed)
+	pollCodes  []int    // poll HTTP statuses in turn before the statuses (5xx, 429)
+	credits    any      // creditsUsed (default the pages' count); "omit" leaves it out
+	chunks     [][]entry
+	next       func(i int) string // the next link after chunk i ("" none; default the real shape)
+	polls      int
+	echoKey    bool
+	completed  any  // the pages the job reports completed (default 3)
+	readDone   int  // the pages a page read reports completed (default completed)
+	pollData   bool // a poll's answer carries the first pages too, as a bare GET's does
+	refuseSkip int  // a poll with a skip is answered with this status (400, 422)
+	bareIsPoll bool // a GET with no skip is a poll too (sax polls bare after a refused skip)
 }
 
 type entry struct {
@@ -93,14 +96,29 @@ func (f *fake) creditsValue() any {
 }
 
 // get answers GET /v2/crawl/{id} as Firecrawl does: the job's status (the next of statuses for each
-// call without a skip, the last repeating, after pollCodes' errors), with the pages from skip on
-// and a next link.
+// poll, the last repeating, after pollCodes' errors), with the pages from skip on and a next link.
+// A poll is a call whose skip isn't a page read's (none, or a multiple of 10, as the fake's next
+// links give): sax polls past every page.
 func (f *fake) get(w http.ResponseWriter, r *http.Request) {
 	i := 0
-	if s := r.URL.Query().Get("skip"); s != "" {
-		fmt.Sscan(s, &i)
+	skip, poll := r.URL.Query().Get("skip"), false
+	if skip != "" {
+		fmt.Sscan(skip, &i)
+		poll = i%10 != 0
 		i /= 10
-	} else {
+	}
+	if poll && f.refuseSkip != 0 {
+		w.WriteHeader(f.refuseSkip)
+		fmt.Fprint(w, `{"success": false, "error": "skip out of range"}`)
+		return
+	}
+	if skip == "" && (f.refuseSkip != 0 || f.bareIsPoll) && f.polls < 100 {
+		poll = true // after a refused skip, sax polls bare: count these as polls until the job ends
+	}
+	if poll && f.pollData {
+		i = 0
+	}
+	if poll {
 		n := f.polls
 		f.polls++
 		if n < len(f.pollCodes) {
@@ -131,7 +149,7 @@ func (f *fake) get(w http.ResponseWriter, r *http.Request) {
 	if completed == nil {
 		completed = 3
 	}
-	if r.URL.Query().Get("skip") != "" && f.readDone != 0 {
+	if !poll && f.readDone != 0 {
 		completed = f.readDone
 	}
 	ans := map[string]any{"status": st, "total": 9, "completed": completed, "data": data}
@@ -464,8 +482,8 @@ func TestFirecrawlStatuses(t *testing.T) {
 	}
 	f = &fake{pollCodes: []int{401}}
 	s, clk = newFake(t, f)
-	if _, err := s.Crawl(context.Background(), testJob(clk)); !errors.Is(err, crawl.ErrUnauthorized) && !strings.Contains(fmt.Sprint(err), "refused the key") || len(f.requests()) != 2 {
-		t.Errorf("401: err %v, %d requests", err, len(f.requests()))
+	if res, err := s.Crawl(context.Background(), testJob(clk)); !errors.Is(err, crawl.ErrUnauthorized) || len(f.requests()) != 2 || res.SpendUSD != 0.05 || res.Jobs != 1 {
+		t.Errorf("401 on a poll: err %v, %d requests, spend %v, jobs %d", err, len(f.requests()), res.SpendUSD, res.Jobs)
 	}
 	f = &fake{chunks: goodChunks(), pollCodes: []int{502, 503, 429, 500}}
 	s, clk = newFake(t, f)
@@ -533,7 +551,7 @@ func TestFirecrawlBounds(t *testing.T) {
 	j.Deadline = clk.now().Add(24 * time.Hour)
 	j.MaxPages = 5
 	_, err := s.Crawl(context.Background(), j)
-	if err == nil || f.count("DELETE") != 1 || len(f.requests()) > 1+maxPolls+1 {
+	if err == nil || f.count("DELETE") != 1 || len(f.requests()) > 1+maxPolls+1 || f.polls <= j.MaxPages+100 {
 		t.Errorf("call cap: err %v, %d requests, %d deletes", err, len(f.requests()), f.count("DELETE"))
 	}
 }
@@ -628,5 +646,83 @@ func TestFirecrawlPollHeldOpen(t *testing.T) {
 	res, _ := s.Crawl(ctx, j)
 	if d := time.Since(start); d > 30*time.Second || res.Stopped != "time" {
 		t.Errorf("took %v, stopped %q", d, res.Stopped)
+	}
+}
+
+// A key refused at create made no job: the error says so, with no "may be running", and nothing is
+// charged or counted.
+func TestFirecrawlRefusedKeyAtCreate(t *testing.T) {
+	for _, code := range []int{401, 403} {
+		f := &fake{createSt: code}
+		s, clk := newFake(t, f)
+		res, err := s.Crawl(context.Background(), testJob(clk))
+		if !errors.Is(err, crawl.ErrUnauthorized) || strings.Contains(err.Error(), "may be running") || f.count("POST") != 1 ||
+			res.SpendUSD != 0 || res.Jobs != 0 {
+			t.Errorf("%d: err %v, spend %v, jobs %d", code, err, res.SpendUSD, res.Jobs)
+		}
+	}
+}
+
+// A poll asks for the pages past twice the limit, so it downloads none; page reads start at the
+// first page. Polls count against the poll cap, not the reads', and a poll whose answer carries
+// pages anyway still reads only its status.
+func TestFirecrawlPollsSkipThePages(t *testing.T) {
+	for _, pollData := range []bool{false, true} {
+		f := &fake{chunks: goodChunks(), statuses: []string{"scraping", "scraping", "completed"}, pollData: pollData}
+		s, clk := newFake(t, f)
+		res, err := s.Crawl(context.Background(), testJob(clk))
+		if err != nil || len(res.Pages) != 3 {
+			t.Fatalf("pollData %v: err %v, %d pages", pollData, err, len(res.Pages))
+		}
+		polls, reads := 0, 0
+		for _, r := range f.requests() {
+			if r.method != "GET" {
+				continue
+			}
+			q, _ := url.ParseQuery(r.query)
+			switch skip := q.Get("skip"); {
+			case skip == "21":
+				polls++
+			case reads == 0 && skip == "", reads > 0 && skip == "10":
+				reads++
+			default:
+				t.Errorf("a GET with query %q", r.query)
+			}
+		}
+		if polls != 3 || reads != 2 {
+			t.Errorf("pollData %v: %d polls, %d reads", pollData, polls, reads)
+		}
+	}
+}
+
+// Firecrawl refusing a poll's skip (a 4xx other than 401, 403 or 429) before any skip poll worked
+// makes the job's later polls bare, as before the skip: one skip poll, then bare ones, and the crawl
+// completes. A service that refuses every poll gets one skip poll and one bare one, then the job is
+// canceled and its reservation kept: no loop.
+func TestFirecrawlPollSkipRefused(t *testing.T) {
+	for _, code := range []int{400, 404, 422} {
+		f := &fake{chunks: goodChunks(), refuseSkip: code}
+		s, clk := newFake(t, f)
+		res, err := s.Crawl(context.Background(), testJob(clk))
+		if err != nil || len(res.Pages) != 3 {
+			t.Errorf("%d: err %v, %d pages", code, err, len(res.Pages))
+		}
+		var skips, bare int
+		for _, r := range f.requests() {
+			if r.method == "GET" && strings.Contains(r.query, "skip=21") {
+				skips++
+			} else if r.method == "GET" && r.query == "" {
+				bare++
+			}
+		}
+		if skips != 1 || bare < 2 {
+			t.Errorf("%d: %d skip polls, %d bare GETs", code, skips, bare)
+		}
+	}
+	f := &fake{pollCodes: []int{400, 400}, bareIsPoll: true}
+	s, clk := newFake(t, f)
+	res, err := s.Crawl(context.Background(), testJob(clk))
+	if err == nil || f.count("GET") != 2 || f.count("DELETE") != 1 || res.SpendUSD != 0.05 {
+		t.Errorf("every poll refused: err %v, %d GETs, %d DELETEs, spend %v", err, f.count("GET"), f.count("DELETE"), res.SpendUSD)
 	}
 }

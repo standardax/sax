@@ -133,7 +133,7 @@ func TestPickEstimateOnlyTypical(t *testing.T) {
 	for _, tc := range []struct{ judge, want string }{{"", "at a typical run of each mode"}, {"made-up-model", "cost unknown"}} {
 		var w bytes.Buffer
 		_, err := RunPicks(context.Background(), &w, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"codex"}, Modes: []string{"search"}, Defaults: defs,
-			Product: acmeish, Studies: []Study{st}, Parallel: 1, Agent: (&fakePickAgent{calls: map[string]int{}}).run, JudgeProvider: "anthropic", JudgeModel: tc.judge,
+			Product: acmeish, Studies: []Study{st}, Parallel: 1, Agent: (&fakePickAgent{calls: map[string]int{}}).run, ClassifierProvider: "anthropic", ClassifierModel: tc.judge,
 			Cost: CostCheck{EstimateOnly: true}})
 		if !errors.Is(err, ErrEstimateOnly) || !strings.Contains(w.String(), tc.want) {
 			t.Errorf("judge %q: %v: %q", tc.judge, err, w.String())

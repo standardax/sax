@@ -24,6 +24,7 @@ import (
 	"github.com/standardax/sax/internal/mcptool"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
+	"github.com/standardax/sax/internal/textfmt"
 )
 
 // crawlFlags are sax-check crawl's flags.
@@ -148,8 +149,8 @@ func runCrawlCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	o.Deadline = time.Now().Add(minutes) // from after the key is read: a slow secret source takes no crawl time
 	cctx, cancel := context.WithTimeout(ctx, outer)
 	defer cancel()
-	fmt.Fprintf(stderr, "sax-check: crawling %d hosts from %d seeds with %s, at most %d pages and %d minutes…\n",
-		len(o.Scope.Hosts()), len(o.Seeds), f.name, o.Limits.MaxPages, c.crawlCap().MaxMinutes)
+	fmt.Fprintf(stderr, "sax-check: crawling %s from %s with %s, at most %s and %s…\n", textfmt.Plural(len(o.Scope.Hosts()), "host"),
+		textfmt.Plural(len(o.Seeds), "seed"), f.name, textfmt.Plural(o.Limits.MaxPages, "page"), textfmt.Plural(c.crawlCap().MaxMinutes, "minute"))
 	inv, ev, err := crawl.Run(cctx, cr, o)
 	return finishCrawl(f.runDir, inv, ev, err, crawlScrub(c.formats(), o.Key), stdout, stderr)
 }

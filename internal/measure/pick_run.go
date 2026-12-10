@@ -149,11 +149,12 @@ type PickConfig struct {
 	Harnesses []string // default claude-code
 	Agents    []string // the harnesses a run may name (sax's registry); nil checks none
 	Defaults  map[string]HarnessDefaults
-	// The classifier: the judge's provider ("" for anthropic; it must write text), its model, and
-	// the reference to its key (default: the provider's variable, ANTHROPIC_API_KEY for anthropic).
-	JudgeProvider, JudgeModel, JudgeKeyEnv string
-	PricesFile                             string // as run's -prices; also prices memory-baseline calls
-	Parallel                               int
+	// The classifier: its provider ("" for anthropic; it must write text), its model ("" for
+	// llm.DefaultClassifier's), and the reference to its key (default: the provider's variable,
+	// ANTHROPIC_API_KEY for anthropic). Never the judge's: the caller resolves them on their own.
+	ClassifierProvider, ClassifierModel, ClassifierKeyEnv string
+	PricesFile                                            string // as run's -prices; also prices memory-baseline calls
+	Parallel                                              int
 
 	Product Product
 	Studies []Study // every study of the suite: all are checked, Study chooses which run
@@ -162,7 +163,7 @@ type PickConfig struct {
 	Formats detect.Config
 
 	Agent    AgentRunFunc
-	Classify Classifier   // nil: JudgeProvider's text model, with JudgeModel and JudgeKeyEnv
+	Classify Classifier   // nil: ClassifierProvider's text model, with ClassifierModel and ClassifierKeyEnv
 	Memory   MemoryCaller // nil: the Messages and Responses APIs
 	// WebSearch says whether a harness's own web search is "off" or "on" in a run that asks for
 	// it off (plain mode) or doesn't (nil: not recorded).
@@ -176,6 +177,25 @@ type PickConfig struct {
 	// rather than pick the same run numbers or rewrite the same classifications; create makes the
 	// folder first (pick; -reclassify's must exist). nil claims nothing (tests).
 	LockDir func(dir string, create bool) (release func(), err error)
+}
+
+// withClassifierDefault is o with the default classifier's model (llm.DefaultClassifier) when it
+// names none and o.Classify doesn't stand in for it, so what's priced and what's called agree.
+func (o PickConfig) withClassifierDefault() PickConfig {
+	if o.Classify == nil && o.ClassifierModel == "" {
+		o.ClassifierModel = llm.DefaultClassifier(o.ClassifierProvider)
+	}
+	return o
+}
+
+// classify classifies pr's answer (classifyAnswer) and, when it's classified, names the
+// classifier's model in it.
+func (o PickConfig) classify(pr *pickRun, st Study) error {
+	err := classifyAnswer(pr, st, o.Product, o.Classify)
+	if pr.Classified {
+		pr.ClassifierModel = o.ClassifierModel
+	}
+	return err
 }
 
 // evidenceIn is what the cells' evidence reads: the suite's product, studies and formats, and
@@ -599,9 +619,10 @@ func (p *pickSource) finished(j *job) {
 // that couldn't be saved or pick.json that couldn't be written is a RunFailed (exit 1).
 func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error) {
 	var out PickResult
-	if o.RunDir == "" && !o.Cost.EstimateOnly { // an estimate alone needs no folder
-		return out, fmt.Errorf("a run folder is required")
+	if err := o.refused(); err != nil {
+		return out, err
 	}
+	o = o.withClassifierDefault()
 	runDir := ""
 	if o.RunDir != "" {
 		var err error
@@ -680,7 +701,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			// The classifier's prompts as they will be sent, the study's whole catalog included, with
 			// room for an answer of PickAnswerReserve bytes (and, for the follow-up's call, as much
 			// again for its reply).
-			j.reserve = classifyingReserveUSD(judgePrice, o.JudgeProvider, pickCatalog(o.Product, c.st), c.st, pickText(c), c.st.Followup && c.mode != modeMemory)
+			j.reserve = classifyingReserveUSD(judgePrice, o.ClassifierProvider, pickCatalog(o.Product, c.st), c.st, pickText(c), c.st.Followup && c.mode != modeMemory)
 		}
 		j.expect = jobExpect(c, o.Defaults[c.harness].Model, prices, j.reserve, &mu, chosenModels)
 		// A memory call, resolved once (after the agent modes: a chosen model is known); its most and
@@ -791,12 +812,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				pr.Incomplete = "the answer is empty"
 			}
 			if pr.Incomplete == "" && capSet && judgePriced {
-				if capStop = overClassifying(judgePrice, o.JudgeProvider, pickCatalog(o.Product, c.st), c.st, &pr, held); capStop != "" {
+				if capStop = overClassifying(judgePrice, o.ClassifierProvider, pickCatalog(o.Product, c.st), c.st, &pr, held); capStop != "" {
 					pr.Incomplete, capRun = capStop+"; pick -reclassify can classify it later", true
 				}
 			}
 			if pr.Incomplete == "" {
-				if err := classifyAnswer(&pr, c.st, o.Product, o.Classify); err != nil {
+				if err := o.classify(&pr, c.st); err != nil {
 					unreachable = true
 				}
 			}
@@ -841,12 +862,12 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	defer release()
 	// The classifier's key is read only once the estimate is allowed: -estimate-only needs none.
 	if o.Classify == nil {
-		tm, err := llm.NewText(llm.Config{Provider: o.JudgeProvider, Model: o.JudgeModel, KeyRef: o.JudgeKeyEnv})
+		tm, err := llm.NewText(llm.Config{Provider: o.ClassifierProvider, Model: o.ClassifierModel, KeyRef: o.ClassifierKeyEnv})
 		if err != nil {
 			return out, fmt.Errorf("the classifier: %w", err)
 		}
 		if err := tm.CheckAuth(); err != nil {
-			return out, fmt.Errorf("classifying answers needs the judge's key: %w", err)
+			return out, fmt.Errorf("classifying answers needs the classifier's key: %w", err)
 		}
 		o.Classify = textClassifier(ctx, tm)
 	}
@@ -870,6 +891,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	}
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem+noBaseline)
+	out.ClassifierModel = o.ClassifierModel
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writePickFile(runDir, out); err != nil {
 		return out, Failed(err)
@@ -932,9 +954,9 @@ func judgedRecord(dir string, judgeUSD float64, unpriced string) (func() error, 
 // before it starts, so its agent leaves room for it. An unpriced model holds nothing: under a cap
 // it's refused (its spend couldn't be counted), unless o.Classify stands in for it (tests).
 func classifierPrice(o PickConfig, prices map[string]price.Price, studies []Study) (price.Price, bool, error) {
-	model := o.JudgeModel
+	model := o.ClassifierModel
 	if o.Classify == nil && model == "" {
-		model = llm.DefaultModel(o.JudgeProvider)
+		model = llm.DefaultClassifier(o.ClassifierProvider)
 	}
 	p, ok := prices[model]
 	if !ok && o.Classify == nil && !o.Cost.EstimateOnly && hasCap(o.Budget, studies) {
@@ -1272,4 +1294,16 @@ func allowPicks(w io.Writer, o PickConfig, runDir string, studies []Study, typic
 	}
 	agentCells, memCells, _ = pickCells(runDir, studies, o.Harnesses, o.Modes, o.WebSearch)
 	return agentCells, memCells, release, nil
+}
+
+// refused is why RunPicks refuses o before anything: a bad Budget, or no run folder for runs (an
+// estimate alone needs none).
+func (o PickConfig) refused() error {
+	if err := budgetsRefused(Suite{Budget: o.Budget}, nil); err != nil {
+		return err
+	}
+	if o.RunDir == "" && !o.Cost.EstimateOnly {
+		return fmt.Errorf("a run folder is required")
+	}
+	return nil
 }
