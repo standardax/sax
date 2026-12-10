@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -57,5 +59,28 @@ func TestBinariesUsage(t *testing.T) {
 		if err := binaries(args); err == nil {
 			t.Errorf("%v accepted", args)
 		}
+	}
+}
+
+// The carried helpers' folder is cleared only when it holds nothing but what a release build
+// writes there: it is git-ignored, so the clean-tree check doesn't protect it.
+func TestOnlyOurs(t *testing.T) {
+	dir := t.TempDir()
+	if err := onlyOurs(dir + "/missing"); err != nil {
+		t.Errorf("no folder: %v", err)
+	}
+	for _, f := range []string{"SHA256SUMS", "sax-proxy-linux-arm64.gz"} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := onlyOurs(dir); err != nil {
+		t.Errorf("only ours: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := onlyOurs(dir); err == nil {
+		t.Error("cleared a folder holding someone's file")
 	}
 }

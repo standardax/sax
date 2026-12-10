@@ -162,6 +162,9 @@ func writeBuildInfo(out string) error {
 // returns out's SHA256SUMS. The carried helpers are removed from root before and after.
 func buildAll(root, out, version string, env []string) ([]byte, error) {
 	bin := filepath.Join(root, filepath.FromSlash(prebuiltBin))
+	if err := onlyOurs(bin); err != nil {
+		return nil, err
+	}
 	if err := os.RemoveAll(bin); err != nil {
 		return nil, err
 	}
@@ -217,6 +220,31 @@ func buildAll(root, out, version string, env []string) ([]byte, error) {
 	}
 	sums := sumsFile(outSums)
 	return sums, os.WriteFile(filepath.Join(out, "SHA256SUMS"), sums, 0o644)
+}
+
+// onlyOurs refuses to clear bin when it holds anything an earlier release build didn't write
+// there (bin is git-ignored, so clean() doesn't protect it): only the helpers' archives and
+// SHA256SUMS may be removed.
+func onlyOurs(bin string) error {
+	ents, err := os.ReadDir(bin)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	ours := map[string]bool{"SHA256SUMS": true}
+	for _, n := range helpers {
+		for _, a := range helperArches {
+			ours[n+"-linux-"+a+".gz"] = true
+		}
+	}
+	for _, e := range ents {
+		if !ours[e.Name()] || !e.Type().IsRegular() {
+			return fmt.Errorf("%s holds %s, which a release build didn't write: move it away first", prebuiltBin, e.Name())
+		}
+	}
+	return nil
 }
 
 // buildFlags are a release build's flags: no paths, no VCS stamp, no build ID, the version
