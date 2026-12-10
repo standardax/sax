@@ -22,8 +22,10 @@
 #
 # The binaries job builds sax-check for darwin and linux, amd64 and arm64, carrying its Linux helpers so it runs agents
 # with no Go installed (tools/release binaries; internal/prebuilt), twice (the second from a fresh worktree) and fails
-# unless both builds give the same sums. It uploads them, with SHA256SUMS, as this run's artifact only: it never makes a
-# GitHub release, tags or pushes anything. Attaching them to a release is a person's step.
+# unless both builds give the same sums (the second with its own build and module caches; no cache is restored). It
+# uploads them, with SHA256SUMS and BUILDINFO, as this run's artifact for 7 days: it never makes a GitHub release, tags or
+# pushes anything, though anyone who can read the repository can download the artifact. Attaching them to a release is a
+# person's step.
 name: release-images
 
 on:
@@ -61,12 +63,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
       - name: Build the binaries twice and compare
         run: go run ./tools/release binaries "$GITHUB_REF_NAME" dist -reproduce
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sax-check-${{ github.ref_name }}
           path: dist/
+          retention-days: 7
           if-no-files-found: error
 
   build:

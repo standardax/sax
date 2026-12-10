@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -74,8 +75,26 @@ func binaries(args []string) error {
 	if err != nil {
 		return err
 	}
-	sums, err := buildAll(root, abs, version)
+	if tagExists(version) {
+		// A release's binaries are its tag's commit: a version can't be stamped on another.
+		head, err1 := git("rev-parse", "HEAD")
+		at, err2 := git("rev-parse", version+"^{commit}")
+		if err1 != nil || err2 != nil || strings.TrimSpace(head) != strings.TrimSpace(at) {
+			return fmt.Errorf("tag %s isn't HEAD: check out the tag's commit to build its binaries", version)
+		}
+	}
+	// The modules the build reads are the ones go.sum names (the module cache can be edited after
+	// download, and go build doesn't check it again).
+	verify := exec.Command("go", "mod", "verify")
+	verify.Env = buildEnv(runtime.GOOS, runtime.GOARCH)
+	if b, err := verify.CombinedOutput(); err != nil {
+		return fmt.Errorf("go mod verify: %v: %s", err, b)
+	}
+	sums, err := buildAll(root, abs, version, nil)
 	if err != nil {
+		return err
+	}
+	if err := writeBuildInfo(abs); err != nil {
 		return err
 	}
 	fmt.Print(string(sums))
@@ -112,12 +131,36 @@ func buildFresh(version string) ([]byte, error) {
 		return nil, err
 	}
 	defer git("worktree", "remove", "--force", src) //nolint:errcheck // the temporary folder goes anyway
-	return buildAll(src, filepath.Join(tmp, "out"), version)
+	// Its own build and module caches: the second build compiles and downloads everything again,
+	// so a poisoned cache can't make both builds agree.
+	caches := []string{"GOCACHE=" + filepath.Join(tmp, "gocache"), "GOMODCACHE=" + filepath.Join(tmp, "gomodcache")}
+	defer func() {
+		// The module cache's files are read-only: go clean removes them before the folder goes.
+		c := exec.Command("go", "clean", "-modcache")
+		c.Env = append(buildEnv(runtime.GOOS, runtime.GOARCH), caches...)
+		c.Run() //nolint:errcheck // best effort; RemoveAll follows
+	}()
+	return buildAll(src, filepath.Join(tmp, "out"), version, caches)
+}
+
+// writeBuildInfo writes BUILDINFO beside the binaries: the commit and the Go toolchain they were
+// built from, which a rebuild needs to match the sums.
+func writeBuildInfo(out string) error {
+	head, err := git("rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	v, err := exec.Command("go", "version").Output()
+	if err != nil {
+		return err
+	}
+	info := "commit " + strings.TrimSpace(head) + "\n" + strings.TrimSpace(string(v)) + "\n"
+	return os.WriteFile(filepath.Join(out, "BUILDINFO"), []byte(info), 0o644)
 }
 
 // buildAll builds the helpers and the four sax-checks from the module at root into out, and
 // returns out's SHA256SUMS. The carried helpers are removed from root before and after.
-func buildAll(root, out, version string) ([]byte, error) {
+func buildAll(root, out, version string, env []string) ([]byte, error) {
 	bin := filepath.Join(root, filepath.FromSlash(prebuiltBin))
 	if err := os.RemoveAll(bin); err != nil {
 		return nil, err
@@ -139,7 +182,7 @@ func buildAll(root, out, version string) ([]byte, error) {
 		for _, arch := range helperArches {
 			file := name + "-linux-" + arch
 			p := filepath.Join(tmp, file)
-			if err := goBuild(root, "linux", arch, p, "./cmd/"+name, version, false); err != nil {
+			if err := goBuild(root, "linux", arch, p, "./cmd/"+name, version, false, env); err != nil {
 				return nil, err
 			}
 			b, err := os.ReadFile(p)
@@ -163,7 +206,7 @@ func buildAll(root, out, version string) ([]byte, error) {
 	for _, t := range targets {
 		file := "sax-check-" + t[0] + "-" + t[1]
 		p := filepath.Join(out, file)
-		if err := goBuild(root, t[0], t[1], p, "./cmd/sax-check", version, true); err != nil {
+		if err := goBuild(root, t[0], t[1], p, "./cmd/sax-check", version, true, env); err != nil {
 			return nil, err
 		}
 		b, err := os.ReadFile(p)
@@ -186,17 +229,20 @@ func buildFlags(version string, carry bool) []string {
 	return f
 }
 
-// buildEnv is the environment a release build runs in: the caller's, with cgo off and GOFLAGS
-// and the workspace cleared, so nothing on the machine changes the bytes.
+// buildEnv is the environment a release build runs in: the caller's, with everything that
+// changes the bytes pinned. cgo off; no go env file (GOENV=off: a persisted GOFLAGS or -tags
+// can't apply); GOFLAGS, the workspace and experiments cleared; the toolchain the one installed
+// (no download); the baseline instruction sets; FIPS off.
 func buildEnv(goos, goarch string) []string {
-	return append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOFLAGS=", "GOWORK=off")
+	return append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOENV=off", "GOFLAGS=",
+		"GOTOOLCHAIN=local", "GOAMD64=v1", "GOARM64=v8.0", "GOEXPERIMENT=", "GOFIPS140=off", "GOWORK=off")
 }
 
-func goBuild(root, goos, goarch, out, pkg, version string, carry bool) error {
+func goBuild(root, goos, goarch, out, pkg, version string, carry bool, env []string) error {
 	args := append(append([]string{"build"}, buildFlags(version, carry)...), "-o", out, pkg)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
-	cmd.Env = buildEnv(goos, goarch)
+	cmd.Env = append(buildEnv(goos, goarch), env...)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("go build %s for %s/%s: %v: %s", pkg, goos, goarch, err, b)
 	}

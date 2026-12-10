@@ -62,27 +62,19 @@ func BuildLinuxFor(ctx context.Context, dir, arch, name string) (string, error) 
 	// A release build carries the helpers (internal/prebuilt): no go build, so no Go toolchain.
 	// A carried helper that fails its sum is an error, never a reason to build another.
 	if prebuilt.Available() {
-		pkey := "prebuilt|" + arch + "|" + name
-		if bin, ok := proxyBuilds.bins[pkey]; ok {
-			if _, err := os.Stat(bin); err == nil {
-				return bin, nil
-			}
-		}
 		root := buildCacheRoot()
 		if root == "" {
 			return "", errors.New("sandbox: no folder for the carried helpers (no cache directory, and no temporary one)")
 		}
+		// Checked on every call (not remembered): what runs is what was just checked.
 		bin, ok, err := prebuilt.Extract(filepath.Join(root, "prebuilt"), arch, name)
 		if err != nil {
 			return "", fmt.Errorf("sandbox: %w", err)
 		}
-		if ok {
-			if proxyBuilds.bins == nil {
-				proxyBuilds.bins = map[string]string{}
-			}
-			proxyBuilds.bins[pkey] = bin
-			return bin, nil
+		if !ok {
+			return "", fmt.Errorf("sandbox: this sax-check carries its helpers but not %s for linux/%s; it builds nothing else", name, arch)
 		}
+		return bin, nil
 	}
 	if bin, ok := proxyBuilds.bins[key]; ok {
 		if _, err := os.Stat(bin); err == nil {

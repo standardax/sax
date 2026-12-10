@@ -40,7 +40,8 @@ func TestBuildFlags(t *testing.T) {
 		t.Error("a helper is built with the carried helpers")
 	}
 	env := buildEnv("linux", "arm64")
-	for _, want := range []string{"GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0", "GOFLAGS=", "GOWORK=off"} {
+	for _, want := range []string{"GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0", "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local",
+		"GOAMD64=v1", "GOARM64=v8.0", "GOEXPERIMENT=", "GOFIPS140=off", "GOWORK=off"} {
 		if !slices.Contains(env, want) {
 			t.Errorf("env lacks %s", want)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -21,6 +22,10 @@ func TestCarriedHelpersNeedNoModule(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := checkSaxDir(""); err != nil {
 		t.Fatalf("checkSaxDir: %v", err)
+	}
+	// A checkout it wouldn't use is refused, not silently ignored.
+	if err := checkSaxDir(t.TempDir()); err == nil || !strings.Contains(err.Error(), "carries its own proxy") {
+		t.Errorf("-sax-dir with a carried proxy: %v", err)
 	}
 	cfgDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(cfgDir, "sax.lock"), []byte("{}\n"), 0o600); err != nil {

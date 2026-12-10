@@ -102,7 +102,11 @@ func checkoutDir(saxDir string) (string, error) {
 // checkout with none to find: the proxy couldn't be built.
 func checkSaxDir(saxDir string) error {
 	if prebuilt.Available() {
-		return nil // nothing to build: the binary carries its proxy
+		// Nothing to build: the binary carries its proxy, which a checkout can't replace.
+		if saxDir != "" {
+			return errors.New("-sax-dir: this sax-check carries its own proxy and builds none, so a checkout isn't used; leave -sax-dir out, or run a sax-check built from that checkout")
+		}
+		return nil
 	}
 	if version, _ := releasedSax(); version != "" && saxDir == "" {
 		return nil

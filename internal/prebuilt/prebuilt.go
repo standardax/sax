@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // maxHelper caps a helper's uncompressed size: a carried archive can't fill the disk.
@@ -41,6 +42,7 @@ func Use(fsys fs.FS) (restore func()) {
 
 var (
 	nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	archRE = regexp.MustCompile(`^[a-z0-9]+$`)
 	sumRE  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
@@ -75,7 +77,7 @@ func Extract(root, arch, name string) (path string, ok bool, err error) {
 	if bundle == nil {
 		return "", false, nil
 	}
-	if !nameRE.MatchString(name) || !nameRE.MatchString(arch) {
+	if !nameRE.MatchString(name) || !archRE.MatchString(arch) {
 		return "", false, fmt.Errorf("prebuilt: %q for %q isn't a helper name", name, arch)
 	}
 	file := name + "-linux-" + arch
@@ -105,16 +107,16 @@ func Extract(root, arch, name string) (path string, ok bool, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", true, err
 	}
+	// Another user mustn't be able to swap the helper after it's checked: the folders it sits in
+	// must be the user's own and writable by no one else.
+	for _, d := range []string{root, dir} {
+		if err := ownDir(d); err != nil {
+			return "", true, err
+		}
+	}
 	path = filepath.Join(dir, name)
-	if fi, err := os.Lstat(path); err == nil {
-		if fi.Mode().IsRegular() {
-			if b, err := os.ReadFile(path); err == nil && sumOf(b) == want {
-				return path, true, nil
-			}
-		}
-		if err := os.Remove(path); err != nil {
-			return "", true, fmt.Errorf("prebuilt: replacing %s: %w", path, err)
-		}
+	if same(path, body) {
+		return path, true, nil
 	}
 	tmp, err := os.CreateTemp(dir, name+".tmp-*")
 	if err != nil {
@@ -132,10 +134,47 @@ func Extract(root, arch, name string) (path string, ok bool, err error) {
 	if err := tmp.Close(); err != nil {
 		return "", true, err
 	}
+	// Rename replaces whatever is at path (another file, a symlink) atomically.
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return "", true, err
 	}
 	return path, true, nil
+}
+
+// same reports whether path is a regular file, executable by its owner and writable by no one
+// else, holding exactly body: opened without following a symlink or blocking on a FIFO, and read
+// no further than body's length.
+func same(path string, body []byte) bool {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != int64(len(body)) || fi.Mode().Perm()&0o100 == 0 || fi.Mode().Perm()&0o022 != 0 {
+		return false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, int64(len(body))+1))
+	return err == nil && bytes.Equal(b, body)
+}
+
+// ownDir refuses a folder that is a symlink, not a folder, not the user's own, or writable by
+// group or others.
+func ownDir(d string) error {
+	fi, err := os.Lstat(d)
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("prebuilt: %s isn't a folder", d)
+	}
+	if fi.Mode().Perm()&0o022 != 0 {
+		return fmt.Errorf("prebuilt: %s is writable by others (mode %v): the helpers can't be kept there", d, fi.Mode().Perm())
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Geteuid() {
+		return fmt.Errorf("prebuilt: %s belongs to another user: the helpers can't be kept there", d)
+	}
+	return nil
 }
 
 func sumOf(b []byte) string {

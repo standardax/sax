@@ -141,3 +141,16 @@ func TestExtractRefusesBrokenBundles(t *testing.T) {
 		t.Errorf("no sum: ok %v err %v", ok, err)
 	}
 }
+
+// A cache folder others can write is refused: another user could swap the helper after it's
+// checked.
+func TestExtractRefusesASharedFolder(t *testing.T) {
+	defer Use(bundleOf(t, "sax-proxy-linux-amd64", []byte("proxy"), ""))()
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Extract(root, "amd64", "sax-proxy"); err == nil || !strings.Contains(err.Error(), "writable by others") {
+		t.Fatalf("err %v", err)
+	}
+}

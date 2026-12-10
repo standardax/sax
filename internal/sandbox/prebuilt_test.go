@@ -92,3 +92,15 @@ func TestBuildCacheFallbackIsPrivate(t *testing.T) {
 		t.Errorf("a second call gave %s", again)
 	}
 }
+
+// A sax-check that carries helpers but not the one asked for builds nothing: it fails.
+func TestBuildLinuxForNeverBuildsBesideCarriedHelpers(t *testing.T) {
+	defer prebuilt.Use(fstest.MapFS{"SHA256SUMS": {Data: []byte{}}})()
+	cache := t.TempDir()
+	old := buildCacheRoot
+	buildCacheRoot = func() string { return cache }
+	t.Cleanup(func() { buildCacheRoot = old })
+	if _, err := BuildLinuxFor(context.Background(), "../..", "amd64", "sax-proxy"); err == nil || !strings.Contains(err.Error(), "builds nothing else") {
+		t.Fatalf("err %v", err)
+	}
+}
