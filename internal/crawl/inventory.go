@@ -88,10 +88,11 @@ func Entries(kept []Kept, f Facts) []Entry {
 		if f.key != nil {
 			// The key scrubbed from the decoded text, cleaned whole, before window's cut; a body cut
 			// at PageMaxBody may end in part of it, so its last word goes.
+			title, text = mcptool.CleanMax(title, -1), mcptool.CleanMax(text, -1)
 			if k.Truncated {
-				text = text[:max(strings.LastIndexAny(text, " \t\r\n"), 0)]
+				text = text[:max(strings.LastIndexByte(text, ' '), 0)]
 			}
-			title, text = f.key.String(mcptool.CleanMax(title, -1)), f.key.String(mcptool.CleanMax(text, -1))
+			title, text = f.key.String(title), f.key.String(text)
 		}
 		e := Entry{URL: k.URL, Status: k.Status, Title: cut(scrub(window(title)), maxTitle)}
 		e.Kind, e.KindBy = kindOf(k, f, e.Title)
