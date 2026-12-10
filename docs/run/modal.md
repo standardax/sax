@@ -62,7 +62,7 @@ A release is two commits, because the backend's `go.sum` must hold the lines of 
    so a fresh history needs a commit moving the pin to one of its own commits before the tag.
 2. **Tag the backend, one commit later.** `go run ./tools/release modal vX.Y.Z`: in `backends/modal` it runs
    `go mod edit -require=github.com/standardax/sax@vX.Y.Z` and `GOWORK=off go mod tidy` (which fetches sax vX.Y.Z
-   and writes its `go.sum` lines; while the repository is private, set `GOPRIVATE=github.com/standardax/sax`), checks
+   and writes its `go.sum` lines; for a private fork, set `GOPRIVATE` to its module path), checks
    the result, commits `backends/modal/go.mod` and `go.sum`, and tags that commit `backends/modal/vX.Y.Z`. Push
    both: `git push origin HEAD:main backends/modal/vX.Y.Z` (the tagged commit must be main's: never squash it). If
    the tidy or the check fails, `go.mod` and `go.sum` are put back as they were.

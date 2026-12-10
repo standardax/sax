@@ -108,8 +108,7 @@ from their history expects less; the cap still counts each new run's fees.
 - `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
   with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,
   the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
-  "Not covered"). Set a spend limit for each harness key with its model provider (a dedicated key or project). Metering the provider's responses at
-  the proxy is planned.
+  "Not covered"). Set a spend limit for each harness key with its model provider (a dedicated key or project).
 - A step skipped because `-max-usd` is spent, or stopped short by it (a run stopped at its share, a run not started),
   is a warning, and sax-check exits 3. `-max-usd 0` runs nothing paid.
 

@@ -126,12 +126,14 @@ index, a line a section.
    refusal or fix, or pinning today's behavior for a gap "Not covered" names (the request-reading ones are in
    `internal/proxy/bypass_regress_test.go`).
 3. "Not covered" names every known gap, in its section and in the list above.
-4. No strictness refusal fires on ordinary traffic: replaying recorded runs' requests through the current refusal
-   rules refuses none of them.
+4. Strictness refusals don't fire on ordinary SDK and API traffic (`TestSDKTrafficStillPasses`,
+   `TestScopedPackagePathsPass`, `TestBodyConditionRefusesAnotherCharset`): a strictness refusal on ordinary traffic
+   is a bug. Replaying recorded runs' traffic isn't part of the release bar.
 5. No published image carries a proprietary agent CLI unless a license review allows redistributing it: the
    release publishes `PUBLISH_IMAGES`, without Claude Code's, Cursor's and agy's images, which users build
    (`make -C images claude-code cursor agy`; `TestReleaseWorkflow`), and `make -C images push` refuses to send those
-   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). Open: that review.
+   three to sax's registry (`TestPushKeepsUnpublishedImagesOffSaxRegistry`). They stay unpublished until a license
+   review allows redistributing them.
 
 ## Credential isolation: what the agent never sees
 
@@ -811,8 +813,7 @@ any process in the sandbox (the agent's shell, a script it writes) can call the 
 placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
 no guard reaches it, since a world's patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
-past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project). Metering the provider's
-responses at the proxy is planned.
+past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
 
 ## MCP OAuth (mcp-auth)
 

@@ -155,7 +155,7 @@ func TestSameRootInASubfolder(t *testing.T) {
 }
 
 // tagRoot refuses a release whose CI example pins SAX_REF to anything but a full commit already
-// in the release's history: a commit outside it (one only a private history held, or a mistyped
+// in the release's history: a commit outside it (one from another history, or a mistyped
 // one) or a tag or branch name would leave the example building something else, or nothing.
 func TestCIPinInHistory(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {

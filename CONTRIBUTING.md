@@ -70,10 +70,10 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
 - **The docs are a router.** `TestDocs` checks every relative link and anchor, every API name they use, the commands
   they run, and the word budgets (1,300 for this repository's `README.md`, 1,500 for each section's `README.md`).
   Update the docs and [docs/architecture.md](docs/architecture.md) in the same pull request as the behavior they describe.
-- **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. A private
-  copy of sax also keeps a list of names its published files must not hold, outside this repository, and points the
-  test at it with `SAX_PRIVATE_NAMES=<file>`; without the variable the test checks home folders only and skips. CI runs
-  it without a list, so check names locally before you push: `SAX_PRIVATE_NAMES=<file> go test -run TestNoPrivateNames
+- **No private names.** `TestNoPrivateNames` fails on a tracked file holding a path in a macOS home folder. Maintainers
+  can also keep a list of names the published files must not hold, outside this repository, and point the test at it
+  with `SAX_PRIVATE_NAMES=<file>`; without the variable the test checks home folders only and skips. CI runs it
+  without a list, so check names locally before you push: `SAX_PRIVATE_NAMES=<file> go test -run TestNoPrivateNames
   ./internal/repocheck/`. The list's format is in `internal/repocheck/publishable_test.go`.
 - **Refuse, never ignore.** What sax can't provide or enforce on a harness or backend is refused before a run and
   reported by `validate`, never silently skipped.
