@@ -210,8 +210,8 @@ func goldenScenarios() map[string][]goldenCmd {
 		g("notes", "validate -live -case use/create-note -run-dir $TMP/live -suite-dir examples/notes -judge-key-env SAX_GOLDEN_NO_KEY"),
 	}
 	sc["pick"] = []goldenCmd{
-		g("pick", "pick -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
-		g("pick", "pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -judge-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
+		g("pick", "pick -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
+		g("pick", "pick -reclassify -run-dir $TMP/pick -suite-dir examples/pick -classifier-key-env SAX_GOLDEN_NO_KEY", "pick/pick.json"),
 		g("pick", "pick -estimate-only -run-dir $TMP/pick2 -suite-dir examples/pick"),
 	}
 	return sc

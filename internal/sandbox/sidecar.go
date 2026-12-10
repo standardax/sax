@@ -299,20 +299,20 @@ func eachSidecar(cs []Sidecar, f func(Sidecar) error) error {
 }
 
 // run starts one sidecar on the internal network, as an unprivileged container (CapAdd aside)
-// with no published ports. With Files it's created, filled and then started, so nothing in it runs
-// before its files are in place.
+// with no published ports. It's created, its runtime read back, its Files copied in, and only then
+// started, so nothing in it runs before its runtime is checked and its files are in place.
 func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 	for _, f := range c.Files {
 		if fi, err := os.Stat(f.Host); err != nil || !fi.Mode().IsRegular() {
 			return fmt.Errorf("sandbox: sidecar %s: file %s: the host's %s isn't a regular file", c.Name, f.Path, filepath.Base(f.Host))
 		}
 	}
-	name := d.containerName(c.Name)
-	verb := []string{"run", "-d"}
-	if len(c.Files) > 0 {
-		verb = []string{"create"}
+	rtArgs, err := RuntimeArgs(ctx)
+	if err != nil {
+		return err
 	}
-	args := append(append(verb, "--name", name), d.labels...)
+	name := d.containerName(c.Name)
+	args := append(append([]string{"create", "--name", name}, rtArgs...), d.labels...)
 	args = append(args, "--network", d.internal, "--network-alias", c.Name,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		// An init as PID 1 reaps what the image's process leaves (a browser's children re-parented to
@@ -333,12 +333,12 @@ func (d *dockerSidecars) run(ctx context.Context, c Sidecar) error {
 	args = append(args, envArgs(c.Env)...)
 	args = append(args, c.Image)
 	args = append(args, c.Args...)
-	err := func() error {
+	err = func() error {
 		if _, err := docker(ctx, c.Env, args...); err != nil {
 			return err
 		}
-		if len(c.Files) == 0 {
-			return nil
+		if err := checkRuntime(ctx, name); err != nil {
+			return err
 		}
 		for _, f := range c.Files {
 			if err := cpIn(ctx, name, "/", false, func(w io.Writer) error { return writeSidecarFile(w, f) }); err != nil {

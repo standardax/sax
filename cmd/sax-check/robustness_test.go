@@ -19,6 +19,7 @@ import (
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/probe"
 	"github.com/standardax/sax/internal/textfmt"
@@ -91,7 +92,7 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	o.models = map[string]string{"codex": "no-such-model"}
 	failed(o, "pricing codex", "no-such-model")
 	o = base
-	o.judgeModel = "no-such-classifier"
+	o.classifierModel = "no-such-classifier"
 	failed(o, "pricing classifier", "no-such-classifier")
 	// OpenCode's and Pi's models name their provider; the table prices Anthropic's and OpenAI's
 	// under the model ID alone, as the runs do. Their defaults (anthropic/claude-sonnet-5-5) pass.
@@ -111,7 +112,7 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	o = base
 	o.suiteDir = t.TempDir()
 	os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"judge":{"model":"no-such-model"}}`), 0o600)
-	o.judgeModel = "claude-sonnet-5-5"
+	o.classifierModel = "claude-sonnet-5-5"
 	if g := envPrecheck(context.Background(), c, o); gateFailed(g) {
 		t.Errorf("-judge-model didn't override sax.lock's: %+v", g)
 	}
@@ -544,34 +545,54 @@ func TestEstimateOnly(t *testing.T) {
 	}
 }
 
-// -judge-provider validates text providers, overrides sax.lock's provider without leaking a stale
-// model from another provider, checks matching -judge-model, and enriches gate hints.
-func TestJudgeProvider(t *testing.T) {
+// -classifier-provider validates text providers, overrides sax.lock's classifier provider without
+// leaking a stale model from another provider, checks a matching -classifier-model, and enriches
+// gate hints. sax.lock's judge never stands in for the classifier, and the deprecated -judge-*
+// names still choose it, with a notice.
+func TestClassifierProvider(t *testing.T) {
 	// Unknown and decision-only providers are refused before the probe (exit 2).
 	for _, p := range []string{"bogus", "openai-decisions"} {
 		var errb bytes.Buffer
-		if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", p}, io.Discard, &errb); code != 2 {
-			t.Errorf("-judge-provider %s: exit %d, want 2: %s", p, code, errb.String())
+		if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-classifier-provider", p}, io.Discard, &errb); code != 2 {
+			t.Errorf("-classifier-provider %s: exit %d, want 2: %s", p, code, errb.String())
 		}
 	}
-	// A Claude -judge-model with -judge-provider openai is refused (exit 2).
+	// A Claude -classifier-model with -classifier-provider openai is refused (exit 2).
 	var errb bytes.Buffer
-	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", "openai", "-judge-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 {
-		t.Errorf("mismatched judge model: exit %d, want 2: %s", code, errb.String())
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-classifier-provider", "openai", "-classifier-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 {
+		t.Errorf("mismatched classifier model: exit %d, want 2: %s", code, errb.String())
 	}
-	// With -judge-provider openai and no -judge-model, an Anthropic model pinned in sax.lock is
-	// ignored (not sent to OpenAI) and refuseBeforeProbe asks for -judge-model (exit 2).
+	// The deprecated name does the same, with a notice; given beside the new one with another
+	// value, it's refused.
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", "openai", "-judge-model", "claude-opus-5-5"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-judge-provider is deprecated") || !strings.Contains(errb.String(), "-classifier-model claude-opus-5-5 is a anthropic model") {
+		t.Errorf("deprecated names: exit %d: %s", code, errb.String())
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-model", "claude-opus-5-5", "-classifier-model", "claude-sonnet-5-5"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "the same flag") {
+		t.Errorf("both names, two values: exit %d: %s", code, errb.String())
+	}
+	// sax.lock's judge isn't the classifier: a judge model there leaves the default.
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"model":"claude-opus-5-5"}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"gpt-6.2-sol"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, m := classifier(dir, "", ""); p != "anthropic" || m != llm.DefaultClassifierModel {
+		t.Errorf("classifier with only a judge pinned: provider=%q model=%q", p, m)
+	}
+	// With -classifier-provider openai and no -classifier-model, an Anthropic model pinned as
+	// sax.lock's classifier is ignored (not sent to OpenAI) and refuseBeforeProbe asks for
+	// -classifier-model (exit 2).
+	if err := os.WriteFile(filepath.Join(dir, "sax.lock"), []byte(`{"classifier":{"model":"claude-opus-5-5"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p, m := classifier(dir, "openai", "")
 	if p != "openai" || m != "" {
-		t.Errorf("classifier with -judge-provider openai and anthropic lock: provider=%q model=%q", p, m)
+		t.Errorf("classifier with -classifier-provider openai and an anthropic lock: provider=%q model=%q", p, m)
 	}
 	errb.Reset()
-	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-judge-provider", "openai"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-judge-model") {
-		t.Errorf("openai without -judge-model: exit %d, err %q", code, errb.String())
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-classifier-provider", "openai"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "-classifier-model") {
+		t.Errorf("openai without -classifier-model: exit %d, err %q", code, errb.String())
 	}
 	// envPrecheck checks OPENAI_API_KEY when -judge-provider openai -judge-model gpt-6.2-sol is set, and prints actionable hints when keys/images are missing.
 	c, err := LoadConfig(examplePath)
@@ -583,14 +604,14 @@ func TestJudgeProvider(t *testing.T) {
 	g := envPrecheck(context.Background(), c, gateOptions{
 		harnesses: []string{"codex"}, mode: modeKeyless, suiteDir: dir, pick: true,
 		docker: okDocker, getenv: func(k string) string { return env[k] },
-		judgeProvider: "openai", judgeModel: "gpt-6.2-sol", proxy: func(context.Context) error { return nil },
+		classifierProvider: "openai", classifierModel: "gpt-6.2-sol", proxy: func(context.Context) error { return nil },
 	})
 	if gateFailed(g) {
 		t.Errorf("openai-only precheck failed: %+v", g)
 	}
 	// sax.lock with provider and model (no flags) still resolves both.
 	lockDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(lockDir, "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"gpt-6.2-sol"}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(lockDir, "sax.lock"), []byte(`{"classifier":{"provider":"openai","model":"gpt-6.2-sol"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if lp, lm := classifier(lockDir, "", ""); lp != "openai" || lm != "gpt-6.2-sol" {
@@ -629,7 +650,7 @@ func TestJudgeProvider(t *testing.T) {
 	if !strings.Contains(byName3["harness key agy"], "pass -harness without agy to skip it") {
 		t.Errorf("multi-harness skip hint: %q", byName3["harness key agy"])
 	}
-	if !strings.Contains(byName["classifier key"], "-judge-provider openai") {
+	if !strings.Contains(byName["classifier key"], "-classifier-provider openai") {
 		t.Errorf("classifier hint: %q", byName["classifier key"])
 	}
 	foundImgHint := false
@@ -643,16 +664,16 @@ func TestJudgeProvider(t *testing.T) {
 	}
 	// Unpriced classifier model is refused under -estimate-only too (never silently $0 / fits: true).
 	errb.Reset()
-	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-json", "-judge-provider", "openai", "-judge-model", "gpt-unpriced-test"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "no price for the pick classifier's model") {
+	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-json", "-classifier-provider", "openai", "-classifier-model", "gpt-unpriced-test"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "no price for the pick classifier's model") {
 		t.Errorf("unpriced classifier under -estimate-only: exit %d, err %q", code, errb.String())
 	}
 	// Mismatched provider/model pair in sax.lock (without flags) is also refused under -estimate-only.
 	badLockCfg := writeConfig(t, func(map[string]any) {})
-	if err := os.WriteFile(filepath.Join(filepath.Dir(badLockCfg), "sax.lock"), []byte(`{"judge":{"provider":"openai","model":"claude-opus-5-5"}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(filepath.Dir(badLockCfg), "sax.lock"), []byte(`{"classifier":{"provider":"openai","model":"claude-opus-5-5"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	errb.Reset()
-	if code := run(context.Background(), []string{"-config", badLockCfg, "-estimate-only"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "sax.lock's judge.model") {
+	if code := run(context.Background(), []string{"-config", badLockCfg, "-estimate-only", "-harness", "claude-code"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "sax.lock's classifier.model") {
 		t.Errorf("mismatched sax.lock pair under -estimate-only: exit %d, err %q", code, errb.String())
 	}
 	// Pinned custom image missing on daemon prints pinned-tag guidance instead of default make -C target.
@@ -700,7 +721,7 @@ func TestMaxUSDZeroSkipsClassifierPrice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := options{config: examplePath, harness: "claude-code,codex", judgeModel: "anthropic/claude-opus-5-5"}
+	o := options{config: examplePath, harness: "claude-code,codex", classifierModel: "anthropic/claude-opus-5-5"}
 	if code := refuseBeforeProbe(c, o, io.Discard); code != 0 {
 		t.Errorf("-max-usd 0, unpriced classifier: exit %d, want 0", code)
 	}
@@ -708,7 +729,7 @@ func TestMaxUSDZeroSkipsClassifierPrice(t *testing.T) {
 	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
 		t.Errorf("-max-usd 10, unpriced classifier: exit %d, want 2", code)
 	}
-	o.maxUSD, o.judgeModel = 0, "gpt-6.2-sol"
+	o.maxUSD, o.classifierModel = 0, "gpt-6.2-sol"
 	if code := refuseBeforeProbe(c, o, io.Discard); code != 2 {
 		t.Errorf("-max-usd 0, another provider's model: exit %d, want 2", code)
 	}

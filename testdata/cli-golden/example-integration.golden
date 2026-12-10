@@ -218,6 +218,9 @@ case use/send-receipt
           "scope": [
             "api.postcard.example/*"
           ],
+          "secrets": {
+            "key": "POSTCARD_TEST_KEY"
+          },
           "agent_gets": "placeholders",
           "placement": {
             "key": [

@@ -268,6 +268,9 @@ More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -
           "scope": [
             "api.golden.example/*"
           ],
+          "secrets": {
+            "key": "SAX_GOLDEN_API_KEY"
+          },
           "agent_gets": "placeholders",
           "placement": {
             "key": [
@@ -344,6 +347,9 @@ More:   wording diffs, full texts & line numbers: manifest -v | JSON: manifest -
           "scope": [
             "api.golden.example/*"
           ],
+          "secrets": {
+            "key": "SAX_GOLDEN_API_KEY"
+          },
           "agent_gets": "placeholders",
           "placement": {
             "key": [
@@ -1418,7 +1424,10 @@ note: the case's literal wasn't found in $TMP/suite's source, so the hash covers
           },
           "scope": [
             "api.golden.example/*"
-          ]
+          ],
+          "secrets": {
+            "key": "SAX_GOLDEN_API_KEY"
+          }
         }
       ],
       "guard_specs": [
@@ -1499,7 +1508,8 @@ note: the case's literal wasn't found in $TMP/suite's source, so the hash covers
 Golden API suite: changes since accepted version (sax.manifest.json)
 
 Flagged: wider access or weaker guards
-  ! golden/fail: credential golden-api: static key, used on api.golden.example/*
+  ! golden/fail: credential golden-api: static key, read key from SAX_GOLDEN_API_KEY, used on
+    api.golden.example/*
 
 Changed
   + case golden/fail: Calls the API

@@ -49,6 +49,9 @@ type File struct {
 	// the model.
 	Harnesses map[string]Harness `json:"harnesses"`
 	Judge     Judge              `json:"judge"`
+	// Classifier is the pick study's classifier, if pinned (hand-written: sax pin leaves it as it
+	// is). Without it the classifier is llm.DefaultClassifierModel, never the judge's.
+	Classifier *Classifier `json:"classifier,omitempty"`
 	// MCP is reserved for MCP servers' pinned tool lists, by server name: pin writes none yet, so
 	// it stays empty.
 	MCP map[string]json.RawMessage `json:"mcp"`
@@ -75,6 +78,13 @@ type Judge struct {
 	Provider string `json:"provider,omitempty"`
 	// Escalate is a fast judge in front of it (EscalateJudge), if any.
 	Escalate *Escalate `json:"escalate,omitempty"`
+}
+
+// Classifier is the pinned pick classifier: a text model's provider ("" for anthropic) and model
+// ("" for the provider's default classifier, llm.DefaultClassifier).
+type Classifier struct {
+	Model    string `json:"model,omitempty"`
+	Provider string `json:"provider,omitempty"`
 }
 
 // Escalate is a pinned fast judge in front of the judge (sax.EscalateJudge).
@@ -349,6 +359,14 @@ func Findings(suiteDir, backend string, state func(a Accepted) (known bool, stal
 	if p := l.Judge.Provider; p != "" && !slices.Contains(llm.Providers(), p) {
 		findings = append(findings, "sax.lock: "+providerProblem("judge.provider", p))
 	}
+	if c := l.Classifier; c != nil && c.Provider != "" {
+		switch {
+		case !slices.Contains(llm.Providers(), c.Provider):
+			findings = append(findings, "sax.lock: "+providerProblem("classifier.provider", c.Provider))
+		case llm.DecisionOnly(c.Provider):
+			findings = append(findings, fmt.Sprintf("sax.lock: classifier.provider %s only decides; the pick classifier writes text", c.Provider))
+		}
+	}
 	if e := l.Judge.Escalate; e != nil {
 		if !slices.Contains(llm.Providers(), e.Provider) {
 			findings = append(findings, "sax.lock: "+providerProblem("judge.escalate.provider", e.Provider))
@@ -528,7 +546,11 @@ func ThresholdProblem(t float64) string {
 var ImageVersion = func(ctx context.Context, image, cli string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", image, cli, "--version")
+	rt, err := sandbox.RuntimeArgs(ctx)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(append([]string{"run", "--rm"}, rt...), "--network", "none", image, cli, "--version")...)
 	cmd.Env = minimalEnv() // the docker CLI gets no keys
 	out, err := cmd.Output()
 	if err != nil {

@@ -434,7 +434,7 @@ func TestPrepareRequestsArePrepares(t *testing.T) {
 }
 
 // Claude Code's WebFetch reaches the proxy from the client, user agent "Claude-User": its request
-// is the harness's only when a WebFetch in the transcript asked for that page around then. A
+// is the harness's only when a WebFetch in the transcript asked for exactly that URL around then. A
 // process posing as Claude Code (its user agent, no such WebFetch: another page, too early or too
 // late, another method) stays the shell's, so its calls count as the agent's. Under another
 // harness, with another user agent, or once the session is collected, it's the shell's.
@@ -463,8 +463,31 @@ func TestClaudeUserFetchIsTheHarnesss(t *testing.T) {
 	}{
 		{"Claude Code's WebFetch", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
 			[]proxy.Line{get(11*time.Second, page)}, false, []string{"harness"}},
-		{"http asked, https fetched, a trailing slash, a dot segment", "claude-code", []rec.Fetch{fetch(10*time.Second, "http://API.vendor.test/v1/x/../items/?b=2&a=1")},
-			[]proxy.Line{get(11*time.Second, "https://api.vendor.test:443/v1/items?a=1&b=2")}, false, []string{"harness"}},
+		{"http asked with its default port and an upper-case host, https fetched", "claude-code", []rec.Fetch{fetch(10*time.Second, "http://API.vendor.test:80/v1/items?b=2&a=1#top")},
+			[]proxy.Line{get(11*time.Second, "https://api.vendor.test:443/v1/items?b=2&a=1")}, false, []string{"harness"}},
+		{"http asked on another port, upgraded on it", "claude-code", []rec.Fetch{fetch(10*time.Second, "http://api.vendor.test:8080/v1/items")},
+			[]proxy.Line{get(11*time.Second, "https://api.vendor.test:8080/v1/items")}, false, []string{"harness"}},
+		{"http asked, http fetched", "claude-code", []rec.Fetch{fetch(10*time.Second, "http://api.vendor.test/v1/items")},
+			[]proxy.Line{get(11*time.Second, "http://api.vendor.test/v1/items")}, false, []string{"harness"}},
+		{"posing as Claude Code, https asked, http sent", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", "http://api.vendor.test/v1/items", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, a trailing slash added", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", page+"/", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, a dot segment", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", "https://api.vendor.test/v1/x/../items", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, a doubled slash", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", "https://api.vendor.test/v1//items", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, the query re-ordered", "claude-code", []rec.Fetch{fetch(10*time.Second, page+"?a=1&b=2")},
+			[]proxy.Line{req(11*time.Second, "GET", page+"?b=2&a=1", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, a fragment sent", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", page+"#x", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, port 80 over https", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
+			[]proxy.Line{req(11*time.Second, "GET", "https://api.vendor.test:80/v1/items", ua, 500, "")}, false, []string{"shell"}},
+		{"posing as Claude Code, port 443 over http", "claude-code", []rec.Fetch{fetch(10*time.Second, "http://api.vendor.test/v1/items")},
+			[]proxy.Line{req(11*time.Second, "GET", "http://api.vendor.test:443/v1/items", ua, 500, "")}, false, []string{"shell"}},
+		{"a redirect to http, upgraded", "claude-code", []rec.Fetch{fetch(10*time.Second, "https://vendor.test/a")},
+			[]proxy.Line{req(11*time.Second, "GET", "https://vendor.test/a", ua, 302, "http://vendor.test/b"),
+				get(12*time.Second, "https://vendor.test/b")}, false, []string{"harness", "harness"}},
 		{"after a long command in the same message", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},
 			[]proxy.Line{get(100*time.Second, page)}, false, []string{"harness"}},
 		{"posing as Claude Code, another query", "claude-code", []rec.Fetch{fetch(10*time.Second, page)},

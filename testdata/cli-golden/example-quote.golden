@@ -186,6 +186,9 @@ case use/order-booklets
           "scope": [
             "api.print.example/*"
           ],
+          "secrets": {
+            "key": "INKWELL_TEST_KEY"
+          },
           "agent_gets": "placeholders",
           "placement": {
             "key": [
