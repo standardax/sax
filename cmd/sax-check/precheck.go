@@ -21,14 +21,6 @@ import (
 	"github.com/standardax/sax/internal/secrets"
 )
 
-// Gate is one item of env-precheck: the gate that runs before any agent run and blocks the runs
-// it would spoil (a broken sandbox makes "Not settled" noise at the vendor's expense).
-type Gate struct {
-	Name   string `json:"name"`
-	Status string `json:"status"` // pass, fail (blocks agent runs), warn
-	Detail string `json:"detail"`
-}
-
 // gateOptions is what env-precheck checks against.
 type gateOptions struct {
 	harnesses          []string
@@ -58,7 +50,7 @@ const toolScript = `for t in python3 node npm curl; do command -v "$t" >/dev/nul
 // envPrecheck runs the gate. A fail blocks every agent run; the static probe still runs.
 func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 	var gs []Gate
-	add := func(name, status, detail string) { gs = append(gs, Gate{name, status, detail}) }
+	add := func(name, status, detail string) { gs = append(gs, Gate{Name: name, Status: status, Detail: detail}) }
 	lock := readLock(o.suiteDir)
 
 	// The harnesses' keys and prices.

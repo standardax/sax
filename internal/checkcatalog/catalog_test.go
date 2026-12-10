@@ -68,7 +68,7 @@ func TestRefsWellFormed(t *testing.T) {
 		seen := map[Ref]bool{}
 		for _, r := range c.Refs {
 			n++
-			if !r.Valid() {
+			if !ValidRef(r) {
 				t.Errorf("%s: %s %q isn't a known standard's ID", c.ID, r.Standard, r.ID)
 			}
 			if seen[r] {
@@ -80,8 +80,8 @@ func TestRefsWellFormed(t *testing.T) {
 	if n == 0 {
 		t.Error("no check answers an outside requirement")
 	}
-	for _, r := range []Ref{{"agentready", "AR-READ-1"}, {"agentready", "ar-read-01"}, {"other", "AR-READ-01"}, {"ietf", "RFC0"}, {"ietf", "rfc9727"}, {}} {
-		if r.Valid() {
+	for _, r := range []Ref{{Standard: "agentready", ID: "AR-READ-1"}, {Standard: "agentready", ID: "ar-read-01"}, {Standard: "other", ID: "AR-READ-01"}, {Standard: "ietf", ID: "RFC0"}, {Standard: "ietf", ID: "rfc9727"}, {}} {
+		if ValidRef(r) {
 			t.Errorf("%+v reads as valid", r)
 		}
 	}

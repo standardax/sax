@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // Target is what the probe reads: the vendor's own surfaces, from its vendor.json.
@@ -79,8 +80,12 @@ const (
 
 // Report is everything one probe found.
 type Report struct {
-	Results   []Result   `json:"results"`
-	Exchanges []Exchange `json:"exchanges"`
+	// SchemaVersion is the version of probe.json and of each peers.json entry's report
+	// (verdict.SchemaVersion), always this sax's when written; absent in ones from before it was
+	// versioned.
+	SchemaVersion int        `json:"schema_version,omitempty"`
+	Results       []Result   `json:"results"`
+	Exchanges     []Exchange `json:"exchanges"`
 	// Spec is the OpenAPI spec read (Target.OpenAPI's, or one found), nil when none parsed.
 	Spec *Spec `json:"spec,omitempty"`
 	// SpecConfigured is whether Spec is the one the vendor named (only that one is used to
@@ -94,6 +99,7 @@ type Report struct {
 // MarshalJSON writes no results or exchanges as [], never null (decoding takes either).
 func (r Report) MarshalJSON() ([]byte, error) {
 	type plain Report
+	r.SchemaVersion = verdict.SchemaVersion
 	if r.Results == nil {
 		r.Results = []Result{}
 	}
