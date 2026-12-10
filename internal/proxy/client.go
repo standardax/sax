@@ -73,10 +73,7 @@ func (t *SwapTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// excepted, for local stand-ins).
 	secure := scheme == "https" || isLoopback(req.URL.Hostname())
 	if scoped := sec.scoped(scheme, host, path, req.URL.Query(), hostSource); secure && len(scoped) > 0 {
-		q := req.URL.Query()
-		ps := newPlacedSwap(sec.swapItems(scoped, func(c *cred) bool {
-			return c.TokenURL != nil && matches(*c.TokenURL, scheme, host, path, q)
-		}))
+		ps := newPlacedSwap(sec.swapItems(scoped, scheme, host, path, req.URL.Query()))
 		markers := markerPairs(scoped)
 		ps.headers(out.Header)
 		swapHeader(out.Header, markers)

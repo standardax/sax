@@ -16,7 +16,11 @@ production at all, over a guard.
 Narrow a guard with conditions, all of which must hold, read from what the agent sent (placeholders, not real
 values): `.When(path, m)` on the body (JSON, form, multipart or GraphQL, by the path syntax; a batched GraphQL or
 JSON-RPC body is checked per operation), `.WhenParam(name, m)` on a `{name}` of the guard's patterns, and
-`.WhenHeader(name, m)` (`"authorization.user"` reads Basic auth). A pattern's own `.Query(key, m)` in a guard,
+`.WhenHeader(name, m)` (`"authorization.user"` reads Basic auth). `sax validate` refuses `WhenHeader` on a header
+sax or Go sets after the guards read the request, which a guard would never read as the server gets it: `Host` (name
+hosts in the guard's patterns), `Content-Length` and `Transfer-Encoding` (the body's framing), and `Content-Type` on a
+host where a credential swaps a value into the body (by a `body:` placement, or a token flow's refresh token), since a
+swapped multipart body goes with a new boundary. A pattern's own `.Query(key, m)` in a guard,
 scope, charge or approve link reaches the proxy as the matcher itself, so it matches there as `Requests().To`
 matches in Check (`Absent()` holds without the key; `Present()` needs a value, so `?dry=` isn't present); it takes the
 matchers listed next, and refs only in a guard's patterns (nothing resolves one in a scope or charge). `sax.BlockGraphQL("no deletes", "mutation",
@@ -101,9 +105,9 @@ strings element by element (nested arrays too), and absent, `null`, `""` or `[]`
 matchers, it matches an absent value, and a guard on `cc` passes a request without one); each address's domain is
 lowercased. A value it can't read wholly as addresses (an object such as `{"email": …}`, a number, a malformed list,
 `""` or `null` inside an array) isn't only allowed addresses, so the guard refuses it: guard `to.*.email` for APIs that
-take objects. `Includes(m)` matches an array only by its elements (`Includes(Not(Address(...)))`, the example before
-this release, matched every array, the array itself not being an address, and so blocked a valid
-`"to": ["delivered@mail.example"]`; it also let `"a@mail.example, x@gmail.com"` through, read as one address).
+take objects. `Includes(m)` matches an array only by its elements, so don't write `Includes(Not(Address(...)))`: it matches every
+array, the array itself not being an address, and so blocks a valid `"to": ["delivered@mail.example"]`, and it lets
+`"a@mail.example, x@gmail.com"` through, read as one address.
 `Address(m)` reads exactly one address (domain lowercased): a recipient list never matches it, so `Not(Address(...))`
 refuses a list rather than reading it as one address, but only `OnlyAddresses` reads every address in it. Tested in
 `TestOnlyAddressesGuard` (`internal/proxy`) and `TestMatchers`.

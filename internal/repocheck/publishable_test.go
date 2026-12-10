@@ -16,9 +16,8 @@ import (
 	"testing"
 )
 
-// The names sax's published files must not hold (the organization it was built in, its internal
-// tooling, the vendors it was first measured on) aren't listed here, since listing them would
-// publish them. They're in a file kept outside this repository, which the environment variable
+// The names sax's published files must not hold (names its maintainers keep out of the published
+// tree) aren't listed here, since listing them would publish them. They're in a file kept outside this repository, which the environment variable
 // SAX_PRIVATE_NAMES names; without it TestNoPrivateNames checks only home folders and skips.
 // The file holds one name per line, matched ignoring case; blank lines are skipped and # starts a comment;
 // "name = path, path" lists the files where the name may appear because the mention is public and
@@ -229,9 +228,10 @@ var (
 	processNote = regexp.MustCompile(`(?i)(?:^|[\s(\[])#[0-9]{3}\b|\breview(?:ed)? (?:of )?(?:PR )?#[0-9]+|\b(?:fix list|decision|sweep|review round|queue item)[ -][0-9]+\b|\bPR [0-9]{3}\b` +
 		`|\bclosed gap\s*\([0-9]+[a-z]?\)|\b(?:first|second|third|fourth|fifth|independent) review\b|\breview's (?:probes?|attack)|\b(?:the|a) reviewer's\b|\breviewers proved\b|\ba review found\b` +
 		`|(?:^|[^a-z0-9])rev[0-9]{3}[a-z]?(?:[^a-z0-9]|$)`)
-	// A finding code in parentheses: "(N12)", "(F.S3)". Case-sensitive, after no identifier, and a
-	// plain one has two digits, so "(S3)", "(V1)", "(S256)" and calls such as f(A12) pass.
-	findingCode = regexp.MustCompile(`(?:^|[\s\[,;:])\((?:[A-Z]\.[A-Z]{1,2}[0-9]+|[A-Z][0-9]{2})[a-z]?\)`)
+	// A finding or decision code in parentheses: "(N12)", "(F.S3)", "(D-2)". Case-sensitive, after no
+	// identifier, and a plain one has two digits, so "(S3)", "(V1)", "(S256)" and calls such as
+	// f(A12) or f(N-1) pass.
+	findingCode = regexp.MustCompile(`(?:^|[\s\[,;:])\((?:[A-Z]\.[A-Z]{1,2}[0-9]+|[A-Z][0-9]{2}|[A-Z]-[0-9]{1,2})[a-z]?\)`)
 	processFile = regexp.MustCompile(`(?:^|[-_])(?:sweep[0-9]+|p[0-9]+|review[0-9]+|rev[0-9]{3}[a-z]?)(?:[-_.]|$)`)
 	// A test file named after a review ("review_test.go", "x_review_test.go").
 	reviewTestFile = regexp.MustCompile(`(?:^|[-_])review_test\.go$`)
@@ -300,10 +300,13 @@ func TestProcessNoteFindings(t *testing.T) {
 		"k.go":                     "// guarded (Q.R7) and (K42)\n",
 		"l.md":                     "Queue item 12 says.\n",
 		"m.go":                     "// the sweep-9 scope\n",
+		"n.go":                     "// as decided (D-2)\n",
+		"o.md":                     "Refused (E-1).\n",
 		"x/pricing_review_test.go": "package x\n",
 		"ok2.go":                   "// a preview's prefix, an S3 (S3) bucket, f(A12), (V1), revision 3, rev2, a review of the code\n",
 		"ok.go":                    "// sku BK-A5-24, color #fff and #000000, &#123;, see a.go#L120, v1.2.3, CVE-2026-1234\n",
 		"ok.md":                    "A 1080p video; the p8 key; step 3 of the sweep; an HTTP 302.\n",
+		"ok3.go":                   "// f(D-2), (d-2), (UTF-8), BK-D-2, (N - 1)\n",
 		"x/report_test.go":         "package x\n",
 		"publishable_test.go":      "// W1-1\n",
 	}
@@ -314,12 +317,12 @@ func TestProcessNoteFindings(t *testing.T) {
 	read := func(p string) ([]byte, error) { return []byte(files[p]), nil }
 	got := strings.Join(processNoteFindings(paths, read, "publishable_test.go"), "\n")
 	for _, want := range []string{"a.go:1", "b.go:1", "c.md:1", "d.go:1", "e.go:1", "f.md:1", "round_sweep2_test.go is named", "p8_test.go is named", "review238-matrix.txt is named",
-		"g.go:1", "h.go:1", "i.go:1", "j.go:1", "k.go:1", "l.md:1", "m.go:1", "pricing_review_test.go is named"} {
+		"g.go:1", "h.go:1", "i.go:1", "j.go:1", "k.go:1", "l.md:1", "m.go:1", "n.go:1", "o.md:1", "pricing_review_test.go is named"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("findings miss %q:\n%s", want, got)
 		}
 	}
-	for _, not := range []string{"ok.go", "ok.md", "ok2.go", "report_test.go", "publishable_test.go"} {
+	for _, not := range []string{"ok.go", "ok.md", "ok2.go", "ok3.go", "report_test.go", "publishable_test.go"} {
 		if strings.Contains(got, not) {
 			t.Errorf("findings name %q:\n%s", not, got)
 		}

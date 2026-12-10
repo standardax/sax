@@ -434,7 +434,7 @@ func TestPrepareRequestsArePrepares(t *testing.T) {
 }
 
 // Claude Code's WebFetch reaches the proxy from the client, user agent "Claude-User": its request
-// is the harness's only when a WebFetch in the transcript asked for that page around then (D-3). A
+// is the harness's only when a WebFetch in the transcript asked for that page around then. A
 // process posing as Claude Code (its user agent, no such WebFetch: another page, too early or too
 // late, another method) stays the shell's, so its calls count as the agent's. Under another
 // harness, with another user agent, or once the session is collected, it's the shell's.

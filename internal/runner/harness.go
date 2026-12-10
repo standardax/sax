@@ -97,7 +97,7 @@ func (h *harness) fetchPages(fetches []rec.Fetch) *fetchPages {
 	return &ps
 }
 
-// claims reports whether q is the harness's fetch tool's own request (D-3): a GET or HEAD with its
+// claims reports whether q is the harness's fetch tool's own request: a GET or HEAD with its
 // user agent (fetchUA) and no credential (the tool sends none: no placeholder, Authorization or
 // Cookie) for a page it asked for (fetchKey: scheme and a trailing "/" aside, as the tool upgrades
 // http) at most fetchBefore before and fetchAfter after it asked, each ask claimed by one request
