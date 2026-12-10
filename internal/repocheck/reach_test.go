@@ -47,6 +47,9 @@ func reachAll(t *testing.T, rel string) {
 		switch ty := ty.(type) {
 		case *types.Named:
 			s.typ(ty) // notes a sax type the package doesn't name
+			for i := range ty.TypeArgs().Len() { // an instantiated generic's arguments
+				walk(ty.TypeArgs().At(i))
+			}
 			if pk := ty.Obj().Pkg(); pk != nil && pk != s.pkg && slices.Contains(publicPackages, strings.TrimPrefix(pk.Path(), module+"/")) {
 				return // another public package's type: its own surface's
 			}
