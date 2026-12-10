@@ -483,7 +483,7 @@ func TestScanBounds(t *testing.T) {
 		t.Errorf("%d findings, want MaxFindings", len(fs))
 	}
 	for _, f := range fs {
-		if len(f.Path) > maxPath+len("…") || !strings.HasPrefix(f.Path, "…") {
+		if len(f.Path) > maxPath || !strings.HasPrefix(f.Path, "…") {
 			t.Fatalf("path %d bytes: %.40q", len(f.Path), f.Path)
 		}
 	}
@@ -493,5 +493,33 @@ func TestScanBounds(t *testing.T) {
 	}
 	if d := time.Since(start); d > 20*time.Second {
 		t.Errorf("took %v", d)
+	}
+}
+
+// A path of 256 bytes is whole; a longer one, or one whose outer segments weren't read, is 256 bytes with "…".
+func TestPathOfCap(t *testing.T) {
+	// n objects under one another: "request" + (n-2) × ".request" + "." + last, 7 + 8(n-2) + 1 + len(last) bytes.
+	build := func(n int, last string) []*frame {
+		var stack []*frame
+		for range n - 1 {
+			stack = append(stack, &frame{object: true, n: 2, seg: "request"})
+		}
+		return append(stack, &frame{object: true, n: 2, seg: last})
+	}
+	for name, c := range map[string]struct {
+		stack []*frame
+		cut   bool
+	}{
+		"256 bytes":          {build(32, "abcdefgh"), false},
+		"257 bytes":          {build(32, "abcdefghi"), true},
+		"outer segments cut": {build(400, "t"), true},
+	} {
+		p := pathOf(c.stack, false)
+		if !c.cut && (len(p) != maxPath || strings.Contains(p, "…")) {
+			t.Errorf("%s: %q (%d bytes), want it whole", name, p, len(p))
+		}
+		if c.cut && (len(p) != maxPath || !strings.HasPrefix(p, "…") || !strings.HasSuffix(p, c.stack[len(c.stack)-1].seg)) {
+			t.Errorf("%s: %q (%d bytes), want its end in %d bytes after \"…\"", name, p, len(p), maxPath)
+		}
 	}
 }
