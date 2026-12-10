@@ -707,3 +707,24 @@ func TestSessionPrintTimeoutUnreported(t *testing.T) {
 		t.Fatalf("no deadline: err %v unpriced %q", err, res.Unpriced)
 	}
 }
+
+// Exit 3 without a result is the print timeout only with agy's own message; a result whose total
+// is below what its steps reported isn't a total.
+func TestSessionPrintTimeoutEvidence(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	f := &fakeSandbox{t: t, turns: [][]byte{nil}, exits: []int{3}, stderr: "Error: bad flag\n"}
+	if _, err := New(f, "gemini-4-neon-medium").Turn(ctx, "start", "go"); errors.Is(err, harness.ErrTimeLimit) {
+		t.Fatalf("exit 3 without the message: %v", err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(fixture(t, "print_timeout.jsonl")), []byte("\n"))
+	last := bytes.Replace(lines[len(lines)-1], []byte(`"input_tokens":9000`), []byte(`"input_tokens":10`), 1)
+	cut := append(bytes.Join(append(lines[:len(lines)-1:len(lines)-1], last), []byte("\n")), '\n')
+	f = &fakeSandbox{t: t, turns: [][]byte{cut}, exits: []int{0}}
+	s := New(f, "gemini-4-neon-medium")
+	s.prices = map[string]price.Price{"gemini-4-neon-medium": neon["gemini-4-neon-low"]}
+	res, err := s.Turn(ctx, "start", "go")
+	if !errors.Is(err, harness.ErrTimeLimit) || res.Unpriced == "" {
+		t.Fatalf("total below the steps: err %v unpriced %q", err, res.Unpriced)
+	}
+}

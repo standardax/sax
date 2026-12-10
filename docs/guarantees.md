@@ -837,10 +837,11 @@ no guard reaches it, since a world's patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (sax-check's `-max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
 An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
-(every finished step's), and the run stops as a timeout: a model call in flight at the cut may not be in it, so such a
-run, once each, can spend a call more than recorded, and the budget's later runs start on that count
-(`TestSessionPrintTimeout`, `TestSessionPrintTimeoutUnreported`, `TestHarnessTimeLimitIsATimeout`). A cut that
-reports no usage for the turn leaves its spend unknown, as before.
+when it's no less than its finished steps reported, and the run stops as a timeout (in a case with a time limit, unless
+it was interrupted or already incomplete): a model call in flight at the cut may not be in it, so such a run, once
+each, can spend a call more than recorded, and the budget's later runs start on that count (`TestSessionPrintTimeout`,
+`TestSessionPrintTimeoutUnreported`, `TestSessionPrintTimeoutEvidence`, `TestHarnessTimeLimitIsATimeout`). A cut that
+reports no usage for the turn, or less than its steps, leaves its spend unknown, as before.
 
 ## Scanning a run folder (scan)
 
