@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/cli"
+	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/saxhook"
 )
@@ -27,21 +28,22 @@ const suiteDefaultBudgetUSD = 10
 
 // runSuiteCmd runs sax.Main in-process on the suite vendor.json describes:
 //
-//	sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] -- <cmd> [args...]
+//	sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <cmd> [args...]
 func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	var configPath, mode, assertID, saxDir string
+	var configPath, mode, assertID, saxDir, inventory string
 	fs := flag.NewFlagSet("sax-check suite", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&configPath, "config", "", "vendor.json (docs/check/config.md)")
 	fs.StringVar(&mode, "mode", modeKeyed, "suite mode: keyed (default), keyless, accountless or pick")
 	fs.StringVar(&assertID, "assert", "", "with -mode keyed, the assertion that decides pass/fail (default api-calls-succeed); others advise")
 	fs.StringVar(&saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it")
+	fs.StringVar(&inventory, "inventory", "", "with -mode pick, an inventory.json (sax-check crawl's) to check the pick prompts against: none of them may lift six words in a row of the vendor's pages")
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}
 	subArgs := fs.Args()
 	if configPath == "" || len(subArgs) == 0 {
-		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] -- <sax command> [args...]")
+		fmt.Fprintln(stderr, "usage: sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <sax command> [args...]")
 		return 2
 	}
 	if !slices.Contains([]string{modeKeyed, modeKeyless, modeAccountless, modePick}, mode) {
@@ -60,6 +62,9 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 	cmdName, cmdArgs, cfgDir := subArgs[0], subArgs[1:], filepath.Dir(configPath)
+	if code := suiteEcho(c, mode, cmdName, inventory, stderr); code != 0 {
+		return code
+	}
 	if code := validateSuiteRequest(c, mode, assertID, cmdName, stderr); code != 0 {
 		return code
 	}
@@ -394,4 +399,31 @@ func singleBoolFlag(args []string, name string) (bool, bool, error) {
 		val, found = b, true
 	}
 	return val, found, nil
+}
+
+// suiteEcho runs the pick prompts' echo check for suite -mode pick -- pick: against -inventory, or
+// a note that it didn't run. -inventory with another mode, or a file that can't be read, is refused
+// (exit 2). A suite's -run-dir is its pick folder, so only -inventory names an inventory.
+func suiteEcho(c *Config, mode, cmdName, inventory string, stderr io.Writer) int {
+	if inventory != "" && mode != modePick {
+		fmt.Fprintln(stderr, "-inventory goes with -mode pick")
+		return 2
+	}
+	if mode != modePick || cmdName != "pick" || c.Pick == nil {
+		return 0
+	}
+	if inventory == "" {
+		fmt.Fprintln(stderr, "note: no -inventory: the pick prompts' echo check didn't run")
+		return 0
+	}
+	inv, err := crawl.Read(inventory)
+	if err != nil {
+		fmt.Fprintf(stderr, "-inventory: %v\n", err)
+		return 2
+	}
+	if _, err := echoCheck(c, inv, ""); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 2
+	}
+	return 0
 }

@@ -1203,8 +1203,8 @@ func TestCheckConfigEdges(t *testing.T) {
 		text, product string
 		want          bool
 	}{{"a search API", "Arc", false}, {"use PostgreSQL", "Post", false}, {"Use Arc's API", "arc", true}, {"try C++ for it", "C++", true}} {
-		if got := namesProduct(c.text, c.product); got != c.want {
-			t.Errorf("namesProduct(%q, %q) = %v", c.text, c.product, got)
+		if got := promptNames(c.text, &Config{Product: c.product}) != ""; got != c.want {
+			t.Errorf("promptNames(%q, %q) = %v", c.text, c.product, got)
 		}
 	}
 	if checkHostPath("api.example.com:0/v1/*") == nil || checkHostPath("api.example.com/v1/*/x") == nil || checkHostPath("api.example.com/v1/*") != nil {

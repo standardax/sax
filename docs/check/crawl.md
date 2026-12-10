@@ -2,7 +2,9 @@
 
 Read this to build a site inventory: the vendor's public pages, each with its kind (docs, a case study, pricing…), the
 surfaces it documents (CLI, SDK, MCP, API), a short title and excerpt. Only `sax-check crawl` crawls; a normal
-`sax-check` run never crawls and never reads the inventory.
+`sax-check` run never crawls, and reads the run folder's inventory only to check that no pick prompt lifts a page's
+wording ([the echo check](config.md#the-pick-study-and-peers); `sax-check suite -mode pick -inventory <file>` for a
+suite's).
 
 ```bash
 ./.bin/sax-check crawl -check                                # is a crawler's key set? (never its value) and its price

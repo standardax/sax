@@ -131,6 +131,7 @@ type options struct {
 	judgeProvider, judgeModel                   string
 	standards                                   standardsFlag
 	probeTimeout                                time.Duration // each probe run's deadline (the vendor's, each peer's)
+	pickChecks                                  *pickChecks   // the pick prompts' neutrality checks, when the pick study may run
 }
 
 // parseFlags parses sax-check's flags: ok, or the exit code: 0 after -h, the flags printed to
@@ -271,6 +272,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	now := time.Now()
 	warns := append(c.DropExpired(now), c.KeyShapeWarnings()...)
 	if code := refuseBeforeProbe(c, o, stderr); code != 0 {
+		return code
+	}
+	if code := checkPickPrompts(c, &o, &warns, stderr); code != 0 {
 		return code
 	}
 	if w := pickWarning(c, o); w != "" {
@@ -718,6 +722,7 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		}
 	}
 	if pick {
+		writePickChecks(o, stopped, warn)
 		child(modePick, modePick, pickStepArgs(o, harnesses, c.Pick)...)
 	}
 	if ctx.Err() != nil && !stopped {

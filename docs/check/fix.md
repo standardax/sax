@@ -1,6 +1,6 @@
 # Proving fixes from `vendor.json` (`sax-check suite`)
 
-`sax-check suite` exposes the `sax.Main` suite commands (`run`, `fix`, `report`, `list`, `manifest`, `pick`, `judge`, `pin`, `accept`, `mcp-auth`) directly on the suite `vendor.json` describes, without writing Go. (Validate `vendor.json` offline with `sax-check -config vendor.json -estimate-only`; `validate`, which checks a Go suite's source, is refused.) Its keyed runs don't list the MCP server's tools themselves as sax-check's keyed steps do ([keyed tool lists](checks.md#keyed-tool-lists)), so their records don't feed the MCP tool checks.
+`sax-check suite` exposes the `sax.Main` suite commands (`run`, `fix`, `report`, `list`, `manifest`, `pick`, `judge`, `pin`, `accept`, `mcp-auth`) directly on the suite `vendor.json` describes, without writing Go. With `-mode pick`, `-inventory <file>` (before `--`) checks the pick prompts against a crawled inventory first, as a `sax-check` run does with its run folder's. (Validate `vendor.json` offline with `sax-check -config vendor.json -estimate-only`; `validate`, which checks a Go suite's source, is refused.) Its keyed runs don't list the MCP server's tools themselves as sax-check's keyed steps do ([keyed tool lists](checks.md#keyed-tool-lists)), so their records don't feed the MCP tool checks.
 
 ```bash
 ./.bin/sax-check suite -config sax/vendor.json -mode keyed -sax-dir <sax> -- report -failures runs/first/keyed

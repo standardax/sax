@@ -52,6 +52,16 @@ func PickLeaks(p Product, studies []Study) []string {
 	return out
 }
 
+// Mention is what in text names p, as written there, or "": its domains (whole host names), its
+// name, vendor and aliases (whole words, folded, except an Ambiguous name and vendor), the longest
+// first.
+func Mention(p Product, text string) string {
+	if m := productMatcher(p); m != nil {
+		return m.find(text)
+	}
+	return ""
+}
+
 // mentionMatcher finds a product's name, aliases and domains in text.
 type mentionMatcher struct {
 	words   []*regexp.Regexp // the name and aliases, as whole words

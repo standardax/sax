@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/mcptool"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/srcscan"
@@ -27,6 +28,10 @@ type Config struct {
 	Product string   `json:"product"`
 	Vendor  string   `json:"vendor,omitempty"`
 	Aliases []string `json:"aliases,omitempty"`
+	// Ambiguous marks a product whose name is an everyday word ("Render"): a pick prompt may use the
+	// word, the name and vendor are matched only as written, and the pick study counts the product
+	// as it counts an ambiguous peer (sax.Product.Ambiguous).
+	Ambiguous bool `json:"ambiguous,omitempty"`
 	// Domains are the vendor's own domains: agents' reads on them count as the vendor's pages, and
 	// nonexistent-host looks under them (with the configured hosts).
 	Domains []string `json:"domains"`
@@ -343,8 +348,10 @@ func (c *Config) validatePick(bad func(string, ...any)) {
 		if !idRE.MatchString(pr.ID) || pr.Text == "" {
 			bad("pick.prompts[%d]: id (lower case) and text required", i)
 		}
-		if namesProduct(pr.Text, c.Product) {
-			bad("pick.prompts[%d] (%s): names the product; a pick prompt names the job, not the answer", i, pr.ID)
+		if why := promptCharacters(pr.Text); why != "" {
+			bad("pick.prompts[%d] (%s): holds %s; write it in plain characters", i, pr.ID, why)
+		} else if hit := promptNames(pr.Text, c); hit != "" {
+			bad("pick.prompts[%d] (%s): names the product (%q); a pick prompt names the job, not the answer", i, pr.ID, mcptool.CleanMax(hit, 80))
 		}
 	}
 	if p.Modes != nil && len(p.Modes) == 0 {
@@ -380,7 +387,7 @@ func (c *Config) validatePickRepo(dir string) error {
 	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
 		return fmt.Errorf("pick.repo: %s isn't a folder", c.Pick.Repo)
 	}
-	leaks := srcscan.RepoLeaks(path, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains})
+	leaks := srcscan.RepoLeaks(path, srcscan.Product{Name: c.Product, Vendor: c.Vendor, Aliases: c.Aliases, Domains: c.Domains, Ambiguous: c.Ambiguous})
 	if len(leaks) > 0 {
 		return fmt.Errorf("pick.repo: the starter folder would tell the agent what's measured: %s", strings.Join(leaks, "; "))
 	}
@@ -777,14 +784,6 @@ func splitEndpointURL(e string) (method, hostPath string, err error) {
 		return "", "", fmt.Errorf("%q must be \"METHOD host/path\"", e)
 	}
 	return m, hp, nil
-}
-
-// namesProduct reports whether text names the product as a word of its own, without case: "Arc"
-// isn't in "search", nor "Post" in "PostgreSQL" (letters and digits bound a name, so "C++"
-// still matches).
-func namesProduct(text, product string) bool {
-	re, err := regexp.Compile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(strings.TrimSpace(product)) + `($|[^\pL\pN])`)
-	return err == nil && re.MatchString(text)
 }
 
 // validate checks peers[i]'s name, domains and ambiguity (Validate checks its URLs).

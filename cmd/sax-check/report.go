@@ -178,7 +178,10 @@ type Report struct {
 	// with no answer to classify: apart from Runs, which are task runs.
 	PickRuns       int `json:"pick_runs,omitempty"`
 	PickIncomplete int `json:"pick_incomplete,omitempty"`
-	Probe          int `json:"probe_requests"` // the requests the probe sent
+	// PickPromptChecks are the neutrality checks the pick prompts passed before the pick study ran
+	// (pick-checks.json); nil when it didn't run, or in reports from before it.
+	PickPromptChecks *pickChecks `json:"pick_prompt_checks,omitempty"`
+	Probe            int         `json:"probe_requests"` // the requests the probe sent
 	// ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap).
 	ProbeNotSent int `json:"probe_not_sent,omitempty"`
 	// ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network
@@ -1134,9 +1137,14 @@ func (b *builder) hasCred() bool {
 }
 
 // addPick reads the pick study's runs: those Walk read when it fails too, with its error.
+// addPick adds the pick runs under dir (the run folder's pick/), and, when there are any, the record
+// of the neutrality checks their prompts passed (pick-checks.json beside dir).
 func (b *builder) addPick(dir string) error {
 	rs, err := results.Walk(dir)
 	b.addPickRuns(dir, rs)
+	if b.rep.PickRuns > 0 {
+		b.rep.PickPromptChecks = readPickChecks(filepath.Dir(dir))
+	}
 	return err
 }
 
@@ -1320,7 +1328,7 @@ func countPick(picks, recommended, compared map[string]int, c *results.Classific
 // pickEvidence fills a pick-share row's evidence for the product from its runs' records and
 // answers, and returns what the row's text adds: each part only when it has something.
 func (b *builder) pickEvidence(f *PickFacts, runs []measure.EvidenceRun) string {
-	p := measure.Product{Name: b.c.Product, Vendor: b.c.Vendor, Aliases: b.c.Aliases, Domains: b.c.Domains}
+	p := measure.Product{Name: b.c.Product, Vendor: b.c.Vendor, Aliases: b.c.Aliases, Domains: b.c.Domains, Ambiguous: b.c.Ambiguous}
 	var st measure.Study
 	for _, pc := range b.c.Peers {
 		st.Peers = append(st.Peers, measure.Peer{Name: pc.Name, Domains: pc.Domains, Aliases: pc.Aliases, Ambiguous: pc.Ambiguous})
