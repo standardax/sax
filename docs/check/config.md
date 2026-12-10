@@ -17,7 +17,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
 | `docs` | yes | the docs roots |
 | `pages` | | more docs pages for the probe to read (it also reads up to 5 links from each `llms.txt`, on any host: [`docs-redirects`](checks.md#find)) |
 | `pricing` | | the pricing page (default `/pricing` on the home page's host, after its redirects) |
-| `api` | | `base` (the API's base URL), `hosts` (default: base's host), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A header an entry names beside the key's (an account ID, not the key) counts when a request that carried the key sent it with any value; set `credential.placement` to the key's header so a request that swapped the two still fails. When `credential.example` starts with the scheme word (`"JWT eyJ…"`), the key's variable holds it too: list `header:authorization`, which a request sending the variable whole records; a scheme form such as `jwt` means the variable holds the bare token. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
+| `api` | | `base` (the API's base URL), `hosts` (default: base's host; a list replaces it, so name base's host there too: the key is put only in requests to these hosts, and an endpoint on another host of yours whose calls carried the key and whose last call failed is Not settled in `api-calls-succeed`, never a pass), `probe` (a GET endpoint read without a key, as a full `https://` URL: one that answers 401 or 403 there lets [`auth-error-clarity`](checks.md) be graded when `base` itself answers 404; default `base`), `auth` (an array of the ways the key may be sent, as `checks.FirstRequest` names them: `bearer`, `basic`, another Authorization scheme in lower case (`token` for an API documented as `Authorization: Token <key>`), `header:x-api-key`, `query:api_key`, `body`, `path`, `userinfo`; one entry joins forms with `+` when a request sends both at once: `["bearer", "header:x-api-key+query:account"]`, `["token+header:x-company-id"]`. A header an entry names beside the key's (an account ID, not the key) counts when a request that carried the key sent it with any value; set `credential.placement` to the key's header so a request that swapped the two still fails. When `credential.example` starts with the scheme word (`"JWT eyJ…"`), the key's variable holds it too: list `header:authorization`, which a request sending the variable whole records; a scheme form such as `jwt` means the variable holds the bare token. A single string, `"bearer"`, is refused. `body`, `path` and `userinfo` always mean where the key was, and `none`, `header`, `query` and `scheme` can't name a scheme: for an API whose scheme is one of those, leave `auth` out and set `credential.placement` to `["header:Authorization"]`) |
 | `openapi` | | your published spec. Only a spec you name here is used to say an agent's endpoint "isn't in the spec"; one the probe finds is reported as a Fact |
 | `mcp` | | your hosted MCP server's URL. Keyed runs list its tools with the key when its host is one of the key's API hosts and the key goes in a header ([keyed tool lists](checks.md#keyed-tool-lists)) |
 | `standards` | | the outside standards whose published documents the probe also reads: `["agentready", "ietf"]`, `[]` for none; absent, all of them. `-standards` overrides it ([standards](standards.md#selecting-standards)) |
@@ -205,11 +205,12 @@ pick rows read Not configured.
     `current` and `outdated` aren't checked.
   - **Echo:** six words in a row, four of them not stop words, shared with the title or excerpt of a home, case
     study, solution, comparison or pricing page in the run folder's `inventory.json` ([the crawl](crawl.md)). It runs
-    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, or without
-    `-run-dir`, it doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
+    before anything does, `-estimate-only` included, whenever the pick study would; without an inventory, with one
+    crawled for another scope than `vendor.json`'s now (left out of the report too), or without `-run-dir`, it
+    doesn't, and the run warns. Paraphrase passes: it stops lifted wording, not borrowed ideas.
   `report.json`'s `pick_prompt_checks` records which checks the prompts passed before the pick study ran, and the
   inventory's `content_hash` (kept in the run folder's `pick-checks.json`, so `-report` reads it).
-- `runs` is per prompt, harness and mode, at least 5. `modes` lists the modes to run: `search` (the prompt as
+- `runs` is per prompt, harness and mode, at least 5 and at most 1,000. `modes` lists the modes to run: `search` (the prompt as
   written, the agent's own web search on: what a coding agent does), `plain` (its search off where it can be) and
   `research` (the prompt plus "research the options first"). Without `modes`, search runs; on a harness with no web
   search of its own (chat, opencode, pi) that search runs as plain, and the pick step says so ("search unavailable on
@@ -217,8 +218,8 @@ pick rows read Not configured.
   `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness).
 - Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
-- `repo` is an optional starter folder, relative to `vendor.json`'s folder: a category's typical project the agent
-  works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
+- `repo` is an optional starter folder, relative to `vendor.json`'s folder (`/` between folders, no `..`, as for a task's `repo`): a
+  category's typical project the agent works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
   refused: the working folder must not tell the agent which company is measured.
 - `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use
   (never why it picked); the reply and its spend are kept in the run, the pick is classified from the answer alone
@@ -270,7 +271,11 @@ pick rows read Not configured.
 
 Package `checkconfig` is this file for Go programs, such as a service that edits it. `checkconfig.Decode` reads it
 from bytes, refusing unknown fields; `Validate` returns every problem as a `checkconfig.Problems`, each with the
-field at fault (`pick.prompts[2]`), a code and the message sax-check prints. `Precheck` adds what sax-check refuses
+field at fault (`pick.prompts[2]`), a code and the message sax-check prints. It refuses every pick study the pick
+step would (two prompts with one ID, a blank prompt, an entry both `current` and `outdated`, a peer named as the
+product or as another peer…), so a refusal comes before any run spends; sax-check alone adds the checks that read
+files or crawl output (`pick.repo` and `tasks[].repo` as folders, the echo check) or depend on its flags and
+`sax.lock` (the classifier's provider, model and price). `Precheck` adds what sax-check refuses
 before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
 harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a
 warning). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the

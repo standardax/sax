@@ -125,8 +125,8 @@ func TestIssueFallbackUniqueAcrossCredentials(t *testing.T) {
 	a := &cred{real2sub: map[string]string{}, sub2real: map[string]string{}}
 	b := &cred{real2sub: map[string]string{}, sub2real: map[string]string{}}
 	s.creds = []*cred{a, b}
-	sa, _, _ := s.issue(a, "------------")
-	sb, _, _ := s.issue(b, "------------")
+	sa, _, _ := s.issue(a, "------------", issuance{})
+	sb, _, _ := s.issue(b, "------------", issuance{})
 	if sa == sb {
 		t.Errorf("both credentials got %q", sa)
 	}

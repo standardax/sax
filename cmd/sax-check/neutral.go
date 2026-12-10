@@ -8,10 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -144,6 +142,7 @@ func covers(rec *pickChecks, runs []*results.Classification) bool {
 const (
 	echoNoRunDir    = "no run folder"
 	echoNoInventory = "no inventory"
+	echoOtherScope  = "the inventory was crawled for another scope"
 	echoNoPages     = "the inventory has no home, case study, solution, comparison or pricing page"
 )
 
@@ -185,33 +184,28 @@ func echoCheck(c *Config, inv *crawl.Inventory, why string) (pickChecks, error) 
 	return rec, nil
 }
 
-// pickEcho reads runDir's inventory.json and runs the echo check on c's pick prompts: the record,
-// the warnings to give (no inventory; one crawled for another scope), or the refusal (exit 2),
-// which an inventory that can't be read is too. No run folder is no inventory: the working folder
-// is never read.
+// pickEcho reads runDir's inventory.json (runFolderInventory) and runs the echo check on c's pick
+// prompts: the record, the warnings to give (no inventory; one crawled for another scope, skipped
+// as the report leaves it out), or the refusal (exit 2), which an inventory that can't be read is
+// too. No run folder is no inventory: the working folder is never read.
 func pickEcho(c *Config, runDir string) (pickChecks, []string, error) {
 	if runDir == "" {
 		rec, _ := echoCheck(c, nil, echoNoRunDir)
 		return rec, []string{"no -run-dir: the pick prompts' echo check didn't run (pass the -run-dir sax-check crawl wrote its inventory to)"}, nil
 	}
-	path := filepath.Join(runDir, "inventory.json")
-	inv, err := crawl.Read(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	inv, _, state, err := runFolderInventory(c, runDir)
+	switch state {
+	case inventoryNone:
 		rec, _ := echoCheck(c, nil, echoNoInventory)
 		return rec, []string{"no inventory in " + runDir + ": the pick prompts' echo check didn't run (sax-check crawl writes one)"}, nil
-	}
-	if err != nil {
+	case inventoryUnreadable:
 		return pickChecks{}, nil, fmt.Errorf("the pick prompts' echo check: %v", err)
+	case inventoryOtherScope:
+		rec, _ := echoCheck(c, nil, echoOtherScope)
+		return rec, []string{"the run folder's inventory.json was crawled for another scope than vendor.json's now (its content_hash differs): the pick prompts' echo check didn't run; run sax-check crawl again"}, nil
 	}
 	rec, err := echoCheck(c, inv, "")
-	if err != nil {
-		return rec, nil, err
-	}
-	var ws []string
-	if inv.ContentHash != contentHash(c) {
-		ws = append(ws, fmt.Sprintf("%s was crawled for another scope than vendor.json's now (its content_hash differs): the echo check read it anyway; run sax-check crawl again", path))
-	}
-	return rec, ws, nil
+	return rec, nil, err
 }
 
 // readPickChecks is runDir's pick-checks.json, nil when there's none or it can't be read.

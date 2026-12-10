@@ -109,10 +109,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   `sax.lock`'s `classifier` entry, `{"model": …, "provider": …}`, its model only for its own provider; else
   Anthropic and `llm.DefaultClassifierModel`, or another provider's default), with its key in
   `-classifier-key-env` (default the provider's variable, `ANTHROPIC_API_KEY` for Anthropic's; `pick` refuses to
-  start without it). `sax.lock`'s `judge` and the suite's judge options choose judged checks only. The
-  `-judge-provider`, `-judge-model` and `-judge-key-env` of `pick` are deprecated names of these for one release
-  (a notice on stderr; given beside the new name with another value, exit 2). Each run's `classification.json` and
-  `pick.json` name the model in `classifier_model`.
+  start without it). `sax.lock`'s `judge` and the suite's judge options choose judged checks only. Each run's
+  `classification.json` and `pick.json` name the model in `classifier_model`.
 - **Classification** (`classifyAnswer`): the classifier gets the product (name, vendor, aliases, domains),
   siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer,
   and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,

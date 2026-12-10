@@ -119,7 +119,7 @@ func TestJWTSubstituteHoldingClientKey(t *testing.T) {
 func TestRecordSpellingOfASubstitute(t *testing.T) {
 	s := newSecrets([]Credential{ccCred(false)})
 	real := keycloakToken(1)
-	sub, _, err := s.issue(s.creds[0], real)
+	sub, _, err := s.issue(s.creds[0], real, issuance{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -93,9 +93,18 @@ func credRequests(r *sax.Record, c sax.Credential) []sax.Request {
 	return qs
 }
 
-// agentReq reports whether q is the agent's own: sent by a process it ran, not by the harness's
-// tools, World.Prepare (before the first turn) or a grader.
+// agentReq reports whether q is the agent's own request: sent by a process it ran, not by the
+// harness's tools, World.Prepare (before the first turn) or a grader, and not a CONNECT. The proxy
+// records a CONNECT only when its tunnel carried no request (refused, a failed lookup, a TLS
+// handshake that failed, closed first): it never reached the API, so it's nobody's call
+// (NoSuchHosts and EmptyTunnels read it).
 func agentReq(q sax.Request) bool {
+	return agentSource(q) && q.Method != "CONNECT"
+}
+
+// agentSource reports whether q was sent by a process the agent ran: not the harness's tools,
+// World.Prepare or a grader.
+func agentSource(q sax.Request) bool {
 	return q.Source != sax.FromHarness && q.Source != sax.FromPrepare && q.Source != sax.FromGrade
 }
 

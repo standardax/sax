@@ -57,6 +57,43 @@ func writeEchoInventory(t *testing.T, dir string, c *Config, text string) {
 	}
 }
 
+// The run folder's inventory crawled for another scope is skipped by the echo check, with a
+// warning and the record saying why, as the report leaves it out: its pages, echoed or not, never
+// refuse a run.
+func TestPickEchoOtherScope(t *testing.T) {
+	c, err := LoadConfig(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	writeEchoInventory(t, dir, c, "Riverbank needed to pull totals and line items out of supplier invoices every month.")
+	path := filepath.Join(dir, "inventory.json")
+	inv, err := crawl.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := echoCheck(c, inv, ""); err == nil {
+		t.Fatal("the fixture doesn't echo a prompt")
+	}
+	inv.ContentHash = "sha256:" + strings.Repeat("0", 64)
+	if err := writeJSON(path, inv); err != nil {
+		t.Fatal(err)
+	}
+	rec, ws, err := pickEcho(c, dir)
+	if err != nil || slices.Contains(rec.Checks, "echo") || rec.EchoSkipped != echoOtherScope || rec.InventoryContentHash != "" ||
+		rec.InventoryStopped != "" || rec.PagesCompared != 0 || len(rec.Prompts) != len(c.Pick.Prompts) || rec.Prompts[0].SHA256 != textSHA(c.Pick.Prompts[0].Text) {
+		t.Errorf("another scope: %+v, %v", rec, err)
+	}
+	if len(ws) != 1 || !strings.Contains(ws[0], "another scope") || !strings.Contains(ws[0], "didn't run") || strings.Contains(ws[0], dir) ||
+		strings.HasPrefix(ws[0], inventoryWarning) {
+		t.Errorf("warnings %q", ws)
+	}
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), []string{"-config", examplePath, "-harness", "claude-code", "-estimate-only", "-run-dir", dir}, &out, &errb); code != 0 || !strings.Contains(out.String()+errb.String(), "another scope") {
+		t.Errorf("-estimate-only: exit %d: %s%s", code, out.String(), errb.String())
+	}
+}
+
 // The echo check runs where the pick study would: the main command (under -estimate-only too)
 // against the run folder's inventory, suite -mode pick against -inventory. It never reads the
 // working folder, nor an inventory under -static-only or -report; no inventory warns; an

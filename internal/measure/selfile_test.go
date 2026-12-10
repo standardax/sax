@@ -260,3 +260,19 @@ func TestMade(t *testing.T) {
 		t.Errorf("Failed: %v", err)
 	}
 }
+
+// A run refused before anything ran (a case validate refuses at run time) made no run folder:
+// selection.json still gets written, its folder made owner-only.
+func TestWriteSelectionMakesItsFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "runs", "refused")
+	s := Suite{Cases: []CaseMeta{{ID: "one"}}}
+	if err := WriteSelection(dir, NewSingleSelection(s, "one", "claude-code", dir, Result{}, errors.New("case one: refused"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, SelectionFileName)); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("folder %v %v", fi, err)
+	}
+}

@@ -87,6 +87,20 @@ $0.11 more when its model's price has no fee (a run's admission under a cap read
 reads the built-in table, where Cursor's models usually aren't, and uses its flat figure). Runs recorded before sax charged the fee don't include it, so an estimate
 from their history expects less; the cap still counts each new run's fees.
 
+## Long prompts
+
+Claude Haiku 5.5 and OpenAI's GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.1 Terra bill a request whose prompt is long at
+higher rates, for the whole request: Haiku over 100,000 prompt tokens at five times its rates, the OpenAI models over
+272,000 at twice their input rates and 1.5 times output ([the sources](../../internal/price/PRICES.md#long-prompts)).
+A prompt counts all its input tokens, cache reads and writes included. sax charges a request over the threshold at
+the long rates, so they count against `-max-usd` like any tokens. It prices each request of a turn on its own where
+it knows each one's tokens (the chat harness, OpenCode, Pi, and Cursor when its per-call reports add up to the
+turn's); where it knows only a turn's total, the total is taken as one request's prompt, so a long turn of
+short requests records more than the provider bills, never less. The judge's and the classifier's calls on one model
+are all charged the long rates once any of them was long. A typical task run, research pick run, or search pick run in a study with a starter repository, on Haiku (over
+100,000 tokens each) is estimated at the long rates. A `-prices` entry may give its own tier (`"long":
+{"above", "input", "cached_input", "cache_write", "output"}`); one without `long` keeps the built-in model's.
+
 ## The cap
 
 `-max-usd` is the most the agent runs of one invocation spend, agents, judges and the pick classifier together.
@@ -125,8 +139,8 @@ reason for a non-zero exit is in its warnings, at the top of the text report and
 - **1 before the probe, no report:** without `-harness`, no default harness has its key variable set (each is named).
 - **2:** a bad config or flag, said before the probe: a `-model` a harness can't use, a `-classifier-provider` that isn't a
   text provider or has no default model without `-classifier-model`, a `-classifier-model` of another provider than the
-  classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a deprecated `-judge-*`
-  name given beside its `-classifier-*` name with another value, a classifier model with no price
+  classifier's (`-classifier-provider`, else `sax.lock`'s classifier provider, else Anthropic), a classifier model
+  with no price
   (unless `-max-usd` is 0), `-keyed` without
   `credential.secret`, or a `-sax-dir` that isn't a sax checkout (not required under `-estimate-only`). Or, the report
   written, a step that refused its flags, a key or its configuration before running (the step's own exit 2: nothing

@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ import (
 
 // A request swapping a refresh token's substitute while token responses note where tokens came
 // from never hangs the proxy: swapItems reads the issuers under the read lock it holds, so a writer
-// queued behind it (noteIssued, issue) can't block a second read lock inside it.
+// queued behind it (issue) can't block a second read lock inside it.
 func TestSwapItemsUnderQueuedWriters(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(4))
 	tokenURL := pattern.Spec{Host: "login.example", Path: "/oauth/token"}
@@ -39,7 +40,10 @@ func TestSwapItemsUnderQueuedWriters(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				for range 20000 {
-					s.noteIssued(c, "sub-rt", "refresh_token", "auth.example/token")
+					// issue's write: the field and issuer recorded under the lock.
+					s.mu.Lock()
+					s.noteIssued(c, "sub-rt", issuance{field: "refresh_token", endpoint: "auth.example/token"})
+					s.mu.Unlock()
 				}
 			}()
 		}
@@ -91,5 +95,46 @@ func TestSwapItemsRefreshPlace(t *testing.T) {
 		if !slices.ContainsFunc(items, func(it swapItem) bool { return it.ph == "sub-at" }) {
 			t.Errorf("%s: no access token item", c.name)
 		}
+	}
+}
+
+// A token's field and issuer are recorded under the lock its substitute is minted under: a
+// substitute reminted the moment after (remintTainted) carries the refresh field over, so its
+// refresh still reaches the issuer.
+func TestIssueRecordsTheFieldWithTheSubstitute(t *testing.T) {
+	s := newSecrets([]Credential{ccCred(false)})
+	c := s.creds[0]
+	sub, fresh, err := s.issue(c, "REALREFRESH-0123456789abcdef", issuance{field: "refresh_token", endpoint: "auth.example/token"})
+	if err != nil || !fresh {
+		t.Fatal(sub, err)
+	}
+	s.mu.Lock()
+	field, issuer := c.subField[sub], c.issuers["auth.example/token"]
+	s.mu.Unlock()
+	if field != "refresh_token" || !issuer {
+		t.Errorf("issued %q: field %q, issuer %v", sub, field, issuer)
+	}
+}
+
+// A refresh token's JWT substitute reminted when a value in its claims is learned (issuing the next
+// token) keeps the refresh field and issuer it was issued with.
+func TestIssueFieldSurvivesARemint(t *testing.T) {
+	other := "at-" + strings.Repeat("Kc3Vr8Np1D", 4)
+	refresh := jwtOf(`{"alg":"RS256","typ":"JWT"}`, `{"sub":"user-1","sid":"`+other+`","exp":1999999999}`)
+	s := newSecrets([]Credential{ccCred(false)})
+	c := s.creds[0]
+	first, _, err := s.issue(c, refresh, issuance{field: "refresh_token", endpoint: "auth.example/token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.issue(c, other, issuance{field: "access_token", endpoint: "auth.example/token"}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	now := c.real2sub[refresh]
+	field := c.subField[now]
+	s.mu.Unlock()
+	if now == first || field != "refresh_token" {
+		t.Errorf("reminted %v, its field %q", now != first, field)
 	}
 }

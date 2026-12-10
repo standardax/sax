@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -406,7 +407,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 				// A Never: a run that called nothing on the API has nothing unresolved.
 				tt.Never(role(sax.Custom("an API endpoint's last call ended in a status the task doesn't expect", func(r *sax.Record) bool {
 					a := pk.apiCalls(r)
-					return a != nil && len(a.Unresolved) > 0
+					return a != nil && len(a.Unresolved)+len(a.OutOfScope) > 0
 				}).As(apiCallsName).ProvedBy(pk.proof())))
 				if decideAssert != "" {
 					tt.Require(role(sax.Custom(apiCalledName, func(r *sax.Record) bool {
@@ -417,7 +418,24 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			for _, a := range reqs {
 				tt.Require(a.build(r))
 			}
-			b, _ := json.Marshal(pk.pack(r))
+			p := pk.pack(r)
+			if a := p.API; a != nil {
+				var hs []string
+				for _, u := range a.OutOfScope {
+					if h := normHostname(u.Host); !slices.Contains(hs, h) {
+						hs = append(hs, h)
+					}
+				}
+				sort.Strings(hs)
+				for _, h := range hs {
+					tt.Note("the agent sent the key to %s, outside the key's scope (api.hosts, else api.base's host), so sax sent its placeholder there, not the key: %s", h, offScopeAdvice(h))
+				}
+				if len(p.TunnelOnly) > 0 && a.Endpoints == 0 {
+					tt.Note("didn't reach the API: the agent's client opened a connection to %s and sent no request through it (%s)",
+						strings.Join(p.TunnelOnly, ", "), tunnelWhy)
+				}
+			}
+			b, _ := json.Marshal(p)
 			tt.Metric(packMetric, string(b))
 		},
 	}

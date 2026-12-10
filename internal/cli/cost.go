@@ -35,7 +35,7 @@ type CostFlags struct {
 
 // Flags registers -max-usd, -yes and -estimate-only.
 func (c *CostFlags) Flags(fs *flag.FlagSet) {
-	fs.Func("max-usd", "refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one", func(v string) error {
+	fs.Func("max-usd", "refuse to start when the estimate's most is over this many US dollars, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no refusal without one. It never counts calls made with a harness's key outside its CLI: set a spend limit with the provider", func(v string) error {
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
 			return fmt.Errorf("-max-usd %q: want a number of US dollars, 0 or more", v)

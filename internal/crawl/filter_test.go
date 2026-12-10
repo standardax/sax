@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/probe"
 )
 
 func testScope(t *testing.T) *Scope {
@@ -50,6 +52,8 @@ func TestFilterOrder(t *testing.T) {
 			Body: []byte("# Forms\n\nUse `<input type=password>` and `<meta name=robots content=noindex>`.\n")}, ""},
 		{"a crawler's truncated flag skips no check", Page{URL: "https://acme.example/k", Status: 200, Truncated: true,
 			Body: []byte("<html><body><div class=modal><input type=password></div>")}, "sign_in"},
+		{"a crawler's truncated flag skips no sign-in prompt", Page{URL: "https://acme.example/k2", Status: 200, Truncated: true,
+			Body: []byte("<html><body><p>Sign in to Acme</p></body></html>")}, "sign_in"},
 		{"noindex meta", Page{URL: "https://acme.example/l", Status: 200, Body: []byte(`<html><head><meta name="robots" content="index, NOINDEX"></head><body>` + longText + `</body></html>`)}, "noindex"},
 		{"none for sax-crawl", Page{URL: "https://acme.example/m", Status: 200, Body: []byte(`<html><head><meta content="none" name="sax-crawl"></head><body>` + longText + `</body></html>`)}, "noindex"},
 		{"another bot's noindex", Page{URL: "https://acme.example/n", Status: 200, Body: []byte(`<html><head><meta name="googlebot" content="noindex"></head><body>` + longText + `</body></html>`)}, ""},
@@ -87,7 +91,7 @@ func TestFilterOrder(t *testing.T) {
 	if len(f.Kept) != kept {
 		t.Errorf("%d kept, want %d", len(f.Kept), kept)
 	}
-	if f.Skipped["blocked"] != 3 || f.Skipped["sign_in"] != 4 || f.Skipped["noindex"] != 4 {
+	if f.Skipped["blocked"] != 3 || f.Skipped["sign_in"] != 5 || f.Skipped["noindex"] != 4 {
 		t.Errorf("skipped = %v", f.Skipped)
 	}
 }
@@ -268,5 +272,48 @@ func TestCrawlerLinesRebuilt(t *testing.T) {
 	ls := callLines([]Line{{Kind: "page", Method: "GET\x1b[2J", Path: "/v2/crawl/{id}", Job: "j\u202e1", URL: "https://acme.example/?token=x", Reason: "anything", Status: 200, Bytes: 9}}, nil)
 	if len(ls) != 1 || ls[0] != (Line{Kind: "call", Method: "GET[2J", Path: "/v2/crawl/{id}", Job: "j1", Status: 200, Bytes: 9}) {
 		t.Errorf("lines: %+v", ls)
+	}
+}
+
+// A denied host (an app, a sign-in host) on a scope's domain is never offered as an include_hosts
+// candidate: naming it there is refused.
+func TestFilterOffScopeHostsLeaveOutDenied(t *testing.T) {
+	small := htmlPage("s", "y")
+	res := Result{Pages: []Page{
+		{URL: "https://app.acme.example/x", Status: 200, Body: small},
+		{URL: "https://login.acme.example/y", Status: 200, Body: small},
+		{URL: "https://blog.acme.example/z", Status: 200, Body: small},
+	}}
+	f := Filter(res, testScope(t), Limits{MaxPages: 100, MaxBytes: 1 << 20})
+	if strings.Join(f.OffScopeHosts, ",") != "blog.acme.example" {
+		t.Errorf("off-scope hosts: %v", f.OffScopeHosts)
+	}
+}
+
+// A body the service layer already cut to the page cap (and trimmed of a partial key) is read as
+// cut: a sparse sign-in prompt at its start isn't taken for the whole page.
+func TestFilterKeepsTheServiceCut(t *testing.T) {
+	prompt := "<html><body><p>Sign in with your work account</p>"
+	body := []byte(prompt + "<style>" + strings.Repeat("x", PageMaxBody-len(prompt)-100) + "</style>")
+	f := Filter(Result{Pages: []Page{{URL: "https://acme.example/k", Status: 200, Body: body, Truncated: true, cut: true}}},
+		testScope(t), Limits{MaxPages: 10, MaxBytes: 2 * PageMaxBody})
+	if probe.SignInFormHTML(body, false) == "" {
+		t.Fatal("the fixture isn't a sparse sign-in prompt read whole")
+	}
+	if len(f.Kept) != 1 || !f.Kept[0].Truncated {
+		t.Errorf("a cut page: kept %d, skipped %v", len(f.Kept), f.Skipped)
+	}
+}
+
+// window cuts back to a space whenever it cut the text, also when the cut fell before a multi-byte
+// rune and left it under 4 KiB.
+func TestWindowCutBeforeARune(t *testing.T) {
+	s := "word " + strings.Repeat("a", 4089) + "€tail"
+	if got := window(s); got != "word" {
+		t.Errorf("window: %d bytes, ends %q", len(got), got[max(0, len(got)-8):])
+	}
+	short := strings.Repeat("b", 4094)
+	if got := window(short); got != short {
+		t.Errorf("an uncut text was cut: %d bytes", len(got))
 	}
 }

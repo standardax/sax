@@ -864,7 +864,8 @@ func textClassifier(ctx context.Context, tm llm.TextModel) Classifier {
 		// One that failed with none (no answer, an error status) counts nothing.
 		var u llm.Usage
 		if err == nil || tok != (llm.Tokens{}) {
-			u = llm.Usage{Calls: 1, InputTokens: tok.Input, CachedTokens: tok.Cached, CacheWriteTokens: tok.CacheWrite, OutputTokens: tok.Output}
+			u = llm.Usage{Calls: 1, InputTokens: tok.Input, CachedTokens: tok.Cached, CacheWriteTokens: tok.CacheWrite, OutputTokens: tok.Output,
+				MaxInput: tok.Input}
 			u.ByModel = map[string]llm.Usage{tm.Name() + "/" + tm.Model(): u}
 		}
 		var na *llm.NoAnswerError

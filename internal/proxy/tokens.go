@@ -468,13 +468,14 @@ func (p *Proxy) substituteBody(resp *http.Response, c *cred, raw []byte, tb *tok
 				return fmt.Errorf("%w: recording a passed token: %v", errTokenSub, err)
 			}
 		}
-		sub, fresh, err := p.sec.issue(c, real, reals...)
-		if err != nil {
-			return fmt.Errorf("%w: %v", errTokenSub, err)
-		}
+		at := issuance{field: f}
 		if resp.Request != nil && resp.Request.URL != nil {
 			ru := resp.Request.URL
-			p.sec.noteIssued(c, sub, f, normHost(ru.Scheme, ru.Host)+pattern.Clean(ru.Path))
+			at.endpoint = normHost(ru.Scheme, ru.Host) + pattern.Clean(ru.Path)
+		}
+		sub, fresh, err := p.sec.issue(c, real, at, reals...)
+		if err != nil {
+			return fmt.Errorf("%w: %v", errTokenSub, err)
 		}
 		if fresh {
 			if err := p.rec.issue(Issued{T: time.Now().UTC(), Credential: c.Name, Field: f, Substitute: p.sec.recordSpelling(sub), PassedReal: c.PassTokens}); err != nil {

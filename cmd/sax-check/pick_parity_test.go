@@ -149,7 +149,7 @@ func TestPickFollowupConfig(t *testing.T) {
 	if !c.pickStudy(".", ".").Followup {
 		t.Error("the study has no follow-up")
 	}
-	sonnet := checkconfig.Judge{Provider: "anthropic", Model: "claude-sonnet-5-5"}
+	sonnet := checkconfig.Classifier{Provider: "anthropic", Model: "claude-sonnet-5-5"}
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	with := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Pick: true, Classifier: sonnet})
 	classifyWith := with.PickClassifier / k / float64(len(c.Pick.PickModes()))

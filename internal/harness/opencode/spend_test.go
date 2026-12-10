@@ -159,3 +159,24 @@ func TestFailedAndUnpricedSearches(t *testing.T) {
 		}
 	}
 }
+
+// The turn keeps each step's tokens (input with the cache's reads and writes), one model
+// request's, for a long-prompt price tier.
+func TestTurnKeepsRequests(t *testing.T) {
+	step := func(in, read, write string) []byte {
+		return []byte(`{"type":"step_finish","sessionID":"ses_a","part":{"id":"p","reason":"tool-calls","sessionID":"ses_a","type":"step-finish","tokens":{"total":1,"input":` + in + `,"output":6,"reasoning":0,"cache":{"write":` + write + `,"read":` + read + `}}}}`)
+	}
+	p := newParser(nil, nil, nil)
+	p.line(0, step("100", "2000", "50"))
+	p.line(0, step("10", "900", "0"))
+	res, _ := p.finish()
+	if len(res.requests) != 2 || res.requests[0] != (price.Tokens{Input: 2150, Cached: 2000, CacheWrite: 50, Output: 6}) ||
+		res.requests[1].Input != 910 || res.usage.Input != 3060 {
+		t.Errorf("requests %+v, input %d", res.requests, res.usage.Input)
+	}
+	// Priced each at its own tier: only the first is over 2,000.
+	pr := price.Price{Input: 1, CachedInput: 1, Output: 1, LongAbove: 2000, LongInput: 3, LongCachedInput: 3, LongOutput: 3}
+	if got, want := pr.CostRequests(requestTokens(res.usage), res.requests), float64(2150*3+6*3+910+6)/1e6; math.Abs(got-want) > 1e-15 {
+		t.Errorf("cost %v, want %v", got, want)
+	}
+}
