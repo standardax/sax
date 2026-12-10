@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/standardax/sax/internal/textfmt"
@@ -320,4 +321,43 @@ func count(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+// estimate is fix's cost before starting: the median CostUSD of the case's priced runs on this
+// harness and model in History (fix's own folder left out), else Limits.USD, else unknown; the
+// maximum is that times 1 + 2n.
+func estimate(cfg FixConfig) fixEstimate {
+	e := fixEstimate{MaxRuns: 1 + 2*cfg.N, Source: "unknown"}
+	runs, note := historyRuns(cfg.History)
+	e.HistoryNote = note
+	fixAbs, _ := filepath.Abs(cfg.Dir)
+	var costs []float64
+	for _, r := range runs {
+		if abs, _ := filepath.Abs(r.Dir); fixAbs != "" && (abs == fixAbs || strings.HasPrefix(abs, fixAbs+string(filepath.Separator))) {
+			continue
+		}
+		if r.Case == cfg.Case.ID && r.Harness == cfg.Harness && SameModel(cfg.Harness, cfg.Model, r.Model) && r.Error == "" &&
+			!r.Unpriced && r.CostUSD > 0 {
+			costs = append(costs, r.CostUSD)
+		}
+	}
+	if c, ok := medianCost(costs, "runs"); ok {
+		e.PerRunUSD, e.Source = c.per, c.source
+	} else if cfg.Case.LimitUSD > 0 {
+		per := cfg.Case.LimitUSD
+		e.PerRunUSD, e.Source = &per, "the case's Limits.USD (no priced runs in the history)"
+	}
+	if e.PerRunUSD != nil {
+		mx := *e.PerRunUSD * float64(e.MaxRuns)
+		e.MaxUSD = &mx
+	}
+	return e
+}
+
+// usd is a dollar amount as fix prints it: "unknown" for nil.
+func usd(p *float64) string {
+	if p == nil {
+		return "unknown"
+	}
+	return fmt.Sprintf("$%.2f", *p)
 }
