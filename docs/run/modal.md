@@ -68,7 +68,7 @@ A release is two commits, because the backend's `go.sum` must hold the lines of 
    the tidy or the check fails, `go.mod` and `go.sum` are put back as they were.
 
 The root module's zip leaves out the nested `backends/modal`, so both commits hold the same sax vX.Y.Z; the tool
-refuses a second commit that changed anything outside `backends/modal`. It never pushes.
+refuses a second commit that changed anything outside `backends/modal`, a file moved into it included. It never pushes.
 
 On a pushed `backends/modal/v*` tag, `.github/workflows/release-guard.yml` runs `go run ./tools/release check vX.Y.Z`:
 `go.mod` requires sax vX.Y.Z (never the `v0.0.0` placeholder) and has no `replace`, `go.sum` holds sax vX.Y.Z's
