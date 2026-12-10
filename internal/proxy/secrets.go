@@ -381,7 +381,11 @@ func (s *secrets) issue(c *cred, real string, at issuance, siblings ...string) (
 	s.noteIssued(c, sub, at)
 	s.rebuild()
 	// rebuild may remint it (remintTainted carries the field over): hand out the current one.
-	return c.real2sub[real], true, nil
+	cur, ok := c.real2sub[real]
+	if !ok {
+		return "", false, errors.New("the token's substitute was lost while the redactor was rebuilt")
+	}
+	return cur, true, nil
 }
 
 // mint makes real's substitute, one held (holding a value the agent never gets) leaves alone; callers

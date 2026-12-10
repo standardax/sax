@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -112,5 +113,28 @@ func TestIssueRecordsTheFieldWithTheSubstitute(t *testing.T) {
 	s.mu.Unlock()
 	if field != "refresh_token" || !issuer {
 		t.Errorf("issued %q: field %q, issuer %v", sub, field, issuer)
+	}
+}
+
+// A refresh token's JWT substitute reminted when a value in its claims is learned (issuing the next
+// token) keeps the refresh field and issuer it was issued with.
+func TestIssueFieldSurvivesARemint(t *testing.T) {
+	other := "at-" + strings.Repeat("Kc3Vr8Np1D", 4)
+	refresh := jwtOf(`{"alg":"RS256","typ":"JWT"}`, `{"sub":"user-1","sid":"`+other+`","exp":1999999999}`)
+	s := newSecrets([]Credential{ccCred(false)})
+	c := s.creds[0]
+	first, _, err := s.issue(c, refresh, issuance{field: "refresh_token", endpoint: "auth.example/token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.issue(c, other, issuance{field: "access_token", endpoint: "auth.example/token"}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	now := c.real2sub[refresh]
+	field := c.subField[now]
+	s.mu.Unlock()
+	if now == first || field != "refresh_token" {
+		t.Errorf("reminted %v, its field %q", now != first, field)
 	}
 }
