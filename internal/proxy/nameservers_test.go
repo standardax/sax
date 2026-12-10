@@ -59,7 +59,14 @@ func TestNameserverResolverAsksOnlyItsServers(t *testing.T) {
 		got = append(got, ip)
 	}
 	slices.Sort(got)
-	if !slices.Equal(got, []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}) || hits[0].Load() == 0 || hits[1].Load() == 0 || hits[2].Load() == 0 {
+	// Which server a lookup's A query reaches depends on how its A and AAAA dials interleave, so
+	// only this is fixed: every server is asked, and every answer is one of theirs.
+	for _, ip := range got {
+		if !slices.Contains([]string{"192.0.2.1", "192.0.2.2", "192.0.2.3"}, ip) {
+			t.Errorf("an answer from no server of its own: %s", ip)
+		}
+	}
+	if len(got) == 0 || hits[0].Load() == 0 || hits[1].Load() == 0 || hits[2].Load() == 0 {
 		t.Errorf("answers %q, queries %d, %d and %d: want every server asked", got, hits[0].Load(), hits[1].Load(), hits[2].Load())
 	}
 }
