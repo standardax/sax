@@ -93,3 +93,21 @@ func TestSwapItemsRefreshPlace(t *testing.T) {
 		}
 	}
 }
+
+// A token's field and issuer are recorded under the lock its substitute is minted under: a
+// substitute reminted the moment after (remintTainted) carries the refresh field over, so its
+// refresh still reaches the issuer.
+func TestIssueRecordsTheFieldWithTheSubstitute(t *testing.T) {
+	s := newSecrets([]Credential{ccCred(false)})
+	c := s.creds[0]
+	sub, fresh, err := s.issue(c, "REALREFRESH-0123456789abcdef", issuance{field: "refresh_token", endpoint: "auth.example/token"})
+	if err != nil || !fresh {
+		t.Fatal(sub, err)
+	}
+	s.mu.Lock()
+	field, issuer := c.subField[sub], c.issuers["auth.example/token"]
+	s.mu.Unlock()
+	if field != "refresh_token" || !issuer {
+		t.Errorf("issued %q: field %q, issuer %v", sub, field, issuer)
+	}
+}
