@@ -594,5 +594,7 @@ func SandboxBackend(name string) Option { return func(s *Suite) { s.sandbox = na
 func Main(s *Suite) int { return cli.Main(os.Args[1:], s.lower()) }
 
 // go generate writes the generated reference under docs/run: the flags of Main's commands
-// (flags.md) and the JSON fields of a run folder's files (schemas.md).
+// (flags.md) and the JSON fields of a run folder's files (schemas.md); then the list of each
+// package's size and imports at the end of docs/internals/packages.md.
 //go:generate go run ./tools/gendocs
+//go:generate go test -count=1 ./internal/repocheck -run ^TestPackagesDoc$ -update

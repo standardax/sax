@@ -4,6 +4,12 @@ Thanks for helping. Read [docs/architecture.md](docs/architecture.md) first, the
 [docs/internals](docs/internals/README.md) for what you're changing. Report a vulnerability as [SECURITY.md](.github/SECURITY.md)
 says, never in a public issue.
 
+## License of contributions
+
+sax is licensed under the [Apache License 2.0](LICENSE). By contributing, you agree that your contribution is
+licensed under it too (its section 5), and that you have the right to submit it under that license. Don't submit
+code you can't license that way, such as code copied from a project under an incompatible license.
+
 ## Set up
 
 - macOS or Linux: sax builds and runs only on them (it uses Unix-only system calls), not on Windows.
@@ -61,7 +67,8 @@ new test builds such a value at run time (as `images/secretscan`'s do) so it isn
   the extension points [docs/extend](docs/extend/README.md) names (`internal/sandbox`, `inbox`, `llm`, `lock`,
   `secrets`, `store`, `harness`). A symbol's contract lives in its doc comment; flows that cross packages live in [docs/internals](docs/internals/README.md), each fact in one
   place.
-- **Generated files stay generated.** `docs/run/flags.md` and `docs/run/schemas.md` come from `go generate ./...`.
+- **Generated files stay generated.** `docs/run/flags.md`, `docs/run/schemas.md` and the size and import list at the end
+  of `docs/internals/packages.md` come from `go generate ./...`.
   Edit the source, then regenerate: a test fails when they drift.
 - **Guarantees name their tests.** Every promise in [docs/guarantees.md](docs/guarantees.md) names at least one test
   that holds it, and `TestGuaranteesNameRealTests` fails when a named test doesn't exist. A change that weakens a
@@ -138,6 +145,6 @@ Keep each pull request to one change. Commit messages follow [Conventional Commi
 (`fix(proxy): …`, `feat: …`, `docs: …`). In the description, explain why the change is needed, what changed, how it's
 tested, any change to the public API (`go doc -all .`) or `Main`'s flags, and whether it touches security-sensitive
 paths (the proxy, credentials, redaction, or sandbox egress). CI also checks that the public API is the one recorded
-(`testdata/cli-golden/api.txt`), and the whole API package `results` reaches, internal types' fields and tags included
-(`results/testdata/surface.golden`, `TestSurface`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
+(`testdata/cli-golden/api.txt`), and the whole API each of `checkconfig`, `results` and `scan` reaches, internal types'
+fields and tags included (`<package>/testdata/surface.golden`, `go test ./internal/repocheck -run TestSurface -update`); `TestCLIGolden` pins what the command prints and writes (`go test -run TestCLIGolden
 -update` rewrites it once a change is intended).

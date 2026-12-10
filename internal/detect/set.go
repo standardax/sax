@@ -82,7 +82,7 @@ func (s *Set) Spans(text string, at Position) ([]Span, []Finding) {
 		return nil, nil
 	}
 	markers := s.protected(text)
-	keeps := s.keeps(text)
+	keeps := outermost(s.keeps(text))
 	kept := all[:0]
 	for _, t := range all {
 		if overMarker(t.Start, t.End, markers) || withinAny(t.Start, t.End, keeps) {
@@ -204,14 +204,17 @@ func (s *Set) protected(text string) [][4]int {
 
 // overMarker reports whether [a, b) overlaps a protected marker without lying wholly within its
 // name: a marker sax emits never names a secret of a known shape, so text shaped like one that
-// only looks like a marker's name ("[redacted slot/<a real key>]") is still redacted.
+// only looks like a marker's name ("[redacted slot/<a real key>]") is still redacted. marks are
+// sorted and disjoint (one regular expression's matches), each name within its marker, and a < b:
+// so the first marker ending past a decides, found by a search.
 func overMarker(a, b int, marks [][4]int) bool {
-	for _, m := range marks {
-		if a < m[1] && m[0] < b && !(m[2] <= a && b <= m[3]) {
-			return true
-		}
+	i := sort.Search(len(marks), func(i int) bool { return marks[i][1] > a })
+	if i == len(marks) || marks[i][0] >= b {
+		return false
 	}
-	return false
+	m := marks[i]
+	// Within this marker's name, [a, b) ends before the next marker starts.
+	return !(m[2] <= a && b <= m[3])
 }
 
 // keeps are the occurrences of Keep values in text, overlapping ones included.
@@ -242,13 +245,30 @@ func (s *Set) notSecret(v string) bool {
 	return false
 }
 
-func withinAny(a, b int, rs [][2]int) bool {
-	for _, r := range rs {
-		if r[0] <= a && b <= r[1] {
-			return true
+// outermost are the ranges rs not within another, sorted: their starts and ends both rise. rs is
+// sorted in place.
+func outermost(rs [][2]int) [][2]int {
+	sort.Slice(rs, func(i, j int) bool {
+		if rs[i][0] != rs[j][0] {
+			return rs[i][0] < rs[j][0]
 		}
+		return rs[i][1] > rs[j][1]
+	})
+	var out [][2]int
+	for _, r := range rs {
+		if len(out) > 0 && r[1] <= out[len(out)-1][1] {
+			continue
+		}
+		out = append(out, r)
 	}
-	return false
+	return out
+}
+
+// withinAny reports whether [a, b) lies within one of rs, which outermost returned: the last range
+// starting at or before a reaches furthest of those that do.
+func withinAny(a, b int, rs [][2]int) bool {
+	i := sort.Search(len(rs), func(i int) bool { return rs[i][0] > a }) - 1
+	return i >= 0 && b <= rs[i][1]
 }
 
 // union joins overlapping and touching ranges, sorted.
@@ -269,18 +289,20 @@ func union(rs [][2]int) [][2]int {
 	return out
 }
 
-// uncovered is text[a:b] without the bytes the sorted, disjoint ranges cover.
+// uncovered is text[a:b] without the bytes the sorted, disjoint ranges cover; the first range
+// ending past a is found by a search.
 func uncovered(text string, a, b int, cover [][2]int) string {
+	i := sort.Search(len(cover), func(i int) bool { return cover[i][1] > a })
+	if i == len(cover) || cover[i][0] >= b {
+		return text[a:b]
+	}
 	var sb strings.Builder
 	pos := a
-	for _, c := range cover {
-		if c[1] <= pos || c[0] >= b {
-			continue
-		}
-		if c[0] > pos {
+	for ; i < len(cover) && cover[i][0] < b; i++ {
+		if c := cover[i]; c[0] > pos {
 			sb.WriteString(text[pos:c[0]])
 		}
-		pos = max(pos, c[1])
+		pos = max(pos, cover[i][1])
 	}
 	if pos < b {
 		sb.WriteString(text[pos:b])
