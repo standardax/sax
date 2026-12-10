@@ -148,7 +148,9 @@ index, a line a section.
 - A real value on a request it can read back: placeholders become real values only on requests to the credential's
   scope, over HTTPS or to loopback and the run's services, and only where each part's `Placement` says it goes (a
   named header, a Basic component, a query key, a top-level body field; an obtained token's substitute in
-  `Authorization`, a refresh token's also in `refresh_token` at the endpoint that issued it). A placeholder anywhere
+  `Authorization`, a refresh token's also in `refresh_token` at an endpoint that issued the credential's tokens or at
+  its token URL: `TestSwapItemsRefreshPlace`; a token response racing such a request never hangs the proxy:
+  `TestSwapItemsUnderQueuedWriters`). A placeholder anywhere
   else in the request (another header, the path, another field: a note or file the vendor would store and serve
   back) goes upstream as the agent sent it, and the record lists it (`unswapped`: credential, part, where, why). A
   declared query key or body field is swapped only when it holds exactly the placeholder and can be read one way (one
