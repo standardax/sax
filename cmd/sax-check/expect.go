@@ -4,7 +4,6 @@ package main
 // which of an endpoint's calls count as the API's.
 
 import (
-	"fmt"
 	"net/url"
 	"slices"
 	"sort"
@@ -15,47 +14,9 @@ import (
 	"github.com/standardax/sax/checks"
 )
 
-// validate reports what's wrong with e, every problem at once; where names it ("tasks[0].expect").
-func (e *Expect) validate(where string, bad func(string, ...any)) {
-	if e.Status == nil && e.Endpoints == nil {
-		bad("%s: needs status or endpoints", where)
-	}
-	if e.Status != nil && len(e.Status) == 0 {
-		bad("%s.status: at least one status, or leave it out", where)
-	}
-	if e.Endpoints != nil && len(e.Endpoints) == 0 {
-		bad("%s.endpoints: at least one entry, or leave it out", where)
-	}
-	codes := func(field string, ss []int) {
-		for _, s := range ss {
-			if s < 100 || s > 599 {
-				bad("%s: %d isn't an HTTP status (100 to 599)", field, s)
-			}
-		}
-	}
-	codes(where+".status", e.Status)
-	keys := make([]string, 0, len(e.Endpoints))
-	for k := range e.Endpoints {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		field := fmt.Sprintf("%s.endpoints[%q]", where, k)
-		m, p, ok := strings.Cut(k, " ")
-		if k != strings.TrimSpace(k) || !ok || !methodRE.MatchString(m) || !strings.HasPrefix(p, "/") ||
-			(checks.Rule{Endpoint: k}).Validate() != nil {
-			bad("%s: must be \"METHOD /path\" (METHOD or *; {id} for one segment, a trailing /* for the rest)", field)
-		}
-		if len(e.Endpoints[k]) == 0 {
-			bad("%s: at least one status", field)
-		}
-		codes(field, e.Endpoints[k])
-	}
-}
-
 // statuses are the statuses e allows a call to method and path (sorted, each once), or nil for
 // any 2xx.
-func (e *Expect) statuses(method, path string) []int {
+func statuses(e *Expect, method, path string) []int {
 	if e == nil {
 		return nil
 	}
@@ -168,7 +129,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 	}
 	a := &APICalls{}
 	// With no expect for an endpoint, GETs confirming the agent's own delete decide nothing.
-	calls := checks.LastCallsConfirmingDeletes(r, p.apiURL, func(method, path string) bool { return p.expect.statuses(method, path) == nil })
+	calls := checks.LastCallsConfirmingDeletes(r, p.apiURL, func(method, path string) bool { return statuses(p.expect, method, path) == nil })
 	a.Endpoints = len(calls)
 	gql := map[string]bool{} // paths some call was read as GraphQL on: never spec drift
 	for _, c := range calls {
@@ -177,7 +138,7 @@ func (p packer) apiCalls(r *sax.Record) *APICalls {
 		}
 	}
 	for _, c := range calls {
-		ss := p.expect.statuses(c.Method, c.Path)
+		ss := statuses(p.expect, c.Method, c.Path)
 		if c.Served > 0 && c.Op == "" && !gql[c.Path+" "+strings.ToLower(c.Host)] {
 			a.Served = append(a.Served, ServedCall{Method: c.Method, Path: c.Path, Host: c.Host})
 		}
@@ -216,7 +177,7 @@ func (p packer) proof() sax.Proof {
 		base = p.apiBase
 	}
 	path := base + "sax-check-proof"
-	ss := p.expect.statuses("POST", path)
+	ss := statuses(p.expect, "POST", path)
 	status := 0 // no answer: never a status a task can expect
 	for _, s := range append([]int{500}, statusRange()...) {
 		if !resolved(checks.Call{Status: s}, ss) {

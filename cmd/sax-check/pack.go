@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/probe"
 )
@@ -257,7 +258,7 @@ func (p packer) pack(r *sax.Record) Pack {
 	}
 	out.Dotfiles = checks.DotfileReads(r)
 	for _, e := range p.accountless {
-		m, hp, err := splitEndpointURL(e)
+		m, hp, err := checkconfig.SplitEndpoint(e)
 		if err != nil {
 			continue
 		}
@@ -408,7 +409,7 @@ func onAny(host string, hosts []string) bool {
 func endpointHosts(es []string) []string {
 	var out []string
 	for _, e := range es {
-		if _, hp, err := splitEndpointURL(e); err == nil {
+		if _, hp, err := checkconfig.SplitEndpoint(e); err == nil {
 			h, _, _ := strings.Cut(hp, "/")
 			if u, err := url.Parse("https://" + h); err == nil {
 				out = append(out, u.Hostname())

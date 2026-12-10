@@ -49,7 +49,7 @@ func TestVendorSecretFormats(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Errorf("scopes refused: %v", err)
 	}
-	if pl := c.keyPlacement(); len(pl) > 0 {
+	if pl := c.KeyPlacement(); len(pl) > 0 {
 		c.NotSecrets = []detect.NotSecret{{In: []string{strings.Replace(strings.Replace(pl[0], "body:", "field:", 1), "basic:user", "header:authorization", 1)}}}
 		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "always holds") {
 			t.Errorf("a not_secrets entry naming the key's placement %q: %v", pl[0], err)

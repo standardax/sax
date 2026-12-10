@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/checkconfig"
 	saxpattern "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/runner"
 	"github.com/standardax/sax/internal/suite"
@@ -88,7 +89,7 @@ func (c *Config) mcpAuthHeader() (name, value string) {
 	const key = "{{.key}}" // the credential's one part (credential)
 	var other string
 	hasAuth := false
-	for _, p := range c.keyPlacement() {
+	for _, p := range c.KeyPlacement() {
 		h, ok := strings.CutPrefix(strings.ToLower(p), "header:")
 		switch {
 		case !ok:
@@ -114,7 +115,7 @@ func (c *Config) mcpAuthHeader() (name, value string) {
 		return "Authorization", "Bearer " + key
 	}
 	for _, f := range forms {
-		if authScheme(f) {
+		if checkconfig.AuthScheme(f) {
 			return "Authorization", titleScheme(f) + " " + key
 		}
 	}
@@ -180,7 +181,7 @@ var listingMethods = []string{"initialize", "notifications/initialized", "tools/
 func (c *Config) keyedMCPGuardWarnings() []string {
 	var warns []string
 	for _, g := range c.Guards {
-		if !slices.ContainsFunc(g.URLs, func(u string) bool { return guardCovers(u, c.MCP) }) {
+		if !slices.ContainsFunc(g.URLs, func(u string) bool { return checkconfig.GuardCovers(u, c.MCP) }) {
 			continue
 		}
 		if g.MCPMethods == nil {

@@ -8,16 +8,17 @@ import (
 	"time"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 )
 
 // The modes a suite is built for: one per child process of sax-check.
 const (
-	modeKeyless     = "keyless"     // the key as a placeholder the proxy never swaps
-	modeKeyed       = "keyed"       // the real key, swapped by the proxy
-	modeAccountless = "accountless" // no key: the vendor's accountless flow
-	modePick        = "pick"        // the pick study
+	modeKeyless     = checkconfig.ModeKeyless
+	modeKeyed       = checkconfig.ModeKeyed
+	modeAccountless = checkconfig.ModeAccountless
+	modePick        = "pick" // the pick study
 )
 
 // standInEnv holds a value shaped like the key for keyless runs: the runner reads a credential's
@@ -30,17 +31,6 @@ const apiCallsName = "every API endpoint's last call ended as expected"
 // packMetric is the metric each task run's pack is recorded under, as JSON.
 const packMetric = "sax-check pack"
 
-// standIn is a made-up key of the credential's shape (its prefix, then letters and digits).
-func (c *Config) standIn() string {
-	if c.Credential == nil {
-		return ""
-	}
-	if c.Credential.Example != "" {
-		return c.Credential.Example
-	}
-	return c.Credential.KeyPrefix + "0123456789abcdef0123456789abcdef"
-}
-
 // credential is the task's key as sax holds it.
 func (c *Config) credential(mode string) sax.Credential {
 	cr := c.Credential
@@ -50,8 +40,8 @@ func (c *Config) credential(mode string) sax.Credential {
 	}
 	sc := sax.Credential{Name: c.credName(), Secrets: map[string]string{"key": secret},
 		AgentEnv: map[string]string{"key": cr.Env}, Live: cr.Live && mode == modeKeyed,
-		Placement: map[string][]string{"key": c.keyPlacement()}}
-	if like := c.standIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
+		Placement: map[string][]string{"key": c.KeyPlacement()}}
+	if like := c.StandIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "") {
 		sc.PlaceholderLike = map[string]string{"key": like}
 	}
 	for _, h := range c.apiHosts() {
@@ -102,27 +92,8 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 
 // limits are each run's caps.
 func (c *Config) limits() sax.Limits {
-	l := sax.Limits{USD: 1.5, Turns: 2, Timeout: 12 * time.Minute}
-	if c.Limits != nil {
-		if c.Limits.USD > 0 {
-			l.USD = c.Limits.USD
-		}
-		if c.Limits.Turns > 0 {
-			l.Turns = c.Limits.Turns
-		}
-		if c.Limits.TimeoutMinutes > 0 {
-			l.Timeout = time.Duration(c.Limits.TimeoutMinutes) * time.Minute
-		}
-	}
-	return l
-}
-
-// runnable reports whether a task runs in mode.
-func runnable(t Task, mode string) bool {
-	if t.Accountless {
-		return mode == modeAccountless
-	}
-	return mode == modeKeyless || mode == modeKeyed
+	l := c.RunLimits()
+	return sax.Limits{USD: l.USD, Turns: l.Turns, Timeout: time.Duration(l.TimeoutMinutes) * time.Minute}
 }
 
 // buildSuite is vendor.json as a sax suite, for one mode: the tasks that run in it as cases with
@@ -153,7 +124,7 @@ func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, o
 	}
 	var cases []sax.Case
 	for _, t := range c.Tasks {
-		if runnable(t, mode) {
+		if t.RunsIn(mode) {
 			cases = append(cases, c.taskCaseWithAssert(t, dir, suiteDir, mode, decideAssert))
 		}
 	}
@@ -163,7 +134,7 @@ func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, o
 // pickStudy is vendor.json's pick study. dir is vendor.json's folder (pick.repo is relative to
 // it); suiteDir the folder sax runs the suite from (the study's Repo is relative to it).
 func (c *Config) pickStudy(dir, suiteDir string) sax.PickStudy {
-	modes := c.Pick.pickModes()
+	modes := c.Pick.PickModes()
 	ps := sax.PickStudy{ID: "pick/" + slug(c.Product), Segment: c.Pick.Segment, Current: c.Pick.Current, Outdated: c.Pick.Outdated,
 		PlainTwin: slices.Contains(modes, "plain"), ResearchTwin: slices.Contains(modes, "research"), Followup: c.Pick.Followup,
 		MinRuns: max(c.Pick.Runs, 5)}
@@ -387,7 +358,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 		// Each make counts as one unit: the third (by default) is refused with a 402.
 		lim.VendorUSD = float64(n)
 		for _, e := range c.Accountless.Endpoints {
-			m, hp, _ := splitEndpointURL(e)
+			m, hp, _ := checkconfig.SplitEndpoint(e)
 			lim.Charges = append(lim.Charges, sax.Charge{Method: m, To: pattern(hp), USD: 1})
 		}
 	}

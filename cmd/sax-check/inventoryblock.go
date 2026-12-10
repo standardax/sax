@@ -136,13 +136,6 @@ func inventoryBlock(inv *crawl.Inventory, keep func(string) bool, taskRuns, pick
 	return blk
 }
 
-// The inventory's age: a run warns past crawl.max_age_days (defaultMaxAgeDays, at most
-// maxAgeDaysCeiling).
-const (
-	defaultMaxAgeDays = 7
-	maxAgeDaysCeiling = 365
-)
-
 // inventoryWarning starts every warning about the inventory a run reads, so -report replaces the
 // earlier run's with its own.
 const inventoryWarning = "inventory: "
