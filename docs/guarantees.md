@@ -1035,7 +1035,8 @@ pages.
   before it's started: the proxy, the agent, each sidecar and an offline command run nothing first
   (`TestRuntimeArgs`, `TestStartEnforcesTheRuntime`). The record keeps the runtime (`sandbox_runtime`). The proxy's
   image, when `SAX_PROXY_IMAGE` sets it, is pinned by digest and pulled by a docker CLI given none of the run's values
-  nor sax's own environment (a credential helper inherits it), and the proxy created from its digest alone with
+  nor sax's own environment (a credential helper inherits it; only an `ssh://` `DOCKER_HOST` adds the SSH agent's
+  socket, `TestPullEnvKeepsTheSSHAgent`), and the proxy created from its digest alone with
   `--pull never` (`TestProxyImage`).
 - Under gVisor (`SAX_DOCKER_RUNTIME=runsc`, or a daemon whose default is runsc), what holds the sandbox above holds as on
   runc, with these differences, each covered by the Docker suite run under runsc:
@@ -1065,11 +1066,12 @@ pages.
   as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
   (`python3 -I`), a TCP connection to public addresses (IPv4 and IPv6), the clouds' metadata endpoints
   (`169.254.169.254:80`, Azure's WireServer, AWS's container and IPv6 ones) and each `SAX_DOCKER_SELFTEST_PRIVATE`
-  address, and a DNS query to public resolvers, must each find no route (a timeout means a packet left, and fails
-  it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
+  address, and a DNS query to public resolvers, must each find no route (an IPv6 address on a host without IPv6 counts
+  as none; a timeout means a packet left, and fails it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
   -selftest` (which drops its environment and reads no config) must find the same metadata endpoints and private
-  addresses timing out or unrouted: a connection, a refusal (a route) or any other error fails it. Any failure
-  refuses the run, naming what was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`,
+  addresses timing out or unrouted (or IPv6 on a host without it): a connection, a refusal (a route) or any other
+  error fails it. Any failure refuses the run, naming what was reached (`TestSelfTestSettings`,
+  `TestStartRunsTheSelfTest`, `TestAgentSelfTestWithoutIPv6`, `TestReached`, `TestDialOutcome`,
   `TestRunSelfTest`; `TestSelfTestDocker`, which has the proxy's probe reach a listener on the Docker host). It
   checks these addresses only.
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
