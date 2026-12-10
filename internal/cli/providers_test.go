@@ -154,37 +154,30 @@ func TestResolveClassifier(t *testing.T) {
 	}
 }
 
-// The deprecated -judge-* names choose the classifier, each with a notice; both names given with
-// different values are refused.
-func TestClassifierFlagAliases(t *testing.T) {
-	parse := func(args ...string) (ClassifierFlags, string, error) {
+// The classifier's flags are -classifier-*: the unreleased -judge-* names for them are unknown
+// flags; a key pasted as the model is refused.
+func TestClassifierFlags(t *testing.T) {
+	parse := func(args ...string) (ClassifierFlags, error) {
 		fs := flag.NewFlagSet("pick", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
 		var cf ClassifierFlags
 		cf.Register(fs, "key")
 		if err := fs.Parse(args); err != nil {
-			t.Fatal(err)
+			return cf, err
 		}
-		var w strings.Builder
-		err := cf.Resolve(fs, &w)
-		return cf, w.String(), err
+		return cf, cf.Check()
 	}
-	cf, notice, err := parse("-judge-provider", "openai", "-judge-model", "m", "-judge-key-env", "K")
-	if err != nil || cf.Provider != "openai" || cf.Model != "m" || cf.KeyEnv != "K" || strings.Count(notice, "deprecated") != 3 {
-		t.Errorf("%+v %q %v", cf, notice, err)
+	for _, old := range []string{"-judge-provider", "-judge-model", "-judge-key-env"} {
+		if _, err := parse(old, "x"); err == nil || !strings.Contains(err.Error(), "not defined") {
+			t.Errorf("%s: %v", old, err)
+		}
 	}
-	cf, notice, err = parse("-classifier-model", "m", "-judge-model", "m")
-	if err != nil || cf.Model != "m" || !strings.Contains(notice, "-judge-model is deprecated") {
-		t.Errorf("the same value: %+v %q %v", cf, notice, err)
-	}
-	if _, _, err = parse("-classifier-model", "m", "-judge-model", "n"); err == nil {
-		t.Error("two values for one flag")
-	}
-	if cf, notice, err = parse("-classifier-model", "m"); err != nil || notice != "" || cf.Model != "m" {
-		t.Errorf("the new name: %+v %q %v", cf, notice, err)
+	if cf, err := parse("-classifier-provider", "openai", "-classifier-model", "m", "-classifier-key-env", "K"); err != nil || cf.Provider != "openai" || cf.Model != "m" || cf.KeyEnv != "K" {
+		t.Errorf("the flags: %+v %v", cf, err)
 	}
 	// A key pasted as the model is refused, never echoed.
 	key := "sk-ant-api03-" + strings.Repeat("Ab3", 12)
-	if _, _, err = parse("-classifier-model", key); err == nil || strings.Contains(err.Error(), key) {
+	if _, err := parse("-classifier-model", key); err == nil || strings.Contains(err.Error(), key) {
 		t.Errorf("a key as the model: %v", err)
 	}
 }

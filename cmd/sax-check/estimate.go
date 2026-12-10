@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/standardax/sax/checkconfig"
-	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/results"
 )
 
@@ -26,12 +25,12 @@ func runModels(o options, suiteDir string) map[string]string {
 
 // estimateOf is the estimate for o's harnesses, modes and pick study: priced at sax's built-in
 // table, with the runs already in -run-dir (prior) as history, and the classifier and models the
-// runs will use (sax.lock, -judge-provider, -judge-model, -model).
+// runs will use (sax.lock, -classifier-provider, -classifier-model, -model).
 func estimateOf(c *Config, o options, modes []string, pick bool, prior []results.Run) checkconfig.Estimate {
 	dir := filepath.Dir(o.config)
 	provider, model := classifier(dir, o.classifierProvider, o.classifierModel)
 	return c.Estimate(checkconfig.EstimateInput{Harnesses: splitHarnesses(o.harness), Models: runModels(o, dir), Runs: o.n,
-		Modes: modes, Pick: pick, Classifier: checkconfig.Judge{Provider: provider, Model: model}, Prices: price.Default(),
+		Modes: modes, Pick: pick, Classifier: checkconfig.Classifier{Provider: provider, Model: model}, Prices: checkconfig.DefaultPrices(),
 		History: checkconfig.HistoryOf(prior)})
 }
 

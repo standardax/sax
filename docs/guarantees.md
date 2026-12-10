@@ -736,8 +736,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
 - A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
-  judge's; the deprecated `-judge-*` names choose it with a notice, and conflict with a different new value
-  (`TestResolveClassifier`, `TestClassifierFlagAliases`, `TestClassifierProvider`, `TestClassifierEntry`). Each
+  judge's, chosen only by the `-classifier-*` flags (`TestResolveClassifier`, `TestClassifierFlags`,
+  `TestClassifierProvider`, `TestClassifierEntry`). Each
   classification and `pick.json` name the model in `classifier_model`, an unclassified run none
   (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
   decide its currency, an outdated entry first unless a current one names the same thing at a more precise version;
@@ -746,7 +746,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestListsDecideCurrency`, `TestPickOutdatedList`, `TestOutdatedAdviceFromTheLists`). `currency_source` says whether the lists or the classifier did. A reply that misses a pick is asked once
   more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
   and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
-  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlagAliases`).
+  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlags`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the

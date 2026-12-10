@@ -27,11 +27,30 @@ const (
 	LineClassifier = "classifier" // the pick study's classifying
 )
 
-// Price is a model's price, per million tokens and per 1,000 web searches.
-type Price = price.Price
+// Price is a model's price, per million tokens and per 1,000 web searches: sax's price table's
+// entry, its fields only.
+type Price price.Price
 
 // DefaultPrices is sax's built-in price table (a fresh copy each call).
-func DefaultPrices() map[string]Price { return price.Default() }
+func DefaultPrices() map[string]Price {
+	out := map[string]Price{}
+	for m, p := range price.Default() {
+		out[m] = Price(p)
+	}
+	return out
+}
+
+// internalPrices is a price table as sax's pricing reads it: nil for the built-in one.
+func internalPrices(t map[string]Price) map[string]price.Price {
+	if t == nil {
+		return price.Default()
+	}
+	out := make(map[string]price.Price, len(t))
+	for m, p := range t {
+		out[m] = price.Price(p)
+	}
+	return out
+}
 
 // RunsIn reports whether task t runs in mode: an accountless task only in ModeAccountless, any
 // other in ModeKeyless and ModeKeyed.
@@ -78,9 +97,9 @@ func (c *Config) RunLimits() LimitsConf {
 	return l
 }
 
-// Judge is the pick study's classifier, as resolved: its provider ("" for the model's own) and
+// Classifier is the pick study's classifier, as resolved: its provider ("" for the model's own) and
 // model, a bare model ID ("claude-opus-5-5").
-type Judge struct{ Provider, Model string }
+type Classifier struct{ Provider, Model string }
 
 // EstimateInput is what an estimate is made for, every part given.
 type EstimateInput struct {
@@ -90,7 +109,7 @@ type EstimateInput struct {
 	Modes     []string          // the task modes that run (TaskModes)
 	Pick      bool              // whether the pick study runs (when vendor.json has one)
 	// Classifier is the pick study's classifier; with no model, its classifying is priced at 0.
-	Classifier Judge
+	Classifier Classifier
 	// Prices is the price table: nil for DefaultPrices, an empty one prices nothing. A pick run's
 	// flat figure, for a model with no price, stays calibrated on the built-in table.
 	Prices map[string]Price
@@ -254,10 +273,7 @@ func mean(xs []float64) float64 {
 // classification at the classifier's price (the follow-up's call included), whatever the history.
 func (c *Config) Estimate(in EstimateInput) Estimate {
 	var e Estimate
-	prices := in.Prices
-	if prices == nil {
-		prices = DefaultPrices()
-	}
+	prices := internalPrices(in.Prices)
 	h, n := in.History, max(in.Runs, 0)
 	limit := c.RunLimits().USD
 	lines := make([]EstimateLine, len(in.Harnesses))
@@ -348,7 +364,7 @@ func harnessProvider(h, model string) string {
 
 // agentPrice is the price of the model harness h's runs use (measure.RunModel), as the price table
 // names it.
-func agentPrice(prices map[string]Price, h, model string) (price.Price, bool) {
+func agentPrice(prices map[string]price.Price, h, model string) (price.Price, bool) {
 	return measure.ModelPrice(prices, measure.RunModel(h, model))
 }
 
@@ -371,7 +387,7 @@ func FlatPickRunUSD(mode string, repo bool) float64 {
 // classifierRunUSD is a typical classification's cost at the pick classifier's price (the prompts'
 // mean length; with pick.followup, the follow-up's own call too), 0 without a pick study or a
 // price for its model (sax-check refuses that before the probe and in its precheck).
-func (c *Config) classifierRunUSD(prices map[string]Price, model string) float64 {
+func (c *Config) classifierRunUSD(prices map[string]price.Price, model string) float64 {
 	if c.Pick == nil || len(c.Pick.Prompts) == 0 || model == "" {
 		return 0
 	}
