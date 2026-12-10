@@ -702,6 +702,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   unknown under it, without `-yes`; under `-max-usd 0` anything paid, `-yes` or not: they exit 3, and never wait for an answer without a
   terminal. `-estimate-only` starts nothing and exits 0 (`TestRunRefusedForCost`, `TestFixRefusedForCost`,
   `TestFixUnknownEstimateAndEstimateOnly`, `TestPickRefusedForCost`, `TestCostCheck`).
+- `run`, `fix` and `pick` start nothing when a spend limit in the suite is negative or not a finite number (it would
+  be no cap): they exit 2 right after reading their flags, unless the parsed `-estimate-only` is true; a flag's
+  value that spells `help` or `estimate-only` doesn't exempt them (`TestInvalidLimitsRefused`).
 - `report -failures` prints at most 32 KiB, every text it takes from a record (excerpts, commands, paths, tool
   names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
   cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
