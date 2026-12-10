@@ -36,6 +36,9 @@ type JobResult struct {
 	Returned int
 	// Credits is the count the service reported, nil when it reported none.
 	Credits *float64
+	// CompletedPages is the most pages the service reported the job completed, 0 when it reported
+	// none: charged at the page price like the pages returned.
+	CompletedPages int
 }
 
 // JobRunner runs one hosted job. Evidence, when not nil, is called with crawl.json's lines as
@@ -117,9 +120,11 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 	left, spent := s.Budget, int64(0)
 	pages, bytesLeft := j.MaxPages, j.MaxBytes
 	stop := ""
+	var runErr error
 	for i, st := range starts {
 		if ctx.Err() != nil {
-			return out, ctx.Err()
+			runErr = ctx.Err()
+			break
 		}
 		hostsLeft := len(starts) - i
 		limit := min(max(pages/hostsLeft, 1), int(left/s.Price.MicrosPerPage))
@@ -156,8 +161,10 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		}
 		left = max(left+reserved-charge, 0)
 		spent += charge
-		if charge > reserved {
-			stop = "spend" // the true bill of a job billed past its reservation is uncertain: no more jobs
+		if charge > reserved || jr.Stopped == "spend" {
+			// The true bill of a job billed past its reservation, or stopped for spend by its plugin,
+			// is uncertain: no more jobs.
+			stop = "spend"
 		}
 		if jr.Completed {
 			pages -= jr.Returned
@@ -170,19 +177,23 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 		}
 		merge(&out, jr.Result)
 		out.Jobs++
-		if err == nil && stop != "" {
+		if err != nil {
+			runErr = errors.New(red.String(err.Error()))
 			break
 		}
-		if err != nil {
-			out.SpendUSD = float64(spent) / 1e6
-			return out, errors.New(red.String(err.Error()))
+		if stop != "" {
+			break
 		}
 	}
+	// A failed or interrupted crawl keeps what it spent and its stop, as a finished one does.
 	out.SpendUSD = float64(spent) / 1e6
 	if spent > s.Budget {
 		stop = "spend" // a service billed past -max-usd: the crawl says so (exit 3)
 	}
 	out.Stopped = worstStop(out.Stopped, stop)
+	if runErr != nil {
+		return out, runErr
+	}
 	if out.Jobs == 0 {
 		return out, ErrNoJob
 	}
@@ -190,9 +201,11 @@ func (s *Service) Crawl(ctx context.Context, j Job) (Result, error) {
 }
 
 // charge is what a job is charged, in micro-dollars: its whole reservation, never refunded on the
-// service's word, or more when its count or its pages say more.
+// service's word, or more when its count, the pages it returned or the pages it reported completed
+// say more.
 func (s *Service) charge(jr JobResult, reserved int64) int64 {
-	cost := int64(jr.Returned) * s.Price.MicrosPerPage
+	pages := min(int64(max(jr.Returned, jr.CompletedPages, 0)), int64(maxCredits))
+	cost := pages * s.Price.MicrosPerPage
 	if c := jr.Credits; c != nil && validCount(*c) {
 		cost = max(cost, int64(math.Ceil(min(*c, maxCredits)*float64(s.Price.MicrosPerCredit))))
 	}

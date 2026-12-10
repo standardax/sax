@@ -1656,11 +1656,16 @@ reaches a page is its own. The tests drive the crawl through a stand-in and a lo
 - A hosted crawl spends within `-max-usd`, which it requires (at most $1,000, rounded down to the micro-dollar): each
   job's page limit, sent to the service, is reserved at the plugin's price before the job is created and never
   refunded on the service's word, so the jobs' limits times the price fit `-max-usd`; the create call is never
-  retried; a count or a page count above a job's reservation is charged in full, warned about, and ends the crawl,
-  and a crawl billed past `-max-usd` exits 3; a running job past its limit is canceled; a budget
-  under one page creates no job, writes no inventory and exits 3 (`TestSpendCharges`, `TestJobsSplit`,
-  `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`, `TestCreateNotRetried`,
-  `TestFirecrawlOverrun`, `TestFirecrawlStatuses`, `TestCrawlSpendExit3`).
+  retried; a count, a count of pages returned or a count of pages the service reports completed above a job's
+  reservation is charged in full (completed pages at the page price, with no credit count too), warned about, and
+  ends the crawl before another job is created, as does a running job canceled past its limit; a crawl billed past
+  `-max-usd` exits 3, failed or not; a failed or interrupted crawl keeps what it spent, prints it and writes it to
+  `crawl.json` (`spend_usd`, `jobs`); a budget under one page creates no job, writes no inventory and exits 3
+  (`TestSpendCharges`, `TestJobsSplit`, `TestJobsOverbillingAndCaps`, `TestJobsBilledPastTheBudget`,
+  `TestJobsCompletedPastTheLimit`, `TestJobsSpendStopEndsTheCrawl`, `TestJobsErrorAfterOverbilling`,
+  `TestJobsCanceledKeepsSpend`, `TestCreateNotRetried`, `TestFirecrawlOverrun`, `TestFirecrawlStatuses`,
+  `TestCrawlSpendExit3`, `TestCrawlErrorRecordsSpend`, `TestCrawlEvidenceWriteFailureKeepsSpend`,
+  `TestRunErrorNoPages`, `TestFirecrawlDeadlineAndCtrlC`).
 - A hosted crawl's reads are bounded: 16 MiB an answer, `limit + 100` page reads and 1,000 polls a job, `2 × limit`
   pages and `max_mb` of page bytes (`TestFirecrawlBounds`, `TestServiceClient`); it ends within `max_minutes` plus
   70 seconds, a poll in flight ending at its job's deadline, the deadline canceling the job and reading what it
@@ -1677,7 +1682,8 @@ stays in the run folder. A hosted service's own conduct is trusted, not checked:
 rendering, subresource loads, user agent, addresses, caching and retention, and a site's `sax-crawl` robots group
 doesn't bind it. sax can't stop a service billing past the limit it set (it's recorded, charged and warned about), a
 price raised after the date in sax's code weakens the cap, and a job a failed create, a failed cancel or a killed
-sax-check leaves running runs until its page limit ends it. A key in an environment variable is readable by whatever
+sax-check leaves running runs until its page limit ends it; a sax-check killed outright (not interrupted) leaves
+`crawl.json` with its jobs' IDs but not their spend. A key in an environment variable is readable by whatever
 reads that shell (a setup agent that also reads crawled text), and a TLS-inspecting proxy whose root the machine trusts,
 or the machine's own trust and resolver settings (`SSL_CERT_FILE`, `/etc/hosts`), can see or redirect the key. The key
 is redacted in the encodings sax knows: a service that returns it split across markup, so that it joins in an excerpt,
