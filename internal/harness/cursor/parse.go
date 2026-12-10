@@ -12,6 +12,7 @@ import (
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/harness/common"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -73,7 +74,8 @@ type parser struct {
 	ev          Events
 	callUsage   rec.Usage // the sum of the model calls' reports
 	calledUsage bool
-	turnUsage   *rec.Usage // the result's
+	callTokens  []price.Tokens // each model call's report: one request's tokens
+	turnUsage   *rec.Usage     // the result's
 	sessionID   string
 	display     string
 	segments    []string // the agent's text since its last tool call, in segments
@@ -152,7 +154,8 @@ func (p *parser) line(at time.Duration, raw []byte) {
 		}
 	case "usage":
 		if e.Usage != nil {
-			p.callUsage = p.callUsage.Add(e.Usage.usage())
+			u := e.Usage.usage()
+			p.callUsage, p.callTokens = p.callUsage.Add(u), append(p.callTokens, requestTokens(u))
 			p.calledUsage = true
 		}
 	case "result":
@@ -551,6 +554,9 @@ func (p *parser) finish() (turn, error) {
 		res.usage, res.hasUsage = *p.turnUsage, true
 	case p.calledUsage:
 		res.usage, res.hasUsage = p.callUsage, true
+	}
+	if p.calledUsage && res.usage == p.callUsage {
+		res.requests = p.callTokens // the calls' reports are the turn's: price it by request
 	}
 	switch {
 	case len(p.errs) > 0:

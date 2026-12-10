@@ -98,6 +98,34 @@ func TestPricesDocumentsDefault(t *testing.T) {
 	if len(documented) == 0 {
 		t.Fatal("no price rows in PRICES.md")
 	}
+	// The long-prompt tiers: "| model | over 100,000 | input | cached input | output | cache write | source |".
+	long := regexp.MustCompile(`(?m)^\| ([^|]+) \| over ([0-9,]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+) \| ([0-9.]+|–) \|`)
+	tiers := 0
+	for _, m := range long.FindAllStringSubmatch(string(b), -1) {
+		num := func(s string) float64 {
+			f, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
+			if err != nil {
+				t.Fatalf("PRICES.md: %q: %v", s, err)
+			}
+			return f
+		}
+		name := strings.TrimSpace(m[1])
+		p, ok := documented[name]
+		if !ok {
+			t.Errorf("PRICES.md gives %s a long-prompt tier but no price", name)
+			continue
+		}
+		p.LongAbove, p.LongInput, p.LongCachedInput, p.LongOutput = int64(num(m[2])), num(m[3]), num(m[4]), num(m[5])
+		p.LongCacheWrite = p.LongInput
+		if w := strings.TrimSpace(m[6]); w != "–" {
+			p.LongCacheWrite = num(w)
+		}
+		documented[name] = p
+		tiers++
+	}
+	if tiers == 0 {
+		t.Error("no long-prompt tiers in PRICES.md")
+	}
 	for m, p := range got {
 		if d, ok := documented[m]; !ok || d != p {
 			t.Errorf("model %s: built in %+v, PRICES.md %+v (%v): change both together", m, p, d, ok)
@@ -126,7 +154,8 @@ func TestTableOverlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tb["gpt-6.2-sol"] != (Price{Input: 9, CachedInput: 9, CacheWrite: 9, Output: 9, WebSearch: 10}) || tb["other"].Input != 1 || tb["claude-opus-5-5"] != Default()["claude-opus-5-5"] {
+	if tb["gpt-6.2-sol"] != (Price{Input: 9, CachedInput: 9, CacheWrite: 9, Output: 9, WebSearch: 10,
+		LongAbove: 272_000, LongInput: 4, LongCachedInput: 0.20, LongCacheWrite: 4, LongOutput: 15}) || tb["other"].Input != 1 || tb["claude-opus-5-5"] != Default()["claude-opus-5-5"] {
 		t.Fatalf("table %+v", tb)
 	}
 	if tb, _ := Table(""); len(tb) != len(Default()) {
@@ -256,12 +285,5 @@ func TestHighestWebSearch(t *testing.T) {
 				t.Errorf("a set fee %v: %+v", set, p.SearchFeeOr(fee))
 			}
 		}
-	}
-}
-
-// Claude Haiku 5.5 is priced at Anthropic's published rates for prompts up to 100,000 tokens.
-func TestHaikuPriced(t *testing.T) {
-	if got := Default()["claude-haiku-5-5"]; got != (Price{Input: 0.10, CachedInput: 0.01, CacheWrite: 0.125, Output: 0.50, WebSearch: 10}) {
-		t.Errorf("claude-haiku-5-5: %+v", got)
 	}
 }

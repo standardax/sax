@@ -1731,6 +1731,17 @@ envelope ([sax-check](check/README.md)):
   `TestFailedAndUnpricedSearches`, `TestHighestWebSearch`, `TestPickPriceChargesSearches`). Known under-counts: an agy
   step that runs several queries is charged as one, and Codex's page opens and finds aren't charged (OpenAI's guide
   names search actions as billed), so if they're billed the run spent more than recorded.
+- A model with a long-prompt tier (Claude Haiku 5.5 over 100,000 prompt tokens, GPT-6.2 Sol, GPT-6.1 Sol and GPT-6.1
+  Terra over 272,000) is charged its long rates, for the whole request, on a request whose prompt (all its input,
+  cache reads and writes included) is over the threshold; a `-prices` entry without `long` keeps the built-in tier,
+  and a long rate below its short one is raised to it (`TestCostLongTier`, `TestLoadLongTier`, `TestLongTiersBuiltIn`).
+  A turn is priced request by request where sax knows each request's tokens (the chat harness, OpenCode, Pi, and
+  Cursor's when its per-call reports add up to the turn's), and otherwise (Codex, whose per-request counts are only in a
+  session file the agent can write) as one request of its total: an over-count, never an under-count
+  (`TestCostRequests`, `TestTurnLongPromptTier`, `TestTurnKeepsRequests`, `TestTurnPricedByCall`). The judge's and the classifier's calls on a
+  model are all charged the long rates once its largest was long, an older `judgments.json` read as one call
+  (`TestUsageUSDLongTier`, `TestUsageMaxInput`, `TestUsageMaxInputLegacy`). Reserves price one call's most tokens at
+  the ceiling, tier included (`TestCeilingLongTier`).
 - A step a spend cap alone stopped short exits 3, as a refusal for cost does; a cap closed by an unknown spend, or a
   run not made for another reason, exits 1 (`TestRunsCapStopped`, `TestPickUnknownSpendStopIsFailure`,
   `TestExitCodeCapStopped`, `TestCapStoppedStepExits3`).

@@ -57,6 +57,8 @@ type turn struct {
 	// usage is this turn's tokens: the sum of its steps' (each step is one model response;
 	// OpenCode reports each step's own tokens, never a running total), its subagents' included.
 	usage rec.Usage
+	// requests is each step's tokens (each one model request's), summing to usage.
+	requests []price.Tokens
 	// searchMillis is its searches' cost at the search provider's prices, in thousandths of a dollar (searchMillis).
 	searchMillis int64
 	// priced reports whether the price table had Model, so CostUSD is a cost and not just 0.
@@ -177,7 +179,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	}
 	if pr, ok := common.LookupPrice(s.prices, tr.Model); ok {
 		// Its searches run at a hosted search provider, not the model's provider: charged at its price.
-		tokens := pr.Cost(price.Tokens{Input: tr.usage.Input, Cached: tr.usage.Cached, CacheWrite: tr.usage.CacheWrite, Output: tr.usage.Output})
+		tokens := pr.CostRequests(requestTokens(tr.usage), tr.requests)
 		tr.CostUSD, tr.priced = tokens+float64(tr.searchMillis)/1e3, true
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postTurnTimeout)
@@ -250,4 +252,9 @@ func encode(v any) []byte {
 		return nil
 	}
 	return b
+}
+
+// requestTokens is u in the price table's accounting.
+func requestTokens(u rec.Usage) price.Tokens {
+	return price.Tokens{Input: u.Input, Cached: u.Cached, CacheWrite: u.CacheWrite, Output: u.Output}
 }

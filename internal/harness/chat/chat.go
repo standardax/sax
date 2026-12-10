@@ -92,10 +92,11 @@ func New(ex sandbox.Execer, model llm.ToolModel, servers []Server) *Session {
 // turn's start) and what the session keeps of its own accounting.
 type turn struct {
 	harness.TurnResult
-	usage      llm.Tokens // the turn's, every response summed
-	priced     bool       // the price table had Model
-	iterations int        // the model's responses in the turn
-	capHit     bool       // the turn reached maxIter with the model still calling tools
+	usage      llm.Tokens     // the turn's, every response summed
+	requests   []price.Tokens // each response's tokens, summing to usage, for a long-prompt price tier
+	priced     bool           // the price table had Model
+	iterations int            // the model's responses in the turn
+	capHit     bool           // the turn reached maxIter with the model still calling tools
 	stopReason string
 	// unreported says a model call failed in a way that may have been billed (a cut or cancelled
 	// call, a timeout, a server error): usage isn't all the turn spent.
@@ -265,7 +266,7 @@ func (s *Session) turn(ctx context.Context, message string) (out turn, err error
 	defer func() {
 		out.Raw = []byte(tr.b.String())
 		if p, ok := s.prices[out.Model]; ok {
-			out.CostUSD = p.Cost(price.Tokens{Input: int64(out.usage.Input), Cached: int64(out.usage.Cached), CacheWrite: int64(out.usage.CacheWrite), Output: int64(out.usage.Output)})
+			out.CostUSD = p.CostRequests(requestTokens(out.usage), out.requests)
 			out.priced = true
 		}
 	}()
@@ -279,6 +280,7 @@ func (s *Session) turn(ctx context.Context, message string) (out turn, err error
 		}
 		out.iterations = i
 		out.usage.Add(resp.Usage)
+		out.requests = append(out.requests, requestTokens(resp.Usage))
 		out.stopReason = resp.StopReason
 		if strings.TrimSpace(resp.Message.Text) != "" {
 			out.Reply = resp.Message.Text
@@ -383,4 +385,9 @@ func (s *Session) Close() {
 	}
 	wg.Wait()
 	s.conns = nil
+}
+
+// requestTokens is u in the price table's accounting.
+func requestTokens(u llm.Tokens) price.Tokens {
+	return price.Tokens{Input: int64(u.Input), Cached: int64(u.Cached), CacheWrite: int64(u.CacheWrite), Output: int64(u.Output)}
 }
