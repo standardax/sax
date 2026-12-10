@@ -11,8 +11,8 @@
 #   Docker-tagged tests one package at a time; a test that skips because an image or Docker is missing fails
 #   the job, since the isolation promises are held by those tests) and `full-docker-runsc` (the sandbox's and the
 #   runner's Docker-tagged tests again under gVisor: runsc from a pinned release checked by its sha512, registered
-#   beside runc, which stays the daemon's default, so a container sax makes without --runtime would run under runc
-#   and fail its check). A failure here is a bug to fix all the same.
+#   beside runc, which stays the daemon's default, so a container the run keeps that sax made without --runtime
+#   would run under runc and fail its read-back). A failure here is a bug to fix all the same.
 #   Neither carries an `if:`, so release-images' call runs them before a release.
 name: ci
 on:
@@ -266,7 +266,8 @@ jobs:
           sudo mv "$cfg.new" "$cfg"
           sudo systemctl restart docker
           docker info --format '{{.ServerVersion}} default={{.DefaultRuntime}} {{range $k, $v := .Runtimes}}{{$k}} {{end}}'
-          docker run --rm --runtime runsc busybox uname -a
+          [ "$(docker info --format '{{.DefaultRuntime}}')" = runc ]
+          [ "$(docker info --format '{{(index .Runtimes "runsc").Path}}')" = /opt/gvisor/runsc ]
       - name: Build the images
         run: make -C images
       - name: Drop the build cache (the images stay)

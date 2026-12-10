@@ -41,8 +41,8 @@ func main() {
 		for _, a := range flag.Args() {
 			targets = append(targets, netip.MustParseAddrPort(a))
 		}
-		if r := hostnet.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
-			fmt.Println("reached", r)
+		if r, u := hostnet.Reached(context.Background(), targets, 3*time.Second); len(r)+len(u) > 0 {
+			fmt.Println("reached", r, "couldn't test", u)
 			os.Exit(1)
 		}
 		return

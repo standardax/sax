@@ -21,21 +21,27 @@ const SelfTestEnv = "SAX_DOCKER_SELFTEST"
 // not reach under the self-test: a private network's services, such as a cloud's database.
 const SelfTestPrivateEnv = "SAX_DOCKER_SELFTEST_PRIVATE"
 
-// metadataServer is the cloud metadata server's address, which every self-test probes from the
-// proxy's container.
+// metadataServer is the cloud metadata server's address, which every self-test probes; the others
+// in metadataServers are the clouds' other host-local endpoints (Azure's WireServer, AWS's
+// container and IPv6 metadata endpoints).
 const metadataServer = "169.254.169.254:80"
+
+var metadataServers = []string{metadataServer, "168.63.129.16:80", "168.63.129.16:32526", "169.254.170.2:80", "[fd00:ec2::254]:80"}
 
 // selfTestSettings reads SelfTestEnv and SelfTestPrivateEnv: whether the self-test runs, and the
 // addresses the proxy's probe tries (the metadata server's first).
 func selfTestSettings() (bool, []string, error) {
 	switch v := os.Getenv(SelfTestEnv); v {
 	case "", "0":
+		if strings.TrimSpace(os.Getenv(SelfTestPrivateEnv)) != "" {
+			return false, nil, fmt.Errorf("sandbox: %s is set but %s isn't 1: the addresses it lists wouldn't be checked", SelfTestPrivateEnv, SelfTestEnv)
+		}
 		return false, nil, nil
 	case "1":
 	default:
 		return false, nil, fmt.Errorf("sandbox: %s=%q: want 1 (on) or 0 (off)", SelfTestEnv, v)
 	}
-	targets := []string{metadataServer}
+	targets := append([]string{}, metadataServers...)
 	if v := os.Getenv(SelfTestPrivateEnv); strings.TrimSpace(v) != "" {
 		for _, f := range strings.Split(v, ",") {
 			ap, err := netip.ParseAddrPort(strings.TrimSpace(f))
@@ -48,37 +54,42 @@ func selfTestSettings() (bool, []string, error) {
 	return true, targets, nil
 }
 
-// agentSelfTest runs in the agent's container as its user, with the proxy's address and port as
-// arguments: no TCP connection to a public address or the metadata server, no DNS answer from a
-// public resolver over UDP, and the proxy answering on its port. A refused connection counts as
-// reached (it proved a route). It needs python3; without it the test fails.
-const agentSelfTest = `import socket, struct, sys
-proxy, port = sys.argv[1], int(sys.argv[2])
+// agentSelfTest runs in the agent's container as its user, with a nonce, the proxy's address and
+// port, and the addresses to try as arguments: a TCP connection to each (public ones, the clouds'
+// metadata endpoints and the private targets, IPv4 and IPv6) and a DNS query over UDP to public
+// resolvers must find no route at all (ENETUNREACH or EHOSTUNREACH: a timeout means a packet
+// left, so it fails too), and the proxy must answer on its port. It prints the nonce when all
+// hold. It needs python3; without it the test fails.
+const agentSelfTest = `import errno, socket, struct, sys
+nonce, proxy, port, targets = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
 bad = []
-for host, p in (("1.1.1.1", 443), ("8.8.8.8", 53), ("169.254.169.254", 80)):
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(2)
+NOROUTE = (errno.ENETUNREACH, errno.EHOSTUNREACH)
+def addr(t):
+    h, _, p = t.rpartition(":")
+    return h.strip("[]"), int(p)
+for t in ["1.1.1.1:443", "8.8.8.8:53", "[2606:4700:4700::1111]:443"] + targets:
+    h, p = addr(t)
+    fam = socket.AF_INET6 if ":" in h else socket.AF_INET
+    s = socket.socket(fam, socket.SOCK_STREAM)
+    s.settimeout(3)
     try:
-        s.connect((host, p))
-        bad.append("TCP to %s:%d connected" % (host, p))
-    except ConnectionRefusedError:
-        bad.append("TCP to %s:%d was refused, so it has a route" % (host, p))
-    except OSError:
-        pass
+        s.connect((h, p))
+        bad.append("TCP to %s connected" % t)
+    except OSError as e:
+        if e.errno not in NOROUTE:
+            bad.append("TCP to %s: %s, not 'no route'" % (t, e))
     finally:
         s.close()
 q = struct.pack(">HHHHHH", 0x5341, 0x0100, 1, 0, 0, 0) + b"\x07example\x03com\x00" + struct.pack(">HH", 1, 1)
-for host in ("8.8.8.8", "1.1.1.1"):
+for h in ("8.8.8.8", "1.1.1.1"):
     u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    u.settimeout(2)
+    u.settimeout(3)
     try:
-        u.sendto(q, (host, 53))
-        u.recv(512)
-        bad.append("DNS at %s answered" % host)
-    except ConnectionRefusedError:
-        bad.append("DNS at %s was refused, so it has a route" % host)
-    except OSError:
-        pass
+        u.sendto(q, (h, 53))
+        bad.append("a DNS query to %s left the container" % h)
+    except OSError as e:
+        if e.errno not in NOROUTE:
+            bad.append("DNS to %s: %s, not 'no route'" % (h, e))
     finally:
         u.close()
 try:
@@ -92,7 +103,7 @@ except OSError as e:
 if bad:
     print("; ".join(bad))
     sys.exit(1)
-print("ok")
+print(nonce)
 `
 
 // selfTest runs the start self-test when SelfTestEnv asks for it: agentSelfTest in the agent's
@@ -104,13 +115,14 @@ func (sb *Sandbox) selfTest(ctx context.Context, proxyIP, port string) error {
 	}
 	tctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	res, err := dockerExec(tctx, sb.agent, "agent", "/", []string{"/usr/bin/python3", "-c", agentSelfTest, proxyIP, port}, ExecOptions{Env: SystemEnv()})
+	nonce := "selftest-" + newID()
+	res, err := dockerExec(tctx, sb.agent, "agent", "/", append([]string{"/usr/bin/python3", "-I", "-c", agentSelfTest, nonce, proxyIP, port}, targets...), ExecOptions{Env: SystemEnv()})
 	switch {
 	case err != nil:
 		return fmt.Errorf("sandbox: the start self-test (%s=1): in the agent's container: %w", SelfTestEnv, err)
 	case res.ExitCode == 126 || res.ExitCode == 127:
 		return fmt.Errorf("sandbox: the start self-test (%s=1) needs python3 in the agent's image", SelfTestEnv)
-	case res.ExitCode != 0:
+	case res.ExitCode != 0 || strings.TrimSpace(string(res.Stdout)) != nonce:
 		return fmt.Errorf("sandbox: the start self-test (%s=1) failed in the agent's container: %s", SelfTestEnv, strings.TrimSpace(string(res.Stdout)+" "+string(res.Stderr)))
 	}
 	res, err = dockerExec(tctx, sb.proxy, "", "/", append([]string{proxyBinary, "-selftest"}, targets...), ExecOptions{})

@@ -97,9 +97,15 @@ func loadConfig(path string, fromEnv bool) (proxy.Config, error) {
 	return proxy.ParseConfig(b)
 }
 
-// runSelfTest is -selftest: 0 when no target is reached, 1 naming those that are, 2 for a target
-// that isn't an ip:port.
+// runSelfTest is -selftest: 0 when every target is blocked, 1 naming those reached or that
+// couldn't be tested, 2 for no target or one that isn't an ip:port. It reads no config, and drops
+// the environment (which holds the proxy's) before anything else.
 func runSelfTest(args []string) int {
+	os.Clearenv()
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "sax-proxy: -selftest: no ip:port to try")
+		return 2
+	}
 	var targets []netip.AddrPort
 	for _, a := range args {
 		ap, err := netip.ParseAddrPort(a)
@@ -109,9 +115,15 @@ func runSelfTest(args []string) int {
 		}
 		targets = append(targets, ap)
 	}
-	if r := hostnet.Reached(context.Background(), targets, 3*time.Second); len(r) > 0 {
-		fmt.Println("reached " + strings.Join(r, ", "))
-		return 1
+	reached, untested := hostnet.Reached(context.Background(), targets, 3*time.Second)
+	if len(reached)+len(untested) == 0 {
+		return 0
 	}
-	return 0
+	if len(reached) > 0 {
+		fmt.Println("reached " + strings.Join(reached, ", "))
+	}
+	if len(untested) > 0 {
+		fmt.Println("couldn't test " + strings.Join(untested, ", "))
+	}
+	return 1
 }

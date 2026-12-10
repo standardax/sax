@@ -989,14 +989,18 @@ pages.
   - A FIFO or socket the agent makes never reaches the host's view of its files, so a copy never sees one.
   - The agent's interface has no IPv6 address (only loopback's), so the host bridge's link-local address below is
     out of its reach.
-- With `SAX_DOCKER_SELFTEST=1` (off by default; any value but `1` or `0` is refused), Start checks the isolation it
-  relies on as the host gives it, before anything is copied into the agent's container: from the agent's, as its user,
-  that no TCP connection reaches a public address or the cloud's metadata server, that no public resolver answers over
-  UDP, and that the proxy answers on its port; from the proxy's, with `sax-proxy -selftest`, that the metadata server
-  (`169.254.169.254:80`) and each address `SAX_DOCKER_SELFTEST_PRIVATE` lists can't be reached. A refused connection
-  counts as reached (a route), and an agent image without python3 fails it. Any failure refuses the run, naming what
-  was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`; `TestSelfTestDocker`, which has the
-  proxy's probe reach a listener on the Docker host).
+- With `SAX_DOCKER_SELFTEST=1` (off by default; any value but `1` or `0` is refused, as is
+  `SAX_DOCKER_SELFTEST_PRIVATE` without it, both before the proxy starts), Start samples the isolation it relies on
+  as the host gives it, before anything is copied into the agent's container. From the agent's, as its user
+  (`python3 -I`), a TCP connection to public addresses (IPv4 and IPv6), the clouds' metadata endpoints
+  (`169.254.169.254:80`, Azure's WireServer, AWS's container and IPv6 ones) and each `SAX_DOCKER_SELFTEST_PRIVATE`
+  address, and a DNS query to public resolvers, must each find no route (a timeout means a packet left, and fails
+  it), the proxy must answer on its port, and the probe must print the run's nonce. From the proxy's, `sax-proxy
+  -selftest` (which drops its environment and reads no config) must find the same metadata endpoints and private
+  addresses timing out or unrouted: a connection, a refusal (a route) or any other error fails it. Any failure
+  refuses the run, naming what was reached (`TestSelfTestSettings`, `TestStartRunsTheSelfTest`, `TestReached`,
+  `TestRunSelfTest`; `TestSelfTestDocker`, which has the proxy's probe reach a listener on the Docker host). It
+  checks these addresses only.
 - A backend that can't keep the agent's only way out through the proxy refuses every case (credentialed, guarded,
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)

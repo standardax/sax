@@ -76,9 +76,11 @@ Then set `SAX_DOCKER_RUNTIME=runsc`, and `SAX_DOCKER_DNS` to resolvers the Docke
 `1.1.1.1,8.8.8.8`: gVisor's containers don't see Docker's embedded DNS, so the proxy asks these alone (it's required
 under gVisor). Prefer public resolvers to a cloud's metadata server (`169.254.169.254`), which also answers the cloud
 network's private names. On a host whose isolation rests on its firewall (a VM that runs other people's checks), set
-`SAX_DOCKER_SELFTEST=1` too: each run then first checks, from the agent's container and the proxy's, that nothing but
-the proxy is reachable from the agent and that the metadata server, and each `ip:port` in
-`SAX_DOCKER_SELFTEST_PRIVATE`, can't be reached from the proxy, and refuses to run otherwise. What differs under gVisor (the process and memory limits stop the whole container, among
+`SAX_DOCKER_SELFTEST=1` too: each run then first tries, from the agent's container, a few public addresses, the clouds'
+metadata endpoints and each `ip:port` in `SAX_DOCKER_SELFTEST_PRIVATE` (which must be live listeners, such as the
+cloud's database), each of which must find no route, and the proxy, which must answer; and from the proxy's
+container the same metadata endpoints and private addresses, which must time out or find no route. It refuses to run
+otherwise. It samples these addresses; it doesn't prove nothing else is reachable. What differs under gVisor (the process and memory limits stop the whole container, among
 others) is in the [guarantees](../guarantees.md#the-sandbox).
 
 ## Keep the socket from coding agents

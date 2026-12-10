@@ -302,6 +302,9 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 		return nil, err
 	}
 	rt, err := dockerRuntime(ctx)
+	if err == nil {
+		_, _, err = selfTestSettings() // refused before the proxy starts with the run's values
+	}
 	if err != nil {
 		return nil, err
 	}

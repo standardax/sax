@@ -5,6 +5,7 @@ package sandbox
 import (
 	"context"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,9 @@ func dockerBridgeGateway(t *testing.T) string {
 	t.Helper()
 	ifc, err := net.InterfaceByName("docker0")
 	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("no docker0 on CI's runner: %v", err)
+		}
 		t.Skipf("no docker0 here (the daemon isn't local): %v", err)
 	}
 	addrs, _ := ifc.Addrs()
