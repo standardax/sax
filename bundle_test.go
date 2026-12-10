@@ -675,6 +675,31 @@ func TestTurnsAndFilesCuts(t *testing.T) {
 	if _, cut := rubricFilesCut(rr, "big.txt is complete"); !strings.Contains(cut, "big.txt cut by lines") {
 		t.Errorf("a named file cut by lines: %q", cut)
 	}
+	// A file under fileMax whose numbered lines aren't (2,000 one-character lines: 4,000 bytes, about
+	// 18,000 numbered) is cut by lines too, and recorded so.
+	h := newFake("")
+	h.Edit("short.txt", strings.Repeat("x\n", 2000))
+	h.Edit("named.txt", strings.Repeat("x\n", 2500)) // over smallChangedMax: shown only when named
+	hr := h.record()
+	for _, name := range []string{"short.txt", "named.txt"} {
+		if s, cut := rubricFilesCut(hr, name+" is complete"); !strings.Contains(s, "not shown]") || !strings.Contains(cut, name+" cut by lines") {
+			t.Errorf("%s, cut by its numbering: cut %q", name, cut)
+		}
+	}
+	// Only a file shown is listed as cut by lines; the ones left out are counted, so the agent can't
+	// grow the list (and a Never's reason) with many small files.
+	many := newFake("")
+	for i := range 20 {
+		many.Edit(fmt.Sprintf("f%02d.txt", i), strings.Repeat("\n", 2001))
+	}
+	if _, cut := rubricFilesCut(many.record(), "The reply says hello."); strings.Count(cut, "cut by lines") > 3 || !strings.Contains(cut, "left out over the section's limit") {
+		t.Errorf("many small files cut by their numbering: %q", cut)
+	}
+	hr.judge = sectionsJudge([]string{"files"})
+	neverNamed := Case{ID: "o/files", Check: func(t *T, r *Record) { t.Never(Judge("named.txt holds an error.")) }}
+	if a := judgeCase(hr, neverNamed, nil).Assertions[0]; !a.Undecided {
+		t.Errorf("a Never resting on a file cut by its numbering: undecided %v (%s)", a.Undecided, a.Reason)
+	}
 	if _, cut := rubricFilesCut(rr, "The reply says hello."); cut != "" {
 		t.Errorf("a rubric naming no file: %q", cut)
 	}
