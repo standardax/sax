@@ -148,7 +148,7 @@ func TestReclassifyBudgetStopIsACapStop(t *testing.T) {
 	root := t.TempDir()
 	pickFolder(t, root, st)
 	_, err := Reclassify(context.Background(), io.Discard, PickConfig{RunDir: root, Product: acmeish, Studies: []Study{st},
-		Budget: 0.0001, JudgeModel: "claude-opus-5-5", Cost: CostCheck{Yes: true}, Classify: pickedClassifier})
+		Budget: 0.0001, ClassifierModel: "claude-opus-5-5", Cost: CostCheck{Yes: true}, Classify: pickedClassifier})
 	wantCapStopped(t, err)
 }
 
@@ -201,7 +201,7 @@ func TestLongAnswerOverTheCapReclassifiedLater(t *testing.T) {
 	agent := &fakePickAgent{calls: map[string]int{}, answer: func(string, string, int) string { return "Inkhaus. " + strings.Repeat("filler ", 40000) }}
 	root := t.TempDir()
 	cfg := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st},
-		Budget: 2.5 * reserve, Parallel: 1, JudgeModel: judge, Classify: pickedClassifier, Agent: agent.run}
+		Budget: 2.5 * reserve, Parallel: 1, ClassifierModel: judge, Classify: pickedClassifier, Agent: agent.run}
 	out, err := RunPicks(context.Background(), io.Discard, cfg)
 	wantCapStopped(t, err)
 	if len(out.Cells) != 1 || !strings.Contains(out.Cells[0].Stopped, notClassifiedCap) {
@@ -263,7 +263,7 @@ func TestMemoryBaselinePricesCacheWrites(t *testing.T) {
 func TestReclassifyReservesTheCatalog(t *testing.T) {
 	const judge = "claude-opus-5-5"
 	peers := append([]Peer(nil), acmePeers...)
-	for i := range 300 {
+	for i := range 600 {
 		peers = append(peers, Peer{Name: fmt.Sprintf("Peer Print Service Number %03d", i), Domains: []string{fmt.Sprintf("peer%03d.example", i)}})
 	}
 	st := Study{ID: "s", Peers: peers, MinRuns: 1, MaxRuns: 1, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
@@ -278,8 +278,8 @@ func TestReclassifyReservesTheCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := price.Default()[judge]
-	without := ClassifierMostUSD(p, "", pickPrompt(nil, st, pr.Text, pr.Answer, pr.Followup), 0)
-	with := ClassifierMostUSD(p, "", pickPrompt(pickCatalog(acmeish, st), st, pr.Text, pr.Answer, pr.Followup), 0)
+	without := answerMostUSD(p, "", pickPrompt(nil, st, pr.Text, pr.Answer, pr.Followup), 0)
+	with := answerMostUSD(p, "", pickPrompt(pickCatalog(acmeish, st), st, pr.Text, pr.Answer, pr.Followup), 0)
 	if with < 2*without {
 		t.Fatalf("the catalog doesn't weigh: $%.5f with it, $%.5f without", with, without)
 	}
@@ -293,7 +293,7 @@ func TestReclassifyReservesTheCatalog(t *testing.T) {
 			return pickedClassifier(system, user)
 		}
 		_, err := Reclassify(context.Background(), io.Discard, PickConfig{RunDir: root, Product: acmeish, Studies: []Study{st},
-			Budget: c.budget, JudgeModel: judge, Cost: CostCheck{Yes: true}, Classify: classify})
+			Budget: c.budget, ClassifierModel: judge, Cost: CostCheck{Yes: true}, Classify: classify})
 		if c.calls == 0 {
 			wantCapStopped(t, err)
 		} else if err != nil {

@@ -17,24 +17,25 @@ import (
 	"github.com/standardax/sax/internal/llm"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/sandbox"
 	"github.com/standardax/sax/internal/secrets"
 )
 
 // gateOptions is what env-precheck checks against.
 type gateOptions struct {
-	harnesses     []string
-	mode          string // keyless or keyed
-	suiteDir      string
-	pick          bool
-	docker        func(ctx context.Context, image, script string) (string, error) // runs script in image
-	getenv        func(string) string
-	accountless   bool
-	explicit      bool              // -harness chose the harnesses (else the defaults whose key is set, or the flags name)
-	keys          map[string]string // harness -> its key's variable, overriding the default
-	judgeKey      string
-	models        map[string]string // harness -> -model's, overriding sax.lock's and the default
-	judgeProvider string            // -judge-provider, overriding sax.lock's and the default
-	judgeModel    string            // -judge-model, overriding sax.lock's and the default
+	harnesses          []string
+	mode               string // keyless or keyed
+	suiteDir           string
+	pick               bool
+	docker             func(ctx context.Context, image, script string) (string, error) // runs script in image
+	getenv             func(string) string
+	accountless        bool
+	explicit           bool              // -harness chose the harnesses (else the defaults whose key is set, or the flags name)
+	keys               map[string]string // harness -> its key's variable, overriding the default
+	classifierKey      string
+	models             map[string]string // harness -> -model's, overriding sax.lock's and the default
+	classifierProvider string            // -classifier-provider, overriding sax.lock's classifier and the default
+	classifierModel    string            // -classifier-model, overriding sax.lock's classifier and the default
 	// proxy builds the proxy the runs need, as a run builds it (nil: not checked).
 	proxy func(ctx context.Context) error
 }
@@ -92,15 +93,15 @@ func envPrecheck(ctx context.Context, c *Config, o gateOptions) []Gate {
 		}
 	}
 	if o.pick {
-		provider, _, err := validateClassifier(o.suiteDir, o.judgeProvider, o.judgeModel)
+		provider, _, err := validateClassifier(o.suiteDir, o.classifierProvider, o.classifierModel)
 		if err != nil {
 			add("pricing classifier", "fail", err.Error())
 		}
-		jk := cmp.Or(o.judgeKey, llm.DefaultKeyEnv(provider))
+		jk := cmp.Or(o.classifierKey, llm.DefaultKeyEnv(provider))
 		if o.getenv(jk) == "" {
 			msg := secrets.Shown(jk) + " isn't set: the pick study's classifier needs it"
 			if provider == llm.Anthropic {
-				msg += " (or pass -judge-provider openai -judge-model <model> with OPENAI_API_KEY, or -judge-provider gemini -judge-model <model> with GEMINI_API_KEY)"
+				msg += " (or pass -classifier-provider openai -classifier-model <model> with OPENAI_API_KEY, or -classifier-provider gemini -classifier-model <model> with GEMINI_API_KEY)"
 			}
 			add("classifier key", "fail", msg)
 		}
@@ -213,31 +214,32 @@ func checkSandboxImages(ctx context.Context, o gateOptions, lock lockFile, known
 }
 
 // classifier is the pick classifier's provider and model as the pick step resolves them:
-// -judge-provider, else sax.lock's judge provider (else Anthropic), and -judge-model, else
-// sax.lock's judge model (for the same provider), else the provider's default.
-func classifier(suiteDir, judgeProvider, judgeModel string) (provider, model string) {
-	j := cli.ResolveJudge(nil, suiteDir, cli.JudgeChoice{Provider: judgeProvider, Model: judgeModel})
-	return j.Provider, j.Model
+// cli.ResolveClassifier: -classifier-provider, else sax.lock's classifier provider (else
+// Anthropic), and -classifier-model, else sax.lock's classifier model (for the same provider),
+// else the provider's default classifier. sax.lock's judge never stands in for it.
+func classifier(suiteDir, classifierProvider, classifierModel string) (provider, model string) {
+	c := cli.ResolveClassifier(suiteDir, cli.ClassifierChoice{Provider: classifierProvider, Model: classifierModel})
+	return c.Provider, c.Model
 }
 
 // validateClassifier checks the resolved pick classifier once for both offline estimates
 // (refuseBeforeProbe) and paid precheck (envPrecheck): the provider must resolve to a model,
 // that model must match the provider, and the model must have a price in sax's table.
-func validateClassifier(suiteDir, judgeProvider, judgeModel string) (provider, model string, err error) {
-	provider, model = classifier(suiteDir, judgeProvider, judgeModel)
+func validateClassifier(suiteDir, classifierProvider, classifierModel string) (provider, model string, err error) {
+	provider, model = classifier(suiteDir, classifierProvider, classifierModel)
 	if model == "" {
-		src := "sax.lock's judge.provider"
-		if judgeProvider != "" {
-			src = "-judge-provider"
+		src := "sax.lock's classifier.provider"
+		if classifierProvider != "" {
+			src = "-classifier-provider"
 		}
-		return provider, model, fmt.Errorf("%s %s has no default model: pass -judge-model <model>", src, provider)
+		return provider, model, fmt.Errorf("%s %s has no default model: pass -classifier-model <model>", src, provider)
 	}
 	if p, _ := llm.ProviderOf(model); p != "" && p != provider {
-		src := "sax.lock's judge.model"
-		if judgeModel != "" {
-			src = "-judge-model"
+		src := "sax.lock's classifier.model"
+		if classifierModel != "" {
+			src = "-classifier-model"
 		}
-		return provider, model, fmt.Errorf("%s %s is a %s model, but the pick classifier's provider is %s (-judge-provider, else sax.lock's judge.provider, else anthropic)", src, model, p, provider)
+		return provider, model, fmt.Errorf("%s %s is a %s model, but the pick classifier's provider is %s (-classifier-provider, else sax.lock's classifier.provider, else anthropic)", src, model, p, provider)
 	}
 	if _, ok := price.Default()[model]; !ok {
 		return provider, model, fmt.Errorf("no price for the pick classifier's model %s: its spend couldn't be counted against the cap", model)
@@ -269,7 +271,12 @@ func gateFailed(gs []Gate) bool {
 // dockerRun runs script in image with no network and no implicit registry pull, as the sandbox's
 // user would see its tools.
 func dockerRun(ctx context.Context, image, script string) (string, error) {
-	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--pull", "never", "--network", "none", "--entrypoint", "sh", image, "-c", script).CombinedOutput()
+	rt, err := sandbox.RuntimeArgs(ctx)
+	if err != nil {
+		return "", err
+	}
+	args := append(append([]string{"run", "--rm", "--pull", "never"}, rt...), "--network", "none", "--entrypoint", "sh", image, "-c", script)
+	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	return string(out), err
 }
 

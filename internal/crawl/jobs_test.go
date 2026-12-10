@@ -3,6 +3,7 @@ package crawl
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/netip"
 	"strings"
@@ -51,7 +52,7 @@ func TestSpendUnderOnePage(t *testing.T) {
 	}
 }
 
-// What a job is charged: its whole reservation, never refunded on the service's word, or more when
+// What a created job is charged: its whole reservation, never refunded on the service's word, or more when
 // its count or its pages say more; a bad count changes nothing.
 func TestSpendCharges(t *testing.T) {
 	for _, c := range []struct {
@@ -240,5 +241,67 @@ func TestJobsCanceledKeepsSpend(t *testing.T) {
 		Hosts: []string{"acme.example", "docs.acme.example"}, MaxPages: 14, MaxBytes: 1 << 20})
 	if !errors.Is(err, context.Canceled) || len(*jobs) != 1 || res.Jobs != 1 || res.SpendUSD != 0.035 {
 		t.Errorf("err %v, %d jobs, jobs %d, spend %v", err, len(*jobs), res.Jobs, res.SpendUSD)
+	}
+}
+
+// A key the service refused at create made no job: charged nothing and not counted, its call kept
+// in the evidence. A 500 at create, or a refusal once the job exists, keeps the reservation.
+func TestJobsRefusedKeyAtCreate(t *testing.T) {
+	job := Job{Seeds: []string{"https://acme.example/"}, Hosts: []string{"acme.example"}, MaxPages: 10, MaxBytes: 1 << 20}
+	s, _ := jobsService(Micros(1), func(ServiceJob) (JobResult, error) {
+		return JobResult{Result: Result{Evidence: []Line{{Kind: "call", Method: "POST", Path: "/v2/crawl", Status: 401}}}},
+			fmt.Errorf("creating the crawl job: %w (%w)", ErrUnauthorized, ErrNotCreated)
+	})
+	res, err := s.Crawl(context.Background(), job)
+	if !errors.Is(err, ErrUnauthorized) || res.SpendUSD != 0 || res.Jobs != 0 || len(res.Evidence) != 1 {
+		t.Errorf("refused at create: err %v, spend %v, jobs %d, evidence %v", err, res.SpendUSD, res.Jobs, res.Evidence)
+	}
+	for name, jr := range map[string]JobResult{"a 500 at create": {}, "a refusal after the job was made": {ID: "job-1"}} {
+		jerr := errors.New("POST /v2/crawl: 500")
+		if jr.ID != "" {
+			jerr = fmt.Errorf("polling: %w", ErrUnauthorized)
+		}
+		s, _ := jobsService(Micros(1), func(ServiceJob) (JobResult, error) { return jr, jerr })
+		if res, _ := s.Crawl(context.Background(), job); res.SpendUSD != 0.05 || res.Jobs != 1 {
+			t.Errorf("%s: spend %v, jobs %d", name, res.SpendUSD, res.Jobs)
+		}
+	}
+}
+
+// A key refused at a later job's create: the earlier job keeps its charge and count, the refused
+// one adds neither, and its error is redacted.
+func TestJobsRefusedKeyLater(t *testing.T) {
+	key := "fck-" + strings.Repeat("R", 24)
+	n := 0
+	s, _ := jobsService(Micros(1), func(ServiceJob) (JobResult, error) {
+		n++
+		if n == 1 {
+			return JobResult{ID: "job-1", Completed: true, Returned: 5, Result: Result{Stopped: "done"}}, nil
+		}
+		return JobResult{Result: Result{Evidence: []Line{{Kind: "call", Method: "POST", Path: "/v2/crawl", Status: 403}}}},
+			fmt.Errorf("refused %s: %w (%w)", key, ErrUnauthorized, ErrNotCreated)
+	})
+	s.Key = Key(key)
+	res, err := s.Crawl(context.Background(), Job{Seeds: []string{"https://acme.example/", "https://docs.acme.example/"},
+		Hosts: []string{"acme.example", "docs.acme.example"}, MaxPages: 20, MaxBytes: 1 << 20})
+	if !errors.Is(err, ErrUnauthorized) || strings.Contains(err.Error(), key) || res.Jobs != 1 || res.SpendUSD != 0.05 {
+		t.Errorf("err %v, jobs %d, spend %v", err, res.Jobs, res.SpendUSD)
+	}
+}
+
+// A refusal at the first job's create ends the crawl: no later job is created on the reservation
+// it didn't spend, and a 401 that isn't marked ErrNotCreated keeps the reservation.
+func TestJobsRefusedKeyEndsTheCrawl(t *testing.T) {
+	job := Job{Seeds: []string{"https://acme.example/", "https://docs.acme.example/"}, Hosts: []string{"acme.example", "docs.acme.example"},
+		MaxPages: 20, MaxBytes: 1 << 20}
+	s, jobs := jobsService(Micros(1), func(ServiceJob) (JobResult, error) {
+		return JobResult{}, fmt.Errorf("create: %w (%w)", ErrUnauthorized, ErrNotCreated)
+	})
+	if res, err := s.Crawl(context.Background(), job); err == nil || len(*jobs) != 1 || res.SpendUSD != 0 {
+		t.Errorf("err %v, %d runs, spend %v", err, len(*jobs), res.SpendUSD)
+	}
+	s, _ = jobsService(Micros(1), func(ServiceJob) (JobResult, error) { return JobResult{}, fmt.Errorf("create: %w", ErrUnauthorized) })
+	if res, _ := s.Crawl(context.Background(), job); res.SpendUSD != 0.05 || res.Jobs != 1 {
+		t.Errorf("unmarked: spend %v, jobs %d", res.SpendUSD, res.Jobs)
 	}
 }

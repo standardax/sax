@@ -170,6 +170,9 @@ case use/create-note
           "scope": [
             "api.notes.example/*"
           ],
+          "secrets": {
+            "key": "ACME_NOTES_KEY"
+          },
           "agent_gets": "placeholders",
           "placement": {
             "key": [

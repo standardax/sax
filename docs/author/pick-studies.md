@@ -105,12 +105,25 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   product's name or its `Vendor` ("Acme Direct", "Acme Enterprise" for `Vendor: "Acme"`) resolves to the product,
   unless it is one of `Siblings`, which a suite declares to count apart. A peer's other brands are its aliases
   (Pagecraft's "Bindery Print").
-- **Classification** (`classifyAnswer`): the judge's model and key (`-judge-model`, `-judge-key-env`, default
-  the judge provider's variable, `ANTHROPIC_API_KEY` for Anthropic's; `pick` refuses to start without it) get the product (name, vendor, aliases, domains),
+- **The classifier** is its own model, never the judge's: `-classifier-provider` and `-classifier-model` (else
+  `sax.lock`'s `classifier` entry, `{"model": …, "provider": …}`, its model only for its own provider; else
+  Anthropic and `llm.DefaultClassifierModel`, or another provider's default), with its key in
+  `-classifier-key-env` (default the provider's variable, `ANTHROPIC_API_KEY` for Anthropic's; `pick` refuses to
+  start without it). `sax.lock`'s `judge` and the suite's judge options choose judged checks only. The
+  `-judge-provider`, `-judge-model` and `-judge-key-env` of `pick` are deprecated names of these for one release
+  (a notice on stderr; given beside the new name with another value, exit 2). Each run's `classification.json` and
+  `pick.json` name the model in `classifier_model`.
+- **Classification** (`classifyAnswer`): the classifier gets the product (name, vendor, aliases, domains),
   siblings, peers (with `no public API`, and the LLM peer), `Current`, `Outdated`, the question and the answer,
   and return JSON `{"picked": name|null, "named": [{"name", "type", "role"}], "recommended_version_or_setup": text|null,
   "currency": "current"|"outdated"|"unknown"|null, "currency_basis": entry|null, "outdated": bool}` (asked twice at
-  most when unreadable, or when its model stops with no answer). `type` is `product` or `service`, or `library`, `benchmark`,
+  most when unreadable, or when its model stops with no answer; each reply up to 4,096 tokens, no thinking or effort
+  setting sent). A reply that picks nothing is asked once more, the prompt and a note that names no product, when
+  its own names recommend exactly one product and it's listed (the product, a sibling or a peer, not the LLM peer),
+  or they recommend none and the answer names exactly one listed product right after a pick phrase ("Use X",
+  "Recommendation: X", not negated): a second reply that picks that product replaces the first whole; one that picks
+  another, again picks nothing, can't be read or fails keeps the first, never failing the run. The retry is a disagreement
+  ("asked again: …"), and its tokens count. `type` is `product` or `service`, or `library`, `benchmark`,
   `publication`, `directory` or `other`; `role` is `recommended`, `compared` or `absent` (mentioned only as missing:
   "the search found nothing on Inkhaus"). With a follow-up, a second call gets the same and the follow-up's reply
   (`<followup>`, the answer as context) and lists only what the follow-up names: each name the first call doesn't
@@ -153,21 +166,27 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   neither call lists, or one the second call adds that matching doesn't find in it. A product the classifier calls
   absent or not a product is no disagreement.
 - **Currency:** for a pick of the product in a study with `Current` or `Outdated` (`PickStudy.Outdated`: old products,
-  versions and setup paths), the run's `currency` is the classifier's: `current`, `outdated` (also `outdated: true`)
-  or `unknown` (a classification from before currency reads its `outdated` flag). It is grounded when its
-  `currency_basis` is an entry of the list it names (`Current` for current, `Outdated` for outdated) that the answer
-  itself contains; a grounded currency isn't cross-checked. Otherwise phrase matching on the recommendation (case
-  aside) decides: naming a `Current` entry is current, an `Outdated` entry and no `Current` one outdated (both
-  strong), naming neither with `Current` set outdated (weak); a disagreement is recorded where they differ, except a
-  classifier's `unknown` against a weak answer. A cell counts outdated recommendations among the product's picks and
+  versions and setup paths), the lists decide when an entry matches the classifier's `recommended_version_or_setup`
+  (`currency_source: "list"`): any `Outdated` entry makes it `outdated` (also `outdated: true`), else a `Current`
+  one `current`. Matching ignores case, `_`, `-`, `/`, quotes and punctuation between words (not inside a scoped
+  package: `@acme/web` doesn't match `@acme/web-router`), drops a version tag (`tool@latest init` is `tool init`)
+  and a possessive, and goes by whole words. An entry naming an SDK matches by the words that tell it apart, without
+  the product's names, a language or runtime and joining words: `SDK keyless mode` matches "keyless mode", and a
+  `Current` entry with nothing else (`Acme Node.js SDK`) matches the product's SDK in any language; an `Outdated` one
+  like it only in its own language. The classifier's `outdated` whose `currency_basis` is an `Outdated` entry the answer itself
+  names counts as such a match. Where the lists decide against the classifier, a disagreement says so. Where no
+  entry matches, the classifier's currency stands (`currency_source: "model"`): `current`, `outdated` or `unknown`
+  (a classification from before currency reads its `outdated` flag), and a `current` that isn't grounded (its
+  `currency_basis` a `Current` entry the answer contains) is a disagreement. A cell counts outdated recommendations among the product's picks and
   the unknown ones (`currency_unknown`). `validate` finds an `Outdated` entry that's empty or also in `Current`.
 - **Early stopping:** a cell runs one run at a time; it stops once MinRuns (default 5) are done and the top pick (no
   pick counts as a choice) has at least 90% of the classified answers, with at least MinRuns of them classified
   ("agreed"), or at MaxRuns (default MinRuns).
 - **Spend:** caps are the suite's `Budget` (the whole invocation) and each study's `MaxUSD`, through the same gate as
   repeats; a reached cap stops its cells, and with a cap an agent run whose spend is unknown stops them too. Under
-  a cap, each run holds its classifier's most (two calls, its prompt and catalog with an answer of up to 24 KB, and
-  with a follow-up two more for the follow-up's call, with 48 KB for the answer and the follow-up, at a token per
+  a cap, each run holds its classifier's most (three calls: two tries and the retry on a missed pick, its prompt and
+  catalog with an answer of up to 24 KB, each up to 4,096 tokens out, and with a follow-up two more for the
+  follow-up's call, with 48 KB for the answer and the follow-up, at a token per
   byte and the classifier's highest input price) before it starts: it starts only when what's left is more than that, and its agent's cap
   is what's left less it; nor unless what's left also covers what its agent is expected to spend (its cell's runs so
   far, else a typical run of its mode at its model's price, a search run's smaller without a `Repo`), or its cell stops (a cell that costs less runs on). A
@@ -251,8 +270,8 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
   current studies and product (a `Current` or `Outdated` list added after the runs, a peer, a changed classifier),
   keeps each run's earlier classification as `classification.prev.json`, adds the new classifying spend to the run's
   (`judge_usd`, and its `record.json`'s), and rewrites `pick.json` from every run in the folder, the cells' stop
-  reasons kept. Its estimate (two classifier calls a run at most, four with a follow-up) is checked against `-max-usd` first, before the
-  judge's key is read (so `-estimate-only` needs none), and the suite's `Budget` bounds the calls made: a classifier
+  reasons kept. Its estimate (three classifier calls a run at most, five with a follow-up) is checked against `-max-usd` first, before the
+  classifier's key is read (so `-estimate-only` needs none), and the suite's `Budget` bounds the calls made: a classifier
   model with no price is refused under a `Budget`, since its spend couldn't be counted against it. A run's new
   `classification.json` is saved before its `record.json`, so an interrupted `-reclassify` run again counts every
   classifier call. A run the classifier's model gives no answer for is saved unclassified, and it goes on. A classifier
@@ -268,8 +287,9 @@ with `classification.json` (`pickRun`), and an agent run's `record.json` and `ve
 `ResearchTwin`) and the memory
 baseline (B = 1 with `MemoryBaseline`, else 0), and n runs per cell with MinRuns ≤ n ≤ MaxRuns:
 agent runs = P × H × M × n (each two turns with `Followup`); memory calls = P × H × B × n; classifier calls = one per run with an answer, two with `Followup` (the memory baseline has
-none), each asked again when its reply is unreadable, so usually P × H × (2M + B) × n with `Followup` (else
-P × H × (M + B) × n) and at most twice that at MaxRuns. A cell whose
+none), each asked again when its reply is unreadable (the answer's also once when it misses a pick), so usually
+P × H × (2M + B) × n with `Followup` (else P × H × (M + B) × n) and at most two and a half times that at MaxRuns
+(three times without `Followup`). A cell whose
 picks agree stops at MinRuns.
 
 `validate` also checks pick studies (`pickFindings`): IDs, prompts (IDs and text, unique), peers (named, none the

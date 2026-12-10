@@ -24,26 +24,25 @@ type Cond struct {
 	Match query.Matcher `json:"match"`
 }
 
-// cloneGuards is a copy of gs that compiling (Validate) can write without touching gs: each
-// guard's conditions, and each matcher's Of all the way down, are its own.
+// cloneGuards is a copy of gs that compiling (Validate) can write without touching gs.
 func cloneGuards(gs []Guard) []Guard {
 	out := make([]Guard, len(gs))
 	for i, g := range gs {
-		g.Args = slices.Clone(g.Args)
-		for j := range g.Args {
-			g.Args[j].Match = cloneMatcher(g.Args[j].Match)
-		}
-		out[i] = g
+		out[i] = CloneGuard(g)
 	}
 	return out
 }
 
-func cloneMatcher(m query.Matcher) query.Matcher {
-	m.Of = slices.Clone(m.Of)
-	for i := range m.Of {
-		m.Of[i] = cloneMatcher(m.Of[i])
+// CloneGuard is a copy of g that compiling (Validate) or changing it can't touch g through: its
+// tools, its conditions, and each matcher's values and Of all the way down are its own
+// (query.Matcher.Clone).
+func CloneGuard(g Guard) Guard {
+	g.Tools = slices.Clone(g.Tools)
+	g.Args = slices.Clone(g.Args)
+	for j := range g.Args {
+		g.Args[j].Match = g.Args[j].Match.Clone()
 	}
-	return m
+	return g
 }
 
 // Validate checks g and compiles its matchers.
