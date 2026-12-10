@@ -78,6 +78,7 @@ func TestClassifyGraphQLResponse(t *testing.T) {
 		// A number past float64 anywhere changes nothing.
 		{"1e999 beside", `{"data":null,"errors":[{"message":"x"}],"extensions":{"cost":1e999}}`, GraphQLFailed, ""},
 		{"1e999 in data", `{"data":{"n":1e999},"errors":[{"message":"x"}]}`, GraphQLPartial, ""},
+		{"1e999 in data, auth", `{"data":{"n":1e999},"errors":[{"message":"x","extensions":{"code":"UNAUTHENTICATED"}}]}`, GraphQLPartial, "UNAUTHENTICATED"},
 		{"1e999 in the error", `{"data":null,"errors":[{"message":"x","extensions":{"code":"UNAUTHENTICATED","cost":1e999}}]}`, GraphQLAuth, "UNAUTHENTICATED"},
 		{"status 401.0", `{"data":null,"errors":[{"message":"x","extensions":{"http":{"status":401.0}}}]}`, GraphQLAuth, "status 401"},
 	} {
