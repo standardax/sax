@@ -35,42 +35,44 @@ func writeQuoteRuns(t *testing.T, dir string, body string) {
 		Turns: turns}, &verdict.Run{Assertions: []verdict.Assertion{req, failedChk}})
 }
 
-// The text: the header counts runs, the table holds only what failed, a run that failed a
-// requirement comes before one that failed only a check, the request's body is compact JSON
-// hard-wrapped within 100 columns, the run's files are relative to one Base: line, and no line
-// is wider than 100 columns.
+// The text, by assertion: the header counts runs, the table holds only what failed, each failing
+// assertion says in how many runs it failed, then each sample run's evidence (the request's body
+// as compact JSON hard-wrapped within 100 columns, the judge's reason, the reply, the files in
+// the run's folder). No line is wider than 100 columns but a run's folder.
 func TestFailuresTextLayout(t *testing.T) {
 	dir := t.TempDir()
 	body := `{"line_items": [{"quantity": 50, "page_count": 240, "pod_package_id": "0600X0900BWSTDPB060UW444MXX"}], "shipping_option": "GROUND", "shipping_address": {"city": "Mountain View", "state_code": "CA"}}`
 	writeQuoteRuns(t, dir, body)
 	out := failuresText(t, store.Local{}, []string{dir}, false)
+	run := func(n string) string { return filepath.Join(dir, "use_quote", "codex", n) }
 	for _, want := range []string{
 		"use/quote — Failures\n4 runs read · 1 run failed requirements · 2 runs failed checks\n",
 		"Failed requirements (decide pass/fail)\n  priced a print job ",
 		"Failed checks (advisory)\n  reply explains the total (AI) ",
-		"  codex/0 · gpt-6.2-sol · wording: task · ❌ failed 1 requirement, 1 check\n    Failed reqs:  priced a print job\n",
+		"Req failed: priced a print job · 1 of 4 runs\n  " + run("0"),
 		"    Last failed requests (turn start):\n      req 0: POST api.x.example/quote -> 400\n        sent: {\"line_items\":[{\"quantity\":50,",
 		"        got:  [\"No shipping option found\"]\n",
-		"    Check failed: reply explains the total (AI)\n      judge: The reply gives no total.\n      evidence: [request 0] · \"no total\"\n",
-		"    Reply (turn start):\n      No total.\n      The sandbox said no.\n    Files: codex/0/{record.json, verdict.json}\n",
-		"  codex/1 · gpt-6.2-sol · wording: cheapest · ✅ passed requirements · ❌ failed 1 check\n",
-		"Base:   " + dir + string(filepath.Separator) + "use_quote" + string(filepath.Separator) + "\nCost:   ",
+		"Check failed: reply explains the total (AI) · 2 of 4 runs\n  " + run("0"),
+		"    judge: The reply gives no total.\n    evidence: [request 0] · \"no total\"\n",
+		"    Reply (turn start):\n      No total.\n      The sandbox said no.\n    Files: record.json, verdict.json\n",
+		"\n  " + run("1"),
+		"wording: cheapest\n",
 		"Sample: 2 runs per harness (4 complete, 0 errors) · rules: -v · raw JSON: -json\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	if strings.Index(out, "codex/0 ·") > strings.Index(out, "codex/1 ·") {
-		t.Errorf("the run that failed only a check isn't last:\n%s", out)
+	if strings.Index(out, "Req failed:") > strings.Index(out, "Check failed:") {
+		t.Errorf("the requirement isn't first:\n%s", out)
 	}
-	if strings.Contains(out, "no production") || strings.Contains(out, "narration") {
-		t.Errorf("a passing row or the narration:\n%s", out)
+	if strings.Contains(out, "no production") || strings.Contains(out, "narration") || strings.Contains(out, "shown") {
+		t.Errorf("a passing row, the narration or a cut:\n%s", out)
 	}
 	compact := strings.ReplaceAll(strings.ReplaceAll(body, ": ", ":"), ", ", ",")
 	var sent strings.Builder
 	for _, l := range strings.Split(out, "\n") {
-		if textfmt.Width(l) > textfmt.LineWidth && !strings.HasPrefix(l, "Base:") {
+		if textfmt.Width(l) > textfmt.LineWidth && !strings.HasPrefix(l, "  "+dir) {
 			t.Errorf("wider than %d: %q", textfmt.LineWidth, l)
 		}
 		if s, ok := strings.CutPrefix(l, "        sent: "); ok {
@@ -93,7 +95,7 @@ func TestFailuresTextASCIIAndVerbose(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := b.String()
-	for _, want := range []string{"use/quote - Failures", "!! failed 1 requirement, 1 check", "ok passed requirements | !! failed 1 check",
+	for _, want := range []string{"use/quote - Failures", "ok 2/2                !! 1/2", "Check failed: reply explains the total (AI) | 2 of 4 runs",
 		"(gpt-6.2-sol)", "    a POST to api.x.example/quote, returning 2xx, happened", "Sample: 2 runs per harness (4 complete, 0 errors) | raw JSON: -json"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
@@ -104,49 +106,36 @@ func TestFailuresTextASCIIAndVerbose(t *testing.T) {
 	}
 }
 
-// Past 32 KiB the text leaves out whole run blocks from the end, never part of one, and says how
-// many; the table above them stays exact.
-func TestFailuresTextDropsWholeRuns(t *testing.T) {
+// Past 32 KiB the text, like -json, leaves out sample runs (one per assertion kept longest), each
+// whole, and says so; the table and each assertion's counts stay exact.
+func TestFailuresTextDropsWholeSamples(t *testing.T) {
 	dir := t.TempDir()
 	long := strings.Repeat("the agent explained at length ", 60)
+	var as []verdict.Assertion
+	for k := 0; k < 20; k++ {
+		as = append(as, verdict.Assertion{Kind: "require", Name: fmt.Sprintf("step %02d", k), Description: fmt.Sprintf("d%d", k), Applied: true})
+	}
 	for i := 0; i < 80; i++ {
 		writeFailRun(t, filepath.Join(dir, "use_c", "codex", fmt.Sprintf("%02d", i)), rec.Record{Case: "use/c", Harness: rec.Harness{Name: "codex"},
-			Turns: []rec.Turn{{N: 1, Name: "start", Reply: long}}},
-			&verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Name: "did it", Description: "d", Applied: true}}})
+			Turns:    []rec.Turn{{N: 1, Name: "start", Reply: long}},
+			Commands: []rec.Command{{Line: "make", ExitCode: 2, Output: long, Turn: "start"}}},
+			&verdict.Run{Assertions: as})
 	}
 	out := failuresText(t, store.Local{}, []string{dir}, false)
 	if len(out) > failuresCap {
 		t.Fatalf("%d bytes", len(out))
 	}
-	shown := strings.Count(out, "\n  codex/")
-	if shown == 0 || shown == 80 || strings.Count(out, "    Files: ") != shown || strings.Count(out, "    Reply (turn start):") != shown {
-		t.Errorf("%d run blocks shown, not whole:\n%s", shown, out)
+	samples := strings.Count(out, "\n  "+filepath.Join(dir, "use_c", "codex")+string(filepath.Separator))
+	if samples == 0 || samples >= 20*failureSamples || strings.Count(out, "    Files: ") != samples ||
+		strings.Count(out, "    Reply (turn start):") != samples || strings.Count(out, "    Last failed commands (turn start):") != samples {
+		t.Errorf("%d samples, not whole:\n%s", samples, out)
 	}
-	if !strings.Contains(out, fmt.Sprintf("Truncated: %d run blocks left out", 80-shown)) || !strings.Contains(out, "did it                  ❌ 0/80") {
-		t.Errorf("the note or the exact table:\n%s", out)
+	if strings.Count(out, " · 80 of 80 runs\n") != 20 || !strings.Contains(out, "step 00                 ❌ 0/80") ||
+		!strings.Contains(out, " of 80 failing runs shown\n") {
+		t.Errorf("the counts or the exact table:\n%s", out)
 	}
-	if !strings.Contains(out, "\n  codex/00 ·") || strings.Contains(out, "\n  codex/79 ·") {
-		t.Errorf("not left out from the end:\n%s", out)
-	}
-}
-
-// Base: is the folder every run folder is in, when there's one past the root.
-func TestCommonParent(t *testing.T) {
-	sep := string(filepath.Separator)
-	j := func(p ...string) string { return sep + filepath.Join(p...) }
-	for _, c := range []struct {
-		dirs []string
-		want string
-	}{
-		{[]string{j("r", "cases", "q", "codex", "0"), j("r", "cases", "q", "claude-code", "1")}, j("r", "cases", "q")},
-		{[]string{j("r", "runs", "fail")}, j("r", "runs")},
-		{[]string{j("a", "x"), j("b", "y")}, ""},
-		{[]string{filepath.Join("a", "x"), filepath.Join("b", "y")}, ""},
-		{[]string{j("r", "ab", "1"), j("r", "a", "2")}, j("r")},
-	} {
-		if got := commonParent(c.dirs); got != c.want {
-			t.Errorf("commonParent(%q) = %q, want %q", c.dirs, got, c.want)
-		}
+	if i := strings.Index(out, "\nTruncated: sample runs, runs not counted or whole failures were left out to keep this under 32 KiB;"); i < 0 || i < strings.LastIndex(out, "Sample: ") {
+		t.Errorf("no note at the end:\n%s", out)
 	}
 }
 

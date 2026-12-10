@@ -82,10 +82,12 @@ func TestFailuresCleanEverything(t *testing.T) {
 		Turns:     []rec.Turn{{Name: "start", N: 1, Reply: "Authorization: Basic dXNlcjpwYXNzd29yZDEyMw=="}},
 	}, &verdict.Run{Assertions: []verdict.Assertion{{Kind: "never", Description: "d", Applied: true, Matched: []verdict.Event{
 		{Kind: "command", Index: 0}, {Kind: "edit", Index: 0}, {Kind: "tool_call", Index: 0}, {Kind: "request", Index: 0}, {Kind: "file", Path: key}}}}})
-	out := failuresText(t, store.Local{}, []string{dir}, false)
-	for _, leak := range []string{"sk-abcd", "sk-ab", "dXNlcjpwYXNzd29yZDEyMw"} {
-		if strings.Contains(out, leak) {
-			t.Errorf("%q in:\n%s", leak, out)
+	for _, asJSON := range []bool{false, true} {
+		out := failuresText(t, store.Local{}, []string{dir}, asJSON)
+		for _, leak := range []string{"sk-abcd", "sk-ab", "dXNlcjpwYXNzd29yZDEyMw"} {
+			if strings.Contains(out, leak) {
+				t.Errorf("json %v: %q in:\n%s", asJSON, leak, out)
+			}
 		}
 	}
 }
@@ -142,7 +144,7 @@ func TestFailuresTurnFileThroughStore(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "turns", "1-start.jsonl"), []byte("{}\n"), 0o644)
 	st := relocated{id: "remote/runs", dir: dir}
 	out := failuresText(t, st, []string{"remote/runs"}, false)
-	if !strings.Contains(out, "Base:   remote/runs/\n") || !strings.Contains(out, "Files: r/{record.json, verdict.json, turns/1-start.jsonl}") {
+	if !strings.Contains(out, "\n  remote/runs/r\n") || !strings.Contains(out, "Files: record.json, verdict.json, turns/1-start.jsonl\n") {
 		t.Errorf("no turn file:\n%s", out)
 	}
 }

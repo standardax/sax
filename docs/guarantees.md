@@ -708,7 +708,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - `report -failures` prints at most 32 KiB, every text it takes from a record (excerpts, commands, paths, tool
   names, why a run wasn't counted) redacted of key-shaped strings, Basic credentials and URI passwords before it's
   cut (`TestFailuresGolden`, `TestFailuresCapped`, `TestFailuresCappedNotCounted`, `TestFailuresCleanEverything`,
-  `TestFailuresTextDropsWholeRuns`).
+  `TestFailuresTextDropsWholeSamples`).
 - A pick cell's evidence (`pick.json`, `report`, sax-check's `pick-share`) comes only from saved files, with no
   model call. Its rejection quotes are redacted of key-shaped strings, Basic credentials, URI passwords and the
   suite's `SecretFormats` before Markdown is dropped and before they're cut, and are one line without control or

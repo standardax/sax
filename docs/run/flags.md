@@ -257,7 +257,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -compare
     	compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)
   -failures
-    	print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then a block per failing run with its last failed requests and commands, what a failed assertion matched, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON, up to 5 sample runs per assertion)
+    	print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then each failing assertion with up to 5 sample runs: what it matched or the run's last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON)
   -group string
     	group runs by case, harness, model, wording or any case label (default "case")
   -json

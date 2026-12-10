@@ -1161,15 +1161,13 @@ Passed                                                           !! 0/1
 Failed requirements (decide pass/fail)
   a POST to api.golden.example/widgets, returning 2xx, happened  !! 0/1
 
-Evidence by run
-
-  fail | claude-code | claude-sonnet-5-5 | wording: plain | !! failed 1 requirement
-    Failed reqs:  a POST to api.golden.example/widgets, returning 2xx, happened
+Req failed: a POST to api.golden.example/widgets, returning 2xx, happened | 1 of 1 run
+  $TMP/runs/fail
+    claude-code | claude-sonnet-5-5 | wording: plain
     Reply (turn start):
       done start
-    Files: fail/{record.json, verdict.json, turns/1-start.jsonl}
+    Files: record.json, verdict.json, turns/1-start.jsonl
 
-Base:   $TMP/runs/
 Cost:   $0.00 total | $0.00 (Claude Code) | $0.00 (judge)
 Sample: 1 run (1 complete, 0 errors) | rules: -v | raw JSON: -json
 --- stderr

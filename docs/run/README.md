@@ -23,9 +23,9 @@ sax's internals ([internals](../internals/README.md)).
   Docker's storage driver can cap it, 32 GiB of storage by default; `-agent-resources memory=16g,pids=8192,cpus=8,disk=64g`
   (any of them, or `none`) raises them on `run` and `fix`.
 - **See why runs failed, for an agent to read:** `report -failures out` (`-json` for JSON): per case, a table of the
-  failed requirements and checks, then each failing run's evidence: its last failed requests and commands, what a
-  failed assertion matched, a grading command's outcome, the judge's reason, the reply and the run's files, at most
-  32 KiB. [reports](reports.md#-failures).
+  failed requirements and checks, then each failing assertion with up to 5 sample runs: what it matched or the run's
+  last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files,
+  at most 32 KiB. [reports](reports.md#-failures).
 - **Try a candidate once before a paid `fix`:** `run -case use/quote -run-dir trial -pages https://docs.example.com/=out`
   (or `-pages-url`, `-shim`, `-package`, `-skill`, `-files`, as `fix` takes them). The run is recorded as a candidate's:
   `report` marks it and `accept` refuses it. [running cases](running.md#a-trial-run-with-candidates).
