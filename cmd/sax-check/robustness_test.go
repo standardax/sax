@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/harness"
@@ -405,7 +406,7 @@ func TestRobotsOnTheAPIWarns(t *testing.T) {
 }
 
 // Once -run-dir holds runs, the estimate prices each from what its kind spent a run there; without,
-// a task run at its cap and a pick run at pickAgentUSD and the classifier's.
+// a task run at its cap and a pick run at FlatPickRunUSD and the classifier's.
 func TestEstimateFromHistory(t *testing.T) {
 	c, err := LoadConfig(examplePath)
 	if err != nil {
@@ -428,17 +429,17 @@ func TestEstimateFromHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := historyOf(rs)
-	e := c.estimate([]string{"claude-code", "codex"}, 1, []string{modeKeyless}, true, h, 0.02, map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"})
+	h := checkconfig.HistoryOf(rs)
+	e := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"claude-code", "codex"}, Runs: 1, Modes: []string{modeKeyless}, Pick: true, History: h, Models: map[string]string{"claude-code": "made-up-model", "codex": "made-up-model"}})
 	// claude-code's search pick runs' agents (the example's mode) from history; codex's at the
-	// default; both classified at the classifier's 0.02.
+	// default; no classifier priced here.
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
-	want := 0.06 + c.limits().USD + float64(k)*(0.034+0.02) + float64(k)*(pickAgentUSD("search", false)+0.02)
-	if math.Abs(e.total()-want) > 1e-9 || e.fromHistory != 1+k {
-		t.Errorf("estimate %+v (%.4f), want %.4f", e, e.total(), want)
+	want := 0.06 + c.limits().USD + float64(k)*0.034 + float64(k)*checkconfig.FlatPickRunUSD("search", false)
+	if math.Abs(e.Total()-want) > 1e-9 || e.FromHistory != 1+k {
+		t.Errorf("estimate %+v (%.4f), want %.4f", e, e.Total(), want)
 	}
-	if !strings.Contains(e.parts(), "priced from what the runs already in -run-dir spent") {
-		t.Errorf("parts: %s", e.parts())
+	if !strings.Contains(e.Parts(), "priced from what the runs already in -run-dir spent") {
+		t.Errorf("parts: %s", e.Parts())
 	}
 }
 

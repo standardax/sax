@@ -39,6 +39,7 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
+
 	// vendor.json's Secret is a variable name, op:// or gcpsm:// (config.go): sax-check links
 	// the integrations those references need.
 	_ "github.com/standardax/sax/integrations/gcp"
@@ -633,10 +634,10 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, b *builde
 		b.noAgents(checkcatalog.AgentRuns, "spend of earlier runs unreadable", msg)
 		return 0
 	}
-	est := c.estimate(harnesses, o.n, modes, pick, historyOf(prior), classifierRunUSD(c, cfgDir, o.judgeProvider, o.judgeModel), runModels(o, cfgDir))
-	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.total(), est.parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
-	if est.total() > o.maxUSD && !o.yes {
-		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.total(), o.maxUSD)
+	est := estimateOf(c, o, modes, pick, prior)
+	fmt.Fprintf(stderr, "sax-check: estimate about $%.2f (%s; %s; cap $%.2f)\n", est.Total(), est.Parts(), harnessesLine(b.rep.Selection, harnesses), o.maxUSD)
+	if est.Total() > o.maxUSD && !o.yes {
+		fmt.Fprintf(stderr, "refused: the estimate ($%.2f) is over -max-usd ($%.2f). Lower -n, run fewer tasks or harnesses, or pass -yes (each step stays capped at what's left of -max-usd).\n", est.Total(), o.maxUSD)
 		return 3
 	}
 	exe, err := childExe()

@@ -15,10 +15,10 @@ import (
 
 // The modes a suite is built for: one per child process of sax-check.
 const (
-	modeKeyless     = "keyless"     // the key as a placeholder the proxy never swaps
-	modeKeyed       = "keyed"       // the real key, swapped by the proxy
-	modeAccountless = "accountless" // no key: the vendor's accountless flow
-	modePick        = "pick"        // the pick study
+	modeKeyless     = checkconfig.ModeKeyless
+	modeKeyed       = checkconfig.ModeKeyed
+	modeAccountless = checkconfig.ModeAccountless
+	modePick        = "pick" // the pick study
 )
 
 // standInEnv holds a value shaped like the key for keyless runs: the runner reads a credential's
@@ -92,27 +92,8 @@ func (c *Config) wording(t Task, mode string) sax.Wording {
 
 // limits are each run's caps.
 func (c *Config) limits() sax.Limits {
-	l := sax.Limits{USD: 1.5, Turns: 2, Timeout: 12 * time.Minute}
-	if c.Limits != nil {
-		if c.Limits.USD > 0 {
-			l.USD = c.Limits.USD
-		}
-		if c.Limits.Turns > 0 {
-			l.Turns = c.Limits.Turns
-		}
-		if c.Limits.TimeoutMinutes > 0 {
-			l.Timeout = time.Duration(c.Limits.TimeoutMinutes) * time.Minute
-		}
-	}
-	return l
-}
-
-// runnable reports whether a task runs in mode.
-func runnable(t Task, mode string) bool {
-	if t.Accountless {
-		return mode == modeAccountless
-	}
-	return mode == modeKeyless || mode == modeKeyed
+	l := c.RunLimits()
+	return sax.Limits{USD: l.USD, Turns: l.Turns, Timeout: time.Duration(l.TimeoutMinutes) * time.Minute}
 }
 
 // buildSuite is vendor.json as a sax suite, for one mode: the tasks that run in it as cases with
@@ -143,7 +124,7 @@ func buildSuiteWithAssert(c *Config, dir, suiteDir, mode, decideAssert string, o
 	}
 	var cases []sax.Case
 	for _, t := range c.Tasks {
-		if runnable(t, mode) {
+		if t.RunsIn(mode) {
 			cases = append(cases, c.taskCaseWithAssert(t, dir, suiteDir, mode, decideAssert))
 		}
 	}

@@ -8,8 +8,11 @@ Read this when you set `-max-usd`, read sax-check's estimate, or script around i
 sax-check prints an estimate before any agent runs, and exits 3 when it's over `-max-usd` (default $10) unless you
 pass `-yes`. It's an expected figure, not a bound: `-max-usd` is the bound ([the cap](#the-cap)). Pass `-estimate-only`
 to validate `vendor.json` and print the estimate without creating `-run-dir`, probing the network or calling Docker
-(exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses` and
-`skipped`). The estimate counts only the harnesses that will run: without `-harness`, each default whose key variable
+(exits 0 whether the estimate fits `-max-usd` or not; `-json` prints structured totals, with `harnesses`,
+`skipped` and `lines`: one per harness, with its model, the provider that bills it, its task and pick runs and its
+figure, and one for the pick classifier's classifying, adding up to `estimate_usd`; a line's `priced` is false when
+the price table lacks its model). A Go program gets the same estimate from package `checkconfig`
+(`checkconfig.Estimate`), given the harnesses, models, classifier and prices. The estimate counts only the harnesses that will run: without `-harness`, each default whose key variable
 is set (only whether it's set is read; [choosing harnesses](harnesses.md)), so it exits 1 when none
 is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
 

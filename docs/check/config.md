@@ -255,4 +255,5 @@ from bytes, refusing unknown fields; `Validate` returns every problem as a `chec
 field at fault (`pick.prompts[2]`), a code and the message sax-check prints. `Precheck` adds what sax-check refuses
 before a run without the network: a guard that blocks the docs or home page, a pick study's `search` mode on a
 harness with no web search of its own, entries expired by the day you pass (warnings), and a key of unknown shape (a
-warning). It reads no file, variable or clock, and dials nothing (`TestPackageDoesNoIO`).
+warning). `Estimate` is sax-check's estimate ([spend](spend.md#the-estimate)) with a line per harness and one for the
+classifier. It reads no file, variable or clock, and dials nothing (`TestPackageDoesNoIO`).
