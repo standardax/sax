@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/modal-labs/modal-client/go v0.12.0
-	github.com/standardax/sax v0.0.0
+	github.com/standardax/sax v0.1.0
 )
 
 require (
