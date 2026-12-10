@@ -29,7 +29,7 @@ func TestHarnessKeyEnvNeverEchoed(t *testing.T) {
 		}
 		ok := func(context.Context, string, string) (string, error) { return "", nil }
 		o := gateOptions{harnesses: []string{"claude-code"}, mode: modeKeyless, suiteDir: t.TempDir(), docker: ok,
-			getenv: func(string) string { return "" }, keys: map[string]string{"claude-code": key}, judgeKey: key, pick: true}
+			getenv: func(string) string { return "" }, keys: map[string]string{"claude-code": key}, classifierKey: key, pick: true}
 		for _, g := range envPrecheck(context.Background(), c, o) {
 			if s := fmt.Sprint(g); strings.Contains(s, key) {
 				t.Errorf("a gate printed the key: %s", s)

@@ -417,7 +417,7 @@ func TestInterruptedGate(t *testing.T) {
 }
 
 // -model reaches each run step for its own harness and the pick step as harness=model, and
-// -judge-model the pick step only.
+// -classifier-provider and -classifier-model the pick step only, under their own names.
 func TestModelFlagsReachTheSteps(t *testing.T) {
 	c, err := LoadConfig(examplePath)
 	if err != nil {
@@ -427,19 +427,19 @@ func TestModelFlagsReachTheSteps(t *testing.T) {
 	fakeChild(t, scratch, 0)
 	t.Setenv("OPENAI_API_KEY", "z")
 	o := options{config: examplePath, runDir: runDir, harness: "claude-code,codex", n: 1, maxUSD: 1000, yes: true,
-		models: map[string]string{"claude-code": "claude-opus-5-5"}, judgeProvider: "openai", judgeModel: "gpt-6.2-sol"}
+		models: map[string]string{"claude-code": "claude-opus-5-5"}, classifierProvider: "openai", classifierModel: "gpt-6.2-sol"}
 	agentRuns(context.Background(), c, o, modeKeyless, newBuilder(c, modeKeyless), io.Discard)
 	got := stepArgs(t, scratch)
 	if len(got) != 3 {
 		t.Fatalf("%d steps: %v", len(got), got)
 	}
-	if !strings.Contains(got[0], "-harness claude-code") || !strings.Contains(got[0], "-model claude-opus-5-5") || strings.Contains(got[0], "-judge-model") || strings.Contains(got[0], "-judge-provider") {
+	if !strings.Contains(got[0], "-harness claude-code") || !strings.Contains(got[0], "-model claude-opus-5-5") || strings.Contains(got[0], "-classifier-model") || strings.Contains(got[0], "-classifier-provider") || strings.Contains(got[0], "-judge-") {
 		t.Errorf("claude-code's run step: %s", got[0])
 	}
 	if strings.Contains(got[1], "-model") {
 		t.Errorf("codex's run step has a -model: %s", got[1])
 	}
-	if !strings.Contains(got[2], " pick ") || !strings.Contains(got[2], "-model claude-code=claude-opus-5-5") || !strings.Contains(got[2], "-judge-provider openai") || !strings.Contains(got[2], "-judge-model gpt-6.2-sol") {
+	if !strings.Contains(got[2], " pick ") || !strings.Contains(got[2], "-model claude-code=claude-opus-5-5") || !strings.Contains(got[2], "-classifier-provider openai") || !strings.Contains(got[2], "-classifier-model gpt-6.2-sol") || strings.Contains(got[2], "-judge-") {
 		t.Errorf("the pick step: %s", got[2])
 	}
 }

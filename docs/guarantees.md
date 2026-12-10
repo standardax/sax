@@ -513,7 +513,7 @@ or from a host the world doesn't name (an `accountless` task's API with no crede
 incomplete run of that kind the run folder on disk may hold an echo of the secret where no slot covers it, a later
 turn's persona (`Session.PersonaReply`), a pick run's classifier, a mid-run judgment (Drive's) made while the response
 that carries it is still open or unread, or a judged assertion graded before a grading command's response is read,
-may send such an echo to the judge's model, a forged `record.json` controls
+may send such an echo to the judge's model (the classifier's, for a pick run), a forged `record.json` controls
 the message's text, and an agent that gets the vendor's API to echo a random value in a slot turns a failing AI-judged
 check into an incomplete run (never a pass); a number in a body's JSON
 stays (a tool call's is redacted as a string); a remote server's tool call in `record.json` is read for slots
@@ -727,6 +727,16 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
 - A pick run's pick, recommendation, version and currency come from its answer alone: the classifier call that
   decides them never sees the follow-up, and the follow-up's own call only adds the products it names, as compared
   (`TestPickFromAnswerAlone`, `TestPickFollowupKeepsTheAnswer`, `TestFollowupOnlyPickDoesntAgree`).
+- A pick run's classifier is its own model: the flags', else `sax.lock`'s `classifier`, else the default, never the
+  judge's; the deprecated `-judge-*` names choose it with a notice, and conflict with a different new value
+  (`TestResolveClassifier`, `TestClassifierFlagAliases`, `TestClassifierProvider`, `TestClassifierEntry`). Each
+  classification and `pick.json` name the model in `classifier_model`, an unclassified run none
+  (`TestClassifierModelRecorded`). Where an entry of the study's lists matches the recommendation, the lists
+  decide its currency, an outdated entry first, and `currency_source` says whether the lists or the classifier did
+  (`TestListedCurrency`, `TestListsDecideCurrency`, `TestPickOutdatedList`). A reply that misses a pick is asked once
+  more, never more, never for the follow-up; only a retry that picks the listed product that prompted it is taken,
+  and one that fails keeps the first reply without failing the run (`TestPickRetry`). `pick` refuses a
+  `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlagAliases`).
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
   `World.SetupFiles`) runs by absolute path with system folders on PATH and no loader variables, never through the
@@ -1554,8 +1564,10 @@ envelope ([sax-check](check/README.md)):
   more than its classifier's most, its agent's cap is what's left less that, and with `-parallel` the last runs run
   fewer at once rather than stop with money left; an unpriced classifier is refused under a cap
   (`TestPickClassifierReservedUnderBudget`, `TestSpendGateReserve`, `TestPickUnpricedClassifierRefusedUnderACap`).
-  With a follow-up, the most is both calls' (the answer's and the follow-up's, each with its retry), before the
-  answer and after it, and in `pick -reclassify` (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
+  The answer's most is three calls (two tries and the retry on a missed pick, its note included), each at the
+  output limit (`TestAnswerClassifierBound`). With a follow-up, the most is both calls' (the answer's and the
+  follow-up's, each with its retry), before the answer and after it, and in `pick -reclassify`
+  (`TestFollowupClassifierBound`, `TestReclassifyFollowup`).
   The classifier's and a memory baseline's reserves price input at the table's highest input rate, cached input and
   cache writes included, and a memory baseline's cost prices its cache writes (`TestReservesBoundAnyInputRate`,
   `TestMemoryBaselinePricesCacheWrites`). The judge's and the classifier's usage count cache writes, by model, and
@@ -1593,7 +1605,7 @@ envelope ([sax-check](check/README.md)):
   Only whether a key variable is set is read, and only its name printed.
 - env-precheck builds sax's proxy as a run does, so a `go` that can't build fails the gate with go's reason, and a
   failed gate exits 1 (`TestBrokenGoFailsTheProxyBuild`, `TestEnvPrecheckModelsAndProxy`, `TestFailedGateExits1`).
-  `-model` and `-judge-model` reach the steps and the gate's checks, and a model a harness can't use is refused before
+  `-model` and `-classifier-model` reach the steps and the gate's checks (the pick step gets `-classifier-*`, never a `-judge-*`), and a model a harness can't use is refused before
   the probe (`TestModelFlagsReachTheSteps`, `TestModelFlagsRefused`).
 - No silent exit 0: a step whose every run (or one harness's in the pick study) ended incomplete or unclassified, and a probe whose
   every request it sent got no answer for want of a network (a name that doesn't resolve, a dial that timed out, an
