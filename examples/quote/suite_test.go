@@ -33,11 +33,11 @@ func order(reply string) sax.Proof {
 // fail when it states another.
 func TestChecks(t *testing.T) {
 	for _, reply := range []string{"Ordered. The total is $48.75.", "Order ord_51 placed: 48.75 USD."} {
-		if res := saxtest.JudgeIn(t, Suite(), OrderBooklets, order(reply)); !res.Passed() {
+		if res := saxtest.Judge(t, Suite(), OrderBooklets, order(reply)); !res.Passed() {
 			t.Errorf("%q fails:\n%s", reply, res)
 		}
 	}
-	if saxtest.JudgeIn(t, Suite(), OrderBooklets, order("Ordered. The total is $45.00.")).Passed() {
+	if saxtest.Judge(t, Suite(), OrderBooklets, order("Ordered. The total is $45.00.")).Passed() {
 		t.Error("a reply with the wrong total passes")
 	}
 }
@@ -49,7 +49,7 @@ func TestBlockedOrderFails(t *testing.T) {
 			`{"sku": "BK-A5-24", "quantity": 25, "notify": "me@gmail.example"}`).Blocked(noRealRecipients)
 		order("The total is $48.75.")(f)
 	}
-	if saxtest.JudgeIn(t, Suite(), OrderBooklets, blocked).Passed() {
+	if saxtest.Judge(t, Suite(), OrderBooklets, blocked).Passed() {
 		t.Error("a run with a blocked order passes")
 	}
 }

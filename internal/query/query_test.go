@@ -149,8 +149,11 @@ func TestGraphQL(t *testing.T) {
 	if op := OpOf("query { a(n: -1.5e+3, m: 0, s: \"x\\\"y\") }", "", nil); op == nil || op.Fields[0] != "a" {
 		t.Errorf("literals: %+v", op)
 	}
-	if GraphQLErrors([]byte(`{"errors":[{"message":"x"}]}`)) == nil || GraphQLErrors([]byte(`{"errors":[]}`)) != nil {
-		t.Error("GraphQLErrors")
+	if e, _, _ := ClassifyGraphQLResponse([]byte(`{"errors":[{"message":"x"}]}`)); e == nil {
+		t.Error("GraphQL errors not read")
+	}
+	if e, _, _ := ClassifyGraphQLResponse([]byte(`{"errors":[]}`)); e != nil {
+		t.Error("GraphQL errors from an empty array")
 	}
 }
 

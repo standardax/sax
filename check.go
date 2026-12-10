@@ -6,13 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/llm"
@@ -1015,161 +1012,6 @@ func (s *Suite) baselineChecks() []baseline {
 		return nil
 	}
 	return s.baselines
-}
-
-// suites remembers which suite a case came from (by ID), so saxtest.Judge can add its baselines.
-// A suite is known by where NewSuite was called: a suite constructor called again registers the
-// same suite, while two NewSuite calls elsewhere with one case ID make the ID ambiguous. So does
-// one call site (a wrapper) making suites whose case with that ID is judged by other code
-// (sameCode). Suites from one call site judging it with the same code may still differ in what
-// their baselines' closures captured, which code can't show: those are told apart by closure
-// identity (suiteOf).
-var (
-	suitesMu sync.Mutex
-	suites   = map[string]*registered{}
-)
-
-// registered is what's known of a case ID: the suites made with it (each distinct one, the last
-// made last) and whether they're ambiguous whatever case is asked about.
-type registered struct {
-	made      []madeSuite
-	ambiguous bool
-}
-
-type madeSuite struct {
-	s  *Suite
-	at string // NewSuite's caller, file:line
-}
-
-func (s *Suite) register(at string) {
-	suitesMu.Lock()
-	defer suitesMu.Unlock()
-	for _, c := range s.cases {
-		if c.ID == "" {
-			continue
-		}
-		r := suites[c.ID]
-		if r == nil {
-			r = &registered{}
-			suites[c.ID] = r
-		}
-		if n := len(r.made); n > 0 {
-			old := r.made[n-1]
-			r.ambiguous = r.ambiguous || old.at != at || !sameCode(old.s, s, c)
-		}
-		if r.ambiguous {
-			// Ambiguous for any case: only the last suite is needed (suiteOf returns it).
-			r.made = []madeSuite{{s, at}}
-			continue
-		}
-		// A suite judging the case just as an earlier one does (the same baseline closures:
-		// say, a constructor whose baselines capture nothing, or a helper with none) replaces
-		// it, so making it in a loop doesn't grow the list.
-		r.made = slices.DeleteFunc(r.made, func(m madeSuite) bool { return m.at == at && sameBaselines(m.s, s) })
-		r.made = append(r.made, madeSuite{s, at})
-	}
-}
-
-// sameCode reports whether a and b judge their case with c's ID with the same code: the same Check
-// function, product name, baselines (by name and function) and verdict roles. A suite
-// constructor called again builds closures from the same code, so it's the same; what those
-// closures captured may still differ (sameBaselines).
-func sameCode(a, b *Suite, c Case) bool {
-	ac, err := a.caseByID(c.ID)
-	if err != nil || funcPC(ac.Check) != funcPC(c.Check) || !sameSettings(a, b) {
-		return false
-	}
-	for i, bl := range a.baselines {
-		if funcPC(bl.check) != funcPC(b.baselines[i].check) {
-			return false
-		}
-	}
-	return true
-}
-
-// sameBaselines reports whether a and b add the same to judging a case: the very same baseline
-// funcs (closureOf: the same closures, so the same captured state) and the same settings. The
-// case's own Check isn't compared: judging runs the Check of the case it's handed.
-func sameBaselines(a, b *Suite) bool {
-	if !sameSettings(a, b) {
-		return false
-	}
-	for i, bl := range a.baselines {
-		if closureOf(bl.check) != closureOf(b.baselines[i].check) {
-			return false
-		}
-	}
-	return true
-}
-
-// sameSettings reports whether a and b have the same product name, verdict roles, and baseline
-// count and names.
-func sameSettings(a, b *Suite) bool {
-	if a.product.Name != b.product.Name || a.codeRole != b.codeRole || a.judgeRole != b.judgeRole || len(a.baselines) != len(b.baselines) {
-		return false
-	}
-	for i, bl := range a.baselines {
-		if bl.name != b.baselines[i].name {
-			return false
-		}
-	}
-	return true
-}
-
-// funcPC is f's code pointer: 0 for a nil func.
-func funcPC(f func(*T, *Record)) uintptr {
-	if f == nil {
-		return 0
-	}
-	return reflect.ValueOf(f).Pointer()
-}
-
-// closureOf is f's closure: which func value it is, captured state included (nil for a nil
-// func). With gc, a func value is a pointer to its closure object (runtime.funcval: the code
-// pointer, then what it captured); a func literal that captures nothing, and a named func, is one
-// static object, so for those it's as good as the code pointer, while each evaluation of a
-// literal that captures something (or of a method value) makes a new one. reflect offers only
-// the code pointer, which can't tell captures apart. Compared only between live funcs, never
-// stored.
-func closureOf(f func(*T, *Record)) unsafe.Pointer {
-	return *(*unsafe.Pointer)(unsafe.Pointer(&f))
-}
-
-// suiteOf is the suite a case came from, or nil; ambiguous says it isn't known, so the last one
-// made is returned. It's ambiguous when suites made in different places, or judging the case with
-// other code, have a case with its ID; or when suites from one call site whose baseline closures
-// differ (they may have captured different state) do, unless c's own Check is the closure of
-// some of them, all with the same baselines (c was taken from one). So a case rebuilt outside
-// its suite (its Check a fresh closure) is ambiguous when one call site made two suites with it
-// whose baselines are closures that capture something, even if what they captured is equal.
-func suiteOf(c Case) (s *Suite, ambiguous bool) {
-	suitesMu.Lock()
-	defer suitesMu.Unlock()
-	r := suites[c.ID]
-	if r == nil || len(r.made) == 0 {
-		return nil, false
-	}
-	last := r.made[len(r.made)-1].s
-	if r.ambiguous {
-		return last, true
-	}
-	cands := r.made
-	var own []madeSuite
-	for _, m := range r.made {
-		if mc, err := m.s.caseByID(c.ID); err == nil && closureOf(mc.Check) == closureOf(c.Check) {
-			own = append(own, m)
-		}
-	}
-	if len(own) > 0 {
-		cands = own
-	}
-	s = cands[len(cands)-1].s
-	for _, m := range cands {
-		if !sameBaselines(m.s, s) {
-			return s, true
-		}
-	}
-	return s, false
 }
 
 // judge runs a case's Check and baselines over a record. A Check that panics is recorded as a
