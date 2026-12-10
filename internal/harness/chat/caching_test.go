@@ -45,8 +45,9 @@ func TestAnthropicTurnCachesAndPricesTheCache(t *testing.T) {
 	var notes []string
 	var nmu sync.Mutex
 	ex := &fakeExec{servers: map[string]*fakeServer{"notes-cmd": notesServer(&notes, &nmu)}}
-	s := New(ex, tm, []Server{{Name: "notes", Argv: []string{"tap", "notes-cmd"}}}, Now(fixedNow),
-		Prices(map[string]price.Price{"claude-x": {Input: 2, CachedInput: 0.1, CacheWrite: 2.5, Output: 10}}))
+	s := New(ex, tm, []Server{{Name: "notes", Argv: []string{"tap", "notes-cmd"}}})
+	s.now = fixedNow
+	s.prices = map[string]price.Price{"claude-x": {Input: 2, CachedInput: 0.1, CacheWrite: 2.5, Output: 10}}
 	defer s.Close()
 	res, err := s.Turn(context.Background(), "1", "add milk")
 	if err != nil {

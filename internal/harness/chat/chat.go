@@ -6,7 +6,7 @@
 //
 // Each turn is one user message. The model may answer or call tools; the calls of one response
 // run in parallel and all their results go back together in the next request, until the model
-// answers or the turn reaches its iteration cap (MaxIterations, default 25; the transcript and the
+// answers or the turn reaches its iteration cap (DefaultMaxIterations, 25; the transcript and the
 // notes say so). A tool's result is its content as text, cut at 64 KiB with a [truncated] marker;
 // a tool's error (its isError, or a JSON-RPC error such as a guard's refusal) goes back marked as
 // an error. With more than one server, each tool is named <server>__<tool>.
@@ -62,10 +62,10 @@ type Session struct {
 	ex       sandbox.Execer
 	model    llm.ToolModel
 	servers  []Server
-	prices   map[string]price.Price
-	maxIter  int
-	timeout  time.Duration
-	now      func() time.Time
+	prices   map[string]price.Price // the table the turns' usage is priced with
+	maxIter  int                    // caps the model's responses in one turn (DefaultMaxIterations)
+	timeout  time.Duration          // bounds one MCP request (DefaultCallTimeout)
+	now      func() time.Time       // the clock the system prompt's date comes from (time.Now)
 	started  bool
 	conns    []*conn
 	tools    []llm.ToolDef
@@ -81,36 +81,9 @@ type route struct {
 	tool string
 }
 
-// Option configures a Session.
-type Option func(*Session)
-
-// Prices is the price table the turns' usage is priced with.
-func Prices(p map[string]price.Price) Option { return func(s *Session) { s.prices = p } }
-
-// MaxIterations caps the model's responses in one turn (0: DefaultMaxIterations).
-func MaxIterations(n int) Option {
-	return func(s *Session) {
-		if n > 0 {
-			s.maxIter = n
-		}
-	}
-}
-
-// CallTimeout bounds one MCP request.
-func CallTimeout(d time.Duration) Option { return func(s *Session) { s.timeout = d } }
-
-// Now is the clock the system prompt's date comes from (default time.Now).
-func Now(f func() time.Time) Option { return func(s *Session) { s.now = f } }
-
 // New makes a session: model, called from the host, with servers reached through ex.
-func New(ex sandbox.Execer, model llm.ToolModel, servers []Server, opts ...Option) *Session {
-	s := &Session{ex: ex, model: model, servers: servers, maxIter: DefaultMaxIterations, timeout: DefaultCallTimeout, now: time.Now}
-	for _, o := range opts {
-		if o != nil { // an option a caller left unset
-			o(s)
-		}
-	}
-	return s
+func New(ex sandbox.Execer, model llm.ToolModel, servers []Server) *Session {
+	return &Session{ex: ex, model: model, servers: servers, maxIter: DefaultMaxIterations, timeout: DefaultCallTimeout, now: time.Now}
 }
 
 // turn is one turn's outcome: what the runner records (harness.TurnResult: the model's last text
@@ -122,7 +95,7 @@ type turn struct {
 	usage      llm.Tokens // the turn's, every response summed
 	priced     bool       // the price table had Model
 	iterations int        // the model's responses in the turn
-	capHit     bool       // the turn reached MaxIterations with the model still calling tools
+	capHit     bool       // the turn reached maxIter with the model still calling tools
 	stopReason string
 	// unreported says a model call failed in a way that may have been billed (a cut or cancelled
 	// call, a timeout, a server error): usage isn't all the turn spent.

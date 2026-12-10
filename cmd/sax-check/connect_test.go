@@ -16,34 +16,29 @@ import (
 	"github.com/standardax/sax/internal/rec"
 )
 
-// registered is a host's registered domain: its last two labels, three under a country code's
-// common second level.
-func TestRegisteredDomain(t *testing.T) {
-	for in, want := range map[string]string{
-		"api.vendor.test":        "vendor.test",
-		"API.Vendor.Test.":       "vendor.test",
-		"vendor.test":            "vendor.test",
-		"a.b.vendor.co.uk":       "vendor.co.uk",
-		"docs.vendor.com.au":     "vendor.com.au",
-		"api.vendor.co":          "vendor.co",
-		"www.co.example":         "co.example",
-		"localhost":              "",
-		"127.0.0.1":              "",
-		"[::1]":                  "",
-		"":                       "",
-		"searchapi.vendor.co.jp": "vendor.co.jp",
-	} {
-		if got := registered(in); got != want {
-			t.Errorf("registered(%q) = %q, want %q", in, got, want)
-		}
-	}
+// nonexistent-host looks under each declared domain and each configured host, with their
+// subdomains: a configured host's sibling counts only when domains lists their parent, a tenant
+// of a shared platform never makes the platform's other tenants the vendor's, and IP addresses
+// and one-label names are no scope.
+func TestHostScopes(t *testing.T) {
 	c := crawlkit(t)
-	c.API.Hosts = []string{"eu.crawlkit-api.example"}
-	c.MCP = "https://mcp.crawlkit.dev/mcp"
-	got := c.vendorDomains()
-	want := []string{"crawlkit-api.example", "crawlkit.dev", "crawlkit.example"}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("vendorDomains %v, want %v", got, want)
+	c.Domains = []string{"Crawlkit.example.", "crawlkit-extra.example", "localhost", "10.0.0.1"}
+	c.API.Hosts = []string{"api.vendor-cloud.example:8443"}
+	c.Docs = []string{"https://acme.platform-docs.example/"}
+	c.MCP = "https://[::1]:8080/mcp"
+	want := []string{"acme.platform-docs.example", "api.crawlkit.example", "api.vendor-cloud.example", "crawlkit-extra.example", "crawlkit.example"}
+	if got := c.hostScopes(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("hostScopes %v, want %v", got, want)
+	}
+	var reqs []rec.Request
+	for _, h := range []string{"typo.crawlkit-extra.example", "eu.vendor-cloud.example", "v2.acme.platform-docs.example",
+		"other.platform-docs.example", "unrelated.example", "sub.localhost", "localhost", "10.0.0.1", "eu.api.vendor-cloud.example"} {
+		reqs = append(reqs, nxReq("CONNECT", "https://"+h+":443"))
+	}
+	p := packOfRecord(t, c, modeKeyless, keylessRecord(ckPH, reqs...))
+	got := strings.Join(p.Hosts.NoSuchHost, ",")
+	if want := "eu.api.vendor-cloud.example,typo.crawlkit-extra.example,v2.acme.platform-docs.example"; got != want {
+		t.Errorf("no_such_host %q, want %q", got, want)
 	}
 }
 
@@ -126,12 +121,12 @@ func TestReportRegradesConnectChecks(t *testing.T) {
 	if len(fs) != 1 || fs[0].Status != stAgents || fs[0].Stage != checkcatalog.StageConnect || fs[0].Counts[0].K != 2 || fs[0].Counts[0].N != 3 {
 		t.Fatalf("nonexistent-host rows: %+v", fs)
 	}
-	for _, want := range []string{"search-prod.acme.example (2 runs)", "docs2.acme.example (looks like the docs; 1 run)"} {
+	for _, want := range []string{"search-prod.acme.example (2 runs)", "docs2.acme.example (1 run)"} {
 		if !strings.Contains(fs[0].Text, want) {
 			t.Errorf("nonexistent-host text %q lacks %q", fs[0].Text, want)
 		}
 	}
-	if strings.Contains(fs[0].Text, "npmjs") {
+	if strings.Contains(fs[0].Text, "npmjs") || strings.Contains(fs[0].Text, "looks like") {
 		t.Errorf("a registry host counted: %q", fs[0].Text)
 	}
 	if r := checkOf(t, rep, checkcatalog.NonexistentHost); r.Result != resFail {

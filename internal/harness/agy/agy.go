@@ -181,9 +181,14 @@ type Events = rec.Events
 
 // Session is one agy conversation in a sandbox.
 type Session struct {
-	sb        sandbox.Execer
-	model     string
-	dir       string // "" means /work
+	sb    sandbox.Execer
+	model string
+	// dir runs agy in a folder (an absolute path in the sandbox) instead of /work ("" means /work):
+	// a folder of a cloned repository the agent is to work in. Edit paths stay relative to /work.
+	dir string
+	// prices is the price table, by model name, that CostUSD is computed from. agy reports no
+	// cost: with none, CostUSD is 0 and Usage carries the tokens (the runner gives it sax's
+	// built-in table, price.Table).
 	prices    map[string]price.Price
 	now       func() time.Time
 	id        string
@@ -195,28 +200,10 @@ type Session struct {
 	home      string
 }
 
-// Option configures a Session.
-type Option func(*Session)
-
-// WorkDir runs agy in dir (an absolute path in the sandbox) instead of /work: a folder of a
-// cloned repository the agent is to work in. Edit paths stay relative to /work.
-func WorkDir(dir string) Option { return func(s *Session) { s.dir = dir } }
-
-// Prices sets the price table, by model name, that CostUSD is computed from. agy reports no cost:
-// without the option the session's table is empty, so CostUSD is 0 and Usage carries the tokens
-// (the runner gives it sax's built-in table, price.Table).
-func Prices(p map[string]price.Price) Option { return func(s *Session) { s.prices = p } }
-
 // New starts a session; nothing runs until the first Turn. An empty model leaves the choice to
 // agy.
-func New(sb sandbox.Execer, model string, opts ...Option) *Session {
-	s := &Session{sb: sb, model: model, now: time.Now, written: map[string]bool{}}
-	for _, o := range opts {
-		if o != nil {
-			o(s)
-		}
-	}
-	return s
+func New(sb sandbox.Execer, model string) *Session {
+	return &Session{sb: sb, model: model, now: time.Now, written: map[string]bool{}}
 }
 
 // ConversationID is agy's conversation once a turn has reported it.

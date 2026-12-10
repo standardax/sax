@@ -40,7 +40,9 @@ func TestModelFromSessions(t *testing.T) {
 // the turn by it.
 func TestSessionModelFromSessionFiles(t *testing.T) {
 	f := &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
-	s := New(nil, "", CodexHome("testdata/codexhome"), Prices(map[string]price.Price{"gpt-5.5": {Input: 2, CachedInput: 0.5, Output: 10}}))
+	s := New(nil, "")
+	s.home = "testdata/codexhome"
+	s.prices = map[string]price.Price{"gpt-5.5": {Input: 2, CachedInput: 0.5, Output: 10}}
 	s.sb = f
 	r, err := s.Turn(context.Background(), "1", "hi")
 	if err != nil {
@@ -55,7 +57,8 @@ func TestSessionModelFromSessionFiles(t *testing.T) {
 
 	// No price for the model: cost 0, not priced.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
-	s = New(nil, "", CodexHome("testdata/codexhome"))
+	s = New(nil, "")
+	s.home = "testdata/codexhome"
 	s.sb = f
 	r, _ = s.Turn(context.Background(), "1", "hi")
 	if r.Model != "gpt-5.5" || r.Unpriced != "gpt-5.5" || !slices.Contains(r.NoteOnce, harness.PriceNote("gpt-5.5")) || r.CostUSD != 0 {
@@ -64,7 +67,8 @@ func TestSessionModelFromSessionFiles(t *testing.T) {
 
 	// No session file: the model stays unknown, with a note.
 	f = &fakeSandbox{t: t, turns: [][]byte{fixture(t, "multi_tool.jsonl")}}
-	s = New(nil, "", CodexHome(t.TempDir()))
+	s = New(nil, "")
+	s.home = t.TempDir()
 	s.sb = f
 	r, _ = s.Turn(context.Background(), "1", "hi")
 	if r.Model != "" || !slices.ContainsFunc(r.NoteOnce, func(n string) bool { return strings.HasPrefix(n, "codex: the model Codex used is unknown: ") }) {

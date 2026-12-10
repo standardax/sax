@@ -137,9 +137,10 @@ func writeMCP(f harness.Files, entries []harness.MCPServer) ([]sandbox.Mount, er
 // newSession is OpenCode's session for a run, told the world's servers' names (to split its tool
 // names).
 func newSession(env harness.SessionEnv) harness.Session {
-	var names []string
-	for _, s := range env.MCP {
-		names = append(names, s.Name)
+	s := New(env.Sandbox, env.Model)
+	s.name, s.dir, s.prices = env.Name, env.WorkDir, env.Prices
+	for _, m := range env.MCP {
+		s.MCPServers(m.Name)
 	}
-	return New(env.Sandbox, env.Model, Name(env.Name), WorkDir(env.WorkDir), Prices(env.Prices), MCPServers(names...))
+	return s
 }
