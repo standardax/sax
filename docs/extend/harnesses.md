@@ -27,8 +27,9 @@ Adding a harness is one package, `internal/harness/<name>`, plus its image and i
      its name, its `Rank` (the order of the agents and of their hosts) and whether a run may name it (`Agent`), the
      CLI `pin` reads `--version` from (`CLI`), its default image, model and key variable (`Defaults`; `KeyEnvFor`
      when the key variable depends on the model), the variable its CLI reads the key from (`KeyVar`) and where that
-     key may go (`KeyScope`, which must be among its hosts), or for a harness whose model names its provider
-     (`provider/model`), the providers it runs on (`Providers`, each with its variable and scope), the hosts that are
+     key may go (`KeyScope`, which must be among its hosts; a `harness.Scope` is a host and a path, nothing else), or
+     for a harness whose model names its provider (`provider/model`), the providers it runs on (`Providers`, each with
+     its variable and scope, also `harness.Scope`s), the hosts that are
      its own traffic (`Hosts`: model APIs, telemetry, plugin sync, which the proxy records without bodies, in its own
      runs only; its key's scope is added, and a world reaching that scope, or its model hosts (`ModelHosts`: where
      the tokens its key is exchanged for go, Cursor's `*.cursor.sh`, each one of `Hosts`), is refused before the run,

@@ -253,6 +253,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 			}
 		}
 	}
+	sortWeb(&tr.Events)
 	if tr.hasUsage {
 		tr.usage = common.UsageDelta(tr.totalUsage, s.lastTotal, Usage.less, Usage.minus)
 		s.lastTotal = tr.totalUsage

@@ -416,15 +416,8 @@ func (p *parser) finish() (turn, error) {
 	}
 	p.pending = map[string]*pending{}
 	common.SortByAt(p.res.Events.Edits, func(e rec.Edit) time.Duration { return e.At })
-	fp := sortByAtPerm(p.res.Events.Fetches, func(e rec.Fetch) time.Duration { return e.At })
-	sp := sortByAtPerm(p.res.Events.Searches, func(e rec.Search) time.Duration { return e.At })
-	for i := range p.web {
-		if p.web[i].fetch {
-			p.web[i].index = fp[p.web[i].index]
-		} else {
-			p.web[i].index = sp[p.web[i].index]
-		}
-	}
+	// Fetches and Searches stay in the order they were added, so the web refs' indexes hold
+	// through the rollout's merge (enrichWeb); sortWeb orders them after it.
 	p.res.web = p.web
 	p.res.hasUsage = p.gotUsage
 
@@ -440,21 +433,11 @@ func (p *parser) finish() (turn, error) {
 	return p.res, nil
 }
 
-// sortByAtPerm sorts s by At, stably, and returns where each element went: perm[old] = new.
-func sortByAtPerm[T any](s []T, at func(T) time.Duration) []int {
-	idx := make([]int, len(s))
-	for i := range idx {
-		idx[i] = i
-	}
-	sort.SliceStable(idx, func(i, j int) bool { return at(s[idx[i]]) < at(s[idx[j]]) })
-	sorted := make([]T, len(s))
-	perm := make([]int, len(s))
-	for newI, oldI := range idx {
-		sorted[newI] = s[oldI]
-		perm[oldI] = newI
-	}
-	copy(s, sorted)
-	return perm
+// sortWeb puts the turn's fetches and searches in time order, stably: once the rollout's merge,
+// which finds the stream's by their indexes, is over (or there's none).
+func sortWeb(ev *rec.Events) {
+	common.SortByAt(ev.Searches, func(e rec.Search) time.Duration { return e.At })
+	common.SortByAt(ev.Fetches, func(e rec.Fetch) time.Duration { return e.At })
 }
 
 // commandLine turns Codex's command (its argv, shell-quoted and joined) into the line the agent
@@ -486,6 +469,7 @@ func parse(transcript []byte) (turn, error) {
 		p.line(0, l)
 	}
 	res, err := p.finish()
+	sortWeb(&res.Events)
 	res.usage = res.totalUsage
 	res.Raw = transcript
 	return res, err
