@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -277,5 +278,26 @@ func TestHarnessFlagNeverEchoesAPastedKey(t *testing.T) {
 	var errb bytes.Buffer
 	if code := run(context.Background(), []string{"-config", examplePath, "-estimate-only", "-harness", "claude-cod"}, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), `"claude-cod"`) {
 		t.Errorf("a misspelled harness should be named: exit %d: %s", code, errb.String())
+	}
+}
+
+// -estimate-only -json splits the estimate by harness, with the provider that bills each, and
+// gives the classifier's line; the lines add up to estimate_usd.
+func TestEstimateOnlyJSONLines(t *testing.T) {
+	code, got, errs := estimateOnly(t, "-harness", "claude-code,codex")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	var kinds []string
+	sum := 0.0
+	for _, l := range got.Lines {
+		kinds = append(kinds, l.Kind+":"+l.Harness+":"+l.Provider)
+		sum += l.USD
+	}
+	if want := []string{"harness:claude-code:anthropic", "harness:codex:openai", "classifier::anthropic"}; !slices.Equal(kinds, want) {
+		t.Errorf("lines %v, want %v", kinds, want)
+	}
+	if math.Abs(sum-got.EstimateUSD) > 0.001 || got.EstimateUSD <= 0 {
+		t.Errorf("lines sum $%.4f, estimate $%.4f", sum, got.EstimateUSD)
 	}
 }

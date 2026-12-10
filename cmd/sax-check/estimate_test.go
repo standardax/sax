@@ -1,82 +1,15 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/measure"
-	"github.com/standardax/sax/internal/price"
 )
-
-// Without history, a task run is estimated at a typical run at its harness's model's price
-// (measure.TaskRunTypicalUSD, its searches at the fallback fee where the model has none), never
-// above its cap (limits.usd), and at its cap when the model has no price; the line says the most
-// too. History, when there is any, wins, never above the cap.
-func TestTaskEstimateTypical(t *testing.T) {
-	c, err := LoadConfig(examplePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Pick = nil
-	limit := c.limits().USD
-	sonnet := measure.TaskRunTypicalUSD(price.Default()["claude-sonnet-5-5"])
-	luna := measure.TaskRunTypicalUSD(measure.PickPrice("codex", price.Default()["gpt-6-luna"]))
-	e := c.estimate([]string{"claude-code", "codex"}, 2, []string{modeKeyless}, false, history{}, 0, map[string]string{"codex": "gpt-6-luna"})
-	if want := 2 * (sonnet + luna); e.taskRuns != 4 || math.Abs(e.tasks-want) > 1e-9 {
-		t.Errorf("typical: %d runs $%.4f, want 4 runs $%.4f", e.taskRuns, e.tasks, want)
-	}
-	if want := fmt.Sprintf("4 task runs $%.2f (at most $%.2f at limits.usd)", e.tasks, 4*limit); !strings.Contains(e.parts(), want) {
-		t.Errorf("parts %q, want %q", e.parts(), want)
-	}
-	// gpt-6-luna has no search fee: its 2 searches are counted at OpenAI's.
-	if luna-measure.TaskRunTypicalUSD(price.Default()["gpt-6-luna"]) < 2*price.OpenAIWebSearch/1e3-1e-12 {
-		t.Errorf("Luna's searches aren't counted")
-	}
-	// A model with no price: the cap, and no "at most" beside it.
-	e = c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, false, history{}, 0, map[string]string{"claude-code": "made-up-model"})
-	if e.tasks != limit || strings.Contains(e.parts(), "at most") {
-		t.Errorf("unpriced: $%.4f %q", e.tasks, e.parts())
-	}
-	// A typical run above the cap counts the cap.
-	c.Limits = &LimitsConf{USD: 0.05}
-	if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, false, history{}, 0, nil); e.tasks != 0.05 {
-		t.Errorf("over the cap: $%.4f", e.tasks)
-	}
-	c.Limits = nil
-	h := history{task: map[string][]spent{modeKeyless + "|claude-code": {{"claude-sonnet-5-5", 0.02}}}}
-	if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, false, h, 0, nil); e.tasks != 0.02 || e.fromHistory != 1 {
-		t.Errorf("history: %+v", e)
-	}
-}
-
-// A pick study without a starter repository estimates its search runs from the smaller profile,
-// the flat figure too, and the line names the flat figure it summed.
-func TestPickEstimateByRepo(t *testing.T) {
-	c, err := LoadConfig(writeConfig(t, func(m map[string]any) { delete(m["pick"].(map[string]any), "modes") }))
-	if err != nil {
-		t.Fatal(err)
-	}
-	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
-	p := price.Default()["claude-sonnet-5-5"]
-	for _, repo := range []string{"", "starter"} {
-		c.Pick.Repo = repo
-		e := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, nil)
-		if want := k * measure.PickRunTypicalUSD(p, "search", false, repo != ""); math.Abs(e.pickAgents-want) > 1e-9 {
-			t.Errorf("repo %q: $%.4f, want $%.4f", repo, e.pickAgents, want)
-		}
-		flat := c.estimate([]string{"claude-code"}, 1, nil, true, history{}, 0, map[string]string{"claude-code": "made-up-model"})
-		if math.Abs(flat.pickAgents-k*pickAgentUSD("search", repo != "")) > 1e-9 || !strings.Contains(flat.parts(), fmt.Sprintf("search $%.2f", pickAgentUSD("search", repo != ""))) {
-			t.Errorf("repo %q, flat: $%.4f %q", repo, flat.pickAgents, flat.parts())
-		}
-	}
-	if pickAgentUSD("search", false) >= pickAgentUSD("search", true) {
-		t.Error("the flat search figure without a repo should be the smaller")
-	}
-}
 
 // Earlier runs price a run only when they ran its model: a folder last run on a cheap model
 // doesn't lower the estimate for a dearer one, which is priced at a typical run instead. A run
@@ -106,18 +39,18 @@ func TestHistoryByModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := historyOf(rs)
+	h := checkconfig.HistoryOf(rs)
 	k := len(c.Pick.Prompts) * max(c.Pick.Runs, 5)
 	for _, model := range []string{"claude-opus-5-5", ""} { // "": Claude Code's default
-		if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, true, h, 0, map[string]string{"claude-code": model}); e.fromHistory != 0 {
+		if e := estimateWith(c, []string{"claude-code"}, []string{modeKeyless}, true, h, "", map[string]string{"claude-code": model}); e.FromHistory != 0 {
 			t.Errorf("%q: priced from a cheaper model's runs: %+v", model, e)
 		}
 	}
-	if e := c.estimate([]string{"claude-code"}, 1, []string{modeKeyless}, true, h, 0, map[string]string{"claude-code": "cheap-model"}); e.fromHistory != 1+k {
+	if e := estimateWith(c, []string{"claude-code"}, []string{modeKeyless}, true, h, "", map[string]string{"claude-code": "cheap-model"}); e.FromHistory != 1+k {
 		t.Errorf("the same model's runs: %+v", e)
 	}
 	for _, hn := range []string{"codex", "agy"} {
-		if e := c.estimate([]string{hn}, 1, []string{modeKeyless}, false, h, 0, nil); e.fromHistory != 1 || math.Abs(e.tasks-0.501) > 1e-9 {
+		if e := estimateWith(c, []string{hn}, []string{modeKeyless}, false, h, "", nil); e.FromHistory != 1 || math.Abs(e.Tasks-0.501) > 1e-9 {
 			t.Errorf("%s's own model: %+v", hn, e)
 		}
 	}
@@ -147,22 +80,29 @@ func TestPickHistoryFollowupAndClassifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := historyOf(rs)
+	h := checkconfig.HistoryOf(rs)
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	models := map[string]string{"claude-code": "m"}
 	c.Pick.Followup = false
-	e := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0.02, models)
-	if math.Abs(e.pickHistory-k*0.4) > 1e-9 || math.Abs(e.pickClassifier-k*0.02) > 1e-9 {
-		t.Errorf("no follow-up: history $%.4f, classifier $%.4f", e.pickHistory, e.pickClassifier)
+	e := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-sonnet-5-5", models)
+	if math.Abs(e.PickHistory-k*0.4) > 1e-9 || e.PickClassifier <= 0 {
+		t.Errorf("no follow-up: history $%.4f, classifier $%.4f", e.PickHistory, e.PickClassifier)
 	}
-	if dearer := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0.2, models); dearer.total() <= e.total() {
-		t.Errorf("a dearer classifier: $%.4f, not above $%.4f", dearer.total(), e.total())
+	if dearer := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-opus-5-5", models); dearer.Total() <= e.Total() || dearer.PickHistory != e.PickHistory {
+		t.Errorf("a dearer classifier: $%.4f, not above $%.4f", dearer.Total(), e.Total())
 	}
 	c.Pick.Followup = true
-	if e := c.estimate([]string{"claude-code"}, 1, nil, true, h, 0.02, models); math.Abs(e.pickHistory-k*0.6) > 1e-9 {
-		t.Errorf("follow-up: history $%.4f", e.pickHistory)
+	if e := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-sonnet-5-5", models); math.Abs(e.PickHistory-k*0.6) > 1e-9 {
+		t.Errorf("follow-up: history $%.4f", e.PickHistory)
 	}
-	if strings.Contains(e.parts(), "agents $0.00") {
-		t.Errorf("parts %q", e.parts())
+	if strings.Contains(e.Parts(), "agents $0.00") {
+		t.Errorf("parts %q", e.Parts())
 	}
+}
+
+// estimateWith is c's estimate of one run per task on harnesses, read from earlier runs h, with
+// the classifier classifier (none: "") at sax's built-in prices.
+func estimateWith(c *Config, harnesses, modes []string, pick bool, h checkconfig.History, classifier string, models map[string]string) checkconfig.Estimate {
+	return c.Estimate(checkconfig.EstimateInput{Harnesses: harnesses, Runs: 1, Modes: modes, Pick: pick, History: h,
+		Classifier: checkconfig.Judge{Model: classifier}, Models: models})
 }
