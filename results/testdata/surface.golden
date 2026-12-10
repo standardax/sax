@@ -223,12 +223,6 @@ type FixEstimate (comparable) struct
 	Source string `json:"source"`
 	MaxRuns int `json:"max_runs"`
 	MaxUSD *float64 `json:"max_usd,omitempty"`
-	BasePass float64 `json:"assumed_baseline_pass_rate"`
-	PassSource string `json:"pass_rate_source"`
-	NullRuns float64 `json:"expected_runs_no_difference"`
-	NullUSD *float64 `json:"expected_usd_no_difference,omitempty" sax:"usd"`
-	HalvedRuns float64 `json:"expected_runs_failures_halved"`
-	HalvedUSD *float64 `json:"expected_usd_failures_halved,omitempty" sax:"usd"`
 	HistoryNote string `json:"history_note,omitempty"`
 type FixFiles (comparable) struct
 	Host string `json:"host"`

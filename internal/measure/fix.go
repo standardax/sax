@@ -618,8 +618,7 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 		fmt.Fprintln(w, "note:", e.HistoryNote)
 	}
 	fmt.Fprintf(w, "estimated cost per run: %s (%s)\n", usd(e.PerRunUSD), e.Source)
-	fmt.Fprintf(w, "maximum: %s (%d runs); expected: %s (%.1f runs) with no difference, %s (%.1f runs) if the candidate halves the failure rate (baseline pass rate %.2f: %s)\n",
-		usd(e.MaxUSD), e.MaxRuns, usd(e.NullUSD), e.NullRuns, usd(e.HalvedUSD), e.HalvedRuns, e.BasePass, e.PassSource)
+	fmt.Fprintf(w, "maximum: %s (%d runs)\n", usd(e.MaxUSD), e.MaxRuns)
 }
 
 func fixLine(arm string, i int, r reportRun) string {

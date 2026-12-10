@@ -9,8 +9,8 @@ var (
 	// Suite lowers s (a *sax.Suite) as sax.Main does: for cli.JudgeRun in the tests of checks and
 	// sax-check, and saxtest.Findings.
 	Suite func(s any) *suite.Suite
-	// Case is one case, c (an sax.Case, or nil for Blocks alone), judged with suite's baselines:
-	// suite is a *sax.Suite, a nil *sax.Suite for none, or nil for the one c came from.
+	// Case is one case, c (an sax.Case, or nil for Blocks alone), judged in suite (a *sax.Suite:
+	// its baselines, product and verdict roles); nil or a nil *sax.Suite for none.
 	Case func(c, suite any) suite.CaseEngine
 )
 

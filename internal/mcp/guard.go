@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/standardax/sax/internal/query"
 )
@@ -21,6 +22,28 @@ type Guard struct {
 type Cond struct {
 	Path  string        `json:"path"`
 	Match query.Matcher `json:"match"`
+}
+
+// cloneGuards is a copy of gs that compiling (Validate) can write without touching gs: each
+// guard's conditions, and each matcher's Of all the way down, are its own.
+func cloneGuards(gs []Guard) []Guard {
+	out := make([]Guard, len(gs))
+	for i, g := range gs {
+		g.Args = slices.Clone(g.Args)
+		for j := range g.Args {
+			g.Args[j].Match = cloneMatcher(g.Args[j].Match)
+		}
+		out[i] = g
+	}
+	return out
+}
+
+func cloneMatcher(m query.Matcher) query.Matcher {
+	m.Of = slices.Clone(m.Of)
+	for i := range m.Of {
+		m.Of[i] = cloneMatcher(m.Of[i])
+	}
+	return m
 }
 
 // Validate checks g and compiles its matchers.

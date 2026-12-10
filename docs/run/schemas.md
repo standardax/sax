@@ -948,12 +948,6 @@ FixEstimate is the cost estimate fix printed before its runs.
 | `source` | string | where PerRunUSD comes from (the history's median, the case's Limits.USD, "unknown") |
 | `max_runs` | number | the most runs fix makes: the recording run and -n of each arm |
 | `max_usd`, omitempty | number or null | MaxRuns at PerRunUSD; nil: unknown |
-| `assumed_baseline_pass_rate` | number | the baseline's pass rate the expectations assume |
-| `pass_rate_source` | string | where BasePass comes from (the history, or assumed) |
-| `expected_runs_no_difference` | number | Expected runs and cost under no difference, and if the candidate halves the failure rate. |
-| `expected_usd_no_difference`, omitempty | number or null | the cost of NullRuns; nil: unknown |
-| `expected_runs_failures_halved` | number | the expected runs if the candidate halves the failure rate |
-| `expected_usd_failures_halved`, omitempty | number or null | the cost of HalvedRuns; nil: unknown |
 | `history_note`, omitempty | string | why the history couldn't inform the estimate |
 
 ### `results.FixRun`
