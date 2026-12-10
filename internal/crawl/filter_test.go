@@ -52,6 +52,8 @@ func TestFilterOrder(t *testing.T) {
 			Body: []byte("# Forms\n\nUse `<input type=password>` and `<meta name=robots content=noindex>`.\n")}, ""},
 		{"a crawler's truncated flag skips no check", Page{URL: "https://acme.example/k", Status: 200, Truncated: true,
 			Body: []byte("<html><body><div class=modal><input type=password></div>")}, "sign_in"},
+		{"a crawler's truncated flag skips no sign-in prompt", Page{URL: "https://acme.example/k2", Status: 200, Truncated: true,
+			Body: []byte("<html><body><p>Sign in to Acme</p></body></html>")}, "sign_in"},
 		{"noindex meta", Page{URL: "https://acme.example/l", Status: 200, Body: []byte(`<html><head><meta name="robots" content="index, NOINDEX"></head><body>` + longText + `</body></html>`)}, "noindex"},
 		{"none for sax-crawl", Page{URL: "https://acme.example/m", Status: 200, Body: []byte(`<html><head><meta content="none" name="sax-crawl"></head><body>` + longText + `</body></html>`)}, "noindex"},
 		{"another bot's noindex", Page{URL: "https://acme.example/n", Status: 200, Body: []byte(`<html><head><meta name="googlebot" content="noindex"></head><body>` + longText + `</body></html>`)}, ""},
@@ -89,7 +91,7 @@ func TestFilterOrder(t *testing.T) {
 	if len(f.Kept) != kept {
 		t.Errorf("%d kept, want %d", len(f.Kept), kept)
 	}
-	if f.Skipped["blocked"] != 3 || f.Skipped["sign_in"] != 4 || f.Skipped["noindex"] != 4 {
+	if f.Skipped["blocked"] != 3 || f.Skipped["sign_in"] != 5 || f.Skipped["noindex"] != 4 {
 		t.Errorf("skipped = %v", f.Skipped)
 	}
 }
@@ -293,7 +295,7 @@ func TestFilterOffScopeHostsLeaveOutDenied(t *testing.T) {
 func TestFilterKeepsTheServiceCut(t *testing.T) {
 	prompt := "<html><body><p>Sign in with your work account</p>"
 	body := []byte(prompt + "<style>" + strings.Repeat("x", PageMaxBody-len(prompt)-100) + "</style>")
-	f := Filter(Result{Pages: []Page{{URL: "https://acme.example/k", Status: 200, Body: body, Truncated: true}}},
+	f := Filter(Result{Pages: []Page{{URL: "https://acme.example/k", Status: 200, Body: body, Truncated: true, cut: true}}},
 		testScope(t), Limits{MaxPages: 10, MaxBytes: 2 * PageMaxBody})
 	if probe.SignInFormHTML(body, false) == "" {
 		t.Fatal("the fixture isn't a sparse sign-in prompt read whole")

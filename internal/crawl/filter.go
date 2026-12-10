@@ -62,7 +62,7 @@ func (f *Filtered) addLine(l Line, lim Limits) {
 
 // Filter decides which of a crawler's pages are kept, the same way for every crawler, in the order
 // they were returned. Each page's body is cut to PageMaxBody first (a crawler's own cut isn't
-// trusted); the first check it fails names why it's left out:
+// trusted; the service layer's is); the first check it fails names why it's left out:
 //
 //  1. its source URL redirected to a sign-in page (probe.ToSignIn): sign_in;
 //  2. its URL isn't in scope (Scope.URL): out_of_scope;
@@ -85,9 +85,9 @@ func Filter(res Result, sc *Scope, lim Limits) Filtered {
 	seen, off := map[string]bool{}, map[string]bool{}
 	var kept int64
 	for _, p := range res.Pages {
-		// Only the filter's own cut counts as truncated: a crawler's flag would skip the sign-in
-		// prompt check.
-		p.Truncated = false
+		// Only sax's own cuts count as truncated, the service layer's or the filter's: a crawler's
+		// flag would skip the sign-in prompt check.
+		p.Truncated = p.cut
 		if len(p.Body) > PageMaxBody {
 			p.Body, p.Truncated = p.Body[:PageMaxBody], true
 		}
@@ -107,10 +107,11 @@ func Filter(res Result, sc *Scope, lim Limits) Filtered {
 			}
 		}
 		if why == "out_of_scope" {
-			// A host holding the key, as decoded or once lowercased, isn't listed; nor is one in scope.
+			// A host holding the key, as decoded or once lowercased, isn't listed; nor is one in scope,
+			// nor a denied one (include_hosts refuses it).
 			if u, err := url.Parse(p.URL); err == nil {
 				raw, h := u.Hostname(), canonHost(u.Hostname())
-				if isHost(h) && sc.OnDomains(h) && !sc.hosts[h] && sc.key.String(raw) == raw && sc.key.String(h) == h {
+				if isHost(h) && sc.OnDomains(h) && !sc.hosts[h] && !sc.denied(h) && sc.key.String(raw) == raw && sc.key.String(h) == h {
 					off[h] = true
 				}
 			}
