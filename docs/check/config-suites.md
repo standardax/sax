@@ -446,6 +446,9 @@ A value is a JSON scalar (`"6x4"`, `18`, `true`), or an object:
 | `{"join": [V, ...]}`, `{"format": "%s-%s", "args": [V, ...]}` | text built from values |
 | `{"use": "name"}` | a defined value |
 
+A cleanup step's `for_each` over `{"record": ..., "resp": "items.*.id"}` takes each ID too, so keep its `where` tight
+(the shape of IDs the run itself made).
+
 A value read from an empty selector is absent: it matches nothing, and `{"not": {"eq": absent}}` matches anything.
 `resp_all` over a path with `*` or a selection (`items.*.source.run_id`) gives every value it finds, across events:
 a flat list.
@@ -700,7 +703,7 @@ agent's own web search), `plain` (search off), `research` ("research the options
   it has it in `holds` (and in `fails`).
 
 validate uses these records too: a check it can't build a record for itself (a sum, a maximum) is shown to hold, or
-a constraint to break, by any test record in which it does. When validate says one "can't be shown to hold", add a
+a constraint to break, by a passing test whose record does it (and in which the check applies). When validate says one "can't be shown to hold", add a
 test whose record meets it, with the check's `as` name in `holds`.
 
 Write a test that passes for each right way to do the task, and one that fails for each mistake a check is there to
@@ -732,6 +735,9 @@ that: a real run's requests and responses, saved once, replayed by `test` offlin
    URLs, setup traffic and package downloads. `-credential recorded=mine` renames a credential.
 3. Test with it: `{"name": "a real run passes", "case": "use/x", "wording": "precise", "record_file":
    "samples/use-x.json", "expect": {"passed": true}}`.
+
+The import doesn't remove personal data: the replies and bodies are the run's own. Record with test identities, and
+read the file before you commit it.
 
 A failing recorded test names the checks that failed, with a hint where the response really holds a key it looked
 for (`the record's responses have no items.*.run_id; they have run_id at items.*.source.run_id`). It also fails when

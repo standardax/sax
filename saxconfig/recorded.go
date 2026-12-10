@@ -8,6 +8,7 @@ package saxconfig
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -40,19 +41,32 @@ func (l *loader) recordFile(at *node) *node {
 		l.bad(at.path, "record_file %q: a path inside the config's folder (samples/x.json)", rel)
 		return nil
 	}
-	p := filepath.Join(l.dir, clean)
-	fi, err := os.Lstat(p)
-	if err != nil || !fi.Mode().IsRegular() {
-		l.bad(at.path, "record_file %q: no such file beside vendor.json", rel)
-		return nil
-	}
-	if fi.Size() > maxRecordFile {
-		l.bad(at.path, "record_file %q: larger than %d MiB", rel, maxRecordFile>>20)
-		return nil
-	}
-	b, err := os.ReadFile(p)
+	// Opened through a root at the config's folder: no symlink, at any level, leads out of it.
+	// One open, its size from the handle, and a bounded read.
+	root, err := os.OpenRoot(l.dir)
 	if err != nil {
 		l.bad(at.path, "record_file %q: %v", rel, err)
+		return nil
+	}
+	defer root.Close()
+	f, err := root.Open(clean)
+	if err != nil {
+		l.bad(at.path, "record_file %q: no such file inside the config's folder", rel)
+		return nil
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		l.bad(at.path, "record_file %q: not a file", rel)
+		return nil
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxRecordFile+1))
+	if err != nil {
+		l.bad(at.path, "record_file %q: %v", rel, err)
+		return nil
+	}
+	if len(b) > maxRecordFile {
+		l.bad(at.path, "record_file %q: larger than %d MiB", rel, maxRecordFile>>20)
 		return nil
 	}
 	n, err := parseTree(b)

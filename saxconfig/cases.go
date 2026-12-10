@@ -269,8 +269,8 @@ func (l *loader) charges(n *node) []sax.Charge {
 		}
 		// "to" may be a list or a named list of patterns: the same price on each.
 		ps := l.patternList(cn.get("to"))
-		if len(ps) == 0 && cn.get("to") == nil {
-			l.bad(cn.path, `a charge needs "to": a pattern, a list of them, or "@name"`)
+		if len(ps) == 0 {
+			l.bad(cn.path, `a charge needs "to": a pattern, a list of them, or "@name" naming at least one`)
 		}
 		for _, p := range ps {
 			c := ch

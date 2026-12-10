@@ -464,6 +464,16 @@ func where(r aRes) string {
 	return loc(r.file, r.line) + ": "
 }
 
+// tryTests tries a config's passing test records, after ProvedBy and synthesis failed, as records
+// in which assertion i applies and holds: nil when one does, else notes with theirs added.
+func (e *proofEnv) tryTests(s *Suite, i int, notes []string, findings *[]string) []string {
+	st, tnotes := e.try(s.testCandidates(e.c.ID), func(st *judgeState) bool { return st.results[i].applied && st.results[i].out.ok }, findings)
+	if st != nil {
+		return nil
+	}
+	return append(notes, tnotes...)
+}
+
 // testCandidates are a config suite's test records for the case (saxhook.CaseProofs), each a
 // candidate proof: a config has no ProvedBy, and its tests are the records its author wrote.
 func (s *Suite) testCandidates(caseID string) []candidate {
@@ -626,9 +636,12 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 					cands = append(cands, proofCandidate(r.a.proof))
 				}
 				cands = append(cands, synthCandidate("a synthesized record", r.a.synth))
-				cands = append(cands, s.testCandidates(c.ID)...)
 				var scratch []string
-				if _, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &scratch); notes != nil {
+				st, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &scratch)
+				if st == nil {
+					notes = e.tryTests(s, i, notes, &scratch)
+				}
+				if notes != nil {
 					warns = append(warns, fmt.Sprintf("%s: %sthe requirement can't be shown to hold; %s: %s%s", c.ID, where(r), s.proveHint(c.ID, r.a, "meets"), r.a.desc, because(notes)))
 				}
 			}
@@ -641,8 +654,11 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 				cands = append(cands, proofCandidate(r.a.proof))
 			}
 			cands = append(cands, synthCandidate("a synthesized record", r.a.synth))
-			cands = append(cands, s.testCandidates(c.ID)...)
-			if _, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &out); notes != nil {
+			st, notes := e.try(cands, func(st *judgeState) bool { return st.results[i].out.ok }, &out)
+			if st == nil {
+				notes = e.tryTests(s, i, notes, &out)
+			}
+			if notes != nil {
 				out = append(out, fmt.Sprintf("%s: %sthe constraint can't be shown to break; %s: %s%s", c.ID, where(r), s.proveHint(c.ID, r.a, "breaks"), r.a.desc, because(notes)))
 			}
 		}
@@ -687,10 +703,21 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 			out = append(out, fmt.Sprintf("%s: %s: no record takes the arm \"when %s\"; %s%s", c.ID, loc(a.file, a.line), a.cond.desc, hint, because(notes)))
 			continue
 		}
-		for _, r := range st.results {
-			if fromTest {
-				break
+		if fromTest {
+			// Only a full good run takes the arm, where its requirements all hold: whether one of
+			// them holds whenever the arm is taken can't be told from it. Say so.
+			var unchecked []string
+			for _, r := range st.results {
+				if r.kind == "require" && slices.Contains(r.arms, id) {
+					unchecked = append(unchecked, r.a.desc)
+				}
 			}
+			if len(unchecked) > 0 {
+				warns = append(warns, fmt.Sprintf("%s: %s: only a test record takes the arm \"when %s\", so whether these requirements hold whenever it's taken (proving nothing there) wasn't checked: %s", c.ID, loc(a.file, a.line), a.cond.desc, strings.Join(unchecked, "; ")))
+			}
+			continue
+		}
+		for _, r := range st.results {
 			if r.kind == "require" && slices.Contains(r.arms, id) && r.applied && r.out.ok {
 				out = append(out, fmt.Sprintf("%s: %sthe requirement holds whenever %s, so it proves nothing there: %s", c.ID, where(r), a.cond.desc, r.a.desc))
 			}

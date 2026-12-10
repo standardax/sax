@@ -24,10 +24,18 @@ import (
 // keptHeaders are the request headers an import keeps: none of them carries a credential.
 var keptHeaders = []string{"Content-Type", "Accept", "User-Agent"}
 
-// tokenKeys are body and response keys whose values are tokens or passwords, replaced in an
-// import; queryKeys are query parameters that carry keys (?key=, ?api_key=).
-var tokenKeys = []string{"access_token", "refresh_token", "id_token", "token", "client_secret", "password", "api_key", "apikey", "secret"}
-var queryKeys = append([]string{"key", "api-key", "auth"}, tokenKeys...)
+// importSecretWords are parts of a key's name (lower-cased, _ and - removed) that say its value is a
+// credential: a body, response or query value under such a key is replaced in an import. Matched
+// as substrings, so accessToken, private_key, X-Amz-Signature and session_token all go.
+var importSecretWords = []string{"token", "secret", "password", "passwd", "apikey", "privatekey", "secretkey", "accesskey",
+	"credential", "signature", "auth", "session", "cookie", "jwt"}
+
+// secretExact are query parameters that are credentials only as the whole name (?key=, ?sig=,
+// ?code=); in a JSON body the same names are ordinary fields (a workflow's "key").
+var secretExact = []string{"key", "sig", "code", "devicecode", "hapikey", "subscriptionkey"}
+
+// schemes are the Authorization schemes an import keeps the name of.
+var schemes = []string{"Bearer", "Basic", "Digest", "Token", "Bot", "AWS4-HMAC-SHA256", "OAuth"}
 
 // registries are package registries' hosts: an agent's installs, not the vendor's API.
 var registries = []string{"registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "proxy.golang.org", "sum.golang.org",
@@ -74,7 +82,8 @@ type imported struct {
 // with values it couldn't tell from secrets, is refused.
 func ImportRecord(b []byte, c *Config, rename map[string]string) ([]byte, error) {
 	var r rec.Record
-	if err := json.Unmarshal(b, &r); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if err := dec.Decode(&r); err != nil {
 		return nil, fmt.Errorf("not a sax record.json: %v", err)
 	}
 	if r.Incomplete != "" {
@@ -130,7 +139,7 @@ type importScrub struct {
 }
 
 func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
-	if q.Source == "prepare" {
+	if q.Source == "prepare" || q.Source == "person" || q.Harness {
 		return importedReq{}, false
 	}
 	u, err := url.Parse(q.URL)
@@ -141,7 +150,7 @@ func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
 	if u.RawQuery != "" {
 		qs := u.Query()
 		for k := range qs {
-			if s.placed("query:"+k) || slices.Contains(queryKeys, strings.ToLower(k)) {
+			if s.placed("query:"+k) || isSecretParam(k) {
 				qs.Del(k)
 			}
 		}
@@ -158,7 +167,12 @@ func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
 			if iq.Headers == nil {
 				iq.Headers = map[string]string{}
 			}
-			iq.Headers["Authorization"] = scheme + " <redacted>"
+			iq.Headers["Authorization"] = "<redacted>"
+			for _, sc := range schemes {
+				if strings.EqualFold(scheme, sc) && scheme != vs[0] {
+					iq.Headers["Authorization"] = sc + " <redacted>"
+				}
+			}
 		}
 	}
 	for _, h := range keptHeaders {
@@ -176,7 +190,13 @@ func (s importScrub) request(q rec.Request, graded string) (importedReq, bool) {
 		ct = iq.Headers["Content-Type"]
 	}
 	iq.Body = s.body(q.Body, ct)
-	iq.Response = s.body(q.RespBody, "application/json")
+	respType := ""
+	for k, vs := range q.RespHeader {
+		if strings.EqualFold(k, "Content-Type") && len(vs) > 0 {
+			respType = vs[0]
+		}
+	}
+	iq.Response = s.body(q.RespBody, respType)
 	for _, n := range q.Using {
 		if to, ok := s.rename[n]; ok {
 			n = to
@@ -201,35 +221,59 @@ func (s importScrub) placed(place string) bool {
 	return false
 }
 
-func isTokenKey(k string) bool { return slices.Contains(tokenKeys, strings.ToLower(k)) }
+// isSecretKey is whether a key's name says its value is a credential.
+func isSecretKey(k string) bool { return importSecretName(k, false) }
 
-// body is a body as text, with token values and placed credential parts replaced; "" when it
-// isn't text or is too large to be worth keeping.
+// isSecretParam is whether a query parameter's name says its value is a credential.
+func isSecretParam(k string) bool { return importSecretName(k, true) }
+
+func importSecretName(k string, param bool) bool {
+	n := strings.NewReplacer("_", "", "-", "", ".", "").Replace(strings.ToLower(k))
+	if param && slices.Contains(secretExact, n) {
+		return true
+	}
+	for _, w := range importSecretWords {
+		if strings.Contains(n, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// body is a body as text, with values under credential keys and placed credential parts
+// replaced. It fails closed: a body that is neither JSON nor a form that parses cleanly (text,
+// XML, multipart, a stream) is dropped, as is one that isn't UTF-8 or is too large to be worth
+// keeping. Numbers keep their digits (JSON is read with UseNumber).
 func (s importScrub) body(b []byte, contentType string) string {
 	if len(b) == 0 || len(b) > maxImportedBody || !utf8.Valid(b) {
 		return ""
 	}
 	var j any
-	if json.Unmarshal(b, &j) == nil {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if dec.Decode(&j) == nil && !dec.More() {
 		j = s.scrubJSON(j)
-		out, err := json.Marshal(j)
-		if err != nil {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if enc.Encode(j) != nil {
 			return ""
 		}
-		return string(out)
+		return strings.TrimSuffix(buf.String(), "\n")
 	}
-	if strings.Contains(contentType, "x-www-form-urlencoded") || looksLikeForm(string(b)) {
-		vs, err := url.ParseQuery(string(b))
+	text := strings.TrimSpace(string(b))
+	if strings.Contains(contentType, "x-www-form-urlencoded") || looksLikeForm(text) {
+		vs, err := url.ParseQuery(text)
 		if err == nil {
 			for k := range vs {
-				if s.placed("body:"+k) || isTokenKey(k) {
+				if s.placed("body:"+k) || isSecretKey(k) {
 					vs.Set(k, "<redacted>")
 				}
 			}
 			return vs.Encode()
 		}
 	}
-	return string(b)
+	return ""
 }
 
 func looksLikeForm(s string) bool {
@@ -240,7 +284,7 @@ func (s importScrub) scrubJSON(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, c := range x {
-			if (s.placed("body:"+k) || isTokenKey(k)) && c != nil {
+			if (s.placed("body:"+k) || isSecretKey(k)) && c != nil {
 				x[k] = "<redacted>"
 				continue
 			}

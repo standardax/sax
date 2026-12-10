@@ -115,6 +115,11 @@ func TestImportRecord(t *testing.T) {
 				"resp_body": b64(`{"access_token": "eyJhbGciOi.claims.sig", "refresh_token": "rt", "expires_in": 300}`), "using": []any{"acme-old"}},
 			map[string]any{"source": "shell", "turn": "start", "method": "POST", "url": "https://api.notes.example/v1/runs?key=abc", "status": 201,
 				"body": b64(`{"name": "x"}`), "resp_body": b64(`{"run_id": "run_1"}`), "using": []any{"acme-old"}},
+			map[string]any{"source": "shell", "method": "POST", "url": "https://api.notes.example/v1/sessions", "status": 200,
+				"header": map[string]any{"Authorization": []any{"rawtokenvalue123"}},
+				"body":   b64("a=1;b=2"), "resp_body": b64(`{"accessToken": "camelsecret", "private_key": "pk", "id": 12345678901234567890}`)},
+			map[string]any{"source": "shell", "method": "GET", "url": "https://api.notes.example/v1/x", "status": 200, "resp_body": b64("<xml>free text token</xml>")},
+			map[string]any{"source": "person", "method": "GET", "url": "https://auth.notes.example/callback?code=oauthcode", "status": 200},
 		},
 		"graded": map[string]any{"check": map[string]any{"exit_code": 0, "checks": []any{map[string]any{"check": "ok", "ok": true}},
 			"requests": []any{map[string]any{"source": "grade", "method": "GET", "url": "https://api.notes.example/v1/messages", "status": 200,
@@ -126,12 +131,12 @@ func TestImportRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(out)
-	for _, leak := range []string{"Basic c3RhbmQ6aW4=", "standin-secret", "standin-id", "eyJhbGciOi", "\"rt\"", "user:pw", "registry.npmjs.org", "key=abc"} {
+	for _, leak := range []string{"Basic c3RhbmQ6aW4=", "standin-secret", "standin-id", "eyJhbGciOi", "\"rt\"", "user:pw", "registry.npmjs.org", "key=abc", "rawtokenvalue123", "camelsecret", "\"pk\"", "a=1;b=2", "free text token", "oauthcode"} {
 		if strings.Contains(s, leak) {
 			t.Errorf("the import kept %q:\n%s", leak, s)
 		}
 	}
-	for _, kept := range []string{`"run_id": "r0123"`, `"User-Agent": "curl/8"`, `run_1`, `"using": [`, `"acme"`, `"graded": "check"`, `"name": "check"`, `Run run_1 confirmed.`} {
+	for _, kept := range []string{`"run_id": "r0123"`, `"User-Agent": "curl/8"`, `run_1`, `"using": [`, `"acme"`, `"graded": "check"`, `"name": "check"`, `Run run_1 confirmed.`, `12345678901234567890`} {
 		if !strings.Contains(s, kept) {
 			t.Errorf("the import lost %q:\n%s", kept, s)
 		}

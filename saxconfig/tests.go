@@ -79,6 +79,24 @@ func (c *Config) RunTests() []TestResult {
 	return out
 }
 
+// ProveWithPassingTests gives validate, as proof candidates, only the test records whose tests
+// pass (results from RunTests): a failing test's record shows nothing about the checks.
+func (c *Config) ProveWithPassingTests(results []TestResult) {
+	failed := map[string]bool{}
+	for _, r := range results {
+		if len(r.Failures) > 0 {
+			failed[r.Path] = true
+		}
+	}
+	proofs := map[string][]any{}
+	for _, tc := range c.tests {
+		if !failed[tc.path] {
+			proofs[tc.caseID] = append(proofs[tc.caseID], tc.proof)
+		}
+	}
+	saxhook.CaseProofs(c.Suite, proofs)
+}
+
 // failures are the failed deciding assertions as saxtest.Result.Failed words them.
 func failures(run verdict.Run) []string {
 	var out []string
@@ -425,10 +443,8 @@ func (l *loader) testRecordStand(n *node, each func(key, form string, f func(x *
 			return nil
 		}
 		if _, ok := cr.AgentEnv[part]; !ok {
-			if _, ok := cr.Secrets[part]; !ok {
-				l.bad(x.at("part"), "credential %q has no part %q", name, part)
-				return nil
-			}
+			l.bad(x.at("part"), "credential %q gives the agent no part %q (agent_env names the parts it gets)", name, part)
+			return nil
 		}
 		return func(f *sax.Fake) { f.Placeholder(cr, part, val) }
 	})

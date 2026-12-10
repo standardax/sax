@@ -500,6 +500,8 @@ func runCasesCmd(configPath string, args []string, stdout, stderr io.Writer) int
 		fwd = append(fwd, "-suite-dir", filepath.Dir(configPath))
 	}
 	if args[0] == "validate" {
+		// The config's test records prove its checks only when their tests pass.
+		c.ProveWithPassingTests(c.RunTests())
 		// What a run needs beside vendor.json (a grading folder, its files) fails validate, not
 		// loading: test, manifest and plan work before the files exist.
 		for _, f := range c.Findings {
