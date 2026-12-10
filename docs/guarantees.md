@@ -939,7 +939,8 @@ pages.
   vendor-capped or not: each runs in the strict sandbox) instead of running it unguarded (`TestSandboxCapabilityRefusals`).
 - Copying the agent's files out is bounded: one copy writes at most 8 GiB (a hard link counted as the copy it becomes)
   and 1,048,576 entries (`sandbox.ExtractMaxBytes`, `ExtractMaxEntries`), stops the copy past them instead of reading
-  it to its end, and abandons one that stalls; a snapshot that fails makes the run incomplete (`TestExtractBudget`,
+  it to its end, and abandons one that stalls; an entry larger than what's left is refused before any of it is
+  written, and a file it would replace is kept as it was; a snapshot that fails makes the run incomplete (`TestExtractBudget`,
   `TestSnapshotTooBigIsIncomplete`). A copy into a destination that wasn't there whose stream is cut short is removed whole
   and copied again from the start, at most three tries, never joining a cut copy to the next nor leaving the last; a stall, a copy past
   the bounds, folded names, a missing path or container, or a done context isn't tried again
