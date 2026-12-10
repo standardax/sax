@@ -44,6 +44,11 @@ func (g Guard) needsBody() bool {
 
 // validate checks g's conditions and compiles their matchers.
 func (g *Guard) validate() error {
+	for _, c := range g.Headers {
+		if err := CheckGuardHeader(c.Path); err != nil {
+			return fmt.Errorf("config: guard %q: %v", g.Name, err)
+		}
+	}
 	for _, cs := range [][]Cond{g.Body, g.Params, g.Headers} {
 		for i := range cs {
 			if err := cs[i].Match.Compile(); err != nil {
@@ -63,6 +68,72 @@ func (g *Guard) validate() error {
 			return fmt.Errorf("config: guard %q: an MCP-method guard's method is *", g.Name)
 		case len(g.Body) > 0 || g.GraphQL != nil:
 			return fmt.Errorf("config: guard %q: an MCP-method guard has no body or GraphQL condition", g.Name)
+		}
+	}
+	return nil
+}
+
+// CheckGuardHeader refuses a guard's header condition (name, with any reading: "host.scheme") on
+// a header sax or Go sets after the guards read the request, so the guard would never read what
+// the upstream gets: Host (Go keeps it out of the header; a guard's patterns name hosts),
+// Content-Length and Transfer-Encoding (the body's framing, set for the body as forwarded).
+func CheckGuardHeader(name string) error {
+	base, _, _ := strings.Cut(name, ".")
+	for _, h := range []string{"Host", "Content-Length", "Transfer-Encoding"} {
+		if strings.EqualFold(base, h) {
+			hint := "it's the body's framing"
+			if h == "Host" {
+				hint = "a guard's patterns name its hosts"
+			}
+			return fmt.Errorf("a header condition on %q: sax or Go sets %s after the guards read the request, so the condition never reads what the upstream gets (%s)", name, h, hint)
+		}
+	}
+	return nil
+}
+
+// BodySwap is a credential that may swap a value into a request's body (BodySwapOf), and where:
+// its scope and token URL.
+type BodySwap struct {
+	Credential string
+	Where      []pattern.Spec
+}
+
+// BodySwapOf is credential name's BodySwap when it may swap a value into a request's body: a body
+// placement among placements, or a flow that obtains tokens (a refresh token's substitute goes
+// back in a refresh_token field). ok is false for any other.
+func BodySwapOf(name, flow string, shieldOnly bool, placements []string, scope []pattern.Spec, tokenURL *pattern.Spec) (sw BodySwap, ok bool) {
+	switch {
+	case shieldOnly || flow == FlowSigning || flow == FlowMCPOAuth:
+		return BodySwap{}, false
+	case flow == FlowClientCredentials || flow == FlowAuthCode || flow == FlowDeviceCode:
+	case !slices.ContainsFunc(placements, func(p string) bool { return strings.HasPrefix(p, placeBody+":") }):
+		return BodySwap{}, false
+	}
+	sw = BodySwap{Credential: name, Where: slices.Clone(scope)}
+	if tokenURL != nil {
+		sw.Where = append(sw.Where, *tokenURL)
+	}
+	return sw, true
+}
+
+// CheckContentTypeGuard refuses g's header condition on Content-Type where one of swaps may swap
+// a value into the body on a host g's patterns meet (pattern.HostsMeet: ports aside): a swapped
+// multipart body is re-framed under a new boundary, its Content-Type set after the guards read the
+// request.
+func CheckContentTypeGuard(g Guard, swaps []BodySwap) error {
+	if !slices.ContainsFunc(g.Headers, func(c Cond) bool {
+		base, _, _ := strings.Cut(c.Path, ".")
+		return strings.EqualFold(base, "Content-Type")
+	}) {
+		return nil
+	}
+	for _, sw := range swaps {
+		for _, w := range sw.Where {
+			for _, to := range g.To {
+				if pattern.HostsMeet(to.Host, w.Host) {
+					return fmt.Errorf("guard %q: a header condition on Content-Type on %s, where credential %q swaps a value into the body: sax re-frames a swapped multipart body under a new boundary after the guards read the request", g.Name, to.Host, sw.Credential)
+				}
+			}
 		}
 	}
 	return nil
