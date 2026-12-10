@@ -1656,7 +1656,8 @@ envelope ([sax-check](check/README.md)):
 - Agents run only against the vendor's own API: sax-check's cases scope the key to the config's API hosts, and peers
   get the static probe alone, opt-in (`TestNoAgentRunsOnPeers`).
 - A program checks `vendor.json` as sax-check does: `checkconfig`'s `Validate` is sax-check's validation of its
-  fields (sax-check adds only the pick study's starter folder, on disk), every problem with its field and
+  fields (sax-check adds only what reads files or its flags: the repo folders on disk, the echo check, the
+  classifier's checks), every problem with its field and
   sax-check's message (`TestProblemsByField`, `TestValidateMessagesUnchanged`). It refuses every pick study the
   pick step refuses, from the same rules (`TestPickStepAndValidateAgree`, `TestValidateRefusesWhatThePickStepRefuses`),
   and its `Precheck` the refusals

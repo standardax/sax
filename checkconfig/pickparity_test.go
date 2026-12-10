@@ -86,7 +86,7 @@ func TestRepoPathsOneRule(t *testing.T) {
 	for _, c := range []struct {
 		repo string
 		ok   bool
-	}{{"repo", true}, {"a..b", true}, {"./repo", true}, {"/abs", false}, {"../up", false}, {"a/../b", false}, {"..", false}} {
+	}{{"repo", true}, {"a..b", true}, {"./repo", true}, {"/abs", false}, {"../up", false}, {"a/../b", false}, {"..", false}, {`..\up`, false}, {`a\b`, false}, {"...", false}, {"a/.. /b", false}, {"a/./b", true}} {
 		cfg, err := Decode(example(t))
 		if err != nil {
 			t.Fatal(err)

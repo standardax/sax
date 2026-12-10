@@ -217,7 +217,7 @@ pick rows read Not configured.
   `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness).
 - Without `pick`, a run that spends (not `-static-only`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
-- `repo` is an optional starter folder, relative to `vendor.json`'s folder (no `..`, as for a task's `repo`): a
+- `repo` is an optional starter folder, relative to `vendor.json`'s folder (`/` between folders, no `..`, as for a task's `repo`): a
   category's typical project the agent works in. A file or folder in it that names the product (its name, vendor, an alias or a domain), or a `.git`, is
   refused: the working folder must not tell the agent which company is measured.
 - `followup: true` asks each agent run, after its answer, to compare its pick with the alternatives for this use

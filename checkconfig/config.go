@@ -366,7 +366,7 @@ func (c *Config) validatePick(bad badFunc) {
 	}
 	for _, sp := range measure.StudyProblems(c.pickProduct(), c.pickStudy()) {
 		if field := studyField(sp); field != "" {
-			bad(field, "%s: %s", field, sp.Text)
+			bad(field, "%s: %s", field, mcptool.CleanMax(sp.Text, 300)) // its quotes of the config cut short
 		}
 	}
 	for i, pr := range p.Prompts {
@@ -409,10 +409,20 @@ func (c *Config) validatePick(bad badFunc) {
 // maxPickRuns is the most pick.runs may ask for.
 const maxPickRuns = 1000
 
-// localPath reports whether a repo path is relative to vendor.json's folder and stays in it: not
-// absolute, and no ".." element. pick.repo and tasks[].repo take the same rule.
+// localPath reports whether a repo path is relative to vendor.json's folder and stays in it, on
+// any system: not absolute, "/" as its separator (never a backslash), and no element of dots and spaces
+// alone but "." (".." and the forms Windows reads as it). pick.repo and tasks[].repo take the same
+// rule.
 func localPath(p string) bool {
-	return filepath.IsLocal(p) && !slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..")
+	if !filepath.IsLocal(p) || strings.Contains(p, `\`) {
+		return false
+	}
+	for _, e := range strings.Split(p, "/") {
+		if e != "." && e != "" && strings.TrimRight(e, ". ") == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // pickStudy is the pick study as sax-check's pick step builds it, for the checks that step makes

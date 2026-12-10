@@ -11,7 +11,8 @@ import (
 
 // The pick step and checkconfig.Validate refuse the same pick studies: each study the step would
 // refuse (its findings on the study sax-check builds, as the pick command lowers it) is refused by
-// Validate before any step runs, and the example both accept. Validate refuses more besides (an ID's
+// Validate before any step runs, with the step's own message on a field, and the example both
+// accept. Validate refuses more besides (an ID's
 // case, a prompt naming the product, pick.runs' bounds).
 func TestPickStepAndValidateAgree(t *testing.T) {
 	for _, c := range []struct {
@@ -48,6 +49,17 @@ func TestPickStepAndValidateAgree(t *testing.T) {
 			valid := cfg.Config.Validate()
 			if (len(step) > 0) != (valid != nil) {
 				t.Errorf("the pick step: %q\ncheckconfig.Validate: %v", step, valid)
+			}
+			// Each of the step's refusals is Validate's own, on a field, but for the names and
+			// ambiguity Validate checks in its own words.
+			for _, f := range step {
+				_, text, _ := strings.Cut(f, ": ")
+				if c.name == "a peer with no name" || c.name == "an ambiguous peer with nothing to match" {
+					continue
+				}
+				if valid == nil || !strings.Contains(valid.Error(), ": "+text) {
+					t.Errorf("the pick step's %q isn't among Validate's problems: %v", text, valid)
+				}
 			}
 		})
 	}
