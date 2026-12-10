@@ -151,8 +151,11 @@ func TestGraphQLParse(t *testing.T) {
 	if gqlOp("not graphql at all {", "", nil) != nil {
 		t.Error("garbage parsed")
 	}
-	if gqlErrors([]byte(`{"data":null,"errors":[{"message":"bad"}]}`)) == nil || gqlErrors([]byte(`{"data":{},"errors":[]}`)) != nil {
-		t.Error("gqlErrors")
+	var withErrs, without GraphQLOp
+	withErrs.withResponse([]byte(`{"data":null,"errors":[{"message":"bad"}]}`))
+	without.withResponse([]byte(`{"data":{},"errors":[]}`))
+	if withErrs.Errors == nil || without.Errors != nil {
+		t.Error("GraphQL errors")
 	}
 }
 
@@ -244,6 +247,8 @@ func TestGraphQLErrorKinds(t *testing.T) {
 		{"saleor partial", saleorPart, 200, GraphQLPartial, "PermissionDenied", false, false},
 		{"served", `{"data":{"viewer":{"id":"u1"}}}`, 200, "", "", true, false},
 		{"401 without a body", "", 401, "", "", false, true},
+		// A number past float64 elsewhere in the body doesn't hide the errors.
+		{"errors beside 1e999", `{"data":null,"errors":[{"message":"x"}],"extensions":{"cost":1e999}}`, 200, GraphQLError, "", false, false},
 	} {
 		f := newFake("")
 		f.Request("POST", "https://api.gql.test/graphql", c.status, `{"query":"{ viewer { id } }"}`).Response(c.resp)
@@ -261,6 +266,12 @@ func TestGraphQLErrorKinds(t *testing.T) {
 		}
 		if got := q.AuthRefused(); got != c.authRefused {
 			t.Errorf("%s: AuthRefused %v, want %v", c.name, got, c.authRefused)
+		}
+		if got := r.Requests().GraphQLErrors().Len() == 1; got != (c.kind != "") {
+			t.Errorf("%s: GraphQLErrors() kept it: %v, want %v", c.name, got, c.kind != "")
+		}
+		if c.kind != "" && q.GraphQL.Errors.Get("0.message").String() == "" {
+			t.Errorf("%s: errors unreadable: %s", c.name, q.GraphQL.Errors)
 		}
 	}
 }
