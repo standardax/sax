@@ -36,7 +36,7 @@ func webDone(id, action string) string {
 }
 
 // Web items that complete in the reverse of the order they started are in the order they started,
-// whether the rollout is read, can't be, or isn't asked for.
+// whether the rollout can't be read or isn't asked for (a read one: TestRolloutMergeBeforeTimeOrder).
 func TestWebEventsInStartOrder(t *testing.T) {
 	stream := []string{
 		`{"type":"thread.started","thread_id":"0199a213-81c0-7000-8000-000000000009"}`,
